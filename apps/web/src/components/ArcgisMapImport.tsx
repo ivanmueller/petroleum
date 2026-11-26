@@ -505,8 +505,8 @@ export function ImportArcgisMapForm({
                     </span>
                     {takes && layer.style.approximate && (
                       <span className="pl-6 text-xs text-warning">
-                        ArcGIS draws this in a way Petroleum shows only roughly (in one colour, or its own
-                        colours without patterns or symbols).
+                        ArcGIS draws this in a way Petroleum shows only roughly (in one colour, or
+                        its own colours without patterns or symbols).
                       </span>
                     )}
                   </li>
