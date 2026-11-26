@@ -1,0 +1,121 @@
+name: Deploy
+
+# Deploys this platform: the oil and gas database's migrations (Supabase project
+# petroleum-staging, which holds both the accounts and the oil and gas schemas), then the Worker
+# named `petroleum` (apps/api/wrangler.jsonc, env.staging), which serves the web app and the API.
+# It never touches the other platform: the Worker's name and project are checked below and in
+# apps/api/src/wrangler-config.test.ts. Runs on every push to main and by hand
+# (Actions → Deploy → Run workflow).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The credentials are secrets of the "staging" environment, which allows main only.
+    environment:
+      name: staging
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - name: Credentials present?
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Deploy runs from main only; this run was started on $GITHUB_REF_NAME."
+            exit 1
+          fi
+          missing=()
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PETROLEUM_STAGING_DB_URL SUPABASE_PUBLISHABLE_KEY; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Not set yet: ${missing[*]} (secrets of the staging environment; SUPABASE_PUBLISHABLE_KEY is a repository variable). Nothing was deployed."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      # Public values: petroleum-staging's address and publishable key, and the Mapbox token
+      # (public too, built into the page and restricted to the app's address in Mapbox, but kept
+      # out of Git in a secret so it can be replaced).
+      - run: pnpm build
+        env:
+          VITE_SUPABASE_URL: https://ubgyatbzjctsgzcsvwgc.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          VITE_MAPBOX_TOKEN: ${{ secrets.MAPBOX_PUBLIC_TOKEN }}
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.0
+      # Migrations go first so the Worker never runs against an older schema. Only ever
+      # petroleum-staging: the whole URL must be its postgres login, through the session pooler
+      # (postgres.<ref>) or the direct host (db.<ref>.supabase.co), with a percent-encoded
+      # password and nothing after the database name. The URL is never printed.
+      - name: Apply database migrations
+        env:
+          PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
+        run: |
+          ref=ubgyatbzjctsgzcsvwgc
+          pooler="^postgres(ql)?://postgres\.${ref}:[^@:/?#]+@aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com:5432/postgres$"
+          direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
+          if ! [[ "$PETROLEUM_STAGING_DB_URL" =~ $pooler || "$PETROLEUM_STAGING_DB_URL" =~ $direct ]]; then
+            echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was applied."
+            exit 1
+          fi
+          timeout 300 supabase --workdir petroleum db push --db-url "$PETROLEUM_STAGING_DB_URL" --yes
+      - name: Deploy Worker
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -o pipefail
+          pnpm --filter @grain/api exec wrangler deploy --env staging \
+            --var "SUPABASE_PUBLISHABLE_KEY:$SUPABASE_PUBLISHABLE_KEY" | tee "$RUNNER_TEMP/deploy.log"
+          url=$(grep -oE 'https://petroleum\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n 1)
+          if [ -z "$url" ]; then
+            echo "::error::The deploy did not report the petroleum Worker's workers.dev address."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Smoke test
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          fetch() { curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors "$@"; }
+          health=$(fetch "$URL/api/v1/health")
+          echo "/api/v1/health -> $health"
+          test "$health" = '{"status":"ok","service":"api"}'
+          page=$(fetch "$URL/")
+          [[ "$page" == *'<div id="root"></div>'* ]] || { echo "::error::/ did not return the web app."; exit 1; }
+          echo "/ -> web app"
+          # API paths other than the public ones must reach the Worker and require sign-in.
+          for path in /api/v1/me /api/v1/does-not-exist; do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              -H 'Accept: text/html' -H 'Sec-Fetch-Mode: navigate' "$URL$path")
+            echo "$path (no sign-in) -> $status"
+            test "$status" = 401
+          done
+          # The oil and gas data: reachable through the PETROLEUM binding and migrated.
+          ready=$(curl --silent --max-time 60 --write-out '\n%{http_code}' "$URL/api/v1/petroleum/ready" || true)
+          echo "/api/v1/petroleum/ready -> ${ready//$'\n'/ }"
+          [[ "$ready" == *'"status":"ok"'*$'\n'200 ]] || { echo "::error::The oil and gas database is not reachable or not migrated."; exit 1; }

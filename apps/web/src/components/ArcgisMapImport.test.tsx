@@ -416,7 +416,7 @@ describe('how a map’s layers are shown', () => {
 });
 
 describe('Codex’s review of 1f328f9', () => {
-  it('does not add a layer whose own item has a filter GSS cannot send', async () => {
+  it('does not add a layer whose own item has a filter Petroleum cannot send', async () => {
     mockApi({
       [`GET /map-layers${Q}`]: () => Response.json({ layers: [] }),
       [`POST /map-layers/arcgis-item${Q}`]: ({ body }) => {
@@ -454,7 +454,7 @@ describe('Codex’s review of 1f328f9', () => {
     await user.type(within(dialog).getByLabelText('ArcGIS map link'), MAP);
     await user.click(within(dialog).getByRole('button', { name: 'Read map' }));
     const list = await within(dialog).findByRole('list', { name: 'The map’s layers' });
-    expect(list).toHaveTextContent('Its filter on ArcGIS is not one GSS can send.');
+    expect(list).toHaveTextContent('Its filter on ArcGIS is not one Petroleum can send.');
     expect(within(dialog).getByRole('button', { name: 'Add 0 layers' })).toBeDisabled();
   });
 

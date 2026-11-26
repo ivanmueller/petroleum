@@ -221,7 +221,7 @@ describe('signed-in user', () => {
     expect(window.localStorage.getItem('gss.theme')).toBe('light');
   });
 
-  it('turns demo data on and off with a switch above Dark mode, showing Demo beside GSS', async () => {
+  it('turns demo data on and off with a switch above Dark mode, showing Demo beside Petroleum', async () => {
     mockMe(Response.json(ALICE));
     const user = userEvent.setup();
     render(
@@ -244,11 +244,11 @@ describe('signed-in user', () => {
     );
     await user.keyboard('{Escape}');
 
-    // Beside the GSS name (in the menu and, on small screens, the top bar), outside its link.
+    // Beside the Petroleum name (in the menu and, on small screens, the top bar), outside its link.
     const [tag] = screen.getAllByText('Demo');
     expect(tag).toHaveAttribute('title', expect.stringMatching(/^Demo data is on/));
     expect(tag?.closest('a')).toBeNull();
-    expect(screen.getAllByRole('link', { name: 'GSS' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Petroleum' }).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: 'Account' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Demo data' }));
@@ -305,7 +305,7 @@ describe('navigation', () => {
 
   it('names the platform and links home from the logo', () => {
     render(<App />);
-    expect(screen.getAllByRole('link', { name: 'GSS' })[0]).toHaveAttribute('href', '/');
+    expect(screen.getAllByRole('link', { name: 'Petroleum' })[0]).toHaveAttribute('href', '/');
   });
 
   it('opens the menu as a panel on narrow screens and closes it after choosing', async () => {

@@ -221,7 +221,7 @@ function AddMember({ session, onAdded }: { session: DirectorySession; onAdded: (
                 <ol className="mt-1 list-decimal pl-5 text-foreground">
                   <li>
                     In Supabase: Project Settings → API Keys → Secret keys. Create a secret key
-                    named “GSS app” and copy it (it starts with sb_secret_).
+                    named “Petroleum app” and copy it (it starts with sb_secret_).
                   </li>
                   <li>
                     In Cloudflare: Workers &amp; Pages → grain-trading-api-staging → Settings →

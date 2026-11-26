@@ -6,7 +6,7 @@ import type { LandSaleLoad, LandSaleParcelRow, LandSaleSummary } from './land-sa
  * Crown land sales on the oil and gas map (F-242; docs/FEATURES_OIL_GAS.md): the parcels of
  * Alberta Energy and Minerals' public offerings of petroleum and natural gas rights, with
  * their results, as published (docs/DECISIONS.md, 2026-11-21). The department is named with
- * every answer. Nothing here is a price of GSS's, and nothing is estimated.
+ * every answer. Nothing here is a price of Petroleum's, and nothing is estimated.
  */
 
 /**

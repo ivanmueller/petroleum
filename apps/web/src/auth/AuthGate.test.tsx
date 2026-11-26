@@ -55,7 +55,7 @@ function fakeAuth(initial: Partial<FakeState> = {}) {
           totp: {
             qr_code: 'data:image/svg+xml;utf-8,<svg/>',
             secret: 'SYNTHETICSECRET',
-            uri: 'otpauth://totp/GSS:alice@example.test?secret=SYNTHETICSECRET&issuer=GSS',
+            uri: 'otpauth://totp/Petroleum:alice@example.test?secret=SYNTHETICSECRET&issuer=Petroleum',
           },
         }),
       ),

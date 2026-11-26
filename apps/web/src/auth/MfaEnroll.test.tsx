@@ -8,7 +8,7 @@ import { MfaEnroll, setupLink } from './MfaEnroll';
 
 // Synthetic setup data only.
 const SECRET = 'SYNTHETICSECRET';
-const URI = `otpauth://totp/GSS:alice@example.test?secret=${SECRET}&issuer=GSS`;
+const URI = `otpauth://totp/Petroleum:alice@example.test?secret=${SECRET}&issuer=Petroleum`;
 
 function fakeAuth(uri: string | undefined = URI): AuthClient {
   const ok = <T,>(data: T) => Promise.resolve({ data, error: null });
@@ -43,7 +43,7 @@ afterEach(() => {
 describe('setupLink', () => {
   it('keeps an authenticator setup link', () => {
     expect(setupLink(URI)).toBe(URI);
-    expect(setupLink('OTPAUTH://TOTP/GSS:a@example.test?secret=SYNTHETIC')).not.toBeNull();
+    expect(setupLink('OTPAUTH://TOTP/Petroleum:a@example.test?secret=SYNTHETIC')).not.toBeNull();
   });
 
   it('never makes anything else a link', () => {
@@ -51,8 +51,8 @@ describe('setupLink', () => {
     expect(setupLink('')).toBeNull();
     expect(setupLink('javascript:alert(1)')).toBeNull();
     expect(setupLink('https://example.test/otpauth://totp/x')).toBeNull();
-    expect(setupLink('otpauth://hotp/GSS:a?secret=SYNTHETIC')).toBeNull();
-    expect(setupLink('otpauth://totp/GSS a?secret=SYNTHETIC')).toBeNull();
+    expect(setupLink('otpauth://hotp/Petroleum:a?secret=SYNTHETIC')).toBeNull();
+    expect(setupLink('otpauth://totp/Petroleum a?secret=SYNTHETIC')).toBeNull();
   });
 });
 
@@ -91,7 +91,7 @@ describe('MfaEnroll', () => {
     setClipboard(writeText);
     await show('ios');
     expect(
-      screen.getByText('Add GSS to your authenticator app, then enter the 6-digit code it shows.'),
+      screen.getByText('Add Petroleum to your authenticator app, then enter the 6-digit code it shows.'),
     ).toBeInTheDocument();
     // iOS sends every setup link to Apple Passwords, so the link says so.
     expect(screen.getByRole('link', { name: 'Save in Apple Passwords' })).toHaveAttribute(
@@ -105,7 +105,7 @@ describe('MfaEnroll', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Copy setup key' }));
     expect(writeText).toHaveBeenCalledWith(SECRET);
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Copied. In your authenticator app, add a code with “Enter a setup key”, name it GSS and paste.',
+      'Copied. In your authenticator app, add a code with “Enter a setup key”, name it Petroleum and paste.',
     );
   });
 

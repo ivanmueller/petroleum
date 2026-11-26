@@ -1,5 +1,5 @@
 // Alberta time, in which every time on the platform is typed and shown (owner's decision of
-// 2026-10-29, docs/DECISIONS.md): GSS operates from Alberta, so what a due time or a quote's
+// 2026-10-29, docs/DECISIONS.md): Petroleum operates from Alberta, so what a due time or a quote's
 // valid-until time means, and which day is "today", is the same for every viewer wherever
 // their computer is. Times are stored as UTC instants; these helpers convert to and from
 // Alberta wall-clock time.

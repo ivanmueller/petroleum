@@ -63,7 +63,7 @@ describe('the app after a first sign-in', () => {
     email: 'ana@example.test',
     firstName: null,
     lastName: null,
-    organizations: [{ id: 'org-a', name: 'GSS', role: 'viewer' }],
+    organizations: [{ id: 'org-a', name: 'Petroleum', role: 'viewer' }],
   };
 
   it('asks for a new password first, then signs out so the person signs in with it', async () => {

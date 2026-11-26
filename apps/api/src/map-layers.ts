@@ -411,7 +411,7 @@ export async function legendEntries(body: unknown): Promise<LayerLegend['entries
 
 /** A service of pre-drawn squares that are not the standard web Mercator ones (F-141). */
 const TILES_NOT_STANDARD =
-  'This ArcGIS map is drawn ahead of time in squares GSS cannot place on its map (not the standard web map squares).';
+  'This ArcGIS map is drawn ahead of time in squares Petroleum cannot place on its map (not the standard web map squares).';
 
 /** ArcGIS Online's items, where a map's description and data are read (F-138). */
 const ARCGIS_ITEMS = 'https://www.arcgis.com/sharing/rest/content/items';
@@ -470,7 +470,7 @@ function notModified(c: ApiContext, tag: string) {
 }
 const NOT_MEMBER = 'You are not an active member.';
 const ADMINS_ONLY = 'Only admins add, change and remove map layers.';
-const USER_AGENT = 'GSS map layers (Cloudflare Worker)';
+const USER_AGENT = 'Petroleum map layers (Cloudflare Worker)';
 
 /** A web service's answer could not be used. */
 export class LayerServiceError extends Error {

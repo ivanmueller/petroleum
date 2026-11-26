@@ -16,7 +16,7 @@ import { websiteProblem, writtenAddressProblem, type WebAddress } from './websit
 // of 2026-11-08, F-138). An admin pastes a map's link; the Worker reads the map's item from
 // www.arcgis.com and passes it on; these functions, shared by the web app and the API, find the
 // map's id in the link, list its layers bottom to top, and turn ArcGIS's drawing (its
-// "renderer": colours, widths, see-through, zoom range) into a GSS layer's.
+// "renderer": colours, widths, see-through, zoom range) into a Petroleum layer's.
 
 declare const URL: new (input: string) => WebAddress & { searchParams: SearchParamsLike };
 interface SearchParamsLike {
@@ -197,20 +197,20 @@ export function mapOfApp(data: unknown): string | null {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Drawing: ArcGIS's renderer as a GSS layer's colours
+// Drawing: ArcGIS's renderer as a Petroleum layer's colours
 
-/** How a layer is drawn, as GSS keeps it. */
+/** How a layer is drawn, as Petroleum keeps it. */
 export interface LayerStyle {
   colour: string;
   colourField: string | null;
   colours: [string, string][];
   /** Whether values without a colour of their own are drawn. */
   othersShown: boolean;
-  /** Line width in points; null: GSS's usual width. */
+  /** Line width in points; null: Petroleum's usual width. */
   lineWidth: number | null;
   /** 1 is solid. */
   opacity: number;
-  /** True when ArcGIS draws it in a way GSS shows only roughly (classes, pictures, several fields). */
+  /** True when ArcGIS draws it in a way Petroleum shows only roughly (classes, pictures, several fields). */
   approximate: boolean;
 }
 
@@ -329,8 +329,8 @@ function uniqueValueInfos(
 const FIELD = /^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,63}$/;
 
 /**
- * ArcGIS's drawing of a layer as GSS draws it: one colour (simple), a colour per value of a field
- * (unique values), or, for kinds GSS does not draw the same way (class breaks, several fields,
+ * ArcGIS's drawing of a layer as Petroleum draws it: one colour (simple), a colour per value of a field
+ * (unique values), or, for kinds Petroleum does not draw the same way (class breaks, several fields,
  * pictures, heat maps), the closest single colour, marked approximate. `transparency` is the
  * layer's (0 to 100), `layerOpacity` the map's setting for it (0 to 1).
  */
@@ -407,7 +407,7 @@ export function styleOfRenderer(
   return style(symbolPaint(r.symbol) ?? symbolPaint(r.defaultSymbol), true);
 }
 
-/** An opacity GSS keeps: above 0 (a layer never wholly vanishes), at most 1, to 3 places. */
+/** An opacity Petroleum keeps: above 0 (a layer never wholly vanishes), at most 1, to 3 places. */
 function opacityOf(value: number): number {
   return Math.min(1, Math.max(0.05, Math.round(value * 1000) / 1000));
 }
@@ -629,7 +629,7 @@ type GeoJSONGeometry =
 
 /**
  * A feature collection layer kept in the map, as GeoJSON in longitude and latitude (to be checked
- * by normalizeFeatureCollection); null when its coordinates are in a system GSS does not convert
+ * by normalizeFeatureCollection); null when its coordinates are in a system Petroleum does not convert
  * (only web Mercator and longitude and latitude are).
  */
 export function featureSetToGeoJSON(
@@ -657,10 +657,10 @@ export function featureSetToGeoJSON(
 // ---------------------------------------------------------------------------------------------
 // A map's layers
 
-/** One of a map's layers, as GSS would add it. */
+/** One of a map's layers, as Petroleum would add it. */
 export interface WebMapLayer {
   title: string;
-  /** What GSS adds it as; null when GSS does not take this kind (`problem` says why). */
+  /** What Petroleum adds it as; null when Petroleum does not take this kind (`problem` says why). */
   kind: MapLayerKind | null;
   /** A web service's address, as the map gives it. */
   url: string | null;
@@ -708,7 +708,7 @@ function numberOr<T>(value: unknown, fallback: T): number | T {
 }
 
 /**
- * The map's filter on a layer: none, one GSS sends (safeFilter, as the API and the database
+ * The map's filter on a layer: none, one Petroleum sends (safeFilter, as the API and the database
  * check it), or refused, so a layer whose filter cannot be kept is never added unfiltered
  * (Codex's review of 1f328f9).
  */
@@ -725,7 +725,7 @@ function narrower(a: number | null, b: number | null, pick: (x: number, y: numbe
   return ok(a) ? a : ok(b) ? b : null;
 }
 
-export const FILTER_REFUSED = 'Its filter on ArcGIS is not one GSS can send.';
+export const FILTER_REFUSED = 'Its filter on ArcGIS is not one Petroleum can send.';
 
 /**
  * A map's layers, bottom to top (the order ArcGIS draws them in): from its data
@@ -811,7 +811,7 @@ export function webMapLayers(data: unknown): WebMapLayer[] {
             sr,
           );
           const name = arcgisPlainText(innerDefinition?.name, 200);
-          // GSS cannot filter features kept in the map as ArcGIS does, so a filtered one is not
+          // Petroleum cannot filter features kept in the map as ArcGIS does, so a filtered one is not
           // added with all of them (Codex's review of 1f328f9).
           const filtered =
             base.definitionExpression !== null ||
@@ -829,10 +829,10 @@ export function webMapLayers(data: unknown): WebMapLayer[] {
             kind: geojson && !filtered ? 'file' : null,
             collection: filtered ? null : geojson,
             problem: filtered
-              ? 'Its features are kept in the map with a filter GSS cannot apply to them.'
+              ? 'Its features are kept in the map with a filter Petroleum cannot apply to them.'
               : geojson
                 ? null
-                : 'Its features are in a coordinate system GSS does not convert.',
+                : 'Its features are in a coordinate system Petroleum does not convert.',
           });
         }
         if (inner.length === 0) {
@@ -850,7 +850,7 @@ export function webMapLayers(data: unknown): WebMapLayer[] {
       ) {
         const source = base.url ? parseLayerSource(base.url) : null;
         if (!source?.ok) {
-          out.push({ ...base, problem: 'Its web address is not one GSS takes.' });
+          out.push({ ...base, problem: 'Its web address is not one Petroleum takes.' });
           continue;
         }
         if (type === 'WMS') {
@@ -894,7 +894,7 @@ export function webMapLayers(data: unknown): WebMapLayer[] {
       }
       out.push({
         ...base,
-        problem: `GSS does not take ArcGIS’s ${LAYER_KIND_NAMES[type] ?? (type || 'unnamed')} layers yet.`,
+        problem: `Petroleum does not take ArcGIS’s ${LAYER_KIND_NAMES[type] ?? (type || 'unnamed')} layers yet.`,
       });
     }
   };
@@ -913,7 +913,7 @@ export function itemLayerDrawing(
   renderer: unknown;
   transparency: number;
   definitionExpression: string | null;
-  /** The item has a filter GSS cannot send: the layer is not added (Codex's review of 1f328f9). */
+  /** The item has a filter Petroleum cannot send: the layer is not added (Codex's review of 1f328f9). */
   definitionRefused: boolean;
   minScale: number | null;
   maxScale: number | null;

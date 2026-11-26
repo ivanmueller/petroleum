@@ -50,17 +50,17 @@ jobs:
       - name: Start local Supabase
         run: |
           for attempt in 1 2 3; do
-            if supabase start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector; then
+            if supabase --workdir petroleum start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector; then
               break
             fi
             echo "::warning::Supabase did not start (attempt $attempt of 3); what holds port 54322:"
             # Every state, not only listeners: an outgoing or closing connection can hold it too.
             sudo ss -tanp 'sport = :54322' || true
             docker ps -a --format '{{.Names}} {{.Status}} {{.Ports}}' || true
-            supabase stop --no-backup || true
+            supabase --workdir petroleum stop --no-backup || true
             sleep 15
           done
-          supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          supabase --workdir petroleum status -o env > "$RUNNER_TEMP/supabase.env"
       # Build the web app and configure the local Worker against that Supabase.
       # These are the CLI's well-known local development keys, not secrets.
       - name: Point the app at local Supabase
@@ -73,7 +73,8 @@ jobs:
             fi
           done
           APP_API_URL="postgresql://app_api:ci-only-app-api-password@127.0.0.1:54322/postgres"
-          PETRO_API_URL="postgresql://petro_api:ci-only-petro-api-password@127.0.0.1:54322/petroleum"
+          # One database holds both schemas (F-313): the two logins reach the same one.
+          PETRO_API_URL="postgresql://petro_api:ci-only-petro-api-password@127.0.0.1:54322/postgres"
           {
             echo "VITE_SUPABASE_URL=$API_URL"
             echo "VITE_SUPABASE_PUBLISHABLE_KEY=$ANON_KEY"
@@ -83,11 +84,8 @@ jobs:
             echo "E2E_DATABASE_URL=$DB_URL"
             echo "API_TEST_ADMIN_DATABASE_URL=$DB_URL"
             echo "API_TEST_DATABASE_URL=$APP_API_URL"
-            # The staging Worker's Hyperdrive binding points at the local database in wrangler dev.
-            echo "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=$APP_API_URL"
-            # The oil and gas database (F-247), the same way: petro_api on the local "petroleum"
-            # database, for the API's database tests and the Worker's PETROLEUM binding in
-            # wrangler dev (F-247-1-D1-04).
+            # The oil and gas data the same way, as petro_api, for the API's database tests and
+            # the Worker's PETROLEUM binding in wrangler dev (F-247-1-D1-04).
             echo "PETROLEUM_TEST_DATABASE_URL=$PETRO_API_URL"
             echo "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_PETROLEUM=$PETRO_API_URL"
           } >> "$GITHUB_ENV"
@@ -95,20 +93,12 @@ jobs:
           printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\nDATABASE_URL=%s\nSUPABASE_SECRET_KEY=%s\nPETROLEUM_DATABASE_URL=%s\n' \
             "$API_URL" "$ANON_KEY" "$APP_API_URL" "$SERVICE_ROLE_KEY" "$PETRO_API_URL" > apps/api/.dev.vars.staging
       - run: pnpm build
-      # Runs before app_api has a login: the suite checks migrations never grant one.
+      # Every migration, accounts and oil and gas, applied from scratch by `supabase start`, then
+      # every pgTAP test. Runs before app_api has a login: the suite checks migrations never grant one.
       - name: Database tests
-        run: supabase test db
-      # The oil and gas database (petroleum-staging, F-247): its own migrations and pgTAP tests, in a
-      # second database of the same local Postgres (roles are shared, as on Supabase). The tests run
-      # on grain's Docker network, the one the local Supabase started.
-      - name: Oil and gas database tests
-        run: |
-          psql "$API_TEST_ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "create database petroleum"
-          url="${API_TEST_ADMIN_DATABASE_URL%/*}/petroleum"
-          supabase --workdir petroleum db push --db-url "$url" --yes
-          supabase --workdir petroleum --network-id supabase_network_gss test db --db-url "$url"
-      # The API's database role gets a login for this throwaway database only.
-      - name: Enable the app_api and petro_api logins (local databases only)
+        run: supabase --workdir petroleum test db
+      # The API's database roles get logins for this throwaway database only.
+      - name: Enable the app_api and petro_api logins (local database only)
         run: >-
           psql "$API_TEST_ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -q
           -c "alter role app_api with login password 'ci-only-app-api-password'"

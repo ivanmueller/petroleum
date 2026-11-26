@@ -409,7 +409,7 @@ function drawnOverlayLayers(map: mapboxgl.Map, overlays: readonly MapOverlay[]):
   return overlays.flatMap((o) => overlayLayerIds(o.id)).filter((id) => map.getLayer(id));
 }
 
-/** GSS's usual line width, widening with the zoom. */
+/** Petroleum's usual line width, widening with the zoom. */
 const USUAL_LINE_WIDTH: mapboxgl.ExpressionSpecification = [
   'interpolate',
   ['linear'],

@@ -144,7 +144,7 @@ export function YourName({
     <AuthCard title="Your name">
       <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
         <p className="text-sm text-muted-foreground">
-          How should GSS show you to the team? You can ask an admin to change it later.
+          How should Petroleum show you to the team? You can ask an admin to change it later.
         </p>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-first`} className="text-sm font-medium">

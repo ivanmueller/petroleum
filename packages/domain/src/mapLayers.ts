@@ -308,7 +308,7 @@ export function balancedFilter(text: string): boolean {
   return depth === 0 && !quoted;
 }
 
-/** A publisher's filter GSS sends: DEFINITION_EXPRESSION and balanced. */
+/** A publisher's filter Petroleum sends: DEFINITION_EXPRESSION and balanced. */
 export function safeFilter(text: string): boolean {
   return DEFINITION_EXPRESSION.test(text) && balancedFilter(text);
 }
@@ -411,7 +411,7 @@ export interface MapLayerView {
   onlyValues: string[];
   /** A live lines layer's zoomed-out view (F-134), or null before one is prepared. */
   overview: MapLayerOverviewInfo | null;
-  /** As ArcGIS presents it (F-138): line width in points (null: GSS's usual), opacity, zooms. */
+  /** As ArcGIS presents it (F-138): line width in points (null: Petroleum's usual), opacity, zooms. */
   lineWidth: number | null;
   opacity: number;
   minZoom: number | null;
@@ -886,7 +886,7 @@ const WEB_MERCATOR_ORIGIN = 20_037_508.342787;
  * The levels of an ArcGIS service's pre-drawn squares, from its description (?f=json), when they
  * are the standard web Mercator squares Mapbox uses (256 pixels, the world's corner as origin,
  * each level's scale half the last's), so square z/x/y is ArcGIS's tile z/y/x; null when it has
- * none, or squares of another kind GSS cannot place. The levels it has are its minLOD to maxLOD
+ * none, or squares of another kind Petroleum cannot place. The levels it has are its minLOD to maxLOD
  * when it states them, else all those it lists.
  */
 export function standardTileLevels(description: unknown): { min: number; max: number } | null {

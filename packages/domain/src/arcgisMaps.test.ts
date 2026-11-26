@@ -458,8 +458,8 @@ describe('webMapLayers', () => {
     expect(layers.map((l) => [l.title, l.kind, l.problem])).toEqual([
       ['Amtrak Lines', 'file', null],
       ['Canadian Pacific / Kansas City', 'arcgis_features', null],
-      ['Basemap labels', null, 'GSS does not take ArcGIS’s vector tile layers yet.'],
-      ['Bad filter', null, 'Its filter on ArcGIS is not one GSS can send.'],
+      ['Basemap labels', null, 'Petroleum does not take ArcGIS’s vector tile layers yet.'],
+      ['Bad filter', null, 'Its filter on ArcGIS is not one Petroleum can send.'],
       ['Elevation', 'arcgis_image', null],
       ['Weather', 'wms', null],
     ]);
@@ -567,7 +567,7 @@ describe('Codex’s review of 1f328f9', () => {
       operationalLayers: [{ layerType: 'ArcGISFeatureLayer', title: 'F', featureCollection: fc }],
     });
     expect(kept).toMatchObject({ kind: null, collection: null });
-    expect(kept?.problem).toMatch(/filter GSS cannot apply/);
+    expect(kept?.problem).toMatch(/filter Petroleum cannot apply/);
     const own = itemLayerDrawing(
       { layers: [{ id: 0, layerDefinition: { definitionExpression: '1=1) OR (1=1' } }] },
       0,
@@ -824,7 +824,7 @@ describe('pre-drawn picture maps (F-141)', () => {
     expect(tilesOnly({ capabilities: 'Map,Query,Data' })).toBe(false);
   });
 
-  it('refuses squares GSS cannot place', () => {
+  it('refuses squares Petroleum cannot place', () => {
     expect(standardTileLevels({ ...tiled, singleFusedMapCache: false })).toBeNull();
     for (const tileInfo of [
       { ...tiled.tileInfo, rows: 512, cols: 512 },

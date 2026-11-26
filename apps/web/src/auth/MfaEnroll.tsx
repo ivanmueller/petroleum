@@ -65,7 +65,7 @@ function CopyKey({ secret, primary }: { secret: string; primary: boolean }) {
       {copied && (
         <p role="status" className="text-xs text-muted-foreground">
           {copied === 'yes'
-            ? 'Copied. In your authenticator app, add a code with “Enter a setup key”, name it GSS and paste.'
+            ? 'Copied. In your authenticator app, add a code with “Enter a setup key”, name it Petroleum and paste.'
             : 'Could not copy. Type the key below into your authenticator app.'}
         </p>
       )}
@@ -74,7 +74,7 @@ function CopyKey({ secret, primary }: { secret: string; primary: boolean }) {
 }
 
 /**
- * First sign-in: adds GSS to the person's authenticator app. A computer shows the QR code to
+ * First sign-in: adds Petroleum to the person's authenticator app. A computer shows the QR code to
  * scan with a phone. A phone cannot scan its own screen: an iPhone copies the key for Google
  * or Microsoft Authenticator, or saves it in Apple Passwords (where iOS sends every setup
  * link, whatever app is installed); Android opens the authenticator app with the link.
@@ -133,7 +133,7 @@ export function MfaEnroll({
       <div className="flex flex-col gap-4 text-sm">
         <p>
           {phone
-            ? 'Add GSS to your authenticator app, then enter the 6-digit code it shows.'
+            ? 'Add Petroleum to your authenticator app, then enter the 6-digit code it shows.'
             : 'Scan this code with the authenticator app on your phone, then enter the 6-digit code it shows.'}
         </p>
         <FieldError message={error} />

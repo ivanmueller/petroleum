@@ -13,31 +13,50 @@ interface HyperdriveBinding {
   localConnectionString?: string;
 }
 
-function stagingHyperdrive(): HyperdriveBinding[] {
+interface Staging {
+  name: string;
+  vars: Record<string, string>;
+  hyperdrive: HyperdriveBinding[];
+  triggers?: { crons: string[] };
+  send_email?: unknown;
+  r2_buckets?: unknown;
+}
+
+function staging(): Staging {
   const path = new URL('../wrangler.jsonc', import.meta.url);
   const parsed = ts.parseConfigFileTextToJson('wrangler.jsonc', readFileSync(path, 'utf8'));
   expect(parsed.error).toBeUndefined();
-  const config = parsed.config as { env: { staging: { hyperdrive: HyperdriveBinding[] } } };
-  return config.env.staging.hyperdrive;
+  return (parsed.config as { env: { staging: Staging } }).env.staging;
 }
 
+/** The other platform's Worker, sign-in project and accounts database connection (F-313). */
+const OTHER_PLATFORM = [
+  'grain-trading-api',
+  'nfwizbcpjpqxdoojfbdr',
+  'bbc915879c6848abaa08605ff7d7825c',
+];
+
 describe('apps/api/wrangler.jsonc, env.staging', () => {
-  it("binds grain's database and the oil and gas database, each to its own configuration", () => {
-    const bindings = stagingHyperdrive();
-    expect(bindings.map((b) => b.binding).sort()).toEqual(['HYPERDRIVE', 'PETROLEUM']);
-    const grain = bindings.find((b) => b.binding === 'HYPERDRIVE');
-    const petroleum = bindings.find((b) => b.binding === 'PETROLEUM');
-    expect(grain?.id).toBe('bbc915879c6848abaa08605ff7d7825c');
-    // gss-petroleum-staging, as printed by "Set up Hyperdrive (staging)" for petroleum.
-    expect(petroleum?.id).toBe('b78486b05a3e4a7bab6037599af5c97b');
-    expect(petroleum?.id).not.toBe(grain?.id);
+  it("is this platform's Worker and project, with nothing of the other platform", () => {
+    const config = staging();
+    expect(config.name).toBe('petroleum');
+    expect(config.vars.SUPABASE_URL).toBe('https://ubgyatbzjctsgzcsvwgc.supabase.co');
+    const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+    for (const value of OTHER_PLATFORM) expect(text).not.toContain(value);
+    // No mail, no received-mail bucket, and no schedule while the other repository still loads.
+    expect(config.send_email).toBeUndefined();
+    expect(config.r2_buckets).toBeUndefined();
+    expect(config.triggers?.crons ?? []).toEqual([]);
   });
 
-  it('gives the oil and gas binding a local address on this machine only, as petro_api', () => {
-    const petroleum = stagingHyperdrive().find((b) => b.binding === 'PETROLEUM');
+  it('binds the oil and gas data, with a local address on this machine only, as petro_api', () => {
+    const petroleum = staging().hyperdrive.find((b) => b.binding === 'PETROLEUM');
+    // gss-petroleum-staging: petroleum-staging as petro_api, in the owner's Cloudflare account.
+    expect(petroleum?.id).toBe('b78486b05a3e4a7bab6037599af5c97b');
     const local = new URL(petroleum?.localConnectionString ?? '');
     expect(local.hostname).toBe('127.0.0.1');
     expect(local.username).toBe('petro_api');
-    expect(local.pathname).toBe('/petroleum');
+    // One database holds both schemas.
+    expect(local.pathname).toBe('/postgres');
   });
 });

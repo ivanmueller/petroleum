@@ -30,7 +30,7 @@ import { Input } from './ui/input';
 // Layers from an ArcGIS map, presented as ArcGIS presents them (the owner's request and answers
 // of 2026-11-08, F-138). An admin pastes a map's link; the Worker reads the map from ArcGIS
 // Online; each of its layers is listed with ArcGIS's drawing (its colours, line width, opacity
-// and zoom range, from the map, else the layer's own item, else its service) and added as a GSS
+// and zoom range, from the map, else the layer's own item, else its service) and added as a Petroleum
 // layer, bottom to top, so the Layers panel lists them under the map's title in ArcGIS's order.
 // Live lines layers then get their zoomed-out views, one after another.
 
@@ -182,7 +182,7 @@ async function planLayers(
         }
       }
     } catch (reason) {
-      // A service that answered but is not one GSS can draw says why; one that did not answer, so.
+      // A service that answered but is not one Petroleum can draw says why; one that did not answer, so.
       problem =
         reason instanceof ApiError && reason.status === 422
           ? reason.message
@@ -505,7 +505,7 @@ export function ImportArcgisMapForm({
                     </span>
                     {takes && layer.style.approximate && (
                       <span className="pl-6 text-xs text-warning">
-                        ArcGIS draws this in a way GSS shows only roughly (in one colour, or its own
+                        ArcGIS draws this in a way Petroleum shows only roughly (in one colour, or its own
                         colours without patterns or symbols).
                       </span>
                     )}

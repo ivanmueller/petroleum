@@ -1,21 +1,21 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "grain-trading-api",
+  "name": "petroleum",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   // postgres.js (the database driver) needs Node.js APIs such as Buffer.
   "compatibility_flags": ["nodejs_compat"],
-  // CI runs `wrangler deploy --env staging`, which publishes grain-trading-api-staging
-  // on workers.dev. The top-level config is for local `wrangler dev` of the API alone;
-  // production gets its own environment and an approval-gated workflow later.
+  // The Deploy workflow runs `wrangler deploy --env staging`, which publishes the Worker named
+  // below on workers.dev. The top-level config is for local `wrangler dev` of the API alone.
   "env": {
     "staging": {
-      // Public values: the project URL and publishable key are meant to be known.
+      "name": "petroleum",
+      // Public values: the project URL is meant to be known. The publishable key (public too) is
+      // passed by the Deploy workflow from the repository variable SUPABASE_PUBLISHABLE_KEY.
       // Access is enforced by Supabase Auth and by the API's own checks.
       // `wrangler dev --env staging` reads overrides from .dev.vars.staging (gitignored).
       "vars": {
-        "SUPABASE_URL": "https://nfwizbcpjpqxdoojfbdr.supabase.co",
-        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_4gRcidcCPr7dsdATHL57nQ_QNY0SNAc",
+        "SUPABASE_URL": "https://ubgyatbzjctsgzcsvwgc.supabase.co",
       },
       // The same Worker serves the web app built by `pnpm build`, so the browser and
       // API share one origin. /api/* always reaches the Worker; any other unknown
@@ -25,39 +25,25 @@
         "not_found_handling": "single-page-application",
         "run_worker_first": ["/api/*"],
       },
-      // Cloudflare Hyperdrive in front of Supabase: it verifies Supabase's certificate,
-      // which the Workers runtime cannot (docs/DECISIONS.md). Created by the "Set up
-      // Hyperdrive (staging)" workflow. `wrangler dev` reads the local database from
-      // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
-      // PETROLEUM: the oil and gas database, petroleum-staging (F-247), configuration
-      // gss-petroleum-staging, created the same way with the choice "petroleum". For
-      // `wrangler dev` it has a local address here (a throwaway local database's local-only
-      // password, not a secret), so the Worker starts on a machine without that database (its
-      // routes then answer 503); CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_PETROLEUM, as CI
-      // sets, takes precedence.
+      // Cloudflare Hyperdrive in front of Supabase: it verifies Supabase's certificate, which
+      // the Workers runtime cannot (docs/DECISIONS.md). Both bindings reach the one project,
+      // petroleum-staging, under different logins: PETROLEUM as petro_api (the oil and gas
+      // data; for now the connection the other repository's Worker also uses, in the same
+      // Cloudflare account), and HYPERDRIVE as app_api (accounts), added once the owner has
+      // created its connection. Until then the Worker answers sign-in-dependent routes with
+      // "database unavailable". `wrangler dev` reads local addresses from
+      // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING>, as CI sets them.
       "hyperdrive": [
-        { "binding": "HYPERDRIVE", "id": "bbc915879c6848abaa08605ff7d7825c" },
         {
           "binding": "PETROLEUM",
           "id": "b78486b05a3e4a7bab6037599af5c97b",
-          "localConnectionString": "postgresql://petro_api:local-only-petro-api-password@127.0.0.1:54322/petroleum",
+          "localConnectionString": "postgresql://petro_api:local-only-petro-api-password@127.0.0.1:54322/postgres",
         },
       ],
-      // Cloudflare Email Service (src/email.ts, F-114): email a person writes and sends from a
-      // company's page. The domain and the one organization that sends from it are Worker
-      // secrets the owner adds (EMAIL_DOMAIN, EMAIL_ORGANIZATION_ID); without them, sending
-      // answers "not set up".
-      "send_email": [{ "name": "EMAIL" }],
-      // Received mail (src/receive-mail.ts, F-114 step 4a): each message's raw bytes, kept for
-      // good, and the markers of messages waiting for the database. Private: only this Worker
-      // reads it (no public access, no key anywhere). Created once by the owner in the
-      // dashboard (Cloudflare → R2 → Create bucket) before the first deploy that names it.
-      "r2_buckets": [{ "binding": "EMAIL_FILES", "bucket_name": "gss-mail-staging" }],
-      // The Bank of Canada's USD/CAD rate (src/fx.ts), times in UTC. The Bank publishes by
-      // 16:30 Ottawa time on business days: 22:15 UTC is after that all year (17:15 or 18:15
-      // in Ottawa), and 14:15 UTC the next morning picks up a rate published late or a run
-      // that failed. Locally: `wrangler dev --test-scheduled`, then /__scheduled.
-      "triggers": { "crons": ["15 14,22 * * *", "*/2 * * * *"] },
+      // No schedule yet: the other repository still fetches the AER's daily lists into the same
+      // database. On the day the owner switches over, "15 14,22 * * *" goes here and comes out
+      // of the other repository the same day.
+      "triggers": { "crons": [] },
       // Keeps Workers Logs on across deploys (the API logs secret-free failure reasons).
       "observability": {
         "logs": {

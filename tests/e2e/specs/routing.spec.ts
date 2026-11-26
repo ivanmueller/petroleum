@@ -22,7 +22,7 @@ test('other unknown paths load the web app', async ({ page }) => {
 
   expect(response?.status()).toBe(200);
   await expect(page.getByText('This page does not exist.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'GSS' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Petroleum' })).toBeVisible();
 });
 
 // F-247 part 1b: the Worker reaches the oil and gas data through its PETROLEUM binding (as

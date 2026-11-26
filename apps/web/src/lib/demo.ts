@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 // Demo data: whether the workspace shows the made-up sellers, buyers and prices of
 // data/synthetic.ts. The profile menu's Demo data switch turns it on and off; the choice is
 // kept in this browser (localStorage) and is off until someone turns it on. While it is on,
-// "Demo" shows beside the GSS name on every page, so made-up prices are never taken for real
+// "Demo" shows beside the Petroleum name on every page, so made-up prices are never taken for real
 // ones (owner's decision, docs/DECISIONS.md).
 
 export const DEMO_STORAGE_KEY = 'gss.demo';

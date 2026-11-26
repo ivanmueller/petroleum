@@ -1,11 +1,11 @@
-import { Wheat } from 'lucide-react';
+import { Layers } from 'lucide-react';
 
 import { useDemoData } from '../lib/demo';
 import { Link } from '../lib/router';
 import { cn } from '../lib/utils';
 import { Badge } from './ui/badge';
 
-/** The logo's place. Until there is a logo, a neutral tile with a wheat ear stands in. */
+/** The logo's place. Until there is a logo, a neutral tile with map layers stands in. */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <span
@@ -15,7 +15,7 @@ export function BrandMark({ className }: { className?: string }) {
         className,
       )}
     >
-      <Wheat className="size-4.5" />
+      <Layers className="size-4.5" />
     </span>
   );
 }
@@ -27,7 +27,7 @@ export function Brand() {
     <span className="flex items-center gap-2">
       <Link href="/" className="flex w-fit items-center gap-2.5 rounded-control">
         <BrandMark />
-        <span className="text-base font-semibold tracking-tight">GSS</span>
+        <span className="text-base font-semibold tracking-tight">Petroleum</span>
       </Link>
       {demo && (
         <Badge

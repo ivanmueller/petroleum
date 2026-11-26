@@ -8,7 +8,7 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-4 py-10 text-foreground">
       <div className="flex items-center gap-2.5">
         <BrandMark />
-        <p className="text-base font-semibold tracking-tight">GSS</p>
+        <p className="text-base font-semibold tracking-tight">Petroleum</p>
       </div>
       <Card asChild>
         <main className="w-full max-w-sm p-6 shadow-sm">

@@ -139,7 +139,7 @@ export function colourExpression(
 
 /**
  * How a layer is drawn as ArcGIS presents it (F-138): its line width in screen pixels (null:
- * GSS's usual, widening with the zoom), opacity and the zooms it shows between.
+ * Petroleum's usual, widening with the zoom), opacity and the zooms it shows between.
  */
 export interface OverlayLook {
   lineWidth: number | null;
@@ -148,7 +148,7 @@ export interface OverlayLook {
   maxZoom: number | null;
 }
 
-/** GSS's usual look, for layers added by hand. */
+/** Petroleum's usual look, for layers added by hand. */
 export const USUAL_LOOK: OverlayLook = {
   lineWidth: null,
   opacity: 1,
