@@ -2,17 +2,15 @@
 
 Where things stand, the latest merges and the next exact task. Kept short (`scripts/guard-docs.test.js`): when "Latest merges" grows past about twenty lines, the oldest move to `docs/CHANGELOG.md`, word for word. The tracker is `docs/FEATURES.md`.
 
-## Status (2026-11-26)
+## Status (2026-11-26, evening)
 
-- **This repository** (`ivanmueller/petroleum`, private) is a copy, with its history, of the repository of another platform at its commit `6a4f371`, pushed as the side branch `seed`. There is no `main` yet: the owner makes `seed` the main branch once Codex approves its commits (step 1 of `docs/PETROLEUM_SPLIT_PLAN.md`, section 4.2). Codex's first review found it not sound (13 findings, `docs/reviews/F-313-1.md`); the fixes are on `seed`, waiting for its re-review.
-- **Nothing is deployed.** This platform has no Worker, no database, no address and no keys yet. The oil and gas map still runs from the other repository, unchanged, until the owner disconnects it (step 8).
-- **Switched off:** the deploy, the database connection setup, all eleven data loads (three of them scheduled) and Dependabot (`.github/workflows-off/`, `.github/dependabot.off.yml`). They still name the other platform's Worker, sign-in project and database connections, so none may run until it has been pointed at this platform and reviewed.
-- **Active once Actions are on:** CI (`check`, on throwaway local databases), the Merge policy and the policy refresh.
-- **The rules:** `AGENTS.md`, rewritten for this platform. The process is strict from the first commit on `main`: four tiers, Codex's review, the owner's approval for governance (`docs/AI_WORKFLOW.md` §11.5 to §11.8).
-- **The other platform's code is still in the tree** (its pages, its Worker routes, its 69 migrations); step 2 removes it in three pull requests.
-- **Unreviewed:** everything in the copy, until its review section is done. None of the eight sections has started.
-- **Owner-only mode:** recorded as on (`scripts/review-lock.json`), a record in Git only: nothing reads it at run time until step 3 builds the mode.
-- **Carried findings:** `docs/reviews/CARRIED.md`, ten rows, each to be closed by its section's audit.
+- **The approach changed (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, last entry). The review loop on `seed` is stopped; its findings wait in `docs/reviews/F-313-1.md`.
+- **Grain is removed** from the web app (sign-in, the map at `/`, Team), the Worker (health, readiness, sign-in, `/me`, members, Ask, `/petroleum`), the domain package, the scripts and the browser tests. Left for later: grain's drawing inside the shared map component, and six domain modules the place lookup still imports.
+- **One database:** `petroleum/supabase/` is the only migrations folder; the accounts schema is six new migrations after the oil and gas ones, for the existing project `petroleum-staging`.
+- **The Worker** is named `petroleum` (`apps/api/wrangler.jsonc`), signs people in through `petroleum-staging`, reaches the data through the existing oil and gas Hyperdrive connection, and has no schedule. Its accounts connection waits for the owner.
+- **Not yet live:** nothing is deployed. The deploy is written (`.github/workflows-off/deploy.yml`) and waits for the owner to switch it on; the owner's setup steps are below.
+- **The other repository** keeps the old map, its loaders and the AER fetch, into the same database, until the owner switches over.
+- **The merge gate** is strict; the owner may set it to light (`PROCESS` in `scripts/review-gate.js`).
 
 ## Latest merges
 
@@ -31,10 +29,7 @@ None yet: the two commits on `seed` are not merges.
 
 ## Next exact task
 
-1. **Codex re-reviews the fixes on `seed`** (step 1.2, round 2), on the owner's computer, verifying each finding of `docs/reviews/F-313-1.md`.
-2. **The owner's eight steps** (`docs/AI_WORKFLOW.md` §11.9): nothing inherited; `main` protected before it exists; `seed` renamed to `main`; Actions on; the two checks registered by a throwaway draft pull request; the labels; automatic merging last.
-3. **Two test pull requests** shown to be blocked (step 1.4): one with its review evidence missing, one that deletes a migration.
-4. Then step 2.1, the web app's strip (F-313-2a): high risk, so its plan and Codex's design review come before any code.
+The owner's setup, `docs/SETUP.md`: move `petroleum-staging` into its own Supabase organization; the GitHub secrets and variable; `seed` made `main`; the deploy switched on and run; the accounts login and the first account in Supabase; the accounts Hyperdrive connection, whose ID Claude then adds to `wrangler.jsonc`; the Worker's secrets. Then the owner signs in at the new address.
 
 ## How to run things
 
