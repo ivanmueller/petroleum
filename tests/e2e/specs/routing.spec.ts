@@ -32,7 +32,8 @@ test('the oil and gas database answers through the Worker', async ({ page, reque
   expect(ready.status()).toBe(200);
   expect(await ready.json()).toEqual({ status: 'ok', service: 'petroleum' });
 
-  await page.goto('/');
+  // The profile menu, shown once the session is confirmed, is on every page but the map.
+  await page.goto('/team');
   await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
   const token = await page.evaluate(() => {
     for (const key of Object.keys(localStorage)) {

@@ -5,7 +5,8 @@ import { choose } from './choose';
 import { E2E_USER, NEW_LOGIN_PREFIX, OTHER_ORG } from './supabase';
 
 async function accessToken(page: Page): Promise<string> {
-  await page.goto('/');
+  // The profile menu, shown once the session is confirmed, is on every page but the map.
+  await page.goto('/team');
   await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
   return page.evaluate(() => {
     for (const key of Object.keys(localStorage)) {
@@ -19,8 +20,8 @@ async function accessToken(page: Page): Promise<string> {
 }
 
 test('the Team page lists the admin and needs a first name for a new login', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Team' }).click();
+  // The home page is the map, which has no menu, so the Team page is opened by its address.
+  await page.goto('/team');
   const table = page.getByRole('table', { name: 'Team members' });
   const me = table.getByRole('row').filter({ hasText: E2E_USER.email });
   await expect(me).toContainText('You');
