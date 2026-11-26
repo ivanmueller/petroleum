@@ -1,10 +1,17 @@
 // Runs one Codex review of a committed snapshot (docs/AI_WORKFLOW.md §11.5, §11.7). Used by the
 // codex-review skill; Claude runs it as a background command and is notified when it exits.
 //
-//   node .claude/skills/codex-review/run-review.js --id F-320 --mode checkpoint [--sha HEAD] [--base <ref>]
-//   node .claude/skills/codex-review/run-review.js --id F-320 --mode rereview   [--sha HEAD] [--base <ref>]
+// A pull request gets one design review of its plan (high risk and governance), one full review of
+// the whole change, and at most two verifications of the fixes (F-324, docs/AI_WORKFLOW.md §11.5):
+//
 //   node .claude/skills/codex-review/run-review.js --id F-320 --mode design --plan <file> [--sha <ref>]
-//   node .claude/skills/codex-review/run-review.js --id F-320 --mode final [--sha HEAD]   (high risk: whole PR)
+//       (the plan, read beside the merge base with the target branch unless --sha says otherwise)
+//   node .claude/skills/codex-review/run-review.js --id F-320 --mode final [--sha HEAD]
+//       (the full review, high risk and governance)
+//   node .claude/skills/codex-review/run-review.js --id F-320 --mode checkpoint [--sha HEAD] [--base <ref>]
+//       (the full review, normal risk)
+//   node .claude/skills/codex-review/run-review.js --id F-320 --mode rereview   [--sha HEAD] [--base <ref>]
+//       (a verification: the fixes, and what changed since the last reviewed commit)
 //   node .claude/skills/codex-review/run-review.js --id AUDIT-B --mode audit [--sha <commit on main>]
 //       (a review section as it stands: the files of docs/reviews/AUDIT-B.md's Files table)
 //   options: --owner-approved (only when the owner allowed rounds beyond the limits),
@@ -15,10 +22,10 @@
 //
 // What it does:
 //   1. Allocates the next round under a lock, so two reviews never share a round or an output
-//      folder. Design reviews are D1, D2… and do not count. Code and audit rounds 1 to 5 run;
-//      beyond 5, or after an escalation, only with --owner-approved (the owner's rule of
-//      2026-11-19, F-251; the rule is roundAllowed in scripts/review-register.js, shared with the
-//      GitHub check).
+//      folder. Design reviews are D1, D2… and do not count. Code rounds 1 to 3 run (audit rounds 1
+//      to 5); beyond that, or after an escalation, only with --owner-approved (the owner's rule of
+//      2026-11-26, F-324; the rule is roundAllowed in scripts/review-register.js, shared with the
+//      GitHub check). A second full review of the same pull request is refused.
 //   2. Adds a detached git worktree of the commit in ../petroleum-review/<unique>: Codex sees
 //      exactly that commit (tracked files only), never the working tree Claude keeps editing.
 //   3. Runs the Codex CLI (`codex exec`, installed by the official Codex plugin) with a read-only
@@ -32,10 +39,11 @@
 //      detail, and no real record ever goes into what Codex is given or what it writes).
 //   5. Removes only the worktree it created, and prints the findings with probable duplicates, the
 //      tier Codex found, and for an audit the files it did not read whole.
-//   6. Records the round's issue count (new findings plus fixes Codex found not fixed, one problem
-//      counted once) and stops the loop for the owner when the same fix is found not fixed two
-//      rounds running without the count falling, or when Codex raises again a P1 or P2 that
-//      Claude rejected or accepted (a disagreement on a significant issue).
+//   6. Decides which findings count as pre-existing (their lines unchanged since the merge base;
+//      for a serious one, Codex's own word too), moves to the observations what a verification
+//      raised that its diff did not cause, records the round's finding count, and stops the loop
+//      for the owner when the same serious fix is found not fixed two rounds running, or when
+//      Codex raises again a serious finding that Claude rejected or accepted.
 //
 // An audit (--mode audit) is a review of what stands, not of a change: it reads the section's
 // files, and the shared files they depend on, at one commit on main, from the explicit list in the
@@ -43,9 +51,10 @@
 // reads every listed file whole; a later round reads what changed since the round before, what
 // those changes affect, and verifies the fixes.
 //
-// Exit code 0: review completed (any verdict). 2: usage. 3: round limit reached (escalate to the
-// owner). 4: Codex failed or returned malformed output. 5: git error. 6: review completed, and the
-// loop must stop and be escalated to the owner (recurring findings or a disagreement).
+// Exit code 0: review completed (any verdict). 2: usage, or a review that may not run (a second
+// full review). 3: round limit reached. 4: Codex failed or returned malformed output. 5: git error.
+// 6: review completed, and the loop must stop for the owner (a serious finding recurring or
+// disputed, or the last round leaving something serious open).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -63,19 +72,25 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { changedRanges, linesUnchanged, touchesChange } from '../../../scripts/review-gate.js';
 import {
+  AUDIT_ROUNDS,
   AUDIT_SECTIONS,
+  AUTO_ROUNDS,
   auditedFiles,
   auditListDigest,
   changeTier,
   flaggedPreExisting,
   higherTier,
   isRegisterPath,
+  isSerious,
   nextReviewBase,
   parseAuditRegister,
+  preExistingVerdict,
   roundAllowed,
   roundOutcome,
   schemaErrors,
+  settledVerifications,
 } from '../../../scripts/review-register.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -113,6 +128,10 @@ const repoRoot = (() => {
     return fail(5, 'Not inside a git repository.');
   }
 })();
+// A plan's path is read as typed, from where the command was run; everything after that runs from
+// the repository's top folder, as the gate's own git questions (imported above) expect.
+const planPath = option('plan') ? resolve(option('plan')) : null;
+process.chdir(repoRoot);
 const git = (...args) =>
   execFileSync('git', args, {
     cwd: repoRoot,
@@ -208,11 +227,25 @@ function withLock(fn) {
   }
 }
 
+/** The merge base of `commit` with the branch the pull request merges into; null when there is none. */
+const mergeBaseOf = (commit) => {
+  for (const target of option('target') ? [option('target')] : ['origin/main', 'main'])
+    try {
+      return git('merge-base', target, commit);
+    } catch {
+      // try the next
+    }
+  return null;
+};
+// A design review reads the plan beside the code as it stands before the change: the merge base
+// with the target branch, whatever the branch already holds (F-324, R5). Every other review reads
+// HEAD unless --sha names another commit.
+const shaAsked = option('sha') ?? (mode === 'design' ? mergeBaseOf('HEAD') : null) ?? 'HEAD';
 let sha;
 try {
-  sha = git('rev-parse', `${option('sha') ?? 'HEAD'}^{commit}`);
+  sha = git('rev-parse', `${shaAsked}^{commit}`);
 } catch {
-  fail(5, `Unknown commit ${option('sha') ?? 'HEAD'}.`);
+  fail(5, `Unknown commit ${shaAsked}.`);
 }
 
 // Known findings and findings to verify come from the register in the working tree (Claude's latest
@@ -272,10 +305,19 @@ const allocation = withLock((state) => {
     const verdict = roundAllowed(
       code.length + 1,
       completed.map((r) => r.issues ?? r.findings ?? 0),
-      { ownerApproved: flag('owner-approved'), escalated: Boolean(completed.at(-1)?.escalation) },
+      {
+        ownerApproved: flag('owner-approved'),
+        escalated: Boolean(completed.at(-1)?.escalation),
+        limit: audit ? AUDIT_ROUNDS : AUTO_ROUNDS,
+      },
     );
     if (!verdict.allowed) return { refused: `${id}: ${verdict.reason}.`, limit: true };
     allowedBecause = verdict.reason;
+    // One full review per pull request (F-324, R1): every later round is a verification.
+    if ((mode === 'final' || mode === 'checkpoint') && code.length > 0)
+      return {
+        refused: `${id} already has its full review (round ${code[0].round}, ${code[0].mode}): every later round is a verification (--mode rereview), which reads the fixes and what changed since.`,
+      };
   }
   // Each code review starts where the last completed one stopped, so the rounds form the chain
   // the evidence check requires (F-149-R1-02); the first starts at the merge base with main.
@@ -294,13 +336,7 @@ const allocation = withLock((state) => {
   // The pull request's merge base with the branch it merges into: what "pre-existing" is judged
   // against in every code review, whatever commit the review's own diff starts at (F-251-D1-02,
   // D2-01).
-  let mergeBase = null;
-  if (!audit)
-    try {
-      mergeBase = git('merge-base', option('target') ?? 'origin/main', sha);
-    } catch {
-      if (!option('target')) mergeBase = git('merge-base', 'main', sha);
-    }
+  const mergeBase = audit ? null : mergeBaseOf(sha);
   if (mode !== 'design' && !audit && !mergeBase)
     return { refused: `No merge base of ${sha} with ${option('target') ?? 'origin/main'}.` };
   // The register left out of the diffs must be the one the evidence check reads: a pull request
@@ -335,8 +371,8 @@ if (allocation.refused) {
   console.error(`${allocation.limit ? 'ROUND LIMIT' : 'REFUSED'}: ${allocation.refused}`);
   if (allocation.limit)
     console.error(
-      'Stop here. Reaching the limit is not approval: unresolved P1 and P2 findings still block. ' +
-        'Escalate to the owner in the pull request (docs/AI_WORKFLOW.md §11.5, step 7).',
+      'Stop here: no further round runs without the owner. With nothing serious open (no P1, no security finding the change introduces), finish the register: the pull request may merge. ' +
+        'With something serious open, the loop is stopped for the owner (docs/AI_WORKFLOW.md §11.5).',
     );
   process.exit(allocation.limit ? 3 : 2);
 }
@@ -388,8 +424,13 @@ const known = [
   ),
   ...accepted.map((line) => `- accepted limit ${line}`),
 ];
+/** A row's Sev cell: `P2`, or `P2/S` for a security finding. */
+const rowSerious = (sev) => /^P1/.test(sev ?? '') || /\/S$/.test(sev ?? '');
+// Fixes not yet verified; and every fix of a serious finding, verified or not, so that a later
+// change that undoes one is seen (F-324-D1-02).
 const toVerify = findingRows.filter(
-  ([, , status, , , , , , , , verified]) => status === 'fixed' && (!verified || verified === '—'),
+  ([, sev, status, , , , , , , , verified]) =>
+    status === 'fixed' && (!verified || verified === '—' || rowSerious(sev)),
 );
 const reopened = findingRows.filter(([, , status]) => status === 'confirmed');
 
@@ -412,42 +453,72 @@ if (audit) {
 } else if (mode === 'design') {
   scope =
     'Review this plan before it is implemented. The plan is the text below, not a file in the repository. Use file "PLAN" for findings about the plan itself. ' +
-    'Open only the existing files the plan names or builds on, and only the parts it relies on.' +
-    `\n\n${readFileSync(resolve(option('plan')), 'utf8')}`;
-} else if (mode === 'checkpoint') {
+    'Open only the existing files the plan names or builds on, and only the parts it relies on. ' +
+    'This review is advisory: its findings go into the plan, and the review of the code verifies them. Only a P1 stops the work.' +
+    `\n\n${readFileSync(planPath, 'utf8')}`;
+} else if (mode === 'checkpoint' || mode === 'final') {
   scope =
-    `Review every change from ${base} to ${sha}: start with \`${diffCommand(base, sha)}\`. ` +
-    `Open a changed file beyond its diff only where the diff alone cannot settle a question.\n${OWN_REGISTER}`;
-} else if (mode === 'final') {
-  scope =
-    `FINAL review of a high-risk or governance pull request, the last before it merges automatically. Review the WHOLE pull request, every change from ${base} (on the base branch) to ${sha}: start with \`${diffCommand(base, sha)}\`, and read a changed file whole only where its diff leaves a question open. ` +
-    'Challenge the design as well as the code: security, permissions and organization isolation, units and exact numbers, migrations and data integrity, what is sent to an outside service, failure modes, missing tests. Earlier rounds do not vouch for anything: approve only if you would merge this exact commit yourself.' +
+    `FULL review of this pull request, the only one it gets: every later round only verifies fixes. Review every change from ${base} (on the base branch) to ${sha}: start with \`${diffCommand(base, sha)}\`, and read a changed file whole only where its diff leaves a question open.` +
+    (mode === 'final'
+      ? ' This is a high-risk or governance change: weigh the design as well as the code: security, permissions and organization isolation, units and exact numbers, migrations and data integrity, what is sent to an outside service, failure modes, missing tests.'
+      : '') +
     `\n${OWN_REGISTER}`;
 } else {
+  // A verification (F-324, R1): the fixes, and what changed since the last reviewed commit, with
+  // the changed lines listed. The whole pull request is not read again.
+  const files = git(
+    'diff',
+    '--name-only',
+    '-z',
+    '--no-renames',
+    base,
+    sha,
+    '--',
+    '.',
+    `:(exclude)${ownRegister}`,
+  )
+    .split('\0')
+    .filter(Boolean);
+  const lines = files.map((path) => {
+    const ranges = changedRanges(base, sha, path, 'new');
+    if (!ranges) return `- ${path}: added, deleted or binary (the whole file)`;
+    return `- ${path}: ${ranges
+      .map((r) =>
+        'after' in r
+          ? `lines deleted after line ${r.after}`
+          : r.start === r.end
+            ? `${r.start}`
+            : `${r.start}-${r.end}`,
+      )
+      .join(', ')}`;
+  });
   scope =
-    `Targeted re-review. Review only what changed from ${base} (already reviewed) to ${sha}: run \`${diffCommand(base, sha)}\`. ` +
-    `Do not re-review unchanged code except to judge a fix, and then read only the lines around it. Open no document but one this diff changes.\n${OWN_REGISTER}`;
+    `VERIFICATION, not a new review. This pull request has had its full review; do not review it again. Do two things only:\n` +
+    `1. Verify the fixes listed further down.\n` +
+    `2. Read what changed from ${base} (already reviewed) to ${sha}: run \`${diffCommand(base, sha)}\`. The lines it changed:\n` +
+    (lines.length ? lines.join('\n') : '- (nothing but the register)') +
+    `\nReport a finding only for a problem this diff causes: on a line it changed, at a line it deleted, or in unchanged code that one of its changes breaks or exposes. In caused_by, name the changed place that causes it (\`path:line\`, a line of the list above; for a deletion, the line it was deleted after). ` +
+    'Anything else you notice, in code this diff did not touch, is not a finding of this round: put it in observations, one line each. Observations do not hold the merge; the authors copy them to the tracker. ' +
+    `Read unchanged code only to judge a fix or the effect of a changed line, and then only the lines around it. Open no document but one this diff changes.\n${OWN_REGISTER}`;
 }
-// What counts as pre-existing (F-251), for every code review: judged against the pull request's
-// merge base, never against the start of this review's diff.
+// What counts as pre-existing (F-251, F-324 R3), for every code review: judged against the pull
+// request's merge base, never against the start of this review's diff. The runner checks the lines
+// itself; Codex's word decides only for a serious finding.
 if (mode !== 'design' && !audit) {
   const preExisting = findingRows.filter(([, , status]) => status === 'pre-existing');
   scope +=
-    `\n\nThe pull request's merge base with the branch it merges into is ${mergeBase}. Set pre_existing true on a finding only when the problem exists unchanged at ${mergeBase} (check with \`git show ${mergeBase}:<path>\`), lies outside the lines the pull request changes (\`${diffCommand(mergeBase, sha)}\`), and the pull request neither introduces it, nor makes it reachable, nor makes it worse. Anything else, including a problem in unchanged code that a change of this pull request causes or exposes, is pre_existing false. Never set it on a security_sensitive finding.` +
+    `\n\nThe pull request's merge base with the branch it merges into is ${mergeBase}. Set pre_existing true on a finding only when the problem exists unchanged at ${mergeBase} (check with \`git show ${mergeBase}:<path>\`), lies outside the lines the pull request changes, and the pull request neither introduces it, nor makes it reachable, nor makes it worse. Anything else, including a problem in unchanged code that a change of this pull request causes or exposes, is pre_existing false. A pre-existing problem does not hold this merge: it is recorded for the audit of its section.` +
     (preExisting.length
       ? '\nThese findings were recorded as pre-existing. If this commit introduces, exposes or worsens one of them, report it again with duplicate_of set to its ID and pre_existing false:\n' +
         preExisting
           .map(([fid, sev, , , , where, summary]) => `- ${fid} [${sev}] ${where}: ${summary}`)
           .join('\n')
       : '');
-  if (mode === 'final')
-    scope +=
-      '\nA P3 does not stop this merge. Grade by consequence: anything that should be fixed before this exact commit merges is P2 or higher; do not grade a real defect P3 because its fix is small.';
 }
 const verify =
   toVerify.length || reopened.length
     ? 'Verify each of these fixes against the code at this commit and report it in verified_fixes ' +
-      '(fixed / not-fixed / cannot-tell, with a one-line note):\n' +
+      '(fixed / not-fixed / cannot-tell, with a one-line note). A fix verified in an earlier round is listed again when its finding was serious: say not-fixed if a later change undid it:\n' +
       [...toVerify, ...reopened]
         .map(
           ([fid, sev, , , , where, summary, , fix]) =>
@@ -455,7 +526,21 @@ const verify =
         )
         .join('\n')
     : 'verified_fixes must be an empty array.';
+// An audit keeps the stance, the grading and the verdict it had before F-324: it is the only review
+// its files get, and nothing in it is deferred (docs/AI_WORKFLOW.md §11.7).
+const STANCE = audit
+  ? 'Try to prove it wrong; do not approve on the strength of a summary.'
+  : 'Find what would cause real harm if this change merged; do not approve on the strength of a summary.';
+const SEVERITY = audit
+  ? "Severity: P1 = must fix before merge (data loss, security hole, wrong numbers shown as the publisher's,\nbroken core flow); P2 = should fix (real bug in a realistic case, missing check, missing test for risky\nlogic); P3 = minor."
+  : "Severity: P1 = must fix before merge (data loss, security hole, wrong numbers shown as the publisher's,\nbroken core flow). P2 = should fix: a real problem in a case that can happen in this repository as it is\nactually run (CI, a cloud session, the owner's computer, the deployed Worker); name what triggers it. A case\nthat needs a setting, a state or a sequence nobody has set up is P3. P3 = minor. Only a P1, or a\nsecurity_sensitive finding the change introduces, holds the merge: grade by consequence, not to hold it.";
+const VERDICT = audit
+  ? 'verdict is "approve" only by the rule the scope above states.'
+  : 'verdict is "approve" only when you report no P1 finding and no security_sensitive finding with\npre_existing false, and every fix you were asked to verify is fixed.';
 const prompt = readFileSync(TEMPLATE, 'utf8')
+  .replaceAll('{{STANCE}}', STANCE)
+  .replaceAll('{{SEVERITY}}', SEVERITY)
+  .replaceAll('{{VERDICT}}', VERDICT)
   .replaceAll('{{MODE}}', mode)
   .replaceAll('{{ROUND}}', round)
   .replaceAll('{{SHA}}', sha)
@@ -547,10 +632,71 @@ try {
     exitCode = 4;
   }
   if (review) {
+    // A serious fix Codex could not confirm, or said nothing about, counts as not fixed.
+    if (mode !== 'design')
+      review.verified_fixes = settledVerifications(
+        [...toVerify, ...reopened].map(([fid, sev]) => ({ id: fid, serious: rowSerious(sev) })),
+        review.verified_fixes,
+      );
+    const placeOf = (file, start, end) =>
+      file && start != null ? { path: file, start, end: Math.max(end ?? start, start) } : null;
+    // A verification's findings are those its own diff causes (F-324, R1): on a line it changed,
+    // at one of its deletions, or caused by a changed place Codex names. Anything else it raised
+    // is an observation, which holds nothing; a serious one is printed for the owner.
+    const demoted = [];
+    if (mode === 'rereview') {
+      const touched = (place) => {
+        if (!place) return false;
+        try {
+          const ranges = changedRanges(base, sha, place.path, 'new');
+          // An added, deleted or binary file is changed everywhere.
+          return ranges ? touchesChange(ranges, place) : true;
+        } catch {
+          return false;
+        }
+      };
+      const cause = (text) => {
+        const m = /^([^\s:`]+):(\d+)(?:-(\d+))?$/.exec((text ?? '').replace(/`/g, '').trim());
+        return m ? placeOf(m[1], Number(m[2]), Number(m[3] ?? m[2])) : null;
+      };
+      const kept = [];
+      for (const finding of review.findings)
+        // A known finding raised again is never set aside here: it is a fix found not fixed, or
+        // a disagreement, and both are the loop's business.
+        (findingRows.some(([rid]) => rid === finding.duplicate_of) ||
+        touched(placeOf(finding.file, finding.line_start, finding.line_end)) ||
+        touched(cause(finding.caused_by))
+          ? kept
+          : demoted
+        ).push(finding);
+      review.findings = kept;
+      review.observations = [
+        ...review.observations,
+        ...demoted.map((f) => ({
+          path: `${f.file}${f.line_start != null ? `:${f.line_start}` : ''}`,
+          note: `[${f.severity}${f.security_sensitive ? ', security' : ''}] ${f.title}: ${f.body}`,
+        })),
+      ];
+    }
     // Probable duplicates: Codex's own duplicate_of, or the same file within 10 lines of a known finding.
     for (const finding of review.findings) {
-      // Unchanged code is in scope in an audit: nothing is pre-existing, whatever Codex flags.
-      if (audit) finding.pre_existing = false;
+      // Pre-existing (F-324, R3): the cited lines are the same at the merge base, checked here
+      // against git; for a serious finding, Codex must say so too. Codex's own flag is kept.
+      finding.codex_pre_existing = finding.pre_existing;
+      const place = placeOf(finding.file, finding.line_start, finding.line_end);
+      let unchanged = false;
+      if (!audit && mode !== 'design' && mergeBase && place)
+        try {
+          unchanged = linesUnchanged(mergeBase, sha, place);
+        } catch {
+          // not a file git knows at both commits: not pre-existing
+        }
+      // Unchanged code is in scope in an audit, and a plan has no lines: nothing is pre-existing.
+      finding.pre_existing = preExistingVerdict({
+        unchanged,
+        codexFlag: finding.codex_pre_existing === true,
+        serious: isSerious(finding),
+      });
       const near = findingRows.find(([, , , , , where]) => {
         const [file, line] = (where ?? '').split(':');
         return (
@@ -585,12 +731,24 @@ try {
               .filter((r) => r.mode !== 'design' && r.status === 'completed' && r.dir !== dir)
               .at(-1),
           );
-    const { issues, notFixed, retriage, escalation } = roundOutcome({
+    const { issues, blocking, notFixed, retriage, escalation } = roundOutcome({
       findings: review.findings,
       verifiedFixes: review.verified_fixes,
       previous: mode === 'design' ? undefined : (previous ?? null),
-      known: findingRows.map(([fid, severity, status]) => ({ id: fid, severity, status })),
+      wide: audit,
+      known: findingRows.map(([fid, sev, status]) => ({
+        id: fid,
+        severity: sev.replace(/\/S$/, ''),
+        security: /\/S$/.test(sev),
+        status,
+      })),
     });
+    // Whether this was the last round that runs by itself, and what it leaves.
+    const codeRound = mode === 'design' || audit ? null : Number(round);
+    const lastRound = codeRound !== null && codeRound >= AUTO_ROUNDS && !flag('owner-approved');
+    const seriousLeft =
+      blocking +
+      notFixed.filter((fid) => rowSerious(findingRows.find(([rid]) => rid === fid)?.[1])).length;
     // What this round covers: the files confirmed read before at the same contents, and those of
     // the first list Codex did not report unread. Anything else leaves the round incomplete.
     const notRead = audit ? review.files_not_read : [];
@@ -632,6 +790,17 @@ try {
     });
     for (const v of review.verified_fixes)
       console.log(`\nVerified ${v.id}: ${v.status}. ${v.note}`);
+    if (review.observations.length) {
+      console.log(
+        '\nObservations (not findings of this round; they hold nothing; copy each to the tracker or drop it with a reason):',
+      );
+      for (const o of review.observations) console.log(`  - ${o.path}: ${o.note}`);
+    }
+    const graveDemoted = demoted.filter((f) => isSerious(f));
+    if (graveDemoted.length)
+      console.log(
+        `\nTELL THE OWNER: ${graveDemoted.length} observation(s) above are graded P1 or security, in code this round's diff did not cause. They do not hold this pull request; the owner hears of each at once, and each gets a row in docs/reviews/CARRIED.md or a tracker item.`,
+      );
     if (review.tier && !audit)
       console.log(
         `\nTier Codex found: ${review.tier}${review.tier_reason ? ` (${review.tier_reason})` : ''}.`,
@@ -657,21 +826,22 @@ try {
       console.log(
         `\nRE-TRIAGE: Codex says this change now introduces, exposes or worsens ${retriage.join(', ')}, recorded as pre-existing. Set each to confirmed and fix it, or escalate; it may not stay pre-existing (F-251).`,
       );
-    console.log(`\nIssues this round: ${issues} (the register's Findings column).`);
+    console.log(
+      `\nFindings this round: ${issues}${notFixed.length && mode !== 'design' ? `, not fixed: ${notFixed.join(', ')}` : ''} (the register's Findings column, as written here; each finding gets a row). Holding the merge: ${blocking} (a P1, or a security finding the change introduces).`,
+    );
+    if (notFixed.length && mode !== 'design')
+      console.log(
+        `NOT FIXED: ${notFixed.join(', ')}. Set each back to confirmed; then fix it again, or, if it is not serious, record it deferred with its tracker item.`,
+      );
     console.log(
       `Codex usage: ${tokens === null ? 'not reported' : `${tokens.toLocaleString('en-US')} tokens`} at ${EFFORT[mode]} effort.`,
     );
     console.log(`Full result (private, outside the repository): ${join(dir, 'result.json')}`);
     if (escalation) {
       console.log(
-        `\nESCALATE: ${escalation}. Stop the loop: record the findings, set the register's Status to escalated, and explain it to the owner in the pull request (docs/AI_WORKFLOW.md §11.5, step 7).`,
+        `\nESCALATE: ${escalation}. Stop the loop: record the findings, set the register's Status to escalated, and explain it to the owner in the pull request (docs/AI_WORKFLOW.md §11.5).`,
       );
       exitCode = 6;
-    } else if (review.verdict === 'approve' && mode !== 'design' && notFixed.length) {
-      // F-251-R5-01: an approval with a fix found not fixed is not the end of the loop.
-      console.log(
-        `\nCodex approved, but found ${notFixed.join(', ')} not fixed: set each back to confirmed and fix it; the loop is not over.`,
-      );
     } else if (review.verdict === 'approve' && audit && !complete) {
       console.log(
         '\nCodex approved, but did not read every listed file: the approval does not count. Run another round.',
@@ -680,9 +850,24 @@ try {
       console.log(
         `\nCodex approved the section as it stands at ${sha.slice(0, 7)}. Record the round. The section is reviewed only once its tests and its reconciliation have passed at this commit and the owner has signed it off (docs/AI_WORKFLOW.md §11.7).`,
       );
-    } else if (review.verdict === 'approve' && mode !== 'design') {
+    } else if (mode === 'design') {
       console.log(
-        '\nCodex approved: stop the loop. Record the round, then run the evidence check (node scripts/review-gate.js) and let CI run.',
+        review.findings.some((f) => f.severity === 'P1')
+          ? '\nA P1 in the design review: stop before any code and bring it to the owner. Nothing else in a design review holds the work.'
+          : '\nThe design review is advisory: take its findings into the plan; the full review of the code verifies them. No second design review is needed.',
+      );
+    } else if (!audit && lastRound && seriousLeft > 0) {
+      console.log(
+        `\nSTOPPED FOR THE OWNER: round ${round} of ${AUTO_ROUNDS} was the last, and something serious is still open. Record the round, set the register's Status to escalated, and bring the owner the cause and the options. No further round runs without the owner's label.`,
+      );
+      exitCode = 6;
+    } else if (!audit && seriousLeft > 0) {
+      console.log(
+        `\nSomething serious is open: fix it, then run a verification (--mode rereview). Round ${round} of ${AUTO_ROUNDS}.`,
+      );
+    } else if (!audit) {
+      console.log(
+        `\nNothing serious is open after round ${round} of ${AUTO_ROUNDS}. Record the round and settle every finding: fix the small ones (a fix needs a verification to read it${lastRound ? ', and none is left: defer instead' : ''}), defer the rest to their tracker items. Then run the evidence check (node scripts/review-gate.js).`,
       );
     }
   }

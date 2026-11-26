@@ -1,12 +1,13 @@
 // Review evidence check (docs/AI_WORKFLOW.md §11.6). For a pull request it says:
 //   - its risk tier (cosmetic, normal, high, governance): the highest its changed files give, or the
 //     higher one its register states (the tier Codex's review found);
-//   - whether its review register (docs/reviews/<ID>.md) is complete for the exact head commit:
-//     every code review round chained from a commit on the base branch to a commit after which only
-//     docs/reviews/ (and the carried record, F-251) changed, no blocking finding, fixes verified by
-//     Codex, pre-existing findings outside the pull request's changes and carried, the last review
-//     approving, not escalated, and every round within the limit (5; more only with the owner's
-//     label);
+//   - whether its review register (docs/reviews/<ID>.md) is complete for the exact head commit
+//     (F-324): one full review from the base branch and the verifications chained after it, up to
+//     a commit after which only the register, the carried record and the tracker changed; every
+//     finding of every round recorded; nothing serious open (a P1, or a security finding the change
+//     introduces); every other finding fixed or set aside with its evidence (deferred to a tracker
+//     item, pre-existing outside the pull request's changes and carried); not escalated; and every
+//     round within the limit (3; more only with the owner's label);
 //   - whether it leaves owner-only mode (§11.8), and if so whether every review section's audit
 //     register (docs/reviews/AUDIT-<A to H>.md, §11.7) stands reviewed at this head;
 //   - whether it may merge (mergeDecision, F-150): cosmetic, normal and high risk with complete
@@ -39,6 +40,7 @@ import {
   cosmeticOnly,
   DATABASE_ROOTS,
   documentsOnly,
+  FEATURES_PATH,
   fileTier,
   higherTier,
   isAuditRegisterPath,
@@ -54,6 +56,7 @@ import {
   registerBlockers,
   STRONG_TIERS,
   TRACKER_FILES,
+  trackerIds,
   verifyingAudit,
   verifyingReview,
   whereLines,
@@ -82,7 +85,7 @@ const changedFiles = (from, to) =>
  * line there, only what lies between two lines (F-251-R2-02). Null when the file was added or
  * deleted, or is binary.
  */
-function changedRanges(from, to, path, side) {
+export function changedRanges(from, to, path, side) {
   const out = git(['diff', '-U0', '--no-renames', '--no-color', from, to, '--', path]);
   if (/^(new|deleted) file mode|^Binary files/m.test(out)) return null;
   const ranges = [];
@@ -97,6 +100,24 @@ function changedRanges(from, to, path, side) {
 const overlaps = (ranges, { start, end }) =>
   ranges.some((r) =>
     'after' in r ? start <= r.after && r.after < end : r.start <= end && start <= r.end,
+  );
+/**
+ * Whether the cited lines of a file are the same at `mergeBase` and at `commit` (F-324, R3): the
+ * file is a regular file at the merge base and no change of the pull request up to `commit`
+ * touches the lines. The mechanical half of "pre-existing"; preExistingVerdict has the other.
+ */
+export function linesUnchanged(mergeBase, commit, place) {
+  if (!isFile(mergeBase, place.path) || !isFile(commit, place.path)) return false;
+  const ranges = changedRanges(mergeBase, commit, place.path, 'new');
+  return Boolean(ranges) && !overlaps(ranges, place);
+}
+/**
+ * Whether a place is a line the diff changed, or lies at one of its deletions (the line before or
+ * after it): what a verification round may raise a finding on (F-324, R1; F-324-D1-02).
+ */
+export const touchesChange = (ranges, { start, end }) =>
+  ranges.some((r) =>
+    'after' in r ? start <= r.after + 1 && r.after <= end : r.start <= end && start <= r.end,
   );
 /** Whether `path` is a regular file (not a folder, a submodule or a link) at `commit` (F-251-R4-02). */
 const isFile = (commit, path) => {
@@ -557,9 +578,12 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   const ownerApproved = labels.includes(OWNER_APPROVAL_LABEL);
   result.blockers.push(...registerBlockers(register, { ownerApproved }));
 
-  // A fix counts only if the review that verified it saw the fix commit (F-149-D1-02).
+  // A fix counts only if the review that verified it saw the fix commit (F-149-D1-02). A fix that
+  // is not serious needs no verdict of its own (F-324), but a round must still have read it: its
+  // commit is in the last reviewed commit.
+  const lastRead = codeReviewChain(register).at(-1);
   for (const finding of register.findings.filter((f) => f.status === 'fixed')) {
-    const review = verifyingReview(register, finding);
+    const review = verifyingReview(register, finding) ?? lastRead;
     const fix = (finding.fix ?? '').replace(/`/g, '').trim();
     if (!review || fix === '' || fix === '—' || fix === '-') continue; // reported elsewhere
     // Anything but a bare commit hash would skip the check below (Codex, F-149 round 2).
@@ -575,10 +599,20 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
       );
   }
 
+  // A deferred finding names a tracker item that exists (F-324, R2): "deferred" by wording alone
+  // does not pass.
+  const tracker = fileAt(head, FEATURES_PATH) ?? '';
+  for (const finding of register.findings.filter((f) => f.status === 'deferred')) {
+    const ids = trackerIds(finding.evidence);
+    if (ids.length && !ids.some((id) => new RegExp(`\\b${id}(?![\\w-])`).test(tracker)))
+      result.blockers.push(
+        `Finding ${finding.id} is deferred to ${ids.join(', ')}, which ${FEATURES_PATH} does not have: add the item, or name one that exists.`,
+      );
+  }
+
   // The chain of code reviews must cover every change from the base branch to the head. Coverage
-  // starts at the latest review that starts on the base branch (a full review of the whole pull
-  // request, such as a high-risk final review); each review after it continues where the previous
-  // one stopped.
+  // starts at the latest review that starts on the base branch (the full review of the whole pull
+  // request); each review after it, a verification, continues where the previous one stopped.
   const chain = codeReviewChain(register);
   const onBase = (review) => known(review.base) && isAncestor(review.base, mergeBase);
   let start = -1;
@@ -613,16 +647,17 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   }
   const last = chain.at(-1);
   if (last && isAncestor(last.reviewed, head)) {
-    // Only this pull request's own register, which no review reads as part of the change, and the
-    // carried record, to record pre-existing findings (F-251-D1-01). Every other file under
-    // docs/reviews/ (the guide, the accepted limits, an audit register) is reviewed like any
-    // file, so a change to one after the last review needs a review too (F-318-D1-04).
+    // Only this pull request's own register, which no review reads as part of the change, the
+    // carried record, to record pre-existing findings (F-251-D1-01), and the tracker, to record
+    // the items deferred findings name (F-324-D1-03). Every other file under docs/reviews/ (the
+    // guide, the accepted limits, an audit register) is reviewed like any file, so a change to
+    // one after the last review needs a review too (F-318-D1-04).
     const after = changedFiles(last.reviewed, head).filter(
       (path) => path !== result.register && !TRACKER_FILES.includes(path),
     );
     if (after.length)
       result.blockers.push(
-        `Changed after the last review (${last.reviewed}), other than this pull request's register and the carried record: ${after.join(', ')}. A re-review must cover them.`,
+        `Changed after the last review (${last.reviewed}), other than this pull request's register, the carried record and the tracker: ${after.join(', ')}. A verification must cover them.`,
       );
   }
 
@@ -699,51 +734,16 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
     }
   }
 
-  // Stronger requirements for high risk and governance (the owner's decision, 2026-11-09).
+  // Stronger requirements for high risk and governance (the owner's decision, 2026-11-09; F-324).
   if (STRONG_TIERS.includes(result.tier)) {
     const tier = result.tier;
-    if (!last || last.mode !== 'final' || start !== chain.length - 1)
+    // The one full review of the whole pull request is a final review (R1): the review the chain
+    // starts from. What follows it are verifications; nothing requires the last round to be a
+    // full review, or to approve: the rows decide (registerOutcome).
+    if (start < 0 || chain[start].mode !== 'final')
       result.blockers.push(
-        `${tier} risk: the last code review must be a final review of the whole pull request from the base branch (run-review.js --mode final).`,
+        `${tier} risk: the full review of the whole pull request from the base branch must be a final review (run-review.js --mode final).`,
       );
-    else {
-      // Whatever the verdict (F-251-D1-04), every P1 or P2 the final review raised is
-      // pre-existing, rejected or a duplicate. A P3 may also be an accepted limitation (the
-      // owner's decision of 2026-11-26, F-318, which ends F-150-R2-02's rule that a P3 blocks
-      // here): never confirmed or waiting for a decision, and never fixed, since a fix after the
-      // final is a change no final has read.
-      const raised = register.findings.filter((f) =>
-        new RegExp(`-R${last.round}-\\d+$`).test(f.id),
-      );
-      const settled = (f) =>
-        ['pre-existing', 'rejected', 'duplicate'].includes(f.status) ||
-        (f.severity === 'P3' && f.status === 'accepted-limitation');
-      for (const f of raised)
-        if (!settled(f))
-          result.blockers.push(
-            `${tier} risk: ${f.id} (${f.severity}, ${f.status}) was raised by the final review; a change after it needs a new final review.`,
-          );
-      // Whatever the verdict, the round's issue count (pre-existing findings are not counted) is
-      // the number of its rows that are not pre-existing: a higher count is an issue no row
-      // accounts for, such as a fix found not fixed (F-251-R2-01, F-318-D1-01).
-      const own = raised.filter((f) => f.status !== 'pre-existing').length;
-      if (Number.parseInt(last.findings ?? '', 10) !== own)
-        result.blockers.push(
-          `${tier} risk: the final review (round ${last.round}) counts ${last.findings || 'no number of'} issues, and ${own} of its rows are not pre-existing: record every issue it found (a fix found not fixed goes back to confirmed).`,
-        );
-      // A final that did not approve passes only when it raised something and nothing but P3 or
-      // pre-existing findings.
-      if (
-        last.result !== 'approve' &&
-        !(
-          raised.length > 0 &&
-          raised.every((f) => f.status === 'pre-existing' || f.severity === 'P3')
-        )
-      )
-        result.blockers.push(
-          `${tier} risk: the final review (round ${last.round}) must approve, or raise only P3 or pre-existing findings; it says ${last.result}.`,
-        );
-    }
     const designs = register.reviews.filter(
       (review) => review.mode === 'design' && review.result !== 'failed',
     );
@@ -769,7 +769,7 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
     for (const finding of register.findings)
       if (finding.severity !== 'P3' && finding.status === 'accepted-limitation')
         result.blockers.push(
-          `${tier} risk: ${finding.id} (${finding.severity}) is an accepted limitation; a serious finding left unfixed needs the owner's decision (requires-decision).`,
+          `${tier} risk: ${finding.id} (${finding.severity}) is an accepted limitation; a P2 left unfixed is deferred to the tracker item that will fix it, and a P1 is never left.`,
         );
   }
   return { ...result, evidence: result.blockers.length ? 'incomplete' : 'complete' };
