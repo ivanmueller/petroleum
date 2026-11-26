@@ -7,9 +7,9 @@
 ## Tier and Codex review (`docs/AI_WORKFLOW.md` §11.5, §11.6)
 - Risk tier (from `node scripts/review-gate.js --base origin/main --head HEAD`, or the higher one Codex found):
 - Register: `docs/reviews/<ID>.md` (none for a cosmetic change)
-- Rounds used (design / code; at most 5, more only with the owner's approval), and whether Codex's last review approved:
-- Findings: confirmed and fixed (verified by Codex) / rejected / duplicate / accepted / pre-existing (each with its row in `docs/reviews/CARRIED.md`) / open:
-- Last reviewed commit, and what changed after it (only this pull request's register and rows added to `docs/reviews/CARRIED.md`):
+- Rounds used (one design / code: the full review and at most two verifications, three in all, more only with the owner's approval), and whether anything serious was left open:
+- Findings: fixed / deferred (each with its tracker item) / rejected / duplicate / accepted / pre-existing (each with its row in `docs/reviews/CARRIED.md`) / open; and the observations kept:
+- Last reviewed commit, and what changed after it (only this pull request's register, rows added to `docs/reviews/CARRIED.md` and `docs/FEATURES.md`):
 - **Needs owner decision** (plain language), if anything was escalated:
 
 ## Data, access and review sections
