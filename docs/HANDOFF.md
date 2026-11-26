@@ -29,7 +29,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Next exact task
 
-**F-318** (`docs/FEATURES.md`, "Changes" and "Next", item 3): the review loop made reliable, governance, first by the owner's word of 2026-11-26. Pull request #5: Codex's design review raised four findings, all built into the change (`docs/reviews/F-318.md`); it waits for Codex's final review, then the owner's approval of the exact commit. After it: item 2, the merge procedure recorded (the owner's answers are in the tracker), which is also the first pull request the repaired `Merge policy` check judges if F-318 is not; then F-316's owed test (F-316-R7-01) and step 1.4's two test pull requests. F-315 needs the owner's three answers before any code.
+**F-318** (`docs/FEATURES.md`, "Changes" and "Next", item 3): the review loop made reliable, governance, first by the owner's word of 2026-11-26. Its first pull request is #5, the rules (`docs/reviews/F-318.md`); a governance change, so it merges only with Codex's final review and the owner's approval of the exact commit. Then F-318-2: the prompt for a round the owner runs, built whole by the runner, and the owner's steps written once. After it: item 2, the merge procedure recorded (the owner's answers are in the tracker), which is also the first pull request the repaired `Merge policy` check judges if F-318 is not; then F-316's owed test (F-316-R7-01) and step 1.4's two test pull requests. F-315 needs the owner's three answers before any code.
 
 ## How to run things
 
