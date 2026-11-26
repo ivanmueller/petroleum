@@ -12,7 +12,8 @@ const ADMIN_URL = process.env.API_TEST_ADMIN_DATABASE_URL;
 if (!PETRO_URL || !ADMIN_URL) {
   throw new Error('Set PETROLEUM_TEST_DATABASE_URL and API_TEST_ADMIN_DATABASE_URL.');
 }
-const ADMIN = `${ADMIN_URL.slice(0, ADMIN_URL.lastIndexOf('/'))}/petroleum`;
+// One database holds both schemas now (F-313): the oil and gas tables are in the same one.
+const ADMIN = ADMIN_URL;
 
 const member = () => ({
   userId: crypto.randomUUID(),

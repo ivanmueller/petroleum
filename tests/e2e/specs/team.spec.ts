@@ -39,14 +39,6 @@ test('the Team page lists the admin and needs a first name for a new login', asy
   await expect(me).toContainText('Synthetic');
 });
 
-test('the Email card says when sending is not set up in Cloudflare', async ({ page }) => {
-  // CI's Worker has no email binding or domain (F-114 step 3).
-  await page.goto('/team');
-  const card = page.getByRole('region', { name: 'Email' });
-  await expect(card).toContainText('Email is not set up yet');
-  await expect(card.getByRole('button', { name: 'Save' })).toHaveCount(0);
-});
-
 test('an admin makes a login; the new person sets up their authenticator and own password', async ({
   page,
   browser,
@@ -71,7 +63,8 @@ test('an admin makes a login; the new person sets up their authenticator and own
   // The new person, in a browser of their own.
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const them = await context.newPage();
-  await them.goto('/');
+  // Team, not the home page: the map fills the window there, without the menu.
+  await them.goto('/team');
   await them.getByLabel('Email').fill(email);
   await them.getByLabel('Password').fill(temporary);
   await them.getByRole('button', { name: 'Sign in' }).click();
@@ -114,7 +107,7 @@ test("another organization's team stays closed", async ({ page, request }) => {
     data: { organizationId: OTHER_ORG.id, email: E2E_USER.email, role: 'org_admin' },
   });
   expect(add.status()).toBe(403);
-  const change = await request.patch(`/api/v1/members/${OTHER_ORG.counterpartyId}`, {
+  const change = await request.patch(`/api/v1/members/${OTHER_ORG.memberId}`, {
     headers,
     data: { organizationId: OTHER_ORG.id, version: '2026-10-28T00:00:00.000000Z', role: 'viewer' },
   });

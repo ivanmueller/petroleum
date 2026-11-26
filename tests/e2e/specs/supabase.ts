@@ -15,13 +15,12 @@ export const E2E_USER = {
 export const NEW_LOGIN_PREFIX = 'e2e-new-';
 
 export const E2E_ORG_NAME = 'Synthetic E2E Org';
-/** An organization the e2e user does not belong to, with one counterparty. */
+/** An organization the e2e user does not belong to. */
 export const OTHER_ORG = {
   id: '00000000-0000-4000-8000-0000000e2e0b',
   name: 'Synthetic Other E2E Org',
-  counterpartyId: '00000000-0000-4000-8000-0000000e2ec0',
-  counterpartyName: 'Synthetic Other Org Buyer',
-  facilityName: 'Synthetic Other Org Elevator',
+  /** A member id that is not in the e2e user's organization. */
+  memberId: '00000000-0000-4000-8000-0000000e2ec0',
 };
 
 export function env(name: string): string {
@@ -43,34 +42,9 @@ export async function recreateE2eUser(request: APIRequestContext): Promise<void>
   const url = env('E2E_SUPABASE_URL');
   const sql = postgres(env('E2E_DATABASE_URL'), { max: 1, onnotice: () => undefined });
   try {
-    // Bids, offers, freight rates, the contact log and follow-ups are never deleted (kept by
-    // the database even from its owner), so a database where an earlier run entered some
-    // cannot be reset by this setup: start from a fresh local database instead.
-    const [kept] = await sql<{ count: number }[]>`
-      with e2e as (
-        select id from app.organizations where display_name in (${E2E_ORG_NAME}, ${OTHER_ORG.name})
-      )
-      select (select count(*) from app.quotes where organization_id in (select id from e2e))::int
-           + (select count(*) from app.freight_quotes where organization_id in (select id from e2e))::int
-           + (select count(*) from app.contact_log_entries where organization_id in (select id from e2e))::int
-           + (select count(*) from app.follow_ups where organization_id in (select id from e2e))::int
-             as count`;
-    if ((kept?.count ?? 0) > 0) {
-      throw new Error(
-        'An earlier browser test run left bids, offers, freight rates, contacts logged or follow-ups, which are never deleted. Reset the local database first: supabase db reset',
-      );
-    }
     // App tables reference auth.users and the organization, so remove the previous
     // run's rows first. Deletes are audited, so the audit trail goes after the records.
-    for (const table of [
-      'counterparty_logos',
-      'facilities',
-      'counterparty_contacts',
-      'counterparties',
-      'import_batches',
-      'organization_members',
-      'audit_events',
-    ]) {
+    for (const table of ['organization_members', 'audit_events']) {
       await sql`delete from ${sql(`app.${table}`)} where organization_id in
         (select id from app.organizations where display_name in (${E2E_ORG_NAME}, ${OTHER_ORG.name}))`;
     }
@@ -86,17 +60,8 @@ export async function recreateE2eUser(request: APIRequestContext): Promise<void>
       insert into app.organization_members (organization_id, user_id, role, status, joined_at)
       select org.id, u.id, 'org_admin', 'active', now()
       from org, auth.users u where u.email = ${E2E_USER.email}`;
-    // Another tenant's record, created outside the API, that the e2e user must never see.
+    // Another organization, created outside the API, whose team the e2e user must never see.
     await sql`insert into app.organizations (id, display_name) values (${OTHER_ORG.id}, ${OTHER_ORG.name})`;
-    await sql`insert into app.counterparties (id, organization_id, legal_name, primary_country, source, created_by)
-      select ${OTHER_ORG.counterpartyId}, ${OTHER_ORG.id}, ${OTHER_ORG.counterpartyName}, 'US', 'manual', u.id
-      from auth.users u where u.email = ${E2E_USER.email}`;
-    // With coordinates, so a map query could show it if isolation failed.
-    await sql`insert into app.facilities (organization_id, counterparty_id, name, country,
-        latitude, longitude, location_precision, created_by)
-      select ${OTHER_ORG.id}, ${OTHER_ORG.counterpartyId}, ${OTHER_ORG.facilityName}, 'US',
-        46.877186, -96.789803, 'exact', u.id
-      from auth.users u where u.email = ${E2E_USER.email}`;
   } finally {
     await sql.end();
   }

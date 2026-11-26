@@ -26,7 +26,7 @@ const CONFIG_NAME = TARGET.config;
 // well inside the Supabase free plan's session pool.
 const ORIGIN_CONNECTION_LIMIT = 5;
 const CA_NAME = 'supabase-root-2021-ca';
-const CA_FILE = new URL('../supabase/certs/supabase-root-2021-ca.crt', import.meta.url);
+const CA_FILE = new URL('../petroleum/supabase/certs/supabase-root-2021-ca.crt', import.meta.url);
 
 function required(name) {
   const value = process.env[name];

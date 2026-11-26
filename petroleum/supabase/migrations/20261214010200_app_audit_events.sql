@@ -1,3 +1,5 @@
+-- Carried word for word from the other repository's supabase/migrations/20261027030000_audit_events.sql (F-313):
+-- the accounts schema joins the oil and gas database, one project for sign-in and data.
 -- Minimal audit trail (GT-016), MASTER_PROJECT_SPECIFICATION.md sections 6 and 10.1.
 --
 -- A trigger writes one row per insert, update or delete on audited tables, in the

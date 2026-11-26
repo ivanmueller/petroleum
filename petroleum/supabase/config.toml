@@ -1,6 +1,28 @@
-# The oil and gas database, Supabase project petroleum-staging (F-247, docs/DECISIONS.md
-# 2026-11-18). Kept apart from grain's project (../../supabase): the Supabase CLI is always run
-# here with `--workdir petroleum` and `--db-url`, never linked, never `supabase start`.
-# It has no users and no sign-in: people sign in through grain's project, and the API Worker
-# checks their membership there before it queries this database.
+# Supabase CLI settings for the local and CI database only. The one hosted project,
+# petroleum-staging, holds both schemas: `app` (accounts: organizations, members, the audit
+# record) and `petro` (the oil and gas data). It is configured in the Supabase dashboard;
+# migrations reach it from the Deploy staging workflow. The CLI is run with `--workdir petroleum`.
 project_id = "petroleum"
+
+[api]
+# The Data API exposes only these schemas. The private `app` and `petro` schemas are deliberately
+# not listed.
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+
+# Mirrors the hosted settings the owner applies in the dashboard: no self sign-up (administrators
+# create users) and TOTP two-factor enabled.
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:8787"
+# Blocks every self sign-up; administrators still create users.
+enable_signup = false
+
+[auth.email]
+# Keep true: in the CLI this switches email/password sign-in itself on or off.
+enable_signup = true
+enable_confirmations = false
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true

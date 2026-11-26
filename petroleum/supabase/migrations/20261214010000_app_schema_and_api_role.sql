@@ -1,3 +1,5 @@
+-- Carried word for word from the other repository's supabase/migrations/20261027020000_app_schema_and_api_role.sql (F-313):
+-- the accounts schema joins the oil and gas database, one project for sign-in and data.
 -- Private application schema and the least-privilege role the API Worker uses.
 --
 -- Access model (MASTER_PROJECT_SPECIFICATION.md section 4.3, docs/DECISIONS.md):

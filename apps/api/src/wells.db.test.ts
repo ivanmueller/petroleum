@@ -13,7 +13,8 @@ if (!PETRO_URL || !ADMIN_URL) {
   throw new Error('Set PETROLEUM_TEST_DATABASE_URL and API_TEST_ADMIN_DATABASE_URL.');
 }
 const URL = PETRO_URL;
-const ADMIN = `${ADMIN_URL.slice(0, ADMIN_URL.lastIndexOf('/'))}/petroleum`;
+// One database holds both schemas now (F-313): the oil and gas tables are in the same one.
+const ADMIN = ADMIN_URL;
 
 const random = (from: number, to: number) => from + Math.floor(Math.random() * (to - from + 1));
 const ownUwi = () => `05${String(random(10_000_000_000, 99_999_999_999))}`;

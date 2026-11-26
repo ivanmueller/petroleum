@@ -1,3 +1,5 @@
+-- Carried word for word from the other repository's supabase/migrations/20261028030000_member_name_version.sql (F-313):
+-- the accounts schema joins the oil and gas database, one project for sign-in and data.
 -- A name change moves the membership's version (Codex's review of member management,
 -- 2026-10-28). app.set_member_name wrote only the login's names, so the membership's
 -- updated_at, which an edit's version is checked against, did not move: a second admin's

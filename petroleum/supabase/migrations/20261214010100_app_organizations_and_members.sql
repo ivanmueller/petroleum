@@ -1,3 +1,5 @@
+-- Carried word for word from the other repository's supabase/migrations/20261027020100_organizations_and_members.sql (F-313):
+-- the accounts schema joins the oil and gas database, one project for sign-in and data.
 -- Organizations and memberships (GT-013), MASTER_PROJECT_SPECIFICATION.md sections 2.1 and 6.
 -- Read-only for the API in this migration: organizations are provisioned by operators,
 -- and member management arrives with the admin API.

@@ -1,3 +1,5 @@
+-- Carried word for word from the other repository's supabase/migrations/20261028020000_member_management.sql (F-313):
+-- the accounts schema joins the oil and gas database, one project for sign-in and data.
 -- Member management (GT-013), MASTER_PROJECT_SPECIFICATION.md section 2.1 ("Manage
 -- users/config": Org Admin only); the owner's request of 2026-10-28 (docs/DECISIONS.md).
 --
