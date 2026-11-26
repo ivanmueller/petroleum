@@ -144,11 +144,17 @@ describe('merge workflows', () => {
   test("the pull request's checkout fetches every branch whole and keeps no credentials", () => {
     const text = workflows['merge-policy.yml'];
     const checkout = /- uses: actions\/checkout@v\d+\n {8}with:\n((?: {10}.*\n)+)/g;
-    const pr = [...text.matchAll(checkout)].map((m) => m[1]).filter((w) => /path: pr\n/.test(w));
+    const pr = [...text.matchAll(checkout)]
+      .map((m) => m[1])
+      .filter((w) => /^ {10}path: pr$/m.test(w));
     assert.equal(pr.length, 1);
-    assert.match(pr[0], /fetch-depth: 0\n/);
-    assert.match(pr[0], /persist-credentials: false\n/);
-    assert.match(text, /git show-ref --verify --hash "refs\/remotes\/origin\/\$BASE_REF"/);
+    // Whole, active lines only: a commented-out setting is no setting (F-316-R5-01).
+    assert.match(pr[0], /^ {10}fetch-depth: 0$/m);
+    assert.match(pr[0], /^ {10}persist-credentials: false$/m);
+    assert.match(
+      text,
+      /^ {10}if ! base=\$\(git show-ref --verify --hash "refs\/remotes\/origin\/\$BASE_REF"\) \|\|$/m,
+    );
   });
 
   // F-316, F-316-D1-01, D1-02: the step's own lines, run in a checkout made the way actions/checkout
