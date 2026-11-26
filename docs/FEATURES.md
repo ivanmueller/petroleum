@@ -35,7 +35,28 @@ Every new request from the owner is added here, with its open questions, before 
 
 | ID | What | Status |
 |---|---|---|
-| F-314 | Close Supabase's default access to new objects in the `public` schema for its API roles (anon, authenticated, service_role); CI's one failing database test, `petro_schema` test 14 | Under way: `docs/reviews/F-314.md`; design review D1 done (needs changes, five findings, all taken) |
+| F-314 | Close Supabase's default access to new objects in the `public` schema for its API roles (anon, authenticated, service_role); CI's one failing database test, `petro_schema` test 14. Also, after Codex's final review round 1 (F-314-R1-01): the browser tests brought up to the map home page (`C-08`) | Under way: `docs/reviews/F-314.md`; D1 and final round 1 done (five fixes verified, one P2); the browser tests being fixed in CI |
+
+## Next session (the owner, 2026-11-26)
+
+In this order; each item is its own pull request under the strict process unless it says otherwise.
+
+1. **Finish F-314.** CI fully green, the browser tests included; Codex's final review round 2 (the prompt names the head commit and fetches it itself); the owner merges; the deploy applies the migration; the owner runs the read-only hosted check again and its result is recorded (the three `postgres in public` defaults gone, nothing else changed).
+2. **The merge procedure, recorded** (governance; from F-314-D1-01): `main` has no branch protection (GitHub does not enforce it on a private repository on the free plan); Codex's final review and green CI are the safeguard, and the owner merges by hand. A dated entry in `docs/DECISIONS.md` and the matching lines of `docs/AI_WORKFLOW.md`.
+3. **The Claude Code and Codex loop made reliable** (governance). Lessons of 2026-11-26:
+   - The review prompt the runner builds (`.claude/skills/codex-review/run-review.js`, `prompt-template.md`) gains what versions 3 to 5 of F-314's prompt added by hand: it says it is a review of the pull request, not of the brief; Codex fetches the branch and checks out the exact head; it verifies the head, a clean tree, the merge base and `origin/main`; evidence is read from the pinned commit (`git show`, `git grep`), not the working tree; earlier findings not verified fixed block approval; a `blocked` answer when the snapshot is wrong.
+   - The owner's steps for a Codex round written down once, short: which environment, any branch, paste the prompt as the message (not as an attachment).
+   - Codex's saved cloud environment, set up on 2026-11-26, checked by the owner for keys and kept.
+   - Claude's own environment able to run the browser tests and the local Supabase before pushing, so CI is not the first place they run.
+4. **What remains of the other platform removed** (step 2's leftovers):
+   - the grain drawing in `FacilityMap`, and `ArcgisMapImport`;
+   - the six domain modules still imported;
+   - the `@grain/…` package names, `@grain/e2e` included;
+   - the Demo badge's wording ("sellers, buyers and prices");
+   - the old documents that describe the other platform (`AGENTS.md`, "Read by task"; four are governance by path and need the owner's approval).
+5. **The findings of Codex's rounds 1 and 2 of F-313**, for the in-depth review, and the owner's open questions below (the public files rule, F-313-1-R1-13, first).
+6. **Small:** the CI step `supabase/setup-cli@v1` runs on the deprecated Node 20.
+7. **Later, on a day the owner chooses:** the switch-over: the loaders and the AER's twice-daily job moved here and switched off in GSS the same day; `map.torvenco.com` pointed here.
 
 ## The review sections
 
