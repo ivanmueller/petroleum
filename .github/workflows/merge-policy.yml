@@ -94,9 +94,15 @@ jobs:
           APPROVED: ${{ steps.approval.outputs.approved }}
           ACTION: ${{ github.event.action }}
         run: |
-          # The base branch's current tip, as data; the gate measures from its merge base with the head.
-          git fetch --no-tags --quiet origin "refs/heads/$BASE_REF"
-          base=$(git rev-parse FETCH_HEAD)
+          # The base branch's tip, as data; the gate measures from its merge base with the head. It is
+          # read from what the checkout of pr/ fetched (fetch-depth: 0 fetches every branch), by its
+          # exact ref name, never by a name git may look up elsewhere, and must be a commit. No fetch
+          # here: pr/ keeps no credentials, and a private repository refuses a fetch without them (F-316).
+          if ! base=$(git show-ref --verify --hash "refs/remotes/origin/$BASE_REF") ||
+            [ "$(git cat-file -t "$base")" != commit ]; then
+            echo "::error::The base branch $BASE_REF is not in the pull request's checkout."
+            exit 1
+          fi
           echo "Rules: main at $(git -C ../gate rev-parse --short HEAD); measured from $BASE_REF at ${base:0:7}"
           approval=()
           if [ "$APPROVED" = yes ]; then approval=(--owner-approved-head); fi

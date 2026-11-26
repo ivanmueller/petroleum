@@ -1,6 +1,9 @@
 // Structure of the merge workflows (F-150): node --test 'scripts/*.test.js'
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { RULE_PATHS } from './review-register.js';
 
@@ -109,5 +112,119 @@ describe('merge workflows', () => {
     );
     assert.match(script, /auto_merge != null/);
     assert.match(script, /--disable-auto/);
+  });
+
+  // F-316: pr/ keeps no credentials (it holds a pull request's files as data), and a private
+  // repository refuses a fetch without them: the check stopped there on every pull request.
+  test('the Merge policy and the scripts it runs use no git command that reaches the network', () => {
+    const network = /\bgit\b[^\n]*\b(fetch|pull|clone|ls-remote|push|submodule)\b/;
+    const code = workflows['merge-policy.yml']
+      .split('\n')
+      .filter((line) => !/^\s*#/.test(line))
+      .join('\n');
+    assert.doesNotMatch(code, network);
+    for (const name of [
+      'review-gate.js',
+      'review-register.js',
+      'review-approval.js',
+      'review-withdraw-auto.sh',
+    ]) {
+      const script = readFileSync(new URL(name, import.meta.url), 'utf8')
+        .split('\n')
+        .filter((line) => !/^\s*(\/\/|#|\*)/.test(line))
+        .join('\n');
+      assert.doesNotMatch(script, network, name);
+      // As an argument of its own, wherever it stands in the list (git(['fetch', …])).
+      assert.doesNotMatch(script, /['"](fetch|pull|clone|ls-remote|push|submodule)['"]/, name);
+    }
+  });
+
+  // F-316: the base is read from what the checkout of pr/ fetched, so that checkout must fetch every
+  // branch whole, and still keep no credentials.
+  test("the pull request's checkout fetches every branch whole and keeps no credentials", () => {
+    const text = workflows['merge-policy.yml'];
+    const checkout = /- uses: actions\/checkout@v\d+\n {8}with:\n((?: {10}.*\n)+)/g;
+    const pr = [...text.matchAll(checkout)]
+      .map((m) => m[1])
+      .filter((w) => /^ {10}path: pr$/m.test(w));
+    assert.equal(pr.length, 1);
+    // Whole, active lines only: a commented-out setting is no setting (F-316-R5-01).
+    assert.match(pr[0], /^ {10}fetch-depth: 0$/m);
+    assert.match(pr[0], /^ {10}persist-credentials: false$/m);
+    assert.match(
+      text,
+      /^ {10}if ! base=\$\(git show-ref --verify --hash "refs\/remotes\/origin\/\$BASE_REF"\) \|\|$/m,
+    );
+  });
+
+  // F-316, F-316-D1-01, D1-02: the step's own lines, run in a checkout made the way actions/checkout
+  // makes pr/, with the remote out of reach. They must give the base branch's tip exactly, and fail
+  // when that branch is not there, whatever else the checkout holds under a similar name.
+  test('the step finds the base tip with no network, and fails closed when the branch is missing', (t) => {
+    if (spawnSync('bash', ['-c', 'exit 0']).status !== 0) return t.skip('bash is not installed');
+    const step =
+      /- name: Decide whether this pull request may merge\n[\s\S]*?\n {8}run: \|\n((?: {10}.*\n|\n)+)/;
+    const lines = (step.exec(workflows['merge-policy.yml'])?.[1] ?? '').split('\n');
+    const end = lines.findIndex((line) => /^\s*echo "Rules:/.test(line));
+    assert.ok(end > 0, 'the lines before the "Rules:" line');
+    const script = `${lines
+      .slice(0, end)
+      .map((line) => line.slice(10))
+      .join('\n')}\nprintf '%s' "$base"\n`;
+
+    const root = mkdtempSync(join(tmpdir(), 'merge-policy-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: join(root, 'no-config'),
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.invalid',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.invalid',
+    };
+    const git = (cwd, ...args) => {
+      const run = spawnSync('git', args, { cwd, env, encoding: 'utf8' });
+      assert.equal(run.status, 0, `git ${args.join(' ')}: ${run.stderr}`);
+      return run.stdout.trim();
+    };
+    // A made-up remote: main, a pull request's branch one commit ahead, and a tag on the pull
+    // request's head whose name looks like the remote-tracking ref of a branch that does not exist.
+    const remote = join(root, 'remote');
+    git(root, 'init', '--quiet', '--initial-branch=main', remote);
+    git(remote, 'commit', '--quiet', '--allow-empty', '-m', 'base');
+    const baseTip = git(remote, 'rev-parse', 'HEAD');
+    git(remote, 'checkout', '--quiet', '-b', 'change');
+    git(remote, 'commit', '--quiet', '--allow-empty', '-m', 'change');
+    const head = git(remote, 'rev-parse', 'HEAD');
+    assert.notEqual(head, baseTip);
+    git(remote, 'tag', 'refs/remotes/origin/gone', head);
+    // pr/, as actions/checkout makes it with fetch-depth: 0 (the fetch line of its log).
+    const pr = join(root, 'pr');
+    git(root, 'init', '--quiet', pr);
+    git(pr, 'remote', 'add', 'origin', remote);
+    git(
+      pr,
+      ...['fetch', '--quiet', '--no-tags', '--prune', '--no-recurse-submodules', 'origin'],
+      ...['+refs/heads/*:refs/remotes/origin/*', '+refs/tags/*:refs/tags/*'],
+    );
+    git(pr, 'checkout', '--quiet', '--force', head);
+    git(pr, 'remote', 'set-url', 'origin', join(root, 'out-of-reach'));
+
+    const decide = (baseRef) =>
+      spawnSync('bash', ['-e', '-c', script], {
+        cwd: pr,
+        env: { ...env, BASE_REF: baseRef },
+        encoding: 'utf8',
+      });
+    const found = decide('main');
+    assert.equal(found.status, 0, found.stderr);
+    assert.equal(found.stdout, baseTip);
+    for (const missing of ['gone', 'tags/refs/remotes/origin/gone', '']) {
+      const refused = decide(missing);
+      assert.notEqual(refused.status, 0, `base "${missing}" must be refused`);
+      assert.doesNotMatch(refused.stdout, /[0-9a-f]{40}/, `base "${missing}" gave a commit`);
+    }
   });
 });
