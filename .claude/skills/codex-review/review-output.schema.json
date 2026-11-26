@@ -9,6 +9,7 @@
     "tier_reason",
     "findings",
     "verified_fixes",
+    "observations",
     "files_not_read"
   ],
   "properties": {
@@ -44,7 +45,8 @@
           "duplicate_of",
           "security_sensitive",
           "needs_owner_decision",
-          "pre_existing"
+          "pre_existing",
+          "caused_by"
         ],
         "properties": {
           "severity": {
@@ -96,6 +98,9 @@
           },
           "pre_existing": {
             "type": "boolean"
+          },
+          "caused_by": {
+            "type": ["string", "null"]
           }
         }
       }
@@ -113,6 +118,22 @@
           "status": {
             "type": "string",
             "enum": ["fixed", "not-fixed", "cannot-tell"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "note"],
+        "properties": {
+          "path": {
+            "type": "string"
           },
           "note": {
             "type": "string"

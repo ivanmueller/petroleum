@@ -5,7 +5,11 @@
 // (scripts/review-gate.js). No dependencies: it runs from a bare checkout in GitHub Actions.
 import { createHash } from 'node:crypto';
 
-/** Finding statuses. `confirmed` and `requires-decision` block a merge; `fixed` needs Codex's check. */
+/**
+ * Finding statuses. `confirmed` and `requires-decision` block a merge: a finding is fixed, or given
+ * one of the other statuses with its evidence. A serious finding (`isSerious`) that is fixed needs
+ * Codex's check.
+ */
 export const STATUSES = [
   'confirmed',
   'fixed',
@@ -16,24 +20,57 @@ export const STATUSES = [
   // F-251: real, but in code the pull request did not change and the same on the base branch;
   // recorded in the tracker instead of blocking (checked against git by review-gate.js).
   'pre-existing',
+  // F-324: real, not serious, and left for the tracker item its Evidence names. Never for a P1 or
+  // a security finding, and never in an audit.
+  'deferred',
 ];
 export const BLOCKING_STATUSES = ['confirmed', 'requires-decision'];
 export const SEVERITIES = ['P1', 'P2', 'P3'];
 /**
- * Code review rounds that run without the owner's approval (the owner's rule, 2026-11-19, F-251:
- * round 5 is the last; it was 5, then 6 to 8 while the issues fell). Beyond it only with the
- * owner's label.
+ * Code review rounds of a pull request that run without the owner's approval (the owner's rule,
+ * 2026-11-26, F-324): three, the full review and two verifications. It was 5 (F-251). Beyond it
+ * only with the owner's label.
  */
-export const AUTO_ROUNDS = 5;
+export const AUTO_ROUNDS = 3;
 export const MAX_ROUNDS = AUTO_ROUNDS;
+/** Rounds of a section's audit that run without the owner's approval: unchanged by F-324. */
+export const AUDIT_ROUNDS = 5;
+/**
+ * A serious finding (F-324, R2): a P1, or one Codex marked security-sensitive, which the register
+ * records as `/S` after the severity (`P2/S`). Only a serious finding the change itself introduces
+ * holds a pull request; every other finding is fixed, or set aside with its evidence.
+ */
+export const isSerious = (finding) =>
+  finding.severity === 'P1' || finding.security === true || finding.security_sensitive === true;
+/**
+ * The tracker items a finding's Evidence names: `F-320`, `F-319-2`. A finding's own ID
+ * (`F-324-R1-01`) is not one.
+ */
+export const trackerIds = (text) => (text ?? '').match(/\bF-\d+(?:-\d+)?(?![\w-])/g) ?? [];
+/**
+ * Whether a finding counts as pre-existing (F-324, R3, as the owner settled it after the design
+ * review): its lines are the same at the merge base, which the runner and the gate check against
+ * git; and, for a serious finding, Codex itself says the change neither introduces, exposes nor
+ * worsens it. Unchanged lines alone are not enough there: a change elsewhere can open old code to
+ * more people.
+ */
+export const preExistingVerdict = ({ unchanged, codexFlag, serious }) =>
+  unchanged === true && (!serious || codexFlag === true);
 /**
  * The record of findings carried to the audits (docs/reviews/CARRIED.md): known problems in the
  * copied code, and every finding a pull request records as pre-existing (F-251). Rows are only
  * added, never changed or removed (review-gate.js); each is closed in its section's audit register.
  */
 export const CARRIED_PATH = 'docs/reviews/CARRIED.md';
-/** Where a pre-existing finding's ID must be recorded; it may change after the last review. */
-export const TRACKER_FILES = [CARRIED_PATH];
+/** The tracker, where the item a deferred finding names must be (F-324). */
+export const FEATURES_PATH = 'docs/FEATURES.md';
+/**
+ * Where findings set aside are recorded: a pre-existing finding's ID in the carried record, a
+ * deferred finding's item in the tracker. Both may change after the last review: neither is
+ * reviewed as part of a change (the carried record only gains rows, the tracker is an ordinary
+ * document), and a finding of the last round could not be set aside otherwise.
+ */
+export const TRACKER_FILES = [CARRIED_PATH, FEATURES_PATH];
 
 /**
  * A finding's Where cell as a place in a file: `path:line` or `path:start-end` (backticks allowed).
@@ -56,23 +93,26 @@ export const OWNER_APPROVAL_LABEL = 'owner-approved-extra-review-round';
 export const OWNER_MERGE_LABEL = 'owner-approved-merge';
 
 /**
- * Whether code review round `round` (1, 2, …) may run, given the issue count of every completed
- * round before it in order (each round's new findings plus fixes Codex found not fixed, counting
- * one problem once; kept for the register, no longer for the limit). Rounds 1 to 5; beyond 5, or
- * after an escalation, only with the owner's approval (F-251). Reaching the limit is never
- * approval: it stops the loop for the owner to decide.
+ * Whether round `round` (1, 2, …) may run. `issues` is kept for callers and no longer read. Rounds
+ * 1 to `limit` (3 for a pull request's code reviews, F-324; 5 for an audit); beyond it, or after an
+ * escalation, only with the owner's approval. The limit decides (R4): after the last round a pull
+ * request merges if nothing serious is open, and stops for the owner if something is.
  */
-export function roundAllowed(round, issues, { ownerApproved = false, escalated = false } = {}) {
+export function roundAllowed(
+  round,
+  issues,
+  { ownerApproved = false, escalated = false, limit = AUTO_ROUNDS } = {},
+) {
   if (ownerApproved) return { allowed: true, reason: 'the owner approved more rounds' };
   if (escalated)
     return {
       allowed: false,
       reason: 'the loop was escalated to the owner; only the owner can continue it',
     };
-  if (round <= AUTO_ROUNDS) return { allowed: true, reason: `round ${round} of ${AUTO_ROUNDS}` };
+  if (round <= limit) return { allowed: true, reason: `round ${round} of ${limit}` };
   return {
     allowed: false,
-    reason: `${AUTO_ROUNDS} rounds ran, the last without the owner's approval; bring the owner the cause and the options`,
+    reason: `${limit} rounds ran, the last without the owner's approval; bring the owner the cause and the options`,
   };
 }
 
@@ -336,6 +376,16 @@ const FINDING_COLUMNS = [
   'verified',
 ];
 
+/**
+ * The fixes a round found not fixed, from its Findings cell as the runner prints it: the number of
+ * findings it raised, then, when there are any, `, not fixed: <ID>, <ID>`.
+ */
+export const notFixedIn = (cell) =>
+  (/not fixed:(.*)$/.exec(cell ?? '')?.[1] ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+
 const shaOf = (cell) =>
   /^[0-9a-f]{7,40}$/.test(cell.replace(/`/g, '')) ? cell.replace(/`/g, '') : null;
 
@@ -373,6 +423,8 @@ export function parseRegister(text) {
     reviewed: shaOf(row['reviewed commit'] ?? ''),
     result: row.result,
     findings: row.findings,
+    // "2, not fixed: F-320-R1-01, F-320-R1-03": the fixes this round found not fixed (F-324).
+    notFixed: notFixedIn(row.findings),
   }));
   for (const review of reviews) {
     if (!/^(D\d+|\d+)$/.test(review.round))
@@ -390,9 +442,11 @@ export function parseRegister(text) {
       );
   }
 
+  // Sev is P1, P2 or P3, with `/S` after it for a finding Codex marked security-sensitive (F-324).
   const findings = (findingRows ?? []).map((row) => ({
     id: row.id,
-    severity: row.sev,
+    severity: (row.sev ?? '').replace(/\/S$/, ''),
+    security: /\/S$/.test(row.sev ?? ''),
     status: row.status,
     round: row.round,
     commit: shaOf(row.commit ?? ''),
@@ -410,7 +464,9 @@ export function parseRegister(text) {
     if (!finding.id?.startsWith(`${id}-`))
       problems.push(`Finding "${finding.id}" does not start with ${id}-.`);
     if (!SEVERITIES.includes(finding.severity))
-      problems.push(`Finding ${finding.id}: severity "${finding.severity}" is not P1, P2 or P3.`);
+      problems.push(
+        `Finding ${finding.id}: severity "${finding.severity}" is not P1, P2 or P3 (with /S for a security finding).`,
+      );
     if (!STATUSES.includes(finding.status))
       problems.push(
         `Finding ${finding.id}: status "${finding.status}" is not one of ${STATUSES.join(', ')}.`,
@@ -443,66 +499,101 @@ export function verifyingReview(register, finding) {
   );
 }
 
+/** The round a finding's ID names: `D1` for `…-D1-02`, `2` for `…-R2-01`; null for any other ID. */
+export const roundOfId = (id) => {
+  const m = /-(?:(D\d+)|R(\d+))-\d+$/.exec(id ?? '');
+  return m ? (m[1] ?? m[2]) : null;
+};
+
 /**
- * What still stands between a register and a merge, apart from the git checks (review-gate.js).
- * `ownerApproved`: the owner's label allowing rounds beyond the limits is on the pull request.
+ * Where a register stands (F-324, R1 to R4), apart from the git checks (review-gate.js).
+ * `ownerApproved`: the owner's label allowing rounds beyond the limit is on the pull request.
+ * Returns { blockers, serious, state }:
+ * - `blockers`: everything between the register and a merge, in words;
+ * - `serious`: the IDs of the serious findings still open (a P1 or a security finding that is
+ *   confirmed, waiting for a decision, or fixed and not yet verified by a later round);
+ * - `state`: 'may-merge' (no blocker); 'owner' (stopped for the owner: escalated, a decision
+ *   awaited, a serious finding Claude rejected in the last round, a round beyond the limit, or the
+ *   limit reached with something serious open); 'blocked' (something serious is open and a round is
+ *   left to fix and verify it); 'record' (only the record is incomplete: nothing in it needs
+ *   another round).
+ * No state asks for a round beyond the limit: the loop cannot run on by itself.
  */
-export function registerBlockers(register, { ownerApproved = false } = {}) {
+export function registerOutcome(register, { ownerApproved = false } = {}) {
   const blockers = [...register.problems];
+  const owner = [];
   if (register.status === 'escalated')
-    blockers.push("The review loop is escalated to the owner: it needs the owner's decision.");
+    owner.push("The review loop is escalated to the owner: it needs the owner's decision.");
   const attempts = register.reviews.filter((review) => review.mode !== 'design');
   // Failed attempts are not rounds (the runner uses their number again; F-149-R1-03).
   const code = attempts.filter((review) => review.result !== 'failed');
   if (code.length === 0) blockers.push('No code review (checkpoint or rereview) is recorded.');
-  // Every round must have been allowed when it ran: 1 to 5, beyond 5 only with the owner's
-  // approval (F-251).
+  // Every round must have been allowed when it ran: 1 to 3, beyond 3 only with the owner's
+  // approval (F-324, R4).
   for (let n = AUTO_ROUNDS + 1; n <= code.length; n += 1) {
     const verdict = roundAllowed(n, [], { ownerApproved });
-    if (!verdict.allowed) blockers.push(`Review ${n} should not have run: ${verdict.reason}.`);
+    if (!verdict.allowed) owner.push(`Review ${n} should not have run: ${verdict.reason}.`);
   }
   if (attempts.at(-1)?.result === 'failed') blockers.push('The last code review failed.');
-  // Reaching a limit is never approval: the last code review must approve, or have raised only
-  // P3 or pre-existing findings (F-251). A P1 or P2 Claude rejected in that round is a
-  // disagreement for the owner.
-  const last = code.at(-1);
-  // With pre-existing findings in the last round, whatever its verdict, its issue count (which
-  // leaves them out) must be the round's other findings: a higher count is an issue no row
-  // accounts for, such as a fix found not fixed (F-251-R2-01, R5-01).
-  const lastRaised = last
-    ? register.findings.filter((f) => new RegExp(`-R${last.round}-\\d+$`).test(f.id))
-    : [];
-  const lastOwn = lastRaised.filter((f) => f.status !== 'pre-existing').length;
-  const unaccounted =
-    lastOwn < lastRaised.length && Number.parseInt(last?.findings ?? '', 10) !== lastOwn;
-  if (last && last.result === 'approve' && unaccounted)
-    blockers.push(
-      `The last code review (round ${last.round}) counts more issues than its rows other than pre-existing ones: record every issue it found (a fix found not fixed goes back to confirmed).`,
-    );
-  if (last && last.result !== 'approve') {
-    const raised = lastRaised;
-    // A P1 or P2 raised again as a duplicate is also a disagreement, not a pass.
-    const serious = raised.filter((f) => f.severity !== 'P3' && f.status !== 'pre-existing');
-    if (raised.length === 0 || serious.length > 0 || unaccounted)
+  // Every completed round accounts for each finding Codex raised in it (F-324-D1-04): its
+  // Findings count, which the runner prints, is the number of rows whose ID names the round. A
+  // verdict no longer decides anything; the rows do, so none may be missing.
+  for (const review of register.reviews.filter((r) => r.result !== 'failed')) {
+    const rows = register.findings.filter((f) => roundOfId(f.id) === review.round).length;
+    if (Number.parseInt(review.findings ?? '', 10) !== rows)
       blockers.push(
-        `The last code review (round ${last.round}) did not approve` +
-          (serious.length ? ` and raised ${serious.map((f) => f.id).join(', ')}` : '') +
-          ': fix and re-review, or escalate to the owner.',
+        `Review ${review.round} counts ${review.findings || 'no number of'} findings and ${rows} rows name it: record every finding it raised, each under its own ID.`,
       );
   }
 
-  for (const finding of register.findings) {
-    if (BLOCKING_STATUSES.includes(finding.status))
-      blockers.push(`Finding ${finding.id} is ${finding.status}.`);
-    if (finding.status === 'fixed') {
-      if (blank(finding.verified))
+  const last = code.at(-1);
+  const serious = [];
+  // A fix a round found not fixed does not stay "fixed" on the word of that round or an earlier
+  // one (F-324-D1-04): its row goes back to confirmed, and is fixed again and verified by a later
+  // round, or, when it is not serious, deferred.
+  for (const review of code)
+    for (const id of review.notFixed ?? []) {
+      const finding = register.findings.find((f) => f.id === id);
+      if (!finding)
+        blockers.push(`Review ${review.round} found ${id} not fixed, and no row has that ID.`);
+      else if (
+        finding.status === 'fixed' &&
+        !(Number(verifyingReview(register, finding)?.round ?? 0) > Number(review.round))
+      ) {
+        if (isSerious(finding)) serious.push(id);
         blockers.push(
-          `Finding ${finding.id} is fixed but no Codex re-review verified it (Verified column).`,
+          `Review ${review.round} found ${id} not fixed and it is still recorded as fixed: set it back to confirmed, then fix it again and have a later round verify it, or, if it is not serious, defer it.`,
         );
-      else if (!verifyingReview(register, finding))
+      }
+    }
+  for (const finding of register.findings) {
+    const grave = isSerious(finding);
+    const what = `Finding ${finding.id} (${finding.severity}${finding.security ? ', security' : ''})`;
+    if (finding.status === 'confirmed') {
+      if (grave) serious.push(finding.id);
+      blockers.push(
+        grave
+          ? `${what} is confirmed: a serious finding is fixed and verified before the merge.`
+          : `${what} is confirmed: fix it, or record it deferred with the tracker item that will.`,
+      );
+    }
+    if (finding.status === 'requires-decision') {
+      if (grave) serious.push(finding.id);
+      owner.push(`${what} is requires-decision: it waits for the owner.`);
+    }
+    if (finding.status === 'fixed') {
+      const verified = verifyingReview(register, finding);
+      if (grave && blank(finding.verified)) {
+        serious.push(finding.id);
+        blockers.push(
+          `${what} is fixed but no later Codex round verified it (Verified column): a serious fix is always verified.`,
+        );
+      } else if (!blank(finding.verified) && !verified) {
+        if (grave) serious.push(finding.id);
         blockers.push(
           `Finding ${finding.id} is fixed but verified in round ${finding.verified.replace(/^R/, '')}, which is not a successful code review after round ${finding.round}.`,
         );
+      }
       if (finding.severity !== 'P3' && blank(finding.test))
         blockers.push(
           `Finding ${finding.id} (${finding.severity}) is fixed without a regression test (or "n/a: reason").`,
@@ -511,14 +602,51 @@ export function registerBlockers(register, { ownerApproved = false } = {}) {
         blockers.push(`Finding ${finding.id} is fixed without its fix commit.`);
     }
     if (
-      ['rejected', 'duplicate', 'accepted-limitation', 'pre-existing'].includes(finding.status) &&
+      ['rejected', 'duplicate', 'accepted-limitation', 'pre-existing', 'deferred'].includes(
+        finding.status,
+      ) &&
       blank(finding.evidence)
     )
       blockers.push(`Finding ${finding.id} is ${finding.status} without evidence.`);
     if (finding.status === 'pre-existing') blockers.push(...preExistingProblems(register, finding));
+    if (['deferred', 'accepted-limitation'].includes(finding.status) && grave) {
+      serious.push(finding.id);
+      blockers.push(
+        `${what} is ${finding.status}: a P1 or a security finding is never deferred or accepted; it is fixed, or pre-existing by the rules.`,
+      );
+    }
+    if (
+      finding.status === 'deferred' &&
+      !grave &&
+      !blank(finding.evidence) &&
+      trackerIds(finding.evidence).length === 0
+    )
+      blockers.push(
+        `Finding ${finding.id} is deferred without a tracker item: its Evidence must name the item that will fix it (F-<n>).`,
+      );
+    // A serious finding of the last round that Claude rejects is a disagreement nobody has
+    // looked at again: the next round shows Codex the evidence, and at the limit it is the
+    // owner's.
+    if (finding.status === 'rejected' && grave && last && roundOfId(finding.id) === last.round) {
+      serious.push(finding.id);
+      (code.length >= AUTO_ROUNDS && !ownerApproved ? owner : blockers).push(
+        `${what} was raised by the last code review (round ${last.round}) and rejected: a later round must see the evidence, or the owner decides.`,
+      );
+    }
   }
-  return blockers;
+  // The limit decides (R4): with something serious open after the last round, the loop stops.
+  if (serious.length && code.length >= AUTO_ROUNDS && !ownerApproved)
+    owner.push(
+      `Stopped for the owner: ${code.length} code review rounds ran and ${[...new Set(serious)].join(', ')} is still open. No further round runs without the owner's label.`,
+    );
+  const all = [...blockers, ...owner];
+  const state =
+    all.length === 0 ? 'may-merge' : owner.length ? 'owner' : serious.length ? 'blocked' : 'record';
+  return { blockers: all, serious: [...new Set(serious)], state };
 }
+
+/** What still stands between a register and a merge, apart from the git checks (registerOutcome). */
+export const registerBlockers = (register, options) => registerOutcome(register, options).blockers;
 
 /**
  * The register's own conditions for a pre-existing finding (F-251; the git checks are in
@@ -557,59 +685,60 @@ export function preExistingProblems(register, finding) {
 }
 
 /**
- * Whether Codex's finding counts as pre-existing: flagged so, and not security-sensitive. A
- * security-sensitive finding is never pre-existing, whatever Codex's flags say (F-251-R6-01).
+ * Whether a finding of a round counts as pre-existing. The runner sets `pre_existing` on each
+ * finding by preExistingVerdict (unchanged lines; for a serious finding Codex's own flag too) and
+ * keeps Codex's flag as `codex_pre_existing`.
  */
-export const flaggedPreExisting = (finding) =>
-  finding.pre_existing === true && finding.security_sensitive !== true;
+export const flaggedPreExisting = (finding) => finding.pre_existing === true;
 
 /**
- * What one Codex review round amounts to, for the runner (owner's rule, 2026-11-09):
- * - `issues`: its new findings, plus fixes Codex found not fixed that no new finding repeats
- *   (one problem counted once); the register's Findings column, used to measure progress;
- * - `escalation`: why the loop must stop for the owner, or null. The same fix found not fixed in
- *   two rounds running without the issue count falling (recurring without progress), or Codex
- *   raising again a P1 or P2 that Claude rejected or accepted (a significant disagreement).
- * `findings` are Codex's, with its own `duplicate_of`; `previous` is the last completed code round's state
- * ({ issues, notFixed }), null before the first, undefined for a design review (never escalates);
- * `known` are the register's rows ({ id, severity, status }).
+ * What one Codex review round amounts to, for the runner (F-324):
+ * - `issues`: the findings it raised, each of which gets a row (the register's Findings column);
+ * - `blocking`: how many of them are serious and not pre-existing: what holds the pull request;
+ * - `notFixed`: the fixes Codex found not fixed; each goes back to confirmed;
+ * - `retriage`: findings recorded as pre-existing that Codex now says this change causes;
+ * - `escalation`: why the loop must stop for the owner, or null. Only a serious finding stops it:
+ *   the same serious fix found not fixed two rounds running, or Codex raising again a serious
+ *   finding that Claude rejected or accepted (a disagreement). A finding that does not block never
+ *   stops the loop (R2).
+ * `findings` are Codex's, with its own `duplicate_of`; `previous` is the last completed code
+ * round's state ({ notFixed }), null before the first, undefined for a design review (never
+ * escalates); `known` are the register's rows ({ id, severity, security, status }).
  */
 export function roundOutcome({ findings, verifiedFixes, previous, known }) {
   const notFixed = verifiedFixes.filter((v) => v.status === 'not-fixed').map((v) => v.id);
+  const issues = findings.length;
+  const blocking = findings.filter((f) => isSerious(f) && !flaggedPreExisting(f)).length;
+  const row = (id) => known.find((k) => k.id === id);
   // Only Codex's own duplicate_of counts here; the runner's nearness match
   // (probable_duplicate_of) is a hint for Claude's triage, never grounds to stop the loop
   // (F-149-R4-01).
-  // Problems Codex finds already on the base branch are not this pull request's (F-251); a fix
-  // found not fixed is merged only with a finding that is counted, never hidden behind a
-  // pre-existing one (F-251-R4-01).
-  const own = findings.filter((f) => !flaggedPreExisting(f));
-  const repeated = new Set(own.map((f) => f.duplicate_of).filter(Boolean));
-  const issues = own.length + notFixed.filter((id) => !repeated.has(id)).length;
-  // A finding Claude recorded as pre-existing that Codex now says this change introduces, exposes
-  // or worsens: Claude must triage it again (confirmed and fixed, or escalated), never keep it.
   const retriage = findings
-    .filter((f) => {
-      const row = known.find((k) => k.id === f.duplicate_of);
-      return !flaggedPreExisting(f) && row?.status === 'pre-existing';
-    })
+    .filter((f) => !flaggedPreExisting(f) && row(f.duplicate_of)?.status === 'pre-existing')
     .map((f) => f.duplicate_of);
-  if (previous === undefined) return { issues, notFixed, retriage, escalation: null };
+  if (previous === undefined) return { issues, blocking, notFixed, retriage, escalation: null };
   const reasons = [];
-  const recurring = notFixed.filter((id) => previous?.notFixed?.includes(id));
-  const before = previous?.issues ?? previous?.findings;
-  if (recurring.length && before !== undefined && issues >= before)
-    reasons.push(
-      `recurring without progress: ${recurring.join(', ')} found not fixed two rounds running, issues ${before} then ${issues}`,
-    );
-  const disputed = findings.filter((f) => {
-    const row = known.find((k) => k.id === f.duplicate_of);
-    return f.severity !== 'P3' && row && ['rejected', 'accepted-limitation'].includes(row.status);
-  });
+  const recurring = notFixed.filter(
+    (id) => previous?.notFixed?.includes(id) && row(id) && isSerious(row(id)),
+  );
+  if (recurring.length)
+    reasons.push(`recurring: ${recurring.join(', ')} found not fixed two rounds running`);
+  const disputed = findings.filter(
+    (f) =>
+      isSerious(f) &&
+      ['rejected', 'accepted-limitation'].includes(row(f.duplicate_of)?.status ?? ''),
+  );
   if (disputed.length)
     reasons.push(
       `disagreement: Codex raises again ${disputed.map((f) => `${f.duplicate_of} as ${f.severity}`).join(', ')}, which Claude rejected or accepted`,
     );
-  return { issues, notFixed, retriage, escalation: reasons.length ? reasons.join('; ') : null };
+  return {
+    issues,
+    blocking,
+    notFixed,
+    retriage,
+    escalation: reasons.length ? reasons.join('; ') : null,
+  };
 }
 
 /**
@@ -658,8 +787,13 @@ export const auditListDigest = (entries) =>
     .digest('hex')
     .slice(0, 16);
 
-/** Finding statuses of an audit. Nothing is "pre-existing" in an audit: unchanged code is in scope. */
-export const AUDIT_STATUSES = STATUSES.filter((status) => status !== 'pre-existing');
+/**
+ * Finding statuses of an audit. Nothing is "pre-existing" in an audit (unchanged code is in scope)
+ * and nothing is "deferred" (a P1 or P2 is fixed, never left for later; F-324-D1-05).
+ */
+export const AUDIT_STATUSES = STATUSES.filter(
+  (status) => status !== 'pre-existing' && status !== 'deferred',
+);
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const fullSha = (cell) => {

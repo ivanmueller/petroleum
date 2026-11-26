@@ -6,7 +6,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { eligibility, evaluate, mergeDecision, PROCESS, unlockBlockers } from './review-gate.js';
+import {
+  changedRanges,
+  eligibility,
+  evaluate,
+  linesUnchanged,
+  mergeDecision,
+  PROCESS,
+  touchesChange,
+  unlockBlockers,
+} from './review-gate.js';
 import {
   AUDIT_SECTIONS,
   auditBlockers,
@@ -21,7 +30,9 @@ import {
   parseAuditRegister,
   parseCarried,
   parseRegister,
+  preExistingVerdict,
   registerBlockers,
+  registerOutcome,
   roundAllowed,
   roundOutcome,
   schemaErrors,
@@ -51,7 +62,12 @@ function commit(files, message) {
   git('commit', '-q', '-m', message);
   return git('rev-parse', 'HEAD');
 }
+// A review's Findings count is, unless a test says otherwise, the number of rows that name it.
 function register({ reviews, findings = [], status = 'complete', tier }) {
+  const rowsOf = (round) =>
+    findings.filter((f) =>
+      new RegExp(`-${/^D/.test(round) ? round : `R${round}`}-\\d+$`).test(f.id),
+    ).length;
   return [
     '# Review register: F-900 — test',
     '',
@@ -64,7 +80,7 @@ function register({ reviews, findings = [], status = 'complete', tier }) {
     '|---|---|---|---|---|---|',
     ...reviews.map(
       (r) =>
-        `| ${r.round} | ${r.mode} | ${r.base ?? '—'} | ${r.reviewed} | ${r.result} | ${r.findings ?? 0} |`,
+        `| ${r.round} | ${r.mode} | ${r.base ?? '—'} | ${r.reviewed} | ${r.result} | ${r.findings ?? rowsOf(r.round)} |`,
     ),
     '',
     '## Findings',
@@ -613,53 +629,83 @@ describe('review evidence check', () => {
         }
     });
 
-    test('a P3 left confirmed, waiting for a decision or fixed does not pass', () => {
+    // F-324, R2: an open row blocks; a fix that is not serious needs a round to have read it, not a
+    // verdict of its own. Replaces "a P3 … or fixed does not pass" (a fix after the final needed a
+    // new final).
+    test('a P3 left confirmed or waiting for a decision does not pass; one fixed and read does', () => {
       start('finalp3open');
-      for (const status of ['confirmed', 'requires-decision', 'fixed']) {
-        const outcome = outcomeOf({
-          result: 'needs-attention',
-          count: 1,
-          findings: [p3(status, { fix: c1, verified: 'R1' })],
-        });
+      for (const status of ['confirmed', 'requires-decision']) {
+        const outcome = outcomeOf({ result: 'needs-attention', findings: [p3(status)] });
         assert.ok(
-          outcome.blockers.some((b) =>
-            new RegExp(`F-900-R1-01 \\(P3, ${status}\\) was raised by the final review`).test(b),
-          ),
+          outcome.blockers.some((b) => new RegExp(`F-900-R1-01 \\(P3\\) is ${status}`).test(b)),
           `${status}: ${outcome.blockers.join('\n')}`,
         );
         assert.equal(mergeDecision(outcome).merge, false);
       }
+      const fixed = outcomeOf({ result: 'needs-attention', findings: [p3('fixed', { fix: c1 })] });
+      assert.deepEqual(fixed.blockers, []);
     });
 
-    test('a P2 beside the P3 does not pass, accepted or rejected', () => {
+    // Replaces "a P2 beside the P3 does not pass, accepted or rejected": a P2 is rejected with
+    // evidence, or deferred to a tracker item that exists; it is never merely accepted.
+    test('a P2 beside the P3 passes rejected or deferred to a tracker item, never just accepted', () => {
       start('finalp3p2');
-      const p2 = (status) => ({ id: 'F-900-R1-02', sev: 'P2', status, evidence: 'why' });
+      const p2 = (status, evidence = 'why') => ({
+        id: 'F-900-R1-02',
+        sev: 'P2',
+        status,
+        evidence,
+      });
       const accepted = outcomeOf({
         result: 'approve',
-        count: 2,
         findings: [p3('accepted-limitation'), p2('accepted-limitation')],
       }).blockers;
       assert.ok(
-        accepted.some((b) =>
-          /F-900-R1-02 \(P2, accepted-limitation\) was raised by the final review/.test(b),
-        ),
+        accepted.some((b) => /F-900-R1-02 \(P2\) is an accepted limitation/.test(b)),
         accepted.join('\n'),
       );
-      assert.ok(accepted.some((b) => /F-900-R1-02 \(P2\) is an accepted limitation/.test(b)));
-      const rejected = outcomeOf({
+      assert.deepEqual(
+        outcomeOf({
+          result: 'needs-attention',
+          findings: [p3('accepted-limitation'), p2('rejected')],
+        }).blockers,
+        [],
+      );
+      // Section 7, test 1: deferred with a tracker item may merge; without one it is blocked.
+      const tracker = { 'docs/FEATURES.md': '| F-950 | a follow-up | To do |\n' };
+      assert.deepEqual(
+        outcomeOf({
+          result: 'needs-attention',
+          findings: [p3('accepted-limitation'), p2('deferred', 'not this change; F-950 fixes it')],
+          extra: tracker,
+        }).blockers,
+        [],
+      );
+      const bare = outcomeOf({
         result: 'needs-attention',
-        count: 2,
-        findings: [p3('accepted-limitation'), p2('rejected')],
+        findings: [p3('accepted-limitation'), p2('deferred', 'later')],
       }).blockers;
       assert.ok(
-        rejected.some((b) => /must approve, or raise only P3 or pre-existing/.test(b)),
-        rejected.join('\n'),
+        bare.some((b) => /F-900-R1-02 is deferred without a tracker item/.test(b)),
+        bare.join('\n'),
       );
+      // An item the tracker does not have, or only as part of another ID, is wording, not a record.
+      for (const evidence of ['F-951 fixes it', 'F-95 fixes it']) {
+        const missing = outcomeOf({
+          result: 'needs-attention',
+          findings: [p3('accepted-limitation'), p2('deferred', evidence)],
+        }).blockers;
+        assert.ok(
+          missing.some((b) =>
+            /F-900-R1-02 is deferred to F-951?, which docs\/FEATURES.md does not have/.test(b),
+          ),
+          missing.join('\n'),
+        );
+      }
     });
 
-    // F-318-D1-01: the count is checked whatever the verdict, so a fix found not fixed cannot
-    // hide behind an approving final and an accepted P3.
-    test('an issue count that is not the number of rows does not pass, whatever the verdict', () => {
+    // F-324-D1-04 (it replaces F-318-D1-01's rule): the count is checked whatever the verdict.
+    test('a count that is not the number of rows does not pass, whatever the verdict', () => {
       start('finalp3count');
       for (const result of ['needs-attention', 'approve'])
         for (const count of [2, 0, 'x']) {
@@ -669,22 +715,61 @@ describe('review evidence check', () => {
             findings: [p3('accepted-limitation')],
           });
           assert.ok(
-            outcome.blockers.some((b) => /1 of its rows are not pre-existing/.test(b)),
+            outcome.blockers.some((b) => /Review 1 counts .* findings and 1 rows name it/.test(b)),
             `${result}, ${count}: ${outcome.blockers.join('\n')}`,
           );
           assert.equal(mergeDecision(outcome).merge, false);
         }
       const none = outcomeOf({ result: 'approve', count: 1, findings: [] });
-      assert.ok(none.blockers.some((b) => /0 of its rows are not pre-existing/.test(b)));
+      assert.ok(none.blockers.some((b) => /Review 1 counts 1 findings and 0 rows name it/.test(b)));
     });
 
-    test('a final that needs attention and has no finding row does not pass', () => {
+    // Replaces "a final that needs attention and has no finding row does not pass": the verdict
+    // decides nothing; a fix the round found not fixed must not stay recorded as fixed.
+    test('a fix a round found not fixed cannot stay recorded as fixed', () => {
       start('finalp3none');
-      const outcome = outcomeOf({ result: 'needs-attention', count: 0, findings: [] });
-      assert.ok(
-        outcome.blockers.some((b) => /must approve, or raise only P3 or pre-existing/.test(b)),
-        outcome.blockers.join('\n'),
-      );
+      const design = (status, more = {}) => ({
+        id: 'F-900-D1-01',
+        sev: 'P2',
+        status,
+        round: 'D1',
+        evidence: 'e',
+        fix: c1,
+        test: 't',
+        ...more,
+      });
+      const count = '0, not fixed: F-900-D1-01';
+      const reviews = (findings) => [
+        { round: 'D1', mode: 'design', reviewed: d1, result: 'approve' },
+        {
+          round: '1',
+          mode: 'final',
+          base: main,
+          reviewed: c1,
+          result: 'needs-attention',
+          findings,
+        },
+      ];
+      const of = (findings, cell = count) =>
+        evaluate({
+          base: main,
+          head: commit(
+            {
+              'docs/FEATURES.md': '| F-950 | a follow-up | To do |\n',
+              'docs/reviews/F-900.md': register({ reviews: reviews(cell), findings }),
+            },
+            'register',
+          ),
+        }).blockers;
+      assert.deepEqual(of([design('fixed')], 0), []);
+      for (const row of [design('fixed'), design('fixed', { verified: 'R1' })])
+        assert.ok(
+          of([row]).some((b) =>
+            /Review 1 found F-900-D1-01 not fixed and it is still recorded as fixed/.test(b),
+          ),
+        );
+      assert.deepEqual(of([design('deferred', { evidence: 'F-950 fixes it' })]), []);
+      assert.ok(of([]).some((b) => /found F-900-D1-01 not fixed, and no row has that ID/.test(b)));
     });
 
     test('governance: the same rule, and the merge still waits for the owner', () => {
@@ -775,35 +860,35 @@ describe('review evidence check', () => {
     assert.equal(mergeDecision({ evidence: 'complete', tier: 'normal' }).merge, true);
   });
 
-  // The owner's rule of 2026-11-19 (F-251): 5 rounds; more only with the owner's label.
-  // `counts` are each round's issue counts (the Findings column).
-  function chainOf(name, counts) {
+  // The owner's rule of 2026-11-26 (F-324, R4; it was 5, F-251): 3 rounds, a full review and two
+  // verifications; more only with the owner's label.
+  function chainOf(name, rounds) {
     branch(name);
     const commits = [main];
-    for (let i = 0; i < counts.length; i += 1)
+    for (let i = 0; i < rounds; i += 1)
       commits.push(commit({ 'apps/web/src/a.ts': `export const a = ${100 + i};\n` }, `c${i}`));
-    const reviews = counts.map((findings, i) => ({
+    const reviews = commits.slice(1).map((reviewed, i) => ({
       round: String(i + 1),
       mode: i === 0 ? 'checkpoint' : 'rereview',
       base: commits[i],
-      reviewed: commits[i + 1],
-      result: i === counts.length - 1 ? 'approve' : 'needs-attention',
-      findings,
+      reviewed,
+      result: 'needs-attention',
     }));
     return commit({ 'docs/reviews/F-900.md': register({ reviews }) }, 'register');
   }
 
-  test('five rounds need no progress', () => {
-    const head = chainOf('five', [2, 2, 2, 2, 0]);
+  // Replaces "five rounds need no progress": no verdict is needed either (R1, R2).
+  test('three rounds pass with nothing open, whatever their verdicts', () => {
+    const head = chainOf('three', 3);
     assert.deepEqual(evaluate({ base: main, head }).blockers, []);
   });
 
-  // F-251 (the owner, 2026-11-19): round 5 is the last; falling issue counts no longer allow more.
-  test("a sixth round needs the owner's label, even with falling issues", () => {
-    const head = chainOf('six', [6, 5, 4, 3, 2, 0]);
+  // Section 7, test 5 (the gate's half). Replaces "a sixth round needs the owner's label".
+  test("a fourth round needs the owner's label", () => {
+    const head = chainOf('four', 4);
     assert.ok(
       evaluate({ base: main, head }).blockers.some((b) =>
-        /Review 6 should not have run: 5 rounds ran/.test(b),
+        /Review 4 should not have run: 3 rounds ran/.test(b),
       ),
     );
     assert.deepEqual(
@@ -832,7 +917,7 @@ describe('review evidence check', () => {
       return { onBase, c1 };
     }
     // Pre-existing findings are left out of the round's issue count (F-251-R2-01).
-    const reviews = (onBase, c1, result = 'needs-attention', findings = 0) => [
+    const reviews = (onBase, c1, result = 'needs-attention', findings = undefined) => [
       { round: '1', mode: 'checkpoint', base: onBase, reviewed: c1, result, findings },
     ];
     const finding = (c1, extra = {}) => ({
@@ -953,7 +1038,6 @@ describe('review evidence check', () => {
                 base: onBase,
                 reviewed: short,
                 result: 'needs-attention',
-                findings: 0,
               },
             ],
             findings: [finding(c1, { commit: wrong })],
@@ -1188,7 +1272,8 @@ describe('review evidence check', () => {
       }
     });
 
-    test('a last review raising a pre-existing and a confirmed finding still blocks', () => {
+    // F-324, R2: what blocks is the open row, not the round's verdict.
+    test('a pre-existing finding beside a confirmed one: the confirmed one blocks', () => {
       const { onBase, c1 } = setup('pre-mixed');
       const head = commit(
         {
@@ -1204,7 +1289,8 @@ describe('review evidence check', () => {
         'register',
       );
       const found = blockers(onBase, head);
-      assert.ok(found.some((b) => /did not approve and raised F-900-R1-02/.test(b)));
+      assert.ok(found.some((b) => /F-900-R1-02 \(P2\) is confirmed/.test(b)));
+      assert.ok(!found.some((b) => /F-900-R1-01/.test(b)), found.join('\n'));
     });
 
     test('the tracker may change after the last review; code may not', () => {
@@ -1229,9 +1315,10 @@ describe('review evidence check', () => {
       );
     });
 
-    // High risk and governance: a final review that raised only pre-existing findings passes,
+    // High risk and governance: a full review that raised only pre-existing findings passes,
     // whatever its verdict (F-251-D1-04); a P3 beside them may be an accepted limitation (F-318).
-    test('a final review that raised only pre-existing findings passes, with an accepted P3 too', () => {
+    // F-324-D1-04 replaces the count rule of F-251-R2-01: every round's count is its rows.
+    test('a full review that raised only pre-existing findings passes; every finding has its row', () => {
       const { onBase } = setup('pre-final');
       git('switch', '-q', '-c', 'pre-final-plan-first', onBase);
       const plan = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
@@ -1243,61 +1330,36 @@ describe('review evidence check', () => {
         },
         'migration',
       );
-      const strong = (result, findings) => [
+      const strong = (findings) => [
         { round: 'D1', mode: 'design', reviewed: plan, result: 'approve' },
         {
           round: '1',
           mode: 'final',
           base: onBase,
           reviewed: code,
-          result,
-          findings: findings.filter((f) => f.status !== 'pre-existing').length,
+          result: 'needs-attention',
+          findings,
         },
       ];
       const pre = finding(code);
       const ok = commit(
         {
           ...tracked,
-          'docs/reviews/F-900.md': register({
-            reviews: strong('needs-attention', [pre]),
-            findings: [pre],
-          }),
+          'docs/reviews/F-900.md': register({ reviews: strong(), findings: [pre] }),
         },
         'register: only pre-existing',
       );
       const okOutcome = evaluate({ base: onBase, head: ok });
       assert.equal(okOutcome.tier, 'high');
       assert.deepEqual(okOutcome.blockers, []);
-      // F-251-R2-01: an issue count above the rows (a fix found not fixed, say) is not covered.
+      // A finding the round raised and no row records: the count gives it away.
       const counted = commit(
-        {
-          'docs/reviews/F-900.md': register({
-            reviews: strong('needs-attention', [pre]).map((r) =>
-              r.mode === 'final' ? { ...r, findings: 1 } : r,
-            ),
-            findings: [pre],
-          }),
-        },
-        'register: an issue no row accounts for',
-      );
-      const countedBlockers = evaluate({ base: onBase, head: counted }).blockers;
-      assert.ok(countedBlockers.some((b) => /counts 1 issues, and 0 of its rows/.test(b)));
-      assert.ok(countedBlockers.some((b) => /did not approve/.test(b)));
-      // F-251-R5-01: the same when the final approves (a fix found not fixed beside it).
-      const approvedCounted = commit(
-        {
-          'docs/reviews/F-900.md': register({
-            reviews: strong('approve', [pre]).map((r) =>
-              r.mode === 'final' ? { ...r, findings: 1 } : r,
-            ),
-            findings: [pre],
-          }),
-        },
-        'register: an approving final with an issue no row accounts for',
+        { 'docs/reviews/F-900.md': register({ reviews: strong(2), findings: [pre] }) },
+        'register: a finding no row accounts for',
       );
       assert.ok(
-        evaluate({ base: onBase, head: approvedCounted }).blockers.some((b) =>
-          /counts more issues than its rows/.test(b),
+        evaluate({ base: onBase, head: counted }).blockers.some((b) =>
+          /Review 1 counts 2 findings and 1 rows name it/.test(b),
         ),
       );
       const p3 = {
@@ -1308,13 +1370,8 @@ describe('review evidence check', () => {
         evidence: 'minor',
       };
       const withP3 = commit(
-        {
-          'docs/reviews/F-900.md': register({
-            reviews: strong('approve', [pre, p3]),
-            findings: [pre, p3],
-          }),
-        },
-        'register: an approving final with a P3',
+        { 'docs/reviews/F-900.md': register({ reviews: strong(), findings: [pre, p3] }) },
+        'register: a full review with a P3',
       );
       assert.deepEqual(evaluate({ base: onBase, head: withP3 }).blockers, []);
     });
@@ -1339,37 +1396,378 @@ describe('review evidence check', () => {
     );
   });
 
-  test('the last review must approve unless it raised only P3 findings', () => {
+  // Replaces "the last review must approve unless it raised only P3 findings" (F-324, R2): a
+  // rejected P2 no longer holds the merge; a rejected P1 of the last round is a disagreement.
+  test('a P1 rejected in the last round blocks; a rejected P2 or P3 does not', () => {
     branch('lastreview');
     const c1 = commit({ 'apps/web/src/a.ts': 'export const a = 80;\n' }, 'code');
     const reviews = [
       { round: '1', mode: 'checkpoint', base: main, reviewed: c1, result: 'needs-attention' },
     ];
-    // A P2 Claude rejected in the last round is a disagreement for the owner, not a pass.
-    const disputed = commit(
-      {
-        'docs/reviews/F-900.md': register({
-          reviews,
-          findings: [{ id: 'F-900-R1-01', sev: 'P2', status: 'rejected', evidence: 'disagree' }],
-        }),
-      },
-      'register',
-    );
-    assert.ok(
-      evaluate({ base: main, head: disputed }).blockers.some((b) =>
-        /round 1\) did not approve and raised F-900-R1-01/.test(b),
-      ),
-    );
-    const minor = commit(
-      {
-        'docs/reviews/F-900.md': register({
-          reviews,
-          findings: [{ id: 'F-900-R1-01', sev: 'P3', status: 'rejected', evidence: 'cosmetic' }],
-        }),
-      },
-      'register only P3',
-    );
-    assert.deepEqual(evaluate({ base: main, head: minor }).blockers, []);
+    const withFinding = (sev) =>
+      evaluate({
+        base: main,
+        head: commit(
+          {
+            'docs/reviews/F-900.md': register({
+              reviews,
+              findings: [{ id: 'F-900-R1-01', sev, status: 'rejected', evidence: 'disagree' }],
+            }),
+          },
+          `register ${sev}`,
+        ),
+      }).blockers;
+    for (const sev of ['P1', 'P2/S'])
+      assert.ok(
+        withFinding(sev).some((b) =>
+          /F-900-R1-01 .* was raised by the last code review \(round 1\) and rejected/.test(b),
+        ),
+        sev,
+      );
+    assert.deepEqual(withFinding('P2'), []);
+    assert.deepEqual(withFinding('P3'), []);
+  });
+
+  // F-324, section 7, tests 3, 8 and 9, in throwaway repositories with made-up findings.
+  describe('a review loop that ends (F-324), against git', () => {
+    const lib = Array.from({ length: 20 }, (_, i) => `export const l${i + 1} = ${i + 1};`);
+    const withLine = (line, text) =>
+      `${lib.map((l, i) => (i + 1 === line ? text : l)).join('\n')}\n`;
+    /** A pull request on a base that has apps/api/src/lib.ts, changing its line 3 (high risk). */
+    function start(name, extra = {}) {
+      git('switch', '-q', 'main');
+      branch(`${name}-base`);
+      const onBase = commit(
+        {
+          'apps/api/src/lib.ts': `${lib.join('\n')}\n`,
+          'docs/FEATURES.md': '| F-320 | merging | To do |\n| F-321 | start | To do |\n',
+        },
+        'base',
+      );
+      git('switch', '-q', '-c', name, onBase);
+      const c1 = commit(
+        { 'apps/api/src/lib.ts': withLine(3, 'export const l3 = 33;'), ...extra },
+        'c1',
+      );
+      return { onBase, c1 };
+    }
+    const design = (onBase) => ({
+      round: 'D1',
+      mode: 'design',
+      reviewed: onBase,
+      result: 'needs-attention',
+    });
+    const full = (onBase, c1) => ({
+      round: '1',
+      mode: 'final',
+      base: onBase,
+      reviewed: c1,
+      result: 'needs-attention',
+    });
+    const verification = (round, from, to) => ({
+      round: String(round),
+      mode: 'rereview',
+      base: from,
+      reviewed: to,
+      result: 'needs-attention',
+    });
+    const record = (onBase, files, message) =>
+      evaluate({ base: onBase, head: commit(files, message) });
+
+    // Section 7, test 3: a security finding on a line the change touched blocks, whatever status
+    // it is given; on lines unchanged since the merge base it is carried, and needs its row.
+    test('a security finding the change introduces blocks; one on unchanged lines is carried', () => {
+      const { onBase, c1 } = start('sec');
+      const reviews = [design(onBase), full(onBase, c1)];
+      const finding = (more) => ({
+        id: 'F-900-R1-01',
+        sev: 'P2/S',
+        round: '1',
+        commit: c1.slice(0, 7),
+        evidence: 'e',
+        ...more,
+      });
+      const blockers = (row, files = {}) =>
+        record(
+          onBase,
+          { ...files, 'docs/reviews/F-900.md': register({ reviews, findings: [row] }) },
+          'register',
+        ).blockers;
+      assert.ok(
+        blockers(finding({ status: 'confirmed', where: 'apps/api/src/lib.ts:3' })).some((b) =>
+          /F-900-R1-01 \(P2, security\) is confirmed/.test(b),
+        ),
+      );
+      assert.ok(
+        blockers(
+          finding({ status: 'deferred', evidence: 'F-320', where: 'apps/api/src/lib.ts:3' }),
+        ).some((b) => /never deferred or accepted/.test(b)),
+      );
+      // Before the carried record has its row:
+      assert.ok(
+        blockers(finding({ status: 'pre-existing', where: 'apps/api/src/lib.ts:10' })).some((b) =>
+          /CARRIED\.md has no row for it/.test(b),
+        ),
+      );
+      const row = { 'docs/reviews/CARRIED.md': carried('F-900-R1-01') };
+      assert.ok(
+        blockers(finding({ status: 'pre-existing', where: 'apps/api/src/lib.ts:3' }), row).some(
+          (b) => /in lines this pull request changed/.test(b),
+        ),
+      );
+      assert.deepEqual(
+        blockers(finding({ status: 'pre-existing', where: 'apps/api/src/lib.ts:10' }), row),
+        [],
+      );
+    });
+
+    // Section 7, test 8 (the gate's half): one design review of the merge base is enough for a
+    // branch that already holds changes (the F-319-2 case), and a second is never asked for.
+    test('a design review of the merge base counts for a branch that already holds changes', () => {
+      const { onBase, c1 } = start('designbase', { 'AGENTS.md': 'rules\n' });
+      const outcome = record(
+        onBase,
+        { 'docs/reviews/F-900.md': register({ reviews: [design(onBase), full(onBase, c1)] }) },
+        'register',
+      );
+      assert.equal(outcome.tier, 'governance');
+      assert.deepEqual(outcome.blockers, []);
+      const none = record(
+        onBase,
+        { 'docs/reviews/F-900.md': register({ reviews: [full(onBase, c1)] }) },
+        'no design',
+      );
+      assert.ok(none.blockers.some((b) => /no design review/.test(b)));
+      // The full review of a high-risk change is a final review, not a checkpoint.
+      const weak = record(
+        onBase,
+        {
+          'docs/reviews/F-900.md': register({
+            reviews: [design(onBase), { ...full(onBase, c1), mode: 'checkpoint' }],
+          }),
+        },
+        'checkpoint',
+      );
+      assert.ok(weak.blockers.some((b) => /must be a final review/.test(b)));
+    });
+
+    // F-324, R1 and R3: which lines a diff changed, for "pre-existing" and for what a
+    // verification may raise a finding on, deletions included (F-324-D1-02).
+    test('unchanged lines, changed lines and the lines at a deletion are told apart', () => {
+      const { onBase, c1 } = start('lines');
+      const at = (start, end = start) => ({ path: 'apps/api/src/lib.ts', start, end });
+      assert.equal(linesUnchanged(onBase, c1, at(10)), true);
+      assert.equal(linesUnchanged(onBase, c1, at(3)), false);
+      assert.equal(linesUnchanged(onBase, c1, at(1, 5)), false);
+      assert.equal(
+        linesUnchanged(onBase, c1, { path: 'apps/api/src/none.ts', start: 1, end: 1 }),
+        false,
+      );
+      const added = commit({ 'apps/api/src/new.ts': 'export {};\n' }, 'a new file');
+      assert.equal(
+        linesUnchanged(onBase, added, { path: 'apps/api/src/new.ts', start: 1, end: 1 }),
+        false,
+      );
+      // A verification's diff that deletes line 7: the lines on either side of the gap are at the
+      // change; lines further off are not.
+      const removed = commit(
+        {
+          'apps/api/src/lib.ts': `${lib
+            .filter((_, i) => i !== 6)
+            .join('\n')
+            .replace('l3 = 3;', 'l3 = 33;')}\n`,
+        },
+        'delete line 7',
+      );
+      const ranges = changedRanges(added, removed, 'apps/api/src/lib.ts', 'new');
+      assert.deepEqual(ranges, [{ after: 6 }]);
+      assert.equal(touchesChange(ranges, at(6)), true);
+      assert.equal(touchesChange(ranges, at(7)), true);
+      assert.equal(touchesChange(ranges, at(5)), false);
+      assert.equal(touchesChange(ranges, at(8, 12)), false);
+      assert.equal(touchesChange([{ start: 3, end: 4 }], at(4, 9)), true);
+      assert.equal(touchesChange([{ start: 3, end: 4 }], at(5)), false);
+    });
+
+    // A fix that is not serious needs no verdict of its own, but a round must have read it.
+    test('a fix no round has read does not pass, however small', () => {
+      const { onBase, c1 } = start('unread');
+      const fix = commit({ 'apps/api/src/lib.ts': withLine(3, 'export const l3 = 34;') }, 'fix');
+      const outcome = record(
+        onBase,
+        {
+          'docs/reviews/F-900.md': register({
+            reviews: [design(onBase), full(onBase, c1)],
+            findings: [
+              { id: 'F-900-R1-01', sev: 'P2', status: 'fixed', fix: fix.slice(0, 7), test: 't' },
+            ],
+          }),
+        },
+        'register',
+      );
+      assert.ok(outcome.blockers.some((b) => /Changed after the last review/.test(b)));
+      assert.ok(
+        outcome.blockers.some((b) =>
+          /F-900-R1-01: fix commit .* is not in the commit review 1 saw/.test(b),
+        ),
+      );
+    });
+
+    // The tracker may gain the item a deferred finding names after the last review (F-324-D1-03).
+    test('the tracker may change after the last review, to hold a deferred finding', () => {
+      const { onBase, c1 } = start('trackerafter');
+      const outcome = record(
+        onBase,
+        {
+          'docs/FEATURES.md':
+            '| F-320 | merging | To do |\n| F-321 | start | To do |\n| F-960 | new | To do |\n',
+          'docs/reviews/F-900.md': register({
+            reviews: [design(onBase), full(onBase, c1)],
+            findings: [
+              { id: 'F-900-R1-01', sev: 'P2', status: 'deferred', evidence: 'F-960 fixes it' },
+            ],
+          }),
+        },
+        'register and tracker',
+      );
+      assert.deepEqual(outcome.blockers, []);
+    });
+
+    // Section 7, test 9: replays of 2026-11-26, with made-up finding text and the real shape. Each
+    // gives the round at which the pull request may first merge (with the owner's approval of the
+    // commit, as governance needs), which must be 3 or less.
+    describe('replays of 2026-11-26', () => {
+      const mayMerge = (outcome) => mergeDecision(outcome, { ownerApprovedHead: true }).merge;
+
+      // F-319: rule documents; round 1 raised two P2 on changed lines, neither security. One is
+      // fixed, the other (how a merge is asked for) is deferred to F-320. Then it took five final
+      // reviews and never merged.
+      test('F-319 merges at round 2', () => {
+        const { onBase, c1 } = start('replay-319', { 'AGENTS.md': 'rules\n' });
+        const p2 = (n, more) => ({
+          id: `F-900-R1-0${n}`,
+          sev: 'P2',
+          round: '1',
+          where: 'AGENTS.md:1',
+          ...more,
+        });
+        const fix = commit({ 'AGENTS.md': 'rules, corrected\n' }, 'fix');
+        const findings = (verified) => [
+          p2(1, {
+            status: 'fixed',
+            fix: fix.slice(0, 7),
+            test: 'n/a: wording',
+            ...(verified ? { verified } : {}),
+          }),
+          p2(2, { status: 'deferred', evidence: 'the merge procedure is F-320' }),
+        ];
+        const afterOne = record(
+          onBase,
+          {
+            'docs/reviews/F-900.md': register({
+              reviews: [design(onBase), full(onBase, c1)],
+              findings: findings(),
+            }),
+          },
+          'round 1',
+        );
+        assert.equal(mayMerge(afterOne), false);
+        git('reset', '-q', '--hard', fix);
+        const afterTwo = record(
+          onBase,
+          {
+            'docs/reviews/F-900.md': register({
+              reviews: [design(onBase), full(onBase, c1), verification(2, c1, fix)],
+              findings: findings('R2'),
+            }),
+          },
+          'round 2',
+        );
+        assert.deepEqual(afterTwo.blockers, []);
+        assert.equal(mayMerge(afterTwo), true);
+      });
+
+      // F-319-2: the same, smaller; round 1 raised one P2 on the written /start step. Fixed, and
+      // what else the step needs is F-321. Then it took six final reviews.
+      test('F-319-2 merges at round 2', () => {
+        const { onBase, c1 } = start('replay-319-2', { '.claude/commands/start.md': 'start\n' });
+        const fix = commit({ '.claude/commands/start.md': 'start, corrected\n' }, 'fix');
+        const row = (verified) => ({
+          id: 'F-900-R1-01',
+          sev: 'P2',
+          round: '1',
+          where: '.claude/commands/start.md:1',
+          status: 'fixed',
+          fix: fix.slice(0, 7),
+          test: 'n/a: a command file',
+          ...(verified ? { verified } : {}),
+        });
+        assert.equal(
+          mayMerge(
+            record(
+              onBase,
+              {
+                'docs/reviews/F-900.md': register({
+                  reviews: [design(onBase), full(onBase, c1)],
+                  findings: [row()],
+                }),
+              },
+              'round 1',
+            ),
+          ),
+          false,
+        );
+        git('reset', '-q', '--hard', fix);
+        // Round 2, a verification, raises one more P2 on the changed line: deferred to F-321.
+        const more = {
+          id: 'F-900-R2-01',
+          sev: 'P2',
+          round: '2',
+          where: '.claude/commands/start.md:1',
+          status: 'deferred',
+          evidence: 'F-321 builds it as a script with tests',
+        };
+        const afterTwo = record(
+          onBase,
+          {
+            'docs/reviews/F-900.md': register({
+              reviews: [design(onBase), full(onBase, c1), verification(2, c1, fix)],
+              findings: [row('R2'), more],
+            }),
+          },
+          'round 2',
+        );
+        assert.deepEqual(afterTwo.blockers, []);
+        assert.equal(mayMerge(afterTwo), true);
+      });
+
+      // F-316: a twelve-line fix to a workflow; each round raised one or two P3 about the wording
+      // of the review's own record. Then it took seven final reviews, none approving.
+      test("F-316's shape merges at round 1", () => {
+        const { onBase, c1 } = start('replay-316', {
+          '.github/workflows/merge-policy.yml': 'name: Merge policy\n',
+        });
+        const p3 = (n) => ({
+          id: `F-900-R1-0${n}`,
+          sev: 'P3',
+          round: '1',
+          status: 'accepted-limitation',
+          evidence: 'wording of a document; no behaviour changes',
+        });
+        const afterOne = record(
+          onBase,
+          {
+            'docs/reviews/F-900.md': register({
+              reviews: [design(onBase), full(onBase, c1)],
+              findings: [p3(1), p3(2)],
+            }),
+          },
+          'round 1',
+        );
+        assert.deepEqual(afterOne.blockers, []);
+        assert.equal(mayMerge(afterOne), true);
+      });
+    });
   });
 
   // F-149-R1-03: a failed attempt is not a round.
@@ -1460,6 +1858,221 @@ describe('review evidence check', () => {
   });
 });
 
+// F-324, docs/REVIEW_LOOP_FIX_PLAN.md section 7: the loop ends.
+describe('a review loop that ends (F-324)', () => {
+  const review = (round, findings, more = {}) => ({
+    round: String(round),
+    mode: round === 1 ? 'final' : 'rereview',
+    base: 'a',
+    reviewed: 'b',
+    result: 'needs-attention',
+    findings: String(findings),
+    notFixed: [],
+    ...more,
+  });
+  const rounds = (n, firstCount = 1) =>
+    Array.from({ length: n }, (_, i) => review(i + 1, i === 0 ? firstCount : 0));
+  const p1 = { id: 'F-900-R1-01', severity: 'P1', status: 'confirmed', round: '1' };
+  const of = (reviews, findings, options) =>
+    registerOutcome({ id: 'F-900', status: 'open', problems: [], reviews, findings }, options);
+
+  // Section 7, test 2.
+  test('an open P1 blocks after every round, and after the third the loop is stopped for the owner', () => {
+    for (const n of [1, 2]) {
+      const outcome = of(rounds(n), [p1]);
+      assert.equal(outcome.state, 'blocked', `round ${n}`);
+      assert.deepEqual(outcome.serious, ['F-900-R1-01']);
+    }
+    const third = of(rounds(3), [p1]);
+    assert.equal(third.state, 'owner');
+    assert.ok(
+      third.blockers.some((b) =>
+        /Stopped for the owner: 3 code review rounds ran and F-900-R1-01 is still open/.test(b),
+      ),
+    );
+    // Fixed in the last round with no round left to verify it: still the owner's.
+    const unverified = of(rounds(3), [{ ...p1, status: 'fixed', fix: 'abc1234', test: 't' }]);
+    assert.equal(unverified.state, 'owner');
+    // Verified by round 3: it may merge.
+    assert.equal(
+      of(rounds(3), [{ ...p1, status: 'fixed', fix: 'abc1234', test: 't', verified: 'R3' }]).state,
+      'may-merge',
+    );
+  });
+
+  // Section 7, tests 1 and 3 (the register's half; the git half is in the gate's tests above).
+  test('only a serious finding holds the merge; it is never deferred or accepted', () => {
+    const p2 = { id: 'F-900-R1-01', severity: 'P2', round: '1' };
+    assert.equal(
+      of(rounds(1), [{ ...p2, status: 'deferred', evidence: 'F-320 fixes it' }]).state,
+      'may-merge',
+    );
+    const bare = of(rounds(1), [{ ...p2, status: 'deferred', evidence: 'later' }]);
+    assert.equal(bare.state, 'record');
+    assert.ok(bare.blockers.some((b) => /deferred without a tracker item/.test(b)));
+    // A finding's own ID is not a tracker item.
+    assert.equal(
+      of(rounds(1), [{ ...p2, status: 'deferred', evidence: 'see F-900-R1-01' }]).state,
+      'record',
+    );
+    for (const serious of [{ severity: 'P1' }, { security: true }])
+      for (const status of ['deferred', 'accepted-limitation']) {
+        const outcome = of(rounds(1), [{ ...p2, ...serious, status, evidence: 'F-320' }]);
+        assert.equal(outcome.state, 'blocked', `${JSON.stringify(serious)} ${status}`);
+        assert.ok(outcome.blockers.some((b) => /is never deferred or accepted/.test(b)));
+      }
+    // A decision the owner must take is the owner's at any round.
+    assert.equal(
+      of(rounds(1), [{ ...p2, status: 'requires-decision', evidence: 'who may see it' }]).state,
+      'owner',
+    );
+  });
+
+  // F-324-D1-02: a fix verified in round 2 and undone by a later change does not stay "fixed".
+  test('a serious fix that round 3 finds undone stops the loop for the owner', () => {
+    const fixed = { ...p1, status: 'fixed', fix: 'abc1234', test: 't', verified: 'R2' };
+    const undone = [
+      review(1, 1),
+      review(2, 0),
+      review(3, 0, { findings: '0, not fixed: F-900-R1-01', notFixed: ['F-900-R1-01'] }),
+    ];
+    const outcome = of(undone, [fixed]);
+    assert.equal(outcome.state, 'owner');
+    assert.ok(
+      outcome.blockers.some((b) =>
+        /Review 3 found F-900-R1-01 not fixed and it is still recorded as fixed/.test(b),
+      ),
+    );
+    // Found undone in round 2, fixed again and verified by round 3: it may merge.
+    const again = [
+      review(1, 1),
+      review(2, 0, { findings: '0, not fixed: F-900-R1-01', notFixed: ['F-900-R1-01'] }),
+      review(3, 0),
+    ];
+    assert.equal(of(again, [{ ...fixed, verified: 'R3' }]).state, 'may-merge');
+    assert.equal(of(again, [fixed]).state, 'owner');
+  });
+
+  // The `/S` mark is read from the Sev column, and anything else there is refused.
+  test('the register marks a security finding in its Sev column', () => {
+    const text = (sev) =>
+      register({
+        reviews: [
+          { round: '1', mode: 'final', base: 'aaaaaaa', reviewed: 'bbbbbbb', result: 'approve' },
+        ],
+        findings: [{ id: 'F-900-R1-01', sev, status: 'confirmed' }],
+      });
+    const marked = parseRegister(text('P2/S'));
+    assert.deepEqual(marked.problems, []);
+    assert.equal(marked.findings[0].severity, 'P2');
+    assert.equal(marked.findings[0].security, true);
+    assert.equal(parseRegister(text('P2')).findings[0].security, false);
+    assert.ok(parseRegister(text('P2/X')).problems.some((p) => /severity "P2\/X"/.test(p)));
+  });
+
+  // Section 7, test 10: the loop cannot run on by itself. For any register, once the record is
+  // put in order by steps that need no review round (`settle`), it may merge, or a named serious
+  // finding holds it with a round left, or it is the owner's; and none passes with more than
+  // three code rounds without the owner's label.
+  test('no register asks for a fourth round: it may merge, a serious finding holds it, or it is stopped', () => {
+    let seed = 20261126;
+    const random = (n) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      // The high bits: an LCG's low bits repeat after a few draws.
+      return Math.floor(seed / 65536) % n;
+    };
+    const pick = (list) => list[random(list.length)];
+    const STATUSES = [
+      'confirmed',
+      'fixed',
+      'duplicate',
+      'rejected',
+      'accepted-limitation',
+      'requires-decision',
+      'deferred',
+    ];
+    const generate = () => {
+      const n = 1 + random(5);
+      const findings = [];
+      const reviews = [];
+      for (let r = 1; r <= n; r += 1) {
+        const raised = random(4);
+        for (let i = 1; i <= raised; i += 1)
+          findings.push({
+            id: `F-900-R${r}-0${i}`,
+            severity: pick(['P1', 'P2', 'P2', 'P3', 'P3']),
+            security: random(5) === 0,
+            status: pick(STATUSES),
+            round: String(r),
+            evidence: pick(['—', 'because', 'F-320 fixes it']),
+            fix: pick(['—', 'abc1234']),
+            test: pick(['—', 't.test.js']),
+            verified: pick(['—', '—', `R${1 + random(5)}`]),
+          });
+        reviews.push(review(r, random(3) === 0 ? raised + 1 : raised));
+      }
+      for (const r of reviews)
+        if (findings.length && random(4) === 0) r.notFixed = [pick(findings).id];
+      return {
+        id: 'F-900',
+        status: pick(['open', 'complete', 'complete', 'escalated']),
+        problems: [],
+        reviews,
+        findings,
+      };
+    };
+    const serious = (f) => f.severity === 'P1' || f.security;
+    // What Claude can always do without another round: record every finding; set aside each one
+    // that is not serious with a tracker item; and complete a serious finding's cells (its
+    // evidence, its fix commit, its test). A serious finding's status and its Verified cell, which
+    // only Codex's rounds can earn, are left exactly as they are.
+    const filled = (cell, text) => (cell === '—' ? text : cell);
+    const settle = (reg) => ({
+      ...reg,
+      reviews: reg.reviews.map((r) => ({
+        ...r,
+        findings: String(reg.findings.filter((f) => f.round === r.round).length),
+      })),
+      findings: reg.findings.map((f) =>
+        serious(f)
+          ? {
+              ...f,
+              evidence: filled(f.evidence, 'because'),
+              fix: filled(f.fix, 'abc1234'),
+              test: filled(f.test, 't.test.js'),
+            }
+          : { ...f, status: 'deferred', evidence: 'F-320 fixes it' },
+      ),
+    });
+    const seen = { 'may-merge': 0, blocked: 0, owner: 0 };
+    for (let i = 0; i < 4000; i += 1) {
+      const reg = generate();
+      const code = reg.reviews.length;
+      const before = registerOutcome(reg);
+      if (code > 3) assert.equal(before.state, 'owner', JSON.stringify(reg));
+      const outcome = registerOutcome(settle(reg));
+      seen[outcome.state] += 1;
+      if (outcome.state === 'may-merge') {
+        assert.ok(code <= 3, JSON.stringify(reg));
+        assert.notEqual(reg.status, 'escalated');
+        assert.deepEqual(outcome.blockers, []);
+      } else if (outcome.state === 'blocked') {
+        // A named serious finding holds it, and a round is left in which to settle it.
+        assert.ok(outcome.serious.length > 0 && code < 3, JSON.stringify(reg));
+        for (const id of outcome.serious) assert.ok(serious(reg.findings.find((f) => f.id === id)));
+      } else assert.equal(outcome.state, 'owner', JSON.stringify(reg));
+      // With the owner's label the limit is lifted, and nothing else is.
+      if (before.state === 'may-merge')
+        assert.equal(registerOutcome(reg, { ownerApproved: true }).state, 'may-merge');
+    }
+    // The generator reaches each outcome, so each assertion above was exercised.
+    assert.ok(
+      seen['may-merge'] > 100 && seen.blocked > 100 && seen.owner > 100,
+      JSON.stringify(seen),
+    );
+  });
+});
+
 describe('register rules', () => {
   const base = {
     id: 'F-900',
@@ -1481,11 +2094,16 @@ describe('register rules', () => {
           verified: '—',
         },
         { id: 'F-900-R1-04', severity: 'P3', status: 'rejected', evidence: '—' },
+        { id: 'F-900-R1-05', severity: 'P1', status: 'fixed', fix: 'abc1234', test: 't' },
       ],
     });
-    assert.ok(blockers.includes('Finding F-900-R1-01 is confirmed.'));
-    assert.ok(blockers.includes('Finding F-900-R1-02 is requires-decision.'));
-    assert.ok(blockers.some((b) => /R1-03 is fixed but no Codex re-review verified it/.test(b)));
+    assert.ok(blockers.some((b) => /F-900-R1-01 \(P1\) is confirmed/.test(b)));
+    assert.ok(blockers.some((b) => /F-900-R1-02 \(P2\) is requires-decision/.test(b)));
+    // F-324: a fix that is not serious needs no verdict of its own; a serious one always does.
+    assert.ok(!blockers.some((b) => /R1-03 .*verified/.test(b)), blockers.join('\n'));
+    assert.ok(
+      blockers.some((b) => /R1-05 \(P1\) is fixed but no later Codex round verified it/.test(b)),
+    );
     assert.ok(blockers.some((b) => /R1-03 \(P2\) is fixed without a regression test/.test(b)));
     assert.ok(blockers.includes('Finding F-900-R1-04 is rejected without evidence.'));
   });
@@ -1525,143 +2143,84 @@ describe('register rules', () => {
     assert.equal(nextReviewBase(rounds, 'rereview'), 'b');
   });
 
+  // F-324, R4: three rounds for a pull request; an audit keeps five (F-324-D1-05).
   test('which rounds may run', () => {
-    assert.equal(roundAllowed(5, [9, 9, 9, 9]).allowed, true);
-    assert.equal(roundAllowed(6, [9, 9, 9, 9, 9]).allowed, false);
-    // F-251: round 5 is the last, however the issues fall.
-    assert.equal(roundAllowed(6, [9, 8, 6, 4, 1]).allowed, false);
-    assert.equal(roundAllowed(6, [9, 9, 9, 9, 9], { ownerApproved: true }).allowed, true);
-    assert.equal(roundAllowed(2, [1], { escalated: true }).allowed, false);
+    assert.equal(roundAllowed(3, []).allowed, true);
+    assert.equal(roundAllowed(4, []).allowed, false);
+    assert.equal(roundAllowed(4, [], { ownerApproved: true }).allowed, true);
+    assert.equal(roundAllowed(2, [], { escalated: true }).allowed, false);
+    assert.equal(roundAllowed(5, [], { limit: 5 }).allowed, true);
+    assert.equal(roundAllowed(6, [], { limit: 5 }).allowed, false);
   });
 
-  // F-251-D2-02: Codex reporting again, as caused by this change, a finding recorded as
-  // pre-existing; findings Codex itself calls pre-existing are not this pull request's issues.
-  test('pre-existing findings: left out of the count, re-triaged when Codex says this change caused them', () => {
-    const known = [{ id: 'X-R1-03', severity: 'P2', status: 'pre-existing' }];
-    const again = roundOutcome({
-      findings: [{ severity: 'P2', duplicate_of: 'X-R1-03', pre_existing: false }],
-      verifiedFixes: [],
-      previous: { issues: 1, notFixed: [] },
-      known,
-    });
-    assert.deepEqual(again.retriage, ['X-R1-03']);
-    assert.equal(again.issues, 1);
-    const still = roundOutcome({
-      findings: [
-        { severity: 'P2', duplicate_of: 'X-R1-03', pre_existing: true },
-        { severity: 'P2', duplicate_of: null, pre_existing: true },
-      ],
-      verifiedFixes: [],
-      previous: { issues: 1, notFixed: [] },
-      known,
-    });
-    assert.deepEqual(still.retriage, []);
-    assert.equal(still.issues, 0);
-    assert.equal(still.escalation, null);
-    // F-251-R4-01: a fix found not fixed is never hidden behind a pre-existing finding.
-    const hidden = roundOutcome({
-      findings: [{ severity: 'P2', duplicate_of: 'X-R1-01', pre_existing: true }],
-      verifiedFixes: [{ id: 'X-R1-01', status: 'not-fixed' }],
-      previous: { issues: 1, notFixed: ['X-R1-01'] },
-      known: [{ id: 'X-R1-01', severity: 'P2', status: 'fixed' }],
-    });
-    assert.equal(hidden.issues, 1);
-    assert.match(hidden.escalation ?? '', /recurring without progress/);
-    // F-251-R6-01: a security-sensitive finding is counted, even flagged pre-existing; and
-    // re-triaged when it names a row recorded as pre-existing.
-    const security = roundOutcome({
-      findings: [
-        { severity: 'P2', duplicate_of: null, pre_existing: true, security_sensitive: true },
-        { severity: 'P2', duplicate_of: 'X-R1-03', pre_existing: true, security_sensitive: true },
-      ],
-      verifiedFixes: [],
-      previous: { issues: 0, notFixed: [] },
-      known,
-    });
-    assert.equal(security.issues, 2);
-    assert.deepEqual(security.retriage, ['X-R1-03']);
+  // F-324, R3 as the owner settled it after the design review (F-324-D1-01). Section 7, test 4.
+  test('pre-existing: unchanged lines, and for a serious finding Codex saying so too', () => {
+    const verdict = (unchanged, codexFlag, serious) =>
+      preExistingVerdict({ unchanged, codexFlag, serious });
+    // Lines that did not change, no flag from Codex: accepted for a finding that is not serious.
+    assert.equal(verdict(true, false, false), true);
+    // Lines that changed: never, whatever anyone says.
+    assert.equal(verdict(false, true, false), false);
+    assert.equal(verdict(false, true, true), false);
+    // A serious finding on unchanged lines: only when Codex says the change did not cause it.
+    assert.equal(verdict(true, false, true), false);
+    assert.equal(verdict(true, true, true), true);
   });
 
-  test('a round counts each problem once, and stops on recurrence or disagreement', () => {
-    // Codex's own duplicate_of; the runner copies it, or a nearby known finding, into
-    // probable_duplicate_of.
-    const finding = (severity, dup = null) => ({
-      severity,
-      duplicate_of: dup,
-      probable_duplicate_of: dup,
-    });
-    // F-149-R4-01: a finding the runner only matched by nearness (Codex: duplicate_of null) is
-    // advisory; it neither escalates nor merges issues.
-    const nearby = { severity: 'P2', duplicate_of: null, probable_duplicate_of: 'X-R1-02' };
-    const unconfirmed = roundOutcome({
-      findings: [nearby],
-      verifiedFixes: [],
-      previous: null,
-      known: [{ id: 'X-R1-02', severity: 'P2', status: 'rejected' }],
-    });
-    assert.equal(unconfirmed.escalation, null);
-    assert.equal(
-      roundOutcome({
-        findings: [{ ...nearby, probable_duplicate_of: 'X-R1-01' }],
-        verifiedFixes: [{ id: 'X-R1-01', status: 'not-fixed', note: '' }],
-        previous: null,
-        known: [],
-      }).issues,
-      2,
-    );
-    const notFixed = (id) => ({ id, status: 'not-fixed', note: '' });
+  // Replaces the tests of F-251's counting and escalation (F-324, R2): a round's count is its
+  // findings; only a serious finding stops the loop.
+  test('a round counts its findings, says what holds the merge, and stops only on something serious', () => {
     const known = [
       { id: 'X-R1-01', severity: 'P2', status: 'fixed' },
       { id: 'X-R1-02', severity: 'P2', status: 'rejected' },
+      { id: 'X-R1-03', severity: 'P2', status: 'pre-existing' },
+      { id: 'X-R1-04', severity: 'P1', status: 'fixed' },
+      { id: 'X-R1-05', severity: 'P2', security: true, status: 'rejected' },
     ];
-    // A not-fixed fix that a new finding repeats is one issue, not two.
-    const repeated = roundOutcome({
-      findings: [finding('P2', 'X-R1-01')],
-      verifiedFixes: [notFixed('X-R1-01')],
-      previous: null,
-      known,
-    });
-    assert.equal(repeated.issues, 1);
-    assert.equal(repeated.escalation, null);
-    // Not fixed again with no fall in issues: recurring without progress.
-    const recurring = roundOutcome({
-      findings: [],
-      verifiedFixes: [notFixed('X-R1-01')],
-      previous: { issues: 1, notFixed: ['X-R1-01'] },
-      known,
-    });
-    assert.match(recurring.escalation ?? '', /recurring without progress: X-R1-01/);
-    // Not fixed again but issues fell: progress, keep going.
-    const progressing = roundOutcome({
-      findings: [],
-      verifiedFixes: [notFixed('X-R1-01')],
-      previous: { issues: 3, notFixed: ['X-R1-01'] },
-      known,
-    });
-    assert.equal(progressing.escalation, null);
-    // Codex raising again a P2 Claude rejected: a disagreement for the owner; a P3 is not.
+    const notFixed = (id) => ({ id, status: 'not-fixed', note: '' });
+    const round = (findings, verifiedFixes = [], previous = null) =>
+      roundOutcome({ findings, verifiedFixes, previous, known });
+    const mixed = round([
+      { severity: 'P2', duplicate_of: null },
+      { severity: 'P1', duplicate_of: null },
+      { severity: 'P2', security_sensitive: true, duplicate_of: null },
+      { severity: 'P1', pre_existing: true, duplicate_of: null },
+    ]);
+    assert.equal(mixed.issues, 4);
+    assert.equal(mixed.blocking, 2);
+    assert.equal(mixed.escalation, null);
+    // A fix of a finding that does not block, found not fixed twice: reported, never a stop.
+    const minor = round([], [notFixed('X-R1-01')], { notFixed: ['X-R1-01'] });
+    assert.deepEqual(minor.notFixed, ['X-R1-01']);
+    assert.equal(minor.escalation, null);
+    // The same for a P1: the loop stops for the owner.
     assert.match(
-      roundOutcome({
-        findings: [finding('P2', 'X-R1-02')],
-        verifiedFixes: [],
-        previous: null,
-        known,
-      }).escalation ?? '',
-      /disagreement: Codex raises again X-R1-02 as P2/,
+      round([], [notFixed('X-R1-04')], { notFixed: ['X-R1-04'] }).escalation ?? '',
+      /recurring: X-R1-04 found not fixed two rounds running/,
     );
+    assert.equal(round([], [notFixed('X-R1-04')], { notFixed: [] }).escalation, null);
+    // Codex raising again a P2 Claude rejected is no longer a stop; a serious one is.
+    assert.equal(round([{ severity: 'P2', duplicate_of: 'X-R1-02' }]).escalation, null);
+    assert.match(
+      round([{ severity: 'P2', security_sensitive: true, duplicate_of: 'X-R1-05' }]).escalation ??
+        '',
+      /disagreement: Codex raises again X-R1-05 as P2/,
+    );
+    // F-149-R4-01: the runner's nearness match alone is never grounds to stop.
     assert.equal(
-      roundOutcome({
-        findings: [finding('P3', 'X-R1-02')],
-        verifiedFixes: [],
-        previous: null,
-        known,
-      }).escalation,
+      round([{ severity: 'P1', duplicate_of: null, probable_duplicate_of: 'X-R1-05' }]).escalation,
       null,
     );
-    // A design review never escalates.
+    // F-251-D2-02: a finding recorded as pre-existing that Codex now says this change causes.
+    assert.deepEqual(round([{ severity: 'P2', duplicate_of: 'X-R1-03' }]).retriage, ['X-R1-03']);
+    assert.deepEqual(
+      round([{ severity: 'P2', duplicate_of: 'X-R1-03', pre_existing: true }]).retriage,
+      [],
+    );
+    // A design review never stops the loop.
     assert.equal(
       roundOutcome({
-        findings: [finding('P2', 'X-R1-02')],
+        findings: [{ severity: 'P1', duplicate_of: 'X-R1-05' }],
         verifiedFixes: [],
         previous: undefined,
         known,
@@ -2046,6 +2605,12 @@ describe('audit register rules', () => {
     assert.ok(
       parse({ findings: [{ ...finding, status: 'pre-existing' }] }).problems.some((p) =>
         /status "pre-existing" is not one of/.test(p),
+      ),
+    );
+    // F-324-D1-05: the pull request's new status and its `/S` mark are not an audit's.
+    assert.ok(
+      parse({ findings: [{ ...finding, status: 'deferred', evidence: 'F-950' }] }).problems.some(
+        (p) => /status "deferred" is not one of/.test(p),
       ),
     );
   });
@@ -2641,6 +3206,7 @@ describe('the review output schema', () => {
     security_sensitive: false,
     needs_owner_decision: false,
     pre_existing: false,
+    caused_by: null,
   };
   const answer = {
     verdict: 'needs-attention',
@@ -2649,6 +3215,7 @@ describe('the review output schema', () => {
     tier_reason: 'a route',
     findings: [finding],
     verified_fixes: [{ id: 'X-R1-01', status: 'fixed', note: 'n' }],
+    observations: [{ path: 'a.ts:3', note: 'n' }],
     files_not_read: [{ path: 'a.ts', reason: 'too long' }],
   };
   test('a complete answer, in any mode, matches', () => {

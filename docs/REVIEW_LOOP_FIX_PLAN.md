@@ -5,6 +5,13 @@ fourteen Codex runs in two pull requests and did not merge. This is the brief fo
 the fix. It is a plan, not a rule: the rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8 until F-324 changes
 them.
 
+**Changed after Codex's design review (2026-11-26, the owner's choices; `docs/DECISIONS.md`, "A review loop
+that ends"):** R3, for a P1 or a security finding, needs Codex's own word as well as unchanged lines. R1's
+verification may raise a finding on anything its diff causes, a deleted line included, and verifies again
+each earlier fix of a serious finding. A finding of the last round is deferred, not fixed. Audits keep their
+statuses and their five rounds. The rules as built are `docs/AI_WORKFLOW.md` §11.5; where this file differs,
+that one holds.
+
 ## 1. The problem, in one sentence
 
 **The loop has no way to finish:** every round is a new, complete, adversarial inspection, every fix adds
