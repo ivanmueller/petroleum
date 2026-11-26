@@ -81,4 +81,4 @@ Set pre_existing as the scope above defines it (false for a design review and fo
 files_not_read is an empty array except in an audit.
 
 Return JSON matching the output schema. verdict is "approve" only when there are no P1 or P2 findings
-with pre_existing false (a final review and an audit state their own, stricter rule above).
+with pre_existing false (an audit states its own, stricter rule above).

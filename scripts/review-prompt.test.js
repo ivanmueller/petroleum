@@ -129,6 +129,7 @@ describe('the review prompt', () => {
     const { prompt } = run('--id', 'F-900', '--mode', 'final');
     assert.doesNotMatch(prompt, /every finding you report \(any severity\)/);
     assert.match(prompt, /A P3 does not stop this merge\. Grade by consequence/);
+    assert.doesNotMatch(prompt, /a final review and an audit state their own/);
     assert.match(
       prompt,
       /verdict is "approve" only when there are no P1 or P2 findings\s+with pre_existing false/,
