@@ -31,14 +31,16 @@ setup('signs in with password and sets up the authenticator', async ({ page, req
   await page.getByLabel(/6-digit code/).fill(await generate({ secret }));
   await page.getByRole('button', { name: 'Confirm and continue' }).click();
 
-  // After two-factor setup the home page is the full-page map, which has no profile menu; the
-  // Team page has it. The name in the profile menu comes from the API's /me, which answers only
-  // after reading Postgres as app_api: the Supabase session at aal2 reached the Worker and the
-  // database. Isolation is tested in supabase/tests and the API database tests. The menu shows
-  // the first name and last initial, never the email or the organization.
-  await expect(page.getByRole('heading', { name: 'Alberta oil and gas', level: 1 })).toBeAttached();
+  // After two-factor setup the home page is the full-page map, which has no profile menu (and
+  // without a Mapbox token the suite never draws it); the Team page has the menu. The name in the
+  // profile menu comes from the API's /me, which answers only after reading Postgres as app_api:
+  // the Supabase session at aal2 reached the Worker and the database. Isolation is tested in
+  // supabase/tests and the API database tests. The menu shows the first name and last initial,
+  // never the email or the organization.
+  const enrol = page.getByRole('heading', { name: 'Set up your authenticator app' });
+  await expect(enrol).toHaveCount(0, { timeout: 15_000 });
   await page.goto('/team');
-  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Account' }).click({ timeout: 15_000 });
   const menu = page.getByRole('menu');
   await expect(menu.getByText('Synthetic T.')).toBeVisible();
   await expect(menu).toContainText('Signed in as Synthetic T.');
