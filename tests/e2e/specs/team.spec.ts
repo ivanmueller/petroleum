@@ -92,7 +92,10 @@ test('an admin makes a login; the new person sets up their authenticator and own
   await them.getByLabel(/6-digit code/).fill(await generate({ secret }));
   await them.getByRole('button', { name: 'Verify' }).click();
 
-  // Names were given on the Team page, so the app opens without asking for them.
+  // Names were given on the Team page, so the app opens without asking for them. The home page
+  // is the map, which has no menu, so the check is on the Team page.
+  await expect(them.getByLabel(/6-digit code/)).toHaveCount(0, { timeout: 15_000 });
+  await them.goto('/team');
   await expect(them.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await them.getByRole('button', { name: 'Account' }).click();
   await expect(them.getByRole('menu')).toContainText('Signed in as Newbie S.');
