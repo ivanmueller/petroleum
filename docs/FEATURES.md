@@ -55,10 +55,10 @@ In this order; each item is its own pull request under the strict process unless
    - the Demo badge's wording ("sellers, buyers and prices");
    - the old documents that describe the other platform (`AGENTS.md`, "Read by task"; four are governance by path and need the owner's approval).
 5. **The findings of Codex's rounds 1 and 2 of F-313**, for the in-depth review, and the owner's open questions below (the public files rule, F-313-1-R1-13, first).
-6. **F-315, a version tracker for the database** (the owner, 2026-11-26): keep a version for each change from now on. To settle before any code:
-   - Which kind of version is meant: the database's structure (which migrations have run, with a version number the app and the deploy can show and check), the data (each load or correction kept as a new version, as rule 8 of `AGENTS.md` already asks for some records), or both?
-   - Where it should be seen: a line on the map's screen, the readiness route, the deploy's log, or only in the database?
-   - Note: Supabase already records every migration applied (`supabase_migrations.schema_migrations`); the question is what to add on top.
+6. **F-315, a version tracker on GitHub** (the owner, 2026-11-26): each change that reaches `main` gets a version, so any past state can be found, compared and returned to. Proposed: a version tag (`v0.1.0`, `v0.2.0`, …) and a GitHub Release with short notes in plain words for each merge, from the pull request's tracker ID and title. To settle before any code:
+   - Numbering: one step per merged pull request, or bigger steps only for features (and small ones for fixes)?
+   - Made automatically by a workflow on each merge (governance: a new workflow), or by Claude when the owner says so?
+   - Should the site show its version (for example in the profile menu), so it is clear which version is live?
 7. **Small:** the CI step `supabase/setup-cli@v1` runs on the deprecated Node 20.
 8. **Later, on a day the owner chooses:** the switch-over: the loaders and the AER's twice-daily job moved here and switched off in GSS the same day; `map.torvenco.com` pointed here.
 
