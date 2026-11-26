@@ -31,6 +31,12 @@ Every new request from the owner is added here, with its open questions, before 
 | 7 | People: leaving owner-only mode, by the governance action of `docs/AI_WORKFLOW.md` §11.8 | After step 4 at the earliest; the owner's choice |
 | 8 | The old version disconnected, in the other repository, on the owner's word | Last |
 
+## Changes (strict review)
+
+| ID | What | Status |
+|---|---|---|
+| F-314 | Close Supabase's default access to new objects in the `public` schema for its API roles (anon, authenticated, service_role); CI's one failing database test, `petro_schema` test 14 | Planned: `docs/reviews/F-314.md`; Codex's design review next |
+
 ## The review sections
 
 Each has an audit register, `docs/reviews/AUDIT-<letter>.md`, written when its audit starts. A section is reviewed only by the rules of `docs/AI_WORKFLOW.md` §11.7; this table is for people to read, the gate reads the registers. `node scripts/review-gate.js --unlock-check` says what is still missing.
