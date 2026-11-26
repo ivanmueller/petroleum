@@ -20,9 +20,9 @@ In `ivanmueller/petroleum`:
    - `MAPBOX_PUBLIC_TOKEN`: the Mapbox token the map uses today (Mapbox → **Tokens**).
 3. **Settings** → **Secrets and variables** → **Actions** → **Variables** → **New repository variable**: `SUPABASE_PUBLISHABLE_KEY`, with the value from Supabase → `petroleum-staging` → **Project Settings** → **API Keys** → the **publishable** key (it starts `sb_publishable_`; it is public, not a secret).
 
-## 3. GitHub: `seed` becomes `main`, and the deploy goes on
+## 3. GitHub: the work becomes `main`, and the deploy goes on
 
-1. **Code** → the branch menu → **View all branches** → the pencil beside `seed` → rename it to `main`. **Settings** → **General** → **Default branch** must say `main`.
+1. **Code** → the branch menu → **View all branches** → the pencil beside `claude/festive-heisenberg-w7z65i` → rename it to `main`. (That branch holds everything; `seed` stopped five commits earlier and can be deleted afterwards.) **Settings** → **General** → **Default branch** must say `main`.
 2. **Settings** → **Actions** → **General** → **Allow all actions and reusable workflows** → **Save**.
 3. Switch the deploy on: **Code** → `.github/workflows-off/deploy.yml` → the pencil (edit) → in the file name box, change `workflows-off` to `workflows` → **Commit changes** → commit directly to `main`. That commit starts it: **Actions** → **Deploy** shows it running. It applies the new migrations to `petroleum-staging` and puts the Worker `petroleum` on Cloudflare.
 4. When it is green: **send to Claude** the address it ends with (`https://petroleum.<your account>.workers.dev`).
