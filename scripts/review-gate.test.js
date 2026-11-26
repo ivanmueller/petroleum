@@ -36,6 +36,7 @@ import {
   roundAllowed,
   roundOutcome,
   schemaErrors,
+  settledVerifications,
 } from './review-register.js';
 
 let repo;
@@ -1951,6 +1952,57 @@ describe('a review loop that ends (F-324)', () => {
     ];
     assert.equal(of(again, [{ ...fixed, verified: 'R3' }]).state, 'may-merge');
     assert.equal(of(again, [fixed]).state, 'owner');
+    // F-324-R1-01: no other status settles a serious fix found not fixed; for a finding that is
+    // not serious, setting it aside does.
+    for (const status of ['duplicate', 'rejected', 'pre-existing', 'deferred']) {
+      const row = { ...fixed, status, evidence: 'the same as F-900-R1-02; F-320' };
+      const outcome = of(undone, [row]);
+      assert.notEqual(outcome.state, 'may-merge', status);
+      assert.ok(
+        outcome.blockers.some((b) =>
+          new RegExp(
+            `found the serious finding F-900-R1-01 not fixed and it is recorded as ${status}`,
+          ).test(b),
+        ),
+        status,
+      );
+    }
+    assert.equal(
+      of(undone, [{ ...fixed, severity: 'P2', status: 'deferred', evidence: 'F-320 fixes it' }])
+        .state,
+      'may-merge',
+    );
+  });
+
+  // F-324-R1-02: a serious fix Codex could not confirm, or gave no verdict on, is not fixed.
+  test('an inconclusive or missing verdict on a serious fix counts as not fixed', () => {
+    const requested = [
+      { id: 'X-R1-01', serious: true },
+      { id: 'X-R1-02', serious: true },
+      { id: 'X-R1-03', serious: false },
+      { id: 'X-R1-04', serious: false },
+      { id: 'X-R1-05', serious: true },
+    ];
+    const settled = settledVerifications(requested, [
+      { id: 'X-R1-01', status: 'cannot-tell', note: 'n' },
+      { id: 'X-R1-03', status: 'cannot-tell', note: 'n' },
+      { id: 'X-R1-05', status: 'fixed', note: 'n' },
+    ]);
+    const status = (id) => settled.find((v) => v.id === id)?.status;
+    assert.equal(status('X-R1-01'), 'not-fixed');
+    assert.equal(status('X-R1-02'), 'not-fixed');
+    assert.equal(status('X-R1-03'), 'cannot-tell');
+    assert.equal(status('X-R1-04'), undefined);
+    assert.equal(status('X-R1-05'), 'fixed');
+    const known = requested.map((r) => ({
+      id: r.id,
+      severity: r.serious ? 'P1' : 'P2',
+      status: 'fixed',
+    }));
+    assert.deepEqual(
+      roundOutcome({ findings: [], verifiedFixes: settled, previous: null, known }).notFixed,
+      ['X-R1-01', 'X-R1-02'],
+    );
   });
 
   // The `/S` mark is read from the Sev column, and anything else there is refused.
@@ -2217,6 +2269,18 @@ describe('register rules', () => {
       round([{ severity: 'P2', duplicate_of: 'X-R1-03', pre_existing: true }]).retriage,
       [],
     );
+    // F-324-R1-03: an audit keeps its rule: there a P2 raised again, or not fixed twice, stops it.
+    const audit = (findings, verifiedFixes = [], previous = null) =>
+      roundOutcome({ findings, verifiedFixes, previous, known, wide: true });
+    assert.match(
+      audit([{ severity: 'P2', duplicate_of: 'X-R1-02' }]).escalation ?? '',
+      /disagreement: Codex raises again X-R1-02 as P2/,
+    );
+    assert.match(
+      audit([], [notFixed('X-R1-01')], { notFixed: ['X-R1-01'] }).escalation ?? '',
+      /recurring: X-R1-01/,
+    );
+    assert.equal(audit([{ severity: 'P3', duplicate_of: 'X-R1-02' }]).escalation, null);
     // A design review never stops the loop.
     assert.equal(
       roundOutcome({

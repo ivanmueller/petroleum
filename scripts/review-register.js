@@ -557,12 +557,21 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
       if (!finding)
         blockers.push(`Review ${review.round} found ${id} not fixed, and no row has that ID.`);
       else if (
-        finding.status === 'fixed' &&
-        !(Number(verifyingReview(register, finding)?.round ?? 0) > Number(review.round))
-      ) {
+        Number(verifyingReview(register, finding)?.round ?? 0) > Number(review.round) &&
+        finding.status === 'fixed'
+      )
+        continue; // fixed again, and a later round verified it
+      else if (finding.status === 'fixed') {
         if (isSerious(finding)) serious.push(id);
         blockers.push(
           `Review ${review.round} found ${id} not fixed and it is still recorded as fixed: set it back to confirmed, then fix it again and have a later round verify it, or, if it is not serious, defer it.`,
+        );
+      } else if (isSerious(finding) && !BLOCKING_STATUSES.includes(finding.status)) {
+        // No other status settles a serious fix a round found not fixed (F-324-R1-01): not
+        // duplicate, not rejected. Only a later round that verifies it does, or the owner.
+        serious.push(id);
+        blockers.push(
+          `Review ${review.round} found the serious finding ${id} not fixed and it is recorded as ${finding.status}: only a fix that a later round verifies settles it.`,
         );
       }
     }
@@ -692,6 +701,33 @@ export function preExistingProblems(register, finding) {
 export const flaggedPreExisting = (finding) => finding.pre_existing === true;
 
 /**
+ * Codex's verdicts on the fixes it was asked to verify, with nothing left open for a serious
+ * finding (F-324-R1-02): an answer of `cannot-tell`, or no answer at all, for a fix of a serious
+ * finding counts as not fixed, so an earlier round's verification cannot stand on it. `requested`
+ * are the rows asked about ({ id, serious }); other answers are returned as given.
+ */
+export function settledVerifications(requested, verifiedFixes) {
+  const settled = verifiedFixes.map((v) => {
+    const asked = requested.find((r) => r.id === v.id);
+    return asked?.serious && v.status === 'cannot-tell'
+      ? {
+          ...v,
+          status: 'not-fixed',
+          note: `Codex could not tell (counted as not fixed): ${v.note}`,
+        }
+      : v;
+  });
+  for (const asked of requested)
+    if (asked.serious && !settled.some((v) => v.id === asked.id))
+      settled.push({
+        id: asked.id,
+        status: 'not-fixed',
+        note: 'Codex gave no verdict on this fix (counted as not fixed).',
+      });
+  return settled;
+}
+
+/**
  * What one Codex review round amounts to, for the runner (F-324):
  * - `issues`: the findings it raised, each of which gets a row (the register's Findings column);
  * - `blocking`: how many of them are serious and not pre-existing: what holds the pull request;
@@ -703,9 +739,11 @@ export const flaggedPreExisting = (finding) => finding.pre_existing === true;
  *   stops the loop (R2).
  * `findings` are Codex's, with its own `duplicate_of`; `previous` is the last completed code
  * round's state ({ notFixed }), null before the first, undefined for a design review (never
- * escalates); `known` are the register's rows ({ id, severity, security, status }).
+ * escalates); `known` are the register's rows ({ id, severity, security, status }). `wide` is for
+ * an audit, which keeps its rule (F-324-R1-03): there a P2 stops the loop as a P1 does.
  */
-export function roundOutcome({ findings, verifiedFixes, previous, known }) {
+export function roundOutcome({ findings, verifiedFixes, previous, known, wide = false }) {
+  const stops = wide ? (f) => f.severity !== 'P3' || isSerious(f) : isSerious;
   const notFixed = verifiedFixes.filter((v) => v.status === 'not-fixed').map((v) => v.id);
   const issues = findings.length;
   const blocking = findings.filter((f) => isSerious(f) && !flaggedPreExisting(f)).length;
@@ -719,14 +757,13 @@ export function roundOutcome({ findings, verifiedFixes, previous, known }) {
   if (previous === undefined) return { issues, blocking, notFixed, retriage, escalation: null };
   const reasons = [];
   const recurring = notFixed.filter(
-    (id) => previous?.notFixed?.includes(id) && row(id) && isSerious(row(id)),
+    (id) => previous?.notFixed?.includes(id) && row(id) && stops(row(id)),
   );
   if (recurring.length)
     reasons.push(`recurring: ${recurring.join(', ')} found not fixed two rounds running`);
   const disputed = findings.filter(
     (f) =>
-      isSerious(f) &&
-      ['rejected', 'accepted-limitation'].includes(row(f.duplicate_of)?.status ?? ''),
+      stops(f) && ['rejected', 'accepted-limitation'].includes(row(f.duplicate_of)?.status ?? ''),
   );
   if (disputed.length)
     reasons.push(

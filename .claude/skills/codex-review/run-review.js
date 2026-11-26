@@ -90,6 +90,7 @@ import {
   roundAllowed,
   roundOutcome,
   schemaErrors,
+  settledVerifications,
 } from '../../../scripts/review-register.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -631,6 +632,12 @@ try {
     exitCode = 4;
   }
   if (review) {
+    // A serious fix Codex could not confirm, or said nothing about, counts as not fixed.
+    if (mode !== 'design')
+      review.verified_fixes = settledVerifications(
+        [...toVerify, ...reopened].map(([fid, sev]) => ({ id: fid, serious: rowSerious(sev) })),
+        review.verified_fixes,
+      );
     const placeOf = (file, start, end) =>
       file && start != null ? { path: file, start, end: Math.max(end ?? start, start) } : null;
     // A verification's findings are those its own diff causes (F-324, R1): on a line it changed,
@@ -728,6 +735,7 @@ try {
       findings: review.findings,
       verifiedFixes: review.verified_fixes,
       previous: mode === 'design' ? undefined : (previous ?? null),
+      wide: audit,
       known: findingRows.map(([fid, sev, status]) => ({
         id: fid,
         severity: sev.replace(/\/S$/, ''),
@@ -819,7 +827,7 @@ try {
         `\nRE-TRIAGE: Codex says this change now introduces, exposes or worsens ${retriage.join(', ')}, recorded as pre-existing. Set each to confirmed and fix it, or escalate; it may not stay pre-existing (F-251).`,
       );
     console.log(
-      `\nFindings this round: ${issues} (the register's Findings column; each gets a row). Holding the merge: ${blocking} (a P1, or a security finding the change introduces).`,
+      `\nFindings this round: ${issues}${notFixed.length && mode !== 'design' ? `, not fixed: ${notFixed.join(', ')}` : ''} (the register's Findings column, as written here; each finding gets a row). Holding the merge: ${blocking} (a P1, or a security finding the change introduces).`,
     );
     if (notFixed.length && mode !== 'design')
       console.log(
