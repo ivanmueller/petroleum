@@ -3,15 +3,10 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 import type { AnthropicBindings } from './anthropic';
 import type { AuthBindings, AuthUser } from './auth';
-import type { EmailBindings } from './email';
-import type { MailBucket } from './receive-mail';
-import type { TelnyxBindings } from './telnyx';
 import type { Database, RequestContext } from './db';
 
 export interface ApiEnv {
   Bindings: AuthBindings &
-    TelnyxBindings &
-    EmailBindings &
     AnthropicBindings & {
       /**
        * Cloudflare Hyperdrive in front of Supabase (staging). Hyperdrive verifies Supabase's
@@ -24,12 +19,10 @@ export interface ApiEnv {
       PETROLEUM?: { connectionString: string };
       /** Postgres URL for the `petro_api` role, used when there is no PETROLEUM binding (local, CI). */
       PETROLEUM_DATABASE_URL?: string;
-      /** Geocodio API key (Worker secret) for looking facility addresses up. */
+      /** Geocodio API key (Worker secret), for place names in the Ask bar. */
       GEOCODIO_API_KEY?: string;
       /** Supabase secret key (Worker secret), only for creating logins and setting passwords. */
       SUPABASE_SECRET_KEY?: string;
-      /** Private R2 bucket for received mail (F-114 step 4a, src/receive-mail.ts). */
-      EMAIL_FILES?: MailBucket;
     };
   Variables: { user: AuthUser; requestId: string };
 }

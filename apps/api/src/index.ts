@@ -3,46 +3,20 @@ import { Hono } from 'hono';
 
 import { claudeClient, type ClaudeFactory } from './anthropic';
 import { requireUser } from './auth';
-import {
-  callRoutes,
-  memberPhoneRoutes,
-  RECORDINGS_CRON,
-  runRecordingsJob,
-  telnyxWebhookRoutes,
-} from './calls';
-import { counterpartyRoutes } from './counterparties';
-import { callbackRoutes } from './callbacks';
-import { contactLogRoutes, followUpRoutes } from './crm';
 import { postgresDatabase } from './db';
-import { cloudflareMailer, type MailerFactory } from './email';
-import { emailRoutes } from './emails';
-import { forwardingRoutes } from './forwarding';
-import { handleEmail, replayPendingMail } from './receive-mail';
-import { facilityRoutes } from './facilities';
-import { freightRoutes } from './freight';
 import { refreshAerLists } from './aer-lists';
-import { fxQuoteRoutes, refreshFxRates } from './fx';
 import { LoginServiceError, secretKey, setOwnPassword } from './logins';
-import { mapLayerRoutes } from './map-layers';
 import { memberRoutes } from './members';
 import { mapAskRoutes } from './map-ask';
 import { petroleumReadyRoute, petroleumRoutes } from './petroleum';
 import { postgresPetroleum, type PetroleumFactory } from './petroleum-db';
-import { commodityRoutes, quoteRoutes } from './quotes';
-import { callReadingRoutes, readNewTranscripts } from './readings';
-import { readNewEmails } from './email-readings';
-import { draftWaitingEmails, emailAutoDraftRoutes } from './email-auto-drafts';
-import { counterpartySummaryRoutes, writeDueSummaries } from './summaries';
 import { apiError, readJson, withDatabase, type ApiEnv, type DatabaseFactory } from './respond';
-import { telnyxClient, type TelnyxFactory } from './telnyx';
 
 export type { ApiEnv, DatabaseFactory } from './respond';
 
 export function createApp(
   openDatabase: DatabaseFactory,
   options: {
-    telnyx?: TelnyxFactory;
-    mailer?: MailerFactory;
     claude?: ClaudeFactory;
     petroleum?: PetroleumFactory;
     /** How long /petroleum/ready reuses its answer (tests set 0). */
@@ -53,8 +27,6 @@ export function createApp(
     petroleumLayersDeadlineMs?: number;
   } = {},
 ) {
-  const telnyx = options.telnyx ?? telnyxClient;
-  const mailer = options.mailer ?? cloudflareMailer;
   const claude = options.claude ?? claudeClient;
   const openPetroleum = options.petroleum ?? postgresPetroleum;
   const app = new Hono<ApiEnv>().basePath('/api/v1');
@@ -91,9 +63,6 @@ export function createApp(
       options.petroleumReadyDeadlineMs,
     ),
   );
-
-  // Telnyx's call events carry no signed-in user; each is checked by its Ed25519 signature.
-  app.route('/telnyx', telnyxWebhookRoutes(openDatabase, telnyx));
 
   // Everything registered after this line requires a signed-in user with MFA,
   // including unknown paths, so a new route cannot be left public by mistake.
@@ -160,25 +129,7 @@ export function createApp(
     }
   });
 
-  app.route('/counterparties', counterpartyRoutes(openDatabase));
-  app.route('/counterparties', counterpartySummaryRoutes(openDatabase));
-  app.route('/facilities', facilityRoutes(openDatabase));
   app.route('/members', memberRoutes(openDatabase));
-  app.route('/quotes', quoteRoutes(openDatabase));
-  app.route('/commodities', commodityRoutes(openDatabase));
-  app.route('/freight-quotes', freightRoutes(openDatabase));
-  app.route('/fx-quotes', fxQuoteRoutes(openDatabase));
-  app.route('/contact-log', contactLogRoutes(openDatabase));
-  app.route('/follow-ups', followUpRoutes(openDatabase));
-  app.route('/me/phone', memberPhoneRoutes(openDatabase));
-  app.route('/me/forwarding-addresses', forwardingRoutes(openDatabase, mailer));
-  // Claude's drafts first: GET /calls/drafts would otherwise be taken for a call's id.
-  app.route('/calls', callReadingRoutes(openDatabase));
-  app.route('/calls', callRoutes(openDatabase, telnyx));
-  app.route('/callbacks', callbackRoutes(openDatabase, telnyx));
-  app.route('/map-layers', mapLayerRoutes(openDatabase));
-  app.route('/emails', emailRoutes(openDatabase, mailer, claude));
-  app.route('/email-auto-drafts', emailAutoDraftRoutes(openDatabase));
   // Ask the map (F-254 part 2): before /petroleum, whose routes do not answer it.
   app.route('/petroleum/ask', mapAskRoutes(openDatabase, openPetroleum, claude));
   app.route(
@@ -193,32 +144,9 @@ export const app = createApp(postgresDatabase);
 
 export default {
   fetch: app.fetch,
-  // wrangler.jsonc, triggers: the Bank of Canada's USD/CAD rate twice a day, and every 2 minutes
-  // (RECORDINGS_CRON) new recordings transcribed by side, call audio 24 hours old deleted, and
-  // new transcripts and received emails read by Claude (F-114 step 5a), the email drafts they
-  // asked for written by Claude (step 5c), the company summaries
-  // that are due written by Claude, and
-  // received mail kept while the database could not be reached (src/receive-mail.ts).
-  scheduled(controller, env, ctx) {
-    if (controller.cron === RECORDINGS_CRON) {
-      ctx.waitUntil(runRecordingsJob(env, postgresDatabase));
-      ctx.waitUntil(readNewTranscripts(env, postgresDatabase));
-      ctx.waitUntil(readNewEmails(env, postgresDatabase));
-      ctx.waitUntil(draftWaitingEmails(env, postgresDatabase));
-      ctx.waitUntil(writeDueSummaries(env, postgresDatabase));
-      ctx.waitUntil(replayPendingMail(env, postgresDatabase));
-      return;
-    }
-    ctx.waitUntil(refreshFxRates(env, postgresDatabase, new Date()));
-    // The AER's daily licence and rig lists (F-243 part 1): its own waitUntil, catching its own
-    // failures, so neither job stops the other.
+  // The AER's daily licence and rig lists (F-243 part 1). No schedule is set in wrangler.jsonc yet:
+  // the other repository still fetches them into the same database until the owner switches over.
+  scheduled(_controller, env, ctx) {
     ctx.waitUntil(refreshAerLists(env, postgresPetroleum));
-    // The province-service wells job (F-243 part 3, refreshWells) is switched off: the AER's ST37
-    // list replaces it (the owner, 2026-11-19), and on the free plan its space is needed for ST37.
-  },
-  // Cloudflare Email Routing: the business domain's mail (F-114 step 4a). Awaited, not
-  // waitUntil: whether the message is rejected must be decided before the handler returns.
-  async email(message, env) {
-    await handleEmail(message, env, postgresDatabase);
   },
 } satisfies ExportedHandler<ApiEnv['Bindings']>;

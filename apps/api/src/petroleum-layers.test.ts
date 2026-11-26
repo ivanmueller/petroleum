@@ -574,34 +574,6 @@ describe('what the oil and gas side does not offer', () => {
     expect(res.status).toBe(404);
     expect(openPetroleum).not.toHaveBeenCalled();
   });
-
-  it('keeps grain’s layers apart: neither list reads the other database', async () => {
-    await send('');
-    expect(db.listMapLayers).not.toHaveBeenCalled();
-    openPetroleum.mockClear();
-    const grain = await app.request(
-      '/api/v1/map-layers?organization_id=org-a',
-      { headers: AUTH },
-      WITH_PETROLEUM,
-    );
-    expect(grain.status).toBe(200);
-    expect(openPetroleum).not.toHaveBeenCalled();
-  });
-
-  it('still refuses a change of the opening default on grain’s layers', async () => {
-    db.getMapLayerSource.mockResolvedValue(source);
-    const res = await app.request(
-      `/api/v1/map-layers/${LAYER}`,
-      {
-        method: 'PATCH',
-        headers: AUTH,
-        body: JSON.stringify({ ...details, version: VERSION, wmsLayers: null, mapVisible: true }),
-      },
-      ENV,
-    );
-    expect(res.status).toBe(422);
-    expect(db.updateMapLayer).not.toHaveBeenCalled();
-  });
 });
 
 describe('squares, pictures and details', () => {

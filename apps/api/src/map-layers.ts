@@ -35,15 +35,7 @@ import type {
   MapLayerWrite,
   NewMapLayer,
 } from './map-layers-db';
-import {
-  apiError,
-  isUuid,
-  readJson,
-  withDatabase,
-  type ApiContext,
-  type ApiEnv,
-  type DatabaseFactory,
-} from './respond';
+import { apiError, isUuid, readJson, type ApiContext, type ApiEnv } from './respond';
 
 // Map layers (the owner's request and answers of 2026-11-07, docs/DECISIONS.md, F-107).
 // Admins add a web service or a file; every member sees the list and switches layers on and
@@ -888,15 +880,6 @@ function tileOf(c: ApiContext): Tile | null {
 }
 
 /** The person's organization: the one they belong to, or the one named when they have several. */
-async function organizationOf(c: ApiContext, db: Database): Promise<string | null> {
-  const memberships = await db.memberships(c.get('user').id);
-  const named = c.req.query('organization_id');
-  if (named !== undefined) {
-    return memberships.some((m) => m.organizationId === named) ? named : null;
-  }
-  return memberships.length === 1 ? (memberships[0]?.organizationId ?? null) : null;
-}
-
 function written(c: ApiContext, result: MapLayerWrite) {
   switch (result.status) {
     case 'saved':
@@ -964,21 +947,6 @@ export interface LayerBackend {
 }
 
 const NOT_OFFERED = 'Only live ArcGIS layers can be added here for now.';
-
-/** /api/v1/map-layers: grain's layers, everything on. Mounted after requireUser. */
-export function mapLayerRoutes(openDatabase: DatabaseFactory) {
-  return layerRoutes({
-    features: {
-      files: true,
-      wms: true,
-      arcgisMaps: true,
-      overviews: true,
-      defaultChangeable: false,
-    },
-    run: (c, handle) =>
-      withDatabase(c, openDatabase, (db, ctx) => handle(db, ctx, () => organizationOf(c, db))),
-  });
-}
 
 /** The layer routes over a backend. Mounted after requireUser. */
 export function layerRoutes(backend: LayerBackend) {
