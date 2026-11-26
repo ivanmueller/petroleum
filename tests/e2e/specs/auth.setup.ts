@@ -31,30 +31,40 @@ setup('signs in with password and sets up the authenticator', async ({ page, req
   await page.getByLabel(/6-digit code/).fill(await generate({ secret }));
   await page.getByRole('button', { name: 'Confirm and continue' }).click();
 
-  // After two-factor setup the home page is the full-page map, which has no profile menu (and
-  // without a Mapbox token the suite never draws it); the Team page has the menu. The name in the
-  // profile menu comes from the API's /me, which answers only after reading Postgres as app_api:
-  // the Supabase session at aal2 reached the Worker and the database. Isolation is tested in
-  // supabase/tests and the API database tests. The menu shows the first name and last initial,
-  // never the email or the organization.
+  // After two-factor setup the home page is the full-page map, with no menu around it. It is drawn
+  // only for a confirmed member: the API's /me answered after reading Postgres as app_api, so the
+  // Supabase session at aal2 reached the Worker and the database. Without a Mapbox token (this
+  // suite has none) the page says so in place of the map. Isolation is tested in supabase/tests
+  // and the API database tests.
   const enrol = page.getByRole('heading', { name: 'Set up your authenticator app' });
   await expect(enrol).toHaveCount(0, { timeout: 15_000 });
+  const home = page
+    .getByRole('heading', { name: 'Alberta oil and gas', level: 1 })
+    .or(page.getByText('The map is not set up yet'));
+  await expect(home.first()).toBeVisible({ timeout: 15_000 });
+  // The signed-in home page never shows the person's email or the organization, anywhere.
+  await expect(page.getByText(E2E_USER.email)).toHaveCount(0);
+  await expect(page.getByText(E2E_ORG_NAME)).toHaveCount(0);
+
+  // The frame around every other page (the menu on the left, the top bar, the profile menu) is
+  // checked on the Team page. The profile menu shows the first name and last initial.
   await page.goto('/team');
-  await page.getByRole('button', { name: 'Account' }).click({ timeout: 15_000 });
+  const roster = page.getByRole('table', { name: 'Team members' });
+  await expect(roster.getByText(E2E_USER.email)).toHaveCount(1, { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Account' }).click();
   const menu = page.getByRole('menu');
   await expect(menu.getByText('Synthetic T.')).toBeVisible();
   await expect(menu).toContainText('Signed in as Synthetic T.');
-  // The Team page lists members with their email by design, so the check is on the menu and the
-  // top bar, which are on every page but the map. The open menu hides the rest of the page from
-  // assistive technology, so the top bar is checked once the menu is closed.
-  await expect(menu.getByText(E2E_USER.email)).toHaveCount(0);
-  await expect(menu.getByText(E2E_ORG_NAME)).toHaveCount(0);
+  // The Team page itself names the organization and lists members with their email, by design;
+  // nothing outside its own content (#main) does, the open profile menu included. The email is
+  // on the page once only, in the roster.
+  const outsideThePage = page.locator(':not(#main, #main *)');
+  await expect(page.getByText(E2E_USER.email).and(outsideThePage)).toHaveCount(0);
+  await expect(page.getByText(E2E_ORG_NAME).and(outsideThePage)).toHaveCount(0);
+  await expect(page.getByText(E2E_USER.email)).toHaveCount(1);
+  await expect(page.locator('#main').getByText(E2E_ORG_NAME).first()).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
-  const banner = page.getByRole('banner');
-  await expect(banner).toBeVisible();
-  await expect(banner.getByText(E2E_USER.email)).toHaveCount(0);
-  await expect(banner.getByText(E2E_ORG_NAME)).toHaveCount(0);
 
   await page.context().storageState({ path: AUTH_STATE });
 });
