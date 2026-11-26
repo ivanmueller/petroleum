@@ -21,7 +21,7 @@ Every new request from the owner is added here, with its open questions, before 
 | 2.1 | Strip, the web app: the other platform's pages, components and `lib` files go; the app becomes sign-in, the map page and Team | Done (`d0e0d13`); grain's drawing in the shared map component left for later |
 | 2.2 | Strip, the Worker and the domain package, and every name pointed at this platform (packages renamed, `wrangler.jsonc`, the build, the deploy's own check) | Done (`8d52f5f`, `b0d6752`), except the `@grain/…` package names and six domain modules still imported |
 | 2.3 | The database folders made one: the five account migrations, `app.has_role` lifted into its own file, the 26 oil and gas files unchanged | Done (`8ef3d37`), on `seed` before it is `main`, so no exception was needed; for the existing project `petroleum-staging` |
-| 3.1 | The owner sets up the home: `petroleum-staging` moved into its own organization, the deploy token, the accounts connection, the keys | Waits for the owner: `docs/SETUP.md` |
+| 3.1 | The owner sets up the home: `petroleum-staging` moved into its own organization, the deploy token, the accounts connection, the keys | Done by the owner, 2026-11-26, as far as the repository and the site show: `main` exists, the deploy is on and green at `d344123`, the owner signs in and the Team page lists the owner. Not checked by Claude: the move to its own Supabase organization and the Worker's own keys (`docs/SETUP.md`, parts 1 and 5) |
 | 3.2 | Owner-only mode built, reading `scripts/review-lock.json` (a test and the deploy's own check hold the two together); the database checks membership itself; the first deploy, with made-up data only, no schedules, Ask and remote layers off | To do |
 | 3.3 | Review section A, and the boundary tried on the real address, before any real data is hosted | To do |
 | 3.4 | The data brought across by the rehearsed import, compared with the old database (counts and digests) | To do |
@@ -35,24 +35,28 @@ Every new request from the owner is added here, with its open questions, before 
 
 | ID | What | Status |
 |---|---|---|
-| F-314 | Close Supabase's default access to new objects in the `public` schema for its API roles (anon, authenticated, service_role); CI's one failing database test, `petro_schema` test 14. Also, after Codex's final review round 1 (F-314-R1-01): the browser tests brought up to the map home page (`C-08`) | Under way: `docs/reviews/F-314.md` holds each review round and its findings |
+| F-314 | Close Supabase's default access to new objects in the `public` schema for its API roles (anon, authenticated, service_role); CI's one failing database test, `petro_schema` test 14. Also the browser tests brought up to the map home page (`C-08`) | Done: pull request #2, `d344123`, 2026-11-26; `docs/reviews/F-314.md` (Codex's final review round 4 approved). After the deploy the owner's read-only hosted check passed and the owner signed in and opened Team |
+| F-316 | The `Merge policy` check on GitHub has never run here: its workflow stops at a `git fetch` of `main` made without credentials, which a private repository refuses (`.github/workflows/merge-policy.yml`), so it is red on every pull request whatever the review record says. Fix the fetch, then show the check passing and refusing on test pull requests (step 1.4). Governance. Its own pull request shows red too: the check runs `main`'s copy | To do, with item 2 below or just before it. Until then the evidence check is run by Claude (`node scripts/review-gate.js`) and its result given to the owner |
+| F-317 | The browser tests draw the map with a stand-in for Mapbox and check the map, its menu and its panels for the signed-in person's email and organization. Closes the carried rows `F-314-R2-01` and `F-314-R4-01` (section A). High (the browser tests' setup); governance too if the CI workflow must change | To do |
 
-## Next session (the owner, 2026-11-26)
+## Next (the owner's list of 2026-11-26)
 
 In this order; each item is its own pull request under the strict process unless it says otherwise.
 
-1. **Finish F-314.** Codex's final review approves and CI is fully green, the browser tests included, both on the same commit (the prompt names that commit and fetches it itself); the owner merges; the deploy applies the migration; the owner runs the read-only hosted check again and its result is recorded (the three `postgres in public` defaults gone, nothing else changed).
-2. **The merge procedure, recorded** (governance; from F-314-D1-01): `main` has no branch protection (GitHub does not enforce it on a private repository on the free plan); Codex's final review and green CI are the safeguard, and the owner merges by hand. A dated entry in `docs/DECISIONS.md` and the matching lines of `docs/AI_WORKFLOW.md`.
+1. **F-314: done** (the table above).
+2. **The merge procedure, recorded** (governance; from F-314-D1-01): `main` has no branch protection (GitHub does not enforce it on a private repository on the free plan); Codex's final review and green CI are the safeguard, and the owner merges by hand. A dated entry in `docs/DECISIONS.md` and the matching lines of `docs/AI_WORKFLOW.md`. With it, or just before: **F-316** above. Also to settle here: `AGENTS.md` still says nothing is deployed and every deploying workflow is off, which stopped being true on 2026-11-26; and whether a paid GitHub plan, which allows branch protection on a private repository, is wanted (the owner's decision; price to be checked).
 3. **The Claude Code and Codex loop made reliable** (governance). Lessons of 2026-11-26:
    - The review prompt the runner builds (`.claude/skills/codex-review/run-review.js`, `prompt-template.md`) gains what versions 3 to 5 of F-314's prompt added by hand: it says it is a review of the pull request, not of the brief; Codex fetches the branch and checks out the exact head; it verifies the head, a clean tree, the merge base and `origin/main`; evidence is read from the pinned commit (`git show`, `git grep`), not the working tree; earlier findings not verified fixed block approval; a `blocked` answer when the snapshot is wrong.
    - The owner's steps for a Codex round written down once, short: which environment, any branch, paste the prompt as the message (not as an attachment).
    - Codex's saved cloud environment, set up on 2026-11-26, checked by the owner for keys and kept.
-   - Claude's own environment able to run the browser tests and the local Supabase before pushing, so CI is not the first place they run.
+   - Claude's own environment able to run the browser tests and the local Supabase before pushing, so CI is not the first place they run. Tried on 2026-11-26: Docker starts there by hand, but the local Supabase's images could not be fetched (Docker Hub's limit on anonymous downloads; the two other registries' download hosts are not allowed by the environment's network settings).
+   - More lessons, from F-314's rounds 2 to 4: the prompt first finds the repository's folder (Codex may start one folder above it); the round number comes from the register, not from the machine's own state; the answer's format is written into the prompt; a final review approves only with no finding at all that is not pre-existing, small ones included, so every document in the pull request is checked for stale lines before a round; the gate never passes a high-risk change with an accepted P2, so an accepted gap needs Codex's own ruling that it is pre-existing, or the owner merges by hand; marking a draft pull request ready starts a review by Codex's GitHub connection, outside the rounds.
 4. **What remains of the other platform removed** (step 2's leftovers):
    - the grain drawing in `FacilityMap`, and `ArcgisMapImport`;
    - the six domain modules still imported;
    - the `@grain/…` package names, `@grain/e2e` included;
    - the Demo badge's wording ("sellers, buyers and prices");
+   - the Team page's roles and their descriptions (Trader, Operations; "counterparties", "trade scenarios", "bids and offers"), seen on the deployed site on 2026-11-26;
    - the old documents that describe the other platform (`AGENTS.md`, "Read by task"; four are governance by path and need the owner's approval).
 5. **The findings of Codex's rounds 1 and 2 of F-313**, for the in-depth review, and the owner's open questions below (the public files rule, F-313-1-R1-13, first).
 6. **F-315, a version tracker on GitHub** (the owner, 2026-11-26): each change that reaches `main` gets a version, so any past state can be found, compared and returned to. Proposed: a version tag (`v0.1.0`, `v0.2.0`, …) and a GitHub Release with short notes in plain words for each merge, from the pull request's tracker ID and title. To settle before any code:
@@ -94,7 +98,7 @@ Known problems, and every finding a pull request records as pre-existing, are in
 
 ## Waiting for the owner
 
-1. **Step 1.2 and 1.3** above: Codex's re-review of the fixes, then the eight steps of `docs/AI_WORKFLOW.md` §11.9.
+1. **Step 1.2 and 1.3** above (waiting until after the switch-over, by the change of approach): Codex's re-review of the fixes, then the eight steps of `docs/AI_WORKFLOW.md` §11.9.
 2. **From Codex's review (F-313-1):**
    - **Files served without sign-in** (F-313-1-R1-13): the plan allows only the open township outlines there; `AGENTS.md` says open data in general, and `apps/web/public/` also holds formation outlines and a Duvernay depth grid. Keep the plan's narrower rule (recommended: anything else moves behind sign-in), or allow any open data, each with its licence line?
    - **Exceptions at unlock:** a high-risk file can count as covered without being read if you except it at its exact contents, in the audit register you approve. Keep that possibility (recommended, for files about to be removed), or require every high-risk file to be read?
