@@ -42,7 +42,10 @@ setup('signs in with password and sets up the authenticator', async ({ page, req
     .getByRole('heading', { name: 'Alberta oil and gas', level: 1 })
     .or(page.getByText('The map is not set up yet'));
   await expect(home.first()).toBeVisible({ timeout: 15_000 });
-  // The signed-in home page never shows the person's email or the organization, anywhere.
+  // The signed-in home page, as this suite draws it, shows neither the person's email nor the
+  // organization. The map and its own menu are not drawn here (no Mapbox token: T-03, see
+  // routing.spec.ts), so this does not cover them: carried as F-314-R2-01 in
+  // docs/reviews/CARRIED.md.
   await expect(page.getByText(E2E_USER.email)).toHaveCount(0);
   await expect(page.getByText(E2E_ORG_NAME)).toHaveCount(0);
 
