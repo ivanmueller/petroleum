@@ -91,7 +91,9 @@ describe('MfaEnroll', () => {
     setClipboard(writeText);
     await show('ios');
     expect(
-      screen.getByText('Add Petroleum to your authenticator app, then enter the 6-digit code it shows.'),
+      screen.getByText(
+        'Add Petroleum to your authenticator app, then enter the 6-digit code it shows.',
+      ),
     ).toBeInTheDocument();
     // iOS sends every setup link to Apple Passwords, so the link says so.
     expect(screen.getByRole('link', { name: 'Save in Apple Passwords' })).toHaveAttribute(
