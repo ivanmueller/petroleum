@@ -9,7 +9,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 - **Grain is removed** from the web app, the Worker, the domain package, the scripts and the browser tests, except the leftovers listed in `docs/FEATURES.md`, "Next", item 4.
 - **One database:** `petroleum/supabase/` is the only migrations folder, for the project `petroleum-staging`.
 - **The other repository** keeps the old map, its loaders and the AER fetch, into the same database, until the owner switches over. This Worker has no schedule.
-- **Merging:** `main` has no branch protection; the owner merges by hand. CI (`check`) and the deploy are green on `main` at `062a071` (CI run 25, Deploy run 6). `Merge policy refresh` ran there for the first time and passed; it is the companion that withdraws automatic merging from open pull requests when the rules change, not the `Merge policy` check itself. **The `Merge policy` check is repaired on `main` but not yet seen working** (F-316, pull request #4): it was red on every pull request up to and including #4, because a pull request is judged by `main`'s copy of the workflow; the next pull request is the first the repaired copy judges. Until it has been seen to pass and to refuse (step 1.4), Claude also runs the evidence check (`node scripts/review-gate.js --base origin/main --head HEAD`) and gives the owner its result.
+- **Merging:** `main` has no branch protection; the owner merges by hand. CI (`check`) and the deploy are green on `main` at `062a071` (CI run 25, Deploy run 6). `Merge policy refresh` ran there for the first time and passed; it is the companion that withdraws automatic merging from open pull requests when the rules change, not the `Merge policy` check itself. **The `Merge policy` check works again** (F-316): on pull request #5 it ran to its verdict for the first time in this repository and refused, rightly, a governance change with its review evidence incomplete. It has not yet been seen to pass. Claude still runs the evidence check (`node scripts/review-gate.js --base origin/main --head HEAD`) and gives the owner its result.
 - **`AGENTS.md` is behind on one point:** it still says nothing is deployed and the deploy is switched off. Its correction is a governance change (`docs/FEATURES.md`, "Next", item 2).
 
 ## Latest merges
@@ -23,13 +23,13 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 ## Not verified yet
 
 - **Codex has not re-reviewed the fixes of F-313's first review** (step 1.2, round 2); they wait for the in-depth review.
-- **The `Merge policy` workflow has never completed here** (repaired by F-316, not yet run on a pull request since), so nothing after its formerly failing step has run in this repository: the owner's approval of a governance change by label and comment, the withdrawal of automatic merging, the check of the registers on `main`.
+- **The `Merge policy` workflow has only been seen refusing** (pull request #5), so these have not run in this repository: the owner's approval of a governance change by label and comment, the withdrawal of automatic merging, the check of the registers on `main`.
 - **The runner's audit mode** has only been exercised against a throwaway repository with a stand-in for Codex.
 - **Codex's rounds are run by the owner** in Codex's cloud environment from a prompt Claude builds with `run-review.js --dry-run`; the runner has not called Codex itself here.
 
 ## Next exact task
 
-**F-318** (`docs/FEATURES.md`, "Changes" and "Next", item 3): the review loop made reliable, governance, first by the owner's word of 2026-11-26. The owner answered (the tracker has the answers); the plan is with Codex for its design review, and no rule changes before it. After it: item 2, the merge procedure recorded (the owner's answers are in the tracker), which is also the first pull request the repaired `Merge policy` check judges if F-318 is not; then F-316's owed test (F-316-R7-01) and step 1.4's two test pull requests. F-315 needs the owner's three answers before any code.
+**F-318** (`docs/FEATURES.md`, "Changes" and "Next", item 3): the review loop made reliable, governance, first by the owner's word of 2026-11-26. Pull request #5: Codex's design review raised four findings, all built into the change (`docs/reviews/F-318.md`); it waits for Codex's final review, then the owner's approval of the exact commit. After it: item 2, the merge procedure recorded (the owner's answers are in the tracker), which is also the first pull request the repaired `Merge policy` check judges if F-318 is not; then F-316's owed test (F-316-R7-01) and step 1.4's two test pull requests. F-315 needs the owner's three answers before any code.
 
 ## How to run things
 
