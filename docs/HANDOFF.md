@@ -5,7 +5,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 ## Status (2026-11-26, after F-314)
 
 - **The approach (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, last entry). The eight review sections wait until after the switch-over.
-- **Live:** the Worker `petroleum` is deployed from `main` by the Deploy workflow, which is switched on; it applies the migrations to `petroleum-staging` and runs a smoke test. The owner signs in there, and the Team page lists the owner (2026-11-26). The site serves the owner only.
+- **Live:** the Worker `petroleum` is deployed from `main` by the Deploy workflow, which is switched on; it applies the migrations to `petroleum-staging` and runs a smoke test. The owner signs in there, and the Team page lists the owner, its one member (2026-11-26). **Owner-only mode is not built** (step 3.2): sign-in with the second factor and membership are what the Worker checks, nothing refuses an account other than the owner's, and an admin can still add or activate a person.
 - **Grain is removed** from the web app, the Worker, the domain package, the scripts and the browser tests, except the leftovers listed in `docs/FEATURES.md`, "Next", item 4.
 - **One database:** `petroleum/supabase/` is the only migrations folder, for the project `petroleum-staging`.
 - **The other repository** keeps the old map, its loaders and the AER fetch, into the same database, until the owner switches over. This Worker has no schedule.
