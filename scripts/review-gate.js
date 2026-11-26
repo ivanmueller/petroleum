@@ -3,8 +3,8 @@
 //     higher one its register states (the tier Codex's review found);
 //   - whether its review register (docs/reviews/<ID>.md) is complete for the exact head commit:
 //     every code review round chained from a commit on the base branch to a commit after which only
-//     docs/reviews/ (and the tracker, F-251) changed, no blocking finding, fixes verified by Codex,
-//     pre-existing findings outside the pull request's changes and in the tracker, the last review
+//     docs/reviews/ (and the carried record, F-251) changed, no blocking finding, fixes verified by
+//     Codex, pre-existing findings outside the pull request's changes and carried, the last review
 //     approving, not escalated, and every round within the limit (5; more only with the owner's
 //     label);
 //   - whether it leaves owner-only mode (§11.8), and if so whether every review section's audit
@@ -15,8 +15,9 @@
 // It reads git data only and never runs code from the pull request.
 //
 //   node scripts/review-gate.js --base <base sha or ref> --head <head sha> [--labels a,b] [--json]
-//   node scripts/review-gate.js --unlock-check [--head <sha>]
-//       what stands between that commit and leaving owner-only mode (exit code 1 while anything does)
+//   node scripts/review-gate.js --unlock-check [--head <sha>] [--main <ref>]
+//       what stands between that commit and leaving owner-only mode, its audits checked against
+//       protected main (origin/main, else main); exit code 1 while anything does
 //
 // Exit code 0: evidence complete, or not needed (cosmetic only). 1: evidence missing or incomplete.
 // 2: usage or git error.
@@ -27,10 +28,14 @@ import {
   auditBlockers,
   auditedCommit,
   auditedFiles,
+  auditListDigest,
   auditRegisterPath,
+  BLOCKING_STATUSES,
+  CARRIED_PATH,
   changeTier,
   changesRules,
   codeReviewChain,
+  completedAudits,
   cosmeticOnly,
   DATABASE_ROOTS,
   documentsOnly,
@@ -40,14 +45,16 @@ import {
   isDocument,
   isRegisterPath,
   LOCK_PATH,
-  lockSaysOwnerOnly,
+  lockState,
   OWNER_APPROVAL_LABEL,
   OWNER_MERGE_LABEL,
   parseAuditRegister,
+  parseCarried,
   parseRegister,
   registerBlockers,
   STRONG_TIERS,
   TRACKER_FILES,
+  verifyingAudit,
   verifyingReview,
   whereLines,
 } from './review-register.js';
@@ -91,10 +98,10 @@ const overlaps = (ranges, { start, end }) =>
   ranges.some((r) =>
     'after' in r ? start <= r.after && r.after < end : r.start <= end && start <= r.end,
   );
-/** Whether `path` is a file (not a folder or a submodule) at `commit` (F-251-R4-02). */
+/** Whether `path` is a regular file (not a folder, a submodule or a link) at `commit` (F-251-R4-02). */
 const isFile = (commit, path) => {
   try {
-    return git(['cat-file', '-t', `${commit}:${path}`]) === 'blob';
+    return /^100(644|755) blob /.test(git(['ls-tree', commit, '--', path]));
   } catch {
     return false;
   }
@@ -130,71 +137,150 @@ const fileAt = (commit, path) => {
     return null;
   }
 };
-/** Whether the platform is in owner-only mode at `commit`, by the lock file (§11.8). */
-const ownerOnlyAt = (commit) => lockSaysOwnerOnly(fileAt(commit, LOCK_PATH) ?? '');
+/** Every file of the tree at `commit`, as { path → { mode, blob } }. */
+function treeAt(commit) {
+  const entries = new Map();
+  for (const entry of git(['ls-tree', '-r', '-z', '--full-tree', commit]).split('\0')) {
+    const m = /^(\d+) (\w+) ([0-9a-f]+)\t(.+)$/s.exec(entry);
+    if (m && m[2] === 'blob') entries.set(m[4], { mode: m[1], blob: m[3] });
+  }
+  return entries;
+}
+/** A regular file (not a symbolic link, a submodule or a folder). */
+const regular = (entry) => entry?.mode === '100644' || entry?.mode === '100755';
+/** The lock's state at `commit` (lockState: on, off or invalid). */
+const lockAt = (commit) => lockState(fileAt(commit, LOCK_PATH) ?? '');
+
+/**
+ * Paths whose change is not an ordinary edit of an ordinary file: added or changed as a symbolic
+ * link, a submodule or an executable, or with their mode changed. They never take a path-based
+ * exemption (Codex's review of 342c0cd): their tier is at least normal.
+ */
+function unusualChanges(from, to) {
+  const out = git(['diff', '--raw', '-z', '--no-renames', '--no-abbrev', from, to]).split('\0');
+  const odd = [];
+  for (let i = 0; i + 1 < out.length; i += 2) {
+    const m = /^:(\d{6}) (\d{6}) /.exec(out[i]);
+    if (!m) continue;
+    const [, before, after] = m;
+    if (
+      (after !== '000000' && after !== '100644') ||
+      (before !== '000000' && after !== '000000' && before !== after)
+    )
+      odd.push(out[i + 1]);
+  }
+  return odd;
+}
+
+/**
+ * The trusted branch's tip: the commit of protected main that a section's audit must be on. In the
+ * Merge policy it is the base branch's tip, fetched by the workflow; for --unlock-check, origin/main
+ * (or main).
+ */
+function resolveTrusted(ref) {
+  for (const candidate of ref ? [ref] : ['origin/main', 'main']) {
+    try {
+      return git(['rev-parse', '--verify', '--quiet', `${candidate}^{commit}`]);
+    } catch {
+      // try the next
+    }
+  }
+  return null;
+}
 
 /**
  * What stands between one section's audit register and "reviewed" at `head`: its own record
- * (auditBlockers) and the git checks. Used when a register that says reviewed is changed, and for
- * every section by the unlock check.
+ * (auditBlockers) and the git checks against `trusted`, protected main's tip: every commit the
+ * register names is on main (so a commit that only ever existed on a pull request branch, which a
+ * squash merge drops, never counts); each fix is in the round that verified it; the last round's
+ * List is the digest of the files marked read, at their contents in the audited commit; those files
+ * are regular files, unchanged since the audited commit and since the reconciliation ran; an
+ * excepted file is at exactly its excepted contents.
  */
-export function sectionBlockers(head, register) {
+export function sectionBlockers(head, register, trusted, tree = treeAt(head)) {
   const blockers = [...auditBlockers(register)];
   if (register.problems.length) return blockers;
   const audited = auditedCommit(register);
   if (!audited) return blockers; // reported by auditBlockers
-  if (!known(audited) || !isAncestor(audited, head)) {
-    blockers.push(
-      `its audited commit ${audited} is not in this history (an audit reads a commit on main).`,
-    );
+  const onMain = (sha) => Boolean(trusted) && known(sha) && isAncestor(sha, trusted);
+  if (!trusted) blockers.push('protected main was not found: no commit can be checked against it.');
+  if (!onMain(audited) || !isAncestor(audited, head)) {
+    blockers.push(`its audited commit ${audited} is not on main and in this history.`);
     return blockers;
   }
+  for (const [what, sha] of [
+    ['test run', register.tests.at(-1)?.commit],
+    ['reconciliation', register.reconciliation.at(-1)?.commit],
+    ["owner's sign-off", register.signedOff],
+  ])
+    if (sha && !onMain(sha)) blockers.push(`its ${what}'s commit ${sha} is not on main.`);
+  for (const finding of register.findings.filter((f) => f.status === 'fixed')) {
+    const round = verifyingAudit(register, finding);
+    if (!round || !finding.fix) continue; // reported by auditBlockers
+    if (!onMain(finding.fix) || !isAncestor(finding.fix, round.commit))
+      blockers.push(
+        `Finding ${finding.id}: its fix ${finding.fix} is not on main, or not in the commit audit round ${round.round} read (${round.commit}).`,
+      );
+  }
+
   const files = auditedFiles(register);
-  const missing = files.filter((path) => !isFile(head, path));
+  const atAudit = treeAt(audited);
+  const absentThen = files.filter((path) => !regular(atAudit.get(path)));
+  if (absentThen.length)
+    blockers.push(`listed as read but not a regular file at ${audited}: ${absentThen.join(', ')}.`);
+  const digest = auditListDigest(
+    files.map((path) => ({ path, blob: atAudit.get(path)?.blob ?? '' })),
+  );
+  const last = completedAudits(register).at(-1);
+  if (last && last.list !== digest)
+    blockers.push(
+      `the last audit round (${last.round}) recorded the list ${last.list}, but the files marked read are ${digest} at ${audited}: the list changed after it, or the round did not read them all.`,
+    );
+  const missing = files.filter((path) => !regular(tree.get(path)));
   if (missing.length)
-    blockers.push(`listed as read but not in the repository: ${missing.join(', ')}.`);
-  const since = (commit) =>
-    files.length
-      ? git(['diff', '--name-only', '-z', '--no-renames', commit, head, '--', ...files])
-          .split('\0')
-          .filter(Boolean)
-      : [];
-  const changed = since(audited);
+    blockers.push(`listed as read but not a regular file now: ${missing.join(', ')}.`);
+  const changedSince = (commit) => {
+    const then = treeAt(commit);
+    return files.filter((path) => then.get(path)?.blob !== tree.get(path)?.blob);
+  };
+  const changed = changedSince(audited);
   if (changed.length)
     blockers.push(
       `changed since the audited commit ${audited}: ${changed.join(', ')}. The section is no longer reviewed: a new audit round and sign-off.`,
     );
-  const test = register.tests.at(-1);
-  if (test?.commit && !known(test.commit))
-    blockers.push(`its test run's commit ${test.commit} is not in this repository.`);
   const run = register.reconciliation.at(-1);
-  if (run?.commit) {
-    if (!known(run.commit) || !isAncestor(run.commit, head))
-      blockers.push(`its reconciliation's commit ${run.commit} is not in this history.`);
-    else {
-      const after = since(run.commit);
-      if (after.length)
-        blockers.push(
-          `changed since its reconciliation ran at ${run.commit}: ${after.join(', ')}. The reconciliation must pass again.`,
-        );
-    }
+  if (run?.commit && onMain(run.commit)) {
+    const after = changedSince(run.commit);
+    if (after.length)
+      blockers.push(
+        `changed since its reconciliation ran at ${run.commit}: ${after.join(', ')}. The reconciliation must pass again.`,
+      );
   }
+  for (const file of register.files.filter((f) => f.mark?.exceptedBlob))
+    if (tree.get(file.path)?.blob !== file.mark.exceptedBlob)
+      blockers.push(
+        `${file.path} is excepted at contents ${file.mark.exceptedBlob}, which it no longer has: the exception lapsed.`,
+      );
   return blockers;
 }
 
 /**
  * The unlock check (docs/AI_WORKFLOW.md §11.8; docs/PETROLEUM_SPLIT_PLAN.md §4.1): what stands
- * between `head` and leaving owner-only mode. Every review section's audit register must stand
- * reviewed at this head: reviewed by its own record (auditBlockers), its commits in this history, no
- * listed file changed or removed since the audited commit or since the reconciliation ran; every
- * high-risk file of the repository on some section's list (read, or left out with a reason); and
- * every finding a pull request set aside as pre-existing taken up by an audit. A tick in the
- * tracker is not the lock: these registers are, and they change only with the owner's approval.
+ * between `head` and leaving owner-only mode. Every section's audit register stands reviewed at
+ * this head against protected main (sectionBlockers); every high-risk file of the repository is
+ * owned by exactly one section (kind "section") and read there, or excepted by the owner at its
+ * present contents; and every carried finding (CARRIED_PATH, and any finding a pull request
+ * recorded as pre-existing) is closed by a finding of its section's audit that names it in its
+ * "Carried from" column. A tick in the tracker is not the lock: these records are, and the audit
+ * registers change only with the owner's approval. `head` must already contain protected main
+ * (evaluate checks that a pull request is up to date), so what is checked is what would merge.
  */
-export function unlockBlockers(head) {
+export function unlockBlockers(head, trusted) {
   const blockers = [];
-  const listed = new Set();
-  let auditText = '';
+  const tree = treeAt(head);
+  const owners = new Map();
+  const covered = new Set();
+  const closing = new Map(); // section → Set of carried IDs its findings name
   for (const [section, title] of Object.entries(AUDIT_SECTIONS)) {
     const say = (text) => blockers.push(`Section ${section} (${title}): ${text}`);
     const text = fileAt(head, auditRegisterPath(section));
@@ -202,41 +288,117 @@ export function unlockBlockers(head) {
       say(`no audit register (${auditRegisterPath(section)}).`);
       continue;
     }
-    auditText += `\n${text}`;
     const register = parseAuditRegister(text);
-    for (const file of register.files) listed.add(file.path);
     if (register.id && register.section !== section)
       say(`its register is headed ${register.id}, not AUDIT-${section}.`);
-    for (const blocker of sectionBlockers(head, register)) say(blocker);
+    for (const blocker of sectionBlockers(head, register, trusted, tree)) say(blocker);
+    const reviewed = !register.problems.length && register.status === 'reviewed';
+    for (const file of register.files) {
+      if (file.kind === 'section')
+        owners.set(file.path, [...(owners.get(file.path) ?? []), section]);
+      if (reviewed && file.kind === 'section' && (file.mark?.read || file.mark?.exceptedBlob))
+        covered.add(file.path);
+    }
+    closing.set(
+      section,
+      new Set(
+        register.findings
+          .filter((f) => !BLOCKING_STATUSES.includes(f.status))
+          .flatMap((f) => f.carried),
+      ),
+    );
   }
 
-  // Everything in the copy counts as unreviewed until a section has read it: no high-risk file may
-  // be on no list.
-  const unlisted = git(['ls-tree', '-r', '--name-only', '-z', head])
-    .split('\0')
-    .filter((path) => path && fileTier(path) === 'high' && !listed.has(path));
-  if (unlisted.length)
+  const highRisk = [...tree.keys()].filter((path) => fileTier(path) === 'high');
+  const twice = [...owners].filter(([, sections]) => sections.length > 1);
+  for (const [path, sections] of twice)
     blockers.push(
-      `${unlisted.length} high-risk file(s) are on no section's list (read, or left out with a reason): ${unlisted.slice(0, 12).join(', ')}${unlisted.length > 12 ? ', …' : ''}.`,
+      `${path} is listed as a section's own file by ${sections.join(' and ')}: one section owns it.`,
+    );
+  const uncovered = highRisk.filter((path) => !covered.has(path));
+  if (uncovered.length)
+    blockers.push(
+      `${uncovered.length} high-risk file(s) are not read by the section that owns them, nor excepted at their present contents: ${uncovered.slice(0, 12).join(', ')}${uncovered.length > 12 ? ', …' : ''}.`,
     );
 
-  // Nothing is set aside as "already there": a finding a pull request recorded as pre-existing
-  // must be named by an audit register, where it is closed like any other finding.
-  const registers = git(['ls-tree', '-r', '--name-only', '-z', head, '--', 'docs/reviews/'])
-    .split('\0')
-    .filter((path) => path && isRegisterPath(path));
-  for (const path of registers) {
+  const carriedText = fileAt(head, CARRIED_PATH);
+  const carried =
+    carriedText === null
+      ? { rows: [], problems: [`no ${CARRIED_PATH}.`] }
+      : parseCarried(carriedText);
+  blockers.push(...carried.problems.map((problem) => `${CARRIED_PATH}: ${problem}`));
+  const recorded = new Map(carried.rows.map((row) => [row.id, row.section]));
+  for (const [id, section] of recorded)
+    if (!closing.get(section)?.has(id))
+      blockers.push(
+        `Carried finding ${id} is not closed by section ${section}'s audit (a finding that names it in "Carried from").`,
+      );
+  // Nothing is set aside as "already there": every finding a pull request recorded as pre-existing
+  // must be in the carried record too (registers on main never change, so none can drop out).
+  for (const path of [...tree.keys()].filter(isRegisterPath)) {
     const register = parseRegister(fileAt(head, path) ?? '');
-    for (const finding of register.findings.filter((f) => f.status === 'pre-existing')) {
-      const escaped = finding.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (!new RegExp(`(^|[^\\w-])${escaped}(?![\\w-])`).test(auditText))
+    for (const finding of register.findings.filter((f) => f.status === 'pre-existing'))
+      if (!recorded.has(finding.id))
         blockers.push(
-          `Finding ${finding.id} (${path}) was set aside as pre-existing and no audit register names it.`,
+          `Finding ${finding.id} (${path}) was recorded as pre-existing and is not in ${CARRIED_PATH}.`,
         );
-    }
   }
   return blockers;
 }
+
+/**
+ * Checks every pull request gets, whatever its tier or process, before any exemption: the lock
+ * stays valid; a register already on the base branch is never changed or removed (each pull
+ * request writes its own); the carried record only gains rows; no workflow but merge-policy.yml can
+ * produce a check called "Merge policy" or run on pull_request_target.
+ */
+function standingBlockers(mergeBase, head, files) {
+  const blockers = [];
+  if (lockAt(head) === 'invalid')
+    blockers.push(`${LOCK_PATH} must be a JSON object whose "ownerOnly" is true or false.`);
+  const base = treeAt(mergeBase);
+  for (const path of files.filter(
+    (p) => base.has(p) && (isRegisterPath(p) || isAuditRegisterPath(p)),
+  )) {
+    const now = fileAt(head, path);
+    if (now === null)
+      blockers.push(`${path} is on the base branch and removed: registers are kept.`);
+    else if (isRegisterPath(path))
+      blockers.push(
+        `${path} is on the base branch and changed: a pull request's register is its record, and a new pull request writes its own.`,
+      );
+  }
+  if (files.includes(CARRIED_PATH)) {
+    const before = parseCarried(
+      fileAt(mergeBase, CARRIED_PATH) ??
+        '## Carried\n\n| ID | Section | What | Source |\n|---|---|---|---|\n',
+    );
+    const after = parseCarried(fileAt(head, CARRIED_PATH) ?? '');
+    blockers.push(...after.problems.map((problem) => `${CARRIED_PATH}: ${problem}`));
+    const now = new Map(after.rows.map((row) => [row.id, JSON.stringify(row)]));
+    for (const row of before.rows)
+      if (now.get(row.id) !== JSON.stringify(row))
+        blockers.push(
+          `${CARRIED_PATH}: the row ${row.id} is changed or removed: rows are only added.`,
+        );
+  }
+  for (const [path] of treeAt(head)) {
+    if (
+      !/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path) ||
+      path === '.github/workflows/merge-policy.yml'
+    )
+      continue;
+    const text = fileAt(head, path) ?? '';
+    if (/^\s*(-\s*)?name:\s*['"]?Merge policy['"]?\s*$/im.test(text))
+      blockers.push(`${path} names a job or workflow "Merge policy": only merge-policy.yml may.`);
+    if (/pull_request_target/.test(text))
+      blockers.push(`${path} runs on pull_request_target: only merge-policy.yml may.`);
+  }
+  return blockers;
+}
+
+/** Audit registers, and the documents that may accompany them in a pull request of their own. */
+const AUDIT_COMPANIONS = ['docs/FEATURES.md', 'docs/HANDOFF.md', 'docs/CHANGELOG.md', CARRIED_PATH];
 
 /**
  * Which process the Merge policy applies. 'strict' is the full review process (docs/AI_WORKFLOW.md
@@ -249,8 +411,14 @@ export const PROCESS = 'strict';
 
 export function evaluate({ base, head, labels = [], process = 'strict' }) {
   const mergeBase = git(['merge-base', base, head]);
+  const baseTip = git(['rev-parse', `${base}^{commit}`]);
   const files = changedFiles(mergeBase, head);
-  const { tier, because } = changeTier(files);
+  const odd = unusualChanges(mergeBase, head);
+  let { tier, because } = changeTier(files);
+  if (odd.length && higherTier(tier, 'normal') !== tier) {
+    tier = 'normal';
+    because = odd;
+  }
   const result = {
     head,
     mergeBase,
@@ -263,19 +431,21 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   };
 
   if (files.length === 0) return { ...result, evidence: 'not-needed', note: 'No changed files.' };
-  if (documentsOnly(files))
+  result.blockers.push(...standingBlockers(mergeBase, head, files));
+  const exempt = result.blockers.length === 0 && odd.length === 0;
+  if (exempt && documentsOnly(files))
     return { ...result, evidence: 'not-needed', note: 'Documents only: no Codex review needed.' };
-  if (cosmeticOnly(files))
+  if (exempt && cosmeticOnly(files))
     return {
       ...result,
       evidence: 'not-needed',
-      note: 'Cosmetic only (documents and decorative style sheets): CI and a look on staging, no Codex review.',
+      note: 'Cosmetic only: CI and a look at the result, no Codex review.',
     };
 
-  // Automated database checks (AGENTS.md, "Database rules"), for each database (grain's and the oil
-  // and gas one, F-247-1-D1-05): a migration is never edited or removed once it is on the base
-  // branch, and a new migration comes with pgTAP tests in the same database's tests.
-  // With -z, git writes status and path as separate NUL-terminated fields (F-150-R4-01).
+  // Automated database checks (AGENTS.md, "Database rules"), for each database folder: a migration
+  // is never edited or removed once it is on the base branch, and a new migration comes with pgTAP
+  // tests in the same folder's tests. With -z, git writes status and path as separate
+  // NUL-terminated fields (F-150-R4-01).
   const changed = (path) => {
     const fields = git([
       'diff',
@@ -310,11 +480,40 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
       );
   }
 
-  // Leaving owner-only mode (§11.8): the lock said so at the merge base and no longer does at the
-  // head (changed, removed or unreadable). Under either process.
-  if (ownerOnlyAt(mergeBase) && !ownerOnlyAt(head)) {
+  // A pull request that changes the lock or an audit register is judged on what would merge: it
+  // must contain the base branch's tip, so that a file main gained since cannot be missing from the
+  // tree checked here (Codex's review of 342c0cd). A later change on main makes it out of date
+  // again, and GitHub's "require branches to be up to date" then asks for a fresh run.
+  const recordChanged = files.includes(LOCK_PATH) || files.some(isAuditRegisterPath);
+  if (recordChanged && mergeBase !== baseTip)
+    result.blockers.push(
+      `It changes ${LOCK_PATH} or an audit register and is not up to date with the base branch (${baseTip.slice(0, 7)}): bring the base branch in, then check again.`,
+    );
+
+  // Leaving owner-only mode (§11.8): the lock on, or invalid (never read as off), at the merge base,
+  // and off at the head. Under either process.
+  if (lockAt(mergeBase) !== 'off' && lockAt(head) === 'off') {
     result.unlock = true;
-    result.blockers.push(...unlockBlockers(head).map((blocker) => `Unlock: ${blocker}`));
+    result.blockers.push(...unlockBlockers(head, baseTip).map((blocker) => `Unlock: ${blocker}`));
+  }
+
+  // Every audit register the pull request changes is checked, alone or beside code: well formed,
+  // headed for its own section, and, when it says reviewed, reviewed at this head against main.
+  for (const path of files.filter(isAuditRegisterPath)) {
+    const text = fileAt(head, path);
+    if (text === null) {
+      if (!treeAt(mergeBase).has(path)) continue;
+      result.blockers.push(`${path} is removed: an audit register is kept.`);
+      continue;
+    }
+    const register = parseAuditRegister(text);
+    if (!(path.slice(-4, -3) in AUDIT_SECTIONS))
+      result.blockers.push(`${path}: there is no review section ${path.slice(-4, -3)}.`);
+    else if (register.id && auditRegisterPath(register.section) !== path)
+      result.blockers.push(`${path} is headed ${register.id}.`);
+    const problems =
+      register.status === 'reviewed' ? sectionBlockers(head, register, baseTip) : register.problems;
+    result.blockers.push(...problems.map((problem) => `${path}: ${problem}`));
   }
 
   if (process === 'light')
@@ -324,32 +523,19 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
       note: 'Light process: no Codex review needed.',
     };
 
-  // Audit registers only (with ordinary documents at most): the record of a section's audit, not a
-  // change to review. Each must be well formed and none removed; the tier, governance, holds the
-  // merge for the owner's approval of this exact commit, which is how a sign-off is given (§11.7).
-  if (files.every((path) => isAuditRegisterPath(path) || isDocument(path))) {
-    for (const path of files.filter(isAuditRegisterPath)) {
-      const text = fileAt(head, path);
-      if (text === null) result.blockers.push(`${path} is removed: an audit register is kept.`);
-      else if (!(path.slice(-4, -3) in AUDIT_SECTIONS))
-        result.blockers.push(`${path}: there is no review section ${path.slice(-4, -3)}.`);
-      else {
-        const register = parseAuditRegister(text);
-        if (register.id && auditRegisterPath(register.section) !== path)
-          result.blockers.push(`${path} is headed ${register.id}.`);
-        // An open register only has to be well formed. One that says reviewed must be so at this
-        // head, so that what the owner approves is a sign-off the check has verified.
-        const problems =
-          register.status === 'reviewed' ? sectionBlockers(head, register) : register.problems;
-        result.blockers.push(...problems.map((problem) => `${path}: ${problem}`));
-      }
-    }
+  // Audit registers only, with at most the named companion documents: the record of a section's
+  // audit, not a change to review. Its tier, governance, holds the merge for the owner's approval of
+  // this exact commit, which is how a sign-off is given (§11.7).
+  if (
+    odd.length === 0 &&
+    files.some(isAuditRegisterPath) &&
+    files.every((path) => isAuditRegisterPath(path) || AUDIT_COMPANIONS.includes(path))
+  )
     return {
       ...result,
       evidence: result.blockers.length ? 'incomplete' : 'not-needed',
       note: "Audit register only: no pull request review; it waits for the owner's approval of this commit.",
     };
-  }
 
   const registers = files.filter(isRegisterPath);
   if (registers.length !== 1) {
@@ -439,19 +625,15 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
 
   // Pre-existing findings (F-251): in a file the base branch has, outside the lines the pull request
   // changed as of the commit the finding's review saw, untouched since then up to the last review,
-  // and named by their own ID in the tracker.
-  const tracker = TRACKER_FILES.map((path) => {
-    try {
-      return git(['show', `${head}:${path}`]);
-    } catch {
-      return '';
-    }
-  }).join('\n');
+  // and recorded by their own ID, in the ID column, in the carried record (CARRIED_PATH), so that
+  // their section's audit must close them.
+  const carriedIds = new Set(
+    parseCarried(fileAt(head, CARRIED_PATH) ?? '').rows.map((row) => row.id),
+  );
   for (const finding of register.findings.filter((f) => f.status === 'pre-existing')) {
-    const escaped = finding.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (!new RegExp(`(^|[^\\w-])${escaped}(?![\\w-])`).test(tracker))
+    if (!carriedIds.has(finding.id))
       result.blockers.push(
-        `Finding ${finding.id} is pre-existing but ${TRACKER_FILES.join(' and ')} do not name it.`,
+        `Finding ${finding.id} is pre-existing but ${CARRIED_PATH} has no row for it.`,
       );
     const place = whereLines(finding.where);
     if (!place || !finding.commit) continue; // reported by the register
@@ -561,7 +743,9 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
         // the plan changed: ordinary documents, never code and never governance documents such as
         // AGENTS.md. A snapshot already on the base branch is before the code too.
         const fork = git(['merge-base', d.reviewed, base]);
-        return changedFiles(fork, d.reviewed).every(isDocument);
+        return changedFiles(fork, d.reviewed).every(
+          (path) => isDocument(path) || isRegisterPath(path),
+        );
       })
     )
       result.blockers.push(
@@ -624,7 +808,10 @@ function main(argv) {
   if (argv.includes('--unlock-check')) {
     let blockers;
     try {
-      blockers = unlockBlockers(git(['rev-parse', `${option('head') ?? 'HEAD'}^{commit}`]));
+      blockers = unlockBlockers(
+        git(['rev-parse', `${option('head') ?? 'HEAD'}^{commit}`]),
+        resolveTrusted(option('main')),
+      );
     } catch (error) {
       console.error(`Git error: ${error.message}`);
       return 2;
@@ -641,7 +828,7 @@ function main(argv) {
   if (!base || !head) {
     console.error(
       'Usage: node scripts/review-gate.js --base <ref> --head <sha> [--labels a,b] [--policy] [--owner-approved-head] [--json]\n' +
-        '       node scripts/review-gate.js --unlock-check [--head <sha>]',
+        '       node scripts/review-gate.js --unlock-check [--head <sha>] [--main <ref>]',
     );
     return 2;
   }

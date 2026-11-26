@@ -26,8 +26,14 @@ export const SEVERITIES = ['P1', 'P2', 'P3'];
  */
 export const AUTO_ROUNDS = 5;
 export const MAX_ROUNDS = AUTO_ROUNDS;
-/** The document that holds the tracker, where a pre-existing finding's ID must be recorded (F-251). */
-export const TRACKER_FILES = ['docs/FEATURES.md'];
+/**
+ * The record of findings carried to the audits (docs/reviews/CARRIED.md): known problems in the
+ * copied code, and every finding a pull request records as pre-existing (F-251). Rows are only
+ * added, never changed or removed (review-gate.js); each is closed in its section's audit register.
+ */
+export const CARRIED_PATH = 'docs/reviews/CARRIED.md';
+/** Where a pre-existing finding's ID must be recorded; it may change after the last review. */
+export const TRACKER_FILES = [CARRIED_PATH];
 
 /**
  * A finding's Where cell as a place in a file: `path:line` or `path:start-end` (backticks allowed).
@@ -101,21 +107,33 @@ export const AUDIT_SECTIONS = {
 export const auditRegisterPath = (section) => `docs/reviews/AUDIT-${section}.md`;
 export const isAuditRegisterPath = (path) => /^docs\/reviews\/AUDIT-[A-Z]\.md$/.test(path);
 /**
- * The owner-only lock (§11.8): `{ "ownerOnly": true }` while the platform serves the owner alone.
- * A pull request after which it no longer says so is the one that leaves owner-only mode.
+ * The owner-only lock's record (§11.8): `{ "ownerOnly": true }` while the platform is to serve the
+ * owner alone. It is a record in Git: nothing at run time reads it until step 3 builds that.
  */
 export const LOCK_PATH = 'scripts/review-lock.json';
-/** Whether the lock file's text says the platform is in owner-only mode. Anything else is not. */
-export function lockSaysOwnerOnly(text) {
+/**
+ * The lock's state in a file's text: 'on' or 'off' for a JSON object whose ownerOnly is a boolean,
+ * 'invalid' for anything else (missing, unreadable, another value). An invalid lock is never read
+ * as off: a pull request must leave it valid, and leaving 'on' or 'invalid' for 'off' is an unlock.
+ */
+export function lockState(text) {
   try {
-    return JSON.parse(text).ownerOnly === true;
+    const lock = JSON.parse(text);
+    if (lock && typeof lock === 'object' && typeof lock.ownerOnly === 'boolean')
+      return lock.ownerOnly ? 'on' : 'off';
   } catch {
-    return false;
+    // invalid
   }
+  return 'invalid';
 }
+export const lockSaysOwnerOnly = (text) => lockState(text) === 'on';
 
-/** Files that are never a register: the folder's own guide and the project-wide accepted limits. */
-export const REGISTER_EXCLUDED = ['docs/reviews/README.md', 'docs/reviews/ACCEPTED.md'];
+/** Files that are never a register: the folder's guide, the accepted limits, the carried findings. */
+export const REGISTER_EXCLUDED = [
+  'docs/reviews/README.md',
+  'docs/reviews/ACCEPTED.md',
+  CARRIED_PATH,
+];
 /** A pull request's own register; a section's audit register is not one. */
 export const isRegisterPath = (path) =>
   /^docs\/reviews\/[A-Za-z0-9._-]+\.md$/.test(path) &&
@@ -173,9 +191,21 @@ const HIGH = [
   /^packages\/domain\/src\/(?!.*\.test\.ts$)/,
   // Files served with the app are open to anyone, with no sign-in: only open data may be among them.
   /^apps\/web\/public\//,
-  // The web app's sign-in and its calls to the API (F-150-R1-03).
+  // The web app's sign-in, its calls to the API, who it thinks is signed in, what it keeps from the
+  // server and drops at sign-out, what it fetches from other services, and its calculations
+  // (F-150-R1-03; Codex's review of 342c0cd). A component that computes is listed by name.
   /^apps\/web\/src\/auth\//,
-  /^apps\/web\/src\/lib\/(api|supabase)\./,
+  /^apps\/web\/src\/lib\/(api|supabase|useMe|useApiResource|layerApi|mapLayers|mapLayerPrepare|mapbox|download|wellRoyalty)\.(?!.*test\.)/,
+  /^apps\/web\/src\/components\/(FacilityMap|WellRoyalty)\.tsx$/,
+  // The tests that hold safeguards: the API's routing and sign-in, its database access as the API
+  // role (organization isolation, denials), and the browser tests' setup and configuration.
+  /^apps\/api\/src\/(index|auth|members|logins|respond|db)\.test\.ts$/,
+  /^apps\/api\/src\/.*\.db\.test\.ts$/,
+  /^tests\/e2e\/(?!specs\/[^/]*\.spec\.ts$)/,
+  // Configuration that decides what is built, checked or run.
+  /(^|\/)tsconfig[^/]*\.json$/,
+  /(^|\/)(vite|vitest|vitest\.db|playwright)\.config\.[cm]?[jt]s$/,
+  /^eslint\.config\.js$/,
   // The other platform's money logic, until the strip removes it (step 2).
   /^apps\/web\/src\/lib\/(freight|fx|orderBook|quotes|workspaceQuotes)\./,
   /(^|\/)wrangler\.jsonc?$/,
@@ -184,20 +214,23 @@ const HIGH = [
   /^\.env\.example$/,
 ];
 // Never cosmetic, whatever their kind: documents that record the owner's decisions and the
-// contracts (reviewed like code), and the token files that carry status and legend colours. Tests
-// changed on their own, and everything not named here, are normal too (fileTier's last line).
+// contracts (reviewed like code), every register, and every style sheet: the gate cannot tell
+// spacing from a focus outline, a status colour or a source line's visibility, so no style sheet
+// skips review by its path (Codex's review of 342c0cd). Tests changed on their own, and everything
+// not named here, are normal too (fileTier's last line).
 const NORMAL = [
   /^docs\/(DECISIONS|DATA_MODEL|API|ARCHITECTURE)\.md$/,
-  /^apps\/web\/src\/styles\/tokens\//,
+  /^docs\/reviews\//,
+  /\.css$/,
 ];
-// Cosmetic: CI and a look on staging, no Codex round. Other documents, and style sheets other than
-// the token files. What a style sheet may never do under this tier (hide a source line or a
-// warning, change a status colour, remove keyboard focus) is a rule Claude keeps, and Codex's
-// reviews name the tier they find (§11.6).
-const COSMETIC = [/\.md$/, /\.css$/];
+// Cosmetic: CI and a look at the result, no Codex round. Ordinary documents only.
+const COSMETIC = [/\.md$/];
 
 export function fileTier(path) {
   if (GOVERNANCE.some((re) => re.test(path))) return 'governance';
+  // The carried record only ever gains rows (review-gate.js checks that before any exemption), and a
+  // row only adds an obligation: adding one needs no review of its own.
+  if (path === CARRIED_PATH) return 'cosmetic';
   if (HIGH.some((re) => re.test(path))) return 'high';
   if (NORMAL.some((re) => re.test(path))) return 'normal';
   if (COSMETIC.some((re) => re.test(path))) return 'cosmetic';
@@ -222,32 +255,86 @@ export function changeTier(paths) {
 export const isDocument = (path) => path.endsWith('.md') && fileTier(path) === 'cosmetic';
 /** Documents only: no Codex review needed. */
 export const documentsOnly = (paths) => paths.length > 0 && paths.every(isDocument);
-/** Cosmetic only (documents and decorative style sheets): no Codex review needed. */
+/** Cosmetic only: no Codex review needed. By path, the same as documents only. */
 export const cosmeticOnly = (paths) =>
   paths.length > 0 && paths.every((path) => fileTier(path) === 'cosmetic');
 
-function tableAfter(lines, heading) {
-  const start = lines.findIndex((line) => line.trim().toLowerCase() === heading.toLowerCase());
-  if (start < 0) return null;
-  const rows = [];
-  let header = null;
-  for (const line of lines.slice(start + 1)) {
-    const text = line.trim();
-    if (text.startsWith('#')) break;
-    if (!text.startsWith('|')) {
-      if (header && text !== '') break;
-      continue;
-    }
-    const cells = text
+/**
+ * The one table under a heading, read strictly (Codex's review of 342c0cd): the heading appears
+ * once; its table's header names exactly `columns`, in order; every row has as many cells; nothing
+ * else under the heading looks like a table row. Returns { rows, problems }; rows are keyed by the
+ * lower-cased column names. A cell cannot hold a "|".
+ */
+export function readTable(lines, heading, columns) {
+  const problems = [];
+  const starts = lines
+    .map((line, i) => (line.trim().toLowerCase() === heading.toLowerCase() ? i : -1))
+    .filter((i) => i >= 0);
+  if (starts.length !== 1)
+    return {
+      rows: [],
+      problems: [
+        starts.length ? `"${heading}" appears ${starts.length} times.` : `No "${heading}" table.`,
+      ],
+    };
+  const split = (text) =>
+    text
       .slice(1, text.endsWith('|') ? -1 : undefined)
       .split('|')
       .map((cell) => cell.trim());
-    if (!header) header = cells.map((cell) => cell.toLowerCase());
-    else if (!cells.every((cell) => /^:?-+:?$/.test(cell)))
-      rows.push(Object.fromEntries(header.map((name, i) => [name, cells[i] ?? ''])));
+  const rows = [];
+  let header = null;
+  let ended = false;
+  for (const line of lines.slice(starts[0] + 1)) {
+    const text = line.trim();
+    if (text.startsWith('#')) break;
+    if (!text.startsWith('|')) {
+      if (header && text !== '') ended = true;
+      continue;
+    }
+    if (ended) {
+      problems.push(`"${heading}": a second table, or rows after text, under the same heading.`);
+      break;
+    }
+    const cells = split(text);
+    if (!header) {
+      header = cells.map((cell) => cell.toLowerCase());
+      if (header.join('|') !== columns.join('|'))
+        problems.push(`"${heading}": the columns must be ${columns.join(', ')}.`);
+      continue;
+    }
+    if (cells.every((cell) => /^:?-+:?$/.test(cell))) continue;
+    if (cells.length !== header.length)
+      problems.push(
+        `"${heading}": a row has ${cells.length} cells, not ${header.length}: ${text.slice(0, 60)}`,
+      );
+    rows.push(Object.fromEntries(header.map((name, i) => [name, cells[i] ?? ''])));
   }
-  return rows;
+  if (!header) problems.push(`"${heading}" has no table.`);
+  return { rows, problems };
 }
+
+/** The value of a "- Name: value" line, which must appear once. */
+function oneLine(text, name, problems) {
+  const found = [...text.matchAll(new RegExp(`^- ${name}: (.*)$`, 'gm'))].map((m) => m[1].trim());
+  if (found.length > 1) problems.push(`"- ${name}:" appears ${found.length} times.`);
+  return found[0] ?? null;
+}
+
+const REVIEW_COLUMNS = ['round', 'mode', 'base', 'reviewed commit', 'result', 'findings'];
+const FINDING_COLUMNS = [
+  'id',
+  'sev',
+  'status',
+  'round',
+  'commit',
+  'where',
+  'summary',
+  'evidence',
+  'fix',
+  'test',
+  'verified',
+];
 
 const shaOf = (cell) =>
   /^[0-9a-f]{7,40}$/.test(cell.replace(/`/g, '')) ? cell.replace(/`/g, '') : null;
@@ -261,18 +348,23 @@ export function parseRegister(text) {
   const problems = [];
   const id = /^# Review register: ([A-Za-z0-9-]+)/.exec(lines[0] ?? '')?.[1] ?? null;
   if (!id) problems.push('The first line must be "# Review register: <ID> …".');
-  const status = /^- Status: (\w+)/m.exec(text)?.[1] ?? null;
+  const status = /^(\w+)/.exec(oneLine(text, 'Status', problems) ?? '')?.[1] ?? null;
   if (!['open', 'complete', 'escalated'].includes(status ?? ''))
     problems.push('No "- Status: open | complete | escalated" line.');
   // The tier the register states ("- Risk tier: high"): the paths' tier, or the higher one Codex's
-  // review found. The gate holds the pull request to the higher of the two (§11.6).
-  const statedTier = /^- Risk tier: (\w+)/m.exec(text)?.[1] ?? null;
+  // review found. The gate holds the pull request to the higher of the two (§11.6). Its first word
+  // must be a tier, exactly: a misspelt one is a problem, never silently no tier.
+  const tierLine = oneLine(text, 'Risk tier', problems);
+  const statedTier = tierLine === null ? null : (/^(\S+)/.exec(tierLine)?.[1] ?? '');
+  if (statedTier !== null && !TIERS.includes(statedTier))
+    problems.push(`"- Risk tier: ${statedTier}" is not one of ${TIERS.join(', ')}.`);
   const tier = TIERS.includes(statedTier) ? statedTier : null;
 
-  const reviewRows = tableAfter(lines, '## Reviews');
-  const findingRows = tableAfter(lines, '## Findings');
-  if (!reviewRows) problems.push('No "## Reviews" table.');
-  if (!findingRows) problems.push('No "## Findings" table.');
+  const reviewTable = readTable(lines, '## Reviews', REVIEW_COLUMNS);
+  const findingTable = readTable(lines, '## Findings', FINDING_COLUMNS);
+  problems.push(...reviewTable.problems, ...findingTable.problems);
+  const reviewRows = reviewTable.rows;
+  const findingRows = findingTable.rows;
 
   const reviews = (reviewRows ?? []).map((row) => ({
     round: row.round,
@@ -541,25 +633,65 @@ export function codeReviewChain(register) {
 
 // ---------------------------------------------------------------------------------------------
 // Audit registers (docs/reviews/AUDIT-<A to H>.md; docs/AI_WORKFLOW.md §11.7). An audit reviews
-// what stands at one commit, from an explicit list of files, not a change. The register records
-// the files read and any left out, each audit round, each finding and its verified fix, the tests,
-// the reconciliation against the publisher's own files, and the owner's sign-off.
+// what stands at one commit of main, from an explicit list of files, not a change. The register
+// records the files read and any left out, each audit round, each finding and its verified fix, the
+// tests, the reconciliation against the publisher's own files, and the owner's sign-off. Every
+// commit in it is written in full (40 characters), so none can be read two ways.
+
+/** Sections that hold no publisher's data, whose reconciliation may be "n/a: <reason>". */
+export const NO_PUBLISHER_DATA = ['H'];
 
 /**
- * A short digest of the list of files an audit round reads: the runner prints it, the register's
- * Audits table records it (List), and the check requires the last round's to be the list as it
- * stands, so a file added to the list afterwards cannot pass as read.
+ * The digest of what an audit round read: each file's path and its contents (git's blob ID) at the
+ * audited commit. The runner prints it for the files it confirmed read; the check recomputes it
+ * from the Files table at the audited commit, so a file added to the list, renamed, or read at
+ * other contents cannot pass as read.
  */
-export const auditListDigest = (paths) =>
+export const auditListDigest = (entries) =>
   createHash('sha256')
-    .update([...paths].sort().join('\n'))
+    .update(
+      entries
+        .map(({ path, blob }) => `${path} ${blob}`)
+        .sort()
+        .join('\n'),
+    )
     .digest('hex')
-    .slice(0, 12);
+    .slice(0, 16);
 
 /** Finding statuses of an audit. Nothing is "pre-existing" in an audit: unchanged code is in scope. */
 export const AUDIT_STATUSES = STATUSES.filter((status) => status !== 'pre-existing');
 
-const leftOut = (cell) => /^left out: \S/.test(cell ?? '');
+const FULL_SHA = /^[0-9a-f]{40}$/;
+const fullSha = (cell) => {
+  const value = (cell ?? '').replace(/`/g, '').trim();
+  return FULL_SHA.test(value) ? value : null;
+};
+/**
+ * A file's Read cell: `yes`; `left out: <reason>` (not read; never counts for a high-risk file);
+ * or `excepted <blob>: <reason>`, the owner's exception for one high-risk file at exactly those
+ * contents (its git blob ID), which lapses when the file changes.
+ */
+export function readMark(cell) {
+  const text = cell ?? '';
+  if (text === 'yes') return { read: true };
+  if (/^left out: \S/.test(text)) return { read: false };
+  const excepted = /^excepted ([0-9a-f]{40}): \S/.exec(text);
+  if (excepted) return { read: false, exceptedBlob: excepted[1] };
+  return null;
+}
+
+const FILE_COLUMNS = ['path', 'kind', 'read'];
+const AUDIT_COLUMNS = ['round', 'commit', 'list', 'result', 'findings'];
+const AUDIT_FINDING_COLUMNS = [...FINDING_COLUMNS, 'carried from'];
+const TEST_COLUMNS = ['commit', 'what ran', 'result'];
+const RECONCILIATION_COLUMNS = [
+  'run',
+  'commit',
+  "publisher's edition",
+  'record',
+  'result',
+  'approved by',
+];
 
 /**
  * Reads an audit register. Returns { id, section, status, signedOff, files, audits, findings,
@@ -571,85 +703,120 @@ export function parseAuditRegister(text) {
   const id = /^# Audit register: (AUDIT-[A-Z])\b/.exec(lines[0] ?? '')?.[1] ?? null;
   if (!id) problems.push('The first line must be "# Audit register: AUDIT-<letter> …".');
   const section = id?.slice(-1) ?? null;
-  const status = /^- Status: (\w+)/m.exec(text)?.[1] ?? null;
+  if (section && !(section in AUDIT_SECTIONS))
+    problems.push(`There is no review section ${section}.`);
+  const status = /^(\w+)$/.exec(oneLine(text, 'Status', problems) ?? '')?.[1] ?? null;
   if (!['open', 'reviewed'].includes(status ?? ''))
     problems.push('No "- Status: open | reviewed" line.');
-  // "- Signed off: 1a2b3c4 (the owner, 2026-12-10)"; "—" until then.
-  const signedOff = shaOf(/^- Signed off: `?([0-9a-f]{7,40})`?/m.exec(text)?.[1] ?? '');
+  // "- Signed off: <40-character commit> (the owner, 2026-12-10)", or "—" until then.
+  const signedLine = oneLine(text, 'Signed off', problems);
+  if (signedLine === null) problems.push('No "- Signed off:" line.');
+  const signedOff = fullSha(/^(\S+)/.exec(signedLine ?? '')?.[1]);
+  if (signedLine !== null && !signedOff && !/^—$/.test(signedLine))
+    problems.push('"- Signed off:" is neither "—" nor a full commit with who and when.');
 
-  const table = (heading) => {
-    const rows = tableAfter(lines, heading);
-    if (!rows) problems.push(`No "${heading}" table.`);
-    return rows ?? [];
+  const table = (heading, columns) => {
+    const { rows, problems: found } = readTable(lines, heading, columns);
+    problems.push(...found);
+    return rows;
   };
-  const files = table('## Files').map((row) => ({
+  const files = table('## Files', FILE_COLUMNS).map((row) => ({
     path: (row.path ?? '').replace(/`/g, '').trim(),
     kind: row.kind,
     read: row.read,
+    mark: readMark(row.read),
   }));
   const seenFiles = new Set();
   for (const file of files) {
-    if (!file.path || /\s/.test(file.path)) problems.push(`Files: "${file.path}" is not one path.`);
+    if (
+      !/^[^\s`|]+$/.test(file.path) ||
+      file.path.startsWith('/') ||
+      file.path.split('/').includes('..')
+    )
+      problems.push(`Files: "${file.path}" is not one path inside the repository.`);
     if (seenFiles.has(file.path)) problems.push(`Files: ${file.path} is listed twice.`);
     seenFiles.add(file.path);
     if (!['section', 'shared'].includes(file.kind))
       problems.push(`Files: ${file.path}: kind "${file.kind}" is not section or shared.`);
-    if (file.read !== 'yes' && !leftOut(file.read))
-      problems.push(`Files: ${file.path}: Read "${file.read}" is not yes or "left out: <reason>".`);
+    if (!file.mark)
+      problems.push(
+        `Files: ${file.path}: Read "${file.read}" is not yes, "left out: <reason>" or "excepted <blob>: <reason>".`,
+      );
   }
 
-  const audits = table('## Audits').map((row) => ({
+  const audits = table('## Audits', AUDIT_COLUMNS).map((row) => ({
     round: row.round,
-    commit: shaOf(row.commit ?? ''),
+    commit: fullSha(row.commit),
     list: (row.list ?? '').replace(/`/g, '').trim(),
     result: row.result,
     findings: row.findings,
   }));
+  // Round numbers rise in table order. A number may repeat only after a failed attempt, which is
+  // not a round (the runner uses its number again).
+  let lastRound = 0;
+  let lastFailed = false;
   for (const audit of audits) {
-    if (!/^\d+$/.test(audit.round ?? ''))
+    if (!/^\d+$/.test(audit.round ?? '')) {
       problems.push(`Audit round "${audit.round}" is not a number.`);
-    if (!audit.commit) problems.push(`Audit ${audit.round}: no commit.`);
+      continue;
+    }
+    const n = Number(audit.round);
+    if (n < lastRound || (n === lastRound && !lastFailed))
+      problems.push(`Audit round ${n} does not follow round ${lastRound}.`);
+    lastRound = n;
+    lastFailed = audit.result === 'failed';
+    if (!audit.commit) problems.push(`Audit ${audit.round}: its commit is not a full commit ID.`);
     if (!['approve', 'needs-attention', 'failed'].includes(audit.result))
       problems.push(
         `Audit ${audit.round}: result "${audit.result}" is not approve, needs-attention or failed.`,
       );
+    if (audit.result !== 'failed' && !/^[0-9a-f]{16}$/.test(audit.list))
+      problems.push(
+        `Audit ${audit.round}: List "${audit.list}" is not the digest the runner printed.`,
+      );
   }
 
-  const findings = table('## Findings').map((row) => ({
+  const findings = table('## Findings', AUDIT_FINDING_COLUMNS).map((row) => ({
     id: row.id,
     severity: row.sev,
     status: row.status,
     round: row.round,
-    commit: shaOf(row.commit ?? ''),
+    commit: fullSha(row.commit),
     where: row.where,
     summary: row.summary,
     evidence: row.evidence,
     fix: row.fix,
     test: row.test,
     verified: row.verified,
+    carried: (row['carried from'] ?? '')
+      .split(',')
+      .map((cell) => cell.trim())
+      .filter((cell) => cell && cell !== '—' && cell !== '-'),
   }));
   const seen = new Set();
   for (const finding of findings) {
     if (seen.has(finding.id)) problems.push(`Finding ${finding.id} is listed twice.`);
     seen.add(finding.id);
-    if (!finding.id?.startsWith(`${id}-`))
-      problems.push(`Finding "${finding.id}" does not start with ${id}-.`);
+    if (!new RegExp(`^${id}-R\\d+-\\d+$`).test(finding.id ?? ''))
+      problems.push(`Finding "${finding.id}" is not ${id}-R<round>-<n>.`);
     if (!SEVERITIES.includes(finding.severity))
       problems.push(`Finding ${finding.id}: severity "${finding.severity}" is not P1, P2 or P3.`);
     if (!AUDIT_STATUSES.includes(finding.status))
       problems.push(
         `Finding ${finding.id}: status "${finding.status}" is not one of ${AUDIT_STATUSES.join(', ')}.`,
       );
+    if (finding.status === 'fixed' && !fullSha(finding.fix))
+      problems.push(`Finding ${finding.id}: its Fix is not a full commit ID.`);
   }
 
-  const tests = table('## Tests').map((row) => ({
-    commit: shaOf(row.commit ?? ''),
+  const tests = table('## Tests', TEST_COLUMNS).map((row) => ({
+    commit: fullSha(row.commit),
     ran: row['what ran'],
     result: row.result,
   }));
-  const reconciliation = table('## Reconciliation').map((row) => ({
+  const reconciliation = table('## Reconciliation', RECONCILIATION_COLUMNS).map((row) => ({
     run: row.run,
-    commit: shaOf(row.commit ?? ''),
+    commit: fullSha(row.commit),
     edition: row["publisher's edition"],
     record: row.record,
     result: row.result,
@@ -669,18 +836,14 @@ export function parseAuditRegister(text) {
   };
 }
 
-const sameCommit = (a, b) => Boolean(a && b) && (a.startsWith(b) || b.startsWith(a));
-
 /** The audit rounds that completed, in order. A failed attempt is not a round. */
 export const completedAudits = (register) =>
-  register.audits
-    .filter((audit) => audit.result !== 'failed')
-    .sort((a, b) => Number(a.round) - Number(b.round));
+  register.audits.filter((audit) => audit.result !== 'failed');
 /** The commit the section stands reviewed at: the one its last completed audit round read. */
 export const auditedCommit = (register) => completedAudits(register).at(-1)?.commit ?? null;
-/** The files an audit round reads whole (not the ones left out). */
+/** The files an audit round reads (Read: yes). */
 export const auditedFiles = (register) =>
-  register.files.filter((file) => file.read === 'yes').map((file) => file.path);
+  register.files.filter((file) => file.mark?.read).map((file) => file.path);
 
 /** The later, completed audit round named in a fixed finding's Verified column, if there is one. */
 export function verifyingAudit(register, finding) {
@@ -692,36 +855,28 @@ export function verifyingAudit(register, finding) {
 }
 
 /**
- * What still stands between an audit register and "reviewed", apart from the git checks
- * (review-gate.js): the register says reviewed; the last audit round read the list of files as it
- * stands and approved; every finding is closed, a fix verified by a later round; a P1 or P2 is fixed, rejected
- * or a duplicate, never accepted or deferred; the tests passed and the reconciliation passed at the
- * audited commit; and the owner signed off that commit.
+ * What still stands between an audit register and "reviewed" by its own record; the git checks
+ * (the commits on main, the fixes in the verifying rounds, the list's digest, the files unchanged)
+ * are review-gate.js's sectionBlockers. The register says reviewed; the last audit round approved;
+ * every finding is closed, a fix verified by a later round; a P1 or P2 is fixed, rejected or a
+ * duplicate, never accepted or deferred; the tests passed, saying what ran, and the reconciliation
+ * passed, with its edition, record and approver, at the audited commit; the owner signed off that
+ * commit.
  */
 export function auditBlockers(register) {
   const blockers = [...register.problems];
   if (register.status !== 'reviewed') blockers.push(`Status is ${register.status}, not reviewed.`);
   if (auditedFiles(register).length === 0) blockers.push('No file is listed as read.');
-  const rounds = completedAudits(register);
-  const last = rounds.at(-1);
+  const last = completedAudits(register).at(-1);
   if (!last) blockers.push('No audit round is recorded.');
-  else {
-    if (last.result !== 'approve')
-      blockers.push(`The last audit round (${last.round}) did not approve.`);
-    const digest = auditListDigest(auditedFiles(register));
-    if (last.list !== digest)
-      blockers.push(
-        `The last audit round (${last.round}) read the list ${last.list || '(none recorded)'}, but the Files table is now ${digest}: the list changed after it, so a new round must read it.`,
-      );
-  }
+  else if (last.result !== 'approve')
+    blockers.push(`The last audit round (${last.round}) did not approve.`);
   if (register.audits.at(-1)?.result === 'failed') blockers.push('The last audit attempt failed.');
 
   for (const finding of register.findings) {
     if (BLOCKING_STATUSES.includes(finding.status))
       blockers.push(`Finding ${finding.id} is ${finding.status}.`);
     if (finding.status === 'fixed') {
-      if (blank(finding.fix))
-        blockers.push(`Finding ${finding.id} is fixed without its fix commit.`);
       if (finding.severity !== 'P3' && blank(finding.test))
         blockers.push(
           `Finding ${finding.id} (${finding.severity}) is fixed without a regression test (or "n/a: reason").`,
@@ -745,29 +900,92 @@ export function auditBlockers(register) {
   const audited = auditedCommit(register);
   const test = register.tests.at(-1);
   if (!test) blockers.push('No test run is recorded.');
-  else if (test.result !== 'pass')
-    blockers.push(`The last test run says ${test.result}, not pass.`);
-  else if (!sameCommit(test.commit, audited))
-    blockers.push(`The last test run was at ${test.commit}, not the audited commit ${audited}.`);
+  else {
+    if (test.result !== 'pass') blockers.push(`The last test run says ${test.result}, not pass.`);
+    if (blank(test.ran)) blockers.push('The last test run does not say what ran.');
+    if (!test.commit || test.commit !== audited)
+      blockers.push(`The last test run was at ${test.commit}, not the audited commit ${audited}.`);
+  }
 
   const run = register.reconciliation.at(-1);
   if (!run) blockers.push('No reconciliation is recorded.');
   else {
     const notApplicable = /^n\/a: \S/.test(run.result ?? '');
-    if (run.result !== 'pass' && !notApplicable)
+    if (notApplicable && !NO_PUBLISHER_DATA.includes(register.section))
       blockers.push(
-        `The last reconciliation says "${run.result}", not pass (or "n/a: <reason>" for a section that holds no publisher's data).`,
+        `Section ${register.section} holds a publisher's data: its reconciliation cannot be "n/a".`,
       );
+    else if (run.result !== 'pass' && !notApplicable)
+      blockers.push(`The last reconciliation says "${run.result}", not pass.`);
     if (blank(run.approvedBy))
       blockers.push('The last reconciliation names no one who approved it.');
-    if (run.result === 'pass' && !run.commit)
-      blockers.push("The last reconciliation names no commit (the loader's, as it ran).");
+    if (run.result === 'pass') {
+      if (!run.commit)
+        blockers.push("The last reconciliation names no full commit (the loader's, as it ran).");
+      if (blank(run.edition))
+        blockers.push("The last reconciliation names no publisher's edition.");
+      if (blank(run.record))
+        blockers.push('The last reconciliation does not say where its plan and result are kept.');
+    }
   }
 
   if (!register.signedOff) blockers.push('No owner\'s sign-off ("- Signed off: <commit> …").');
-  else if (!sameCommit(register.signedOff, audited))
+  else if (register.signedOff !== audited)
     blockers.push(
       `The owner signed off ${register.signedOff}, not the audited commit ${audited}: a later audit round needs a new sign-off.`,
     );
   return blockers;
+}
+
+/**
+ * Reads the record of carried findings (CARRIED_PATH): one table under "## Carried", whose ID is a
+ * finding's ID (F-251's form) or C-<n> for a problem known without one, and whose Section is the
+ * letter of the audit that must close it.
+ */
+export function parseCarried(text) {
+  const problems = [];
+  const { rows, problems: found } = readTable(text.split(/\r?\n/), '## Carried', [
+    'id',
+    'section',
+    'what',
+    'source',
+  ]);
+  problems.push(...found);
+  const seen = new Set();
+  for (const row of rows) {
+    if (!/^[A-Za-z0-9.-]+$/.test(row.id ?? '')) problems.push(`Carried: "${row.id}" is not an ID.`);
+    if (seen.has(row.id)) problems.push(`Carried: ${row.id} is listed twice.`);
+    seen.add(row.id);
+    if (!(row.section in AUDIT_SECTIONS))
+      problems.push(`Carried: ${row.id}: section "${row.section}" is not one of A to H.`);
+  }
+  return { rows, problems };
+}
+
+/**
+ * The ways `value` departs from `schema`: the subset of JSON Schema the output schema uses (type,
+ * with null; enum; required; properties with additionalProperties false; items).
+ */
+export function schemaErrors(schema, value, at = 'answer') {
+  const types = [schema.type].flat().filter(Boolean);
+  const typeOf = (v) =>
+    v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v;
+  const fits = (type) => typeOf(value) === type || (type === 'number' && typeof value === 'number');
+  if (types.length && !types.some(fits))
+    return [`${at} is ${typeOf(value)}, not ${types.join(' or ')}`];
+  if (schema.enum && !schema.enum.includes(value))
+    return [`${at} is not one of ${schema.enum.join(', ')}`];
+  const errors = [];
+  if (typeOf(value) === 'object') {
+    for (const key of schema.required ?? [])
+      if (!(key in value)) errors.push(`${at}.${key} is missing`);
+    for (const [key, item] of Object.entries(value)) {
+      if (schema.properties?.[key])
+        errors.push(...schemaErrors(schema.properties[key], item, `${at}.${key}`));
+      else if (schema.additionalProperties === false) errors.push(`${at}.${key} is not allowed`);
+    }
+  }
+  if (typeOf(value) === 'array' && schema.items)
+    value.forEach((item, i) => errors.push(...schemaErrors(schema.items, item, `${at}[${i}]`)));
+  return errors;
 }

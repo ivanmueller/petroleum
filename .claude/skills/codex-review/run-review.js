@@ -64,6 +64,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  AUDIT_SECTIONS,
   auditedFiles,
   auditListDigest,
   changeTier,
@@ -73,6 +74,7 @@ import {
   parseAuditRegister,
   roundAllowed,
   roundOutcome,
+  schemaErrors,
 } from '../../../scripts/review-register.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -149,6 +151,11 @@ if (audit !== /^AUDIT-[A-Z]$/.test(id))
       ? 'An audit is of one review section: --id AUDIT-<A to H>.'
       : `${id} is a review section: use --mode audit.`,
   );
+if (audit && !(id.slice(-1) in AUDIT_SECTIONS))
+  fail(2, `There is no review section ${id.slice(-1)}: the sections are A to H.`);
+// An audit reads a commit of protected main, never of a branch named on the command line.
+if (audit && option('target'))
+  fail(2, 'An audit takes no --target: it reads a commit of main (origin/main, else main).');
 
 const privateRoot = resolve(
   process.env.PETROLEUM_REVIEW_PRIVATE_DIR ?? join(homedir(), '.petroleum-reviews'),
@@ -199,30 +206,38 @@ const registerText = existsSync(registerPath) ? readFileSync(registerPath, 'utf8
 // An audit reads an explicit list at one commit on main (docs/AI_WORKFLOW.md §11.7).
 let auditFiles = [];
 let auditLeftOut = [];
+/** Each listed file's contents (git blob ID) at the audited commit. */
+const auditBlobs = new Map();
 if (audit) {
   if (!registerText)
     fail(2, `No docs/reviews/${id}.md: write the section's register, with its Files table, first.`);
   const register = parseAuditRegister(registerText);
   const listProblems = register.problems.filter((problem) =>
-    /^(Files:|No "## Files"|The first line)/.test(problem),
+    /^(Files:|No "## Files"|"## Files"|The first line|There is no review section)/.test(problem),
   );
   if (listProblems.length) fail(2, `docs/reviews/${id}.md:\n  ${listProblems.join('\n  ')}`);
   auditFiles = auditedFiles(register);
-  auditLeftOut = register.files.filter((file) => file.read !== 'yes');
+  auditLeftOut = register.files.filter((file) => !file.mark?.read);
   if (auditFiles.length === 0) fail(2, `docs/reviews/${id}.md lists no file to read.`);
-  const absent = auditFiles.filter((path) => !gitSays('cat-file', '-e', `${sha}:${path}`));
+  // Only regular files in the commit's tree: not a folder, a submodule or a symbolic link. The
+  // paths go to git as arguments, never through a shell.
+  for (const path of auditFiles) {
+    const entry = git('ls-tree', sha, '--', path);
+    const m = /^(100644|100755) blob ([0-9a-f]{40})\t/.exec(entry);
+    if (m) auditBlobs.set(path, m[2]);
+  }
+  const absent = auditFiles.filter((path) => !auditBlobs.has(path));
   if (absent.length)
     fail(
       2,
-      `Listed in docs/reviews/${id}.md but not in the repository at ${sha.slice(0, 7)}: ${absent.join(', ')}`,
+      `Listed in docs/reviews/${id}.md but not a regular file at ${sha.slice(0, 7)}: ${absent.join(', ')}`,
     );
   // The gate accepts an audit only of a commit in main's history (pull requests are squashed).
-  const target = option('target') ?? 'origin/main';
-  const onMain = (option('target') ? [target] : [target, 'main']).some((ref) =>
+  const onMain = ['origin/main', 'main'].some((ref) =>
     gitSays('merge-base', '--is-ancestor', sha, ref),
   );
   if (!onMain && !flag('dry-run'))
-    fail(2, `${sha.slice(0, 7)} is not on ${target}: an audit reads a commit on main.`);
+    fail(2, `${sha.slice(0, 7)} is not on main: an audit reads a commit on main.`);
 }
 
 // Round allocation and the round limit, under the lock.
@@ -251,7 +266,8 @@ const allocation = withLock((state) => {
   // An audit's base is the commit its previous round read (null for the first), used only to
   // point Codex at what changed since.
   let base = audit
-    ? nextReviewBase(state.rounds)
+    ? (state.rounds.filter((r) => r.mode === 'audit' && r.status === 'completed').at(-1)
+        ?.reviewed ?? null)
     : (option('base') ??
       (mode === 'design' || mode === 'final' ? null : nextReviewBase(state.rounds)));
   if (mode === 'rereview' && !base)
@@ -296,6 +312,18 @@ if (allocation.refused) {
   process.exit(allocation.limit ? 3 : 2);
 }
 const { round, base, mergeBase, dir, allowedBecause } = allocation;
+// What earlier audit rounds confirmed read, by contents: a file counts as read only at the blob a
+// round read it at (Codex's review of 342c0cd). A file new on the list, or changed, or never
+// confirmed, must be read whole in this round.
+const previousCoverage = audit
+  ? (withLock((state) =>
+      state.rounds
+        .filter((r) => r.mode === 'audit' && r.status === 'completed' && r.dir !== dir)
+        .at(-1),
+    )?.coverage ?? {})
+  : {};
+const carriedRead = auditFiles.filter((path) => previousCoverage[path] === auditBlobs.get(path));
+const mustRead = auditFiles.filter((path) => !carriedRead.includes(path));
 if (allowedBecause) console.log(`Allowed: ${allowedBecause}.`);
 mkdirSync(dir, { recursive: true });
 
@@ -338,19 +366,20 @@ const reopened = findingRows.filter(([, , status]) => status === 'confirmed');
 
 let scope;
 if (audit) {
-  const list = auditFiles.map((path) => `- ${path}`).join('\n');
+  const bullet = (paths) => paths.map((path) => `- ${path}`).join('\n');
   scope =
     `AUDIT of review section ${id} as it stands at ${sha}. This is not a review of a change: the code below was built without an independent review, and all of it is in scope, whenever it was written. Nothing is "pre-existing": set pre_existing false on every finding.\n\n` +
-    `The section's files (${auditFiles.length}; the reading budget below does not limit them):\n${list}\n\n` +
-    (base
-      ? `An earlier audit round read these files at ${base}. Start with \`git diff ${base} ${sha} -- <the files above>\`: read whole every listed file that changed or is new on the list, read again what those changes affect, and verify the fixes listed further down. A listed file that did not change was read in that round; open it again only where a change touches what it relies on.`
-      : "Read every listed file whole, then follow each path through them: from the publisher's file or the request, through the loader or route, to the database and back to what a screen is given.") +
-    '\nOpen a file that is not on the list only to settle a question about one that is, and say so in the finding. Put in files_not_read every listed file you did not read whole in this audit (in a later round: every changed one), with the reason; an empty array means you read them all.\n\n' +
+    `Read each of these files whole (${mustRead.length}; the reading budget below does not limit them):\n${bullet(mustRead)}\n\n` +
+    (carriedRead.length
+      ? `An earlier round${base ? ` (at ${base})` : ''} read these files whole, and their contents have not changed since. Open one again only where a file above, or a fix to verify, touches what it relies on:\n${bullet(carriedRead)}\n\n`
+      : '') +
+    "Follow each path through them: from the publisher's file or the request, through the loader or route, to the database and back to what a screen is given.\n" +
+    'Open a file that is not on these lists only to settle a question about one that is, and say so in the finding. Put in files_not_read every file of the first list that you did not read whole, with the reason; an empty array means you read them all. A round that leaves one unread does not count as reading the section.\n\n' +
     "Look for: who can see or change what (every route and every query, signed out, another organization, a non-admin, the wrong role); what a loader does with a malformed, missing, duplicated, revised or late row, and whether it can leave a half-written load on show; a missing value treated as zero, a unit or conversion applied silently, a rounded identifier, date or amount; history that can be edited or lost; what is sent to another company's service and what could make the Worker fetch an address it should not; limits on size, time and cost; a source line, date or warning that a screen should carry and does not; tests that do not test what they claim." +
     (auditLeftOut.length
       ? `\n\nLeft out of this audit by its register (say so in a finding if a reason does not hold):\n${auditLeftOut.map((file) => `- ${file.path} (${file.read})`).join('\n')}`
       : '') +
-    '\n\nverdict is "approve" only when you report no P1 or P2 finding and every fix you were asked to verify is fixed.';
+    '\n\nverdict is "approve" only when you report no P1 or P2 finding, every fix you were asked to verify is fixed, and files_not_read is empty.';
 } else if (mode === 'design') {
   scope =
     'Review this plan before it is implemented. Use file "PLAN" for findings about the plan itself. ' +
@@ -465,16 +494,25 @@ try {
   );
   const tokens = tokenMatch ? Number(tokenMatch[1].replaceAll(',', '')) : null;
   let review;
-  try {
-    review = JSON.parse(readFileSync(rawPath, 'utf8'));
-    if (!['approve', 'needs-attention'].includes(review.verdict) || !Array.isArray(review.findings))
-      throw new Error('shape');
-  } catch {
-    finish('failed', {
-      note: `codex exit ${run.status}${run.error ? `, ${run.error.message}` : ''}`,
-    });
+  let problem = null;
+  // A round counts only if Codex finished successfully and its answer matches the whole output
+  // schema (Codex's review of 342c0cd): never an answer from a failed run, never a partial one.
+  if (run.error || run.status !== 0)
+    problem = `codex exit ${run.status}${run.error ? `, ${run.error.message}` : ''}`;
+  else
+    try {
+      review = JSON.parse(readFileSync(rawPath, 'utf8'));
+      const errors = schemaErrors(JSON.parse(readFileSync(SCHEMA, 'utf8')), review);
+      if (errors.length)
+        problem = `the answer does not match the schema: ${errors.slice(0, 5).join('; ')}`;
+    } catch (error) {
+      problem = `no readable answer (${error.message})`;
+    }
+  if (problem) {
+    review = undefined;
+    finish('failed', { note: problem });
     console.error(
-      `Codex failed or returned malformed output (exit ${run.status}). Log: ${join(dir, 'log.txt')}`,
+      `Codex failed or returned malformed output: ${problem}. Log: ${join(dir, 'log.txt')}`,
     );
     exitCode = 4;
   }
@@ -523,7 +561,24 @@ try {
       previous: mode === 'design' ? undefined : (previous ?? null),
       known: findingRows.map(([fid, severity, status]) => ({ id: fid, severity, status })),
     });
+    // What this round covers: the files confirmed read before at the same contents, and those of
+    // the first list Codex did not report unread. Anything else leaves the round incomplete.
+    const notRead = audit ? review.files_not_read : [];
+    const unread = new Set(notRead.map((file) => file.path));
+    const strays = notRead
+      .filter((file) => !auditFiles.includes(file.path))
+      .map((file) => file.path);
+    const coverage = Object.fromEntries(
+      auditFiles
+        .filter(
+          (path) => carriedRead.includes(path) || (mustRead.includes(path) && !unread.has(path)),
+        )
+        .map((path) => [path, auditBlobs.get(path)]),
+    );
+    const covered = Object.keys(coverage);
+    const complete = !audit || covered.length === auditFiles.length;
     finish('completed', {
+      ...(audit ? { coverage, complete } : {}),
       verdict: review.verdict,
       findings: review.findings.length,
       issues,
@@ -556,15 +611,17 @@ try {
         `RAISE THE TIER: the changed files give ${raise.byPath}, Codex found ${raise.found}. Write "- Risk tier: ${raise.found}" in the register: the evidence check then holds the pull request to it (docs/AI_WORKFLOW.md §11.6). If you disagree, that is a disagreement for the owner, not yours to settle.`,
       );
     if (audit) {
-      const notRead = Array.isArray(review.files_not_read) ? review.files_not_read : [];
+      const digest = auditListDigest(covered.map((path) => ({ path, blob: coverage[path] })));
       console.log(
-        `\nList read: ${auditFiles.length} files, digest ${auditListDigest(auditFiles)} (the register's List column for this round).`,
+        `\nCovered: ${covered.length} of ${auditFiles.length} listed files (${covered.length - carriedRead.length} read whole this round, ${carriedRead.length} carried at unchanged contents). List digest: ${digest} (the register's List column for this round).`,
       );
-      if (notRead.length)
+      if (!complete)
         console.log(
-          `NOT READ WHOLE (${notRead.length}): this round does not cover them. Run another round for them, or record each as "left out: <reason>" in the Files table for the owner to accept:\n` +
+          `NOT COVERED (${auditFiles.length - covered.length}): this round does not read the section, whatever its verdict, and the gate will refuse its List. Run another round for them:\n` +
             notRead.map((file) => `  - ${file.path}: ${file.reason}`).join('\n'),
         );
+      if (strays.length)
+        console.log(`Codex named files that are not on the list as unread: ${strays.join(', ')}.`);
     }
     if (retriage.length)
       console.log(
@@ -584,6 +641,10 @@ try {
       // F-251-R5-01: an approval with a fix found not fixed is not the end of the loop.
       console.log(
         `\nCodex approved, but found ${notFixed.join(', ')} not fixed: set each back to confirmed and fix it; the loop is not over.`,
+      );
+    } else if (review.verdict === 'approve' && audit && !complete) {
+      console.log(
+        '\nCodex approved, but did not read every listed file: the approval does not count. Run another round.',
       );
     } else if (review.verdict === 'approve' && audit) {
       console.log(

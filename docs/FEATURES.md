@@ -13,9 +13,9 @@ Every new request from the owner is added here, with its open questions, before 
 | 0 | The owner: a working name, an empty private repository with Actions off | Done: `ivanmueller/petroleum` |
 | 1.1 | The copy pushed as the side branch `seed`, at the other repository's `6a4f371`, with its history | Done |
 | 1.1a | First commit: every workflow that deploys, loads data or sets up a connection switched off; Dependabot paused | Done (`9f3ccb9`) |
-| 1.1b | Second commit: the rules and the review (`AGENTS.md`, `/start`, the strict process and its four tiers, the audit mode and registers, the unlock check, these fresh documents, the decisions cut to oil and gas) | Done in this commit; to be reviewed |
-| 1.2 | Codex reviews those two commits against the copy | To do, on the owner's computer (Codex cannot be run from a cloud session) |
-| 1.3 | The owner makes `seed` the main branch, checks nothing was inherited, turns Actions on, then the protections (`docs/AI_WORKFLOW.md` §11.9, six numbered steps) | Waits for the owner, after 1.2 |
+| 1.1b | Second commit: the rules and the review (`AGENTS.md`, `/start`, the strict process and its four tiers, the audit mode and registers, the unlock check, these fresh documents, the decisions cut to oil and gas) | Done (`342c0cd`) |
+| 1.2 | Codex reviews those commits against the copy | Round 1 done by the owner, 2026-11-26: not sound, 13 findings (`docs/reviews/F-313-1.md`); 12 fixed on `seed`, one for the owner. Next: Codex's re-review of the fixes, on the owner's computer |
+| 1.3 | The owner protects `main` first, then makes `seed` the main branch, turns Actions on, registers the checks and allows automatic merging (`docs/AI_WORKFLOW.md` §11.9, eight numbered steps) | Waits for the owner, after 1.2 approves |
 | 1.4 | Two test pull requests shown to be blocked: one with its review evidence missing, one that deletes a migration | To do, after 1.3 |
 | 2.1 | Strip, the web app: the other platform's pages, components and `lib` files go; the app becomes sign-in, the map page and Team | To do (F-313-2a, high risk) |
 | 2.2 | Strip, the Worker and the domain package, and every name pointed at this platform (packages renamed, `wrangler.jsonc`, the build, the deploy's own check) | To do (F-313-2b, high risk and governance) |
@@ -47,17 +47,7 @@ Each has an audit register, `docs/reviews/AUDIT-<letter>.md`, written when its a
 
 ## Carried to the audits
 
-Known before any audit starts; each becomes a finding of its section's audit. A finding a pull request records as pre-existing gets a row here, naming its ID.
-
-| What | Section | From |
-|---|---|---|
-| With a great many picture layers on, one view can ask for more than its ceiling of 600 map squares (picture squares are counted too large) | G | F-247-2-R22-01, F-247-2-R23-01 (`docs/reviews/F-247-2.md`) |
-| A picture layer whose finest level is 23 is accepted when added but refused by the Worker above level 22 | G | F-247-2-R23-02 |
-| The Worker checks a layer's picture as a whole but does not decode its compressed pixel data (an accepted limit in the other repository; judged again here) | G | the other repository's `A-01` |
-| No ceiling by size on what one view loads: 600 squares of up to 8 MB each | G | F-248 item 5 (`docs/FEATURES_OIL_GAS.md`) |
-| Answers the browser keeps (production, frac, well geology, prices, the 3D wells) are not tied to the person or dropped at sign-out | A | the plan, section 4.4 |
-| Files served without sign-in: besides the township outlines, `apps/web/public/` holds formation outlines and Duvernay geology files; each must be open data, or move behind sign-in | F, G | found while writing this tracker |
-| `petro.wells`, `petro.well_loads` and their job: built and switched off; a later migration drops them | B | the plan, section 2 |
+Known problems, and every finding a pull request records as pre-existing, are in `docs/reviews/CARRIED.md`, each with the section whose audit must close it. That record only gains rows; it was seeded with ten on 2026-11-26.
 
 ## To build, named by the plan
 
@@ -72,9 +62,13 @@ Known before any audit starts; each becomes a finding of its section's audit. A 
 
 ## Waiting for the owner
 
-1. **Step 1.2 and 1.3** above: the Codex review of the two commits, then the six steps of `docs/AI_WORKFLOW.md` §11.9.
-2. **The documents that came with the copy and describe the other platform** (`AGENTS.md`, "Read by task"): remove them with step 2.2, keeping the oil and gas parts of `DATA_MODEL.md` and `API.md`? (Recommended. Four of them are governance by path, so their removal needs the owner's approval in any case.)
-3. **Still open from the plan's section 6:**
+1. **Step 1.2 and 1.3** above: Codex's re-review of the fixes, then the eight steps of `docs/AI_WORKFLOW.md` §11.9.
+2. **From Codex's review (F-313-1):**
+   - **Files served without sign-in** (F-313-1-R1-13): the plan allows only the open township outlines there; `AGENTS.md` says open data in general, and `apps/web/public/` also holds formation outlines and a Duvernay depth grid. Keep the plan's narrower rule (recommended: anything else moves behind sign-in), or allow any open data, each with its licence line?
+   - **Exceptions at unlock:** a high-risk file can count as covered without being read if you except it at its exact contents, in the audit register you approve. Keep that possibility (recommended, for files about to be removed), or require every high-risk file to be read?
+   - **Reconciliation:** only section H (Ask the map) may say "n/a"; section A's reconciliation is the import's comparison with the old database. Agreed?
+3. **The documents that came with the copy and describe the other platform** (`AGENTS.md`, "Read by task"): remove them with step 2.2, keeping the oil and gas parts of `DATA_MODEL.md` and `API.md`? (Recommended. Four of them are governance by path, so their removal needs the owner's approval in any case.)
+4. **Still open from the plan's section 6:**
    - 3: are new oil and gas features stopped in the other repository, with fixes carried across by hand? (Recommended.)
    - 4: a paid Supabase plan in a new organization, with backups; a monthly budget for hosting, maps and Ask.
    - 5: hosting on a Worker as today (recommended), or Cloudflare Pages.

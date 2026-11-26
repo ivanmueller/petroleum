@@ -1,4 +1,4 @@
 {
   "ownerOnly": true,
-  "note": "While ownerOnly is true the platform serves the owner alone (docs/AI_WORKFLOW.md, 11.8). A pull request after which it is not true leaves owner-only mode: the Merge policy refuses it until every review section is reviewed, and it needs the approval of the owner for that exact commit."
+  "note": "A record in Git, not yet enforced at run time: the Worker and the database read nothing here until step 3 of docs/PETROLEUM_SPLIT_PLAN.md builds owner-only mode, which must read this file. Today it is what the Merge policy guards: a pull request after which ownerOnly is false is an unlock, refused until every review section is reviewed (docs/AI_WORKFLOW.md, 11.8), and it needs the owner's approval of that exact commit. It must always be a JSON object whose ownerOnly is true or false."
 }

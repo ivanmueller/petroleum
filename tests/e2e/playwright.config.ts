@@ -42,7 +42,8 @@ export default defineConfig({
   // The built web app (`pnpm build`) served by the staging Worker config, as deployed.
   // Point both at a local Supabase first: see README "Browser tests".
   webServer: {
-    command: `pnpm --filter @grain/api exec wrangler dev --env staging --ip 127.0.0.1 --port ${String(PORT)}`,
+    // The staging configuration still names a hosted sign-in project: start only on local values.
+    command: `node ../../scripts/require-local-auth.js && pnpm --filter @grain/api exec wrangler dev --env staging --ip 127.0.0.1 --port ${String(PORT)}`,
     url: `http://127.0.0.1:${String(PORT)}/api/v1/health`,
     reuseExistingServer: !CI,
     timeout: 120_000,

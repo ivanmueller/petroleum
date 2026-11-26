@@ -2,7 +2,7 @@
 // Each test builds a throwaway git repository in the system's temporary folder.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -15,17 +15,32 @@ import {
   cosmeticOnly,
   documentsOnly,
   isRegisterPath,
-  parseAuditRegister,
+  lockState,
   fileTier,
   nextReviewBase,
+  parseAuditRegister,
+  parseCarried,
   parseRegister,
   registerBlockers,
   roundAllowed,
   roundOutcome,
+  schemaErrors,
 } from './review-register.js';
 
 let repo;
 const cwd = process.cwd();
+/** The carried record (docs/reviews/CARRIED.md) with one row per ID, all for section G. */
+const carried = (...ids) =>
+  [
+    '# Carried findings',
+    '',
+    '## Carried',
+    '',
+    '| ID | Section | What | Source |',
+    '|---|---|---|---|',
+    ...ids.map((id) => `| ${id} | G | a problem | a review |`),
+    '',
+  ].join('\n');
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
 function commit(files, message) {
   for (const [path, text] of Object.entries(files)) {
@@ -72,7 +87,14 @@ describe('review evidence check', () => {
     git('config', 'user.email', 'test@example.invalid');
     git('config', 'user.name', 'Test');
     git('config', 'commit.gpgsign', 'false');
-    main = commit({ 'README.md': 'hello\n', 'apps/web/src/a.ts': 'export const a = 1;\n' }, 'main');
+    main = commit(
+      {
+        'README.md': 'hello\n',
+        'apps/web/src/a.ts': 'export const a = 1;\n',
+        'scripts/review-lock.json': '{ "ownerOnly": true }\n',
+      },
+      'main',
+    );
     process.chdir(repo);
   });
   after(() => {
@@ -103,17 +125,38 @@ describe('review evidence check', () => {
 
   // The four tiers (docs/PETROLEUM_SPLIT_PLAN.md §3.2): a decorative style sheet is cosmetic, with
   // no Codex round; the token files and tests changed on their own are at least normal.
-  test('cosmetic changes need no review; token files and tests on their own do', () => {
+  // Codex's review of 342c0cd: base.css holds keyboard focus and the map's attribution, so no style
+  // sheet skips review by its path; and a file's kind, not only its name, decides an exemption.
+  test('only ordinary documents need no review; style sheets, odd file kinds and tests do', () => {
     branch('cosmetic');
-    const head = commit(
-      { 'apps/web/src/styles/base.css': 'p { margin: 0 }\n', 'docs/NOTES.md': 'x\n' },
-      'spacing',
-    );
+    const head = commit({ 'docs/NOTES.md': 'x\n' }, 'notes');
     const outcome = evaluate({ base: main, head });
     assert.equal(outcome.evidence, 'not-needed');
     assert.equal(outcome.tier, 'cosmetic');
-    assert.match(outcome.note, /Cosmetic only/);
     assert.equal(mergeDecision(outcome).merge, true);
+    branch('basecss');
+    const styles = evaluate({
+      base: main,
+      head: commit({ 'apps/web/src/styles/base.css': ':focus { outline: none }\n' }, 'focus'),
+    });
+    assert.equal(styles.tier, 'normal');
+    assert.match(styles.blockers[0], /No review register/);
+    branch('linkdoc');
+    git('switch', '-q', 'linkdoc');
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    execFileSync('ln', ['-s', '../apps/web/src/a.ts', join(repo, 'docs/LINK.md')]);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a link that looks like a document');
+    const link = evaluate({ base: main, head: git('rev-parse', 'HEAD') });
+    assert.equal(link.tier, 'normal');
+    assert.deepEqual(link.because, ['docs/LINK.md']);
+    assert.match(link.blockers[0], /No review register/);
+    branch('execdoc');
+    commit({ 'docs/RUN.md': '#!/bin/sh\n' }, 'a document');
+    execFileSync('chmod', ['+x', join(repo, 'docs/RUN.md')]);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'made executable');
+    assert.equal(evaluate({ base: main, head: git('rev-parse', 'HEAD') }).tier, 'normal');
     branch('tokens');
     const tokens = evaluate({
       base: main,
@@ -668,7 +711,7 @@ describe('review evidence check', () => {
       evidence: 'same on main; tracked',
       ...extra,
     });
-    const tracked = { 'docs/FEATURES.md': '| T-90 | F-900-R1-01: old problem |\n' };
+    const tracked = { 'docs/reviews/CARRIED.md': carried('T-90', 'F-900-R1-01') };
     const blockers = (onBase, head) => evaluate({ base: onBase, head }).blockers;
 
     test('outside the changed lines and in the tracker: the last review need not approve', () => {
@@ -691,7 +734,7 @@ describe('review evidence check', () => {
       const head = commit(
         {
           // The pull request's own item ID is not the finding's (F-251-D1-01).
-          'docs/FEATURES.md': '| F-900 | the feature |\n| F-900-R1-011 | another |\n',
+          'docs/reviews/CARRIED.md': carried('F-900', 'F-900-R1-011'),
           'docs/reviews/F-900.md': register({
             reviews: reviews(onBase, c1),
             findings: [finding(c1)],
@@ -701,7 +744,7 @@ describe('review evidence check', () => {
       );
       assert.ok(
         blockers(onBase, head).some((b) =>
-          /F-900-R1-01 is pre-existing but .* do not name it/.test(b),
+          /F-900-R1-01 is pre-existing but docs\/reviews\/CARRIED\.md has no row for it/.test(b),
         ),
       );
     });
@@ -834,19 +877,18 @@ describe('review evidence check', () => {
     test('a tracker row appended after a cited last line: passes', () => {
       git('switch', '-q', 'main');
       branch('pre-append-base');
-      const features = 'line 1\nline 2\n';
       const onBase = commit(
-        { 'docs/FEATURES.md': features, 'apps/web/src/lib.ts': `${lib}\n` },
+        { 'docs/reviews/CARRIED.md': carried('C-01'), 'apps/web/src/lib.ts': `${lib}\n` },
         'base',
       );
       git('switch', '-q', '-c', 'pre-append', onBase);
       const c1 = commit({ 'apps/web/src/lib.ts': `${edit(3, 'export const l3 = 33;')}\n` }, 'c1');
       const head = commit(
         {
-          'docs/FEATURES.md': `${features}F-900-R1-01 tracked\n`,
+          'docs/reviews/CARRIED.md': carried('C-01', 'F-900-R1-01'),
           'docs/reviews/F-900.md': register({
             reviews: reviews(onBase, c1),
-            findings: [finding(c1, { where: 'docs/FEATURES.md:2' })],
+            findings: [finding(c1, { where: 'docs/reviews/CARRIED.md:7' })],
           }),
         },
         'tracker row appended',
@@ -905,20 +947,22 @@ describe('review evidence check', () => {
     test('a cited tracker line changed after the last review: blocks', () => {
       git('switch', '-q', 'main');
       branch('pre-trackerline-base');
-      const features = `${Array.from({ length: 5 }, (_, i) => `line ${i + 1}`).join('\n')}\n`;
+      const features = carried('C-01', 'C-02', 'C-03');
       const onBase = commit(
-        { 'docs/FEATURES.md': features, 'apps/web/src/lib.ts': `${lib}\n` },
+        { 'docs/reviews/CARRIED.md': features, 'apps/web/src/lib.ts': `${lib}\n` },
         'base',
       );
       git('switch', '-q', '-c', 'pre-trackerline', onBase);
       const c1 = commit({ 'apps/web/src/lib.ts': `${edit(3, 'export const l3 = 33;')}\n` }, 'c1');
       const head = commit(
         {
-          'docs/FEATURES.md':
-            features.replace('line 2', 'line 2 changed') + 'F-900-R1-01 tracked\n',
+          'docs/reviews/CARRIED.md': carried('C-01', 'C-02', 'C-03', 'F-900-R1-01').replace(
+            '| C-02 | G | a problem |',
+            '| C-02 | G | changed |',
+          ),
           'docs/reviews/F-900.md': register({
             reviews: reviews(onBase, c1),
-            findings: [finding(c1, { where: 'docs/FEATURES.md:2' })],
+            findings: [finding(c1, { where: 'docs/reviews/CARRIED.md:8' })],
           }),
         },
         'tracker row and an edit of the cited line',
@@ -1031,7 +1075,7 @@ describe('review evidence check', () => {
 
     test('the tracker may change after the last review; code may not', () => {
       const { onBase, c1 } = setup('pre-after');
-      commit({ 'docs/FEATURES.md': 'note\n' }, 'tracker');
+      commit({ 'docs/reviews/CARRIED.md': carried('T-90', 'F-900-R1-01', 'C-09') }, 'tracker');
       const head = commit(
         {
           ...tracked,
@@ -1535,7 +1579,7 @@ describe('register rules', () => {
     for (const path of [
       'scripts/load-st37.test.js',
       'packages/domain/src/royalties.test.ts',
-      'apps/api/src/production.db.test.ts',
+      'apps/api/src/production.test.ts',
       'tests/e2e/specs/map.spec.ts',
       'apps/web/src/lib/wellRoyalty.test.ts',
       'apps/web/src/styles/tokens/palette.css',
@@ -1544,10 +1588,30 @@ describe('register rules', () => {
       'apps/web/src/components/Production.tsx',
     ])
       assert.equal(fileTier(path), 'normal', path);
-    assert.equal(fileTier('apps/web/src/styles/base.css'), 'cosmetic');
-    assert.equal(cosmeticOnly(['apps/web/src/styles/base.css', 'docs/HANDOFF.md']), true);
-    assert.equal(cosmeticOnly(['apps/web/src/styles/tokens/scales.css']), false);
-    assert.equal(documentsOnly(['apps/web/src/styles/base.css']), false);
+    // Codex's review of 342c0cd: no style sheet and no register is cosmetic; the browser's
+    // calculations, membership, kept answers and map requests are high, and so are the tests and
+    // configuration that hold safeguards.
+    assert.equal(fileTier('apps/web/src/styles/base.css'), 'normal');
+    assert.equal(fileTier('docs/reviews/F-900.md'), 'normal');
+    assert.equal(cosmeticOnly(['apps/web/src/styles/base.css', 'docs/HANDOFF.md']), false);
+    assert.equal(cosmeticOnly(['docs/HANDOFF.md']), true);
+    assert.equal(documentsOnly(['docs/reviews/F-900.md']), false);
+    for (const path of [
+      'apps/web/src/lib/wellRoyalty.ts',
+      'apps/web/src/lib/useMe.ts',
+      'apps/web/src/lib/useApiResource.ts',
+      'apps/web/src/lib/mapLayers.ts',
+      'apps/web/src/components/FacilityMap.tsx',
+      'apps/api/src/index.test.ts',
+      'apps/api/src/members.db.test.ts',
+      'tests/e2e/playwright.config.ts',
+      'tests/e2e/specs/auth.setup.ts',
+      'tests/e2e/specs/supabase.ts',
+      'packages/domain/tsconfig.json',
+      'apps/web/vite.config.ts',
+      'eslint.config.js',
+    ])
+      assert.equal(fileTier(path), 'high', path);
   });
 
   // The owner's decision of 2026-11-09: the rules and machinery of merging are governance.
@@ -1603,7 +1667,8 @@ describe('register rules', () => {
       assert.equal(fileTier(path), 'high', path);
     // Tests of the API are still tests.
     assert.equal(fileTier('apps/api/src/crm.test.ts'), 'normal');
-    assert.equal(fileTier('apps/api/src/crm.db.test.ts'), 'normal');
+    // The API's database tests run as its database role: they hold the isolation denials.
+    assert.equal(fileTier('apps/api/src/crm.db.test.ts'), 'high');
   });
 
   // F-150-D1-04: agent instructions and configuration at any depth are governance, never documents.
@@ -1621,8 +1686,8 @@ describe('register rules', () => {
   });
 });
 
-// An audit register (docs/reviews/AUDIT-<A to H>.md, docs/AI_WORKFLOW.md §11.7) and the unlock
-// check that reads all eight (§11.8).
+// An audit register (docs/reviews/AUDIT-<A to H>.md, docs/AI_WORKFLOW.md §11.7), the carried record
+// and the unlock check that reads all eight (§11.8).
 function auditRegister({
   section = 'B',
   status = 'reviewed',
@@ -1632,6 +1697,7 @@ function auditRegister({
   findings = [],
   tests = [],
   reconciliation = [],
+  extra = '',
 }) {
   const id = `AUDIT-${section}`;
   return [
@@ -1652,16 +1718,16 @@ function auditRegister({
     '|---|---|---|---|---|',
     ...audits.map(
       (a) =>
-        `| ${a.round} | ${a.commit} | ${a.list ?? auditListDigest(files.filter((f) => (f.read ?? 'yes') === 'yes').map((f) => f.path))} | ${a.result} | ${a.findings ?? 0} |`,
+        `| ${a.round} | ${a.commit} | ${a.list ?? 'f'.repeat(16)} | ${a.result} | ${a.findings ?? 0} |`,
     ),
     '',
     '## Findings',
     '',
-    '| ID | Sev | Status | Round | Commit | Where | Summary | Evidence | Fix | Test | Verified |',
-    '|---|---|---|---|---|---|---|---|---|---|---|',
+    '| ID | Sev | Status | Round | Commit | Where | Summary | Evidence | Fix | Test | Verified | Carried from |',
+    '|---|---|---|---|---|---|---|---|---|---|---|---|',
     ...findings.map(
       (f) =>
-        `| ${f.id} | ${f.sev} | ${f.status} | ${f.round ?? 1} | ${f.commit ?? '—'} | ${f.where ?? 'a.ts:1'} | ${f.summary ?? 's'} | ${f.evidence ?? '—'} | ${f.fix ?? '—'} | ${f.test ?? '—'} | ${f.verified ?? '—'} |`,
+        `| ${f.id} | ${f.sev} | ${f.status} | ${f.round ?? 1} | ${f.commit ?? '—'} | ${f.where ?? 'a.ts:1'} | ${f.summary ?? 's'} | ${f.evidence ?? '—'} | ${f.fix ?? '—'} | ${f.test ?? '—'} | ${f.verified ?? '—'} | ${f.carried ?? '—'} |`,
     ),
     '',
     '## Tests',
@@ -1679,14 +1745,16 @@ function auditRegister({
         `| ${i + 1} | ${r.commit ?? '—'} | ${r.edition ?? 'ST37 of 2026-12-01'} | ${r.record ?? 'kept by the owner'} | ${r.result ?? 'pass'} | ${r.approvedBy ?? 'the owner, 2026-12-10'} |`,
     ),
     '',
+    extra,
   ].join('\n');
 }
 
 describe('audit register rules', () => {
   const sha = 'a'.repeat(40);
   const later = 'b'.repeat(40);
+  const fix = 'c'.repeat(40);
   const good = {
-    signedOff: later.slice(0, 7),
+    signedOff: later,
     files: [{ path: 'scripts/load-st37.js' }, { path: 'apps/api/src/st37.ts', kind: 'shared' }],
     audits: [
       { round: '1', commit: sha, result: 'needs-attention', findings: 1 },
@@ -1697,7 +1765,7 @@ describe('audit register rules', () => {
         id: 'AUDIT-B-R1-01',
         sev: 'P2',
         status: 'fixed',
-        fix: later.slice(0, 7),
+        fix,
         test: 'load-st37.test.js "…"',
         verified: 'R2',
       },
@@ -1705,19 +1773,20 @@ describe('audit register rules', () => {
     tests: [{ commit: later }],
     reconciliation: [{ commit: later }],
   };
-  const blockersOf = (changes) =>
-    auditBlockers(parseAuditRegister(auditRegister({ ...good, ...changes })));
+  const parse = (changes) => parseAuditRegister(auditRegister({ ...good, ...changes }));
+  const blockersOf = (changes) => auditBlockers(parse(changes));
 
   test('a complete register is reviewed; it is not a pull request register', () => {
-    const parsed = parseAuditRegister(auditRegister(good));
+    const parsed = parse({});
     assert.deepEqual(parsed.problems, []);
     assert.equal(parsed.section, 'B');
     assert.deepEqual(auditBlockers(parsed), []);
     assert.equal(isRegisterPath('docs/reviews/AUDIT-B.md'), false);
+    assert.equal(isRegisterPath('docs/reviews/CARRIED.md'), false);
     assert.equal(isRegisterPath('docs/reviews/F-900.md'), true);
   });
 
-  test('an open register, or one with no audit, is not reviewed', () => {
+  test('an open register, or one with no approving audit, is not reviewed', () => {
     assert.ok(blockersOf({ status: 'open' }).some((b) => /Status is open/.test(b)));
     assert.ok(blockersOf({ audits: [] }).some((b) => /No audit round/.test(b)));
     assert.ok(
@@ -1732,30 +1801,95 @@ describe('audit register rules', () => {
     );
   });
 
-  test('the last round must have read the list of files as it stands', () => {
-    const added = auditRegister({
-      ...good,
-      audits: good.audits.map((a) => ({ ...a, list: auditListDigest(['scripts/load-st37.js']) })),
-    });
+  // Codex's review of 342c0cd: ambiguous records are refused, never interpreted.
+  test('rounds rise, commits are full, tables and lines are each one', () => {
+    const problems = (changes) => parse(changes).problems;
     assert.ok(
-      auditBlockers(parseAuditRegister(added)).some((b) => /the list changed after it/.test(b)),
+      problems({
+        audits: [
+          { round: '2', commit: sha, result: 'approve' },
+          { round: '2', commit: later, result: 'approve' },
+        ],
+      }).some((p) => /does not follow round 2/.test(p)),
     );
-    // A file left out is not read: it is not part of the list an audit round reads.
-    const leftOut = blockersOf({
-      files: [
-        ...good.files,
-        { path: 'pnpm-lock.yaml', kind: 'shared', read: 'left out: generated' },
-      ],
-      audits: good.audits.map((a) => ({
-        ...a,
-        list: auditListDigest(good.files.map((f) => f.path)),
-      })),
-    });
-    assert.deepEqual(leftOut, []);
     assert.ok(
-      parseAuditRegister(
-        auditRegister({ ...good, files: [{ path: 'x.ts', read: 'no' }] }),
-      ).problems.some((p) => /is not yes or "left out: <reason>"/.test(p)),
+      problems({
+        audits: [
+          { round: '2', commit: sha, result: 'approve' },
+          { round: '1', commit: later, result: 'approve' },
+        ],
+      }).some((p) => /does not follow/.test(p)),
+    );
+    // A failed attempt's number is used again by the next attempt.
+    assert.deepEqual(
+      problems({
+        audits: [
+          { round: '1', commit: sha, result: 'failed' },
+          { round: '1', commit: later, result: 'approve' },
+        ],
+      }),
+      [],
+    );
+    assert.ok(
+      problems({ audits: [{ round: '1', commit: sha.slice(0, 7), result: 'approve' }] }).some((p) =>
+        /not a full commit/.test(p),
+      ),
+    );
+    assert.ok(
+      problems({ signedOff: later.slice(0, 7) }).some((p) =>
+        /neither "—" nor a full commit/.test(p),
+      ),
+    );
+    assert.ok(
+      problems({ findings: [{ ...good.findings[0], fix: fix.slice(0, 7) }] }).some((p) =>
+        /Fix is not a full commit/.test(p),
+      ),
+    );
+    assert.ok(
+      problems({ audits: [{ round: '1', commit: sha, result: 'approve', list: 'abc' }] }).some(
+        (p) => /is not the digest/.test(p),
+      ),
+    );
+    const second = '## Findings\n\n| ID | Sev |\n|---|---|\n| AUDIT-B-R9-01 | P1 |\n';
+    assert.ok(problems({ extra: second }).some((p) => /"## Findings" appears 2 times/.test(p)));
+    const text = auditRegister(good);
+    const hidden = text.replace(
+      '## Tests',
+      'A note.\n\n| AUDIT-B-R9-01 | P1 | confirmed | 9 | — | x | s | — | — | — | — | — |\n\n## Tests',
+    );
+    assert.ok(parseAuditRegister(hidden).problems.some((p) => /rows after text/.test(p)));
+    const wide = text.replace(
+      '| scripts/load-st37.js | section | yes |',
+      '| scripts/load-st37.js | section | yes | extra |',
+    );
+    assert.ok(parseAuditRegister(wide).problems.some((p) => /a row has 4 cells, not 3/.test(p)));
+    const twice = text.replace('- Status: reviewed', '- Status: reviewed\n- Status: open');
+    assert.ok(
+      parseAuditRegister(twice).problems.some((p) => /"- Status:" appears 2 times/.test(p)),
+    );
+    const columns = text.replace('| Path | Kind | Read |', '| Path | Read | Kind |');
+    assert.ok(
+      parseAuditRegister(columns).problems.some((p) =>
+        /the columns must be path, kind, read/.test(p),
+      ),
+    );
+    assert.ok(
+      parseAuditRegister(text.replace('AUDIT-B —', 'AUDIT-Z —')).problems.some((p) =>
+        /no review section Z/.test(p),
+      ),
+    );
+  });
+
+  test('a file is read, left out, or excepted at exact contents', () => {
+    const marks = (read) => parse({ files: [{ path: 'scripts/load-st37.js', read }] });
+    assert.ok(marks('no').problems.some((p) => /is not yes, "left out: <reason>"/.test(p)));
+    assert.deepEqual(marks('left out: generated').problems, []);
+    assert.deepEqual(marks(`excepted ${'d'.repeat(40)}: removed in step 2`).problems, []);
+    assert.ok(marks('excepted abc: short').problems.length > 0);
+    assert.ok(
+      parse({ files: [{ path: '../outside.js' }] }).problems.some((p) =>
+        /not one path inside/.test(p),
+      ),
     );
   });
 
@@ -1769,7 +1903,6 @@ describe('audit register rules', () => {
     assert.ok(withFinding({ verified: '—' }).some((b) => /no later audit round verified/.test(b)));
     assert.ok(withFinding({ verified: 'R1' }).some((b) => /no later audit round verified/.test(b)));
     assert.ok(withFinding({ test: '—' }).some((b) => /without a regression test/.test(b)));
-    assert.ok(withFinding({ fix: '—' }).some((b) => /without its fix commit/.test(b)));
     assert.ok(
       withFinding({ status: 'accepted-limitation', evidence: 'small' }).some((b) =>
         /never accepted or deferred/.test(b),
@@ -1780,21 +1913,25 @@ describe('audit register rules', () => {
       [],
     );
     assert.ok(withFinding({ status: 'rejected' }).some((b) => /rejected without evidence/.test(b)));
-    // Unchanged code is in scope: nothing is "pre-existing" in an audit.
     assert.ok(
-      parseAuditRegister(
-        auditRegister({ ...good, findings: [{ ...finding, status: 'pre-existing' }] }),
-      ).problems.some((p) => /status "pre-existing" is not one of/.test(p)),
+      parse({ findings: [{ ...finding, status: 'pre-existing' }] }).problems.some((p) =>
+        /status "pre-existing" is not one of/.test(p),
+      ),
     );
   });
 
-  test('the tests, the reconciliation and the sign-off belong to the audited commit', () => {
+  test('the tests, the reconciliation and the sign-off belong to the audited commit, in full', () => {
     assert.ok(blockersOf({ tests: [] }).some((b) => /No test run/.test(b)));
     assert.ok(
       blockersOf({ tests: [{ commit: sha }] }).some((b) => /not the audited commit/.test(b)),
     );
     assert.ok(
       blockersOf({ tests: [{ commit: later, result: 'fail' }] }).some((b) => /says fail/.test(b)),
+    );
+    assert.ok(
+      blockersOf({ tests: [{ commit: later, ran: '—' }] }).some((b) =>
+        /does not say what ran/.test(b),
+      ),
     );
     assert.ok(blockersOf({ reconciliation: [] }).some((b) => /No reconciliation/.test(b)));
     assert.ok(
@@ -1808,21 +1945,71 @@ describe('audit register rules', () => {
       ),
     );
     assert.ok(
-      blockersOf({ reconciliation: [{ result: 'pass' }] }).some((b) => /names no commit/.test(b)),
+      blockersOf({ reconciliation: [{ commit: later, edition: '—' }] }).some((b) =>
+        /no publisher's edition/.test(b),
+      ),
     );
-    // A section that holds no publisher's data says so, with its reason.
+    assert.ok(
+      blockersOf({ reconciliation: [{ commit: later, record: '—' }] }).some((b) =>
+        /where its plan and result are kept/.test(b),
+      ),
+    );
+    assert.ok(
+      blockersOf({ reconciliation: [{ result: 'pass' }] }).some((b) =>
+        /names no full commit/.test(b),
+      ),
+    );
+    // Only a section that holds no publisher's data may say n/a.
+    const na = [{ result: 'n/a: holds no data from a publisher' }];
+    assert.ok(blockersOf({ reconciliation: na }).some((b) => /cannot be "n\/a"/.test(b)));
     assert.deepEqual(
-      blockersOf({ reconciliation: [{ result: 'n/a: holds no data from a publisher' }] }),
+      auditBlockers(
+        parseAuditRegister(
+          auditRegister({ ...good, section: 'H', findings: [], reconciliation: na }),
+        ),
+      ),
       [],
     );
     assert.ok(blockersOf({ signedOff: null }).some((b) => /No owner's sign-off/.test(b)));
-    assert.ok(
-      blockersOf({ signedOff: sha.slice(0, 7) }).some((b) => /needs a new sign-off/.test(b)),
-    );
+    assert.ok(blockersOf({ signedOff: sha }).some((b) => /needs a new sign-off/.test(b)));
   });
 
-  test('a malformed audit register is reported', () => {
-    assert.ok(parseAuditRegister('# Review register: F-1\n').problems.length >= 6);
+  test('a pull request register states its tier exactly, once', () => {
+    const text = register({ reviews: [], tier: 'High' });
+    assert.ok(
+      parseRegister(text).problems.some((p) => /"- Risk tier: High" is not one of/.test(p)),
+    );
+    const twice = register({ reviews: [], tier: 'high' }).replace(
+      '- Risk tier: high',
+      '- Risk tier: high\n- Risk tier: normal',
+    );
+    assert.ok(parseRegister(twice).problems.some((p) => /"- Risk tier:" appears 2 times/.test(p)));
+    assert.equal(parseRegister(register({ reviews: [], tier: 'high' })).tier, 'high');
+  });
+
+  test('the lock is on, off or invalid, never read as off by accident', () => {
+    assert.equal(lockState('{ "ownerOnly": true }'), 'on');
+    assert.equal(lockState('{ "ownerOnly": false }'), 'off');
+    for (const text of [
+      '',
+      '{',
+      '{ "ownerOnly": "false" }',
+      '{ "ownerOnly": 0 }',
+      '[]',
+      'null',
+      '{}',
+    ])
+      assert.equal(lockState(text), 'invalid', text);
+  });
+
+  test('the carried record names a section for each ID, once', () => {
+    assert.deepEqual(parseCarried(carried('C-01', 'F-900-R1-01')).problems, []);
+    assert.ok(parseCarried(carried('C-01', 'C-01')).problems.some((p) => /listed twice/.test(p)));
+    assert.ok(
+      parseCarried(carried('C-01').replace('| G |', '| Z |')).problems.some((p) =>
+        /not one of A to H/.test(p),
+      ),
+    );
   });
 });
 
@@ -1830,24 +2017,45 @@ describe('audit registers and the unlock check', () => {
   let main;
   let base;
   const lock = (ownerOnly) => `${JSON.stringify({ ownerOnly })}\n`;
-  // One file per section, all high risk, so that every high-risk file is on a list.
+  // One file per section, all high risk, so that every high-risk file has an owner.
   const sectionFile = (section) => `scripts/load-${section.toLowerCase()}.js`;
   const sections = Object.keys(AUDIT_SECTIONS);
-  const reviewed = (section, commit, changes = {}) =>
-    auditRegister({
+  const digestAt = (at, paths) =>
+    auditListDigest(paths.map((path) => ({ path, blob: git('rev-parse', `${at}:${path}`) })));
+  // Section G closes the one carried finding of the fixture, C-01.
+  const closes = (section) =>
+    section === 'G'
+      ? [
+          {
+            id: 'AUDIT-G-R1-01',
+            sev: 'P2',
+            status: 'rejected',
+            evidence: 'the Worker refuses it',
+            carried: 'C-01',
+          },
+        ]
+      : [];
+  const reviewed = (section, at, changes = {}) => {
+    const files = changes.files ?? [{ path: sectionFile(section) }];
+    const read = files.filter((f) => (f.read ?? 'yes') === 'yes').map((f) => f.path);
+    return auditRegister({
       section,
-      signedOff: commit.slice(0, 7),
-      files: [{ path: sectionFile(section) }],
-      audits: [{ round: '1', commit, result: 'approve' }],
-      tests: [{ commit }],
-      reconciliation: [{ commit }],
+      signedOff: at,
+      files,
+      audits: [{ round: '1', commit: at, list: digestAt(at, read), result: 'approve' }],
+      tests: [{ commit: at }],
+      reconciliation: [
+        { commit: at, ...(section === 'H' ? { result: 'n/a: no publisher data' } : {}) },
+      ],
+      findings: closes(section),
       ...changes,
     });
-  const allReviewed = (commit, changes = {}) =>
+  };
+  const allReviewed = (at, changes = {}) =>
     Object.fromEntries(
       sections.map((section) => [
         `docs/reviews/AUDIT-${section}.md`,
-        reviewed(section, commit, changes[section]),
+        reviewed(section, at, changes[section]),
       ]),
     );
   before(() => {
@@ -1860,6 +2068,7 @@ describe('audit registers and the unlock check', () => {
       {
         'README.md': 'hello\n',
         'scripts/review-lock.json': lock(true),
+        'docs/reviews/CARRIED.md': carried('C-01'),
         ...Object.fromEntries(sections.map((s) => [sectionFile(s), `// ${s}\n`])),
       },
       'the copy',
@@ -1872,6 +2081,12 @@ describe('audit registers and the unlock check', () => {
     rmSync(repo, { recursive: true, force: true });
   });
   const branch = (name, from = main) => git('switch', '-q', '-c', name, from);
+  /** Puts `files` on main as if a pull request had merged, and returns main's new tip. */
+  function onMain(files, message) {
+    git('switch', '-q', 'main');
+    main = commit(files, message);
+    return main;
+  }
 
   test('an audit register alone needs no pull request review, and waits for the owner', () => {
     branch('audit-open');
@@ -1894,9 +2109,18 @@ describe('audit registers and the unlock check', () => {
     assert.equal(outcome.tier, 'governance');
     assert.equal(mergeDecision(outcome).merge, false);
     assert.equal(mergeDecision(outcome, { ownerApprovedHead: true }).merge, true);
+    // Only the named companions ride along: another register is not one.
+    const withRegister = commit(
+      { 'docs/reviews/F-900.md': register({ reviews: [] }) },
+      'and a pull request register',
+    );
+    assert.doesNotMatch(
+      evaluate({ base: main, head: withRegister }).note ?? '',
+      /Audit register only/,
+    );
   });
 
-  test('a malformed or removed audit register, or an unknown section, is refused', () => {
+  test('a malformed, misnamed, unknown or removed audit register is refused', () => {
     branch('audit-bad');
     const bad = commit({ 'docs/reviews/AUDIT-C.md': '# Audit register: AUDIT-C\n' }, 'bad');
     assert.ok(
@@ -1919,53 +2143,133 @@ describe('audit registers and the unlock check', () => {
       evaluate({ base: main, head: misnamed }).blockers.some((b) => /is headed AUDIT-D/.test(b)),
     );
     branch('audit-kept');
-    commit({ 'docs/reviews/AUDIT-C.md': auditRegister({ section: 'C', status: 'open' }) }, 'c');
-    const kept = git('rev-parse', 'HEAD');
+    const kept = commit(
+      { 'docs/reviews/AUDIT-C.md': auditRegister({ section: 'C', status: 'open' }) },
+      'c',
+    );
     git('rm', '-q', 'docs/reviews/AUDIT-C.md');
     git('commit', '-q', '-m', 'removed');
-    assert.ok(
-      evaluate({ base: kept, head: git('rev-parse', 'HEAD') }).blockers.some((b) =>
-        /an audit register is kept/.test(b),
-      ),
-    );
+    const removed = evaluate({ base: kept, head: git('rev-parse', 'HEAD') });
+    assert.ok(removed.blockers.some((b) => /registers are kept/.test(b)));
   });
 
-  test('a register that says reviewed is checked against the repository when it changes', () => {
+  test('a register that says reviewed is checked against main and the repository', () => {
     branch('audit-reviewed');
     const good = commit({ 'docs/reviews/AUDIT-B.md': reviewed('B', base) }, 'reviewed');
     assert.deepEqual(evaluate({ base: main, head: good }).blockers, []);
-    branch('audit-stale');
-    const changed = commit({ [sectionFile('B')]: '// B, changed\n' }, 'a fix');
-    const stale = commit({ 'docs/reviews/AUDIT-B.md': reviewed('B', base) }, 'reviewed too early');
+    // Beside code too, not only alone.
+    const beside = commit(
+      {
+        'docs/reviews/AUDIT-B.md': reviewed('B', base, { signedOff: null }),
+        'apps/web/src/x.ts': '1\n',
+      },
+      'beside code',
+    );
     assert.ok(
-      evaluate({ base: changed, head: stale }).blockers.some((b) =>
-        /changed since the audited commit .*scripts\/load-b\.js/.test(b),
+      evaluate({ base: main, head: beside }).blockers.some((b) =>
+        /AUDIT-B\.md: No owner's sign-off/.test(b),
       ),
     );
-    branch('audit-elsewhere');
-    const elsewhere = commit(
-      { 'docs/reviews/AUDIT-B.md': reviewed('B', 'c'.repeat(40)) },
-      'unknown commit',
+
+    // A commit that exists only on a pull request branch (a squash merge drops it) never counts.
+    branch('audit-sidecommit');
+    const side = commit({ [sectionFile('B')]: '// B, on a side branch\n' }, 'side');
+    const sideReg = commit(
+      { 'docs/reviews/AUDIT-B.md': reviewed('B', side) },
+      'audited on the side',
     );
     assert.ok(
-      evaluate({ base: main, head: elsewhere }).blockers.some((b) =>
-        /audited commit c+ is not in this history/.test(b),
+      evaluate({ base: main, head: sideReg }).blockers.some((b) =>
+        /is not on main and in this history/.test(b),
+      ),
+    );
+
+    // A listed file changed on main after the audit.
+    const changed = onMain({ [sectionFile('B')]: '// B, fixed\n' }, 'a fix on main');
+    branch('audit-stale', changed);
+    const stale = commit({ 'docs/reviews/AUDIT-B.md': reviewed('B', base) }, 'reviewed too early');
+    assert.ok(
+      evaluate({ base: main, head: stale }).blockers.some((b) =>
+        /changed since the audited commit .*load-b\.js/.test(b),
+      ),
+    );
+
+    // The list the round read must be the files marked read now, at their audited contents.
+    branch('audit-list', changed);
+    const list = commit(
+      {
+        'docs/reviews/AUDIT-B.md': reviewed('B', changed, {
+          files: [{ path: sectionFile('B') }, { path: sectionFile('C'), kind: 'shared' }],
+          audits: [
+            {
+              round: '1',
+              commit: changed,
+              list: digestAt(changed, [sectionFile('B')]),
+              result: 'approve',
+            },
+          ],
+        }),
+      },
+      'a file added to the list after the round',
+    );
+    assert.ok(
+      evaluate({ base: main, head: list }).blockers.some((b) =>
+        /the list changed after it, or the round did not read them all/.test(b),
       ),
     );
   });
 
-  test('an audit register beside code is an ordinary governance pull request', () => {
-    branch('audit-with-code');
-    const head = commit(
-      {
-        [sectionFile('B')]: '// B, fixed\n',
-        'docs/reviews/AUDIT-B.md': auditRegister({ section: 'B', status: 'open' }),
-      },
-      'fix and register together',
+  test('a fix must be on main and in the round that verified it', () => {
+    branch('audit-fix');
+    const fixed = onMain({ [sectionFile('B')]: '// B, fix\n' }, 'the fix');
+    branch('audit-fix-pr', fixed);
+    const finding = (fix) => ({
+      id: 'AUDIT-B-R1-01',
+      sev: 'P2',
+      status: 'fixed',
+      fix,
+      test: 'x.test.js',
+      verified: 'R2',
+    });
+    const register2 = (fix) =>
+      reviewed('B', fixed, {
+        audits: [
+          {
+            round: '1',
+            commit: base,
+            list: digestAt(base, [sectionFile('B')]),
+            result: 'needs-attention',
+            findings: 1,
+          },
+          { round: '2', commit: base, list: digestAt(base, [sectionFile('B')]), result: 'approve' },
+        ],
+        findings: [finding(fix)],
+        signedOff: base,
+        tests: [{ commit: base }],
+        reconciliation: [{ commit: base }],
+      });
+    // Round 2 read `base`, which does not contain the fix.
+    const head = commit({ 'docs/reviews/AUDIT-B.md': register2(fixed) }, 'verified too early');
+    assert.ok(
+      evaluate({ base: main, head }).blockers.some((b) =>
+        /its fix .* is not on main, or not in the commit audit round 2 read/.test(b),
+      ),
     );
-    const outcome = evaluate({ base: main, head });
-    assert.equal(outcome.tier, 'governance');
-    assert.match(outcome.blockers[0], /No review register/);
+  });
+
+  test('a pull request that changes an audit register or the lock must be up to date', () => {
+    branch('audit-behind');
+    const head = commit(
+      { 'docs/reviews/AUDIT-C.md': auditRegister({ section: 'C', status: 'open' }) },
+      'c',
+    );
+    assert.deepEqual(evaluate({ base: main, head }).blockers, []);
+    const tip = onMain({ 'apps/api/src/new-route.ts': 'export {};\n' }, 'main moves on');
+    assert.ok(
+      evaluate({ base: tip, head }).blockers.some((b) =>
+        /not up to date with the base branch/.test(b),
+      ),
+    );
   });
 
   test('leaving owner-only mode is refused until every section stands reviewed', () => {
@@ -1979,87 +2283,151 @@ describe('audit registers and the unlock check', () => {
         section,
       );
     assert.equal(mergeDecision(outcome, { ownerApprovedHead: true }).merge, false);
-    // Under the light process too, and when the lock is removed or made unreadable.
+    // Under the light process too.
     assert.ok(
       evaluate({ base: main, head: early, process: 'light' }).blockers.some((b) =>
         /^Unlock: /.test(b),
       ),
     );
+    // A lock removed or unreadable is never off: it is refused as it stands.
     branch('unlock-removed');
     git('rm', '-q', 'scripts/review-lock.json');
     git('commit', '-q', '-m', 'lock removed');
-    assert.equal(evaluate({ base: main, head: git('rev-parse', 'HEAD') }).unlock, true);
-    branch('unlock-unreadable');
-    const unreadable = commit({ 'scripts/review-lock.json': '{ ownerOnly: yes' }, 'unreadable');
-    assert.equal(evaluate({ base: main, head: unreadable }).unlock, true);
-    // Any other change leaves the lock alone.
-    branch('unlock-not');
-    const other = commit({ 'scripts/review-lock.json': `${lock(true)}\n` }, 'spacing');
-    assert.equal(evaluate({ base: main, head: other }).unlock, undefined);
+    const removed = evaluate({ base: main, head: git('rev-parse', 'HEAD') });
+    assert.ok(
+      removed.blockers.some((b) =>
+        /must be a JSON object whose "ownerOnly" is true or false/.test(b),
+      ),
+    );
+    // A base whose lock is invalid: restoring it is a repair; setting it off is an unlock.
+    branch('lock-broken');
+    const broken = commit({ 'scripts/review-lock.json': '{ ownerOnly: yes' }, 'broken');
+    branch('lock-repair', broken);
+    const repair = commit({ 'scripts/review-lock.json': lock(true) }, 'repair');
+    assert.equal(evaluate({ base: broken, head: repair }).unlock, undefined);
+    branch('lock-broken-off', broken);
+    const off = commit({ 'scripts/review-lock.json': lock(false) }, 'off from broken');
+    assert.equal(evaluate({ base: broken, head: off }).unlock, true);
   });
 
-  test('with all eight sections reviewed the unlock check passes', () => {
-    branch('unlock-ready');
+  test('with all eight sections reviewed and up to date, the unlock check passes', () => {
+    // Its own line of main: the registers merged at `registers`.
+    branch('unlock-main', base);
     const registers = commit(allReviewed(base), 'all reviewed');
-    assert.deepEqual(unlockBlockers(registers), []);
+    assert.deepEqual(unlockBlockers(registers, registers), []);
+    branch('unlock-ready', registers);
     const head = commit({ 'scripts/review-lock.json': lock(false) }, 'unlock');
     const outcome = evaluate({ base: registers, head });
     assert.equal(outcome.unlock, true);
     assert.deepEqual(
-      outcome.blockers.filter((b) => b.startsWith('Unlock:')),
+      outcome.blockers.filter((b) => b.startsWith('Unlock:') || /up to date/.test(b)),
       [],
     );
-    // It is still a governance change: its own review, and the owner's approval of the commit.
+    // Still a governance change: its own review, and the owner's approval of the commit.
     assert.equal(outcome.tier, 'governance');
     assert.match(outcome.blockers[0], /No review register/);
+    // Main gains a high-risk file after the check passed: the stale pull request is refused.
+    git('switch', '-q', 'unlock-main');
+    const tip = commit({ 'apps/api/src/late-route.ts': 'export {};\n' }, 'a late route');
+    assert.ok(
+      evaluate({ base: tip, head }).blockers.some((b) =>
+        /not up to date with the base branch/.test(b),
+      ),
+    );
+    // Brought up to date, the check sees the new file.
+    git('switch', '-q', 'unlock-ready');
+    git('merge', '-q', '--no-edit', tip);
+    const merged = evaluate({ base: tip, head: git('rev-parse', 'HEAD') });
+    assert.ok(merged.blockers.some((b) => /^Unlock: 1 high-risk file.*late-route\.ts/.test(b)));
   });
 
   test('a section whose file changed after its audit is no longer reviewed', () => {
-    branch('unlock-changed');
-    commit(allReviewed(base), 'all reviewed');
+    branch('unlock-changed', base);
+    const registers = commit(allReviewed(base), 'all reviewed');
     const head = commit({ [sectionFile('D')]: '// D, changed\n' }, 'a later change');
-    const blockers = unlockBlockers(head);
-    assert.equal(blockers.length, 2, blockers.join('\n'));
-    assert.match(blockers[0], /^Section D .*changed since the audited commit/);
-    assert.match(blockers[1], /^Section D .*changed since its reconciliation ran/);
-    branch('unlock-deleted');
-    commit(allReviewed(base), 'all reviewed');
+    const blockers = unlockBlockers(head, registers);
+    assert.ok(
+      blockers.some((b) => /^Section D .*changed since the audited commit/.test(b)),
+      blockers.join('\n'),
+    );
+    assert.ok(blockers.some((b) => /^Section D .*changed since its reconciliation ran/.test(b)));
     git('rm', '-q', sectionFile('E'));
     git('commit', '-q', '-m', 'file removed');
     assert.ok(
-      unlockBlockers(git('rev-parse', 'HEAD')).some((b) =>
-        /^Section E .*listed as read but not in the repository/.test(b),
+      unlockBlockers(git('rev-parse', 'HEAD'), registers).some((b) =>
+        /^Section E .*not a regular file now/.test(b),
       ),
     );
   });
 
-  test('a high-risk file on no list, or a section not signed off, blocks the unlock', () => {
-    branch('unlock-unlisted');
+  test('every high-risk file is read by the one section that owns it, or excepted', () => {
+    branch('unlock-coverage', base);
     const added = commit({ 'apps/api/src/new-route.ts': 'export {};\n' }, 'new route');
-    const head = commit(allReviewed(added), 'all reviewed');
-    const blockers = unlockBlockers(head);
-    assert.equal(blockers.length, 1, blockers.join('\n'));
-    assert.match(blockers[0], /1 high-risk file\(s\) are on no section's list.*new-route\.ts/);
-    // Left out with a reason, it is on a list.
-    const listed = commit(
-      {
-        'docs/reviews/AUDIT-A.md': reviewed('A', added, {
-          files: [
-            { path: sectionFile('A') },
-            { path: 'apps/api/src/new-route.ts', read: 'left out: removed in the next change' },
-          ],
-        }),
-      },
-      'listed',
+    const unlisted = commit(allReviewed(added), 'all reviewed');
+    assert.ok(
+      unlockBlockers(unlisted, unlisted).some((b) => /1 high-risk file.*new-route\.ts/.test(b)),
     );
-    assert.deepEqual(unlockBlockers(listed), []);
-    branch('unlock-unsigned');
+    const withFile = (read) =>
+      allReviewed(added, {
+        A: { files: [{ path: sectionFile('A') }, { path: 'apps/api/src/new-route.ts', read }] },
+      });
+    // Left out does not cover a high-risk file.
+    const leftOut = commit(withFile('left out: removed in the next change'), 'left out');
+    assert.ok(
+      unlockBlockers(leftOut, leftOut).some((b) => /1 high-risk file.*new-route\.ts/.test(b)),
+    );
+    // The owner's exception covers it at exactly its contents, and lapses when it changes.
+    const blob = git('rev-parse', `${added}:apps/api/src/new-route.ts`);
+    const excepted = commit(withFile(`excepted ${blob}: removed in step 2`), 'excepted');
+    assert.deepEqual(unlockBlockers(excepted, excepted), []);
+    const edited = commit({ 'apps/api/src/new-route.ts': 'export const x = 1;\n' }, 'route edited');
+    assert.ok(
+      unlockBlockers(edited, excepted).some((b) => /^Section A .*the exception lapsed/.test(b)),
+    );
+    // One owner per file.
+    branch('unlock-twoowners', base);
+    const twice = commit(
+      allReviewed(base, { C: { files: [{ path: sectionFile('C') }, { path: sectionFile('B') }] } }),
+      'B and C both claim load-b.js',
+    );
+    assert.ok(
+      unlockBlockers(twice, twice).some((b) =>
+        /load-b\.js is listed as a section's own file by B and C/.test(b),
+      ),
+    );
+    branch('unlock-unsigned', base);
     const unsigned = commit(allReviewed(base, { G: { signedOff: null } }), 'G not signed off');
-    assert.ok(unlockBlockers(unsigned).some((b) => /^Section G .*No owner's sign-off/.test(b)));
+    assert.ok(
+      unlockBlockers(unsigned, unsigned).some((b) => /^Section G .*No owner's sign-off/.test(b)),
+    );
   });
 
-  test('a finding set aside as pre-existing must be taken up by an audit', () => {
-    branch('unlock-carried');
+  test('a carried finding stays until its section closes it by name', () => {
+    branch('unlock-carried', base);
+    const open = commit(allReviewed(base, { G: { findings: [] } }), 'G does not close C-01');
+    assert.ok(
+      unlockBlockers(open, open).some((b) =>
+        /Carried finding C-01 is not closed by section G/.test(b),
+      ),
+    );
+    // Named in prose, or by another section, does not close it.
+    const elsewhere = commit(
+      allReviewed(base, {
+        G: { findings: [], extra: 'C-01 was looked at.' },
+        B: {
+          findings: [
+            { id: 'AUDIT-B-R1-01', sev: 'P3', status: 'rejected', evidence: 'x', carried: 'C-01' },
+          ],
+        },
+      }),
+      'C-01 named in the wrong places',
+    );
+    assert.ok(
+      unlockBlockers(elsewhere, elsewhere).some((b) =>
+        /Carried finding C-01 is not closed/.test(b),
+      ),
+    );
+    // A pre-existing finding of a pull request must be in the carried record.
     const set = commit(
       {
         ...allReviewed(base),
@@ -2073,30 +2441,112 @@ describe('audit registers and the unlock check', () => {
       'a pull request set a finding aside',
     );
     assert.ok(
-      unlockBlockers(set).some((b) =>
-        /Finding F-900-R1-01 .* set aside as pre-existing and no audit register names it/.test(b),
+      unlockBlockers(set, set).some((b) =>
+        /F-900-R1-01 .* not in docs\/reviews\/CARRIED\.md/.test(b),
       ),
     );
-    const taken = commit(
-      {
-        'docs/reviews/AUDIT-C.md': reviewed('C', base, {
-          audits: [
-            { round: '1', commit: base, result: 'needs-attention', findings: 1 },
-            { round: '2', commit: base, result: 'approve' },
-          ],
-          findings: [
-            {
-              id: 'AUDIT-C-R1-01',
-              sev: 'P2',
-              status: 'rejected',
-              summary: 'carried from F-900-R1-01',
-              evidence: 'the database refuses it',
-            },
-          ],
-        }),
-      },
-      'taken up by section C',
+  });
+
+  test('a carried row, a register on main, and the Merge policy name are protected', () => {
+    branch('carried-removed');
+    const removed = commit({ 'docs/reviews/CARRIED.md': carried() }, 'C-01 dropped');
+    assert.ok(
+      evaluate({ base: main, head: removed }).blockers.some((b) =>
+        /the row C-01 is changed or removed/.test(b),
+      ),
     );
-    assert.deepEqual(unlockBlockers(taken), []);
+    branch('carried-added');
+    const added = commit({ 'docs/reviews/CARRIED.md': carried('C-01', 'C-02') }, 'C-02 added');
+    const addedOutcome = evaluate({ base: main, head: added });
+    assert.deepEqual(addedOutcome.blockers, []);
+    assert.equal(addedOutcome.evidence, 'not-needed');
+    const withRegister = onMain(
+      { 'docs/reviews/F-900.md': register({ reviews: [] }) },
+      'a merged register',
+    );
+    branch('register-edited', withRegister);
+    const edited = commit(
+      { 'docs/reviews/F-900.md': register({ reviews: [], status: 'open' }) },
+      'edited',
+    );
+    const outcome = evaluate({ base: withRegister, head: edited });
+    assert.ok(outcome.blockers.some((b) => /F-900\.md is on the base branch and changed/.test(b)));
+    assert.notEqual(outcome.evidence, 'not-needed');
+    branch('fake-policy');
+    const fake = commit(
+      {
+        '.github/workflows/x.yml':
+          'on: pull_request\njobs:\n  fake:\n    name: Merge policy\n    runs-on: ubuntu-latest\n',
+      },
+      'a lookalike check',
+    );
+    assert.ok(
+      evaluate({ base: main, head: fake }).blockers.some((b) =>
+        /x\.yml names a job or workflow "Merge policy"/.test(b),
+      ),
+    );
+  });
+});
+
+// Codex's review of 342c0cd: a round is recorded only from an answer that matches the whole
+// output schema (the runner, .claude/skills/codex-review/run-review.js).
+describe('the review output schema', () => {
+  const schema = JSON.parse(
+    readFileSync(
+      new URL('../.claude/skills/codex-review/review-output.schema.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const finding = {
+    severity: 'P2',
+    category: 'correctness',
+    title: 't',
+    body: 'b',
+    file: 'a.ts',
+    line_start: 1,
+    line_end: null,
+    confidence: 0.8,
+    recommendation: 'r',
+    duplicate_of: null,
+    security_sensitive: false,
+    needs_owner_decision: false,
+    pre_existing: false,
+  };
+  const answer = {
+    verdict: 'needs-attention',
+    summary: 's',
+    tier: 'high',
+    tier_reason: 'a route',
+    findings: [finding],
+    verified_fixes: [{ id: 'X-R1-01', status: 'fixed', note: 'n' }],
+    files_not_read: [{ path: 'a.ts', reason: 'too long' }],
+  };
+  test('a complete answer, in any mode, matches', () => {
+    assert.deepEqual(schemaErrors(schema, answer), []);
+    assert.deepEqual(
+      schemaErrors(schema, { ...answer, tier: null, tier_reason: '', files_not_read: [] }),
+      [],
+    );
+  });
+  test('a missing, extra or mistyped field does not', () => {
+    const missing = { ...answer };
+    delete missing.files_not_read;
+    assert.ok(schemaErrors(schema, missing).some((e) => /files_not_read is missing/.test(e)));
+    assert.ok(
+      schemaErrors(schema, { ...answer, extra: 1 }).some((e) => /extra is not allowed/.test(e)),
+    );
+    assert.ok(
+      schemaErrors(schema, { ...answer, tier: 'High' }).some((e) => /tier is not one of/.test(e)),
+    );
+    assert.ok(
+      schemaErrors(schema, { ...answer, findings: [{ ...finding, line_start: '1' }] }).some((e) =>
+        /findings\[0\]\.line_start is string/.test(e),
+      ),
+    );
+    assert.ok(
+      schemaErrors(schema, { ...answer, files_not_read: [{ path: 'a.ts' }] }).some((e) =>
+        /reason is missing/.test(e),
+      ),
+    );
   });
 });

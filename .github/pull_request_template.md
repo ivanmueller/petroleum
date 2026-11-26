@@ -8,8 +8,8 @@
 - Risk tier (from `node scripts/review-gate.js --base origin/main --head HEAD`, or the higher one Codex found):
 - Register: `docs/reviews/<ID>.md` (none for a cosmetic change)
 - Rounds used (design / code; at most 5, more only with the owner's approval), and whether Codex's last review approved:
-- Findings: confirmed and fixed (verified by Codex) / rejected / duplicate / accepted / pre-existing (each carried to its section's audit in `docs/FEATURES.md`) / open:
-- Last reviewed commit, and what changed after it (only `docs/reviews/` and the tracker):
+- Findings: confirmed and fixed (verified by Codex) / rejected / duplicate / accepted / pre-existing (each with its row in `docs/reviews/CARRIED.md`) / open:
+- Last reviewed commit, and what changed after it (only this pull request's register and rows added to `docs/reviews/CARRIED.md`):
 - **Needs owner decision** (plain language), if anything was escalated:
 
 ## Data, access and review sections
@@ -22,7 +22,7 @@
 
 ## Evidence of tests (exact commands and results)
 - [ ] `pnpm check`
-- [ ] `node --test 'scripts/*.test.js'` if the gate, a loader or a document's size is touched
+- [ ] `node --test 'scripts/*.test.js'` if a script, the gate or a document's size is touched
 - [ ] Database tests if the database changed
 - [ ] Browser tests or a screenshot if a person can see the change
 
