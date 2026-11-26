@@ -15,7 +15,6 @@ database connections:
 
 `.github/dependabot.off.yml` is Dependabot's configuration, paused the same way.
 
-- `deploy.yml`: the deploy, rewritten for this platform (migrations to petroleum-staging only,
-  then the Worker named `petroleum`, then a smoke test). It waits here for the owner to switch it
-  on, by moving it to `.github/workflows/`: from then on every merge to `main` deploys with no
-  person in between.
+- `deploy.yml` is no longer here: the owner switched it on on 2026-11-26 by moving it to
+  `.github/workflows/`. Every merge to `main` now starts it, with no person in between; a run that succeeds applies
+  migrations to petroleum-staging, deploys the Worker named `petroleum` and passes a smoke test.

@@ -87,10 +87,12 @@ To stop for the owner: record the round's findings, set the register's Status to
 
 ## 8. Merge (docs/AI_WORKFLOW.md §11.6)
 
+**First, until the switch-over:** if the pull request adds or changes a file among the migrations, do not ask for automatic merging, whatever the steps below say. Say it is ready, name the other repository's load times (§11.6, "A migration and a load kept apart"), and leave the merge to the owner.
+
 1. **Cosmetic or normal:** `gh pr merge <n> --auto --squash`. GitHub merges once `check` and `Merge policy` pass. The hook refuses it while GitHub does not require the Merge policy (automatic merging not switched on): then say the pull request is ready and leave the merge to the owner.
 2. **High risk:** the same `--auto --squash`, once the evidence check passes locally with its stronger requirements; GitHub merges after `check` and `Merge policy`.
 3. **Governance:** enable `--auto --squash` too, then tell the owner briefly what it changes; the workflow comments the exact `approve-merge <commit>` line, which the owner posts with the terminal command the message gives (a review does not count) as a comment and then adds the label `owner-approved-merge`. Never write that line or add the label yourself; do not push to the pull request while it waits (a push needs a new approval).
-4. Watch until it merges (`gh pr checks <n> --watch`, then `gh pr view <n> --json mergedAt,mergeCommit`). Nothing deploys today (`.github/workflows-off/`); once the deploy is switched on (step 3 of the plan), also watch its run for the merge commit.
+4. Watch until it merges (`gh pr checks <n> --watch`, then `gh pr view <n> --json mergedAt,mergeCommit`). The deploy is on: a merge to `main` starts the Deploy workflow, so also watch its run for the merge commit and report how it ended: passed, failed (at which step), replaced by a later merge's run, or not found. Never report a deploy as done without having seen its run pass.
 5. On success: tell the owner briefly what changed, in plain words, with the pull request. Then the records (`docs/HANDOFF.md`, `docs/FEATURES.md`), in the next pull request or at the next `/start`.
 6. On failure (a check, later the deploy): read the log, tell the owner the blocker, and fix it on a new branch; never run a deploy or a migration by hand.
 7. **After the merge rules change on `main`** (a governance merge touching `scripts/review-*` or the merge workflows), `Merge policy refresh` turns automatic merging off on open pull requests. For each: confirm the evidence check still passes locally, push an empty commit (`git commit --allow-empty`, no files changed, so its Codex review still covers it) so the Merge policy runs under the new rules, then `gh pr merge <n> --auto --squash` again.
