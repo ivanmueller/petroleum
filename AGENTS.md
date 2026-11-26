@@ -4,7 +4,7 @@ This repository began on 2026-11-26 as a copy, with its history, of the reposito
 
 Standing facts every task respects:
 
-- **Nothing here is deployed.** There is no Worker, no database and no address for this platform yet. Every workflow that deploys, loads data or sets up a connection is switched off (`.github/workflows-off/`).
+- **The Worker is deployed; the loaders are off.** The Worker `petroleum` is deployed from `main` by the Deploy workflow, to this platform's own project `petroleum-staging`: a merge to `main` applies migrations and deploys, with no person in between. Every workflow that loads data or sets up a connection is switched off (`.github/workflows-off/`).
 - **The other platform's code is still in the tree** until step 2 of the plan removes it. Do not build on it, extend it or fix it here.
 - **No connection to the other platform, ever:** not its names, addresses, Worker, databases, sign-in, keys or secrets. The copied files that still name them are the ones switched off, or are rewritten in step 2.
 - **Everything in the copy counts as unreviewed** until its review section is done (the audits below). "It was already there" excuses nothing in the data layer.
@@ -69,7 +69,7 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 
 - The owner is not a developer. Explain in plain language, give exact click paths, keep the owner's steps few and numbered.
 - Never ask for secrets in chat (passwords, connection strings, keys, tokens); ask for the non-secret part, such as a host name.
-- Claude opens pull requests and, once the evidence check passes locally, enables merging with `gh pr merge <n> --auto --squash`; GitHub merges when `check` and `Merge policy` pass. Never `--admin`, never labels, never an approval comment: approving a governance change is the owner's act alone.
+- Claude opens pull requests and, once the evidence check passes locally, asks GitHub for automatic merging with the squash method (`gh pr merge <n> --auto --squash`, or the cloud session's GitHub tool after the two checks of `docs/AI_WORKFLOW.md` §11.6); GitHub merges when `check` and `Merge policy` pass. Never `--admin`, never a direct merge unless the owner names the pull request, never labels, never an approval comment: approving a governance change is the owner's act alone.
 - Interrupt the owner only for: a governance change waiting for approval, an escalated or failed review, an unresolved serious finding, a failed check, a business decision, or one of the owner's own steps in the plan.
 - Every new request from the owner goes into `docs/FEATURES.md` (with its open questions) before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
 
