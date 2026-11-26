@@ -65,7 +65,7 @@ In this order; each item is its own pull request under the strict process unless
    - Numbering: one step per merged pull request, or bigger steps only for features (and small ones for fixes)?
    - Made automatically by a workflow on each merge (governance: a new workflow), or by Claude when the owner says so?
    - Should the site show its version (for example in the profile menu), so it is clear which version is live?
-7. **Small:** the CI step `supabase/setup-cli@v1` runs on the deprecated Node 20. `petroleum/supabase/.branches/`, which the Supabase command creates while the local database runs, is not in `.gitignore`. The cloud environment ships a Chromium build older than the one the pinned Playwright expects, so the browser tests run there only with a link made by hand.
+7. **Small:** the CI step `supabase/setup-cli@v1` runs on the deprecated Node 20. `petroleum/supabase/.branches/`, which the Supabase command creates while the local database runs, is not in `.gitignore`. The cloud environment ships a Chromium build older than the one the pinned Playwright expects, so the browser tests run there only with a link made by hand. The merge guard (`.claude/hooks/guard-merge.js`) does not refuse `gh pr merge --auto` on a pull request whose checks have already passed, where `gh` merges at once; it is a rule for Claude until the hook checks it (F-319-R3-01; governance).
 8. **Later, on a day the owner chooses:** the switch-over: the loaders and the AER's twice-daily job moved here and switched off in GSS the same day; `map.torvenco.com` pointed here.
 
 ## The review sections
