@@ -35,7 +35,7 @@ Every new request from the owner is added here, with its open questions, before 
 
 | ID | What | Status |
 |---|---|---|
-| F-314 | Close Supabase's default access to new objects in the `public` schema for its API roles (anon, authenticated, service_role); CI's one failing database test, `petro_schema` test 14 | Planned: `docs/reviews/F-314.md`; Codex's design review next |
+| F-314 | Close Supabase's default access to new objects in the `public` schema for its API roles (anon, authenticated, service_role); CI's one failing database test, `petro_schema` test 14 | Under way: `docs/reviews/F-314.md`; design review D1 done (needs changes, five findings, all taken) |
 
 ## The review sections
 
