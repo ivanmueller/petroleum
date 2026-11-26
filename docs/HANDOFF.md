@@ -2,34 +2,32 @@
 
 Where things stand, the latest merges and the next exact task. Kept short (`scripts/guard-docs.test.js`): when "Latest merges" grows past about twenty lines, the oldest move to `docs/CHANGELOG.md`, word for word. The tracker is `docs/FEATURES.md`.
 
-## Status (2026-11-26, evening)
+## Status (2026-11-26, after F-314)
 
-- **The approach changed (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, last entry). The review loop on `seed` is stopped; its findings wait in `docs/reviews/F-313-1.md`.
-- **Grain is removed** from the web app (sign-in, the map at `/`, Team), the Worker (health, readiness, sign-in, `/me`, members, Ask, `/petroleum`), the domain package, the scripts and the browser tests. Left for later: grain's drawing inside the shared map component, and six domain modules the place lookup still imports.
-- **One database:** `petroleum/supabase/` is the only migrations folder; the accounts schema is six new migrations after the oil and gas ones, for the existing project `petroleum-staging`.
-- **The Worker** is named `petroleum` (`apps/api/wrangler.jsonc`), signs people in through `petroleum-staging`, reaches the data through the existing oil and gas Hyperdrive connection, and has no schedule. Its accounts connection waits for the owner.
-- **Not yet live:** nothing is deployed. The deploy is written (`.github/workflows-off/deploy.yml`) and waits for the owner to switch it on; the owner's setup steps are below.
-- **The other repository** keeps the old map, its loaders and the AER fetch, into the same database, until the owner switches over.
-- **The merge gate** is strict; the owner may set it to light (`PROCESS` in `scripts/review-gate.js`).
+- **The approach (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, last entry). The eight review sections wait until after the switch-over.
+- **Live:** the Worker `petroleum` is deployed from `main` by the Deploy workflow, which is switched on; it applies the migrations to `petroleum-staging` and runs a smoke test. The owner signs in there, and the Team page lists the owner, its one member (2026-11-26). **Owner-only mode is not built** (step 3.2): sign-in with the second factor and membership are what the Worker checks, nothing refuses an account other than the owner's, and an admin can still add or activate a person.
+- **Grain is removed** from the web app, the Worker, the domain package, the scripts and the browser tests, except the leftovers listed in `docs/FEATURES.md`, "Next", item 4.
+- **One database:** `petroleum/supabase/` is the only migrations folder, for the project `petroleum-staging`.
+- **The other repository** keeps the old map, its loaders and the AER fetch, into the same database, until the owner switches over. This Worker has no schedule.
+- **Merging:** `main` has no branch protection; the owner merges by hand. CI (`check`) runs and is green on `main` at `d344123`, for the first time. **The `Merge policy` check is broken** (F-316): it stops before reading any review record and is red on every pull request. Until it is fixed, Claude runs the evidence check (`node scripts/review-gate.js --base origin/main --head HEAD`) and gives the owner its result.
+- **`AGENTS.md` is behind on one point:** it still says nothing is deployed and the deploy is switched off. Its correction is a governance change (`docs/FEATURES.md`, "Next", item 2).
 
 ## Latest merges
 
-None yet: the two commits on `seed` are not merges.
-
-- `9f3ccb9` (2026-11-26): every workflow that deploys, loads data or sets up a connection moved to `.github/workflows-off/`; Dependabot paused.
-- This commit (2026-11-26): the rules and the review. `AGENTS.md`, `CLAUDE.md` and `/start` rewritten; the gate set to strict with four tiers (`scripts/review-register.js`, `scripts/review-gate.js`); the review runner's audit mode; audit registers and the unlock check; `docs/AI_WORKFLOW.md`, the `codex-review` skill and `docs/reviews/README.md` rewritten for them; fresh `docs/FEATURES.md`, `docs/HANDOFF.md` and `docs/CHANGELOG.md`; `docs/DECISIONS.md` cut to the oil and gas entries, each kept whole.
-
-- The fixes for Codex's review (2026-11-26): see `docs/reviews/F-313-1.md` and `docs/DECISIONS.md`, the third entry of 2026-11-26.
+- `d344123` (2026-11-26), pull request #2, **F-314**: Supabase's default access to new objects in `public` closed for its API roles; the browser tests follow the map home page. Codex: design review, then four final reviews, the fourth approving (`docs/reviews/F-314.md`). One gap carried to section A: the browser tests do not check the drawn map (F-317). After the deploy (run 45869339321), the owner's read-only hosted check: the three defaults of `postgres` in `public` now name `postgres` only, no API role; the defaults in `storage`, Supabase's own defaults, the `public` schema's own access, who may create in it and Supabase's function `rls_auto_enable()` are as before; no table, view or sequence in `public`. The owner signed in and opened Team: both work.
+- `210497e` (2026-11-26), pull request #1, **F-313**: two files the rename left unformatted, formatted.
+- Before `main` existed, on `seed`: `9f3ccb9` (the deploying workflows switched off, Dependabot paused); the rules and the review (`342c0cd`); the fixes for Codex's first review (`docs/reviews/F-313-1.md`); the strip and the one database (`d0e0d13`, `8d52f5f`, `b0d6752`, `8ef3d37`).
 
 ## Not verified yet
 
-- **Codex has not re-reviewed the fixes** (step 1.2, round 2). The runner's audit mode was exercised against a throwaway repository with a stand-in for Codex (coverage carried at unchanged contents, an unread file refusing the approval, a failed run and a malformed answer refused); no real Codex round has run through it.
-- **The gate has not run in GitHub here:** Actions are off. Its tests pass locally (`node --test 'scripts/*.test.js'`).
-- **CI as copied** still builds and tests the other platform's code beside the oil and gas code; it has not run in this repository.
+- **Codex has not re-reviewed the fixes of F-313's first review** (step 1.2, round 2); they wait for the in-depth review.
+- **The `Merge policy` workflow has never completed here** (F-316), so nothing after its failing step has run in this repository: the owner's approval of a governance change by label and comment, the withdrawal of automatic merging, the check of the registers on `main`.
+- **The runner's audit mode** has only been exercised against a throwaway repository with a stand-in for Codex.
+- **Codex's rounds are run by the owner** in Codex's cloud environment from a prompt Claude builds with `run-review.js --dry-run`; the runner has not called Codex itself here.
 
 ## Next exact task
 
-The owner's setup, `docs/SETUP.md`: move `petroleum-staging` into its own Supabase organization; the GitHub secrets and variable; `seed` made `main`; the deploy switched on and run; the accounts login and the first account in Supabase; the accounts Hyperdrive connection, whose ID Claude then adds to `wrangler.jsonc`; the Worker's secrets. Then the owner signs in at the new address.
+`docs/FEATURES.md`, "Next", item 2 with F-316: the merge procedure recorded and the `Merge policy` check repaired, as one governance pull request or two (the owner's choice). A plan and Codex's design review come before any change. F-315 needs the owner's three answers before any code.
 
 ## How to run things
 
