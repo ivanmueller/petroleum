@@ -29,7 +29,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Next exact task
 
-`docs/FEATURES.md`, "Next", item 2: the merge procedure recorded (a dated entry in `docs/DECISIONS.md`, the matching lines of `docs/AI_WORKFLOW.md`, and `AGENTS.md` corrected on what is deployed), one governance pull request. It is also the first pull request the repaired `Merge policy` check judges; F-316's follow-up test (F-316-R7-01) and step 1.4's two test pull requests come with it or right after. A plan and Codex's design review come before any change. F-315 needs the owner's three answers before any code.
+**F-318** (`docs/FEATURES.md`, "Changes" and "Next", item 3): the review loop made reliable, governance, first by the owner's word of 2026-11-26. It waits for the owner's two answers; then a plan and Codex's design review before any change. After it: item 2, the merge procedure recorded (the owner's answers are in the tracker), which is also the first pull request the repaired `Merge policy` check judges if F-318 is not; then F-316's owed test (F-316-R7-01) and step 1.4's two test pull requests. F-315 needs the owner's three answers before any code.
 
 ## How to run things
 
