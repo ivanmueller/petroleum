@@ -133,8 +133,9 @@ describe('merge workflows', () => {
         .split('\n')
         .filter((line) => !/^\s*(\/\/|#|\*)/.test(line))
         .join('\n');
-      assert.doesNotMatch(script, /\bgit\s+(fetch|pull|clone|ls-remote|push)\b/, name);
-      assert.doesNotMatch(script, /\[\s*['"](fetch|pull|clone|ls-remote|push)['"]/, name);
+      assert.doesNotMatch(script, network, name);
+      // As an argument of its own, wherever it stands in the list (git(['fetch', …])).
+      assert.doesNotMatch(script, /['"](fetch|pull|clone|ls-remote|push|submodule)['"]/, name);
     }
   });
 
