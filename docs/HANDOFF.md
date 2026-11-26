@@ -2,7 +2,7 @@
 
 Where things stand, the latest merges and the next exact task. Kept short (`scripts/guard-docs.test.js`): when "Latest merges" grows past about twenty lines, the oldest move to `docs/CHANGELOG.md`, word for word. The tracker is `docs/FEATURES.md`.
 
-## Status (2026-11-26, F-324 under way)
+## Status (2026-11-26, F-324 merged)
 
 - **The approach (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, the entry "Copy it as it stands, connect it, review afterwards"). The eight review sections wait until after the switch-over.
 - **Live:** the Worker `petroleum` is deployed from `main` by the Deploy workflow, which is switched on; it applies the migrations to `petroleum-staging` and runs a smoke test. The owner signs in there, and the Team page lists the owner, its one member (2026-11-26). **Owner-only mode is not built** (step 3.2): sign-in with the second factor and membership are what the Worker checks, nothing refuses an account other than the owner's, and an admin can still add or activate a person.
@@ -15,6 +15,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `fcc2e0a` (2026-11-26), pull request #12, **F-324**: a review loop that ends. One design review (seven findings, two serious, which the owner decided), the full review (three findings, fixed) and one verification, which approved: round 2 of 3, 239,806 Codex tokens (`docs/reviews/F-324.md`). `check` passed on its head `ba1d1d6`; `Merge policy`, still the old rules, was red, and the owner merged it with the ruleset off, once. Codex's automatic review found nothing.
 - `8075c71` (2026-11-26), pull request #11, **F-319-2**: the deploy, the protected `main` and where the work is done, recorded in the rules; with it the plan for F-324 (`docs/REVIEW_LOOP_FIX_PLAN.md`) and the items F-320 to F-324. Two design and six final reviews, none approving (`docs/reviews/F-319-2.md`); the owner merged it with the ruleset off and switched it on again (`docs/DECISIONS.md`, the entry "F-319-2 merged by the owner with the ruleset off"). One finding left open, F-319-2-R6-01, for F-323.
 - `6c62e7d` (2026-11-26), pull request #9: the handoff and the tracker, documents only: Codex reviews in a cloud session after a one-time sign-in code. Merged by GitHub by itself; Codex's automatic review found nothing.
 - `3efe4b1` (2026-11-26), pull request #8: the tracker and the handoff, documents only: `/start` to fetch from GitHub first (item 2); #7 recorded. Merged by GitHub by itself; Codex's automatic review found nothing.
@@ -26,13 +27,14 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 - **The `Merge policy` check** has been seen refusing (pull request #5) and passing (pull requests #6 to #9, all documents only). Not yet seen in this repository: the owner's approval of a governance change by comment and label, the withdrawal of automatic merging when the rules change, the check of the registers on `main`, and `main` refusing a merge with a check red or missing.
 - **The runner's audit mode** has only been exercised against a throwaway repository with a stand-in for Codex.
 - **The runner calls Codex in a cloud session** after the owner's one-time sign-in code: seen for F-324's rounds (`docs/reviews/F-324.md`). Not yet seen: an audit round with Codex itself; any round on the owner's computer.
+- **Not yet seen:** the `Merge policy` passing under F-324's rules on `main` for a pull request with a register; the owner's approval of a governance change by comment and label.
 - **F-324's rules** have judged one pull request, its own. Whether they hold on others is what F-323 and the three after it show.
 
 ## Next exact task
 
-**F-324** (the owner, 2026-11-26: first of all): the review loop made to end, built as `docs/REVIEW_LOOP_FIX_PLAN.md` says and held to its own new rules. Its register, with its rounds and their token counts, is `docs/reviews/F-324.md`. `main`'s `Merge policy` runs the old rules and is red on it: the owner merges it with the ruleset off, once, by the steps its pull request gives. If it is merged, record it here at the next `/start`.
+**F-323** (high priority, the owner: a migration and a load kept apart), the first pull request under the new rules. Governance: a plan and one design review before code. Its open question for the owner is in the tracker.
 
-**Then, under the new rules** (one full review, at most two verifications; `docs/AI_WORKFLOW.md` §11.5), in this order, recording for each its rounds and tokens here (the plan, section 9; the target is no pull request over three rounds and a median of two): **F-323** (high priority: a migration and a load kept apart), **F-320** (how Claude asks for a merge), **F-321** (`/start` begins from GitHub, as a script), **F-322** (the browser tests refuse any address but this machine). Then **F-318-2** ("Next", item 3: the prompt's lessons, the two findings owed from #5, and the round number taken from the register, since a new cloud session starts without the runner's own state), F-316's owed test (F-316-R7-01), step 1.4's two test pull requests, **F-325** (audits made to end, before step 3.3) and **F-326**. F-315 needs the owner's three answers before any code.
+**The rules** (one full review, at most two verifications; `docs/AI_WORKFLOW.md` §11.5) are on `main` since F-324. For each pull request, record its rounds and tokens here (the plan, section 9; the target is no pull request over three rounds and a median of two). After F-323, in this order: **F-320** (how Claude asks for a merge), **F-321** (`/start` begins from GitHub, as a script), **F-322** (the browser tests refuse any address but this machine). Then **F-318-2** ("Next", item 3: the prompt's lessons, the two findings owed from #5, and the round number taken from the register, since a new cloud session starts without the runner's own state), F-316's owed test (F-316-R7-01), step 1.4's two test pull requests, **F-325** (audits made to end, before step 3.3), **F-326** and **F-327** (CI made faster). F-315 needs the owner's three answers before any code.
 
 Before a Codex round: `codex --version` answers, `codex login status` says signed in (in a cloud session, the one-time code first), `pnpm install` has run.
 
