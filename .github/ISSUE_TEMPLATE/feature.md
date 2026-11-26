@@ -1,7 +1,7 @@
 ---
 name: Feature
 about: Spec-first platform implementation issue
-title: "GT-XXX — "
+title: "F-XXX — "
 labels: enhancement
 ---
 
@@ -19,9 +19,9 @@ labels: enhancement
 
 ## Agent-owned files / allowed edit scope
 
-## Review level (normal or high-risk) and independent model
+## Tier (cosmetic, normal, high or governance) and review sections touched
 
-## Example data (explicitly synthetic)
+## Example data (made up, never real records)
 
 ## Testable acceptance criteria
 

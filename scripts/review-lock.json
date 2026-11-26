@@ -1,0 +1,4 @@
+{
+  "ownerOnly": true,
+  "note": "While ownerOnly is true the platform serves the owner alone (docs/AI_WORKFLOW.md, 11.8). A pull request after which it is not true leaves owner-only mode: the Merge policy refuses it until every review section is reviewed, and it needs the approval of the owner for that exact commit."
+}

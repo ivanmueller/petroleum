@@ -1,36 +1,53 @@
 // Review evidence check (docs/AI_WORKFLOW.md §11.6). For a pull request it says:
-//   - its risk tier (low, normal, high) from the files it changes;
+//   - its risk tier (cosmetic, normal, high, governance): the highest its changed files give, or the
+//     higher one its register states (the tier Codex's review found);
 //   - whether its review register (docs/reviews/<ID>.md) is complete for the exact head commit:
 //     every code review round chained from a commit on the base branch to a commit after which only
 //     docs/reviews/ (and the tracker, F-251) changed, no blocking finding, fixes verified by Codex,
 //     pre-existing findings outside the pull request's changes and in the tracker, the last review
 //     approving, not escalated, and every round within the limit (5; more only with the owner's
 //     label);
-//   - whether it may merge (mergeDecision, F-150): low and normal risk with complete evidence; high
-//     risk only with the owner's label owner-approved-merge on this head. With --policy this is the
-//     exit code: the Merge policy check, which GitHub can require before any merge.
+//   - whether it leaves owner-only mode (§11.8), and if so whether every review section's audit
+//     register (docs/reviews/AUDIT-<A to H>.md, §11.7) stands reviewed at this head;
+//   - whether it may merge (mergeDecision, F-150): cosmetic, normal and high risk with complete
+//     evidence; governance only with the owner's approval of this exact head. With --policy this is
+//     the exit code: the Merge policy check, which GitHub requires before any merge.
 // It reads git data only and never runs code from the pull request.
 //
 //   node scripts/review-gate.js --base <base sha or ref> --head <head sha> [--labels a,b] [--json]
+//   node scripts/review-gate.js --unlock-check [--head <sha>]
+//       what stands between that commit and leaving owner-only mode (exit code 1 while anything does)
 //
-// Exit code 0: evidence complete, or not needed (documents only). 1: evidence missing or incomplete.
+// Exit code 0: evidence complete, or not needed (cosmetic only). 1: evidence missing or incomplete.
 // 2: usage or git error.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import {
+  AUDIT_SECTIONS,
+  auditBlockers,
+  auditedCommit,
+  auditedFiles,
+  auditRegisterPath,
   changeTier,
   changesRules,
-  fileTier,
   codeReviewChain,
+  cosmeticOnly,
   DATABASE_ROOTS,
   documentsOnly,
+  fileTier,
+  higherTier,
+  isAuditRegisterPath,
+  isDocument,
   isRegisterPath,
+  LOCK_PATH,
+  lockSaysOwnerOnly,
   OWNER_APPROVAL_LABEL,
   OWNER_MERGE_LABEL,
-  STRONG_TIERS,
-  TRACKER_FILES,
+  parseAuditRegister,
   parseRegister,
   registerBlockers,
+  STRONG_TIERS,
+  TRACKER_FILES,
   verifyingReview,
   whereLines,
 } from './review-register.js';
@@ -92,13 +109,143 @@ const lineCount = (commit, path) => {
   return text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
 };
 
+/** Whether `sha` names a commit in this repository. */
+const known = (sha) => {
+  try {
+    git(['cat-file', '-e', `${sha}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+/** The text of `path` at `commit`, or null when it is not there. */
+const fileAt = (commit, path) => {
+  try {
+    return execFileSync('git', ['show', `${commit}:${path}`], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+};
+/** Whether the platform is in owner-only mode at `commit`, by the lock file (§11.8). */
+const ownerOnlyAt = (commit) => lockSaysOwnerOnly(fileAt(commit, LOCK_PATH) ?? '');
+
 /**
- * Which process the Merge policy applies (the owner's decision, 2026-11-19): 'light' needs no Codex
- * review and no owner approval of the exact commit, only the automated database checks below and CI;
- * 'strict' is the full review process (docs/AI_WORKFLOW.md §11.5, §11.6), kept for when the owner
- * switches back.
+ * What stands between one section's audit register and "reviewed" at `head`: its own record
+ * (auditBlockers) and the git checks. Used when a register that says reviewed is changed, and for
+ * every section by the unlock check.
  */
-export const PROCESS = 'light';
+export function sectionBlockers(head, register) {
+  const blockers = [...auditBlockers(register)];
+  if (register.problems.length) return blockers;
+  const audited = auditedCommit(register);
+  if (!audited) return blockers; // reported by auditBlockers
+  if (!known(audited) || !isAncestor(audited, head)) {
+    blockers.push(
+      `its audited commit ${audited} is not in this history (an audit reads a commit on main).`,
+    );
+    return blockers;
+  }
+  const files = auditedFiles(register);
+  const missing = files.filter((path) => !isFile(head, path));
+  if (missing.length)
+    blockers.push(`listed as read but not in the repository: ${missing.join(', ')}.`);
+  const since = (commit) =>
+    files.length
+      ? git(['diff', '--name-only', '-z', '--no-renames', commit, head, '--', ...files])
+          .split('\0')
+          .filter(Boolean)
+      : [];
+  const changed = since(audited);
+  if (changed.length)
+    blockers.push(
+      `changed since the audited commit ${audited}: ${changed.join(', ')}. The section is no longer reviewed: a new audit round and sign-off.`,
+    );
+  const test = register.tests.at(-1);
+  if (test?.commit && !known(test.commit))
+    blockers.push(`its test run's commit ${test.commit} is not in this repository.`);
+  const run = register.reconciliation.at(-1);
+  if (run?.commit) {
+    if (!known(run.commit) || !isAncestor(run.commit, head))
+      blockers.push(`its reconciliation's commit ${run.commit} is not in this history.`);
+    else {
+      const after = since(run.commit);
+      if (after.length)
+        blockers.push(
+          `changed since its reconciliation ran at ${run.commit}: ${after.join(', ')}. The reconciliation must pass again.`,
+        );
+    }
+  }
+  return blockers;
+}
+
+/**
+ * The unlock check (docs/AI_WORKFLOW.md §11.8; docs/PETROLEUM_SPLIT_PLAN.md §4.1): what stands
+ * between `head` and leaving owner-only mode. Every review section's audit register must stand
+ * reviewed at this head: reviewed by its own record (auditBlockers), its commits in this history, no
+ * listed file changed or removed since the audited commit or since the reconciliation ran; every
+ * high-risk file of the repository on some section's list (read, or left out with a reason); and
+ * every finding a pull request set aside as pre-existing taken up by an audit. A tick in the
+ * tracker is not the lock: these registers are, and they change only with the owner's approval.
+ */
+export function unlockBlockers(head) {
+  const blockers = [];
+  const listed = new Set();
+  let auditText = '';
+  for (const [section, title] of Object.entries(AUDIT_SECTIONS)) {
+    const say = (text) => blockers.push(`Section ${section} (${title}): ${text}`);
+    const text = fileAt(head, auditRegisterPath(section));
+    if (text === null) {
+      say(`no audit register (${auditRegisterPath(section)}).`);
+      continue;
+    }
+    auditText += `\n${text}`;
+    const register = parseAuditRegister(text);
+    for (const file of register.files) listed.add(file.path);
+    if (register.id && register.section !== section)
+      say(`its register is headed ${register.id}, not AUDIT-${section}.`);
+    for (const blocker of sectionBlockers(head, register)) say(blocker);
+  }
+
+  // Everything in the copy counts as unreviewed until a section has read it: no high-risk file may
+  // be on no list.
+  const unlisted = git(['ls-tree', '-r', '--name-only', '-z', head])
+    .split('\0')
+    .filter((path) => path && fileTier(path) === 'high' && !listed.has(path));
+  if (unlisted.length)
+    blockers.push(
+      `${unlisted.length} high-risk file(s) are on no section's list (read, or left out with a reason): ${unlisted.slice(0, 12).join(', ')}${unlisted.length > 12 ? ', …' : ''}.`,
+    );
+
+  // Nothing is set aside as "already there": a finding a pull request recorded as pre-existing
+  // must be named by an audit register, where it is closed like any other finding.
+  const registers = git(['ls-tree', '-r', '--name-only', '-z', head, '--', 'docs/reviews/'])
+    .split('\0')
+    .filter((path) => path && isRegisterPath(path));
+  for (const path of registers) {
+    const register = parseRegister(fileAt(head, path) ?? '');
+    for (const finding of register.findings.filter((f) => f.status === 'pre-existing')) {
+      const escaped = finding.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (!new RegExp(`(^|[^\\w-])${escaped}(?![\\w-])`).test(auditText))
+        blockers.push(
+          `Finding ${finding.id} (${path}) was set aside as pre-existing and no audit register names it.`,
+        );
+    }
+  }
+  return blockers;
+}
+
+/**
+ * Which process the Merge policy applies. 'strict' is the full review process (docs/AI_WORKFLOW.md
+ * §11.5 to §11.8), in force in this repository from its first commit on main. 'light' (no Codex
+ * review, no owner approval of the exact commit) is kept from the repository this one was copied
+ * from; switching to it is a governance change, and under it the database checks and the unlock
+ * check below still hold.
+ */
+export const PROCESS = 'strict';
 
 export function evaluate({ base, head, labels = [], process = 'strict' }) {
   const mergeBase = git(['merge-base', base, head]);
@@ -118,6 +265,12 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   if (files.length === 0) return { ...result, evidence: 'not-needed', note: 'No changed files.' };
   if (documentsOnly(files))
     return { ...result, evidence: 'not-needed', note: 'Documents only: no Codex review needed.' };
+  if (cosmeticOnly(files))
+    return {
+      ...result,
+      evidence: 'not-needed',
+      note: 'Cosmetic only (documents and decorative style sheets): CI and a look on staging, no Codex review.',
+    };
 
   // Automated database checks (AGENTS.md, "Database rules"), for each database (grain's and the oil
   // and gas one, F-247-1-D1-05): a migration is never edited or removed once it is on the base
@@ -157,12 +310,46 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
       );
   }
 
+  // Leaving owner-only mode (§11.8): the lock said so at the merge base and no longer does at the
+  // head (changed, removed or unreadable). Under either process.
+  if (ownerOnlyAt(mergeBase) && !ownerOnlyAt(head)) {
+    result.unlock = true;
+    result.blockers.push(...unlockBlockers(head).map((blocker) => `Unlock: ${blocker}`));
+  }
+
   if (process === 'light')
     return {
       ...result,
       evidence: result.blockers.length ? 'incomplete' : 'not-needed',
-      note: 'Light process (the owner, 2026-11-19): no Codex review needed.',
+      note: 'Light process: no Codex review needed.',
     };
+
+  // Audit registers only (with ordinary documents at most): the record of a section's audit, not a
+  // change to review. Each must be well formed and none removed; the tier, governance, holds the
+  // merge for the owner's approval of this exact commit, which is how a sign-off is given (§11.7).
+  if (files.every((path) => isAuditRegisterPath(path) || isDocument(path))) {
+    for (const path of files.filter(isAuditRegisterPath)) {
+      const text = fileAt(head, path);
+      if (text === null) result.blockers.push(`${path} is removed: an audit register is kept.`);
+      else if (!(path.slice(-4, -3) in AUDIT_SECTIONS))
+        result.blockers.push(`${path}: there is no review section ${path.slice(-4, -3)}.`);
+      else {
+        const register = parseAuditRegister(text);
+        if (register.id && auditRegisterPath(register.section) !== path)
+          result.blockers.push(`${path} is headed ${register.id}.`);
+        // An open register only has to be well formed. One that says reviewed must be so at this
+        // head, so that what the owner approves is a sign-off the check has verified.
+        const problems =
+          register.status === 'reviewed' ? sectionBlockers(head, register) : register.problems;
+        result.blockers.push(...problems.map((problem) => `${path}: ${problem}`));
+      }
+    }
+    return {
+      ...result,
+      evidence: result.blockers.length ? 'incomplete' : 'not-needed',
+      note: "Audit register only: no pull request review; it waits for the owner's approval of this commit.",
+    };
+  }
 
   const registers = files.filter(isRegisterPath);
   if (registers.length !== 1) {
@@ -175,17 +362,14 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   }
   result.register = registers[0];
   const register = parseRegister(git(['show', `${head}:${registers[0]}`]));
+  // The register may state a higher tier than the paths give (the tier Codex's review found): the
+  // pull request is then held to it. It can never lower the paths' tier.
+  if (register.tier && higherTier(tier, register.tier) !== tier) {
+    result.tier = register.tier;
+    result.because = [`${registers[0]} states ${register.tier}`];
+  }
   const ownerApproved = labels.includes(OWNER_APPROVAL_LABEL);
   result.blockers.push(...registerBlockers(register, { ownerApproved }));
-
-  const known = (sha) => {
-    try {
-      git(['cat-file', '-e', `${sha}^{commit}`]);
-      return true;
-    } catch {
-      return false;
-    }
-  };
 
   // A fix counts only if the review that verified it saw the fix commit (F-149-D1-02).
   for (const finding of register.findings.filter((f) => f.status === 'fixed')) {
@@ -331,7 +515,8 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   }
 
   // Stronger requirements for high risk and governance (the owner's decision, 2026-11-09).
-  if (STRONG_TIERS.includes(tier)) {
+  if (STRONG_TIERS.includes(result.tier)) {
+    const tier = result.tier;
     if (!last || last.mode !== 'final' || start !== chain.length - 1)
       result.blockers.push(
         `${tier} risk: the last code review must be a final review of the whole pull request from the base branch (run-review.js --mode final).`,
@@ -376,9 +561,7 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
         // the plan changed: ordinary documents, never code and never governance documents such as
         // AGENTS.md. A snapshot already on the base branch is before the code too.
         const fork = git(['merge-base', d.reviewed, base]);
-        return changedFiles(fork, d.reviewed).every(
-          (path) => path.endsWith('.md') && fileTier(path) === 'low',
-        );
+        return changedFiles(fork, d.reviewed).every(isDocument);
       })
     )
       result.blockers.push(
@@ -394,14 +577,14 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
 }
 
 /**
- * The merge policy (F-150; the owner's decisions of 2026-11-09): low, normal and high risk merge
- * automatically once the review evidence is complete (or not needed); high risk's evidence already
- * includes its stronger requirements (evaluate). Governance, the rules and machinery of merging,
- * also needs the owner's approval of this exact head commit: `ownerApprovedHead`, which the trusted
- * Merge policy workflow sets only when it finds its own `owner-approved-merge` commit status on the
- * head SHA (posted when the owner labels the pull request). Labels in an event are never trusted
- * (F-150-R1-02): a new push is a new commit without approval. Required checks (CI) are GitHub's to
- * enforce beside this one.
+ * The merge policy (F-150; the owner's decisions of 2026-11-09): cosmetic, normal and high risk
+ * merge automatically once the review evidence is complete (or not needed); high risk's evidence
+ * already includes its stronger requirements (evaluate). Governance, the rules and machinery of
+ * merging, the audit registers and the owner-only lock, also needs the owner's approval of this
+ * exact head commit: `ownerApprovedHead`, which the trusted Merge policy workflow sets from GitHub's
+ * own records of the owner's comment and label (scripts/review-approval.js). Labels in an event are
+ * never trusted (F-150-R1-02): a new push is a new commit without approval. Required checks (CI)
+ * are GitHub's to enforce beside this one.
  */
 export function mergeDecision(outcome, { ownerApprovedHead = false, process = 'strict' } = {}) {
   if (outcome.evidence === 'incomplete')
@@ -425,6 +608,7 @@ function report(outcome, options) {
     `Head commit: ${outcome.head}`,
     `Review evidence: ${outcome.evidence}${outcome.note ? ` (${outcome.note})` : ''}`,
     ...(outcome.register ? [`Register: ${outcome.register}`] : []),
+    ...(outcome.unlock ? ['This pull request leaves owner-only mode.'] : []),
     ...outcome.blockers.map((blocker) => `  - ${blocker}`),
     `May merge: ${eligibility(outcome, options)}`,
   ];
@@ -436,11 +620,28 @@ function main(argv) {
     const i = argv.indexOf(`--${name}`);
     return i >= 0 ? argv[i + 1] : undefined;
   };
+  // What stands between a commit and leaving owner-only mode (§11.8), whatever the lock says now.
+  if (argv.includes('--unlock-check')) {
+    let blockers;
+    try {
+      blockers = unlockBlockers(git(['rev-parse', `${option('head') ?? 'HEAD'}^{commit}`]));
+    } catch (error) {
+      console.error(`Git error: ${error.message}`);
+      return 2;
+    }
+    console.log(
+      blockers.length
+        ? `Owner-only mode cannot be left yet:\n${blockers.map((b) => `  - ${b}`).join('\n')}`
+        : "Every review section stands reviewed: owner-only mode can be left, with the owner's approval.",
+    );
+    return blockers.length ? 1 : 0;
+  }
   const base = option('base');
   const head = option('head');
   if (!base || !head) {
     console.error(
-      'Usage: node scripts/review-gate.js --base <ref> --head <sha> [--labels a,b] [--policy] [--owner-approved-head] [--json]',
+      'Usage: node scripts/review-gate.js --base <ref> --head <sha> [--labels a,b] [--policy] [--owner-approved-head] [--json]\n' +
+        '       node scripts/review-gate.js --unlock-check [--head <sha>]',
     );
     return 2;
   }

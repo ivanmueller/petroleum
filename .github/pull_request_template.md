@@ -1,40 +1,31 @@
-## Summary / linked issue
+## Summary and tracker item (`F-###`)
 
-## Business intent and acceptance criteria
+## What it is for, and how to tell it works
 
-## Implementing agent / branch / independent reviewer
+## Files changed and decisions made
 
-## Files changed / architecture decisions
-
-## Quote, trade math, FX, freight or security implications
-
-## Migrations / rollback notes
-
-## Evidence of tests (include exact commands and results)
-- [ ] Lint / formatting
-- [ ] TypeScript typecheck
-- [ ] Domain/financial unit tests
-- [ ] Database and RLS tests if schema/auth touched
-- [ ] UI smoke or screenshot if front-end touched
-
-## Codex review (only if the owner asked for one; the light process needs none, `AGENTS.md`)
-- Register: `docs/reviews/<ID>.md` (none for documents only)
-- Risk tier (from `node scripts/review-gate.js --base origin/main --head HEAD`; `--base` is the branch this pull request merges into):
-- Rounds used (design / code; at most 5, more only with the owner's approval), whether Codex's last review approved, and any pre-existing findings moved to the tracker (F-251):
-- Findings: confirmed and fixed (verified by Codex) / rejected / duplicate / accepted / open:
-- Last reviewed commit, and what changed after it (only `docs/reviews/`):
+## Tier and Codex review (`docs/AI_WORKFLOW.md` §11.5, §11.6)
+- Risk tier (from `node scripts/review-gate.js --base origin/main --head HEAD`, or the higher one Codex found):
+- Register: `docs/reviews/<ID>.md` (none for a cosmetic change)
+- Rounds used (design / code; at most 5, more only with the owner's approval), and whether Codex's last review approved:
+- Findings: confirmed and fixed (verified by Codex) / rejected / duplicate / accepted / pre-existing (each carried to its section's audit in `docs/FEATURES.md`) / open:
+- Last reviewed commit, and what changed after it (only `docs/reviews/` and the tracker):
 - **Needs owner decision** (plain language), if anything was escalated:
 
-## Data provenance, permissions and user-impact warnings
+## Data, access and review sections
+- Sources touched, and that each screen still names its source and date:
+- Who can see or change what, before and after:
+- Review sections whose listed files this changes (a reviewed section becomes unreviewed again):
+- Real records: none in the diff, the tests, the logs or the register
+
+## Migrations and how to undo
+
+## Evidence of tests (exact commands and results)
+- [ ] `pnpm check`
+- [ ] `node --test 'scripts/*.test.js'` if the gate, a loader or a document's size is touched
+- [ ] Database tests if the database changed
+- [ ] Browser tests or a screenshot if a person can see the change
 
 ## Handoff
-- Merged commit (integration owner records after merge):
-- Verified commands/results:
-- Remaining blockers / next exact issue:
-
-## Reviewer checklist
-- [ ] No synthetic data represented as live
-- [ ] No cross-tenant data exposure
-- [ ] No quote history overwritten
-- [ ] Assumptions and calculation engine version documented
-- [ ] This change's line added to `docs/HANDOFF.md`'s running list
+- [ ] This change's line added to `docs/HANDOFF.md`, and its row updated in `docs/FEATURES.md`
+- Remaining blockers and the next exact task:

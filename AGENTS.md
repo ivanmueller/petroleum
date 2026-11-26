@@ -1,74 +1,108 @@
-# Agent instructions — Canadian–U.S. Physical Grain Trading Platform
+# Agent instructions — the oil and gas data platform (working name: petroleum)
 
-This project has its **Phase 1 foundation, Phase 2, most of Phase 3, the Bank of Canada FX connector, calling through Telnyx and Claude's readings of call transcripts** on staging, with the owner's real data. The current status is in `docs/HANDOFF.md`, what is built and to build in `docs/FEATURES.md`; the full description that stood here until 2026-11-10 is in `docs/HANDOFF_HISTORY.md`. Standing facts every task respects: the platform only ever serves GSS staff, and screens and owner-facing documents never speak of other organizations; made-up data appears only behind the profile menu's **Demo data** switch; every time on screen is typed and shown in Alberta time (MT, UTC−6 all year) and stored in UTC; nothing Claude drafts is saved until a person clicks **Verify** or finishes it in the usual form; revisions, contact history and follow-ups are kept, never edited or deleted (corrections are new versions, removals are marked); texting, the trading engine and saved scenarios do not exist yet. **Process (the owner, 2026-11-19): light and fast.** A short plan in chat, build, a quick check on staging, merge. No Codex reviews, no owner approval of each commit, no separate documents-only pull requests; see "Working with the owner". The oil and gas side is the owner's own side project, an MVP to show friends in the industry, not oil or gas trading. Before coding, read the *relevant sections* of `MASTER_PROJECT_SPECIFICATION.md`, current status in `docs/HANDOFF.md`, and the features and tests tracker `docs/FEATURES.md` (what is built, what is to build, what the owner still has to check).
+This repository began on 2026-11-26 as a copy, with its history, of the repository of another platform (a grain trading tool, called "the other platform" here), taken at its commit `6a4f371`. The oil and gas side that grew inside that platform becomes a platform of its own here. **Where things stand:** `docs/HANDOFF.md`. **What is to do, and the eight review sections:** `docs/FEATURES.md`. **The plan and its reasons:** `docs/PETROLEUM_SPLIT_PLAN.md` (written in the other repository, so "this repository" there means that one and "the new repository" means this one).
+
+Standing facts every task respects:
+
+- **Nothing here is deployed.** There is no Worker, no database and no address for this platform yet. Every workflow that deploys, loads data or sets up a connection is switched off (`.github/workflows-off/`).
+- **The other platform's code is still in the tree** until step 2 of the plan removes it. Do not build on it, extend it or fix it here.
+- **No connection to the other platform, ever:** not its names, addresses, Worker, databases, sign-in, keys or secrets. The copied files that still name them are the ones switched off, or are rewritten in step 2.
+- **Everything in the copy counts as unreviewed** until its review section is done (the audits below). "It was already there" excuses nothing in the data layer.
+- **The platform serves one person, the owner, until the owner ends that** (owner-only mode, below).
+- **The process is strict:** Codex reviews, four tiers, the owner's approval for governance. There is no light process here.
 
 ## Mission
-Build a secure, auditable Canadian-to-U.S. physical grain trading operations platform. The map is for discovery; executable economics comes from validated bid/offer records, quote delivery terms, source FX and freight inputs, and a deterministic saved scenario snapshot.
+
+A land and market analysis platform for oil and gas, Alberta first: wells, production, land held and land sales, facilities, pipelines, operators, the regulator's daily lists, geology, prices, frac data and royalty estimates, on one map, from the files that governments and regulators publish. The lasting value is the data: loaders that read each source correctly, the calculations, and the database behind them, history included. The screens came with the copy as a working prototype and are redesigned after the data layer is reviewed. There is no product specification yet; one is written before the redesign (plan, section 3.3).
 
 ## Intended architecture
-- One GitHub monorepo, public by the owner's choice (`docs/DECISIONS.md`): never commit real business data or secrets. React/Vite/strict TypeScript frontend; Hono API on Cloudflare Workers.
-- Supabase Postgres/PostGIS, Supabase Auth, private Storage, organization-aware access.
-- Shared domain/validation packages and a pure TypeScript trading-engine package using **decimal**, never JS float, for monetary arithmetic.
-- Mapbox GL JS with Mapbox map tiles (owner's decision, `docs/DECISIONS.md`); keep Mapbox calls in one map component so the provider can be changed later. Map layers from ArcGIS and WMS services and from files (F-107, GT-026): admins add them on Team with their source and terms of use recorded, one at a time or a whole ArcGIS map from its link, drawn as ArcGIS draws them (F-138, F-141: colours, widths, zoom ranges, filters, pre-drawn picture layers such as heat maps, legends); live ones are fetched by the Worker by map square, never by the browser; a secured one would need a Worker secret, never a key in the browser.
-- Geocoding with Geocodio's free plan, from the Worker only, when counterparties and locations are added (owner's decisions, `docs/DECISIONS.md`): sure results are saved, doubtful ones are reviewed before saving.
-- FX: the Bank of Canada's daily USD/CAD rate, fetched once a day by the Worker and stored per day with its source, stale after four days (owner's decision, `docs/DECISIONS.md`). Built (GT-052): the Worker's scheduled job stores it at 14:15 and 22:15 UTC; without a current rate, USD bids and offers stay out of the workspace's order book with a note.
-- Calling and texting through Telnyx (owner's decisions, `docs/DECISIONS.md`): Telnyx is called from the Worker only, with its API key a Worker secret; its webhooks are accepted only with a valid Ed25519 signature. Recordings are transcribed by Telnyx's speech-to-text after the call; the audio stays at Telnyx and is deleted 24 hours after the call; transcripts are kept.
-- Claude through Anthropic's API (owner's decisions, `docs/DECISIONS.md`, 2026-11-05): called from the Worker only, with `ANTHROPIC_API_KEY` a Worker secret, one request per call transcript with no tools; it drafts notes, voicemail, bids and offers, follow-ups and contact details that a person confirms before anything is saved, and the Worker checks every price, quantity and phone number against the transcript; one request per company summary, in which Claude writes no words: it chooses topics from a fixed list and the records under each, and the Worker writes each topic's title and each record's own text; one request per request typed in the oil and gas map's Ask bar (F-254, Claude Haiku 5.5), in which Claude chooses settings from the map's fixed list and reason codes only, is sent no data, and the Worker checks the answer and drops any name not in the typed words.
-- Python is out of scope until analytics or optimization justifies it.
+
+- One private GitHub repository. React, Vite and strict TypeScript for the web app; a Hono API on one Cloudflare Worker that also serves the app and runs the scheduled job.
+- One Supabase project of its own, for sign-in and data: schema `app` for accounts (organizations, members, the audit record) and schema `petro` for the data, one ordered list of migrations (two folders today, made one in step 2). The database works out the person's organization and role itself from the verified person's ID; the Worker supplies only that ID (built before any real data is hosted).
+- Mapbox GL JS for the map, in one map component. Map layers from ArcGIS and WMS services are fetched by the Worker, never by the browser.
+- Claude through Anthropic's API and place names through Geocodio, from the Worker only, with their keys as Worker secrets: for the map's Ask bar, where Claude chooses settings from a fixed list and is sent no data.
+- Its own keys for everything (Mapbox, Anthropic, Geocodio, Supabase, Cloudflare), so cost, limits and access are separate.
+- Python, microservices, agent frameworks and vector databases are out of scope without a recorded decision.
 
 ## Always follow
-1. Source of design intent: `MASTER_PROJECT_SPECIFICATION.md`. Per-module details: `docs/`. **Do not invent market prices, routing fees, FX quotes or regulatory outcomes.** Label all synthetic data (in the web app, made-up data appears only while the Demo data switch is on, with the "Demo" tag beside GSS).
-2. A quote must carry side, commodity/grade, numeric units, currency, delivery basis, valid time, available quantity and provenance. Treat indicative/stale as non-executable.
-3. Normalize quantity/FX explicitly. Missing FX, freight or unit conversion must **block** margin calculations; do not treat missing as zero. Preserve quote revision IDs and calculation engine version in every saved scenario.
-4. Enforce organization isolation server-side; no browser service-role secrets; limit grants/RLS, secure private files; test cross-tenant denials.
-5. Do not alter an executed/saved historical calculation in place. Version changes and audit them.
-6. Use schema migrations for changes; add tests for every financial calculation, permission change and bug fix.
-7. Use a Git branch per change; no direct commits to protected main; open a short PR describing what changed, tests, migrations and risks. Agree on shared schemas/API contracts before parallel implementation.
-8. No AI model can autonomously commit a real grain trade, approve a payment, execute a hedge, or send contract offers to third parties.
-9. Do not add microservices, runtime LLM agent frameworks, vector DBs or predicted pricing to v1 without an approved architecture decision.
-10. `docs/HANDOFF.md` is a short running list: each pull request adds its own line there (and the record of any earlier merge not yet listed), no separate documents-only pull request. Never claim an unbuilt feature works.
+
+1. **Design intent:** `docs/PETROLEUM_SPLIT_PLAN.md` and the dated entries of `docs/DECISIONS.md`, until the specification exists. Do not invent data, prices, source terms or regulatory outcomes.
+2. **Real records stay out of Git,** logs, test fixtures, what CI keeps, prompts, and anything given to Codex or written by it. Tests use made-up records. Ask the owner for column headers, never rows.
+3. **Files served with the app are open to anyone** (`apps/web/public/`, no sign-in): only open data may be among them.
+4. **Every screen names its source and its date,** in the publisher's own wording: "Contains information licensed under the Open Government Licence – Alberta"; the Government of Alberta as the source, unmodified, not an official version; the Alberta Geological Survey acknowledged, its caveats kept; the AER as the source with each file's date, preliminary, not an official version; "Petrinex public data, © Government of Alberta"; each added layer's recorded source and terms. One list of feeds in the code is to hold these lines (plan, section 3.1).
+5. **The owner holds permission for the data** (`docs/DECISIONS.md`, 2026-11-26): it is not a gate or a question in any task. It covers people outside the owner's company, downloading and exporting; an export is a new feature, not built. Nothing of the permission itself goes into Git.
+6. **The publisher's file is the truth.** Identifiers, dates and money are exact. A missing value is never zero. Units and conversions are explicit and shown; a tolerance only for a stated conversion.
+7. **A load is shown only after it has passed its checks** (to build, plan section 3.5): written as a candidate no screen shows, checked from the file through the API, put in place in one step; a failed candidate is dropped and the last good load stays. Two loads, or a load and a deploy, never overlap.
+8. **Records that cannot be fetched again are never edited or deleted:** the AER's files as captured, licence transfers and the holdings behind them, layers and their history, each load's record, production months once loaded. Corrections are new versions.
+9. **Access is decided on the server.** Nothing but the readiness route works without sign-in. No service-role secret in the browser. Organization isolation and roles are enforced in the Worker and in the database, with tests of each denial.
+10. **Switched off until its section is reviewed:** every loader, the twice-daily job, the fetching of remote layers, the Ask bar. Each is switched on by its own governance change after its section's sign-off.
+11. **Migrations are only added.** Never edit one that has reached `main`. (One listed exception is planned for step 2, by a governance change the owner approves, and removed after.)
+12. **A branch per change, a pull request per change, small.** No commits to `main`. Agree on a shared contract before building against it.
+13. **No model acts alone:** none changes data, sends anything outside the platform, merges, deploys or approves by itself.
+14. **Never claim an unbuilt thing works.** `docs/HANDOFF.md` and `docs/FEATURES.md` say what is built, and both stay short (`scripts/guard-docs.test.js` checks their size); older lines move to `docs/CHANGELOG.md`.
+
+## Owner-only mode
+
+Until the eight review sections are done and the owner decides otherwise, the platform serves the owner's own account and no one else (plan, section 4.1). Once built (step 3): every protected route and the database's own check refuse everyone but the owner, and refuse everyone if the setting or the owner's ID is missing; adding or activating a person is refused; the Worker is not given the secret that makes logins.
+
+`scripts/review-lock.json` is the lock's record. A pull request after which it no longer says `"ownerOnly": true` leaves owner-only mode: the Merge policy refuses it until every section's audit register stands reviewed (`node scripts/review-gate.js --unlock-check` lists what is missing), and it needs the owner's approval of the exact commit. The code that enforces the mode must read this same file, so the two cannot differ.
+
+## The process: strict
+
+The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure is the `codex-review` skill. In short:
+
+| Tier | What | Before it merges |
+|---|---|---|
+| **Governance** | Workflows (on or off), the review and merge scripts, `.claude/`, `AGENTS.md`, the rules documents, the plan, the audit registers, the lock | Everything high risk needs, and the owner's approval of the exact commit |
+| **High** | The database; sign-in and permissions; the whole Worker, read-only routes too; the loaders; the domain package (readers, calculations, contracts); anything sent to another company's service; files served without sign-in; dependencies and configuration | A Codex design review before code, a final Codex review of the whole pull request that approves |
+| **Normal** | A screen that uses a contract already reviewed; tests changed on their own; the token files; the decisions and contract documents | One complete Codex review |
+| **Cosmetic** | Spacing and purely decorative styling; ordinary documents | CI and a look at the result; no Codex round |
+
+**Never cosmetic,** whatever the file: who may see something; what a page keeps or drops after sign-out; network or data loading; routes; source names and warnings; status colours and legend thresholds; units, rounding, money; export; keyboard access; a test that loosens a safeguard; deployment and policy. The paths set the least a change can be (`scripts/review-register.js`); Codex names the tier it finds, and the higher one holds.
+
+- **Small pull requests,** one thing each. Five review rounds run by themselves; more only with the owner's approval; the loop stops early for the owner when a finding comes back or Claude and Codex disagree on a P1 or P2.
+- **A security finding is never deferred.** A finding in code a pull request did not change may be recorded as pre-existing only by the rules of §11.5, and must then be taken up by its section's audit.
+- **Audits:** each of the eight sections (A to H, `docs/FEATURES.md`) is reviewed where it stands, by `run-review.js --mode audit`, with its record in `docs/reviews/AUDIT-<letter>.md`. A section is reviewed only when Codex has approved it at one commit, every finding is fixed (each fix its own reviewed pull request) and verified, the tests and the reconciliation against the publisher's own files have passed at that commit, and the owner has signed it off. A change to one of its files afterwards makes it unreviewed again.
+- **Loader workflows are governance:** one reviewed, reusable loader workflow is built first.
 
 ## Working with the owner
-- The owner runs a grain trading shop and is not a developer. Explain in plain language, give exact click paths (e.g. "Cloudflare → Workers & Pages → grain-trading-api-staging → Logs"), and keep owner steps few and numbered.
-- **Light process (the owner, 2026-11-19; replaces the strict Codex review process for now):** a short plan in chat, build, run `pnpm check` (and the database tests when the database changes), open the pull request, merge, then a quick check on staging. No Codex reviews (the `codex-review` skill stays available if the owner asks for one), no owner approval of each exact commit, no risk tiers holding a merge, no separate documents-only pull requests. Kept, because they are cheap and protect what matters: the AER/ST37 licence conditions (members only, no export, the data never committed to this public repository); the Supabase free-plan size guard (450 MB with grain's database, raised from 400 MB by the owner on 2026-11-24); a quick staging check before anything reaches production; migrations only added, with pgTAP tests (the Merge policy still checks both); the security rules below. The strict process (`docs/AI_WORKFLOW.md` §11.5, §11.6) returns when the owner says so, for example once friends in the industry want the platform in their companies. Gemini stays optional, with a **Gemini:** prefix and a paste-ready prompt.
-- Never ask for secrets in chat (passwords, connection strings, `sb_secret_` keys, API tokens). Ask for the non-secret part instead, such as the host after `@`. Real business data (buyer rows, contacts, prices) never goes into Git or prompts; ask for column headers only.
-- The platform serves one organization, the owner's shop (`docs/DECISIONS.md`).
-- Claude opens pull requests (`gh pr create`) and merges with `gh pr merge <n> --auto --squash` once CI and the Merge policy pass (under the light process the Merge policy checks only that migrations are added, never edited, with pgTAP tests). Never `--admin`, never labels or approval comments. After each merge, Claude watches `Deploy staging`, checks the change there briefly and tells the owner; it interrupts the owner only for failed deploys or checks and business decisions. Keep CI green; record merges in `docs/HANDOFF.md` and `docs/FEATURES.md` (or `docs/FEATURES_OIL_GAS.md`) in the next pull request.
-- Staging failures: read the Worker's log line (`Database unavailable … code=… kind=…`) before guessing; see `docs/HANDOFF.md`, "How staging is wired".
+
+- The owner is not a developer. Explain in plain language, give exact click paths, keep the owner's steps few and numbered.
+- Never ask for secrets in chat (passwords, connection strings, keys, tokens); ask for the non-secret part, such as a host name.
+- Claude opens pull requests and, once the evidence check passes locally, enables merging with `gh pr merge <n> --auto --squash`; GitHub merges when `check` and `Merge policy` pass. Never `--admin`, never labels, never an approval comment: approving a governance change is the owner's act alone.
+- Interrupt the owner only for: a governance change waiting for approval, an escalated or failed review, an unresolved serious finding, a failed check, a business decision, or one of the owner's own steps in the plan.
+- Every new request from the owner goes into `docs/FEATURES.md` (with its open questions) before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
 
 ## Sessions, models and tokens
-- Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are kept short; `docs/HANDOFF_HISTORY.md`, `docs/FEATURES_DONE.md` and `MASTER_PROJECT_SPECIFICATION.md` are searched for the part needed, never read whole at the start of a session.
-- One feature per session; the owner starts the next with `/clear` or `/start`.
-- `/start` ends by recommending a model for the next task: **Sonnet** (`/model sonnet`) for documents, tests, styles and ordinary features with a clear plan; **Opus** for database, sign-in, money and planning a new feature. Only the owner switches the model.
-- Hand routine work to a helper agent on a cheaper model: searches across many files (the Explore agent), watching checks and deploys (an agent with `model: sonnet` or `haiku`). Keep design and database code in the main session.
+
+- Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are short and read at the start. Everything under "History" below is searched for the part needed, never read whole.
+- One change per session; the owner starts the next with `/clear` or `/start`.
+- `/start` ends by recommending a model: **Sonnet** for documents, tests, styles and screens on a reviewed contract; **Opus** for the database, sign-in, loaders, calculations, the gate and planning. Only the owner switches the model.
+- Hand routine work to a helper agent on a cheaper model: searches across many files, watching checks. Keep design, database and gate code in the main session.
 
 ## Read by task
-- What is built, what is to build, owner checks on staging, open test issues and dependency updates: `docs/FEATURES.md`. Read it at the start of every session. Add every new request from the owner there (with its open questions) before writing code; name its `F-###` ID in the pull request; update its status in the same commit that records the merge in `docs/HANDOFF.md`.
-- UX: `docs/PRODUCT.md`; look and feel, tokens and components: `docs/DESIGN_SYSTEM.md`.
-- Schema: `docs/DATA_MODEL.md` and `docs/ARCHITECTURE.md`.
-- API: `docs/API.md`.
-- Financial logic: `docs/TRADING_RULES.md` + `docs/ACCEPTANCE_TESTS.md`.
-- Tickets: `docs/BUILD_PLAN.md`.
-- Agent collaboration and governance: `docs/AI_WORKFLOW.md`.
-- October 2026 development environment, model assignments, worktree orchestration, sample prompts and early vertical slice: `docs/AI_CODING_SYSTEM.md`.
-- Open decisions: `docs/DECISIONS.md`.
+
+- **Current:** `docs/HANDOFF.md`, `docs/FEATURES.md`, `docs/DECISIONS.md`, `docs/PETROLEUM_SPLIT_PLAN.md`, `docs/AI_WORKFLOW.md`, `docs/reviews/README.md`; look and feel, tokens and components: `docs/DESIGN_SYSTEM.md`.
+- **History, searched only:** `docs/FEATURES_OIL_GAS.md` (how each oil and gas feature was built, and the owner's answers, in the other repository), the review registers in `docs/reviews/` copied from it, and `git log`.
+- **Came with the copy, describe the other platform, and go or are rewritten in step 2:** `README.md`, `MASTER_PROJECT_SPECIFICATION.md`, and in `docs/`: `PRODUCT.md`, `ARCHITECTURE.md`, `DATA_MODEL.md`, `API.md`, `TRADING_RULES.md`, `ACCEPTANCE_TESTS.md`, `BUILD_PLAN.md`, `AI_CODING_SYSTEM.md`, `REFERENCES.md`, `HANDOFF_HISTORY.md`, `FEATURES_DONE.md`. Their oil and gas parts (`DATA_MODEL.md`, `API.md`) still describe the copied code; where any of them disagrees with this file, this file holds.
 
 ## Commands
+
 - `pnpm install`
 - `pnpm check`: format check, lint, typecheck and tests, the same steps CI runs.
 - `pnpm format`: apply Prettier (Markdown is excluded).
-- `pnpm build`: build the web app (CI runs it after `pnpm check`).
-- `pnpm --filter @grain/api dev`: local API Worker at `http://localhost:8787/api/v1/health`.
-- `pnpm --filter @grain/web dev`: web app with hot reload at `http://localhost:5173`; `/api` is proxied to port 8787.
-- `pnpm preview:staging`: build, then serve web and API together as on staging.
-- `pnpm e2e`: build, then run the Playwright browser tests (CI runs them in the required `check` job). Needs a local Supabase with sign-in (`supabase start`); see README "Quick start".
-- `supabase db start` then `supabase test db`: apply migrations to a local Supabase and run the pgTAP tests (needs Docker; CI runs them in `check`).
-- `pnpm --filter @grain/api test:db`: the API's database code as `app_api` against a migrated database (see README "Database").
+- `pnpm build`: build the web app.
+- `node --test 'scripts/*.test.js'`: the tests of the gate, the loaders and the documents' size.
+- `node scripts/review-gate.js --base origin/main --head HEAD`: the evidence check for a pull request.
+- `node scripts/review-gate.js --unlock-check`: what stands between now and leaving owner-only mode.
+- `supabase db start` then `supabase test db`: migrations applied to a local database, then the pgTAP tests (needs Docker; CI runs them in `check`). The local run, the API's database tests and the browser tests are as `README.md` describes until step 2 renames the packages.
 
 ## Database rules
-- Every schema change is a new file in `supabase/migrations/`; never edit a migration that has reached `main`.
-- Application tables go in the private `app` schema. Each new table enables row level security, gets policies for `app_api` keyed on `app.current_user_id()` and organization membership, and is revoked from `public`, `anon`, `authenticated` and `service_role` before granting `app_api` only what it needs. New functions are revoked the same way.
-- Every new table or policy ships with pgTAP tests in `supabase/tests/database/`, including cross-organization denials.
+
+- Every schema change is a new file among the migrations.
+- Each new table enables row level security, gets policies for its API role keyed on the verified person and their organization, and is revoked from `public`, `anon`, `authenticated` and `service_role` before its API role is granted only what it needs. New functions are revoked the same way.
+- Every new table or policy ships with pgTAP tests, including denials: signed out, another organization, the wrong role, and, while it is on, anyone but the owner.
 
 ## Completion definition
-Run and report lint, TypeScript typecheck, relevant unit/integration tests, security/RLS tests where needed and a staged end-to-end smoke test for user-visible changes. If test infrastructure does not exist yet, explicitly state that and create it in the current approved phase.
+
+Run and report: `pnpm check`; the gate's tests when the gate, a loader or a document's size is touched; the database tests when the database changes; the browser tests for a change a person can see; the evidence check (`scripts/review-gate.js`). Say plainly what could not be run, and why.

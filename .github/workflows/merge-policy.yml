@@ -7,7 +7,7 @@ name: Merge policy
 # same name (F-150-R1-01). It checks out the pull request's commits as data only (no install, no build,
 # no code from the pull request) and has no secrets.
 #
-# Low, normal and high risk pass once the review evidence is complete (high risk's evidence includes its
+# Cosmetic, normal and high risk pass once the review evidence is complete (high risk's evidence includes its
 # stronger requirements). Governance (the rules and machinery of merging) also needs the owner's
 # approval of the exact head commit: the label owner-approved-merge, added by the repository owner
 # after GitHub first saw that commit. Both times come from GitHub's own records (the pull request's

@@ -2,10 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["verdict", "summary", "findings", "verified_fixes"],
+  "required": [
+    "verdict",
+    "summary",
+    "tier",
+    "tier_reason",
+    "findings",
+    "verified_fixes",
+    "files_not_read"
+  ],
   "properties": {
-    "verdict": { "type": "string", "enum": ["approve", "needs-attention"] },
-    "summary": { "type": "string" },
+    "verdict": {
+      "type": "string",
+      "enum": ["approve", "needs-attention"]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "tier": {
+      "type": ["string", "null"],
+      "enum": ["cosmetic", "normal", "high", "governance", null]
+    },
+    "tier_reason": {
+      "type": "string"
+    },
     "findings": {
       "type": "array",
       "items": {
@@ -27,7 +47,10 @@
           "pre_existing"
         ],
         "properties": {
-          "severity": { "type": "string", "enum": ["P1", "P2", "P3"] },
+          "severity": {
+            "type": "string",
+            "enum": ["P1", "P2", "P3"]
+          },
           "category": {
             "type": "string",
             "enum": [
@@ -41,17 +64,39 @@
               "other"
             ]
           },
-          "title": { "type": "string" },
-          "body": { "type": "string" },
-          "file": { "type": "string" },
-          "line_start": { "type": ["integer", "null"] },
-          "line_end": { "type": ["integer", "null"] },
-          "confidence": { "type": "number" },
-          "recommendation": { "type": "string" },
-          "duplicate_of": { "type": ["string", "null"] },
-          "security_sensitive": { "type": "boolean" },
-          "needs_owner_decision": { "type": "boolean" },
-          "pre_existing": { "type": "boolean" }
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line_start": {
+            "type": ["integer", "null"]
+          },
+          "line_end": {
+            "type": ["integer", "null"]
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "recommendation": {
+            "type": "string"
+          },
+          "duplicate_of": {
+            "type": ["string", "null"]
+          },
+          "security_sensitive": {
+            "type": "boolean"
+          },
+          "needs_owner_decision": {
+            "type": "boolean"
+          },
+          "pre_existing": {
+            "type": "boolean"
+          }
         }
       }
     },
@@ -62,9 +107,32 @@
         "additionalProperties": false,
         "required": ["id", "status", "note"],
         "properties": {
-          "id": { "type": "string" },
-          "status": { "type": "string", "enum": ["fixed", "not-fixed", "cannot-tell"] },
-          "note": { "type": "string" }
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["fixed", "not-fixed", "cannot-tell"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "files_not_read": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "reason"],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
         }
       }
     }

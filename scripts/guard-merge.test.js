@@ -69,7 +69,7 @@ describe('merge guard hook', () => {
     spawnSync('node', [HOOK], {
       input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
       encoding: 'utf8',
-      env: { ...process.env, GSS_GUARD_TEST_DATA: JSON.stringify(data) },
+      env: { ...process.env, GUARD_TEST_DATA: JSON.stringify(data) },
     });
   const enforced = ['check', 'Merge policy'];
   test('no automatic merging of another pull request while a rules change is open', () => {

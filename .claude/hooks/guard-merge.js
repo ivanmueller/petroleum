@@ -46,9 +46,7 @@ if (!needsEnforcement) process.exit(0);
 
 // GitHub's data, or for the tests (scripts/guard-merge.test.js) the hook's own environment variable,
 // which a command Claude runs cannot set (hooks run in Claude Code's environment).
-const testData = process.env.GSS_GUARD_TEST_DATA
-  ? JSON.parse(process.env.GSS_GUARD_TEST_DATA)
-  : null;
+const testData = process.env.GUARD_TEST_DATA ? JSON.parse(process.env.GUARD_TEST_DATA) : null;
 const gh = (args) => {
   try {
     return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });

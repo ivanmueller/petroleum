@@ -1,7 +1,9 @@
 // The review findings register (docs/reviews/<ID>.md, docs/AI_WORKFLOW.md §11.5): reading it, and
-// sorting a pull request's changed files into risk tiers (§11.6). Shared by the Codex review runner
-// (.claude/skills/codex-review/run-review.js) and the GitHub check (scripts/review-gate.js).
-// No dependencies: it runs from a bare checkout in GitHub Actions.
+// sorting a pull request's changed files into risk tiers (§11.6); and the audit register of a review
+// section (docs/reviews/AUDIT-<A to H>.md, §11.7), which the unlock check reads (§11.8). Shared by
+// the Codex review runner (.claude/skills/codex-review/run-review.js) and the GitHub check
+// (scripts/review-gate.js). No dependencies: it runs from a bare checkout in GitHub Actions.
+import { createHash } from 'node:crypto';
 
 /** Finding statuses. `confirmed` and `requires-decision` block a merge; `fixed` needs Codex's check. */
 export const STATUSES = [
@@ -24,8 +26,8 @@ export const SEVERITIES = ['P1', 'P2', 'P3'];
  */
 export const AUTO_ROUNDS = 5;
 export const MAX_ROUNDS = AUTO_ROUNDS;
-/** The documents that hold the tracker, where a pre-existing finding's ID must be recorded (F-251). */
-export const TRACKER_FILES = ['docs/FEATURES.md', 'docs/FEATURES_OIL_GAS.md'];
+/** The document that holds the tracker, where a pre-existing finding's ID must be recorded (F-251). */
+export const TRACKER_FILES = ['docs/FEATURES.md'];
 
 /**
  * A finding's Where cell as a place in a file: `path:line` or `path:start-end` (backticks allowed).
@@ -81,80 +83,148 @@ export const RULE_PATHS = [
 export const changesRules = (paths) =>
   paths.some((path) => RULE_PATHS.some((rule) => path.startsWith(rule)));
 
+/**
+ * The review sections of the data layer (docs/PETROLEUM_SPLIT_PLAN.md §4.2, step 4). Each has an
+ * audit register, docs/reviews/AUDIT-<letter>.md; owner-only mode can be left only when all of them
+ * are reviewed (review-gate.js, the unlock check).
+ */
+export const AUDIT_SECTIONS = {
+  A: 'Access, the import, the deploy',
+  B: 'Wells and production',
+  C: 'Land',
+  D: 'Facilities, pipelines, operators',
+  E: "The AER's daily lists",
+  F: 'Geology, prices, frac, royalties',
+  G: 'Remote layers and the grid',
+  H: 'Ask the map',
+};
+export const auditRegisterPath = (section) => `docs/reviews/AUDIT-${section}.md`;
+export const isAuditRegisterPath = (path) => /^docs\/reviews\/AUDIT-[A-Z]\.md$/.test(path);
+/**
+ * The owner-only lock (§11.8): `{ "ownerOnly": true }` while the platform serves the owner alone.
+ * A pull request after which it no longer says so is the one that leaves owner-only mode.
+ */
+export const LOCK_PATH = 'scripts/review-lock.json';
+/** Whether the lock file's text says the platform is in owner-only mode. Anything else is not. */
+export function lockSaysOwnerOnly(text) {
+  try {
+    return JSON.parse(text).ownerOnly === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Files that are never a register: the folder's own guide and the project-wide accepted limits. */
 export const REGISTER_EXCLUDED = ['docs/reviews/README.md', 'docs/reviews/ACCEPTED.md'];
+/** A pull request's own register; a section's audit register is not one. */
 export const isRegisterPath = (path) =>
-  /^docs\/reviews\/[A-Za-z0-9._-]+\.md$/.test(path) && !REGISTER_EXCLUDED.includes(path);
+  /^docs\/reviews\/[A-Za-z0-9._-]+\.md$/.test(path) &&
+  !REGISTER_EXCLUDED.includes(path) &&
+  !isAuditRegisterPath(path);
 
-/** The Supabase projects' folders: grain's (gss-staging) and oil and gas (petroleum-staging, F-247). */
+/**
+ * The database folders: accounts (supabase/) and the oil and gas data (petroleum/supabase/). They
+ * become one folder in step 2 of the plan; this list changes with it.
+ */
 export const DATABASE_ROOTS = ['supabase', 'petroleum/supabase'];
 
-// Governance (the owner's decision, 2026-11-09): the rules and machinery that decide merging, and the
-// documents that set the project's rules. Held for the owner's approval of the exact commit, so the
-// process can never loosen its own safeguards unattended; also meets every high-risk requirement.
+// The four tiers (docs/PETROLEUM_SPLIT_PLAN.md §3.2, docs/AI_WORKFLOW.md §11.6). A path's tier is
+// the least a change to it can be; Codex's review names the tier it found, and a register that
+// states a higher one is held to it (review-gate.js).
+//
+// Governance: the rules and machinery that decide merging, and the documents that set the project's
+// rules. Held for the owner's approval of the exact commit, so the process can never loosen its own
+// safeguards unattended; also meets every high-risk requirement.
 const GOVERNANCE = [
+  // Every workflow, switched on or off (.github/workflows-off/), loader workflows included.
   /^\.github\//,
   // Agent instructions and configuration at any depth (F-150-D1-04).
   /(^|\/)\.(claude|gemini|codex|cursor)\//,
   /(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$/,
   /(^|\/)\.cursorrules$/,
+  // The gate's scripts and tests, the owner-only lock (scripts/review-lock.json), the merge guard
+  // and the documents' size check.
   /^scripts\/(review-|guard-)/,
-  /^MASTER_PROJECT_SPECIFICATION\.md$/,
-  /^docs\/(AI_WORKFLOW|AI_CODING_SYSTEM|TRADING_RULES|ACCEPTANCE_TESTS)\.md$/,
+  // The plan that sets the steps, the locks and the review sections.
+  /^docs\/PETROLEUM_SPLIT_PLAN\.md$/,
+  /^docs\/(AI_WORKFLOW|AI_CODING_SYSTEM)\.md$/,
   /^docs\/reviews\/(README|ACCEPTED)\.md$/,
+  // A section's audit register carries the owner's sign-off: it changes only with his approval.
+  /^docs\/reviews\/AUDIT-[A-Z]\.md$/,
+  // Came with the copy and describe the other platform; they stay governance until they are removed.
+  /^MASTER_PROJECT_SPECIFICATION\.md$/,
+  /^docs\/(TRADING_RULES|ACCEPTANCE_TESTS)\.md$/,
 ];
-// High risk (AGENTS.md: database, auth, money, phone and Claude integrations; dependencies and the
-// Worker's configuration). Merged automatically only after the stronger checks (§11.6): a design
-// review, a final full review that approves, append-only migrations with database tests.
+// High risk: a design review before the code and a final review of the whole pull request (§11.6).
 const HIGH = [
+  // The database: migrations, grants, policies, pgTAP tests, local configuration.
   /^supabase\//,
-  // The oil and gas database (petroleum-staging, F-247).
   /^petroleum\/supabase\//,
-  /^packages\/trading-engine\//,
   /^packages\/database\//,
-  // The whole API Worker, tests apart: it is where organization isolation, permissions and every
-  // database write are enforced (F-150-R3-01).
-  /^apps\/api\/src\/(?!.*\.test\.ts$)/,
-  /^packages\/domain\/src\/(callbacks|calls|drafts|freight|fx|members|money|png|quotes|readings|summaries|terms)[.-]/,
-  // The API's routing (which routes are public and which need sign-in), the web app's sign-in, and
-  // its API, FX, freight and quote logic (F-150-R1-03).
-  /^apps\/api\/src\/(index|respond)\.ts$/,
-  /^packages\/domain\/src\/index\.ts$/,
+  // The whole Worker, its tests apart: every route, read-only ones too (a route decides who sees
+  // data), the scheduled job, and everything sent to another company's service (F-150-R3-01).
+  /^apps\/api\/(?!.*\.test\.ts$)/,
+  // The loaders and the scripts that build shipped or loaded data, their tests apart. (Their
+  // workflows are governance.)
+  /^scripts\/(?!.*\.test\.js$)/,
+  // The domain package, its tests apart: the readers of each publisher's files, the calculations
+  // and the contracts between the Worker and the screens. The plan names "the calculation modules";
+  // the whole package is taken, so that a new module is never normal for want of a line here.
+  /^packages\/domain\/src\/(?!.*\.test\.ts$)/,
+  // Files served with the app are open to anyone, with no sign-in: only open data may be among them.
+  /^apps\/web\/public\//,
+  // The web app's sign-in and its calls to the API (F-150-R1-03).
   /^apps\/web\/src\/auth\//,
-  /^apps\/web\/src\/lib\/(api|freight|fx|orderBook|quotes|supabase|workspaceQuotes)\./,
+  /^apps\/web\/src\/lib\/(api|supabase)\./,
+  // The other platform's money logic, until the strip removes it (step 2).
+  /^apps\/web\/src\/lib\/(freight|fx|orderBook|quotes|workspaceQuotes)\./,
   /(^|\/)wrangler\.jsonc?$/,
   /(^|\/)package\.json$/,
   /^pnpm-(lock|workspace)\.yaml$/,
   /^\.env\.example$/,
 ];
-// Documents that record the owner's decisions: reviewed like code, never "documents only".
-const NORMAL = [/^docs\/(DECISIONS|DATA_MODEL|API|ARCHITECTURE)\.md$/];
-// Low risk: documents, tests and style sheets only.
-const LOW = [/\.md$/, /^tests\/e2e\//, /\.test\.[cm]?[jt]sx?$/, /\.css$/];
+// Never cosmetic, whatever their kind: documents that record the owner's decisions and the
+// contracts (reviewed like code), and the token files that carry status and legend colours. Tests
+// changed on their own, and everything not named here, are normal too (fileTier's last line).
+const NORMAL = [
+  /^docs\/(DECISIONS|DATA_MODEL|API|ARCHITECTURE)\.md$/,
+  /^apps\/web\/src\/styles\/tokens\//,
+];
+// Cosmetic: CI and a look on staging, no Codex round. Other documents, and style sheets other than
+// the token files. What a style sheet may never do under this tier (hide a source line or a
+// warning, change a status colour, remove keyboard focus) is a rule Claude keeps, and Codex's
+// reviews name the tier they find (§11.6).
+const COSMETIC = [/\.md$/, /\.css$/];
 
 export function fileTier(path) {
   if (GOVERNANCE.some((re) => re.test(path))) return 'governance';
   if (HIGH.some((re) => re.test(path))) return 'high';
   if (NORMAL.some((re) => re.test(path))) return 'normal';
-  if (LOW.some((re) => re.test(path))) return 'low';
+  if (COSMETIC.some((re) => re.test(path))) return 'cosmetic';
   return 'normal';
 }
 
-const TIER_ORDER = { low: 0, normal: 1, high: 2, governance: 3 };
+export const TIERS = ['cosmetic', 'normal', 'high', 'governance'];
+const TIER_ORDER = Object.fromEntries(TIERS.map((tier, i) => [tier, i]));
+/** The higher of two tiers; a name that is not a tier counts as the lowest. */
+export const higherTier = (a, b) => ((TIER_ORDER[b] ?? 0) > (TIER_ORDER[a] ?? 0) ? b : a);
 /** Tiers that must meet the stronger high-risk requirements. */
 export const STRONG_TIERS = ['high', 'governance'];
 
 /** The highest tier among the changed files, with the files that set it. */
 export function changeTier(paths) {
-  let tier = 'low';
-  for (const path of paths)
-    if (TIER_ORDER[fileTier(path)] > TIER_ORDER[tier]) tier = fileTier(path);
+  let tier = 'cosmetic';
+  for (const path of paths) tier = higherTier(tier, fileTier(path));
   return { tier, because: paths.filter((path) => fileTier(path) === tier) };
 }
 
-/** Documents only (Markdown outside the governance files): no Codex review needed. */
-export const documentsOnly = (paths) =>
-  paths.length > 0 && paths.every((path) => path.endsWith('.md') && fileTier(path) === 'low');
+/** An ordinary document: Markdown outside the governance files and the documents reviewed like code. */
+export const isDocument = (path) => path.endsWith('.md') && fileTier(path) === 'cosmetic';
+/** Documents only: no Codex review needed. */
+export const documentsOnly = (paths) => paths.length > 0 && paths.every(isDocument);
+/** Cosmetic only (documents and decorative style sheets): no Codex review needed. */
+export const cosmeticOnly = (paths) =>
+  paths.length > 0 && paths.every((path) => fileTier(path) === 'cosmetic');
 
 function tableAfter(lines, heading) {
   const start = lines.findIndex((line) => line.trim().toLowerCase() === heading.toLowerCase());
@@ -194,6 +264,10 @@ export function parseRegister(text) {
   const status = /^- Status: (\w+)/m.exec(text)?.[1] ?? null;
   if (!['open', 'complete', 'escalated'].includes(status ?? ''))
     problems.push('No "- Status: open | complete | escalated" line.');
+  // The tier the register states ("- Risk tier: high"): the paths' tier, or the higher one Codex's
+  // review found. The gate holds the pull request to the higher of the two (§11.6).
+  const statedTier = /^- Risk tier: (\w+)/m.exec(text)?.[1] ?? null;
+  const tier = TIERS.includes(statedTier) ? statedTier : null;
 
   const reviewRows = tableAfter(lines, '## Reviews');
   const findingRows = tableAfter(lines, '## Findings');
@@ -250,7 +324,7 @@ export function parseRegister(text) {
         `Finding ${finding.id}: status "${finding.status}" is not one of ${STATUSES.join(', ')}.`,
       );
   }
-  return { id, status, reviews, findings, problems };
+  return { id, status, tier, reviews, findings, problems };
 }
 
 const blank = (cell) => !cell || cell === '—' || cell === '-';
@@ -463,4 +537,237 @@ export function codeReviewChain(register) {
   return register.reviews
     .filter((review) => review.mode !== 'design' && review.result !== 'failed')
     .sort((a, b) => Number(a.round) - Number(b.round));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Audit registers (docs/reviews/AUDIT-<A to H>.md; docs/AI_WORKFLOW.md §11.7). An audit reviews
+// what stands at one commit, from an explicit list of files, not a change. The register records
+// the files read and any left out, each audit round, each finding and its verified fix, the tests,
+// the reconciliation against the publisher's own files, and the owner's sign-off.
+
+/**
+ * A short digest of the list of files an audit round reads: the runner prints it, the register's
+ * Audits table records it (List), and the check requires the last round's to be the list as it
+ * stands, so a file added to the list afterwards cannot pass as read.
+ */
+export const auditListDigest = (paths) =>
+  createHash('sha256')
+    .update([...paths].sort().join('\n'))
+    .digest('hex')
+    .slice(0, 12);
+
+/** Finding statuses of an audit. Nothing is "pre-existing" in an audit: unchanged code is in scope. */
+export const AUDIT_STATUSES = STATUSES.filter((status) => status !== 'pre-existing');
+
+const leftOut = (cell) => /^left out: \S/.test(cell ?? '');
+
+/**
+ * Reads an audit register. Returns { id, section, status, signedOff, files, audits, findings,
+ * tests, reconciliation, problems }: `problems` lists what is malformed.
+ */
+export function parseAuditRegister(text) {
+  const lines = text.split(/\r?\n/);
+  const problems = [];
+  const id = /^# Audit register: (AUDIT-[A-Z])\b/.exec(lines[0] ?? '')?.[1] ?? null;
+  if (!id) problems.push('The first line must be "# Audit register: AUDIT-<letter> …".');
+  const section = id?.slice(-1) ?? null;
+  const status = /^- Status: (\w+)/m.exec(text)?.[1] ?? null;
+  if (!['open', 'reviewed'].includes(status ?? ''))
+    problems.push('No "- Status: open | reviewed" line.');
+  // "- Signed off: 1a2b3c4 (the owner, 2026-12-10)"; "—" until then.
+  const signedOff = shaOf(/^- Signed off: `?([0-9a-f]{7,40})`?/m.exec(text)?.[1] ?? '');
+
+  const table = (heading) => {
+    const rows = tableAfter(lines, heading);
+    if (!rows) problems.push(`No "${heading}" table.`);
+    return rows ?? [];
+  };
+  const files = table('## Files').map((row) => ({
+    path: (row.path ?? '').replace(/`/g, '').trim(),
+    kind: row.kind,
+    read: row.read,
+  }));
+  const seenFiles = new Set();
+  for (const file of files) {
+    if (!file.path || /\s/.test(file.path)) problems.push(`Files: "${file.path}" is not one path.`);
+    if (seenFiles.has(file.path)) problems.push(`Files: ${file.path} is listed twice.`);
+    seenFiles.add(file.path);
+    if (!['section', 'shared'].includes(file.kind))
+      problems.push(`Files: ${file.path}: kind "${file.kind}" is not section or shared.`);
+    if (file.read !== 'yes' && !leftOut(file.read))
+      problems.push(`Files: ${file.path}: Read "${file.read}" is not yes or "left out: <reason>".`);
+  }
+
+  const audits = table('## Audits').map((row) => ({
+    round: row.round,
+    commit: shaOf(row.commit ?? ''),
+    list: (row.list ?? '').replace(/`/g, '').trim(),
+    result: row.result,
+    findings: row.findings,
+  }));
+  for (const audit of audits) {
+    if (!/^\d+$/.test(audit.round ?? ''))
+      problems.push(`Audit round "${audit.round}" is not a number.`);
+    if (!audit.commit) problems.push(`Audit ${audit.round}: no commit.`);
+    if (!['approve', 'needs-attention', 'failed'].includes(audit.result))
+      problems.push(
+        `Audit ${audit.round}: result "${audit.result}" is not approve, needs-attention or failed.`,
+      );
+  }
+
+  const findings = table('## Findings').map((row) => ({
+    id: row.id,
+    severity: row.sev,
+    status: row.status,
+    round: row.round,
+    commit: shaOf(row.commit ?? ''),
+    where: row.where,
+    summary: row.summary,
+    evidence: row.evidence,
+    fix: row.fix,
+    test: row.test,
+    verified: row.verified,
+  }));
+  const seen = new Set();
+  for (const finding of findings) {
+    if (seen.has(finding.id)) problems.push(`Finding ${finding.id} is listed twice.`);
+    seen.add(finding.id);
+    if (!finding.id?.startsWith(`${id}-`))
+      problems.push(`Finding "${finding.id}" does not start with ${id}-.`);
+    if (!SEVERITIES.includes(finding.severity))
+      problems.push(`Finding ${finding.id}: severity "${finding.severity}" is not P1, P2 or P3.`);
+    if (!AUDIT_STATUSES.includes(finding.status))
+      problems.push(
+        `Finding ${finding.id}: status "${finding.status}" is not one of ${AUDIT_STATUSES.join(', ')}.`,
+      );
+  }
+
+  const tests = table('## Tests').map((row) => ({
+    commit: shaOf(row.commit ?? ''),
+    ran: row['what ran'],
+    result: row.result,
+  }));
+  const reconciliation = table('## Reconciliation').map((row) => ({
+    run: row.run,
+    commit: shaOf(row.commit ?? ''),
+    edition: row["publisher's edition"],
+    record: row.record,
+    result: row.result,
+    approvedBy: row['approved by'],
+  }));
+  return {
+    id,
+    section,
+    status,
+    signedOff,
+    files,
+    audits,
+    findings,
+    tests,
+    reconciliation,
+    problems,
+  };
+}
+
+const sameCommit = (a, b) => Boolean(a && b) && (a.startsWith(b) || b.startsWith(a));
+
+/** The audit rounds that completed, in order. A failed attempt is not a round. */
+export const completedAudits = (register) =>
+  register.audits
+    .filter((audit) => audit.result !== 'failed')
+    .sort((a, b) => Number(a.round) - Number(b.round));
+/** The commit the section stands reviewed at: the one its last completed audit round read. */
+export const auditedCommit = (register) => completedAudits(register).at(-1)?.commit ?? null;
+/** The files an audit round reads whole (not the ones left out). */
+export const auditedFiles = (register) =>
+  register.files.filter((file) => file.read === 'yes').map((file) => file.path);
+
+/** The later, completed audit round named in a fixed finding's Verified column, if there is one. */
+export function verifyingAudit(register, finding) {
+  const round = /^R?(\d+)$/.exec(finding.verified ?? '')?.[1];
+  if (!round) return null;
+  const foundIn = Number(/-R(\d+)-\d+$/.exec(finding.id ?? '')?.[1] ?? finding.round ?? 0);
+  if (Number(round) <= foundIn) return null;
+  return completedAudits(register).find((audit) => audit.round === round) ?? null;
+}
+
+/**
+ * What still stands between an audit register and "reviewed", apart from the git checks
+ * (review-gate.js): the register says reviewed; the last audit round read the list of files as it
+ * stands and approved; every finding is closed, a fix verified by a later round; a P1 or P2 is fixed, rejected
+ * or a duplicate, never accepted or deferred; the tests passed and the reconciliation passed at the
+ * audited commit; and the owner signed off that commit.
+ */
+export function auditBlockers(register) {
+  const blockers = [...register.problems];
+  if (register.status !== 'reviewed') blockers.push(`Status is ${register.status}, not reviewed.`);
+  if (auditedFiles(register).length === 0) blockers.push('No file is listed as read.');
+  const rounds = completedAudits(register);
+  const last = rounds.at(-1);
+  if (!last) blockers.push('No audit round is recorded.');
+  else {
+    if (last.result !== 'approve')
+      blockers.push(`The last audit round (${last.round}) did not approve.`);
+    const digest = auditListDigest(auditedFiles(register));
+    if (last.list !== digest)
+      blockers.push(
+        `The last audit round (${last.round}) read the list ${last.list || '(none recorded)'}, but the Files table is now ${digest}: the list changed after it, so a new round must read it.`,
+      );
+  }
+  if (register.audits.at(-1)?.result === 'failed') blockers.push('The last audit attempt failed.');
+
+  for (const finding of register.findings) {
+    if (BLOCKING_STATUSES.includes(finding.status))
+      blockers.push(`Finding ${finding.id} is ${finding.status}.`);
+    if (finding.status === 'fixed') {
+      if (blank(finding.fix))
+        blockers.push(`Finding ${finding.id} is fixed without its fix commit.`);
+      if (finding.severity !== 'P3' && blank(finding.test))
+        blockers.push(
+          `Finding ${finding.id} (${finding.severity}) is fixed without a regression test (or "n/a: reason").`,
+        );
+      if (!verifyingAudit(register, finding))
+        blockers.push(
+          `Finding ${finding.id} is fixed but no later audit round verified it (Verified column).`,
+        );
+    }
+    if (
+      ['rejected', 'duplicate', 'accepted-limitation'].includes(finding.status) &&
+      blank(finding.evidence)
+    )
+      blockers.push(`Finding ${finding.id} is ${finding.status} without evidence.`);
+    if (finding.status === 'accepted-limitation' && finding.severity !== 'P3')
+      blockers.push(
+        `Finding ${finding.id} (${finding.severity}) is an accepted limitation: in an audit a P1 or P2 is fixed, never accepted or deferred.`,
+      );
+  }
+
+  const audited = auditedCommit(register);
+  const test = register.tests.at(-1);
+  if (!test) blockers.push('No test run is recorded.');
+  else if (test.result !== 'pass')
+    blockers.push(`The last test run says ${test.result}, not pass.`);
+  else if (!sameCommit(test.commit, audited))
+    blockers.push(`The last test run was at ${test.commit}, not the audited commit ${audited}.`);
+
+  const run = register.reconciliation.at(-1);
+  if (!run) blockers.push('No reconciliation is recorded.');
+  else {
+    const notApplicable = /^n\/a: \S/.test(run.result ?? '');
+    if (run.result !== 'pass' && !notApplicable)
+      blockers.push(
+        `The last reconciliation says "${run.result}", not pass (or "n/a: <reason>" for a section that holds no publisher's data).`,
+      );
+    if (blank(run.approvedBy))
+      blockers.push('The last reconciliation names no one who approved it.');
+    if (run.result === 'pass' && !run.commit)
+      blockers.push("The last reconciliation names no commit (the loader's, as it ran).");
+  }
+
+  if (!register.signedOff) blockers.push('No owner\'s sign-off ("- Signed off: <commit> …").');
+  else if (!sameCommit(register.signedOff, audited))
+    blockers.push(
+      `The owner signed off ${register.signedOff}, not the audited commit ${audited}: a later audit round needs a new sign-off.`,
+    );
+  return blockers;
 }
