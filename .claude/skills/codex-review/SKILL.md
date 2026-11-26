@@ -87,6 +87,8 @@ To stop for the owner: record the round's findings, set the register's Status to
 
 ## 8. Merge (docs/AI_WORKFLOW.md §11.6)
 
+**First, until the switch-over:** if the pull request adds or changes a file among the migrations, do not ask for automatic merging, whatever the steps below say. Say it is ready, name the other repository's load times (§11.6, "A migration and a load kept apart"), and leave the merge to the owner.
+
 1. **Cosmetic or normal:** `gh pr merge <n> --auto --squash`. GitHub merges once `check` and `Merge policy` pass. The hook refuses it while GitHub does not require the Merge policy (automatic merging not switched on): then say the pull request is ready and leave the merge to the owner.
 2. **High risk:** the same `--auto --squash`, once the evidence check passes locally with its stronger requirements; GitHub merges after `check` and `Merge policy`.
 3. **Governance:** enable `--auto --squash` too, then tell the owner briefly what it changes; the workflow comments the exact `approve-merge <commit>` line, which the owner posts with the terminal command the message gives (a review does not count) as a comment and then adds the label `owner-approved-merge`. Never write that line or add the label yourself; do not push to the pull request while it waits (a push needs a new approval).
