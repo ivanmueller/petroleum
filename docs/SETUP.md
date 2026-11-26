@@ -1,6 +1,6 @@
 # Setting up the platform (the owner, once)
 
-The steps that only an account holder can do, in order. Never paste a password, key or token into a chat: each goes straight into the page named. Claude needs back only what is marked **send to Claude**, none of it secret.
+The steps that only an account holder can do, in order. Never paste a password, key or token into a chat: each goes straight into the page named. Claude needs back only what is marked **send to Claude**, none of it secret. Nothing here changes the code: the repository goes up as it is, and every change after it goes through the strict review.
 
 ## 1. Supabase: its own organization
 
@@ -49,7 +49,7 @@ In `ivanmueller/petroleum`:
 
 3. **Authentication** → **URL Configuration** → **Site URL**: the address from step 3.4.
 4. Cloudflare → **Storage & Databases** → **Hyperdrive** → **Create configuration**. Name: `petroleum-accounts`. Connect to a public database, with the values from Supabase → **Connect** → **Session pooler**: its host, port `5432`, database `postgres`, user `app_api.ubgyatbzjctsgzcsvwgc`, and the password from step 4.2. **Create**.
-5. **Send to Claude** the new configuration's **ID** (32 letters and numbers; not secret). Claude adds it to the Worker's configuration, and the next deploy connects sign-in.
+5. Copy the new configuration's **ID** (32 letters and numbers; not secret). In GitHub: **Settings** → **Secrets and variables** → **Actions** → **Variables** → **New repository variable**: `ACCOUNTS_HYPERDRIVE_ID`, with that ID. Then **Actions** → **Deploy** → **Run workflow** → **Run workflow**. That deploy connects sign-in; no change to the code is needed.
 
 ## 5. Cloudflare: the Worker's own keys
 

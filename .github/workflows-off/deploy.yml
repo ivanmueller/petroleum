@@ -87,9 +87,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          # The accounts connection's ID, a repository variable the owner sets once it exists
+          # (docs/SETUP.md, step 4); until then sign-in is not connected.
+          ACCOUNTS_HYPERDRIVE_ID: ${{ vars.ACCOUNTS_HYPERDRIVE_ID }}
         run: |
           set -o pipefail
-          pnpm --filter @grain/api exec wrangler deploy --env staging \
+          node scripts/deploy-config.js
+          pnpm --filter @grain/api exec wrangler deploy --config wrangler.deploy.json --env staging \
             --var "SUPABASE_PUBLISHABLE_KEY:$SUPABASE_PUBLISHABLE_KEY" | tee "$RUNNER_TEMP/deploy.log"
           url=$(grep -oE 'https://petroleum\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n 1)
           if [ -z "$url" ]; then
