@@ -613,13 +613,16 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   }
   const last = chain.at(-1);
   if (last && isAncestor(last.reviewed, head)) {
-    // The tracker may also change, to record pre-existing findings (F-251-D1-01).
+    // Only this pull request's own register, which no review reads as part of the change, and the
+    // carried record, to record pre-existing findings (F-251-D1-01). Every other file under
+    // docs/reviews/ (the guide, the accepted limits, an audit register) is reviewed like any
+    // file, so a change to one after the last review needs a review too (F-318-D1-04).
     const after = changedFiles(last.reviewed, head).filter(
-      (path) => !path.startsWith('docs/reviews/') && !TRACKER_FILES.includes(path),
+      (path) => path !== result.register && !TRACKER_FILES.includes(path),
     );
     if (after.length)
       result.blockers.push(
-        `Changed after the last review (${last.reviewed}), outside docs/reviews/ and the tracker: ${after.join(', ')}. A re-review must cover them.`,
+        `Changed after the last review (${last.reviewed}), other than this pull request's register and the carried record: ${after.join(', ')}. A re-review must cover them.`,
       );
   }
 
@@ -704,29 +707,41 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
         `${tier} risk: the last code review must be a final review of the whole pull request from the base branch (run-review.js --mode final).`,
       );
     else {
-      // No P3-only exception here (F-150-R2-02), whatever the verdict (F-251-D1-04): every finding
-      // the final review raised is pre-existing, rejected or a duplicate; and the final approves,
-      // or raised only pre-existing findings.
+      // Whatever the verdict (F-251-D1-04), every P1 or P2 the final review raised is
+      // pre-existing, rejected or a duplicate. A P3 may also be an accepted limitation (the
+      // owner's decision of 2026-11-26, F-318, which ends F-150-R2-02's rule that a P3 blocks
+      // here): never confirmed or waiting for a decision, and never fixed, since a fix after the
+      // final is a change no final has read.
       const raised = register.findings.filter((f) =>
         new RegExp(`-R${last.round}-\\d+$`).test(f.id),
       );
+      const settled = (f) =>
+        ['pre-existing', 'rejected', 'duplicate'].includes(f.status) ||
+        (f.severity === 'P3' && f.status === 'accepted-limitation');
       for (const f of raised)
-        if (!['pre-existing', 'rejected', 'duplicate'].includes(f.status))
+        if (!settled(f))
           result.blockers.push(
             `${tier} risk: ${f.id} (${f.severity}, ${f.status}) was raised by the final review; a change after it needs a new final review.`,
           );
-      // The exception needs the round's issue count at 0 (pre-existing findings are not counted):
-      // a higher count is an issue no row accounts for, such as a fix found not fixed (F-251-R2-01).
+      // Whatever the verdict, the round's issue count (pre-existing findings are not counted) is
+      // the number of its rows that are not pre-existing: a higher count is an issue no row
+      // accounts for, such as a fix found not fixed (F-251-R2-01, F-318-D1-01).
+      const own = raised.filter((f) => f.status !== 'pre-existing').length;
+      if (Number.parseInt(last.findings ?? '', 10) !== own)
+        result.blockers.push(
+          `${tier} risk: the final review (round ${last.round}) counts ${last.findings || 'no number of'} issues, and ${own} of its rows are not pre-existing: record every issue it found (a fix found not fixed goes back to confirmed).`,
+        );
+      // A final that did not approve passes only when it raised something and nothing but P3 or
+      // pre-existing findings.
       if (
         last.result !== 'approve' &&
         !(
           raised.length > 0 &&
-          raised.every((f) => f.status === 'pre-existing') &&
-          Number.parseInt(last.findings ?? '', 10) === 0
+          raised.every((f) => f.status === 'pre-existing' || f.severity === 'P3')
         )
       )
         result.blockers.push(
-          `${tier} risk: the final review (round ${last.round}) must approve, or raise only pre-existing findings; it says ${last.result}.`,
+          `${tier} risk: the final review (round ${last.round}) must approve, or raise only P3 or pre-existing findings; it says ${last.result}.`,
         );
     }
     const designs = register.reviews.filter(

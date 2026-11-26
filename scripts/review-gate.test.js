@@ -567,29 +567,163 @@ describe('review evidence check', () => {
     assert.ok(!testedBlockers.some((b) => /migration/i.test(b)), testedBlockers.join('\n'));
   });
 
-  // F-150-R2-02: the final review must approve, even when it raised only P3 findings.
-  test('a high-risk final review that needs attention does not pass, even with only P3', () => {
-    branch('highfinalp3');
-    const d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
-    const c1 = commit({ 'apps/api/src/telnyx.ts': 'export const t = 1;\n' }, 'code');
-    const head = commit(
-      {
-        'docs/reviews/F-900.md': register({
-          reviews: [
-            { round: 'D1', mode: 'design', reviewed: d1, result: 'approve' },
-            { round: '1', mode: 'final', base: main, reviewed: c1, result: 'needs-attention' },
-          ],
-          findings: [{ id: 'F-900-R1-01', sev: 'P3', status: 'rejected', evidence: 'cosmetic' }],
-        }),
-      },
-      'register',
-    );
-    const outcome = evaluate({ base: main, head });
-    assert.ok(
-      outcome.blockers.some((b) => /final review .* must approve/.test(b)),
-      outcome.blockers.join('\n'),
-    );
-    assert.equal(mergeDecision(outcome).merge, false);
+  // F-318 (the owner's decision of 2026-11-26, which ends F-150-R2-02): a final review of a
+  // high-risk or governance change passes with only P3 findings left, each settled with evidence.
+  describe('a final review that raised only P3 findings', () => {
+    let d1;
+    let c1;
+    const start = (name, path = 'apps/api/src/telnyx.ts') => {
+      branch(name);
+      d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+      c1 = commit({ [path]: 'export const t = 1;\n' }, 'code');
+    };
+    const outcomeOf = ({ result, count, findings, extra = {} }) =>
+      evaluate({
+        base: main,
+        head: commit(
+          {
+            ...extra,
+            'docs/reviews/F-900.md': register({
+              reviews: [
+                { round: 'D1', mode: 'design', reviewed: d1, result: 'approve' },
+                { round: '1', mode: 'final', base: main, reviewed: c1, result, findings: count },
+              ],
+              findings,
+            }),
+          },
+          'register',
+        ),
+      });
+    const p3 = (status, more = {}) => ({
+      id: 'F-900-R1-01',
+      sev: 'P3',
+      status,
+      evidence: 'minor',
+      ...more,
+    });
+
+    test('passes when each P3 is rejected, a duplicate or an accepted limitation', () => {
+      start('finalp3ok');
+      for (const result of ['needs-attention', 'approve'])
+        for (const status of ['rejected', 'duplicate', 'accepted-limitation']) {
+          const outcome = outcomeOf({ result, count: 1, findings: [p3(status)] });
+          assert.equal(outcome.tier, 'high');
+          assert.deepEqual(outcome.blockers, [], `${result}, ${status}`);
+          assert.equal(mergeDecision(outcome).merge, true);
+        }
+    });
+
+    test('a P3 left confirmed, waiting for a decision or fixed does not pass', () => {
+      start('finalp3open');
+      for (const status of ['confirmed', 'requires-decision', 'fixed']) {
+        const outcome = outcomeOf({
+          result: 'needs-attention',
+          count: 1,
+          findings: [p3(status, { fix: c1, verified: 'R1' })],
+        });
+        assert.ok(
+          outcome.blockers.some((b) =>
+            new RegExp(`F-900-R1-01 \\(P3, ${status}\\) was raised by the final review`).test(b),
+          ),
+          `${status}: ${outcome.blockers.join('\n')}`,
+        );
+        assert.equal(mergeDecision(outcome).merge, false);
+      }
+    });
+
+    test('a P2 beside the P3 does not pass, accepted or rejected', () => {
+      start('finalp3p2');
+      const p2 = (status) => ({ id: 'F-900-R1-02', sev: 'P2', status, evidence: 'why' });
+      const accepted = outcomeOf({
+        result: 'approve',
+        count: 2,
+        findings: [p3('accepted-limitation'), p2('accepted-limitation')],
+      }).blockers;
+      assert.ok(
+        accepted.some((b) =>
+          /F-900-R1-02 \(P2, accepted-limitation\) was raised by the final review/.test(b),
+        ),
+        accepted.join('\n'),
+      );
+      assert.ok(accepted.some((b) => /F-900-R1-02 \(P2\) is an accepted limitation/.test(b)));
+      const rejected = outcomeOf({
+        result: 'needs-attention',
+        count: 2,
+        findings: [p3('accepted-limitation'), p2('rejected')],
+      }).blockers;
+      assert.ok(
+        rejected.some((b) => /must approve, or raise only P3 or pre-existing/.test(b)),
+        rejected.join('\n'),
+      );
+    });
+
+    // F-318-D1-01: the count is checked whatever the verdict, so a fix found not fixed cannot
+    // hide behind an approving final and an accepted P3.
+    test('an issue count that is not the number of rows does not pass, whatever the verdict', () => {
+      start('finalp3count');
+      for (const result of ['needs-attention', 'approve'])
+        for (const count of [2, 0, 'x']) {
+          const outcome = outcomeOf({
+            result,
+            count,
+            findings: [p3('accepted-limitation')],
+          });
+          assert.ok(
+            outcome.blockers.some((b) => /1 of its rows are not pre-existing/.test(b)),
+            `${result}, ${count}: ${outcome.blockers.join('\n')}`,
+          );
+          assert.equal(mergeDecision(outcome).merge, false);
+        }
+      const none = outcomeOf({ result: 'approve', count: 1, findings: [] });
+      assert.ok(none.blockers.some((b) => /0 of its rows are not pre-existing/.test(b)));
+    });
+
+    test('a final that needs attention and has no finding row does not pass', () => {
+      start('finalp3none');
+      const outcome = outcomeOf({ result: 'needs-attention', count: 0, findings: [] });
+      assert.ok(
+        outcome.blockers.some((b) => /must approve, or raise only P3 or pre-existing/.test(b)),
+        outcome.blockers.join('\n'),
+      );
+    });
+
+    test('governance: the same rule, and the merge still waits for the owner', () => {
+      start('finalp3gov', 'scripts/review-extra.js');
+      const outcome = outcomeOf({
+        result: 'needs-attention',
+        count: 1,
+        findings: [p3('accepted-limitation')],
+      });
+      assert.equal(outcome.tier, 'governance');
+      assert.deepEqual(outcome.blockers, []);
+      assert.equal(mergeDecision(outcome).merge, false);
+      assert.equal(mergeDecision(outcome, { ownerApprovedHead: true }).merge, true);
+      const open = outcomeOf({ result: 'needs-attention', count: 1, findings: [p3('confirmed')] });
+      assert.equal(mergeDecision(open, { ownerApprovedHead: true }).merge, false);
+    });
+
+    // F-318-D1-04: after the last review only this pull request's own register and the carried
+    // record may change; the rest of docs/reviews/ is reviewed like any file.
+    test('another file under docs/reviews/ changed after the final needs a review', () => {
+      start('finalafter');
+      for (const path of [
+        'docs/reviews/ACCEPTED.md',
+        'docs/reviews/README.md',
+        'docs/reviews/AUDIT-A.md',
+        'docs/reviews/notes.txt',
+      ]) {
+        const outcome = outcomeOf({
+          result: 'approve',
+          count: 0,
+          findings: [],
+          extra: { [path]: 'changed after the final\n' },
+        });
+        assert.ok(
+          outcome.blockers.some((b) => /Changed after the last review/.test(b) && b.includes(path)),
+          `${path}: ${outcome.blockers.join('\n')}`,
+        );
+      }
+    });
   });
 
   test('a serious finding cannot be left as an accepted limitation in high risk', () => {
@@ -1095,9 +1229,9 @@ describe('review evidence check', () => {
       );
     });
 
-    // High risk and governance: the final review may raise only pre-existing findings, whatever
-    // its verdict (F-251-D1-04; no P3 exception, F-150-R2-02).
-    test('a final review that raised only pre-existing findings passes; one with a P3 does not', () => {
+    // High risk and governance: a final review that raised only pre-existing findings passes,
+    // whatever its verdict (F-251-D1-04); a P3 beside them may be an accepted limitation (F-318).
+    test('a final review that raised only pre-existing findings passes, with an accepted P3 too', () => {
       const { onBase } = setup('pre-final');
       git('switch', '-q', '-c', 'pre-final-plan-first', onBase);
       const plan = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
@@ -1147,7 +1281,7 @@ describe('review evidence check', () => {
         'register: an issue no row accounts for',
       );
       const countedBlockers = evaluate({ base: onBase, head: counted }).blockers;
-      assert.ok(countedBlockers.some((b) => /must approve, or raise only pre-existing/.test(b)));
+      assert.ok(countedBlockers.some((b) => /counts 1 issues, and 0 of its rows/.test(b)));
       assert.ok(countedBlockers.some((b) => /did not approve/.test(b)));
       // F-251-R5-01: the same when the final approves (a fix found not fixed beside it).
       const approvedCounted = commit(
@@ -1182,11 +1316,7 @@ describe('review evidence check', () => {
         },
         'register: an approving final with a P3',
       );
-      assert.ok(
-        evaluate({ base: onBase, head: withP3 }).blockers.some((b) =>
-          /F-900-R1-02 \(P3, accepted-limitation\) was raised by the final review/.test(b),
-        ),
-      );
+      assert.deepEqual(evaluate({ base: onBase, head: withP3 }).blockers, []);
     });
   });
 
