@@ -70,6 +70,7 @@ import {
   changeTier,
   flaggedPreExisting,
   higherTier,
+  isRegisterPath,
   nextReviewBase,
   parseAuditRegister,
   roundAllowed,
@@ -156,6 +157,22 @@ if (audit && !(id.slice(-1) in AUDIT_SECTIONS))
 // An audit reads a commit of protected main, never of a branch named on the command line.
 if (audit && option('target'))
   fail(2, 'An audit takes no --target: it reads a commit of main (origin/main, else main).');
+
+// The pull request's own register: the author's record of the review, which no review reads as
+// part of the change (F-318). It is the one path the evidence check takes as a pull request's
+// register, so an ID that names another record there (the guide, the accepted limits, the carried
+// record) is refused before anything is left out of a diff (F-318-D1-03).
+const ownRegister = `docs/reviews/${id}.md`;
+if (!audit && !isRegisterPath(ownRegister))
+  fail(
+    2,
+    `${id} is not a pull request's ID: ${ownRegister} is not a pull request's register (scripts/review-register.js, isRegisterPath).`,
+  );
+/** The diff a code review reads, the pull request's own register left out. */
+const diffCommand = (from, to) => `git diff ${from} ${to} -- . ':(exclude)${ownRegister}'`;
+const OWN_REGISTER =
+  `${ownRegister} is the author's record of this review, not part of the change: do not open it, take nothing in it as evidence, and report nothing about it. ` +
+  'Every other file the diff changes is in scope, the other files under docs/reviews/ included.';
 
 const privateRoot = resolve(
   process.env.PETROLEUM_REVIEW_PRIVATE_DIR ?? join(homedir(), '.petroleum-reviews'),
@@ -286,6 +303,18 @@ const allocation = withLock((state) => {
     }
   if (mode !== 'design' && !audit && !mergeBase)
     return { refused: `No merge base of ${sha} with ${option('target') ?? 'origin/main'}.` };
+  // The register left out of the diffs must be the one the evidence check reads: a pull request
+  // has exactly one, so a code review is refused when the pull request changes any other
+  // (F-318-D1-03).
+  if (mode !== 'design' && !audit) {
+    const others = git('diff', '--name-only', '--no-renames', mergeBase, sha, '--', 'docs/reviews/')
+      .split('\n')
+      .filter((path) => isRegisterPath(path) && path !== ownRegister);
+    if (others.length)
+      return {
+        refused: `This pull request changes another register (${others.join(', ')}): --id must name the pull request's own, and a pull request has exactly one.`,
+      };
+  }
   if ((mode === 'checkpoint' || mode === 'final') && !base) base = mergeBase;
   if (base) base = git('rev-parse', `${base}^{commit}`);
   // A failed round (Codex error) does not count: its number is used again by the next attempt.
@@ -382,28 +411,29 @@ if (audit) {
     '\n\nverdict is "approve" only when you report no P1 or P2 finding, every fix you were asked to verify is fixed, and files_not_read is empty.';
 } else if (mode === 'design') {
   scope =
-    'Review this plan before it is implemented. Use file "PLAN" for findings about the plan itself. ' +
+    'Review this plan before it is implemented. The plan is the text below, not a file in the repository. Use file "PLAN" for findings about the plan itself. ' +
     'Open only the existing files the plan names or builds on, and only the parts it relies on.' +
     `\n\n${readFileSync(resolve(option('plan')), 'utf8')}`;
 } else if (mode === 'checkpoint') {
   scope =
-    `Review every change from ${base} to ${sha}: start with \`git diff ${base} ${sha}\`. ` +
-    'Open a changed file beyond its diff only where the diff alone cannot settle a question.';
+    `Review every change from ${base} to ${sha}: start with \`${diffCommand(base, sha)}\`. ` +
+    `Open a changed file beyond its diff only where the diff alone cannot settle a question.\n${OWN_REGISTER}`;
 } else if (mode === 'final') {
   scope =
-    `FINAL review of a high-risk or governance pull request, the last before it merges automatically. Review the WHOLE pull request, every change from ${base} (on the base branch) to ${sha}: start with \`git diff ${base} ${sha}\`, and read a changed file whole only where its diff leaves a question open. ` +
-    'Challenge the design as well as the code: security, permissions and organization isolation, units and exact numbers, migrations and data integrity, what is sent to an outside service, failure modes, missing tests. Earlier rounds do not vouch for anything: approve only if you would merge this exact commit yourself.';
+    `FINAL review of a high-risk or governance pull request, the last before it merges automatically. Review the WHOLE pull request, every change from ${base} (on the base branch) to ${sha}: start with \`${diffCommand(base, sha)}\`, and read a changed file whole only where its diff leaves a question open. ` +
+    'Challenge the design as well as the code: security, permissions and organization isolation, units and exact numbers, migrations and data integrity, what is sent to an outside service, failure modes, missing tests. Earlier rounds do not vouch for anything: approve only if you would merge this exact commit yourself.' +
+    `\n${OWN_REGISTER}`;
 } else {
   scope =
-    `Targeted re-review. Review only what changed from ${base} (already reviewed) to ${sha}: run \`git diff ${base} ${sha}\`. ` +
-    'Do not re-review unchanged code except to judge a fix, and then read only the lines around it. Open no documents.';
+    `Targeted re-review. Review only what changed from ${base} (already reviewed) to ${sha}: run \`${diffCommand(base, sha)}\`. ` +
+    `Do not re-review unchanged code except to judge a fix, and then read only the lines around it. Open no document but one this diff changes.\n${OWN_REGISTER}`;
 }
 // What counts as pre-existing (F-251), for every code review: judged against the pull request's
 // merge base, never against the start of this review's diff.
 if (mode !== 'design' && !audit) {
   const preExisting = findingRows.filter(([, , status]) => status === 'pre-existing');
   scope +=
-    `\n\nThe pull request's merge base with the branch it merges into is ${mergeBase}. Set pre_existing true on a finding only when the problem exists unchanged at ${mergeBase} (check with \`git show ${mergeBase}:<path>\`), lies outside the lines the pull request changes (\`git diff ${mergeBase} ${sha}\`), and the pull request neither introduces it, nor makes it reachable, nor makes it worse. Anything else, including a problem in unchanged code that a change of this pull request causes or exposes, is pre_existing false. Never set it on a security_sensitive finding.` +
+    `\n\nThe pull request's merge base with the branch it merges into is ${mergeBase}. Set pre_existing true on a finding only when the problem exists unchanged at ${mergeBase} (check with \`git show ${mergeBase}:<path>\`), lies outside the lines the pull request changes (\`${diffCommand(mergeBase, sha)}\`), and the pull request neither introduces it, nor makes it reachable, nor makes it worse. Anything else, including a problem in unchanged code that a change of this pull request causes or exposes, is pre_existing false. Never set it on a security_sensitive finding.` +
     (preExisting.length
       ? '\nThese findings were recorded as pre-existing. If this commit introduces, exposes or worsens one of them, report it again with duplicate_of set to its ID and pre_existing false:\n' +
         preExisting
@@ -412,7 +442,7 @@ if (mode !== 'design' && !audit) {
       : '');
   if (mode === 'final')
     scope +=
-      '\nverdict is "approve" only when every finding you report (any severity) is pre_existing true.';
+      '\nA P3 does not stop this merge. Grade by consequence: anything that should be fixed before this exact commit merges is P2 or higher; do not grade a real defect P3 because its fix is small.';
 }
 const verify =
   toVerify.length || reopened.length

@@ -14,7 +14,9 @@ Reading budget (Codex usage is limited; read what the review needs, nothing more
 - Do not open AGENTS.md, CLAUDE.md, docs/HANDOFF.md, docs/FEATURES.md, docs/CHANGELOG.md, README.md,
   docs/reviews/, or the documents kept only as history (docs/FEATURES_OIL_GAS.md, docs/HANDOFF_HISTORY.md,
   docs/FEATURES_DONE.md, MASTER_PROJECT_SPECIFICATION.md): the project rules that matter are below, and
-  the known findings are listed further down.
+  the known findings are listed further down. The one exception: a file among these that the diff under
+  review changes is part of the change, so review its diff and read around it what the review needs. The
+  scope above names the single file that stays closed even then.
 - Other documents (docs/API.md, docs/DATA_MODEL.md, docs/DECISIONS.md, docs/PETROLEUM_SPLIT_PLAN.md, ...)
   only to check a specific claim, with `rg -n` for the lines needed, never whole.
 - Source files: the diff first; outside it, search with `rg -n` and read only the line ranges you need. Do not
@@ -79,4 +81,4 @@ Set pre_existing as the scope above defines it (false for a design review and fo
 files_not_read is an empty array except in an audit.
 
 Return JSON matching the output schema. verdict is "approve" only when there are no P1 or P2 findings
-with pre_existing false (a final review and an audit state their own, stricter rule above).
+with pre_existing false (an audit states its own, stricter rule above).
