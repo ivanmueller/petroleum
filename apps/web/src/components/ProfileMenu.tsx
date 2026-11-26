@@ -1,10 +1,8 @@
-import { CircleUserRound, FlaskConical, LogOut, Moon, Smartphone } from 'lucide-react';
-import { useState } from 'react';
+import { CircleUserRound, FlaskConical, LogOut, Moon } from 'lucide-react';
 
 import { useDemoData } from '../lib/demo';
 import { useTheme } from '../lib/theme';
 import type { MeState } from '../lib/useMe';
-import { CellPhoneDialog } from './Calling';
 import { Button } from './ui/button';
 import {
   DropdownMenu,
@@ -20,18 +18,17 @@ export interface ProfileUser {
   name: string | null;
   check: MeState['status'];
   onSignOut: () => void;
-  /** The signed-in person's token, for their own settings (their cell phone). */
+  /** The signed-in person's token, for their own settings. */
   token?: string;
 }
 
 /**
- * The profile icon in the top bar, opening who is signed in, their cell phone for calls, the
- * Demo data and Dark mode switches, and sign-out.
+ * The profile icon in the top bar, opening who is signed in, the Demo data and Dark mode
+ * switches, and sign-out.
  */
-export function ProfileMenu({ name, check, onSignOut, token }: ProfileUser) {
+export function ProfileMenu({ name, check, onSignOut }: ProfileUser) {
   const [theme, setTheme] = useTheme();
   const [demo, setDemo] = useDemoData();
-  const [cellOpen, setCellOpen] = useState(false);
   const problem = check === 'error';
   return (
     <>
@@ -61,16 +58,6 @@ export function ProfileMenu({ name, check, onSignOut, token }: ProfileUser) {
             )}
           </div>
           <DropdownMenuSeparator />
-          {token !== undefined && (
-            <DropdownMenuItem
-              onSelect={() => {
-                setCellOpen(true);
-              }}
-            >
-              <Smartphone aria-hidden="true" />
-              Your cell phone
-            </DropdownMenuItem>
-          )}
           <DropdownMenuSwitchItem
             checked={demo}
             onSelect={() => {
@@ -96,9 +83,6 @@ export function ProfileMenu({ name, check, onSignOut, token }: ProfileUser) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {token !== undefined && (
-        <CellPhoneDialog token={token} open={cellOpen} onOpenChange={setCellOpen} />
-      )}
     </>
   );
 }

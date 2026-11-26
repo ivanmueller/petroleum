@@ -22,7 +22,7 @@ import { hasFileColours, readLayerFile } from '../lib/mapLayers';
 import { useLayerApi } from '../lib/layerApi';
 import { message, prepareWithProgress, takesOverview } from '../lib/mapLayerPrepare';
 import { forgetApiAnswers, useApiResource } from '../lib/useApiResource';
-import type { DirectorySession } from '../pages/CounterpartiesPage';
+import type { DirectorySession } from '../lib/session';
 import { ImportArcgisMapForm } from './ArcgisMapImport';
 import { panelEntries } from './MapLayers';
 import { Button } from './ui/button';

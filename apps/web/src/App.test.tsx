@@ -26,32 +26,25 @@ function setViewport(matches: boolean) {
   });
 }
 
+// The menu and top bar are on every page but the map, which fills the window: Team here.
 beforeEach(() => {
+  window.history.replaceState(null, '', '/team');
   mockHealth(Response.json({ status: 'ok', service: 'api' }));
 });
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, 'matchMedia');
   setDemoData(false);
 });
 
-function table() {
-  return screen.getByRole('table');
-}
-
 describe('App shell', () => {
-  it('opens on the workspace, empty until demo data is turned on', () => {
+  it('opens on the map, without the menu, asking a visitor to sign in', () => {
+    window.history.replaceState(null, '', '/');
     render(<App />);
-
-    expect(screen.getByRole('heading', { name: 'Workspace', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Order book' })).toHaveTextContent(
-      'No asks or bids yet.',
-    );
-    expect(table()).toHaveTextContent('No facilities with asks or bids yet.');
-    expect(screen.queryByText('Demo')).not.toBeInTheDocument();
-    // Tests build without a Mapbox token, so the map explains itself (Workspace.test.tsx covers it).
-    expect(screen.getByText('Map not available')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
 });
 
@@ -157,18 +150,16 @@ describe('signed-in user', () => {
 
   it('says "Signed in" when the user has no name set', async () => {
     mockMe(Response.json({ id: 'user-1', email: 'alice@example.test', organizations: [] }));
-    window.history.replaceState(null, '', '/counterparties');
     const user = userEvent.setup();
     render(
       <App account={{ email: 'alice@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
     );
 
-    // The directory's notice appears once the API has answered /me.
+    // The page's notice appears once the API has answered /me.
     expect(await screen.findByText(/You don’t have access yet/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Account' }));
     expect(within(screen.getByRole('menu')).getByText('Signed in')).toBeInTheDocument();
     expect(screen.queryByText(/example\.test/)).not.toBeInTheDocument();
-    window.history.replaceState(null, '', '/');
   });
 
   it('warns on the page, not only in the menu, when the API rejects the session', async () => {
@@ -177,12 +168,12 @@ describe('signed-in user', () => {
       <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
     );
 
-    // Visible without opening anything (Codex review): the workspace stays on screen.
+    // Visible without opening anything (Codex review): the menu stays on screen.
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('The server could not confirm your session.');
     expect(alert).toBeVisible();
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Workspace', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
     // The profile icon is marked too.
     expect(
       screen.getByRole('button', { name: 'Account: session not confirmed' }),
@@ -190,6 +181,8 @@ describe('signed-in user', () => {
   });
 
   it('shows no session warning when the API accepts the session', async () => {
+    // A page with no notice of its own (Team warns a non-admin that only admins manage it).
+    window.history.replaceState(null, '', '/nowhere');
     mockMe(Response.json(ALICE));
     render(
       <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
@@ -256,14 +249,12 @@ describe('signed-in user', () => {
     expect(tag).toHaveAttribute('title', expect.stringMatching(/^Demo data is on/));
     expect(tag?.closest('a')).toBeNull();
     expect(screen.getAllByRole('link', { name: 'GSS' }).length).toBeGreaterThan(0);
-    expect(within(table()).getAllByRole('row')).toHaveLength(10); // header + 9 facilities
 
     await user.click(screen.getByRole('button', { name: 'Account' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Demo data' }));
     await user.keyboard('{Escape}');
     expect(window.localStorage.getItem('gss.demo')).toBeNull();
     expect(screen.queryByText('Demo')).not.toBeInTheDocument();
-    expect(table()).toHaveTextContent('No facilities with asks or bids yet.');
   });
 
   it('shows the switch on when the device is in dark mode and nothing is chosen yet', async () => {
@@ -282,60 +273,26 @@ describe('signed-in user', () => {
   });
 });
 
-describe('narrow screens', () => {
-  it('shows the workspace as tabs instead of the table', () => {
-    setViewport(false);
-    render(<App />);
-
-    expect(screen.getByRole('tablist', { name: 'Workspace view' })).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it('uses the full layout on wide screens', () => {
-    setViewport(true);
-    render(<App />);
-
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    expect(screen.getByRole('table')).toBeInTheDocument();
-  });
-});
-
 describe('navigation', () => {
   afterEach(() => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('marks the current page and moves between pages', async () => {
+  it('marks the current page and opens the map from the menu', async () => {
     render(<App />);
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('link', { name: 'Workspace' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(within(nav).getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
+    // Only the map and Team: the other platform's pages are gone.
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Map', 'Team']);
 
-    await userEvent.click(within(nav).getByRole('link', { name: 'Counterparties' }));
-    expect(within(nav).getByRole('link', { name: 'Counterparties' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(within(nav).getByRole('link', { name: 'Workspace' })).not.toHaveAttribute(
-      'aria-current',
-    );
-    expect(screen.getByText('Sign in to see the counterparties.')).toBeInTheDocument();
-    expect(screen.queryByRole('note')).not.toBeInTheDocument();
-
-    // The map is a view of the Counterparties page, not a menu entry of its own.
-    expect(within(nav).queryByRole('link', { name: 'Map' })).not.toBeInTheDocument();
-  });
-
-  it('keeps the menu entry lit on the pages below it', () => {
-    window.history.replaceState(null, '', '/counterparties/00000000-0000-4000-8000-00000000c001');
-    render(<App />);
-    const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('link', { name: 'Counterparties' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    await userEvent.click(within(nav).getByRole('link', { name: 'Map' }));
+    expect(window.location.pathname).toBe('/');
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
 
   it('shows the full-page map at /map, without the menu, for signed-in members only (F-238)', () => {
@@ -346,87 +303,7 @@ describe('navigation', () => {
     expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
 
-  it('sends the old map coordinates address to the counterparties page', async () => {
-    window.history.replaceState(null, '', '/map/coordinates');
-    render(<App />);
-    await waitFor(() => {
-      expect(window.location.pathname + window.location.search).toBe('/counterparties');
-    });
-  });
-
-  it('links Bids & offers and Freight in the menu', () => {
-    render(<App />);
-    expect(screen.getAllByRole('link', { name: 'Bids & offers' })[0]).toHaveAttribute(
-      'href',
-      '/quotes',
-    );
-    expect(screen.getAllByRole('link', { name: 'Freight' })[0]).toHaveAttribute('href', '/freight');
-  });
-
-  it('counts the person’s follow-ups overdue or due today beside Follow-ups in the menu', async () => {
-    const fetchMock = vi.fn((url: string) =>
-      Promise.resolve(
-        url === '/api/v1/me'
-          ? Response.json(ALICE)
-          : url === '/api/v1/follow-ups/count?organization_id=org-a'
-            ? Response.json({ overdue: 2, dueToday: 1 })
-            : Response.json({ status: 'ok', service: 'api' }),
-      ),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    render(
-      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
-    );
-    const nav = screen.getByRole('navigation', { name: 'Main' });
-    const link = await within(nav).findByRole('link', {
-      name: 'Follow-ups, 3 overdue or due today',
-    });
-    expect(link).toHaveAttribute('href', '/follow-ups');
-  });
-
-  it('adds the calls to GSS’s number waiting on the person to the count (F-132)', async () => {
-    const fetchMock = vi.fn((url: string) =>
-      Promise.resolve(
-        url === '/api/v1/me'
-          ? Response.json(ALICE)
-          : url === '/api/v1/follow-ups/count?organization_id=org-a'
-            ? Response.json({ overdue: 1, dueToday: 0 })
-            : url === '/api/v1/callbacks/count?organization_id=org-a'
-              ? Response.json({ open: 2 })
-              : Response.json({ status: 'ok', service: 'api' }),
-      ),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    render(
-      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
-    );
-    const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(
-      await within(nav).findByRole('link', { name: 'Follow-ups, 3 overdue or due today' }),
-    ).toHaveAttribute('href', '/follow-ups');
-  });
-
-  it('shows no count beside Follow-ups when nothing is due', () => {
-    render(<App />);
-    expect(screen.getAllByRole('link', { name: 'Follow-ups' })[0]).toHaveAttribute(
-      'href',
-      '/follow-ups',
-    );
-  });
-
-  it('shows planned pages as not built, not as links', () => {
-    render(<App />);
-    const planned = screen.getByRole('list', { name: 'Coming next' });
-    expect(
-      within(planned)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Scenarios']);
-    expect(within(planned).queryByRole('link')).not.toBeInTheDocument();
-  });
-
   it('names the platform and links home from the logo', () => {
-    window.history.replaceState(null, '', '/counterparties');
     render(<App />);
     expect(screen.getAllByRole('link', { name: 'GSS' })[0]).toHaveAttribute('href', '/');
   });
@@ -438,9 +315,9 @@ describe('navigation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open menu' }));
     const panel = screen.getByRole('dialog', { name: 'Menu' });
-    await user.click(within(panel).getByRole('link', { name: 'Counterparties' }));
+    await user.click(within(panel).getByRole('link', { name: 'Team' }));
 
-    expect(window.location.pathname).toBe('/counterparties');
+    expect(window.location.pathname).toBe('/team');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

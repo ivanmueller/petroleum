@@ -12,78 +12,22 @@ import {
   useRestoredScroll,
   useSearch,
 } from './router';
-import { BackLink } from '../components/BackLink';
 
 afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
 describe('matchRoute', () => {
-  it('knows the app pages', () => {
-    expect(matchRoute('/')).toEqual({ page: 'workspace' });
-    expect(matchRoute('/counterparties/')).toEqual({ page: 'counterparties' });
-    expect(matchRoute('/team')).toEqual({ page: 'team' });
-    expect(matchRoute('/grains')).toEqual({ page: 'grains' });
-    expect(matchRoute('/grains/canary-seed')).toEqual({
-      page: 'redirect',
-      to: '/grains?grain=canary-seed',
-    });
-    expect(matchRoute('/grains/Oats')).toEqual({ page: 'not-found' });
-    expect(matchRoute('/quotes/')).toEqual({ page: 'quotes' });
-    expect(matchRoute('/quotes/new')).toEqual({ page: 'new-quote' });
-    expect(matchRoute('/quotes/00000000-0000-4000-8000-00000000a001')).toEqual({
-      page: 'quote',
-      id: '00000000-0000-4000-8000-00000000a001',
-    });
-    expect(matchRoute('/freight/')).toEqual({ page: 'freight' });
-    expect(matchRoute('/freight/new')).toEqual({ page: 'new-freight' });
-    expect(matchRoute('/freight/00000000-0000-4000-8000-00000000e001')).toEqual({
-      page: 'freight-rate',
-      id: '00000000-0000-4000-8000-00000000e001',
-    });
-    expect(matchRoute('/counterparties/00000000-0000-4000-8000-00000000c001')).toEqual({
-      page: 'counterparty',
-      id: '00000000-0000-4000-8000-00000000c001',
-    });
-  });
-
-  it('opens the full-page map at /map, and at the home page of a map. address (F-238)', () => {
+  it('opens the map at the home page and at /map, and knows Team', () => {
+    expect(matchRoute('/')).toEqual({ page: 'map' });
     expect(matchRoute('/map')).toEqual({ page: 'map' });
     expect(matchRoute('/map/')).toEqual({ page: 'map' });
-    expect(matchRoute('/', 'map.example.com')).toEqual({ page: 'map' });
-    expect(matchRoute('/', 'app.example.com')).toEqual({ page: 'workspace' });
-    expect(matchRoute('/', 'localhost')).toEqual({ page: 'workspace' });
-    // Other pages open as usual at a map. address (a company's name in a pin's box).
-    expect(matchRoute('/counterparties', 'map.example.com')).toEqual({ page: 'counterparties' });
-    // Only the start of the host counts.
-    expect(matchRoute('/', 'roadmap.example.com')).toEqual({ page: 'workspace' });
+    expect(matchRoute('/team/')).toEqual({ page: 'team' });
   });
 
-  it('sends the old map coordinates address to the counterparties page', () => {
-    expect(matchRoute('/map/coordinates/')).toEqual({ page: 'redirect', to: '/counterparties' });
-  });
-
-  it('sends the old adding pages to the + button’s window (2026-10-30)', () => {
-    expect(matchRoute('/counterparties/new')).toEqual({
-      page: 'redirect',
-      to: '/counterparties?add=one',
-    });
-    expect(matchRoute('/counterparties/import')).toEqual({
-      page: 'redirect',
-      to: '/counterparties?add=import',
-    });
-    // Coordinates are found when adding and on a counterparty's page now.
-    expect(matchRoute('/counterparties/coordinates')).toEqual({
-      page: 'redirect',
-      to: '/counterparties',
-    });
-  });
-
-  it('treats anything else as not found', () => {
-    expect(matchRoute('/counterparties/not-an-id')).toEqual({ page: 'not-found' });
-    expect(matchRoute('/quotes/not-an-id')).toEqual({ page: 'not-found' });
-    expect(matchRoute('/freight/not-an-id')).toEqual({ page: 'not-found' });
-    expect(matchRoute('/admin')).toEqual({ page: 'not-found' });
+  it('treats anything else, the old grain pages included, as not found', () => {
+    for (const path of ['/counterparties', '/quotes', '/freight', '/grains', '/follow-ups', '/x'])
+      expect(matchRoute(path)).toEqual({ page: 'not-found' });
   });
 });
 
@@ -155,14 +99,6 @@ describe('going back', () => {
     goBackTo('/counterparties');
     expect(back).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe('/counterparties');
-  });
-
-  it('is what the back arrow does', async () => {
-    window.history.replaceState({ from: '/counterparties?tier=A' }, '', '/counterparties/x');
-    const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
-    render(<BackLink href="/counterparties">All counterparties</BackLink>);
-    await userEvent.click(screen.getByRole('link', { name: 'All counterparties' }));
-    expect(back).toHaveBeenCalledTimes(1);
   });
 
   it('scrolls back once the content shows, and only when returning', () => {

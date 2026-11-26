@@ -8,10 +8,6 @@ import {
 import { Pencil, UserPlus } from 'lucide-react';
 import { useId, useState, type SyntheticEvent } from 'react';
 
-import { CallbackSettings } from '../components/CallbackSettings';
-import { EmailSettings } from '../components/EmailSettings';
-import { ForwardingAddresses } from '../components/ForwardingAddresses';
-import { MapLayerSettings } from '../components/MapLayerSettings';
 import { PageHeader } from '../components/PageHeader';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -30,7 +26,7 @@ import {
 } from '../components/ui/table';
 import { ApiError, sendJson } from '../lib/api';
 import { useApiResource } from '../lib/useApiResource';
-import type { DirectorySession } from './CounterpartiesPage';
+import type { DirectorySession } from '../lib/session';
 
 function messageOf(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
@@ -401,8 +397,6 @@ export function TeamPage({ session }: { session: DirectorySession }) {
         </p>
       )}
 
-      <ForwardingAddresses session={session} />
-
       {isAdmin && (
         <>
           <AddMember
@@ -517,9 +511,6 @@ export function TeamPage({ session }: { session: DirectorySession }) {
               </Table>
             </Card>
           )}
-          <CallbackSettings session={session} />
-          <EmailSettings session={session} />
-          <MapLayerSettings session={session} />
           <Card asChild>
             <section aria-labelledby="roles-heading">
               <CardHeader>

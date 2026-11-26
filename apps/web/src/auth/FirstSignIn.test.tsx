@@ -98,11 +98,14 @@ describe('the app after a first sign-in', () => {
       me = { ...me, firstName: 'Ana' };
       return Promise.resolve(null);
     });
+    // On Team, so that the app behind the name is the menu, not the full-page map.
+    window.history.replaceState(null, '', '/team');
     render(<App account={{ email: null, accessToken: 't', signOut: vi.fn(), saveName }} />);
 
     expect(await screen.findByRole('heading', { name: 'Your name' })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('First name'), 'Ana');
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
   });
 });

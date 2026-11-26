@@ -23,7 +23,7 @@ import { useId, useState, type SubmitEvent } from 'react';
 import { ApiError, sendJson } from '../lib/api';
 import { message, prepareWithProgress, takesOverview } from '../lib/mapLayerPrepare';
 import { forgetApiAnswers } from '../lib/useApiResource';
-import type { DirectorySession } from '../pages/CounterpartiesPage';
+import type { DirectorySession } from '../lib/session';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 

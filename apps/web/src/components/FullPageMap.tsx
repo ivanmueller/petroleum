@@ -20,7 +20,7 @@ import {
 import { useTheme } from '../lib/theme';
 import { OPERATOR_OTHER, topOperators } from '../lib/operatorColours';
 import { cn } from '../lib/utils';
-import type { DirectorySession } from '../pages/CounterpartiesPage';
+import type { DirectorySession } from '../lib/session';
 import { AskMapBar } from './AskMapBar';
 import { AskSparkle } from './AskSparkle';
 import type { St37Hover } from './FacilityMap';

@@ -1,16 +1,4 @@
-import {
-  ArrowLeftRight,
-  Building2,
-  Calculator,
-  ListTodo,
-  CircleAlert,
-  LayoutDashboard,
-  Menu,
-  Truck,
-  Users,
-  Wheat,
-  type LucideIcon,
-} from 'lucide-react';
+import { CircleAlert, Map as MapIcon, Menu, Users, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Link } from '../lib/router';
@@ -24,8 +12,7 @@ import { Button } from './ui/button';
 import { Callout } from './ui/callout';
 import { Sheet, SheetContent, SheetTrigger } from './ui/sheet';
 
-export type NavSection =
-  'workspace' | 'counterparties' | 'follow-ups' | 'quotes' | 'freight' | 'grains' | 'team';
+export type NavSection = 'map' | 'team';
 
 interface NavItem {
   id: NavSection;
@@ -36,18 +23,8 @@ interface NavItem {
 
 /** The left menu. Add a page here to give it a place in the menu. */
 const NAV: readonly NavItem[] = [
-  { id: 'workspace', href: '/', label: 'Workspace', Icon: LayoutDashboard },
-  { id: 'counterparties', href: '/counterparties', label: 'Counterparties', Icon: Building2 },
-  { id: 'follow-ups', href: '/follow-ups', label: 'Follow-ups', Icon: ListTodo },
-  { id: 'quotes', href: '/quotes', label: 'Bids & offers', Icon: ArrowLeftRight },
-  { id: 'freight', href: '/freight', label: 'Freight', Icon: Truck },
-  { id: 'grains', href: '/grains', label: 'Grains', Icon: Wheat },
+  { id: 'map', href: '/', label: 'Map', Icon: MapIcon },
   { id: 'team', href: '/team', label: 'Team', Icon: Users },
-];
-
-/** Planned pages, shown greyed out so the menu's shape is clear; none of them exists yet. */
-const PLANNED: readonly { label: string; Icon: LucideIcon }[] = [
-  { label: 'Scenarios', Icon: Calculator },
 ];
 
 const itemClass = 'flex h-9 items-center gap-3 rounded-control px-3 text-sm font-medium';
@@ -97,17 +74,6 @@ function SidebarContent({
             </li>
           ))}
         </ul>
-        <div className="flex flex-col gap-0.5">
-          <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">Coming next</p>
-          <ul className="flex flex-col gap-0.5" aria-label="Coming next">
-            {PLANNED.map(({ label, Icon }) => (
-              <li key={label} className={`${itemClass} text-muted-foreground`}>
-                <Icon aria-hidden="true" className="size-4 shrink-0 opacity-60" />
-                <span className="opacity-60">{label}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
       </nav>
     </>
   );

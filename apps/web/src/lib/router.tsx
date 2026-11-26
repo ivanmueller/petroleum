@@ -106,57 +106,16 @@ export function setSearchParams(changes: Record<string, string | null>) {
 }
 
 export type Route =
-  | { page: 'workspace' }
-  | { page: 'counterparties' }
-  | { page: 'counterparty'; id: string }
   | { page: 'team' }
-  | { page: 'quotes' }
-  | { page: 'new-quote' }
-  | { page: 'quote'; id: string }
-  | { page: 'freight' }
-  | { page: 'new-freight' }
-  | { page: 'freight-rate'; id: string }
-  | { page: 'follow-ups' }
-  | { page: 'grains' }
-  /** The map filling the window, without the menu (F-238). */
+  /** The map filling the window, without the menu (F-238): the home page. */
   | { page: 'map' }
-  /** An old address that now lives elsewhere. */
-  | { page: 'redirect'; to: string }
   | { page: 'not-found' };
 
-/**
- * The page for an address. `host` is the site's host name: at an address starting with `map.`
- * (map.torvenco.com, F-238) the home page is the full-page map.
- */
-export function matchRoute(path: string, host = ''): Route {
+/** The page for an address. The map is the home page, at `/` and at `/map`. */
+export function matchRoute(path: string): Route {
   const trimmed = path.replace(/\/+$/, '') || '/';
-  if (trimmed === '/') return host.startsWith('map.') ? { page: 'map' } : { page: 'workspace' };
-  // The map on its own page (owner's request, 2026-11-18; until then it led to Counterparties).
-  if (trimmed === '/map') return { page: 'map' };
-  // Coordinates are found when counterparties are added, and on their pages (2026-10-30).
-  if (trimmed === '/map/coordinates' || trimmed === '/counterparties/coordinates')
-    return { page: 'redirect', to: '/counterparties' };
+  if (trimmed === '/' || trimmed === '/map') return { page: 'map' };
   if (trimmed === '/team') return { page: 'team' };
-  if (trimmed === '/counterparties') return { page: 'counterparties' };
-  // Adding moved into the + button's window (owner's request, 2026-10-30).
-  if (trimmed === '/counterparties/new') return { page: 'redirect', to: '/counterparties?add=one' };
-  if (trimmed === '/counterparties/import')
-    return { page: 'redirect', to: '/counterparties?add=import' };
-  const match = /^\/counterparties\/([0-9a-f-]{36})$/i.exec(trimmed);
-  if (match?.[1]) return { page: 'counterparty', id: match[1] };
-  if (trimmed === '/quotes') return { page: 'quotes' };
-  if (trimmed === '/quotes/new') return { page: 'new-quote' };
-  const quote = /^\/quotes\/([0-9a-f-]{36})$/i.exec(trimmed);
-  if (quote?.[1]) return { page: 'quote', id: quote[1] };
-  if (trimmed === '/follow-ups') return { page: 'follow-ups' };
-  if (trimmed === '/grains') return { page: 'grains' };
-  // A grain opens in a window over the table (owner's request, 2026-11-05).
-  const grain = /^\/grains\/([a-z][a-z-]*)$/.exec(trimmed);
-  if (grain?.[1]) return { page: 'redirect', to: `/grains?grain=${grain[1]}` };
-  if (trimmed === '/freight') return { page: 'freight' };
-  if (trimmed === '/freight/new') return { page: 'new-freight' };
-  const freight = /^\/freight\/([0-9a-f-]{36})$/i.exec(trimmed);
-  if (freight?.[1]) return { page: 'freight-rate', id: freight[1] };
   return { page: 'not-found' };
 }
 
