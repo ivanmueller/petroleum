@@ -4,7 +4,7 @@ This repository began on 2026-11-26 as a copy, with its history, of the reposito
 
 Standing facts every task respects:
 
-- **The Worker is deployed; the loaders are off.** The Worker `petroleum` is deployed from `main` by the Deploy workflow, to this platform's own project `petroleum-staging`: a merge to `main` applies migrations and deploys, with no person in between. Every workflow that loads data or sets up a connection is switched off (`.github/workflows-off/`).
+- **The Worker is deployed; the loaders are off.** The Worker `petroleum` is deployed from `main` by the Deploy workflow, to this platform's own project `petroleum-staging`: a merge to `main` starts the deploy (migrations, then the Worker), with no person in between. Every workflow that loads data or sets up a connection is switched off (`.github/workflows-off/`).
 - **The other platform's code is still in the tree** until step 2 of the plan removes it. Do not build on it, extend it or fix it here.
 - **No connection to the other platform, ever:** not its names, addresses, Worker, databases, sign-in, keys or secrets. The copied files that still name them are the ones switched off, or are rewritten in step 2.
 - **Everything in the copy counts as unreviewed** until its review section is done (the audits below). "It was already there" excuses nothing in the data layer.

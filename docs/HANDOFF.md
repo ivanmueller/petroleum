@@ -4,7 +4,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Status (2026-11-26, F-319-2 under way)
 
-- **The approach (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, last entry). The eight review sections wait until after the switch-over.
+- **The approach (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, the entry "Copy it as it stands, connect it, review afterwards"). The eight review sections wait until after the switch-over.
 - **Live:** the Worker `petroleum` is deployed from `main` by the Deploy workflow, which is switched on; it applies the migrations to `petroleum-staging` and runs a smoke test. The owner signs in there, and the Team page lists the owner, its one member (2026-11-26). **Owner-only mode is not built** (step 3.2): sign-in with the second factor and membership are what the Worker checks, nothing refuses an account other than the owner's, and an admin can still add or activate a person.
 - **Grain is removed** from the web app, the Worker, the domain package, the scripts and the browser tests, except the leftovers listed in `docs/FEATURES.md`, "Next", item 4.
 - **One database:** `petroleum/supabase/` is the only migrations folder, for the project `petroleum-staging`.
@@ -28,7 +28,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 ## Not verified yet
 
 - **Codex has not re-reviewed the fixes of F-313's first review** (step 1.2, round 2); they wait for the in-depth review.
-- **The `Merge policy` workflow has only been seen refusing** (pull request #5), so these have not run in this repository: the owner's approval of a governance change by label and comment, the withdrawal of automatic merging, the check of the registers on `main`.
+- **The `Merge policy` check** has been seen refusing (pull request #5) and passing (pull requests #6 to #9, all documents only). Not yet seen in this repository: the owner's approval of a governance change by comment and label, the withdrawal of automatic merging when the rules change, the check of the registers on `main`, and `main` refusing a merge with a check red or missing.
 - **The runner's audit mode** has only been exercised against a throwaway repository with a stand-in for Codex.
 - **The runner has called Codex once, in a cloud session, on a throwaway copy** (2026-11-26; never pushed, no register kept): one checkpoint round of a one-line change ran to its verdict, with one small finding, a tier and a token count. In a second, new session the setup script had installed Codex 0.172.0 and Codex was not signed in, as expected. Not yet seen: a round of a real pull request recorded in its register; design, final, re-review and audit rounds with Codex itself; any round on the owner's computer.
 
