@@ -45,15 +45,16 @@ setup('signs in with password and sets up the authenticator', async ({ page, req
   await expect(menu.getByText('Synthetic T.')).toBeVisible();
   await expect(menu).toContainText('Signed in as Synthetic T.');
   // The Team page lists members with their email by design, so the check is on the menu and the
-  // top bar, which are on every page but the map.
-  const banner = page.getByRole('banner');
-  await expect(banner).toBeVisible();
-  for (const shown of [menu, banner]) {
-    await expect(shown.getByText(E2E_USER.email)).toHaveCount(0);
-    await expect(shown.getByText(E2E_ORG_NAME)).toHaveCount(0);
-  }
+  // top bar, which are on every page but the map. The open menu hides the rest of the page from
+  // assistive technology, so the top bar is checked once the menu is closed.
+  await expect(menu.getByText(E2E_USER.email)).toHaveCount(0);
+  await expect(menu.getByText(E2E_ORG_NAME)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
+  const banner = page.getByRole('banner');
+  await expect(banner).toBeVisible();
+  await expect(banner.getByText(E2E_USER.email)).toHaveCount(0);
+  await expect(banner.getByText(E2E_ORG_NAME)).toHaveCount(0);
 
   await page.context().storageState({ path: AUTH_STATE });
 });
