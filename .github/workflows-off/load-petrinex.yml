@@ -10,8 +10,8 @@ name: Load Petrinex production
 # Petrinex's data is used on the owner's decision (docs/DECISIONS.md, 2026-11-20: non-commercial,
 # members only, never exported, Crown copyright acknowledged): it stays on the runner and in
 # that database, never in the repository or the run's logs or artifacts. The load is refused if
-# grain's and the oil and gas databases together would pass 450 MB (the free plan's limit is
-# shared by both).
+# this database would pass 450 MB (the 0 handed to the loader is the size of a second database:
+# there is none, F-329).
 on:
   workflow_dispatch:
 
@@ -32,10 +32,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Check the databases
+      - name: Check the database
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
-          SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
         run: |
           # Only ever petroleum-staging, as Deploy staging checks it (F-247-1-R10-02).
           ref=ubgyatbzjctsgzcsvwgc
@@ -43,10 +42,6 @@ jobs:
           direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
           if ! [[ "$PETROLEUM_STAGING_DB_URL" =~ $pooler || "$PETROLEUM_STAGING_DB_URL" =~ $direct ]]; then
             echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was loaded."
-            exit 1
-          fi
-          if [ -z "$SUPABASE_STAGING_DB_URL" ]; then
-            echo "::error::SUPABASE_STAGING_DB_URL is not set: grain's database size cannot be checked, so nothing was loaded."
             exit 1
           fi
           # Every applied migration, as one fingerprint, read before anything is prepared: each write
@@ -63,9 +58,6 @@ jobs:
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 7)."
             exit 1
           fi
-          grain=$(psql "$SUPABASE_STAGING_DB_URL" -tA -c "select pg_database_size(current_database())")
-          echo "GRAIN_BYTES=$grain" >> "$GITHUB_ENV"
-          echo "Grain's database: $((grain / 1048576)) MB."
       - name: List the wells to look for
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
@@ -135,7 +127,7 @@ jobs:
         run: |
           node --experimental-strip-types scripts/load-petrinex.js sql \
             "$RUNNER_TEMP/petrinex/rows.csv" "$FORMATION" "$FIRST_MONTH" "$LAST_MONTH" "$FILES" \
-            "$GRAIN_BYTES" > "$RUNNER_TEMP/petrinex/load.sql"
+            0 > "$RUNNER_TEMP/petrinex/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -q -f "$RUNNER_TEMP/petrinex/load.sql"
       - name: Remove Petrinex's files from the runner
         if: always()

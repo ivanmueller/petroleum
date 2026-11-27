@@ -4,7 +4,9 @@ name: Load geology
 # picked in wells (the Geological Framework of Alberta, Version 4: its bulk download "Point
 # data.zip", about 370 MB), kept for the wells we hold and the picked wells nearest them, and its
 # Rock-Eval samples (Digital Dataset 2013-0003: Tmax, TOC and the rest). Each set is replaced in
-# one transaction in the oil and gas database (petroleum-staging), under the shared 450 MB guard.
+# one transaction in the oil and gas database (petroleum-staging), under the 450 MB guard
+# (this database alone: the 0 handed to the loader is the size of a second database, and there is
+# none, F-329).
 #
 # Run by hand from the Actions tab (Actions → Load geology → Run workflow), and again after Load
 # ST37 wells adds a play: the picks kept follow the wells held. The Survey's data is open (Open
@@ -38,10 +40,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Check the databases
+      - name: Check the database
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
-          SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
         run: |
           # Only ever petroleum-staging, as Deploy staging checks it (F-247-1-R10-02).
           ref=ubgyatbzjctsgzcsvwgc
@@ -49,10 +50,6 @@ jobs:
           direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
           if ! [[ "$PETROLEUM_STAGING_DB_URL" =~ $pooler || "$PETROLEUM_STAGING_DB_URL" =~ $direct ]]; then
             echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was loaded."
-            exit 1
-          fi
-          if [ -z "$SUPABASE_STAGING_DB_URL" ]; then
-            echo "::error::SUPABASE_STAGING_DB_URL is not set: grain's database size cannot be checked, so nothing was loaded."
             exit 1
           fi
           # This workflow makes two loads (the picks, then the samples), each its own transaction with its
@@ -72,10 +69,8 @@ jobs:
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 22)."
             exit 1
           fi
-          grain=$(psql "$SUPABASE_STAGING_DB_URL" -tA -c "select pg_database_size(current_database())")
           petro=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select pg_database_size(current_database())")
-          echo "GRAIN_BYTES=$grain" >> "$GITHUB_ENV"
-          echo "Grain's database: $((grain / 1048576)) MB; oil and gas: $((petro / 1048576)) MB."
+          echo "The oil and gas database: $((petro / 1048576)) MB."
           mkdir -p "$RUNNER_TEMP/geology"
       - name: Load the formation tops picked in wells
         if: inputs.what != 'samples'
@@ -94,7 +89,7 @@ jobs:
           date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
           echo "Downloaded $(( $(stat -c %s "$dir/points.zip") / 1048576 )) MB, dated $date."
           node --experimental-strip-types scripts/load-geology.js picks "$dir/points.zip" "$dir/held.csv" "$dir/picks.json"
-          node --experimental-strip-types scripts/load-geology.js sql picks "$dir/picks.json" "$url" "$date" "$GRAIN_BYTES" > "$dir/picks.sql"
+          node --experimental-strip-types scripts/load-geology.js sql picks "$dir/picks.json" "$url" "$date" 0 > "$dir/picks.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -q -f "$dir/picks.sql"
           rm -f "$dir/points.zip" "$dir/picks.sql"
       - name: Load the Rock-Eval samples
@@ -108,7 +103,7 @@ jobs:
           modified=$(grep -i '^last-modified:' "$dir/headers-dig.txt" | cut -d' ' -f2- | tr -d '\r' || true)
           date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
           node --experimental-strip-types scripts/load-geology.js samples "$dir/dig.zip" "$dir/samples.json"
-          node --experimental-strip-types scripts/load-geology.js sql samples "$dir/samples.json" "$url" "$date" "$GRAIN_BYTES" > "$dir/samples.sql"
+          node --experimental-strip-types scripts/load-geology.js sql samples "$dir/samples.json" "$url" "$date" 0 > "$dir/samples.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -q -f "$dir/samples.sql"
       - name: Remove the files from the runner
         if: always()
