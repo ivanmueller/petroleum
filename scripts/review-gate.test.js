@@ -16,6 +16,7 @@ import {
   touchesChange,
   unlockBlockers,
 } from './review-gate.js';
+import { MIGRATION_HEADER } from './review-migration-lock.js';
 import {
   AUDIT_SECTIONS,
   auditBlockers,
@@ -40,6 +41,8 @@ import {
 } from './review-register.js';
 
 let repo;
+// A migration's first two statements (F-323).
+const LOCKED = `${MIGRATION_HEADER.join('\n')}\n`;
 const cwd = process.cwd();
 /** The carried record (docs/reviews/CARRIED.md) with one row per ID, all for section G. */
 const carried = (...ids) =>
@@ -211,10 +214,9 @@ describe('review evidence check', () => {
     branch('loweredtier');
     const m1 = commit(
       {
-        'supabase/migrations/3_x.sql': 'select 1;\n',
-        'supabase/tests/database/y.test.sql': 'select 1;\n',
+        'apps/api/src/y.ts': 'export const y = 1;\n',
       },
-      'migration',
+      'worker code',
     );
     const lowered = commit(
       {
@@ -362,7 +364,7 @@ describe('review evidence check', () => {
     const d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
     const c2 = commit(
       {
-        'supabase/migrations/1_x.sql': 'select 1;\n',
+        'supabase/migrations/1_x.sql': `${LOCKED}select 1;\n`,
         'supabase/tests/database/x.test.sql': 'select 1;\n',
       },
       'migration with tests',
@@ -382,9 +384,32 @@ describe('review evidence check', () => {
     );
     const outcome = evaluate({ base: main, head: strong });
     assert.deepEqual(outcome.blockers, []);
-    assert.equal(outcome.tier, 'high');
-    assert.equal(mergeDecision(outcome).merge, true);
-    assert.equal(eligibility(outcome), 'yes (high risk)');
+    // F-323: a pull request with a migration is held for the owner's approval of the exact commit.
+    assert.equal(outcome.tier, 'governance');
+    assert.equal(mergeDecision(outcome).merge, false);
+    assert.equal(mergeDecision(outcome, { ownerApprovedHead: true }).merge, true);
+    assert.deepEqual(outcome.because, ['supabase/migrations/1_x.sql']);
+
+    // High risk without a migration still merges by itself once its evidence is complete.
+    branch('highnomigration');
+    const d2 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+    const c3 = commit({ 'supabase/tests/database/x.test.sql': 'select 1;\n' }, 'a test only');
+    const plain = commit(
+      {
+        'docs/reviews/F-900.md': register({
+          reviews: [
+            { round: 'D1', mode: 'design', reviewed: d2, result: 'approve' },
+            { round: '1', mode: 'final', base: main, reviewed: c3, result: 'approve' },
+          ],
+        }),
+      },
+      'register',
+    );
+    const plainOutcome = evaluate({ base: main, head: plain });
+    assert.deepEqual(plainOutcome.blockers, []);
+    assert.equal(plainOutcome.tier, 'high');
+    assert.equal(mergeDecision(plainOutcome).merge, true);
+    assert.equal(eligibility(plainOutcome), 'yes (high risk)');
   });
 
   // The light process of the repository this one was copied from is not in force here: the strict
@@ -575,13 +600,50 @@ describe('review evidence check', () => {
     git('switch', '-q', '-c', 'petrotested', withMigration);
     const tested = commit(
       {
-        'petroleum/supabase/migrations/1_new.sql': 'select 1;\n',
+        'petroleum/supabase/migrations/1_new.sql': `${LOCKED}select 1;\n`,
         'petroleum/supabase/tests/database/x.test.sql': 'select 1;\n',
       },
       'petroleum migration with its test',
     );
-    const testedBlockers = evaluate({ base: withMigration, head: tested }).blockers;
+    const testedOutcome = evaluate({ base: withMigration, head: tested });
+    const testedBlockers = testedOutcome.blockers;
     assert.ok(!testedBlockers.some((b) => /migration/i.test(b)), testedBlockers.join('\n'));
+    assert.equal(testedOutcome.tier, 'governance');
+  });
+
+  // F-323: a new migration takes the lock itself, first and until its transaction ends.
+  test('a new migration must begin with the lock header and keep its transaction', () => {
+    branch('nolock');
+    const tests = { 'petroleum/supabase/tests/database/x.test.sql': 'select 1;\n' };
+    const bare = commit(
+      { 'petroleum/supabase/migrations/5_bare.sql': 'create table x ();\n', ...tests },
+      'no header',
+    );
+    const bareBlockers = evaluate({ base: main, head: bare }).blockers;
+    assert.ok(
+      bareBlockers.some((b) => /5_bare\.sql does not begin with the lock header/.test(b)),
+      bareBlockers.join('\n'),
+    );
+    branch('lockgivenup');
+    const early = commit(
+      {
+        'petroleum/supabase/migrations/5_early.sql': `${LOCKED}commit;\ncreate table x ();\n`,
+        ...tests,
+      },
+      'commits early',
+    );
+    const earlyBlockers = evaluate({ base: main, head: early }).blockers;
+    assert.ok(
+      earlyBlockers.some((b) => /5_early\.sql ends or restarts its own transaction/.test(b)),
+      earlyBlockers.join('\n'),
+    );
+    assert.ok(!earlyBlockers.some((b) => /lock header/.test(b)));
+    // The light process keeps this check too, as it keeps the other database checks.
+    assert.ok(
+      evaluate({ base: main, head: bare, process: 'light' }).blockers.some((b) =>
+        /lock header/.test(b),
+      ),
+    );
   });
 
   // F-318 (the owner's decision of 2026-11-26, which ends F-150-R2-02): a final review of a
@@ -1325,7 +1387,6 @@ describe('review evidence check', () => {
       const plan = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
       const code = commit(
         {
-          'supabase/migrations/1_x.sql': 'select 1;\n',
           'supabase/tests/database/x.test.sql': 'select 1;\n',
           'apps/web/src/lib.ts': `${edit(3, 'export const l3 = 33;')}\n`,
         },
