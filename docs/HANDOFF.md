@@ -15,6 +15,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `6d0c170` (2026-11-26), pull request #13: the tracker and the handoff, documents only: F-327 added (CI made faster); F-324 (pull request #12) recorded.
 - `fcc2e0a` (2026-11-26), pull request #12, **F-324**: a review loop that ends. One design review (seven findings, two serious, which the owner decided), the full review (three findings, fixed) and one verification, which approved: round 2 of 3, 239,806 Codex tokens (`docs/reviews/F-324.md`). `check` passed on its head `ba1d1d6`; `Merge policy`, still the old rules, was red, and the owner merged it with the ruleset off, once. Codex's automatic review found nothing.
 - `8075c71` (2026-11-26), pull request #11, **F-319-2**: the deploy, the protected `main` and where the work is done, recorded in the rules; with it the plan for F-324 (`docs/REVIEW_LOOP_FIX_PLAN.md`) and the items F-320 to F-324. Two design and six final reviews, none approving (`docs/reviews/F-319-2.md`); the owner merged it with the ruleset off and switched it on again (`docs/DECISIONS.md`, the entry "F-319-2 merged by the owner with the ruleset off"). One finding left open, F-319-2-R6-01, for F-323.
 - `6c62e7d` (2026-11-26), pull request #9: the handoff and the tracker, documents only: Codex reviews in a cloud session after a one-time sign-in code. Merged by GitHub by itself; Codex's automatic review found nothing.
