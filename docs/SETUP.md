@@ -65,4 +65,4 @@ Open the address from step 3.4, sign in with the login from step 4.1, and set up
 
 ## The switch-over
 
-Done on 2026-11-27 (F-329): the loaders and the AER's twice-daily fetch run from this repository, and you switched them off in the GSS repository the same day, so two copies never load at once. Your remaining steps of that day (the address, and the old platform's way into the database with the two passwords) are in `docs/FEATURES.md`, "Waiting for the owner".
+Done on 2026-11-27 (F-329): the loaders (all but Petrinex, prices and frac, which wait for a fix each) and the AER's twice-daily fetch run from this repository, and you switched them off in the GSS repository the same day, so two copies never load at once. Your remaining steps of that day (the address, and the old platform's way into the database with the two passwords) are in `docs/FEATURES.md`, "Waiting for the owner".

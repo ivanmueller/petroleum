@@ -8,12 +8,18 @@ database connections:
 
 - `hyperdrive-staging.yml`: creates or updates a database connection. Not needed for now: the owner
   creates this platform's connection in the Cloudflare dashboard.
+- `load-petrinex.yml`, `load-prices.yml`, `load-frac.yml`: three loaders held off until a known
+  fault in each is fixed (the owner, 2026-11-27, on Codex's design review of F-329-3). A Petrinex
+  load deletes the stored production months and keeps only the years it downloads (F-331); a price
+  load with a failed download replaces the whole price table with what it did get (F-332); a frac
+  load stores a missing water volume as zero (F-333). Each is moved to `.github/workflows/` by its
+  own governance change once fixed.
 
-- The eleven `load-*.yml` are no longer here: they were moved to `.github/workflows/` on the
-  switch-over day, 2026-11-27 (F-329-3), after the owner had switched them off in the other
-  repository, so two copies never load at once. Three run on a schedule (licences, prices, frac);
-  the rest are started by hand from the Actions tab. They name one secret only, this platform's
-  own database (`PETROLEUM_STAGING_DB_URL`; `scripts/review-workflows.test.js` holds that).
+Eight other `load-*.yml` are no longer here: they were moved to `.github/workflows/` on the
+switch-over day, 2026-11-27 (F-329-3), after the owner had switched them off in the other
+repository, so two copies never load at once. The licence lists run every day; the rest are
+started by hand from the Actions tab. All eleven name one secret only, this platform's own
+database (`PETROLEUM_STAGING_DB_URL`; `scripts/review-workflows.test.js` holds that).
 
 `.github/dependabot.off.yml` is Dependabot's configuration, paused the same way.
 
