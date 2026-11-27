@@ -261,10 +261,13 @@ describe('the CI workflow', () => {
     assert.doesNotMatch(check, /^ {4}name:/m, 'a name would rename the required check');
     assert.doesNotMatch(check, /continue-on-error|uses:/);
     assert.equal(count(check, '\n      - '), 1, 'one step');
+    // F-327-R1-01: the one `if` of the job is its own `always()`; a condition on the step would
+    // let the comparison be skipped and leave `check` green.
+    assert.equal(count(check, 'if:'), 1, 'the step is not conditional');
   });
 
   // The step's own script, run as GitHub runs it (bash -e), with each job's result in turn.
-  test('`check` passes only when every job it needs ended in success', () => {
+  test('`check` passes only when every job it needs ended in success', (t) => {
     const check = job('check');
     const envLines = /^ {8}env:\n((?: {10}.*\n)+)/m.exec(check)?.[1] ?? '';
     const env = Object.fromEntries(
@@ -278,6 +281,8 @@ describe('the CI workflow', () => {
     const script = /^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(check)?.[1].replace(/^ {10}/gm, '');
     assert.ok(script, 'the step has a script');
     assert.doesNotMatch(script, /\$\{\{/, 'results reach the script through env only');
+    // F-327-R1-02: the structure above is checked everywhere; the script is run where bash is.
+    if (spawnSync('bash', ['-c', 'exit 0']).status !== 0) return t.skip('bash is not installed');
     const run = (results) =>
       spawnSync('bash', ['-e', '-c', script], {
         env: { PATH: process.env.PATH, ...results },
