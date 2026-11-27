@@ -264,6 +264,25 @@ describe('the CI workflow', () => {
     // F-327-R1-01: the one `if` of the job is its own `always()`; a condition on the step would
     // let the comparison be skipped and leave `check` green.
     assert.equal(count(check, 'if:'), 1, 'the step is not conditional');
+    // Text cannot list every spelling YAML allows (a quoted 'if' key is the same key to GitHub), so
+    // the job is also held to its exact lines, comments and blank lines aside: any other change to
+    // it fails here and is looked at.
+    const lines = check.split('\n').filter((line) => line.trim() && !/^\s*#/.test(line));
+    assert.deepEqual(lines, [
+      '  check:',
+      '    if: always()',
+      '    needs: [code, database]',
+      '    runs-on: ubuntu-latest',
+      '    timeout-minutes: 5',
+      '    steps:',
+      '      - name: Both jobs passed',
+      '        env:',
+      '          CODE: ${{ needs.code.result }}',
+      '          DATABASE: ${{ needs.database.result }}',
+      '        run: |',
+      '          echo "code: $CODE, database: $DATABASE"',
+      '          [ "$CODE" = success ] && [ "$DATABASE" = success ]',
+    ]);
   });
 
   // The step's own script, run as GitHub runs it (bash -e), with each job's result in turn.
