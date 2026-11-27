@@ -10,8 +10,10 @@ database connections:
   creates this platform's connection in the Cloudflare dashboard.
 - `load-petrinex.yml`: the Petrinex production loader. It stays off since the switch-over
   (F-329-3): each run replaces all production with the last four to five years, so a run after a
-  new year begins would drop a year that cannot be downloaded again (F-331). The other ten loader
-  workflows were moved to `.github/workflows/` on the switch-over day, and the other repository's
+  new year begins would drop a year that cannot be downloaded again (F-331).
+- `load-frac.yml`: the frac loader. It stays off too: its reader stores a missing water volume as
+  zero (F-331). Its whole copy is replaced from the AER's complete file at each run, so nothing is
+  lost by waiting. The other nine loader workflows were moved to `.github/workflows/` on the switch-over day, and the other repository's
   copies were switched off the same day, so two copies never load at once.
 
 `.github/dependabot.off.yml` is Dependabot's configuration, paused the same way.

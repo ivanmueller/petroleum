@@ -393,7 +393,7 @@ describe('the Deploy workflow applies migrations only through the lock check', (
     assert.match(step, /^ {10}PETROLEUM_LOADS: \$\{\{ vars\.PETROLEUM_LOADS \}\}$/m);
     assert.doesNotMatch(step, /^\s*(- )?if:|continue-on-error/m);
     assert.doesNotMatch(script, /\$\{\{/, 'values reach the script through env only');
-    // Every workflow that is on, by name. The ten loaders switched on by F-329-3 each write
+    // Every workflow that is on, by name. The nine loaders switched on by F-329-3 each write
     // under the lock (scripts/review-migration-lock.test.js holds that for every loader workflow
     // and script), and so does the Worker's scheduled job (F-329-2): nothing in this repository
     // writes without the lock, which is what PETROLEUM_LOADS says.
@@ -404,7 +404,6 @@ describe('the Deploy workflow applies migrations only through the lock check', (
         'deploy.yml',
         'load-facilities.yml',
         'load-formation-layers.yml',
-        'load-frac.yml',
         'load-geology.yml',
         'load-land-sales.yml',
         'load-land.yml',
@@ -541,8 +540,9 @@ describe('the loader workflows reach this database only', () => {
   // a run in progress is never cancelled; and it reports no check a merge waits for.
   test('a loader that is on runs by schedule or by hand only, read-only, one run at a time', () => {
     const on = read('workflows');
-    assert.equal(on.length, 10);
-    assert.ok(!on.some(([name]) => name === 'load-petrinex.yml'), 'Petrinex stays off (F-331)');
+    assert.equal(on.length, 9);
+    for (const off of ['load-petrinex.yml', 'load-frac.yml'])
+      assert.ok(!on.some(([name]) => name === off), `${off} stays off (F-331)`);
     for (const [name, text] of on) {
       const top = [...text.matchAll(/^([A-Za-z_-]+):/gm)].map((match) => match[1]);
       assert.deepEqual(top, ['name', 'on', 'permissions', 'concurrency', 'jobs'], name);
@@ -570,8 +570,8 @@ describe('the loader workflows reach this database only', () => {
       assert.doesNotMatch(text, /name: (check|Merge policy)\s*$/m, name);
       assert.doesNotMatch(text, /continue-on-error|pull-requests|id-token|secrets: inherit/, name);
     }
-    // The three with a schedule, as the other repository ran them.
+    // The two with a schedule, as the other repository ran them (frac, the third, stays off).
     const scheduled = on.filter(([, text]) => /^ {2}schedule:/m.test(text)).map(([name]) => name);
-    assert.deepEqual(scheduled.sort(), ['load-frac.yml', 'load-licences.yml', 'load-prices.yml']);
+    assert.deepEqual(scheduled.sort(), ['load-licences.yml', 'load-prices.yml']);
   });
 });

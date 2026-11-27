@@ -276,19 +276,19 @@ describe('the migration lock', () => {
   });
 
   // F-323-D1-03: a loader workflow reads the fingerprint before anything is prepared and hands it
-  // to every later step. Since the switch-over (F-329-3) ten are on; Petrinex stays off until
-  // production months are kept (F-329-3-D1-01, F-331).
+  // to every later step. Since the switch-over (F-329-3) nine are on; Petrinex stays off until
+  // production months are kept (F-329-3-D1-01) and frac until a missing water volume is not stored
+  // as zero (F-329-3-R1-01); F-331.
   test('every loader workflow, on or off, hands the applied migrations to its writes', () => {
     const folder = (name) => fileURLToPath(new URL(`../.github/${name}/`, import.meta.url));
     const loaders = (name) =>
       readdirSync(folder(name))
         .filter((file) => /^load-.*\.yml$/.test(file))
         .sort();
-    assert.deepEqual(loaders('workflows-off'), ['load-petrinex.yml']);
+    assert.deepEqual(loaders('workflows-off'), ['load-frac.yml', 'load-petrinex.yml']);
     assert.deepEqual(loaders('workflows'), [
       'load-facilities.yml',
       'load-formation-layers.yml',
-      'load-frac.yml',
       'load-geology.yml',
       'load-land-sales.yml',
       'load-land.yml',
