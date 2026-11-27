@@ -75,9 +75,9 @@ jobs:
       # migration takes one lock in the database as its own first act and holds it until it is
       # applied, waiting up to 20 minutes for a load that is writing; a load takes the same lock.
       # That protects only when every loader takes it, so with a migration pending this step
-      # refuses unless the repository variable PETROLEUM_LOADS says the loaders do ("locked") or
-      # that the owner has stopped them for this migration ("paused"). Checked on every run, by
-      # hand and after a failed one too. With nothing pending nothing waits and nothing is refused.
+      # refuses unless the repository variable PETROLEUM_LOADS says they all do ("locked", the
+      # owner's standing word; there is no value for a pause, which a queued run could carry to a
+      # later migration). Checked on every run, by hand and after a failed one too. With nothing pending nothing waits and nothing is refused.
       - name: Apply database migrations
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}

@@ -52,16 +52,21 @@ export function hasLockHeader(sql) {
 
 /**
  * Whether a migration ends or restarts its own transaction, which would give the lock up before
- * the migration is done: a line that begins a `commit`, `rollback`, `abort`, `start transaction`
- * or `begin` statement (not the `begin` of a function's body, which stands alone on its line).
+ * the migration is done: a statement of its own that begins with `commit`, `end`, `rollback`,
+ * `abort`, `begin`, `start` or `prepare transaction`. Comments, quoted text and dollar-quoted
+ * bodies (a function's `begin … end`) are set aside first, in one pass. A body written without
+ * dollar quotes (`begin atomic`) is refused too: write it dollar-quoted.
  */
 export function leavesItsTransaction(sql) {
-  return sql
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .some((line) =>
-      /^\s*(commit|rollback|abort|start\s+transaction|begin\s*(;|transaction|work|isolation|read|deferrable|not))/i.test(
-        line,
+  const bare = sql.replace(
+    /--[^\n]*|\/\*[\s\S]*?\*\/|(\$[A-Za-z_]*\$)[\s\S]*?\1|'(?:[^']|'')*'|"(?:[^"]|"")*"/g,
+    ' ',
+  );
+  return bare
+    .split(';')
+    .some((statement) =>
+      /^\s*(commit|end|rollback|abort|begin|start\s+transaction|prepare\s+transaction)\b/i.test(
+        statement,
       ),
     );
 }
@@ -89,25 +94,31 @@ export function pendingMigrations(fileNames, appliedVersions) {
 }
 
 /** What the Deploy workflow's variable may say (the owner sets it; docs/AI_WORKFLOW.md §11.6). */
-export const LOADS_STATES = ['locked', 'paused'];
+export const LOADS_LOCKED = 'locked';
 
 /**
  * Whether the deploy may apply what is pending, and why not. `loads` is the repository variable
- * PETROLEUM_LOADS: `locked` (every loader that writes into this database takes the lock) or
- * `paused` (the owner has stopped every loader's schedule for this migration). Anything else
- * refuses a pending migration; with nothing pending there is nothing to refuse.
+ * PETROLEUM_LOADS: `locked` is the owner's word that every loader that writes into this database
+ * takes the lock. It is a standing fact, not a pause: a run that was queued earlier may still carry
+ * the variable's earlier value, so no value means "for this one migration" (F-323-R1-01). Anything
+ * else refuses a pending migration; with nothing pending there is nothing to refuse.
  */
-export function deployDecision({ pending, withoutHeader, loads }) {
+export function deployDecision({ pending, withoutHeader, leavingTransaction = [], loads }) {
   if (pending.length === 0) return { apply: true, reason: 'No migration is pending.' };
   if (withoutHeader.length > 0)
     return {
       apply: false,
       reason: `Pending without the lock header (scripts/review-migration-lock.js): ${withoutHeader.join(', ')}. Nothing was applied.`,
     };
-  if (!LOADS_STATES.includes(loads))
+  if (leavingTransaction.length > 0)
     return {
       apply: false,
-      reason: `Pending: ${pending.join(', ')}. The repository variable PETROLEUM_LOADS is not "locked" or "paused", so a load could run beside the migration. Nothing was applied (docs/AI_WORKFLOW.md §11.6).`,
+      reason: `Pending, and ending their own transaction, which gives the lock up: ${leavingTransaction.join(', ')}. Nothing was applied.`,
+    };
+  if (loads !== LOADS_LOCKED)
+    return {
+      apply: false,
+      reason: `Pending: ${pending.join(', ')}. The repository variable PETROLEUM_LOADS is not "locked", so a load could run beside the migration. Nothing was applied (docs/AI_WORKFLOW.md §11.6).`,
     };
   return { apply: true, reason: `Pending: ${pending.join(', ')}. Loads: ${loads}.` };
 }
@@ -133,9 +144,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const withoutHeader = pending.filter(
       (name) => !hasLockHeader(readFileSync(join(folder, name), 'utf8')),
     );
+    const leavingTransaction = pending.filter((name) =>
+      leavesItsTransaction(readFileSync(join(folder, name), 'utf8')),
+    );
     const decision = deployDecision({
       pending,
       withoutHeader,
+      leavingTransaction,
       loads: process.env.PETROLEUM_LOADS ?? '',
     });
     console.log(decision.reason);

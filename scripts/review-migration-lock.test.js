@@ -46,10 +46,29 @@ describe('the migration lock', () => {
       'Begin transaction;',
       'start  transaction;',
       'x;\r\ncommit;',
+      // F-323-R1-02: every spelling PostgreSQL takes, wherever it stands on its line.
+      'end;',
+      'END transaction;',
+      'select 1; end;',
+      'select 1;end',
+      'commit and chain;',
+      "prepare transaction 'x';",
+      '/* why */ commit;',
+      'begin isolation level serializable;',
     ])
       assert.ok(leavesItsTransaction(`${HEADER}\n${sql}\n`), sql);
     const body = `${HEADER}\ncreate function f() returns int language plpgsql as $$\nbegin\n  return 1;\nend\n$$;\n-- commit;\ncreate temp table t (i int) on commit drop;\n`;
     assert.ok(!leavesItsTransaction(body));
+    // Inside a body, a comment or quoted text it is not the migration's own statement.
+    for (const sql of [
+      'do $do$ begin perform 1; end $do$;',
+      'create function g() returns void language plpgsql as $f$\nbegin\n  null;\nend;\n$f$;',
+      "comment on table x is 'commit; end;';",
+      '/* commit;\nend; */ select 1;',
+      'select 1; -- end;',
+      'alter table x add column ending integer;',
+    ])
+      assert.ok(!leavesItsTransaction(`${HEADER}\n${sql}\n`), sql);
   });
 
   test('the key is one no other code in the repository takes', () => {
@@ -74,18 +93,26 @@ describe('the migration lock', () => {
     assert.throws(() => pendingMigrations(['1_a.sql'], ['ERROR']), /not a number/);
   });
 
-  test('the deploy applies a pending migration only with the header and the loads locked or paused', () => {
+  test('the deploy applies a pending migration only with the header, its transaction kept and the loads locked', () => {
     const pending = ['2_b.sql'];
     assert.ok(deployDecision({ pending: [], withoutHeader: [], loads: '' }).apply);
-    for (const loads of ['locked', 'paused'])
-      assert.ok(deployDecision({ pending, withoutHeader: [], loads }).apply);
-    for (const loads of ['', 'yes', 'Locked', 'locked ', 'true'])
+    assert.ok(deployDecision({ pending, withoutHeader: [], loads: 'locked' }).apply);
+    // F-323-R1-01: no value means a pause for one migration; a queued run could carry it to the next.
+    for (const loads of ['', 'paused', 'yes', 'Locked', 'locked ', 'true'])
       assert.match(
         deployDecision({ pending, withoutHeader: [], loads }).reason,
         /Nothing was applied/,
       );
     const bare = deployDecision({ pending, withoutHeader: pending, loads: 'locked' });
     assert.equal(bare.apply, false);
+    const ending = deployDecision({
+      pending,
+      withoutHeader: [],
+      leavingTransaction: pending,
+      loads: 'locked',
+    });
+    assert.equal(ending.apply, false);
+    assert.match(ending.reason, /ending their own transaction/);
     assert.match(bare.reason, /without the lock header/);
   });
 
@@ -123,7 +150,11 @@ describe('the migration lock', () => {
     });
     test('pending passes with the header and the variable, and is refused without either', () => {
       assert.equal(run({ '1_a.sql': 'x', '2_b.sql': locked }, '1\n', 'locked').status, 0);
-      assert.equal(run({ '1_a.sql': 'x', '2_b.sql': locked }, '1\n', 'paused').status, 0);
+      assert.equal(run({ '1_a.sql': 'x', '2_b.sql': locked }, '1\n', 'paused').status, 1);
+      assert.equal(
+        run({ '1_a.sql': 'x', '2_b.sql': `${locked}end;\n` }, '1\n', 'locked').status,
+        1,
+      );
       assert.equal(run({ '1_a.sql': 'x', '2_b.sql': locked }, '1\n', undefined).status, 1);
       assert.equal(run({ '1_a.sql': 'x', '2_b.sql': 'select 1;' }, '1\n', 'locked').status, 1);
     });

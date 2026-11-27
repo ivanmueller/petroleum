@@ -101,7 +101,7 @@ To stop for the owner: record the round's findings, set the register's Status to
 
 ## 8. Merge (docs/AI_WORKFLOW.md §11.6)
 
-**A pull request that adds a migration** (F-323; §11.6, "A migration and a load kept apart"): the new file begins with the two lines of `MIGRATION_HEADER` (`scripts/review-migration-lock.js`), and the evidence check holds the pull request for the owner's approval as it does a governance change, so follow step 3 below. Tell the owner what the deploy will need: the variable `PETROLEUM_LOADS` set to `locked` or `paused`, or it refuses the migration.
+**A pull request that adds a migration** (F-323; §11.6, "A migration and a load kept apart"): the new file begins with the two lines of `MIGRATION_HEADER` (`scripts/review-migration-lock.js`), and the evidence check holds the pull request for the owner's approval as it does a governance change, so follow step 3 below. Tell the owner what the deploy will need: the variable `PETROLEUM_LOADS` set to `locked`, or it refuses the migration and every deploy after it fails; so such a pull request is not merged before the variable is set.
 
 1. **Cosmetic or normal:** `gh pr merge <n> --auto --squash`. GitHub merges once `check` and `Merge policy` pass. The hook refuses it while GitHub does not require the Merge policy (automatic merging not switched on): then say the pull request is ready and leave the merge to the owner.
 2. **High risk:** the same `--auto --squash`, once the evidence check passes locally with its stronger requirements; GitHub merges after `check` and `Merge policy`.
