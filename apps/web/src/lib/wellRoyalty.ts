@@ -143,8 +143,37 @@ function priceTable(prices: PricesAnswer): Map<string, Map<string, string>> {
 
 export interface WellRoyalty {
   estimate: WellRoyaltyEstimate;
-  /** The months the production load covers from; a well spud earlier shows only these. */
+  /**
+   * The month from which the well's production is known whole (historyFrom); a well spud
+   * earlier shows only these.
+   */
   firstLoaded: string | null;
+}
+
+const nextMonth = (month: string) => {
+  const year = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  return m === 12 ? `${String(year + 1)}-01` : `${String(year)}-${String(m + 1).padStart(2, '0')}`;
+};
+
+/**
+ * The first month from which every leg's production is known (F-331): the latest of the legs'
+ * first months, and after the last month any leg's line could not be read, since the cumulative
+ * total the cost allowance (C*) needs cannot pass over a month not known. Null when a leg's
+ * history is not known at all.
+ */
+export function historyFrom(answers: readonly ProductionAnswer[]): string | null {
+  if (answers.length === 0) return null;
+  let from: string | null = null;
+  for (const { source } of answers) {
+    if (source.firstMonth === null) return null;
+    if (from === null || source.firstMonth > from) from = source.firstMonth;
+    for (const month of source.unreadableMonths ?? []) {
+      const after = nextMonth(month);
+      if (after > from) from = after;
+    }
+  }
+  return from;
 }
 
 /** The well's estimate, month by month, over the production loaded. */
@@ -157,7 +186,7 @@ export function wellRoyalty(
   /** Every leg's depths, the main leg among them; without it, the main leg's alone. */
   legs: readonly RoyaltyWell[] = [well],
 ): WellRoyalty {
-  const firstLoaded = answers[0]?.source.firstMonth ?? null;
+  const firstLoaded = historyFrom(answers);
   const table = priceTable(prices);
   const price = (series: string, month: string) => table.get(series)?.get(month) ?? null;
   const months: WellMonthInput[] = [...wellMonths(answers)]
@@ -235,7 +264,7 @@ export function blockText(reason: RoyaltyBlock, firstLoaded: string | null): str
     case 'c_star_inputs_missing':
       return 'Its drilling and completion cost allowance (C*) needs its depths, which are not known.';
     case 'production_history_incomplete':
-      return `Its production before ${firstLoaded ?? 'the months loaded'} is not loaded, so how much of its cost allowance (C*) is used up is not known.`;
+      return `Its production before ${firstLoaded ?? 'the months loaded'} is not known in full, so how much of its cost allowance (C*) is used up is not known.`;
     case 'no_spud_date':
       return 'The well has no spud date, so which royalty rules apply is not known.';
     case 'before_2009':

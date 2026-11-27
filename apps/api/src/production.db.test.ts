@@ -28,12 +28,13 @@ const member = () => ({
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const pick = () => LETTERS.charAt(Math.floor(Math.random() * LETTERS.length));
 const TAG = `${pick()}${pick()}`;
-const [ONE, TWO, THREE] = [
+const [ONE, TWO, THREE, FOUR] = [
   `${TAG}/01-01-126-01W6/0`,
   `${TAG}/02-01-126-01W6/2`,
   `${TAG}/04-01-126-01W6/0`,
+  `${TAG}/05-01-126-01W6/0`,
 ];
-const UWIS = [ONE, TWO, THREE];
+const UWIS = [ONE, TWO, THREE, FOUR];
 const PLAY = 'example_play';
 const SOURCE = 'https://www.petrinex.gov.ab.ca/publicdata/API/Files/AB/Vol/';
 
@@ -48,7 +49,8 @@ describe('monthly production as petro_api', () => {
         insert into petro.st37_wells (uwi, licence_number, status_class, formation,
           surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
         values (${ONE}, '0999001', 'producing', ${PLAY}, -119.9, 59.95, -119.91, 59.95),
-               (${TWO}, '0999002', 'producing', ${PLAY}, -119.9, 59.96, -119.91, 59.96)`;
+               (${TWO}, '0999002', 'producing', ${PLAY}, -119.9, 59.96, -119.91, 59.96),
+               (${FOUR}, '0999004', 'producing', ${PLAY}, -119.9, 59.97, -119.91, 59.97)`;
       // The first load reads January and February.
       const [first] = await admin<{ id: string }[]>`
         insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
@@ -61,17 +63,25 @@ describe('monthly production as petro_api', () => {
           (${TWO}, '1990-01-01', 100.25, null, 20, null, null, ${first?.id ?? null}),
           (${TWO}, '1990-02-01', 7, null, null, null, null, ${first?.id ?? null}),
           (${THREE}, '1990-01-01', 999, 999, 999, 999, 1, ${first?.id ?? null})`;
+      await admin`
+        insert into petro.production_load_wells (load_id, uwi)
+        values (${first?.id ?? null}, ${ONE}), (${first?.id ?? null}, ${TWO}), (${first?.id ?? null}, ${THREE})`;
       // The second reads February and March: one February revised, the other gone from the file,
-      // March new. January is not read again, and stays.
+      // March new, and TWO's March could not be read. January is not read again, and stays. It
+      // also looks, for the first time, for FOUR, a well of the play the first load did not.
       const [second] = await admin<{ id: string }[]>`
         insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, held)
-        values (${SOURCE}, ${PLAY}, '1990-02-01', '1990-03-01', 2, 1, 2, 2, 1, 0) returning id`;
+        values (${SOURCE}, ${PLAY}, '1990-02-01', '1990-03-01', 2, 1, 2, 2, 1, 1) returning id`;
       await admin`
-        insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, load_id, in_file)
+        insert into petro.production_load_wells (load_id, uwi)
+        values (${second?.id ?? null}, ${ONE}), (${second?.id ?? null}, ${TWO}), (${second?.id ?? null}, ${FOUR})`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, load_id, state)
         values
-          (${ONE}, '1990-02-01', 285, 110.125, null, 12.5, 600, ${second?.id ?? null}, true),
-          (${ONE}, '1990-03-01', 50, null, null, null, 300, ${second?.id ?? null}, true),
-          (${TWO}, '1990-02-01', null, null, null, null, null, ${second?.id ?? null}, false)`;
+          (${ONE}, '1990-02-01', 285, 110.125, null, 12.5, 600, ${second?.id ?? null}, 'read'),
+          (${ONE}, '1990-03-01', 50, null, null, null, 300, ${second?.id ?? null}, 'read'),
+          (${TWO}, '1990-02-01', null, null, null, null, null, ${second?.id ?? null}, 'left_file'),
+          (${TWO}, '1990-03-01', null, null, null, null, null, ${second?.id ?? null}, 'unreadable')`;
 
       const well = await db.wellProduction(member(), ONE);
       expect(well.months).toEqual([
@@ -79,11 +89,33 @@ describe('monthly production as petro_api', () => {
         { month: '1990-02', oil: 285, gas: 110.125, water: null, condensate: 12.5, hours: 600 },
         { month: '1990-03', oil: 50, gas: null, water: null, condensate: null, hours: 300 },
       ]);
-      expect(well.load).not.toBeNull();
+      // ONE was looked for by both loads: known from January, nothing unreadable.
+      expect(well.load).toMatchObject({
+        firstMonth: '1990-01',
+        lastMonth: '1990-03',
+        unreadableMonths: [],
+      });
+      // TWO's March is not known; FOUR was first looked for in February.
+      expect((await db.wellProduction(member(), TWO)).load).toMatchObject({
+        firstMonth: '1990-01',
+        unreadableMonths: ['1990-03'],
+      });
+      expect((await db.wellProduction(member(), FOUR)).load).toMatchObject({
+        firstMonth: '1990-02',
+        lastMonth: '1990-03',
+      });
+      // A well no load looked for has no history at all.
+      expect((await db.wellProduction(member(), `${TAG}/09-01-126-01W6/0`)).load).toBeNull();
       expect((await db.wellProduction(member(), `${TAG}/03-01-126-01W6/0`)).months).toEqual([]);
 
       const formation = await db.formationProduction(member(), PLAY);
       const ours = formation.months.filter((m) => m.month.startsWith('1990-'));
+      // The play's history is known from February, the first month every well of it was looked
+      // for; its March is incomplete (TWO's could not be read).
+      expect(formation.load).toMatchObject({
+        firstMonth: '1990-02',
+        unreadableMonths: ['1990-03'],
+      });
       expect(ours).toEqual([
         { month: '1990-01', oil: 410.75, gas: 120.25, water: 100, condensate: null, wells: 2 },
         { month: '1990-02', oil: 285, gas: 110.125, water: null, condensate: 12.5, wells: 1 },

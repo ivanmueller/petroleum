@@ -101,7 +101,7 @@ export interface PetrinexMonthResult {
 /**
  * Reads one month's file, line by line (the first is the header), and keeps the production of
  * the wells in `uwis`. A line of another month than `month` ("2026-08") is an error: the file
- * is not the one asked for.
+ * is not the one asked for. So is a file with no line after its header.
  */
 export function petrinexMonth(
   lines: Iterable<string>,
@@ -112,6 +112,7 @@ export function petrinexMonth(
   let at: Record<Column, number> | null = null;
   let skipped = 0;
   const held = new Set<string>();
+  let records = 0;
   for (const raw of lines) {
     const line = raw.replace(/\r$/, '');
     if (line === '') continue;
@@ -128,6 +129,7 @@ export function petrinexMonth(
       at = found;
       continue;
     }
+    records += 1;
     // Most lines are not a well's production: a cheap look before splitting the line.
     if (!line.includes(',PROD,')) continue;
     const fields = csvFields(line);
@@ -161,6 +163,8 @@ export function petrinexMonth(
     wells.set(uwi, well);
   }
   if (at === null) throw new Error('The file is empty.');
+  // A month's file always has lines; one without any is not the whole file (F-331-R1-02).
+  if (records === 0) throw new Error('The file has its header and no lines.');
   for (const uwi of held) wells.delete(uwi);
   return { wells, skipped, held };
 }

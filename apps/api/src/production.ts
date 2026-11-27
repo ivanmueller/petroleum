@@ -40,9 +40,12 @@ export function productionAnswer<M>(load: ProductionLoad | null, months: M[]) {
     source: {
       name: PRODUCTION_SOURCE_NAME,
       loadedAt: load?.loadedAt ?? null,
-      // The months the load asked for: a well's earlier production is not in the free files.
+      // The months whose history is known (F-331): a well's earlier production is not in the
+      // free files, or was not looked for.
       firstMonth: load?.firstMonth ?? null,
       lastMonth: load?.lastMonth ?? null,
+      // Months whose line in Petrinex's file could not be read: not known, so left blank.
+      unreadableMonths: load?.unreadableMonths ?? [],
     },
     units: PRODUCTION_UNITS,
     months,

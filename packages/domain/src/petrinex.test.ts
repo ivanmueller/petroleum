@@ -135,6 +135,8 @@ describe('petrinexMonth', () => {
       /no column ActivityID/,
     );
     expect(() => petrinexMonth([], '2026-08', uwis)).toThrow(/empty/);
+    // F-331-R1-02: a header and nothing else is not a month's file.
+    expect(() => petrinexMonth([HEADER, '', '\r'], '2026-08', uwis)).toThrow(/no lines/);
   });
 });
 

@@ -16,10 +16,12 @@
 //     <uwis.txt> <formation|-> <first YYYY-MM> <last YYYY-MM> <files> <grain-bytes> > load.sql
 //
 // For the wells asked for and the months read, a well's month gets a new version when its figures
-// are new or differ from its current version, and a version saying it left the file when the file
-// no longer has it. A held month keeps its current version. Months not read, and wells not asked
-// for, are not touched. Nothing is updated or deleted (the database refuses both). A run that
-// would hold, or take out of the file, more than a few well-months is refused whole.
+// are new or differ from its current version, one saying it left the file when the file no longer
+// has it, and one saying it is not known when its line cannot be read (held). Months not read, and
+// wells not asked for, are not touched. The load records the wells it looked for. Nothing is
+// updated or deleted (the database refuses both). A run is refused whole when it would hold more
+// than 20 well-months, take more than a few out of the file at once, or find none of the wells in
+// a month that had them.
 //
 // <grain-bytes> is the size of grain's database: the load is refused, and nothing changes, if
 // both databases together would pass 450 MB (the free plan's limit is shared, docs/DECISIONS.md,
@@ -114,26 +116,33 @@ export function sqlFor({ rows, held, uwis }, formation, first, last, files, grai
     "do $$ begin if exists (select 1 from incoming i where not exists (select 1 from looked_for l where l.uwi = i.uwi)) or exists (select 1 from held h where not exists (select 1 from looked_for l where l.uwi = h.uwi)) or exists (select 1 from incoming i join held h using (uwi, month)) then raise exception 'A row is for a well not asked for, or is both read and held; nothing was loaded.'; end if; end $$;",
     // Each asked-for well's month, read this time, at its latest version.
     'create temp table latest on commit drop as',
-    '  select distinct on (uwi, month) uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, in_file',
-    '  from petro.well_production',
-    `  where uwi in (select uwi from looked_for) and ${window}`,
-    '  order by uwi, month, load_id desc;',
-    // New, back in the file, or with any figure different: a new version.
+    '  select uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, state',
+    '  from petro.well_production_latest',
+    `  where uwi in (select uwi from looked_for) and ${window};`,
+    // New, read again after leaving the file or being unreadable, or with any figure different.
     'create temp table changed on commit drop as',
     '  select i.* from incoming i left join latest l using (uwi, month)',
-    '  where l.uwi is null or not l.in_file',
+    "  where l.uwi is null or l.state <> 'read'",
     '     or (i.oil_m3, i.gas_e3m3, i.water_m3, i.condensate_m3, i.hours)',
     '        is distinct from (l.oil_m3, l.gas_e3m3, l.water_m3, l.condensate_m3, l.hours);',
-    // In the file before, not now, and not held: a version saying it left the file.
+    // Read before, now not in the file and not held: a version saying it left the file.
     'create temp table gone on commit drop as',
     '  select l.uwi, l.month from latest l',
-    '  where l.in_file',
+    "  where l.state = 'read'",
     '    and not exists (select 1 from incoming i where i.uwi = l.uwi and i.month = l.month)',
     '    and not exists (select 1 from held h where h.uwi = l.uwi and h.month = l.month);',
+    // Could not be read, and not already so: a version saying the month is not known.
+    'create temp table unreadable on commit drop as',
+    '  select h.uwi, h.month from held h left join latest l using (uwi, month)',
+    "  where l.uwi is null or l.state <> 'unreadable';",
     'do $$',
     'begin',
-    `  if (select count(*) from gone) > greatest(${String(MOST_WITHDRAWN)}, (select count(*) from latest where in_file) / 100) then`,
+    `  if (select count(*) from gone) > greatest(${String(MOST_WITHDRAWN)}, (select count(*) from latest where state = 'read') / 100) then`,
     "    raise exception 'Too many well-months would leave the file at once; nothing was loaded.';",
+    '  end if;',
+    // A month whose file has none of the wells it had before is a file that is not whole.
+    "  if exists (select 1 from latest l where l.state = 'read' and not exists (select 1 from incoming i where i.month = l.month) and not exists (select 1 from held h where h.month = l.month)) then",
+    "    raise exception 'A month read before now has none of these wells; nothing was loaded.';",
     '  end if;',
     'end',
     '$$;',
@@ -141,16 +150,24 @@ export function sqlFor({ rows, held, uwis }, formation, first, last, files, grai
     '  insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, held)',
     `  values ('${SOURCE_URL}', ${formation ? `'${formation}'` : 'null'}, '${first}-01', '${last}-01', ${String(files)}, ${String(wells)}, ${String(rows.length)}, (select count(*) from changed), (select count(*) from gone), ${String(held.length)})`,
     '  returning id',
+    '), looked as (',
+    '  insert into petro.production_load_wells (load_id, uwi)',
+    '  select load.id, l.uwi from looked_for l, load',
+    '  returning 1',
     '), added as (',
-    '  insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, load_id, in_file)',
-    '  select c.uwi, c.month, c.oil_m3, c.gas_e3m3, c.water_m3, c.condensate_m3, c.hours, load.id, true from changed c, load',
+    '  insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, load_id, state)',
+    "  select c.uwi, c.month, c.oil_m3, c.gas_e3m3, c.water_m3, c.condensate_m3, c.hours, load.id, 'read' from changed c, load",
     '  returning 1',
     '), withdrawn as (',
-    '  insert into petro.well_production (uwi, month, load_id, in_file)',
-    '  select g.uwi, g.month, load.id, false from gone g, load',
+    '  insert into petro.well_production (uwi, month, load_id, state)',
+    "  select g.uwi, g.month, load.id, 'left_file' from gone g, load",
+    '  returning 1',
+    '), not_known as (',
+    '  insert into petro.well_production (uwi, month, load_id, state)',
+    "  select u.uwi, u.month, load.id, 'unreadable' from unreadable u, load",
     '  returning 1',
     ')',
-    'select (select count(*) from added) as versions_added, (select count(*) from withdrawn) as withdrawn;',
+    'select (select count(*) from looked) as wells_looked_for, (select count(*) from added) as versions_added, (select count(*) from withdrawn) as withdrawn, (select count(*) from not_known) as unreadable;',
     // Measured inside the transaction, with the new rows written: over the guard, nothing stays.
     'do $$',
     'begin',

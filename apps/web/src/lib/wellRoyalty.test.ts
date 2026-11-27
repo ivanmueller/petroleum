@@ -6,6 +6,7 @@ import {
   blockText,
   blockedReasons,
   cStarProppant,
+  historyFrom,
   lastMonthsTotals,
   wellMonths,
   wellRoyalty,
@@ -206,5 +207,29 @@ describe('the proppant C* counts', () => {
       cStarPhase: 'pre',
       effectivePct: '5',
     });
+  });
+});
+
+// F-331-R1-03 and R1-04: the history the cost allowance needs is known from the latest leg's first
+// month, and only after the last month a leg's line could not be read.
+describe('historyFrom', () => {
+  const leg = (firstMonth: string | null, unreadableMonths: string[] = []): ProductionAnswer => ({
+    source: { ...SOURCE, firstMonth, unreadableMonths },
+    months: [],
+  });
+  it('is the latest first month, moved past any month not read', () => {
+    expect(historyFrom([])).toBeNull();
+    expect(historyFrom([leg('2022-01')])).toBe('2022-01');
+    expect(historyFrom([leg('2022-01'), leg('2023-01')])).toBe('2023-01');
+    expect(historyFrom([leg('2022-01', ['2024-12'])])).toBe('2025-01');
+    expect(historyFrom([leg('2022-01'), leg(null)])).toBeNull();
+  });
+  it('makes a well spud before a month not read wait for its whole history', () => {
+    const well = wellRoyalty(
+      { ...NEW_WELL, spudDate: '2024-01-15' },
+      [leg('2022-01', ['2024-06'])],
+      PRICES,
+    );
+    expect(well.firstLoaded).toBe('2024-07');
   });
 });
