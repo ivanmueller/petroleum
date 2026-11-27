@@ -2,6 +2,13 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-27 — From `docs/FEATURES.md`, "Waiting for the owner", item 5, moved with F-331 (word for word)
+
+5. **The switch-over day (F-329): the owner's steps, in this order.**
+   - (a) and (b): **done by the owner on 2026-11-27** (the other repository's loader workflows disabled, its Worker's AER job removed and deployed; then `PETROLEUM_LOADS` set to `locked`). Claude cannot see either; nothing is started by hand in the other repository afterwards. The steps as written: `docs/CHANGELOG.md`.
+   - (c) and (d): **done by the owner on 2026-11-27** (the address pointed at this Worker; the old Worker's oil and gas routes and connection removed, the passwords of `petro_api` and `postgres` changed and put into the Cloudflare connection and the secret `PETROLEUM_STAGING_DB_URL`). Claude cannot see them; the next deploy and the next load show whether the secret is right. The steps as written: `docs/CHANGELOG.md`.
+   - **Answered (the owner, 2026-11-27; F-329-D1-03):** `petroleum-staging` is in its own Supabase organization, `petroleum`, which the owner moved it to, so its size limit is its own and the loaders' 450 MB cap on this database alone stands. Claude cannot see the organization.
+
 ## 2026-11-27 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-329-3 (word for word): the handoff's switch-over line, two of its "Latest merges" and its next task; the tracker's row of F-329 and steps (c) and (d) of the day
 
 - **The switch-over (2026-11-27, F-329):** the owner reports the other repository's loader workflows disabled and its Worker's AER job removed and deployed (step (a)); Claude cannot see either. F-329-3 switches on here the AER job's schedule and seven loaders; Petrinex, prices, frac and land sales stay off until fixed (F-331 to F-334). Still the owner's: the address (c) and the old platform's way into the database with the two passwords (d).
