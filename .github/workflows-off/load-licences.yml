@@ -39,10 +39,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Check the databases
+      - name: Check the database
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
-          SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
         run: |
           # Only ever petroleum-staging, as Deploy staging checks it (F-247-1-R10-02).
           ref=ubgyatbzjctsgzcsvwgc
@@ -50,10 +49,6 @@ jobs:
           direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
           if ! [[ "$PETROLEUM_STAGING_DB_URL" =~ $pooler || "$PETROLEUM_STAGING_DB_URL" =~ $direct ]]; then
             echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was loaded."
-            exit 1
-          fi
-          if [ -z "$SUPABASE_STAGING_DB_URL" ]; then
-            echo "::error::SUPABASE_STAGING_DB_URL is not set: grain's database size cannot be checked, so nothing was loaded."
             exit 1
           fi
           # Every applied migration, as one fingerprint, read before anything is prepared: each write
@@ -70,9 +65,6 @@ jobs:
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 21)."
             exit 1
           fi
-          grain=$(psql "$SUPABASE_STAGING_DB_URL" -tA -c "select pg_database_size(current_database())")
-          echo "GRAIN_BYTES=$grain" >> "$GITHUB_ENV"
-          echo "Grain's database: $((grain / 1048576)) MB."
       - name: Read the AER's licence lists
         run: node --experimental-strip-types scripts/load-licences.js fetch "$RUNNER_TEMP/licences"
       - name: Record the transfers
@@ -85,7 +77,7 @@ jobs:
           # checks the last load is still this one, in the same transaction that writes.
           previous=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select coalesce(max(id), 0) from petro.licence_loads")
           psql "$PETROLEUM_STAGING_DB_URL" -q -c "\copy (select kind, ba_code, unnest(licences) from petro.licence_holdings) to '$dir/holdings.csv' with (format csv)"
-          node --experimental-strip-types scripts/load-licences.js sql "$dir/today.json" "$dir/holdings.csv" "$previous" "$GRAIN_BYTES" $ACCEPT_LARGE > "$dir/load.sql"
+          node --experimental-strip-types scripts/load-licences.js sql "$dir/today.json" "$dir/holdings.csv" "$previous" 0 $ACCEPT_LARGE > "$dir/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -q -f "$dir/load.sql"
       - name: Remove the files from the runner
         if: always()

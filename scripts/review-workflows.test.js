@@ -462,3 +462,59 @@ describe('the Deploy workflow applies migrations only through the lock check', (
     assert.equal(other.pushed, '');
   });
 });
+
+// F-329: the loader workflows, switched off or on, reach this platform's own database and no
+// other. They measured the other platform's database for a shared size guard; the guard each
+// loader prints now measures this database alone (the size handed to it is 0).
+describe('the loader workflows reach this database only', () => {
+  const read = (folder) => {
+    const dir = fileURLToPath(new URL(`../.github/${folder}/`, import.meta.url));
+    return readdirSync(dir)
+      .filter((name) => /^load-.*\.ya?ml$/.test(name))
+      .map((name) => [name, readFileSync(join(dir, name), 'utf8').replace(/\r\n/g, '\n')]);
+  };
+  const loaders = [...read('workflows-off'), ...read('workflows')];
+
+  test('there are eleven', () => {
+    assert.equal(loaders.length, 11);
+  });
+
+  test('the only secret is this database, and no repository variable is read', () => {
+    for (const [name, text] of loaders) {
+      const named = [...text.matchAll(/\b(secrets|vars)\s*(\.\s*[A-Za-z0-9_-]+|\[[^\]]*\])?/g)].map(
+        (match) => match[0],
+      );
+      assert.ok(named.length > 0, name);
+      assert.deepEqual(
+        [...new Set(named)],
+        ['secrets.PETROLEUM_STAGING_DB_URL'],
+        `${name}: ${named.join(', ')}`,
+      );
+    }
+  });
+
+  test('nothing of the other platform is named', () => {
+    for (const [name, text] of loaders) {
+      assert.doesNotMatch(text, /SUPABASE_STAGING_DB_URL/, name);
+      assert.doesNotMatch(text, /grain/i, name);
+    }
+  });
+
+  test('every psql call is given this database, by its one variable', () => {
+    for (const [name, text] of loaders) {
+      const calls = text.split('\n').filter((line) => /\bpsql\b/.test(line) && !/^\s*#/.test(line));
+      assert.ok(calls.length > 0, name);
+      for (const line of calls) {
+        assert.equal(line.split(/\bpsql\b/).length - 1, 1, `${name}: ${line.trim()}`);
+        assert.match(line, /\bpsql "\$PETROLEUM_STAGING_DB_URL" /, `${name}: ${line.trim()}`);
+      }
+      // The variable is set from the secret and nowhere else.
+      for (const line of text.split('\n').filter((l) => /PETROLEUM_STAGING_DB_URL\s*[:=]/.test(l)))
+        assert.equal(
+          line.trim(),
+          'PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}',
+          `${name}: ${line.trim()}`,
+        );
+    }
+  });
+});

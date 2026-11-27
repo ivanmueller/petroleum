@@ -33,10 +33,9 @@ jobs:
           node-version: 22
       - name: Install pdftotext
         run: sudo apt-get install -y -q poppler-utils > /dev/null
-      - name: Check the databases
+      - name: Check the database
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
-          SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
         run: |
           # Only ever petroleum-staging, as Deploy staging checks it (F-247-1-R10-02).
           ref=ubgyatbzjctsgzcsvwgc
@@ -44,10 +43,6 @@ jobs:
           direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
           if ! [[ "$PETROLEUM_STAGING_DB_URL" =~ $pooler || "$PETROLEUM_STAGING_DB_URL" =~ $direct ]]; then
             echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was loaded."
-            exit 1
-          fi
-          if [ -z "$SUPABASE_STAGING_DB_URL" ]; then
-            echo "::error::SUPABASE_STAGING_DB_URL is not set: grain's database size cannot be checked, so nothing was loaded."
             exit 1
           fi
           # Every applied migration, as one fingerprint, read before anything is prepared: each write
@@ -64,9 +59,6 @@ jobs:
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 19)."
             exit 1
           fi
-          grain=$(psql "$SUPABASE_STAGING_DB_URL" -tA -c "select pg_database_size(current_database())")
-          echo "GRAIN_BYTES=$grain" >> "$GITHUB_ENV"
-          echo "Grain's database: $((grain / 1048576)) MB."
       - name: Read the province's prices
         run: node --experimental-strip-types scripts/load-prices.js fetch "$RUNNER_TEMP/prices"
       - name: Load the prices
@@ -74,7 +66,7 @@ jobs:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
           dir="$RUNNER_TEMP/prices"
-          node --experimental-strip-types scripts/load-prices.js sql "$dir/prices.json" "$GRAIN_BYTES" > "$dir/load.sql"
+          node --experimental-strip-types scripts/load-prices.js sql "$dir/prices.json" 0 > "$dir/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -q -f "$dir/load.sql"
       - name: Remove the files from the runner
         if: always()

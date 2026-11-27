@@ -11,8 +11,8 @@ name: Load ST37 wells
 #
 # The AER's and Petrinex's data is used on the owner's decisions (docs/DECISIONS.md, 2026-11-19
 # and 2026-11-20): it stays on the runner and in that database, never in the repository or the
-# run's logs or artifacts. The load is refused if grain's and the oil and gas databases together
-# would pass 450 MB (the free plan's limit is shared by both).
+# run's logs or artifacts. The load is refused if this database would pass 450 MB (the 0
+# handed to the loader is the size of a second database: there is none, F-329).
 on:
   workflow_dispatch:
     inputs:
@@ -70,10 +70,9 @@ jobs:
             const ok = w >= -120.1 && e <= -109.9 && s >= 48.9 && n <= 60.1 && w < e && s < n;
             if (!ok) { console.log("::error::The area must lie in Alberta, west of east and south of north."); process.exit(1); }
           ' -- "$WEST" "$SOUTH" "$EAST" "$NORTH"
-      - name: Check the databases
+      - name: Check the database
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
-          SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
         run: |
           # Only ever petroleum-staging, as Deploy staging checks it (F-247-1-R10-02).
           ref=ubgyatbzjctsgzcsvwgc
@@ -81,10 +80,6 @@ jobs:
           direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
           if ! [[ "$PETROLEUM_STAGING_DB_URL" =~ $pooler || "$PETROLEUM_STAGING_DB_URL" =~ $direct ]]; then
             echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was loaded."
-            exit 1
-          fi
-          if [ -z "$SUPABASE_STAGING_DB_URL" ]; then
-            echo "::error::SUPABASE_STAGING_DB_URL is not set: grain's database size cannot be checked, so nothing was loaded."
             exit 1
           fi
           # This workflow makes two loads (the wells, then the fields and pools), each its own transaction with its
@@ -104,9 +99,6 @@ jobs:
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 12)."
             exit 1
           fi
-          grain=$(psql "$SUPABASE_STAGING_DB_URL" -tA -c "select pg_database_size(current_database())")
-          echo "GRAIN_BYTES=$grain" >> "$GITHUB_ENV"
-          echo "Grain's database: $((grain / 1048576)) MB."
       - name: Download the AER's ST37 list
         run: |
           mkdir -p "$RUNNER_TEMP/st37"
@@ -202,12 +194,12 @@ jobs:
         run: |
           if [ "$FORMATION" = area ]; then
             node --experimental-strip-types scripts/load-st37.js "$RUNNER_TEMP/st37/out" \
-              "$WEST" "$SOUTH" "$EAST" "$NORTH" "$SOURCE_URL" "$SOURCE_DATE" "$GRAIN_BYTES" \
+              "$WEST" "$SOUTH" "$EAST" "$NORTH" "$SOURCE_URL" "$SOURCE_DATE" 0 \
               > "$RUNNER_TEMP/st37/load.sql"
           else
             # A formation is loaded whole: the edges are Alberta's.
             node --experimental-strip-types scripts/load-st37.js "$RUNNER_TEMP/st37/out" \
-              -120.1 48.9 -109.9 60.1 "$SOURCE_URL" "$SOURCE_DATE" "$GRAIN_BYTES" "$FORMATION" \
+              -120.1 48.9 -109.9 60.1 "$SOURCE_URL" "$SOURCE_DATE" 0 "$FORMATION" \
               > "$RUNNER_TEMP/st37/load.sql"
           fi
           psql "$PETROLEUM_STAGING_DB_URL" -q -f "$RUNNER_TEMP/st37/load.sql"

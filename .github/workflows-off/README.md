@@ -10,8 +10,10 @@ database connections:
   creates this platform's connection in the Cloudflare dashboard.
 - `load-*.yml` (eleven): load data into the database; three of them also run on a schedule. The
   other repository still runs them, into the same database, until the owner switches over; then
-  each is pointed at this repository's secrets and moved to `.github/workflows/`, and switched off
-  in the other repository the same day, so two copies never load at once.
+  each is moved to `.github/workflows/`, and switched off in the other repository the same day, so
+  two copies never load at once. Since F-329 they name one secret only, this platform's own
+  database (`PETROLEUM_STAGING_DB_URL`), and no longer sign in to the other platform's database to
+  measure its size (`scripts/review-workflows.test.js` holds that).
 
 `.github/dependabot.off.yml` is Dependabot's configuration, paused the same way.
 

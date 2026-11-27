@@ -12,8 +12,8 @@ name: Load land
 # Agreements and non-Crown minerals are Alberta Energy and Minerals' data under the Open
 # Government Licence - Alberta (docs/DECISIONS.md, 2026-11-21). The data stays on the runner and
 # in that database, never in the repository or the run's logs or artifacts. The load is refused
-# if grain's and the oil and gas databases together would pass 450 MB (the free plan's limit is
-# shared by both).
+# if this database would pass 450 MB (the 0 handed to the loader is the size of a second database:
+# there is none, F-329).
 on:
   workflow_dispatch:
     inputs:
@@ -41,10 +41,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Check the databases
+      - name: Check the database
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
-          SUPABASE_STAGING_DB_URL: ${{ secrets.SUPABASE_STAGING_DB_URL }}
           # One of the workflow's own choices, never free text.
           FORMATION: ${{ inputs.formation }}
         run: |
@@ -54,10 +53,6 @@ jobs:
           direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
           if ! [[ "$PETROLEUM_STAGING_DB_URL" =~ $pooler || "$PETROLEUM_STAGING_DB_URL" =~ $direct ]]; then
             echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was loaded."
-            exit 1
-          fi
-          if [ -z "$SUPABASE_STAGING_DB_URL" ]; then
-            echo "::error::SUPABASE_STAGING_DB_URL is not set: grain's database size cannot be checked, so nothing was loaded."
             exit 1
           fi
           # Every applied migration, as one fingerprint, read before anything is prepared: each write
@@ -95,9 +90,7 @@ jobs:
             echo "EAST=$east"
             echo "NORTH=$north"
           } >> "$GITHUB_ENV"
-          grain=$(psql "$SUPABASE_STAGING_DB_URL" -tA -c "select pg_database_size(current_database())")
-          echo "GRAIN_BYTES=$grain" >> "$GITHUB_ENV"
-          echo "Area: $west $south $east $north. Grain's database: $((grain / 1048576)) MB."
+          echo "Area: $west $south $east $north."
       - name: Read the province's map services
         run: |
           mkdir -p "$RUNNER_TEMP/land"
@@ -118,7 +111,7 @@ jobs:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
           node --experimental-strip-types scripts/load-land.js sql "$RUNNER_TEMP/land" \
-            "$WEST" "$SOUTH" "$EAST" "$NORTH" "$GRAIN_BYTES" > "$RUNNER_TEMP/land/load.sql"
+            "$WEST" "$SOUTH" "$EAST" "$NORTH" 0 > "$RUNNER_TEMP/land/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -q -f "$RUNNER_TEMP/land/load.sql"
       - name: Remove the province's files from the runner
         if: always()
