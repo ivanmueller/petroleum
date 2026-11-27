@@ -228,3 +228,149 @@ describe('merge workflows', () => {
     }
   });
 });
+
+// F-327: CI is two jobs side by side and `check`, the one check GitHub requires for main. GitHub
+// counts a skipped required check as passing, and a job is skipped when one it needs fails, so the
+// `check` job must always run and must fail unless every other job ended in exactly `success`.
+describe('the CI workflow', () => {
+  const ci = workflows['ci.yml'];
+  const jobsText = ci.slice(ci.indexOf('\njobs:\n') + '\njobs:\n'.length);
+  // Job ids are the keys indented by two spaces under `jobs:` (the last top-level key of the file).
+  const ids = [...jobsText.matchAll(/^ {2}([\w-]+):[ \t]*$/gm)].map((m) => m[1]);
+  const job = (id) => {
+    const start = jobsText.search(new RegExp(`^ {2}${id}:[ \\t]*$`, 'm'));
+    assert.ok(start >= 0, id);
+    const rest = jobsText.slice(start);
+    const end = rest.slice(1).search(/^ {2}[\w#-]/m);
+    return end < 0 ? rest : rest.slice(0, end + 1);
+  };
+  const others = ids.filter((id) => id !== 'check');
+  const count = (text, part) => text.split(part).length - 1;
+
+  test('`jobs:` is the last top-level key, and the jobs are code, database and check', () => {
+    assert.doesNotMatch(jobsText, /^\S/m, 'nothing but jobs after `jobs:`');
+    assert.deepEqual(ids, ['code', 'database', 'check']);
+  });
+
+  test('`check` always runs, needs every other job, and keeps its name', () => {
+    const check = job('check');
+    assert.match(check, /^ {4}if: always\(\)$/m);
+    assert.equal(count(check, '\n    if:'), 1);
+    const needs = /^ {4}needs: \[([^\]]*)\]$/m.exec(check)?.[1].split(/,\s*/) ?? [];
+    assert.deepEqual(needs, others);
+    assert.doesNotMatch(check, /^ {4}name:/m, 'a name would rename the required check');
+    assert.doesNotMatch(check, /continue-on-error|uses:/);
+    assert.equal(count(check, '\n      - '), 1, 'one step');
+    // F-327-R1-01: the one `if` of the job is its own `always()`; a condition on the step would
+    // let the comparison be skipped and leave `check` green.
+    assert.equal(count(check, 'if:'), 1, 'the step is not conditional');
+    // Text cannot list every spelling YAML allows (a quoted 'if' key is the same key to GitHub), so
+    // the job is also held to its exact lines, comments and blank lines aside: any other change to
+    // it fails here and is looked at.
+    const lines = check.split('\n').filter((line) => line.trim() && !/^\s*#/.test(line));
+    assert.deepEqual(lines, [
+      '  check:',
+      '    if: always()',
+      '    needs: [code, database]',
+      '    runs-on: ubuntu-latest',
+      '    timeout-minutes: 5',
+      '    steps:',
+      '      - name: Both jobs passed',
+      '        env:',
+      '          CODE: ${{ needs.code.result }}',
+      '          DATABASE: ${{ needs.database.result }}',
+      '        run: |',
+      '          echo "code: $CODE, database: $DATABASE"',
+      '          [ "$CODE" = success ] && [ "$DATABASE" = success ]',
+    ]);
+  });
+
+  // The step's own script, run as GitHub runs it (bash -e), with each job's result in turn.
+  test('`check` passes only when every job it needs ended in success', (t) => {
+    const check = job('check');
+    const envLines = /^ {8}env:\n((?: {10}.*\n)+)/m.exec(check)?.[1] ?? '';
+    const env = Object.fromEntries(
+      [...envLines.matchAll(/^ {10}(\w+): (.*)$/gm)].map((m) => [m[1], m[2]]),
+    );
+    // F-327-D1-01: each variable is bound to its own job's result, none to another's.
+    assert.deepEqual(
+      env,
+      Object.fromEntries(others.map((id) => [id.toUpperCase(), `\${{ needs.${id}.result }}`])),
+    );
+    const script = /^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(check)?.[1].replace(/^ {10}/gm, '');
+    assert.ok(script, 'the step has a script');
+    assert.doesNotMatch(script, /\$\{\{/, 'results reach the script through env only');
+    // F-327-R1-02: the structure above is checked everywhere; the script is run where bash is.
+    if (spawnSync('bash', ['-c', 'exit 0']).status !== 0) return t.skip('bash is not installed');
+    const run = (results) =>
+      spawnSync('bash', ['-e', '-c', script], {
+        env: { PATH: process.env.PATH, ...results },
+        encoding: 'utf8',
+      }).status;
+    const all = Object.fromEntries(Object.keys(env).map((name) => [name, 'success']));
+    assert.equal(run(all), 0);
+    for (const name of Object.keys(env)) {
+      for (const result of ['failure', 'cancelled', 'skipped', '', 'success ']) {
+        assert.notEqual(run({ ...all, [name]: result }), 0, `${name}=${result}`);
+      }
+      const rest = Object.fromEntries(Object.entries(all).filter(([key]) => key !== name));
+      assert.notEqual(run(rest), 0, `${name} unset`);
+    }
+  });
+
+  test('no other job, and no other workflow, reports a check named `check`', () => {
+    for (const [name, text] of Object.entries(workflows)) {
+      assert.doesNotMatch(text, /^\s*name:\s*['"]?check['"]?\s*$/m, name);
+      if (name !== 'ci.yml') assert.doesNotMatch(text, /^ {2}check:\s*$/m, name);
+    }
+    assert.equal(count(ci, '\n  check:\n'), 1);
+  });
+
+  test('every command CI ran in one job still runs, once, unconditionally', () => {
+    const inJob = {
+      code: [
+        'run: pnpm install --frozen-lockfile\n',
+        'run: pnpm format:check\n',
+        'run: pnpm lint\n',
+        'run: pnpm typecheck\n',
+        'run: pnpm test\n',
+        "run: node --test 'scripts/*.test.js'",
+      ],
+      database: [
+        'run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329',
+        'run: pnpm install --frozen-lockfile\n',
+        'supabase --workdir petroleum start ',
+        'run: pnpm build\n',
+        'run: supabase --workdir petroleum test db\n',
+        'alter role app_api with login',
+        'run: pnpm --filter @grain/api test:db\n',
+        'run: pnpm --filter @grain/e2e exec playwright install --with-deps chromium',
+        'run: pnpm --filter @grain/e2e e2e\n',
+      ],
+    };
+    // A whole line each (the "\n"), so `pnpm test` is not counted inside a longer command.
+    for (const [id, commands] of Object.entries(inJob)) {
+      const text = job(id);
+      for (const command of commands) {
+        assert.equal(count(text, command), 1, `${id}: ${command}`);
+      }
+      assert.doesNotMatch(text, /^\s*(- )?if:/m, `${id}: no step or job is conditional`);
+      assert.doesNotMatch(text, /continue-on-error/, id);
+      // In order: what must come first does (the ports before any download; the pgTAP tests before
+      // the API roles get logins; the build after the app's build-time variables are set).
+      const at = commands.map((command) => text.indexOf(command));
+      assert.deepEqual(
+        at,
+        [...at].sort((a, b) => a - b),
+        `${id}: order`,
+      );
+    }
+    const database = job('database');
+    assert.match(database, /^ {4}steps:\n(?: {6}#.*\n)* {6}- name: Keep Supabase's ports/m);
+    assert.ok(
+      database.indexOf('name: Point the app at local Supabase') <
+        database.indexOf('run: pnpm build\n'),
+    );
+    assert.doesNotMatch(job('code'), /supabase/i);
+  });
+});

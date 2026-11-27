@@ -13,8 +13,33 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Two jobs side by side (F-327), and `check`, the one check GitHub requires for `main`, which passes
+# only when both passed. Every step of the single job this replaced runs in one of the two.
 jobs:
-  check:
+  # What needs no database: formatting, lint, types, the unit tests, the merge gate's tests.
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      # The merge gate's own tests (scripts/review-*, guard-merge), the pull request's copy, so a change
+      # to the gate is tested in its own pull request. A file pattern: Node 22 takes globs, not folders.
+      - name: Tests of the merge gate
+        run: node --test 'scripts/*.test.js'
+
+  # The local Supabase and everything that uses it: the build, the database tests, the API's database
+  # tests, the browser tests.
+  database:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -31,14 +56,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      # The merge gate's own tests (scripts/review-*, guard-merge), the pull request's copy, so a change
-      # to the gate is tested in its own pull request. A file pattern: Node 22 takes globs, not folders.
-      - name: Tests of the merge gate
-        run: node --test 'scripts/*.test.js'
       - uses: supabase/setup-cli@v1
         with:
           version: 2.122.0
@@ -111,3 +128,21 @@ jobs:
       # Browser tests against the built app served by the staging Worker config.
       - name: Browser tests
         run: pnpm --filter @grain/e2e e2e
+
+  # The required check. GitHub counts a skipped required check as passing, and a job is skipped when
+  # one it needs fails or is cancelled: so this one always runs, and fails unless each job it needs
+  # ended in exactly `success`. It runs nothing from the repository. No `name:`, so the check stays
+  # `check` (scripts/review-workflows.test.js holds all of this).
+  check:
+    if: always()
+    needs: [code, database]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both jobs passed
+        env:
+          CODE: ${{ needs.code.result }}
+          DATABASE: ${{ needs.database.result }}
+        run: |
+          echo "code: $CODE, database: $DATABASE"
+          [ "$CODE" = success ] && [ "$DATABASE" = success ]
