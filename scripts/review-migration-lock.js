@@ -3,7 +3,7 @@
 // One advisory lock in the database, by one fixed key. A migration takes it exclusively as its own
 // first act, inside its own transaction, so the session that changes the database is the one that
 // holds the lock, and it is released only when that transaction ends. A load takes it shared inside
-// its write transaction (LOADER_STATEMENTS). So a migration waits for the loads that are writing,
+// its write transaction (beginLoad). So a migration waits for the loads that are writing,
 // and a load waits for a migration and then sees the new schema version.
 //
 // Used by the gate (review-gate.js: a new migration without the header is refused) and by the
@@ -25,16 +25,46 @@ export const MIGRATION_HEADER = [
 ];
 
 /**
- * The first statements of a loader's write transaction: the shared lock, then the schema version
- * compared with the one the run read at its start.
+ * What a load compares before and after it prepares: every applied migration, as one fingerprint.
+ * A migration's row in the history is written in the migration's own transaction, so this changes
+ * with every migration applied, an older one applied late included (F-323-R1-03, F-323-2-D1-03),
+ * with no rule for a migration's author to follow. A loader workflow reads it once, before it
+ * downloads anything (psql -tA), and hands it on as PETRO_MIGRATIONS_APPLIED.
  */
-export function loaderStatements(schemaVersion) {
-  if (!Number.isInteger(schemaVersion) || schemaVersion < 1)
-    throw new Error('The schema version must be a positive whole number.');
+export const APPLIED_QUERY =
+  "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations";
+export const APPLIED_VARIABLE = 'PETRO_MIGRATIONS_APPLIED';
+const FINGERPRINT = /^[0-9a-f]{32}$/;
+
+/**
+ * The first statements of a loader's write transaction, after `begin`: the shared lock, then the
+ * applied migrations compared with the fingerprint the run read at its start. The lock comes first,
+ * so a load that waited for a migration reads the history only after that migration is in.
+ */
+export function loaderStatements(applied) {
+  if (typeof applied !== 'string' || !FINGERPRINT.test(applied))
+    throw new Error(
+      `${APPLIED_VARIABLE} is not the fingerprint of the applied migrations (32 hexadecimal characters); nothing was written.`,
+    );
   return [
     `select pg_advisory_xact_lock_shared(${LOCK_KEY});`,
-    `do $$ begin if petro.schema_version() <> ${String(schemaVersion)} then raise exception 'The database changed while this load was being prepared (schema version %, expected ${String(schemaVersion)}); nothing was written.', petro.schema_version(); end if; end $$;`,
+    `do $$ begin if (${APPLIED_QUERY}) is distinct from '${applied}' then raise exception 'The database was migrated while this load was being prepared; nothing was written by this transaction.'; end if; end $$;`,
   ];
+}
+
+/**
+ * How a load's transaction begins. Read committed, said outright: each statement then sees what was
+ * committed before it started, so the comparison made after the lock is granted sees the migration
+ * the load waited for, whatever the session's default isolation level is (F-323-2-R1-02).
+ */
+export const LOAD_BEGIN = 'begin isolation level read committed;';
+
+/**
+ * How every loader opens a write transaction: `begin`, the shared lock, the comparison. It throws
+ * when the run was not given the fingerprint, so a generator cannot print a write without the lock.
+ */
+export function beginLoad(env = process.env) {
+  return [LOAD_BEGIN, ...loaderStatements(env[APPLIED_VARIABLE])];
 }
 
 /**
@@ -51,24 +81,106 @@ export function hasLockHeader(sql) {
 }
 
 /**
+ * A migration's own statements: its text outside comments, quoted text and dollar-quoted bodies,
+ * split at `;`. One pass, linear in the text. It knows `--` comments, block comments with their
+ * nesting, '…' with '' doubled, E'…' with backslash escapes, "…" and $tag$…$tag$ (a `$` inside a
+ * name, as in load$state$, opens nothing). Returns null when a quote or a comment never ends:
+ * nothing is guessed.
+ */
+export function ownStatements(sql) {
+  const statements = [];
+  let current = '';
+  let i = 0;
+  const n = sql.length;
+  // Where the last '…' ended and whether it took escapes: a string continued on the next line
+  // ('a'<newline>'b') is the same string, and keeps the first part's escapes (F-323-2-R1-03).
+  let lastQuote = { end: -1, escapes: false };
+  while (i < n) {
+    const c = sql[i];
+    const next = sql[i + 1];
+    if (c === '-' && next === '-') {
+      const end = sql.indexOf('\n', i);
+      i = end < 0 ? n : end;
+      current += ' ';
+    } else if (c === '/' && next === '*') {
+      let depth = 1;
+      i += 2;
+      while (i < n && depth > 0) {
+        if (sql[i] === '/' && sql[i + 1] === '*') {
+          depth += 1;
+          i += 2;
+        } else if (sql[i] === '*' && sql[i + 1] === '/') {
+          depth -= 1;
+          i += 2;
+        } else i += 1;
+      }
+      if (depth > 0) return null;
+      current += ' ';
+    } else if (c === "'" || c === '"') {
+      // E'…' takes backslash escapes; the E is the last character of `current`, alone as a word.
+      const continued =
+        c === "'" && lastQuote.end >= 0 && /^\s*\n\s*$/.test(sql.slice(lastQuote.end, i));
+      const escapes =
+        c === "'" && (continued ? lastQuote.escapes : /(^|[^A-Za-z0-9_$])[eE]$/.test(current));
+      i += 1;
+      for (;;) {
+        if (i >= n) return null;
+        if (escapes && sql[i] === '\\') i += 2;
+        else if (sql[i] === c && sql[i + 1] === c) i += 2;
+        else if (sql[i] === c) break;
+        else i += 1;
+      }
+      i += 1;
+      if (c === "'") lastQuote = { end: i, escapes };
+      current += ' ';
+    } else if (/[A-Za-z_\u0080-\uffff]/.test(c)) {
+      // A name or keyword, with any digits and `$` it holds, taken whole.
+      let end = i + 1;
+      while (end < n && /[A-Za-z0-9_$\u0080-\uffff]/.test(sql[end])) end += 1;
+      current += sql.slice(i, end);
+      i = end;
+    } else if (c === '$') {
+      const tag = /^\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$/.exec(
+        sql.slice(i, i + 130),
+      )?.[0];
+      if (!tag) {
+        // A parameter ($1) or a stray sign.
+        current += c;
+        i += 1;
+      } else {
+        const end = sql.indexOf(tag, i + tag.length);
+        if (end < 0) return null;
+        i = end + tag.length;
+        current += ' ';
+      }
+    } else if (c === ';') {
+      statements.push(current);
+      current = '';
+      i += 1;
+    } else {
+      current += c;
+      i += 1;
+    }
+  }
+  statements.push(current);
+  return statements.map((statement) => statement.trim()).filter(Boolean);
+}
+
+/**
  * Whether a migration ends or restarts its own transaction, which would give the lock up before
  * the migration is done: a statement of its own that begins with `commit`, `end`, `rollback`,
- * `abort`, `begin`, `start` or `prepare transaction`. Comments, quoted text and dollar-quoted
- * bodies (a function's `begin … end`) are set aside first, in one pass. A body written without
- * dollar quotes (`begin atomic`) is refused too: write it dollar-quoted.
+ * `abort`, `begin`, `start transaction` or `prepare transaction`. A text that cannot be read (a
+ * quote or comment that never ends) counts as leaving. A function body written without dollar
+ * quotes (`begin atomic`) is refused too: write it dollar-quoted.
  */
 export function leavesItsTransaction(sql) {
-  const bare = sql.replace(
-    /--[^\n]*|\/\*[\s\S]*?\*\/|(\$[A-Za-z_]*\$)[\s\S]*?\1|'(?:[^']|'')*'|"(?:[^"]|"")*"/g,
-    ' ',
+  const statements = ownStatements(sql);
+  if (statements === null) return true;
+  return statements.some((statement) =>
+    /^(commit|end|rollback|abort|begin|start\s+transaction|prepare\s+transaction)(?![A-Za-z0-9_$])/i.test(
+      statement,
+    ),
   );
-  return bare
-    .split(';')
-    .some((statement) =>
-      /^\s*(commit|end|rollback|abort|begin|start\s+transaction|prepare\s+transaction)\b/i.test(
-        statement,
-      ),
-    );
 }
 
 const MIGRATION_FILE = /^(\d+)_[^/]*\.sql$/;

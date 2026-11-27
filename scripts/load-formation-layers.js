@@ -37,6 +37,7 @@ import {
   FORMATION_ZONE_COUNT,
   formationCell,
 } from '../packages/domain/src/formationZones.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 /** The ground kept around each well's surface and bottom hole, in kilometres. */
@@ -175,7 +176,7 @@ function literal(value) {
 export function sqlFor(rows, sourceUrl, sourceDate, grainBytes) {
   return [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     "select set_config('statement_timeout', '10min', true);",
     // Emptied at once, so a second run leaves no dead rows for the size guard to count.
     'truncate petro.formation_cells;',

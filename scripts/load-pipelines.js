@@ -22,6 +22,7 @@ import {
   pipelineRow,
   shapefileLines,
 } from '../packages/domain/src/pipelines.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
@@ -174,7 +175,7 @@ function main(argv) {
   };
   out.push(
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     "select set_config('statement_timeout', '20min', true);",
     // Emptied at once (and put back if the load fails): a delete would leave the old rows as
     // dead weight that the size guard counts.

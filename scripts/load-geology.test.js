@@ -31,6 +31,9 @@ import {
   sqlForSamples,
 } from './load-geology.js';
 
+// What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
+process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
+
 const SCRIPT = fileURLToPath(new URL('./load-geology.js', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'load-geology-'));
 after(() => {
@@ -407,7 +410,7 @@ describe('the SQL', () => {
     const sql = sqlForPicks(picks, PICKS_SOURCE, '2026-10-31', 12345);
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin;\ntruncate petro\.formation_pick_wells, petro\.formation_pick_names;/,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.formation_pick_wells, petro\.formation_pick_names;/,
     );
     assert.match(
       sql,

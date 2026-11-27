@@ -41,6 +41,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 /** For each well we hold, the picked wells kept nearest to its surface or bottom hole. */
@@ -702,7 +703,7 @@ export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, gra
   const skipped = Number.isSafeInteger(counts?.skipped) ? counts.skipped : 0;
   return [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     'truncate petro.formation_pick_wells, petro.formation_pick_names;',
     'copy petro.formation_pick_names (id, name, surface) from stdin with (format csv);',
     ...nameLines,
@@ -729,7 +730,7 @@ export function sqlForSamples({ samples, skipped }, sourceUrl, sourceDate, grain
   const date = sourceDate && DAY.test(sourceDate) ? `'${sourceDate}'` : 'null';
   return [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     'truncate petro.maturity_samples;',
     'copy petro.maturity_samples (sample_id, run, uwi, site, site_name, longitude, latitude, top_depth_m, base_depth_m, top_elevation_m, unit, lithology, sample_type, collected_on, lab, s1, s2, s3, tmax_c, toc_pct, hydrogen_index, oxygen_index, production_index, ro_calc_pct) from stdin with (format csv);',
     ...lines,
