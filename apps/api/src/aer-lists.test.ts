@@ -302,6 +302,35 @@ describe('refreshAerLists', () => {
     expect(petroleum.close).toHaveBeenCalled();
   });
 
+  // F-329-2: the run reads the applied migrations before it fetches or prepares anything.
+  it('starts the run before the first fetch, and fetches nothing when it cannot start', async () => {
+    const order: string[] = [];
+    petroleum.aerStartRun.mockImplementation(() => {
+      order.push('start');
+      return Promise.resolve();
+    });
+    const st1Url = AER_SOURCES[0]?.url ?? '';
+    const fetchImpl = vi.fn<typeof fetch>((input) => {
+      order.push('fetch');
+      return Promise.resolve(
+        urlOf(input) === st1Url ? text(ST1) : text('missing', { status: 404 }),
+      );
+    });
+    expect(await refreshAerLists(env, open, fetchImpl)).toEqual({ status: 'done' });
+    expect(order[0]).toBe('start');
+    expect(order.filter((step) => step === 'start')).toHaveLength(1);
+    expect(order.length).toBeGreaterThan(1);
+
+    petroleum = fakePetroleum();
+    petroleum.aerStartRun.mockRejectedValue(new Error('function does not exist'));
+    const none = fetchFor({});
+    expect(await refreshAerLists(env, open, none)).toEqual({ status: 'database_failed' });
+    expect(none).not.toHaveBeenCalled();
+    expect(petroleum.aerCapture).not.toHaveBeenCalled();
+    expect(petroleum.aerFilesToRead).not.toHaveBeenCalled();
+    expect(petroleum.close).toHaveBeenCalled();
+  });
+
   it('captures each file before reading it, then reads the new ones first', async () => {
     const order: string[] = [];
     petroleum.aerCapture.mockImplementation((report) => {

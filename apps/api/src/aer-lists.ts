@@ -737,6 +737,9 @@ export async function refreshAerLists(
       console.log('AER lists not refreshed: the oil and gas database is not at this version yet');
       return { status: 'not_ready' };
     }
+    // Before anything is fetched or prepared (F-329-2): every transaction of this run compares
+    // the applied migrations with what is read here, under the load lock.
+    await db.aerStartRun();
     const captured: string[] = [];
     for (const report of ['st1', 'st49'] as const) {
       const counts = { fetched: 0, newEditions: 0, unchanged: 0, refused: 0, failed: 0 };

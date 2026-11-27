@@ -146,6 +146,11 @@ export const AER_MAX_FEATURES = 5000;
 
 export interface AerListsDatabase {
   /**
+   * Job (F-329-2): starts a run. Reads the fingerprint of the applied migrations, which every
+   * later transaction of the job compares under the load lock. No job method works before it.
+   */
+  aerStartRun(): Promise<void>;
+  /**
    * Job: stores the file once and records an edition when the address's contents changed since
    * its latest edition; `fetchedAt` orders editions, and a fetch older than the latest edition
    * records none (F-243-1-R4-02).
@@ -214,14 +219,38 @@ export interface AerListsDatabase {
 
 const STATEMENT_TIMEOUT = '20s';
 
-/** Runs `fn` as the AER job: its name set for this transaction, no member. */
+/**
+ * The key of the lock that keeps a migration and a load apart (F-323, docs/AI_WORKFLOW.md §11.6):
+ * the same digits as LOCK_KEY in scripts/review-migration-lock.js, which a test holds equal.
+ */
+const LOAD_LOCK_KEY = '732303230323';
+const FINGERPRINT = /^[0-9a-f]{32}$/;
+
+/** Thrown, with no database error code, when the history changed since the run started. */
+export const MIGRATED_DURING_RUN =
+  'The database was migrated while this run was being prepared; nothing was written by this transaction.';
+
+/**
+ * Runs `fn` as the AER job: its name set for this transaction, no member. Every transaction of
+ * the job, read or write, begins the way a loader's does (F-329-2): read committed, said
+ * outright; the load lock, shared, so it waits for a migration and a migration waits for it;
+ * then the applied migrations compared with the fingerprint the run read at its start
+ * (`applied`). A difference throws and the transaction rolls back with nothing written.
+ */
 async function asJob<T>(
   sql: postgres.Sql,
+  applied: string | null,
   fn: (tx: postgres.TransactionSql) => Promise<T>,
 ): Promise<T> {
-  return (await sql.begin(async (tx) => {
+  if (applied === null || !FINGERPRINT.test(applied))
+    throw new Error('The AER job was not started (aerStartRun); nothing was written.');
+  return (await sql.begin('isolation level read committed', async (tx) => {
     await tx`select set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true),
                     set_config('petro.job', 'aer_lists', true)`;
+    await tx`select pg_advisory_xact_lock_shared(${LOAD_LOCK_KEY}::bigint)`;
+    const [now] = await tx<{ applied: string | null }[]>`
+      select petro.migrations_applied() as applied`;
+    if (now?.applied !== applied) throw new Error(MIGRATED_DURING_RUN);
     return fn(tx);
   })) as T;
 }
@@ -255,9 +284,27 @@ async function sourceDates(
 
 /** The AER queries over an existing connection. */
 export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
+  // The fingerprint of the applied migrations as this run read it at its start. One database
+  // object serves one run: the Worker opens a new one for every scheduled invocation.
+  let applied: string | null = null;
+  const job = <T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> =>
+    asJob(sql, applied, fn);
   return {
+    async aerStartRun() {
+      applied = null;
+      const read: unknown = await sql.begin(async (tx) => {
+        await tx`select set_config('statement_timeout', ${STATEMENT_TIMEOUT}, true)`;
+        const [row] = await tx<{ applied: string | null }[]>`
+          select petro.migrations_applied() as applied`;
+        return row?.applied ?? null;
+      });
+      if (typeof read !== 'string' || !FINGERPRINT.test(read))
+        throw new Error('The applied migrations could not be read; the AER job was not started.');
+      applied = read;
+    },
+
     aerCapture(report, sourceUrl, body, sha256, fetchedAt) {
-      return asJob(sql, async (tx) => {
+      return job(async (tx) => {
         // One run at a time per address, so a change is recorded once (F-243-1-D2-05); the
         // edition trigger takes the same lock.
         await tx`select pg_advisory_xact_lock(
@@ -290,7 +337,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
     },
 
     aerFilesToRead(readerVersion, first, limit) {
-      return asJob(sql, (tx) =>
+      return job((tx) =>
         tx<AerStoredFile[]>`
           select f.id, f.report, f.body from petro.aer_list_files f
           where not exists (select 1 from petro.aer_list_reads r
@@ -302,7 +349,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
     },
 
     aerStoreReading(fileId, readerVersion, reading) {
-      return asJob(sql, async (tx) => {
+      return job(async (tx) => {
         const rowsRead =
           reading.status === 'unreadable' ? 0 : reading.licences.length + reading.rigs.length;
         const skipped = reading.status === 'unreadable' ? 0 : reading.skipped;
@@ -409,7 +456,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
     },
 
     aerSubdivisionsToLocate(limit, version) {
-      return asJob(sql, (tx) =>
+      return job((tx) =>
         tx<AtsLsd[]>`
           select distinct l.lsd, l.section, l.township, l.range, l.meridian
           from petro.aer_served_licences l
@@ -426,7 +473,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
 
     async aerStorePoints(points, version) {
       if (points.length === 0) return;
-      await asJob(sql, async (tx) => {
+      await job(async (tx) => {
         await tx`
           insert into petro.ats_lsd_points (meridian, range, township, section, lsd, longitude,
             latitude, found, placement_version)
@@ -522,7 +569,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
     },
 
     aerArchiveMonthsKept() {
-      return asJob(sql, async (tx) => {
+      return job(async (tx) => {
         const rows = await tx<{ month: string }[]>`
           select distinct substring(source_url from 'spud([0-9]{4}-[0-9]{2})[.]zip#') as month
           from petro.aer_list_editions
@@ -533,7 +580,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
     },
 
     aerLicencesToLocate(since, limit) {
-      return asJob(sql, async (tx) => {
+      return job(async (tx) => {
         const rows = await tx<{ licence_number: string }[]>`
           select distinct a.licence_number
           from petro.aer_rig_activities a
@@ -550,7 +597,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
 
     async aerStoreLicenceLocations(found, missing) {
       if (found.length === 0 && missing.length === 0) return;
-      await asJob(sql, async (tx) => {
+      await job(async (tx) => {
         const rows = [
           ...found.map((f) => ({
             licence_number: f.licenceNumber,
@@ -591,7 +638,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
     },
 
     aerTargetsToFind(since, limit) {
-      return asJob(sql, async (tx) => {
+      return job(async (tx) => {
         const rows = await tx<{ licence_number: string }[]>`
           select distinct a.licence_number
           from petro.aer_rig_activities a
@@ -611,7 +658,7 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
 
     async aerStoreTargets(found, missing) {
       if (found.length === 0 && missing.length === 0) return;
-      await asJob(sql, async (tx) => {
+      await job(async (tx) => {
         const rows = [
           ...found.map((t) => ({
             licence_number: t.licenceNumber,
