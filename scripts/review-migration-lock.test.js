@@ -8,12 +8,16 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  APPLIED_QUERY,
+  APPLIED_VARIABLE,
   LOCK_KEY,
+  beginLoad,
   MIGRATION_HEADER,
   deployDecision,
   hasLockHeader,
   leavesItsTransaction,
   loaderStatements,
+  ownStatements,
   pendingMigrations,
 } from './review-migration-lock.js';
 
@@ -71,6 +75,56 @@ describe('the migration lock', () => {
       assert.ok(!leavesItsTransaction(`${HEADER}\n${sql}\n`), sql);
   });
 
+  // F-323-R2-01, F-323-R2-02, F-323-2-D1-04: the text is read as PostgreSQL reads it.
+  test("a migration's own statements are found past quotes, comments and bodies", () => {
+    // An escape string does not end at its escaped quote, so the commit after it is seen.
+    assert.ok(leavesItsTransaction(`${HEADER}\nselect E'it\\'s';\ncommit;\nselect 'ok';\n`));
+    assert.ok(leavesItsTransaction(`${HEADER}\nselect e'a\\\\';\nend;\n`));
+    // A plain string does end there (standard strings take no backslash escapes).
+    assert.ok(leavesItsTransaction(`${HEADER}\nselect 'a\\';\ncommit;\n`));
+    // Block comments nest: the `end;` is still inside the outer one.
+    assert.ok(!leavesItsTransaction(`${HEADER}\n/* outer /* inner */ ; end; */ select 1;\n`));
+    assert.ok(leavesItsTransaction(`${HEADER}\n/* a /* b */ c */ commit;\n`));
+    // A `$` inside a name opens nothing; a tagged quote beside it still closes.
+    const named = `${HEADER}\ncreate table public.load$state$ (id integer);\ndo $x$ begin null; end $x$;\n`;
+    assert.ok(!leavesItsTransaction(named));
+    assert.deepEqual(ownStatements('create table t$a$ (i int); select $1; commit'), [
+      'create table t$a$ (i int)',
+      'select $1',
+      'commit',
+    ]);
+    assert.ok(
+      leavesItsTransaction(`${HEADER}\ncreate table public.load$state$ (id integer);\ncommit;\n`),
+    );
+    // The E must be a word of its own to make an escape string.
+    assert.ok(leavesItsTransaction(`${HEADER}\nselect name'x\\';\ncommit;\n`));
+    // What cannot be read is refused: a quote, a comment or a body that never ends.
+    for (const open of [
+      "select 'a",
+      'select "a',
+      '/* a',
+      '/* a /* b */',
+      'do $x$ begin',
+      "select E'a\\'",
+    ]) {
+      assert.equal(ownStatements(open), null, open);
+      assert.ok(leavesItsTransaction(`${HEADER}\n${open}`), open);
+    }
+    // Words that only begin like one of them are not it.
+    for (const sql of [
+      'select ending from x;',
+      'create table beginning (i int);',
+      'select 1 as "end";',
+      'call end$x();',
+    ])
+      assert.ok(!leavesItsTransaction(`${HEADER}\n${sql}\n`), sql);
+    // Linear: a long text of quotes and comment openers does not stall.
+    const long = `${"'a''b' ".repeat(50_000)}${'/* x */ '.repeat(50_000)}; commit`;
+    const start = Date.now();
+    assert.ok(leavesItsTransaction(long));
+    assert.ok(Date.now() - start < 5_000);
+  });
+
   test('the key is one no other code in the repository takes', () => {
     // The other advisory locks hash a text (hashtextextended); none names a number.
     const root = fileURLToPath(new URL('..', import.meta.url));
@@ -79,6 +133,7 @@ describe('the migration lock', () => {
     for (const file of files)
       assert.ok(
         file === 'scripts/review-migration-lock.js' ||
+          /^scripts\/load-[a-z0-9-]+\.test\.js$/.test(file) ||
           file.endsWith('.md') ||
           /^petroleum\/supabase\/migrations\//.test(file),
         `${file} names the key`,
@@ -116,12 +171,84 @@ describe('the migration lock', () => {
     assert.match(bare.reason, /without the lock header/);
   });
 
-  test("a loader's statements: the shared lock, then the version it started with", () => {
-    const [lock, check] = loaderStatements(21);
+  test("a loader's opening: begin, the shared lock, then the migrations it started with", () => {
+    const applied = '0123456789abcdef0123456789abcdef';
+    const [lock, check] = loaderStatements(applied);
     assert.equal(lock, `select pg_advisory_xact_lock_shared(${LOCK_KEY});`);
-    assert.match(check, /petro\.schema_version\(\) <> 21 then raise exception/);
-    for (const bad of [0, -1, 1.5, '21', Number.NaN, undefined])
-      assert.throws(() => loaderStatements(bad), /whole number/);
+    assert.ok(check.includes(`(${APPLIED_QUERY}) is distinct from '${applied}'`));
+    assert.match(check, /^do \$\$ begin if .* then raise exception '.*'; end if; end \$\$;$/);
+    assert.deepEqual(beginLoad({ [APPLIED_VARIABLE]: applied }), ['begin;', lock, check]);
+    // Not given, malformed or hostile: nothing is printed.
+    for (const bad of [
+      undefined,
+      '',
+      '21',
+      21,
+      applied.toUpperCase(),
+      `${applied} `,
+      `${applied}0`,
+      "1'; drop table x; --",
+      `${applied.slice(0, 31)}'`,
+    ]) {
+      assert.throws(() => loaderStatements(bad), /nothing was written/, String(bad));
+      assert.throws(() => beginLoad({ [APPLIED_VARIABLE]: bad }), /nothing was written/);
+    }
+    assert.throws(() => beginLoad({}), new RegExp(APPLIED_VARIABLE));
+  });
+
+  // F-323-2: no loader writes outside the lock, now or later.
+  test('every loader opens each of its write transactions with beginLoad', () => {
+    const dir = fileURLToPath(new URL('.', import.meta.url));
+    const loaders = readdirSync(dir).filter(
+      (name) => /^load-.*\.js$/.test(name) && !name.endsWith('.test.js'),
+    );
+    assert.equal(loaders.length, 11);
+    for (const name of loaders) {
+      const source = readFileSync(join(dir, name), 'utf8');
+      const opens = source.split('...beginLoad(),').length - 1;
+      const commits = source.split("'commit;'").length - 1;
+      assert.ok(opens >= 1, `${name}: a write transaction`);
+      assert.equal(opens, commits, `${name}: one beginLoad for each commit`);
+      assert.doesNotMatch(
+        source,
+        /['"`]\s*(begin|start transaction)\s*;/i,
+        `${name}: no begin of its own`,
+      );
+      assert.match(source, /^import \{ beginLoad \} from '\.\/review-migration-lock\.js';$/m, name);
+    }
+  });
+
+  // F-323-D1-03: a loader workflow reads the fingerprint before anything is prepared and hands it
+  // to every later step; the workflows stay switched off.
+  test('every loader workflow hands the applied migrations to its writes, and stays off', () => {
+    const dir = fileURLToPath(new URL('../.github/workflows-off/', import.meta.url));
+    const files = readdirSync(dir).filter((name) => /^load-.*\.yml$/.test(name));
+    assert.equal(files.length, 11);
+    const on = readdirSync(fileURLToPath(new URL('../.github/workflows/', import.meta.url)));
+    assert.deepEqual(
+      on.filter((name) => name.startsWith('load-')),
+      [],
+    );
+    for (const name of files) {
+      const text = readFileSync(join(dir, name), 'utf8');
+      const set = `echo "${APPLIED_VARIABLE}=$applied" >> "$GITHUB_ENV"`;
+      assert.equal(text.split(APPLIED_VARIABLE).length - 1, 1, `${name}: set once, nowhere else`);
+      assert.equal(text.split(set).length - 1, 1, name);
+      assert.equal(text.split(`-c "${APPLIED_QUERY}")`).length - 1, 1, `${name}: the query`);
+      assert.ok(text.includes('if ! [[ "$applied" =~ ^[0-9a-f]{32}$ ]]; then'), name);
+      // In an earlier step than any that sends SQL to the database (psql -f): a later step sees
+      // what an earlier one wrote to $GITHUB_ENV, the same step does not.
+      const steps = text.split(/^ {6}- /m);
+      const setAt = steps.findIndex((step) => step.includes(set));
+      const firstWrite = steps.findIndex((step) => /psql [^\n]* -f /.test(step));
+      assert.ok(firstWrite > 0, `${name}: sends SQL to the database`);
+      assert.ok(setAt > 0 && setAt < firstWrite, `${name}: read before the first write step`);
+      // And every run of a generator that prints a write is in a step after it too.
+      steps.forEach((step, at) => {
+        if (/node [^\n]*scripts\/load-[a-z0-9-]+\.js/.test(step) && /\.sql\b/.test(step))
+          assert.ok(at > setAt, `${name}: a generator runs before the fingerprint is read`);
+      });
+    }
   });
 
   describe('the deploy check, as the workflow runs it', () => {

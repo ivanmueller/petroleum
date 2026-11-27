@@ -45,6 +45,7 @@ import {
   saleDocumentPath,
   sectionCorners,
 } from '../packages/domain/src/landSales.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
@@ -353,7 +354,7 @@ function mainSql(argv) {
   const documents = readDocuments(dir, sales);
   const out = [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     "select set_config('statement_timeout', '15min', true);",
     // Emptied at once (and put back if the load fails): a delete would leave the old rows
     // as dead weight that the size guard counts. The old copy's files stay on disk until the

@@ -15,7 +15,13 @@ import { after, afterEach, before, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-import { LOCK_KEY, MIGRATION_HEADER, loaderStatements } from './review-migration-lock.js';
+import {
+  APPLIED_QUERY,
+  APPLIED_VARIABLE,
+  LOCK_KEY,
+  MIGRATION_HEADER,
+  beginLoad,
+} from './review-migration-lock.js';
 
 const URL_ = process.env.MIGRATION_LOCK_TEST_DB_URL ?? '';
 // Only ever this machine's throwaway database: the tests add and drop a table and history rows.
@@ -95,6 +101,10 @@ const load = () => {
       }),
   };
 };
+const sharedWaiting = () =>
+  sql(
+    `select count(*) from pg_locks where locktype = 'advisory' and mode = 'ShareLock' and not granted and ((classid::bigint << 32) | objid::bigint) = ${LOCK_KEY}`,
+  );
 const shared = () =>
   sql(
     `select count(*) from pg_locks where locktype = 'advisory' and mode = 'ShareLock' and granted and ((classid::bigint << 32) | objid::bigint) = ${LOCK_KEY}`,
@@ -163,26 +173,59 @@ describe('the migration lock, against the database', { timeout: 120_000 }, () =>
     assert.equal(recorded(), '0');
   });
 
-  test('a load refuses itself when the schema version is not the one it started with', () => {
-    const version = Number(sql('select petro.schema_version()'));
-    const run = (expected) =>
-      spawnSync(
-        'psql',
+  // F-323-R1-03, F-323-2-D1-01: a migration that leaves petro.schema_version() as it is, applied
+  // while a load prepared before it is waiting to write.
+  test('a load that waited for a migration refuses itself and writes nothing', async () => {
+    const before = sql(APPLIED_QUERY);
+    const version = sql('select petro.schema_version()');
+    sql(`create table ${TABLE}_dest (i integer)`);
+    try {
+      // The migration holds the lock while it sleeps, its change not yet in.
+      const pushed = push(`${HEADER}\ncreate table ${TABLE} (i integer);\nselect pg_sleep(4);\n`);
+      await until('the migration holds the lock', () => exclusive() === 'true');
+      // The load, written as a loader writes it and run as the workflows run it (psql -f).
+      const file = join(work, 'load.sql');
+      writeFileSync(
+        file,
         [
-          URL_,
-          '-X',
-          '-q',
-          '-tA',
-          '-v',
-          'ON_ERROR_STOP=1',
-          '-c',
-          `begin; ${loaderStatements(expected).join(' ')} commit;`,
-        ],
-        { encoding: 'utf8' },
+          '\\set ON_ERROR_STOP on',
+          ...beginLoad({ [APPLIED_VARIABLE]: before }),
+          `insert into ${TABLE}_dest values (1);`,
+          'commit;',
+          '',
+        ].join('\n'),
       );
-    assert.equal(run(version).status, 0);
-    const refused = run(version + 1);
-    assert.notEqual(refused.status, 0);
-    assert.match(refused.stderr, /database changed while this load was being prepared/);
+      let stderr = '';
+      const child = track(
+        spawn('psql', [URL_, '-X', '-q', '-f', file], { stdio: ['ignore', 'ignore', 'pipe'] }),
+      );
+      child.stderr.on('data', (chunk) => (stderr += String(chunk)));
+      const loaded = new Promise((resolve) => child.on('close', resolve));
+      await until('the load waits for the lock', () => sharedWaiting() === '1');
+      assert.equal(sql(`select count(*) from ${TABLE}_dest`), '0');
+      assert.equal(await pushed, 0);
+      assert.notEqual(await loaded, 0);
+      assert.match(stderr, /database was migrated while this load was being prepared/);
+      assert.equal(sql(`select count(*) from ${TABLE}_dest`), '0');
+      // The migration did not change the schema version: only the history shows it.
+      assert.equal(sql('select petro.schema_version()'), version);
+      assert.notEqual(sql(APPLIED_QUERY), before);
+      // A load prepared now is written.
+      writeFileSync(
+        file,
+        [
+          '\\set ON_ERROR_STOP on',
+          ...beginLoad({ [APPLIED_VARIABLE]: sql(APPLIED_QUERY) }),
+          `insert into ${TABLE}_dest values (1);`,
+          'commit;',
+          '',
+        ].join('\n'),
+      );
+      assert.equal(spawnSync('psql', [URL_, '-X', '-q', '-f', file]).status, 0);
+      assert.equal(sql(`select count(*) from ${TABLE}_dest`), '1');
+    } finally {
+      stopAll();
+      sql(`drop table if exists ${TABLE}_dest`);
+    }
   });
 });

@@ -27,6 +27,7 @@ import {
   licenceListRequests,
   readLicenceHolders,
 } from '../packages/domain/src/licenceHolders.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 // Fewer licences than this means a list is not the one expected: nothing is loaded. Read on
@@ -194,7 +195,7 @@ export function sqlFor(
   const n = (v) => String(Number.isSafeInteger(v) && v >= 0 ? v : 0);
   return [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     'lock table petro.licence_loads in exclusive mode;',
     'do $$',
     'begin',

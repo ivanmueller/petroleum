@@ -10,6 +10,9 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+// What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
+process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
+
 const SCRIPT = fileURLToPath(new URL('./load-licences.js', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'load-licences-'));
 after(() => {
@@ -62,7 +65,10 @@ describe('load-licences.js sql', () => {
     const out = run('sql', file('today.json', TODAY), file('h.csv', HOLDINGS), '7', '1000');
     assert.equal(out.status, 0, out.stderr);
     const sql = out.stdout;
-    assert.match(sql, /^\\set ON_ERROR_STOP on\nbegin;\nlock table petro\.licence_loads/);
+    assert.match(
+      sql,
+      /^\\set ON_ERROR_STOP on\nbegin;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nlock table petro\.licence_loads/,
+    );
     assert.match(sql, /coalesce\(\(select max\(id\) from petro\.licence_loads\), 0\) <> 7/);
     // W 0000001 moved from ZZ01 to ZZ02: one transfer.
     assert.match(sql, /values \('2030-01-02', 7, 400000, 35000, 50000, \d+, 1, 3, 0\);/);

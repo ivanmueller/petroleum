@@ -9,6 +9,9 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+// What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
+process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
+
 const SCRIPT = fileURLToPath(new URL('./load-frac.js', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'load-frac-'));
 after(() => {
@@ -51,7 +54,10 @@ describe('load-frac.js sql', () => {
     const out = run('sql', path, '1000');
     assert.equal(out.status, 0, out.stderr);
     const sql = out.stdout;
-    assert.match(sql, /^\\set ON_ERROR_STOP on\nbegin;\ntruncate petro\.frac_wells;/);
+    assert.match(
+      sql,
+      /^\\set ON_ERROR_STOP on\nbegin;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.frac_wells;/,
+    );
     assert.match(
       sql,
       /"00\/11-23-030-27W4\/0","0999999","2030-01-02","2030-01-20","1","30","40000\.5","4784\.9","0","0","2233\.5","false"/,

@@ -31,6 +31,7 @@ import {
   sheetMonth,
   sheetPrices,
 } from '../packages/domain/src/prices.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 const GAS_PAGE = 'https://www.alberta.ca/alberta-natural-gas-reference-price';
@@ -219,7 +220,7 @@ function sql(file, grainBytes) {
   const list = (unread ?? []).filter((u) => ALLOWED.test(u)).slice(0, 1000);
   const out = [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     'truncate petro.reference_prices;',
     'copy petro.reference_prices (series, month, price, unit, source_url) from stdin with (format csv);',
     ...lines,

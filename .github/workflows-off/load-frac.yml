@@ -49,6 +49,15 @@ jobs:
             echo "::error::SUPABASE_STAGING_DB_URL is not set: grain's database size cannot be checked, so nothing was loaded."
             exit 1
           fi
+          # Every applied migration, as one fingerprint, read before anything is prepared: each write
+          # compares it again inside its own transaction, under the load lock (F-323-2;
+          # scripts/review-migration-lock.js, beginLoad).
+          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
+          if ! [[ "$applied" =~ ^[0-9a-f]{32}$ ]]; then
+            echo "::error::The applied migrations could not be read; nothing was loaded."
+            exit 1
+          fi
+          echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
           version=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select petro.schema_version()")
           if [ "$version" -lt 20 ]; then
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 20)."

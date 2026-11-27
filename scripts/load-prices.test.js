@@ -9,6 +9,9 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+// What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
+process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
+
 const SCRIPT = fileURLToPath(new URL('./load-prices.js', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'load-prices-'));
 after(() => {
@@ -44,7 +47,10 @@ describe('load-prices.js sql', () => {
     const result = run('sql', path, '1000');
     assert.equal(result.status, 0, result.stderr);
     const sql = result.stdout;
-    assert.match(sql, /^\\set ON_ERROR_STOP on\nbegin;\ntruncate petro\.reference_prices;/);
+    assert.match(
+      sql,
+      /^\\set ON_ERROR_STOP on\nbegin;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.reference_prices;/,
+    );
     assert.match(sql, /"gas_reference","2030-02-01","2.22","\$\/GJ","https:\/\/www\.alberta\.ca\//);
     assert.match(sql, /"oil_light_par","2031-01-01","0.00","\$\/m3",/);
     assert.equal(sql.includes('9.99'), false);

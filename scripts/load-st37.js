@@ -29,7 +29,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { URLSearchParams } from 'node:url';
+import { URLSearchParams, pathToFileURL } from 'node:url';
 
 import {
   buildSt37Wells,
@@ -42,6 +42,7 @@ import {
   st37PlanBottoms,
   st37UwiLsd,
 } from '../packages/domain/src/st37.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
@@ -160,7 +161,7 @@ export function sqlFor(wells, area, sourceUrl, sourceDate, grainBytes, formation
   );
   return [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     "select set_config('statement_timeout', '10min', true);",
     // Only this play's wells are replaced (or, for a rectangle, the wells of no play): the other
     // plays stay as they are. A well another play already holds stays with that play.
@@ -193,7 +194,7 @@ export function codesSql(list, sourceUrl, sourceDate) {
   const fields = [...list.fields.entries()].sort(([a], [b]) => a - b);
   return [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     "select set_config('statement_timeout', '10min', true);",
     'delete from petro.fields;',
     'copy petro.fields (field_code, name) from stdin with (format csv);',
@@ -386,7 +387,10 @@ async function main(argv) {
   );
 }
 
-main(process.argv.slice(2)).catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+// Run as a script, not when a test imports it.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

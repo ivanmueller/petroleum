@@ -24,6 +24,7 @@ import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 
 import { petrinexDecimal, petrinexMonth } from '../packages/domain/src/petrinex.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 export const SOURCE_URL = 'https://www.petrinex.gov.ab.ca/publicdata/API/Files/AB/Vol/';
@@ -81,7 +82,7 @@ export function sqlFor(rows, formation, first, last, files, grainBytes) {
   const wells = new Set(rows.map((r) => r.slice(0, 19))).size;
   return [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     "select set_config('statement_timeout', '10min', true);",
     'delete from petro.well_production;',
     'copy petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours) from stdin with (format csv);',

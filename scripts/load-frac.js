@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { fracWells } from '../packages/domain/src/frac.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 export const SOURCE_URL =
   'https://static.aer.ca/prd/documents/by-topic/hydraulic-fracturing/SummaryChemical-WaterUse.csv';
@@ -139,7 +140,7 @@ export function sqlFor({ wells, skipped, sourceDate }, grainBytes) {
   const date = sourceDate && DAY.test(sourceDate) ? `'${sourceDate}'` : 'null';
   return [
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     'truncate petro.frac_wells;',
     'copy petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs, stages, water_m3, proppant_t, upgrade_hint_t, refrac_proppant_t, max_tvd_m, suspect) from stdin with (format csv);',
     ...lines,

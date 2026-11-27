@@ -36,6 +36,7 @@ import {
   landRows,
   packLandShape,
 } from '../packages/domain/src/land.ts';
+import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
@@ -299,7 +300,7 @@ function mainSql(argv) {
   };
   out.push(
     '\\set ON_ERROR_STOP on',
-    'begin;',
+    ...beginLoad(),
     "select set_config('statement_timeout', '15min', true);",
   );
   for (const kind of ['agreements', 'offsets', 'freehold']) {
