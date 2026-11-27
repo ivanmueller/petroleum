@@ -2,6 +2,13 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-27 — From `docs/FEATURES.md`, "Changes (strict review)", the rows of F-319 and F-324, moved with F-327 (word for word)
+
+| ID | What | Status |
+|---|---|---|
+| F-319 | The rules brought in line with 2026-11-26 ("Next", item 2): the deploy is on; `main` protected and automatic merging allowed (the owner, a paid GitHub plan); where the work is done. `docs/DECISIONS.md`, `docs/AI_WORKFLOW.md`, `AGENTS.md`, the `codex-review` skill. Documents only; nothing enforced changes. Governance | Done as **F-319-2**: pull request #11, `8075c71`, 2026-11-26, merged by the owner with the ruleset off after two design and six final reviews (`docs/reviews/F-319-2.md`); the one finding left open, F-319-2-R6-01, is F-323's. F-319 itself (pull request #10) stopped after five final reviews and was closed unmerged, keeping its register |
+| F-324 | **First of all (the owner, 2026-11-26).** A review loop that ends: one full review per pull request, then checks of the fixes only; only serious findings block; what is already on `main` never blocks; a hard stop at three rounds that decides. The problem, its nine causes, the rules, the files, the tests and how it merges are in `docs/REVIEW_LOOP_FIX_PLAN.md`. Governance | Done: pull request #12, `fcc2e0a`, 2026-11-26; `docs/reviews/F-324.md` (one design review, the full review, one verification; round 2 approved; about 240,000 Codex tokens). Two changes the owner chose after the design review (`docs/DECISIONS.md`, "A review loop that ends"). The owner merged it with the ruleset off, once. Deferred: F-325, F-326 |
+
 ## 2026-11-26 — From `docs/HANDOFF.md`, "Latest merges", moved with F-324 (word for word)
 
 - `fefd754` (2026-11-26), pull request #6: the handoff and the tracker after F-318, documents only; where the work is done recorded. `check` and `Merge policy` passed on its head `a30eb0f`; Codex's automatic review of the pull request found nothing. The owner merged it by hand, squashed.

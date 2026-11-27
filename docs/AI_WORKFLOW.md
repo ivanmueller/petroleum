@@ -175,4 +175,4 @@ One `pnpm` workspace, lockfiles in Git, strict TypeScript. Any package addition 
 
 ### Branch and merge policy
 
-`main` is always releasable. Branches are `claude/<short-name>`; a pull request names its `F-###`. Required checks: `check` in `.github/workflows/ci.yml` (formatting, lint, typecheck, unit tests, the gate's tests, database tests, API database tests, browser tests) and `Merge policy`.
+`main` is always releasable. Branches are `claude/<short-name>`; a pull request names its `F-###`. Required checks: `check` in `.github/workflows/ci.yml` (formatting, lint, typecheck, unit tests, the gate's tests, database tests, API database tests, browser tests) and `Merge policy`. Since F-327 CI runs these as two jobs side by side, `code` and `database`; the job `check` always runs after them and passes only when both ended in success, so the required check keeps its name.
