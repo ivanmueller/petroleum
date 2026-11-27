@@ -4,7 +4,7 @@ This repository began on 2026-11-26 as a copy, with its history, of the reposito
 
 Standing facts every task respects:
 
-- **The Worker is deployed; the loaders are off.** The Worker `petroleum` is deployed from `main` by the Deploy workflow, to this platform's own project `petroleum-staging`: a merge to `main` starts the deploy (migrations, then the Worker), with no person in between. Every workflow that loads data or sets up a connection is switched off here (`.github/workflows-off/`); the other repository still loads into the same database until the switch-over, so a pull request with a migration is merged by the owner by hand, never automatically (`docs/AI_WORKFLOW.md` §11.6).
+- **The Worker is deployed; the loaders are off.** The Worker `petroleum` is deployed from `main` by the Deploy workflow, to this platform's own project `petroleum-staging`: a merge to `main` starts the deploy (migrations, then the Worker), with no person in between. Every workflow that loads data or sets up a connection is switched off here (`.github/workflows-off/`); the other repository still loads into the same database until the switch-over, so a migration takes a lock in the database, the deploy refuses one unless the owner has said the loaders are locked or paused, and a pull request with a migration waits for the owner's approval (`docs/AI_WORKFLOW.md` §11.6).
 - **The other platform's code is still in the tree** until step 2 of the plan removes it. Do not build on it, extend it or fix it here.
 - **No connection to the other platform, ever:** not its names, addresses, Worker, databases, sign-in, keys or secrets. The copied files that still name them are the ones switched off, or are rewritten in step 2.
 - **Everything in the copy counts as unreviewed** until its review section is done (the audits below). "It was already there" excuses nothing in the data layer.
@@ -99,7 +99,7 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 
 ## Database rules
 
-- Every schema change is a new file among the migrations.
+- Every schema change is a new file among the migrations. It begins with the two lines of the lock header (`MIGRATION_HEADER`, `scripts/review-migration-lock.js`) and never ends its own transaction.
 - Each new table enables row level security, gets policies for its API role keyed on the verified person and their organization, and is revoked from `public`, `anon`, `authenticated` and `service_role` before its API role is granted only what it needs. New functions are revoked the same way.
 - Every new table or policy ships with pgTAP tests, including denials: signed out, another organization, the wrong role, and, while it is on, anyone but the owner.
 

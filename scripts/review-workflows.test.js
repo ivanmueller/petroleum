@@ -1,9 +1,10 @@
 // Structure of the merge workflows (F-150): node --test 'scripts/*.test.js'
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 import { RULE_PATHS } from './review-register.js';
 
@@ -342,6 +343,7 @@ describe('the CI workflow', () => {
         'supabase --workdir petroleum start ',
         'run: pnpm build\n',
         'run: supabase --workdir petroleum test db\n',
+        'run: node --test scripts/review-migration-lock.db-test.js\n',
         'alter role app_api with login',
         'run: pnpm --filter @grain/api test:db\n',
         'run: pnpm --filter @grain/e2e exec playwright install --with-deps chromium',
@@ -372,5 +374,91 @@ describe('the CI workflow', () => {
         database.indexOf('run: pnpm build\n'),
     );
     assert.doesNotMatch(job('code'), /supabase/i);
+  });
+});
+
+// F-323: a migration and a load kept apart (scripts/review-migration-lock.js).
+describe('the Deploy workflow applies migrations only through the lock check', () => {
+  const deploy = workflows['deploy.yml'];
+  const step =
+    /^ {6}- name: Apply database migrations\n((?: {8,}.*\n|\n)+)/m.exec(deploy)?.[1] ?? '';
+  const script = /^ {8}run: \|\n((?: {10}.*\n|\n)+)/m.exec(step)?.[1].replace(/^ {10}/gm, '') ?? '';
+
+  test('one `db push` in the workflow, after the check, and the variable comes from the repository', () => {
+    const pushes = deploy.split('\n').filter((line) => /supabase .*db push/.test(line));
+    assert.equal(pushes.length, 1);
+    assert.ok(script.includes(pushes[0].trim()), 'the one push is in this step');
+    const check = script.indexOf('node scripts/review-migration-lock.js deploy-check');
+    assert.ok(check >= 0 && check < script.indexOf('db push'));
+    assert.match(step, /^ {10}PETROLEUM_LOADS: \$\{\{ vars\.PETROLEUM_LOADS \}\}$/m);
+    assert.doesNotMatch(step, /^\s*(- )?if:|continue-on-error/m);
+    assert.doesNotMatch(script, /\$\{\{/, 'values reach the script through env only');
+    // No loader is switched on here, and the Worker has no schedule: nothing in this repository
+    // writes without the lock while PETROLEUM_LOADS is what the owner says of the others.
+    assert.deepEqual(
+      Object.keys(workflows).sort(),
+      ['ci.yml', 'deploy.yml', 'merge-policy.yml', 'policy-refresh.yml'],
+      'a new workflow that writes to the database must take the lock (docs/AI_WORKFLOW.md §11.6)',
+    );
+  });
+
+  // The step's own script, with stand-ins for psql and supabase, from the repository's folder.
+  test('the step pushes only when the applied versions were read and the check passed', (t) => {
+    if (spawnSync('bash', ['-c', 'exit 0']).status !== 0) return t.skip('bash is not installed');
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const versions = readdirSync(join(root, 'petroleum/supabase/migrations'))
+      .filter((name) => name.endsWith('.sql'))
+      .map((name) => name.split('_')[0]);
+    const run = ({ psql, loads = '', url }) => {
+      const bin = mkdtempSync(join(tmpdir(), 'deploy-step-'));
+      try {
+        const log = join(bin, 'pushed');
+        writeFileSync(join(bin, 'psql'), `#!/bin/sh\n${psql}\n`);
+        writeFileSync(join(bin, 'supabase'), `#!/bin/sh\necho "$@" >> "${log}"\n`);
+        for (const name of ['psql', 'supabase']) chmodSync(join(bin, name), 0o755);
+        const result = spawnSync('bash', ['-e', '-c', script], {
+          cwd: root,
+          encoding: 'utf8',
+          env: {
+            PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`,
+            PETROLEUM_STAGING_DB_URL:
+              url ?? 'postgresql://postgres:pw@db.ubgyatbzjctsgzcsvwgc.supabase.co:5432/postgres',
+            PETROLEUM_LOADS: loads,
+          },
+        });
+        let pushed = '';
+        try {
+          pushed = readFileSync(log, 'utf8');
+        } catch {
+          // No push was made.
+        }
+        return { status: result.status, out: result.stdout + result.stderr, pushed };
+      } finally {
+        rmSync(bin, { recursive: true, force: true });
+      }
+    };
+    const all = `printf '%s\\n' ${versions.join(' ')}`;
+    const upToDate = run({ psql: all });
+    assert.equal(upToDate.status, 0, upToDate.out);
+    assert.match(upToDate.out, /No migration is pending/);
+    assert.match(upToDate.pushed, /db push/);
+    assert.doesNotMatch(upToDate.out, /postgres:pw@/, 'the address is never printed');
+    // One applied version missing: an old migration is pending, without the header.
+    const behind = run({ psql: `printf '%s\\n' ${versions.slice(1).join(' ')}`, loads: 'locked' });
+    assert.notEqual(behind.status, 0);
+    assert.match(behind.out, /::error::Pending without the lock header/);
+    assert.equal(behind.pushed, '');
+    // The versions could not be read.
+    const unread = run({ psql: 'echo "ERROR: no such relation" >&2; exit 1', loads: 'locked' });
+    assert.notEqual(unread.status, 0);
+    assert.match(unread.out, /could not be read; nothing was applied/);
+    assert.equal(unread.pushed, '');
+    // Another database's address.
+    const other = run({
+      psql: all,
+      url: 'postgresql://postgres:pw@db.other.supabase.co:5432/postgres',
+    });
+    assert.notEqual(other.status, 0);
+    assert.equal(other.pushed, '');
   });
 });

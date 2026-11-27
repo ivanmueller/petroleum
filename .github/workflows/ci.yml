@@ -114,6 +114,13 @@ jobs:
       # every pgTAP test. Runs before app_api has a login: the suite checks migrations never grant one.
       - name: Database tests
         run: supabase --workdir petroleum test db
+      # The lock that keeps a migration and a load apart (F-323), tried against this database with
+      # the pinned Supabase command: a migration waits for a load, holds the lock until it is
+      # applied, and leaves nothing when it fails or cannot have the lock in time.
+      - name: Migration lock tests
+        run: node --test scripts/review-migration-lock.db-test.js
+        env:
+          MIGRATION_LOCK_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
       # The API's database roles get logins for this throwaway database only.
       - name: Enable the app_api and petro_api logins (local database only)
         run: >-

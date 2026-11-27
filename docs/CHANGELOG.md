@@ -2,6 +2,12 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-27 — From `docs/FEATURES.md`, "Changes (strict review)", the row of F-323 as first written, moved with F-323 (word for word)
+
+| ID | What | Status |
+|---|---|---|
+| F-323 | **High priority (the owner, 2026-11-26).** A migration and a load never overlap in the shared database: until the switch-over the other repository loads into it on its schedules, and a merge here applies its migrations at once, with nothing between them (the plan, section 3.5). To build: the rule of `docs/AI_WORKFLOW.md` §11.6 enforced (a pull request with a migration cannot merge automatically), and a safeguard both sides respect, so that the deploy waits for or refuses to run beside a load, and a load beside a deploy. Open question for the owner: whether the switch-over (item 8) comes first, which removes the second loader. From F-319-2-D3-01. Governance (the deploy workflow, the gate) | To do. Until then the owner merges every pull request with a migration by hand, when no load is running in the other repository |
+
 ## 2026-11-27 — From `docs/FEATURES.md`, "Changes (strict review)", the rows of F-319 and F-324, moved with F-327 (word for word)
 
 | ID | What | Status |

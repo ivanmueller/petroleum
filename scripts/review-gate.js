@@ -24,6 +24,7 @@
 // 2: usage or git error.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
+import { hasLockHeader, leavesItsTransaction } from './review-migration-lock.js';
 import {
   AUDIT_SECTIONS,
   auditBlockers,
@@ -495,10 +496,32 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
     const testAdded = changed(`${root}/tests/database`).some(
       ([status, path]) => /^[AM]$/.test(status) && /\.test\.sql$/.test(path),
     );
-    if (migrations.some(([status]) => status === 'A') && !testAdded)
+    const added = migrations.filter(([status]) => status === 'A').map(([, path]) => path);
+    if (added.length > 0 && !testAdded)
       result.blockers.push(
         `A new migration without pgTAP tests: add or change a test in ${root}/tests/database/.`,
       );
+    // F-323: a new migration takes the lock that keeps it and a load apart, as its own first act
+    // and until its transaction ends (scripts/review-migration-lock.js).
+    for (const path of added) {
+      const sql = git(['show', `${head}:${path}`]);
+      if (!hasLockHeader(sql))
+        result.blockers.push(
+          `Migration ${path} does not begin with the lock header: its first two statements must be the two lines of MIGRATION_HEADER (scripts/review-migration-lock.js).`,
+        );
+      if (leavesItsTransaction(sql))
+        result.blockers.push(
+          `Migration ${path} ends or restarts its own transaction (commit, rollback, begin): it would give up the lock before it is done.`,
+        );
+    }
+    // Until the switch-over the other repository loads into the same database: a pull request with
+    // a migration is held for the owner's approval of the exact commit, like a governance change,
+    // so GitHub never merges one by itself (docs/AI_WORKFLOW.md §11.6). The paths' own tier stays
+    // high, so the audits still own these files.
+    if (added.length > 0 && result.tier !== 'governance') {
+      result.tier = 'governance';
+      result.because = added;
+    }
   }
 
   // A pull request that changes the lock or an audit register is judged on what would merge: it

@@ -21,7 +21,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 45 minutes: a migration may wait up to 20 for a load that is writing.
+    timeout-minutes: 45
     # The credentials are secrets of the "staging" environment, which allows main only.
     environment:
       name: staging
@@ -69,10 +70,20 @@ jobs:
       # petroleum-staging: the whole URL must be its postgres login, through the session pooler
       # (postgres.<ref>) or the direct host (db.<ref>.supabase.co), with a percent-encoded
       # password and nothing after the database name. The URL is never printed.
+      #
+      # A migration and a load are kept apart (F-323; docs/AI_WORKFLOW.md §11.6). Every new
+      # migration takes one lock in the database as its own first act and holds it until it is
+      # applied, waiting up to 20 minutes for a load that is writing; a load takes the same lock.
+      # That protects only when every loader takes it, so with a migration pending this step
+      # refuses unless the repository variable PETROLEUM_LOADS says the loaders do ("locked") or
+      # that the owner has stopped them for this migration ("paused"). Checked on every run, by
+      # hand and after a failed one too. With nothing pending nothing waits and nothing is refused.
       - name: Apply database migrations
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
+          PETROLEUM_LOADS: ${{ vars.PETROLEUM_LOADS }}
         run: |
+          set -o pipefail
           ref=ubgyatbzjctsgzcsvwgc
           pooler="^postgres(ql)?://postgres\.${ref}:[^@:/?#]+@aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com:5432/postgres$"
           direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
@@ -80,7 +91,18 @@ jobs:
             echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was applied."
             exit 1
           fi
-          timeout 300 supabase --workdir petroleum db push --db-url "$PETROLEUM_STAGING_DB_URL" --yes
+          applied=$(timeout 60 psql "$PETROLEUM_STAGING_DB_URL" -X -q -tA -v ON_ERROR_STOP=1 \
+            -c "select version from supabase_migrations.schema_migrations") || {
+            echo "::error::The applied migrations could not be read; nothing was applied."
+            exit 1
+          }
+          if ! reason=$(node scripts/review-migration-lock.js deploy-check petroleum/supabase/migrations <<< "$applied" 2>&1); then
+            echo "::error::$reason"
+            exit 1
+          fi
+          echo "$reason"
+          # 25 minutes: longer than the 20 a migration itself waits for a load (LOCK_WAIT).
+          timeout 1500 supabase --workdir petroleum db push --db-url "$PETROLEUM_STAGING_DB_URL" --yes
       - name: Deploy Worker
         id: deploy
         env:
