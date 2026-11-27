@@ -8,12 +8,11 @@ database connections:
 
 - `hyperdrive-staging.yml`: creates or updates a database connection. Not needed for now: the owner
   creates this platform's connection in the Cloudflare dashboard.
-- `load-*.yml` (eleven): load data into the database; three of them also run on a schedule. The
-  other repository still runs them, into the same database, until the owner switches over; then
-  each is moved to `.github/workflows/`, and switched off in the other repository the same day, so
-  two copies never load at once. Since F-329 they name one secret only, this platform's own
-  database (`PETROLEUM_STAGING_DB_URL`), and no longer sign in to the other platform's database to
-  measure its size (`scripts/review-workflows.test.js` holds that).
+- `load-petrinex.yml`: the Petrinex production loader. It stays off since the switch-over
+  (F-329-3): each run replaces all production with the last four to five years, so a run after a
+  new year begins would drop a year that cannot be downloaded again (F-331). The other ten loader
+  workflows were moved to `.github/workflows/` on the switch-over day, and the other repository's
+  copies were switched off the same day, so two copies never load at once.
 
 `.github/dependabot.off.yml` is Dependabot's configuration, paused the same way.
 

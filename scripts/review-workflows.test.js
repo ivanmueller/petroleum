@@ -393,11 +393,28 @@ describe('the Deploy workflow applies migrations only through the lock check', (
     assert.match(step, /^ {10}PETROLEUM_LOADS: \$\{\{ vars\.PETROLEUM_LOADS \}\}$/m);
     assert.doesNotMatch(step, /^\s*(- )?if:|continue-on-error/m);
     assert.doesNotMatch(script, /\$\{\{/, 'values reach the script through env only');
-    // No loader is switched on here, and the Worker has no schedule: nothing in this repository
-    // writes without the lock while PETROLEUM_LOADS is what the owner says of the others.
+    // Every workflow that is on, by name. The ten loaders switched on by F-329-3 each write
+    // under the lock (scripts/review-migration-lock.test.js holds that for every loader workflow
+    // and script), and so does the Worker's scheduled job (F-329-2): nothing in this repository
+    // writes without the lock, which is what PETROLEUM_LOADS says.
     assert.deepEqual(
       Object.keys(workflows).sort(),
-      ['ci.yml', 'deploy.yml', 'merge-policy.yml', 'policy-refresh.yml'],
+      [
+        'ci.yml',
+        'deploy.yml',
+        'load-facilities.yml',
+        'load-formation-layers.yml',
+        'load-frac.yml',
+        'load-geology.yml',
+        'load-land-sales.yml',
+        'load-land.yml',
+        'load-licences.yml',
+        'load-pipelines.yml',
+        'load-prices.yml',
+        'load-st37.yml',
+        'merge-policy.yml',
+        'policy-refresh.yml',
+      ],
       'a new workflow that writes to the database must take the lock (docs/AI_WORKFLOW.md §11.6)',
     );
   });
@@ -516,5 +533,45 @@ describe('the loader workflows reach this database only', () => {
           `${name}: ${line.trim()}`,
         );
     }
+  });
+
+  // F-329-3: what a loader workflow that is switched on may be. It runs with the database's
+  // secret, so it is started only by its schedule or by the owner, never by a pull request or a
+  // push; it may read the repository and nothing more; two runs of one loader never overlap, and
+  // a run in progress is never cancelled; and it reports no check a merge waits for.
+  test('a loader that is on runs by schedule or by hand only, read-only, one run at a time', () => {
+    const on = read('workflows');
+    assert.equal(on.length, 10);
+    assert.ok(!on.some(([name]) => name === 'load-petrinex.yml'), 'Petrinex stays off (F-331)');
+    for (const [name, text] of on) {
+      const top = [...text.matchAll(/^([A-Za-z_-]+):/gm)].map((match) => match[1]);
+      assert.deepEqual(top, ['name', 'on', 'permissions', 'concurrency', 'jobs'], name);
+      const trigger = text.slice(text.indexOf('\non:\n') + 1, text.indexOf('\npermissions:\n'));
+      const events = [...trigger.matchAll(/^ {2}([a-z_]+):/gm)].map((match) => match[1]).sort();
+      assert.ok(
+        events.join() === 'workflow_dispatch' || events.join() === 'schedule,workflow_dispatch',
+        `${name}: started by ${events.join(', ')}`,
+      );
+      assert.doesNotMatch(text, /pull_request|workflow_run|repository_dispatch|\bpush\b/, name);
+      assert.equal(text.split(/^\s*permissions:/m).length - 1, 1, `${name}: permissions once`);
+      assert.match(text, /^permissions:\n {2}contents: read\n\n/m, name);
+      const group = name.replace(/\.yml$/, '');
+      assert.ok(
+        text.includes(`\nconcurrency:\n  group: ${group}\n  cancel-in-progress: false\n`),
+        `${name}: its own group, never cancelling a run`,
+      );
+      assert.equal(text.split('environment: staging').length - 1, 1, name);
+      assert.equal(
+        text.split(/^ {2}[A-Za-z_-]+:\n {4}runs-on:/gm).length - 1,
+        1,
+        `${name}: one job`,
+      );
+      assert.match(text, /^jobs:\n {2}load:\n {4}runs-on: ubuntu-latest\n/m, name);
+      assert.doesNotMatch(text, /name: (check|Merge policy)\s*$/m, name);
+      assert.doesNotMatch(text, /continue-on-error|pull-requests|id-token|secrets: inherit/, name);
+    }
+    // The three with a schedule, as the other repository ran them.
+    const scheduled = on.filter(([, text]) => /^ {2}schedule:/m.test(text)).map(([name]) => name);
+    assert.deepEqual(scheduled.sort(), ['load-frac.yml', 'load-licences.yml', 'load-prices.yml']);
   });
 });

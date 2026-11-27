@@ -43,10 +43,29 @@ describe('apps/api/wrangler.jsonc, env.staging', () => {
     expect(config.vars.SUPABASE_URL).toBe('https://ubgyatbzjctsgzcsvwgc.supabase.co');
     const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
     for (const value of OTHER_PLATFORM) expect(text).not.toContain(value);
-    // No mail, no received-mail bucket, and no schedule while the other repository still loads.
+    // No mail and no received-mail bucket.
     expect(config.send_email).toBeUndefined();
     expect(config.r2_buckets).toBeUndefined();
-    expect(config.triggers?.crons ?? []).toEqual([]);
+  });
+
+  // F-329-3: the one schedule is the AER job's, and it is on only while every transaction of that
+  // job takes the load lock and compares the applied migrations (F-329-2), so the schedule cannot
+  // reach `main` without the lock.
+  it('runs the AER job twice a day, and only a job that takes the load lock', () => {
+    expect(staging().triggers?.crons).toEqual(['15 14,22 * * *']);
+    const worker = readFileSync(new URL('./aer-lists-db.ts', import.meta.url), 'utf8');
+    const asJob = worker.slice(
+      worker.indexOf('async function asJob<T>('),
+      worker.indexOf('async function asMember<T>('),
+    );
+    const lock = asJob.indexOf('select pg_advisory_xact_lock_shared(${LOAD_LOCK_KEY}::bigint)');
+    const compare = asJob.indexOf('if (now?.applied !== applied) throw new MigratedDuringRun();');
+    const work = asJob.indexOf('return fn(tx);');
+    expect(lock).toBeGreaterThan(0);
+    expect(compare).toBeGreaterThan(lock);
+    expect(work).toBeGreaterThan(compare);
+    const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+    expect(index).toContain('ctx.waitUntil(refreshAerLists(env, postgresPetroleum));');
   });
 
   it('binds the oil and gas data, with a local address on this machine only, as petro_api', () => {

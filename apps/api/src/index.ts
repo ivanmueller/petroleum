@@ -144,9 +144,9 @@ export const app = createApp(postgresDatabase);
 
 export default {
   fetch: app.fetch,
-  // The AER's daily licence and rig lists (F-243 part 1). No schedule is set in wrangler.jsonc yet:
-  // the other repository still fetches them into the same database until the owner switches over.
-  // Every transaction of the job takes the load lock and compares the applied migrations (F-329-2).
+  // The AER's daily licence and rig lists (F-243 part 1), twice a day by the schedule in
+  // wrangler.jsonc since the switch-over (F-329-3). Every transaction of the job takes the load
+  // lock and compares the applied migrations (F-329-2).
   scheduled(_controller, env, ctx) {
     ctx.waitUntil(refreshAerLists(env, postgresPetroleum));
   },

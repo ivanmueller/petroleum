@@ -40,10 +40,10 @@
           "localConnectionString": "postgresql://petro_api:local-only-petro-api-password@127.0.0.1:54322/postgres",
         },
       ],
-      // No schedule yet: the other repository still fetches the AER's daily lists into the same
-      // database. On the day the owner switches over, "15 14,22 * * *" goes here and comes out
-      // of the other repository the same day.
-      "triggers": { "crons": [] },
+      // The AER's daily licence and rig lists, twice a day (14:15 and 22:15 UTC), since the
+      // switch-over (F-329-3): the other repository no longer fetches them. Every transaction of
+      // the job takes the load lock (F-329-2); wrangler-config.test.ts holds the two together.
+      "triggers": { "crons": ["15 14,22 * * *"] },
       // Keeps Workers Logs on across deploys (the API logs secret-free failure reasons).
       "observability": {
         "logs": {
