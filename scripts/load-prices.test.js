@@ -49,7 +49,7 @@ describe('load-prices.js sql', () => {
     const sql = result.stdout;
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.reference_prices;/,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.reference_prices;/,
     );
     assert.match(sql, /"gas_reference","2030-02-01","2.22","\$\/GJ","https:\/\/www\.alberta\.ca\//);
     assert.match(sql, /"oil_light_par","2031-01-01","0.00","\$\/m3",/);

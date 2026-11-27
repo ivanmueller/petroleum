@@ -67,7 +67,7 @@ describe('load-licences.js sql', () => {
     const sql = out.stdout;
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nlock table petro\.licence_loads/,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nlock table petro\.licence_loads/,
     );
     assert.match(sql, /coalesce\(\(select max\(id\) from petro\.licence_loads\), 0\) <> 7/);
     // W 0000001 moved from ZZ01 to ZZ02: one transfer.

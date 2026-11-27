@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import {
   APPLIED_QUERY,
   APPLIED_VARIABLE,
+  LOAD_BEGIN,
   LOCK_KEY,
   beginLoad,
   MIGRATION_HEADER,
@@ -96,6 +97,12 @@ describe('the migration lock', () => {
     assert.ok(
       leavesItsTransaction(`${HEADER}\ncreate table public.load$state$ (id integer);\ncommit;\n`),
     );
+    // F-323-2-R1-03: a string continued on the next line keeps the first part's escapes.
+    assert.ok(!leavesItsTransaction(`${HEADER}\nselect E'first'\n  'it\\'s';\nselect 1;\n`));
+    assert.ok(leavesItsTransaction(`${HEADER}\nselect E'first'\n  'it\\'s';\ncommit;\n`));
+    // On the same line it is a new, plain string, which a backslash does not escape.
+    assert.equal(ownStatements("select E'a' 'b\\'; commit")?.at(-1), 'commit');
+    assert.equal(ownStatements("select 'a'\n'b\\'; commit")?.at(-1), 'commit');
     // The E must be a word of its own to make an escape string.
     assert.ok(leavesItsTransaction(`${HEADER}\nselect name'x\\';\ncommit;\n`));
     // What cannot be read is refused: a quote, a comment or a body that never ends.
@@ -177,7 +184,9 @@ describe('the migration lock', () => {
     assert.equal(lock, `select pg_advisory_xact_lock_shared(${LOCK_KEY});`);
     assert.ok(check.includes(`(${APPLIED_QUERY}) is distinct from '${applied}'`));
     assert.match(check, /^do \$\$ begin if .* then raise exception '.*'; end if; end \$\$;$/);
-    assert.deepEqual(beginLoad({ [APPLIED_VARIABLE]: applied }), ['begin;', lock, check]);
+    assert.deepEqual(beginLoad({ [APPLIED_VARIABLE]: applied }), [LOAD_BEGIN, lock, check]);
+    // F-323-2-R1-02: the comparison must see what was committed while the load waited.
+    assert.equal(LOAD_BEGIN, 'begin isolation level read committed;');
     // Not given, malformed or hostile: nothing is printed.
     for (const bad of [
       undefined,

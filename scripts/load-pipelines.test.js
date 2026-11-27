@@ -169,7 +169,7 @@ describe('load-pipelines.js', () => {
     const sql = out.stdout;
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;/,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;/,
     );
     assert.match(
       sql,

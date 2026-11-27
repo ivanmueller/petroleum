@@ -53,11 +53,18 @@ export function loaderStatements(applied) {
 }
 
 /**
+ * How a load's transaction begins. Read committed, said outright: each statement then sees what was
+ * committed before it started, so the comparison made after the lock is granted sees the migration
+ * the load waited for, whatever the session's default isolation level is (F-323-2-R1-02).
+ */
+export const LOAD_BEGIN = 'begin isolation level read committed;';
+
+/**
  * How every loader opens a write transaction: `begin`, the shared lock, the comparison. It throws
  * when the run was not given the fingerprint, so a generator cannot print a write without the lock.
  */
 export function beginLoad(env = process.env) {
-  return ['begin;', ...loaderStatements(env[APPLIED_VARIABLE])];
+  return [LOAD_BEGIN, ...loaderStatements(env[APPLIED_VARIABLE])];
 }
 
 /**
@@ -85,6 +92,9 @@ export function ownStatements(sql) {
   let current = '';
   let i = 0;
   const n = sql.length;
+  // Where the last '…' ended and whether it took escapes: a string continued on the next line
+  // ('a'<newline>'b') is the same string, and keeps the first part's escapes (F-323-2-R1-03).
+  let lastQuote = { end: -1, escapes: false };
   while (i < n) {
     const c = sql[i];
     const next = sql[i + 1];
@@ -108,7 +118,10 @@ export function ownStatements(sql) {
       current += ' ';
     } else if (c === "'" || c === '"') {
       // E'…' takes backslash escapes; the E is the last character of `current`, alone as a word.
-      const escapes = c === "'" && /(^|[^A-Za-z0-9_$])[eE]$/.test(current);
+      const continued =
+        c === "'" && lastQuote.end >= 0 && /^\s*\n\s*$/.test(sql.slice(lastQuote.end, i));
+      const escapes =
+        c === "'" && (continued ? lastQuote.escapes : /(^|[^A-Za-z0-9_$])[eE]$/.test(current));
       i += 1;
       for (;;) {
         if (i >= n) return null;
@@ -118,15 +131,16 @@ export function ownStatements(sql) {
         else i += 1;
       }
       i += 1;
+      if (c === "'") lastQuote = { end: i, escapes };
       current += ' ';
-    } else if (/[A-Za-z_\u0080-￿]/.test(c)) {
+    } else if (/[A-Za-z_\u0080-\uffff]/.test(c)) {
       // A name or keyword, with any digits and `$` it holds, taken whole.
       let end = i + 1;
-      while (end < n && /[A-Za-z0-9_$\u0080-￿]/.test(sql[end])) end += 1;
+      while (end < n && /[A-Za-z0-9_$\u0080-\uffff]/.test(sql[end])) end += 1;
       current += sql.slice(i, end);
       i = end;
     } else if (c === '$') {
-      const tag = /^\$(?:[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/.exec(
+      const tag = /^\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$/.exec(
         sql.slice(i, i + 130),
       )?.[0];
       if (!tag) {

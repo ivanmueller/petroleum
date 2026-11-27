@@ -27,7 +27,7 @@ describe('the ST37 loader writes under the load lock', () => {
         /^(delete|insert|copy|create|truncate|update)\b/.test(line),
       );
       assert.ok(firstWrite > 3, String(firstWrite));
-      assert.equal(lines.filter((line) => line === 'begin;').length, 1);
+      assert.equal(lines.filter((line) => /^begin [a-z ]+;$/.test(line)).length, 1);
       assert.equal(lines.filter((line) => line === 'commit;').length, 1);
     });
     test(`${name}: without the fingerprint no SQL is produced`, () => {

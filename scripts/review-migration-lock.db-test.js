@@ -62,6 +62,11 @@ const until = async (what, check) => {
   assert.fail(`Timed out waiting until ${what}.`);
 };
 
+// A second key, the tests' own: a migration that asks for it stops there, holding the load lock,
+// until the test lets it go. No sleep decides what a test sees (F-323-2-R1-01).
+const BARRIER = '732303230324';
+const AT_BARRIER = `select pg_advisory_xact_lock(${BARRIER});`;
+
 let work;
 // Every session a test starts, so that a failed test leaves none holding or waiting for the lock.
 const started = new Set();
@@ -73,7 +78,7 @@ const track = (child) => {
 const stopAll = () => {
   for (const child of started) child.kill('SIGKILL');
   sql(
-    `select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid() and ((classid::bigint << 32) | objid::bigint) = ${LOCK_KEY}`,
+    `select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid() and ((classid::bigint << 32) | objid::bigint) in (${LOCK_KEY}, ${BARRIER})`,
   );
 };
 const push = (migration) => {
@@ -85,6 +90,27 @@ const push = (migration) => {
   );
   return new Promise((resolve) => child.on('close', resolve));
 };
+const barrier = () => {
+  const child = track(
+    spawn('psql', [URL_, '-X', '-q', '-tA', '-v', 'ON_ERROR_STOP=1'], {
+      stdio: ['pipe', 'ignore', 'ignore'],
+    }),
+  );
+  child.stdin.write(`select pg_advisory_lock(${BARRIER});\n`);
+  return {
+    lift: () =>
+      new Promise((resolve) => {
+        child.on('close', resolve);
+        child.stdin.end();
+      }),
+  };
+};
+// How many sessions hold (true) or wait for (false) the barrier.
+const atBarrier = (granted) =>
+  sql(
+    `select count(*) from pg_locks where locktype = 'advisory' and mode = 'ExclusiveLock' and granted = ${granted} and ((classid::bigint << 32) | objid::bigint) = ${BARRIER}`,
+  );
+
 /** A load: a session that holds the shared lock in an open transaction until `finish()`. */
 const load = () => {
   const child = track(
@@ -146,10 +172,14 @@ describe('the migration lock, against the database', { timeout: 120_000 }, () =>
   });
 
   test('a migration is one transaction: it holds the lock until it is done, and a failure leaves nothing', async () => {
-    // While the migration sleeps after its change, the lock is held and the change is not visible.
-    const pushed = push(`${HEADER}\ncreate table ${TABLE} (i integer);\nselect pg_sleep(3);\n`);
-    await until('the migration holds the lock', () => exclusive() === 'true');
+    // While the migration is stopped after its change, the lock is held and the change is not visible.
+    const stop = barrier();
+    await until('the barrier is up', () => atBarrier(true) === '1');
+    const pushed = push(`${HEADER}\ncreate table ${TABLE} (i integer);\n${AT_BARRIER}\n`);
+    await until('the migration has made its change', () => atBarrier(false) === '1');
+    assert.equal(exclusive(), 'true');
     assert.equal(tableExists(), false);
+    await stop.lift();
     assert.equal(await pushed, 0);
     assert.equal(tableExists(), true);
     cleanUp();
@@ -180,9 +210,12 @@ describe('the migration lock, against the database', { timeout: 120_000 }, () =>
     const version = sql('select petro.schema_version()');
     sql(`create table ${TABLE}_dest (i integer)`);
     try {
-      // The migration holds the lock while it sleeps, its change not yet in.
-      const pushed = push(`${HEADER}\ncreate table ${TABLE} (i integer);\nselect pg_sleep(4);\n`);
-      await until('the migration holds the lock', () => exclusive() === 'true');
+      // The migration holds the lock, stopped after its change, which is not yet in.
+      const stop = barrier();
+      await until('the barrier is up', () => atBarrier(true) === '1');
+      const pushed = push(`${HEADER}\ncreate table ${TABLE} (i integer);\n${AT_BARRIER}\n`);
+      await until('the migration has made its change', () => atBarrier(false) === '1');
+      assert.equal(exclusive(), 'true');
       // The load, written as a loader writes it and run as the workflows run it (psql -f).
       const file = join(work, 'load.sql');
       writeFileSync(
@@ -203,6 +236,7 @@ describe('the migration lock, against the database', { timeout: 120_000 }, () =>
       const loaded = new Promise((resolve) => child.on('close', resolve));
       await until('the load waits for the lock', () => sharedWaiting() === '1');
       assert.equal(sql(`select count(*) from ${TABLE}_dest`), '0');
+      await stop.lift();
       assert.equal(await pushed, 0);
       assert.notEqual(await loaded, 0);
       assert.match(stderr, /database was migrated while this load was being prepared/);
