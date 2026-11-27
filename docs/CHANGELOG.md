@@ -2,6 +2,13 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-27 — From `docs/FEATURES.md`, "Changes (strict review)", the rows of F-323 and F-323-2, moved after F-323-2 (word for word)
+
+| ID | What | Status |
+|---|---|---|
+| F-323 | **High priority (the owner, 2026-11-26).** A migration and a load never overlap in the shared database: one lock in the database that every new migration takes itself (the evidence check refuses one without it), a deploy that refuses a pending migration unless the owner's variable `PETROLEUM_LOADS` says every loader takes it (`locked`), and a pull request with a migration held for the owner's approval (`docs/AI_WORKFLOW.md` §11.6; `docs/DECISIONS.md`, 2026-11-27). From F-319-2-D3-01 and F-319-2-R6-01. Governance | Done here: pull request #16, `41f2470`, 2026-11-27 (`docs/reviews/F-323.md`: one design review, the full review, one verification; 186,133 Codex tokens); Deploy run 16 passed. **The owner's part:** the other repository's loaders given the lock, there, from the brief in F-323-2's pull request; then `PETROLEUM_LOADS` set to `locked`. Until then no migration is applied here. The row as first written is in `docs/CHANGELOG.md` |
+| F-323-2 | The loaders of this repository take the lock: all eleven open each write through `beginLoad`, and their workflows, kept off, hand each write the fingerprint of the applied migrations, which a load compares under the lock (F-323-D1-03, F-323-R1-03); the two loaders that write twice are stated as two loads (F-323-D1-04); the transaction check reads SQL as PostgreSQL does (F-323-R2-01, -02). Governance (the loader workflows) | Under way: `docs/reviews/F-323-2.md` (one design review, the full review, one verification; 263,778 Codex tokens); waits for the owner's approval |
+
 ## 2026-11-27 — From `docs/FEATURES.md`, "Changes (strict review)", the row of F-323 as first written, moved with F-323 (word for word)
 
 | ID | What | Status |
