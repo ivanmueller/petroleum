@@ -276,14 +276,15 @@ describe('the migration lock', () => {
   });
 
   // F-323-D1-03: a loader workflow reads the fingerprint before anything is prepared and hands it
-  // to every later step; the workflows stay switched off.
-  test('every loader workflow hands the applied migrations to its writes, and stays off', () => {
-    const dir = fileURLToPath(new URL('../.github/workflows-off/', import.meta.url));
-    const files = readdirSync(dir).filter((name) => /^load-.*\.yml$/.test(name));
+  // to every later step. The workflows are switched on since the switch-over (F-329-3): all
+  // eleven are in the folder GitHub runs, and none is left in the other.
+  test('every loader workflow hands the applied migrations to its writes, and is switched on', () => {
+    const dir = fileURLToPath(new URL('../.github/workflows/', import.meta.url));
+    const files = readdirSync(dir).filter((name) => /^load-.*\.ya?ml$/.test(name));
     assert.equal(files.length, 11);
-    const on = readdirSync(fileURLToPath(new URL('../.github/workflows/', import.meta.url)));
+    const off = readdirSync(fileURLToPath(new URL('../.github/workflows-off/', import.meta.url)));
     assert.deepEqual(
-      on.filter((name) => name.startsWith('load-')),
+      off.filter((name) => name.startsWith('load-')),
       [],
     );
     for (const name of files) {

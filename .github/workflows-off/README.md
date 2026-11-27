@@ -8,12 +8,12 @@ database connections:
 
 - `hyperdrive-staging.yml`: creates or updates a database connection. Not needed for now: the owner
   creates this platform's connection in the Cloudflare dashboard.
-- `load-*.yml` (eleven): load data into the database; three of them also run on a schedule. The
-  other repository still runs them, into the same database, until the owner switches over; then
-  each is moved to `.github/workflows/`, and switched off in the other repository the same day, so
-  two copies never load at once. Since F-329 they name one secret only, this platform's own
-  database (`PETROLEUM_STAGING_DB_URL`), and no longer sign in to the other platform's database to
-  measure its size (`scripts/review-workflows.test.js` holds that).
+
+- The eleven `load-*.yml` are no longer here: they were moved to `.github/workflows/` on the
+  switch-over day, 2026-11-27 (F-329-3), after the owner had switched them off in the other
+  repository, so two copies never load at once. Three run on a schedule (licences, prices, frac);
+  the rest are started by hand from the Actions tab. They name one secret only, this platform's
+  own database (`PETROLEUM_STAGING_DB_URL`; `scripts/review-workflows.test.js` holds that).
 
 `.github/dependabot.off.yml` is Dependabot's configuration, paused the same way.
 

@@ -393,11 +393,28 @@ describe('the Deploy workflow applies migrations only through the lock check', (
     assert.match(step, /^ {10}PETROLEUM_LOADS: \$\{\{ vars\.PETROLEUM_LOADS \}\}$/m);
     assert.doesNotMatch(step, /^\s*(- )?if:|continue-on-error/m);
     assert.doesNotMatch(script, /\$\{\{/, 'values reach the script through env only');
-    // No loader is switched on here, and the Worker has no schedule: nothing in this repository
-    // writes without the lock while PETROLEUM_LOADS is what the owner says of the others.
+    // Every workflow here is listed: the four of the process, and the eleven loaders, switched
+    // on since the switch-over (F-329-3), each of which takes the lock
+    // (scripts/review-migration-lock.test.js holds that for every load-*.yml in this folder).
     assert.deepEqual(
       Object.keys(workflows).sort(),
-      ['ci.yml', 'deploy.yml', 'merge-policy.yml', 'policy-refresh.yml'],
+      [
+        'ci.yml',
+        'deploy.yml',
+        'load-facilities.yml',
+        'load-formation-layers.yml',
+        'load-frac.yml',
+        'load-geology.yml',
+        'load-land-sales.yml',
+        'load-land.yml',
+        'load-licences.yml',
+        'load-petrinex.yml',
+        'load-pipelines.yml',
+        'load-prices.yml',
+        'load-st37.yml',
+        'merge-policy.yml',
+        'policy-refresh.yml',
+      ],
       'a new workflow that writes to the database must take the lock (docs/AI_WORKFLOW.md §11.6)',
     );
   });
@@ -491,6 +508,55 @@ describe('the loader workflows reach this database only', () => {
         `${name}: ${named.join(', ')}`,
       );
     }
+  });
+
+  // F-329-3: the loaders are switched on. What starts each one is held here: a person, from the
+  // Actions tab, and for three of them a schedule; never a push or a pull request.
+  test('each is started by hand, three also on a schedule, and by nothing else', () => {
+    const SCHEDULES = {
+      'load-frac.yml': ['45 15 20 * *'],
+      'load-licences.yml': ['30 13 * * *'],
+      'load-prices.yml': ['30 15 1,16 * *'],
+    };
+    for (const [name, text] of loaders) {
+      const code = text
+        .split('\n')
+        .filter((line) => !/^\s*#/.test(line))
+        .join('\n');
+      // One `on:` block, holding only keys this test knows.
+      const blocks = code.match(/^on:\n((?: +.*\n|\n)+)/gm) ?? [];
+      assert.equal(blocks.length, 1, name);
+      assert.equal(code.split(/^on\b/m).length - 1, 1, name);
+      const events = [...blocks[0].matchAll(/^ {2}([A-Za-z_]+):/gm)].map((match) => match[1]);
+      const crons = [...blocks[0].matchAll(/^ {4}- cron: '([^']*)'$/gm)].map((match) => match[1]);
+      const expected = SCHEDULES[name] ?? [];
+      assert.deepEqual(
+        events.sort(),
+        expected.length ? ['schedule', 'workflow_dispatch'] : ['workflow_dispatch'],
+        name,
+      );
+      assert.deepEqual(crons, expected, name);
+      assert.equal(code.split(/\bcron\b/).length - 1, expected.length, name);
+      // It may read the repository and nothing more, runs in the environment that holds the
+      // secret, and a second run waits for the first instead of stopping it.
+      assert.match(code, /^permissions:\n {2}contents: read\n\n/m, name);
+      assert.equal(code.split(/^\s*permissions:/m).length - 1, 1, name);
+      assert.equal(code.split(/^ {4}environment: staging$/m).length - 1, 1, name);
+      assert.equal(code.split(/^\s*environment:/m).length - 1, 1, name);
+      assert.match(
+        code,
+        new RegExp(
+          `^concurrency:\\n {2}group: ${name.replace(/\.yml$/, '')}\\n {2}cancel-in-progress: false\\n`,
+          'm',
+        ),
+        name,
+      );
+    }
+  });
+
+  test('all eleven are in the folder GitHub runs', () => {
+    assert.equal(read('workflows').length, 11);
+    assert.equal(read('workflows-off').length, 0);
   });
 
   test('nothing of the other platform is named', () => {
