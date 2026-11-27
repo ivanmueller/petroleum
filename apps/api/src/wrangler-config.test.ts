@@ -43,10 +43,11 @@ describe('apps/api/wrangler.jsonc, env.staging', () => {
     expect(config.vars.SUPABASE_URL).toBe('https://ubgyatbzjctsgzcsvwgc.supabase.co');
     const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
     for (const value of OTHER_PLATFORM) expect(text).not.toContain(value);
-    // No mail, no received-mail bucket, and no schedule while the other repository still loads.
+    // No mail and no received-mail bucket.
     expect(config.send_email).toBeUndefined();
     expect(config.r2_buckets).toBeUndefined();
-    expect(config.triggers?.crons ?? []).toEqual([]);
+    // One schedule, the AER's daily lists twice a day, since the switch-over (F-329-3).
+    expect(config.triggers?.crons).toEqual(['15 14,22 * * *']);
   });
 
   it('binds the oil and gas data, with a local address on this machine only, as petro_api', () => {

@@ -276,18 +276,19 @@ describe('the migration lock', () => {
   });
 
   // F-323-D1-03: a loader workflow reads the fingerprint before anything is prepared and hands it
-  // to every later step; the workflows stay switched off.
-  test('every loader workflow hands the applied migrations to its writes, and stays off', () => {
-    const dir = fileURLToPath(new URL('../.github/workflows-off/', import.meta.url));
-    const files = readdirSync(dir).filter((name) => /^load-.*\.yml$/.test(name));
+  // to every later step, switched on or off. Eight are switched on since the switch-over
+  // (F-329-3); three are held off until their loaders are fixed (F-331, F-332, F-333).
+  test('every loader workflow hands the applied migrations to its writes, on or off', () => {
+    const folder = (name) => fileURLToPath(new URL(`../.github/${name}/`, import.meta.url));
+    const loaders = (name) =>
+      readdirSync(folder(name))
+        .filter((file) => /^load-.*\.ya?ml$/.test(file))
+        .map((file) => [file, join(folder(name), file)]);
+    const files = [...loaders('workflows'), ...loaders('workflows-off')];
     assert.equal(files.length, 11);
-    const on = readdirSync(fileURLToPath(new URL('../.github/workflows/', import.meta.url)));
-    assert.deepEqual(
-      on.filter((name) => name.startsWith('load-')),
-      [],
-    );
-    for (const name of files) {
-      const text = readFileSync(join(dir, name), 'utf8');
+    assert.equal(new Set(files.map(([file]) => file)).size, 11);
+    for (const [name, path] of files) {
+      const text = readFileSync(path, 'utf8');
       const set = `echo "${APPLIED_VARIABLE}=$applied" >> "$GITHUB_ENV"`;
       assert.equal(text.split(APPLIED_VARIABLE).length - 1, 1, `${name}: set once, nowhere else`);
       assert.equal(text.split(set).length - 1, 1, name);

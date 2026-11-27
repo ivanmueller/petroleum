@@ -1,12 +1,11 @@
-name: Load pipelines
+name: Load facilities
 
-# Run by hand from the Actions tab (Actions → Load pipelines → Run workflow), after "Load ST37
-# wells". Reads the Alberta Energy Regulator's pipeline file as a shapefile
-# (https://static.aer.ca/prd/data/pipeline/Pipelines_SHP.zip) and loads the segments that touch
-# one play's area (the Duvernay first; the owner, 2026-11-22) into the oil and gas database
-# (petroleum-staging), replacing the whole copy in one transaction (F-249,
-# docs/FEATURES_OIL_GAS.md). The area is the box that holds the play's wells and its outline, as
-# for "Load land", "Load land sales" and "Load facilities".
+# Run by hand from the Actions tab (Actions → Load facilities → Run workflow), after "Load ST37
+# wells". Reads the Alberta Energy Regulator's ST102 facility list as a shapefile
+# (https://static.aer.ca/prd/data/codes/ST102-SHP.zip) and loads the facilities of one play's area
+# (the Duvernay first; the owner, 2026-11-22) into the oil and gas database (petroleum-staging),
+# replacing the whole copy in one transaction (F-278, docs/FEATURES_OIL_GAS.md). The area is the
+# box that holds the play's wells and its outline, as for "Load land" and "Load land sales".
 #
 # The AER's data, on the conditions recorded for its ST37 list (docs/DECISIONS.md, 2026-11-19:
 # members only, nothing exported). The file stays on the runner and in that database, never in the
@@ -26,13 +25,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: load-pipelines
+  group: load-facilities
   cancel-in-progress: false
 
 jobs:
   load:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     environment: staging
     steps:
       - uses: actions/checkout@v7
@@ -56,20 +55,20 @@ jobs:
           # Every applied migration, as one fingerprint, read before anything is prepared: each write
           # compares it again inside its own transaction, under the load lock (F-323-2;
           # scripts/review-migration-lock.js, beginLoad).
-          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
+          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
           if ! [[ "$applied" =~ ^[0-9a-f]{32}$ ]]; then
             echo "::error::The applied migrations could not be read; nothing was loaded."
             exit 1
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
-          version=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select petro.schema_version()")
-          if [ "$version" -lt 16 ]; then
-            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 16)."
+          version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
+          if [ "$version" -lt 15 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 15)."
             exit 1
           fi
           [[ "$FORMATION" =~ ^[a-z][a-z_]{1,39}$ ]] || { echo "::error::Unexpected formation name."; exit 1; }
           # The box around the play's wells, as its latest load recorded it.
-          box=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -F ' ' -c "select west, south, east, north from petro.st37_loads where formation = '$FORMATION' order by id desc limit 1")
+          box=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -F ' ' -c "select west, south, east, north from petro.st37_loads where formation = '$FORMATION' order by id desc limit 1")
           if [ -z "$box" ]; then
             echo "::error::No wells of that play in the oil and gas database: run Load ST37 wells first."
             exit 1
@@ -89,32 +88,29 @@ jobs:
             echo "NORTH=$north"
           } >> "$GITHUB_ENV"
           echo "Area: $west $south $east $north."
-      - name: Download the AER's pipeline file
+      - name: Download the AER's facility list
         run: |
-          mkdir -p "$RUNNER_TEMP/pipelines"
-          cd "$RUNNER_TEMP/pipelines"
-          # Redirects are not followed: only the AER's own address is fetched. The file was
-          # 168 MB on 2026-11-22.
-          curl -sS --fail --max-time 1200 --max-filesize 419430400 -D headers.txt \
-            -o pipelines.zip https://static.aer.ca/prd/data/pipeline/Pipelines_SHP.zip
-          unzip -q -o -j pipelines.zip \
-            'Pipelines_SHP/Pipelines_GCS_NAD83.shp' 'Pipelines_SHP/Pipelines_GCS_NAD83.dbf'
-          rm pipelines.zip
+          mkdir -p "$RUNNER_TEMP/facilities"
+          cd "$RUNNER_TEMP/facilities"
+          # Redirects are not followed: only the AER's own address is fetched.
+          curl -sS --fail --max-time 600 --max-filesize 104857600 -D headers.txt \
+            -o facilities.zip https://static.aer.ca/prd/data/codes/ST102-SHP.zip
+          unzip -q -o facilities.zip 'ST102_Facility_GCS_NAD83.shp' 'ST102_Facility_GCS_NAD83.dbf'
           # The file's own date, from its Last-Modified, as YYYY-MM-DD; "-" when there is none.
           modified=$(grep -i '^last-modified:' headers.txt | head -1 | cut -d' ' -f2- | tr -d '\r')
           day=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
           [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || day=-
           echo "FILE_DATE=$day" >> "$GITHUB_ENV"
-          echo "The AER's pipeline file of $day."
-      - name: Load the pipelines
+          echo "The AER's facility list of $day."
+      - name: Load the facilities
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
-          dir="$RUNNER_TEMP/pipelines"
-          node --max-old-space-size=4096 --experimental-strip-types scripts/load-pipelines.js sql \
-            "$dir/Pipelines_GCS_NAD83.shp" "$dir/Pipelines_GCS_NAD83.dbf" \
+          dir="$RUNNER_TEMP/facilities"
+          node --experimental-strip-types scripts/load-facilities.js sql \
+            "$dir/ST102_Facility_GCS_NAD83.shp" "$dir/ST102_Facility_GCS_NAD83.dbf" \
             "$WEST" "$SOUTH" "$EAST" "$NORTH" 0 "$FILE_DATE" > "$dir/load.sql"
-          psql "$PETROLEUM_STAGING_DB_URL" -q -f "$dir/load.sql"
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$dir/load.sql"
       - name: Remove the AER's files from the runner
         if: always()
-        run: rm -rf "$RUNNER_TEMP/pipelines"
+        run: rm -rf "$RUNNER_TEMP/facilities"

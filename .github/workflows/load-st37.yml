@@ -88,13 +88,13 @@ jobs:
           # Every applied migration, as one fingerprint, read before anything is prepared: each write
           # compares it again inside its own transaction, under the load lock (F-323-2;
           # scripts/review-migration-lock.js, beginLoad).
-          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
+          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
           if ! [[ "$applied" =~ ^[0-9a-f]{32}$ ]]; then
             echo "::error::The applied migrations could not be read; nothing was loaded."
             exit 1
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
-          version=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select petro.schema_version()")
+          version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
           if [ "$version" -lt 12 ]; then
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 12)."
             exit 1
@@ -202,7 +202,7 @@ jobs:
               -120.1 48.9 -109.9 60.1 "$SOURCE_URL" "$SOURCE_DATE" 0 "$FORMATION" \
               > "$RUNNER_TEMP/st37/load.sql"
           fi
-          psql "$PETROLEUM_STAGING_DB_URL" -q -f "$RUNNER_TEMP/st37/load.sql"
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$RUNNER_TEMP/st37/load.sql"
       - name: Load the names of fields and pools
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
@@ -215,7 +215,7 @@ jobs:
           modified=$(grep -i '^last-modified:' codes-headers.txt | cut -d' ' -f2- | tr -d '\r' || true)
           date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
           node --experimental-strip-types "$GITHUB_WORKSPACE/scripts/load-st37.js" codes             FieldPoolList.txt "$url" "$date" > codes.sql
-          psql "$PETROLEUM_STAGING_DB_URL" -q -f codes.sql
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f codes.sql
       - name: Remove the AER's files from the runner
         if: always()
         run: rm -rf "$RUNNER_TEMP/st37"
