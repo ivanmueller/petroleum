@@ -15,7 +15,7 @@ import {
   RIG_TARGETS_SCHEMA_VERSION,
   rigsAnswer,
 } from './aer-lists';
-import type { AerLicenceServed, AerRigServed } from './aer-lists-db';
+import { MigratedDuringRun, type AerLicenceServed, type AerRigServed } from './aer-lists-db';
 import type { Database } from './db';
 import { createApp } from './index';
 import { PETROLEUM_SCHEMA_VERSION, type PetroleumFactory } from './petroleum-db';
@@ -329,6 +329,27 @@ describe('refreshAerLists', () => {
     expect(petroleum.aerCapture).not.toHaveBeenCalled();
     expect(petroleum.aerFilesToRead).not.toHaveBeenCalled();
     expect(petroleum.close).toHaveBeenCalled();
+  });
+
+  // F-329-2-R1-02: a migration during the run ends it; it is not one more failed file.
+  it('stops the run when the database was migrated during it, fetching nothing more', async () => {
+    petroleum.aerCapture.mockRejectedValue(new MigratedDuringRun());
+    const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(text(ST1)));
+    expect(await refreshAerLists(env, open, fetchImpl)).toEqual({ status: 'migrated' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(petroleum.aerCapture).toHaveBeenCalledTimes(1);
+    expect(petroleum.aerFilesToRead).not.toHaveBeenCalled();
+    expect(logs).toContain('AER lists: the database was migrated during this run; the run stopped');
+    expect(logs.join('\n')).not.toMatch(/not kept|not refreshed/);
+    expect(petroleum.close).toHaveBeenCalled();
+
+    // The same from a reading: the file is not recorded unreadable.
+    petroleum = fakePetroleum();
+    petroleum.aerFilesToRead.mockResolvedValue([{ id: 'file-st1', report: 'st1', body: ST1 }]);
+    petroleum.aerStoreReading.mockRejectedValue(new MigratedDuringRun());
+    expect(await refreshAerLists(env, open, fetchFor({}))).toEqual({ status: 'migrated' });
+    expect(petroleum.aerStoreReading).toHaveBeenCalledTimes(1);
+    expect(petroleum.aerSubdivisionsToLocate).not.toHaveBeenCalled();
   });
 
   it('captures each file before reading it, then reads the new ones first', async () => {

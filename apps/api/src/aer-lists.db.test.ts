@@ -445,7 +445,8 @@ describe('the AER job under the load lock', () => {
     return row?.n ?? -1;
   };
   async function waitFor(what: string, check: () => Promise<boolean>) {
-    for (let i = 0; i < 200; i += 1) {
+    // Three seconds at most: inside the test's own time limit, so a failure is reported as one.
+    for (let i = 0; i < 60; i += 1) {
       if (await check()) return;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -507,15 +508,16 @@ describe('the AER job under the load lock', () => {
     const admin = postgres(ADMIN, { max: 1 });
     const migration = postgres(ADMIN, { max: 1 });
     const version = madeUp();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let migrated: Promise<unknown> | undefined;
     try {
       const body = unique();
       const sha = await bodySha256(body);
-      let release: () => void = () => undefined;
-      const held = new Promise<void>((resolve) => (release = resolve));
       let locked: () => void = () => undefined;
       const isLocked = new Promise<void>((resolve) => (locked = resolve));
       // The migration: the lock, exclusively, then its line in the history, in one transaction.
-      const migrated = migration.begin(async (tx) => {
+      migrated = migration.begin(async (tx) => {
         await tx`select pg_advisory_xact_lock(${KEY}::bigint)`;
         locked();
         await held;
@@ -535,10 +537,13 @@ describe('the AER job under the load lock', () => {
       await db.aerStartRun();
       expect(await capture(db, 'st1', ST1_URL, body)).toMatchObject({ newFile: true });
     } finally {
+      // Whatever failed above, the lock is let go before anything else is cleaned up.
+      release();
+      await migrated?.catch(() => undefined);
       await admin`delete from supabase_migrations.schema_migrations where version = ${version}`;
-      await db.close();
-      await migration.end();
-      await admin.end();
+      await db.abort();
+      await migration.end({ timeout: 5 });
+      await admin.end({ timeout: 5 });
     }
   });
 
@@ -546,13 +551,14 @@ describe('the AER job under the load lock', () => {
     const db = await started();
     const admin = postgres(ADMIN, { max: 1 });
     const holder = postgres(ADMIN, { max: 1 });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let holding: Promise<unknown> | undefined;
     try {
       const body = unique();
-      let release: () => void = () => undefined;
-      const held = new Promise<void>((resolve) => (release = resolve));
       let locked: () => void = () => undefined;
       const isLocked = new Promise<void>((resolve) => (locked = resolve));
-      const holding = holder.begin(async (tx) => {
+      holding = holder.begin(async (tx) => {
         await tx`select pg_advisory_xact_lock(${KEY}::bigint)`;
         locked();
         await held;
@@ -565,25 +571,28 @@ describe('the AER job under the load lock', () => {
       await holding;
       expect(await write).toMatchObject({ newFile: true });
     } finally {
-      await db.close();
-      await holder.end();
-      await admin.end();
+      release();
+      await holding?.catch(() => undefined);
+      await db.abort();
+      await holder.end({ timeout: 5 });
+      await admin.end({ timeout: 5 });
     }
   });
 
   it('holds the lock, shared, while a job transaction is open: a migration waits for it', async () => {
     const db = await started();
     const admin = postgres(ADMIN, { max: 1 });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let holding: Promise<unknown> | undefined;
     try {
       // Two captures of one address: the second waits for the first's per-address lock, which
       // the test holds, so the second sits inside its transaction with the load lock taken.
       const body = unique();
-      let release: () => void = () => undefined;
-      const held = new Promise<void>((resolve) => (release = resolve));
       let locked: () => void = () => undefined;
       const isLocked = new Promise<void>((resolve) => (locked = resolve));
       const url = ST1_URL;
-      const holding = admin.begin(async (tx) => {
+      holding = admin.begin(async (tx) => {
         await tx`select pg_advisory_xact_lock(
                    hashtextextended('petro.aer_list_editions:' || ${url}, 0))`;
         locked();
@@ -610,8 +619,10 @@ describe('the AER job under the load lock', () => {
       await holding;
       expect(await write).toMatchObject({ newFile: true });
     } finally {
-      await db.close();
-      await admin.end();
+      release();
+      await holding?.catch(() => undefined);
+      await db.abort();
+      await admin.end({ timeout: 5 });
     }
   });
 });

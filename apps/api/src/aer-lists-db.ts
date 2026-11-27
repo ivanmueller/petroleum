@@ -230,6 +230,14 @@ const FINGERPRINT = /^[0-9a-f]{32}$/;
 export const MIGRATED_DURING_RUN =
   'The database was migrated while this run was being prepared; nothing was written by this transaction.';
 
+/** The refusal itself, so the job can tell it from any other failure and end its run. */
+export class MigratedDuringRun extends Error {
+  constructor() {
+    super(MIGRATED_DURING_RUN);
+    this.name = 'MigratedDuringRun';
+  }
+}
+
 /**
  * Runs `fn` as the AER job: its name set for this transaction, no member. Every transaction of
  * the job, read or write, begins the way a loader's does (F-329-2): read committed, said
@@ -250,7 +258,7 @@ async function asJob<T>(
     await tx`select pg_advisory_xact_lock_shared(${LOAD_LOCK_KEY}::bigint)`;
     const [now] = await tx<{ applied: string | null }[]>`
       select petro.migrations_applied() as applied`;
-    if (now?.applied !== applied) throw new Error(MIGRATED_DURING_RUN);
+    if (now?.applied !== applied) throw new MigratedDuringRun();
     return fn(tx);
   })) as T;
 }

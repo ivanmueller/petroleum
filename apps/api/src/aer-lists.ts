@@ -15,6 +15,7 @@ import {
 
 import {
   AER_MAX_FEATURES,
+  MigratedDuringRun,
   type AerLicenceServed,
   type AerPoint,
   type AerReading,
@@ -699,7 +700,7 @@ export function refusedRows(error: unknown): boolean {
 }
 
 export interface AerRefreshSummary {
-  status: 'done' | 'not_configured' | 'not_ready' | 'database_failed';
+  status: 'done' | 'not_configured' | 'not_ready' | 'database_failed' | 'migrated';
 }
 
 function petroleumTarget(env: ApiEnv['Bindings']): { url: string; viaHyperdrive: boolean } | null {
@@ -767,6 +768,7 @@ export async function refreshAerLists(
           else counts.unchanged += 1;
           if (capture.newFile) captured.push(capture.fileId);
         } catch (error) {
+          if (error instanceof MigratedDuringRun) throw error;
           counts.failed += 1;
           console.error(`AER ${report.toUpperCase()} not kept: ${failureSummary(error)}`);
         }
@@ -802,6 +804,7 @@ export async function refreshAerLists(
             if (capture.newEdition) stored += 1;
             if (capture.newFile) captured.push(capture.fileId);
           } catch (error) {
+            if (error instanceof MigratedDuringRun) throw error;
             console.error(`AER ST49 archive ${month} not kept: ${failureSummary(error)}`);
           }
         }
@@ -826,6 +829,7 @@ export async function refreshAerLists(
           );
         }
       } catch (error) {
+        if (error instanceof MigratedDuringRun) throw error;
         console.error(
           `AER ${file.report.toUpperCase()} reading not stored: ${failureSummary(error)}`,
         );
@@ -903,6 +907,13 @@ export async function refreshAerLists(
     }
     return { status: 'done' };
   } catch (error) {
+    // The database was migrated while this run was under way (F-329-2): the run ends here, with
+    // nothing written by the transaction that noticed and nothing fetched after it. What it had
+    // already stored stays; the next run starts afresh.
+    if (error instanceof MigratedDuringRun) {
+      console.warn('AER lists: the database was migrated during this run; the run stopped');
+      return { status: 'migrated' };
+    }
     console.error(`AER lists not refreshed: ${failureSummary(error)}`);
     return { status: 'database_failed' };
   } finally {

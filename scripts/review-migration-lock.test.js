@@ -183,9 +183,7 @@ describe('the migration lock', () => {
     const begin = asJob.indexOf("sql.begin('isolation level read committed'");
     const lock = asJob.indexOf('select pg_advisory_xact_lock_shared(${LOAD_LOCK_KEY}::bigint)');
     const compare = asJob.indexOf('select petro.migrations_applied() as applied');
-    const refuse = asJob.indexOf(
-      'if (now?.applied !== applied) throw new Error(MIGRATED_DURING_RUN);',
-    );
+    const refuse = asJob.indexOf('if (now?.applied !== applied) throw new MigratedDuringRun();');
     const work = asJob.indexOf('return fn(tx);');
     assert.ok(begin > 0 && lock > begin && compare > lock && refuse > compare && work > refuse);
     // The job opens no transaction of its own: each of its queries goes through asJob.
