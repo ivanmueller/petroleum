@@ -91,6 +91,11 @@ export interface PetrinexMonthResult {
   wells: Map<string, PetrinexWellMonth>;
   /** Production lines of those wells left out as unreadable (a volume that is not a number). */
   skipped: number;
+  /**
+   * The wells with at least one such line, or a line whose hours cannot be read (F-331): their
+   * month cannot be known whole, so they are not in `wells` and a load leaves the month as it was.
+   */
+  held: Set<string>;
 }
 
 /**
@@ -106,6 +111,7 @@ export function petrinexMonth(
   const wells = new Map<string, PetrinexWellMonth>();
   let at: Record<Column, number> | null = null;
   let skipped = 0;
+  const held = new Set<string>();
   for (const raw of lines) {
     const line = raw.replace(/\r$/, '');
     if (line === '') continue;
@@ -135,8 +141,11 @@ export function petrinexMonth(
     const product = PRODUCTS[get('ProductID')];
     if (!product) continue;
     const volume = petrinexThousandths(get('Volume'));
-    if (volume === null) {
+    const hoursText = get('Hours');
+    const hours = /^\d{1,3}$/.test(hoursText) ? Number(hoursText) : null;
+    if (volume === null || (hoursText !== '' && (hours === null || hours > 744))) {
       skipped += 1;
+      held.add(uwi);
       continue;
     }
     const well = wells.get(uwi) ?? {
@@ -147,13 +156,13 @@ export function petrinexMonth(
       hours: null,
     };
     well[product] = (well[product] ?? 0) + volume;
-    const hours = /^\d{1,3}$/.test(get('Hours')) ? Number(get('Hours')) : null;
     // Hours come with one product or several: the well's are the most any of them reports.
-    if (hours !== null && hours <= 744) well.hours = Math.max(well.hours ?? 0, hours);
+    if (hours !== null) well.hours = Math.max(well.hours ?? 0, hours);
     wells.set(uwi, well);
   }
   if (at === null) throw new Error('The file is empty.');
-  return { wells, skipped };
+  for (const uwi of held) wells.delete(uwi);
+  return { wells, skipped, held };
 }
 
 /** The months from `first` to `last`, both "YYYY-MM", in order. */

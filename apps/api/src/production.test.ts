@@ -4,6 +4,7 @@ import type { Database } from './db';
 import { createApp } from './index';
 import type { PetroleumFactory } from './petroleum-db';
 import { parseUwi, PRODUCTION_SCHEMA_VERSION, productionAnswer } from './production';
+import { heldMonths } from './production-db';
 import { ENV, fakeDatabase, mockAuthServer, USER_ID, VALID_TOKEN } from './testing/helpers';
 import { fakePetroleum } from './testing/petroleum';
 
@@ -36,6 +37,35 @@ beforeEach(() => {
   petroleum.schemaVersion.mockResolvedValue(PRODUCTION_SCHEMA_VERSION);
   openPetroleum.mockClear();
   mockAuthServer(Response.json({ id: USER_ID, email: 'adam@example.test' }));
+});
+
+// F-331-D1-01: the months a chart and the royalty estimate count as held, once loads only add.
+describe('heldMonths', () => {
+  it('runs from the first loaded month the windows reach without a gap, to the latest', () => {
+    expect(heldMonths([])).toBeNull();
+    // The window moves on at the year's turn: 2022 stays held.
+    expect(
+      heldMonths([
+        { first: '2022-01', last: '2026-10' },
+        { first: '2023-01', last: '2027-01' },
+      ]),
+    ).toEqual({ first: '2022-01', last: '2027-01' });
+    // Windows that only touch are one run; a month never loaded breaks it.
+    expect(
+      heldMonths([
+        { first: '2015-01', last: '2019-12' },
+        { first: '2021-01', last: '2025-06' },
+        { first: '2025-07', last: '2025-12' },
+      ]),
+    ).toEqual({ first: '2021-01', last: '2025-12' });
+    // A later load that stopped short (its last files not published yet) shortens nothing.
+    expect(
+      heldMonths([
+        { first: '2022-01', last: '2026-10' },
+        { first: '2022-01', last: '2026-08' },
+      ]),
+    ).toEqual({ first: '2022-01', last: '2026-10' });
+  });
 });
 
 describe('parseUwi', () => {

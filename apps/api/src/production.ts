@@ -8,10 +8,10 @@ import type { ProductionLoad } from './production-db';
  */
 
 /**
- * The oil and gas schema version production needs: a play's total reads each well's play
- * (20261125010000_petro_plays_fields_pools.sql).
+ * The oil and gas schema version production needs: the current versions of each well's months
+ * (F-331, 20261216010000_petro_production_versions.sql).
  */
-export const PRODUCTION_SCHEMA_VERSION = 8;
+export const PRODUCTION_SCHEMA_VERSION = 27;
 
 export const PRODUCTION_SOURCE_NAME =
   'Petrinex public data, Conventional Volumetric Data, © Government of Alberta';

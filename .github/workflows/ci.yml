@@ -121,6 +121,13 @@ jobs:
         run: node --test scripts/review-migration-lock.db-test.js
         env:
           MIGRATION_LOCK_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
+      # The Petrinex loader's SQL run against this database (F-331): a load only adds versions,
+      # keeps months it no longer reads, holds what it could not read, and is refused whole when
+      # too much would change at once.
+      - name: Petrinex loader database tests
+        run: node --test scripts/petrinex-loader.db-test.js
+        env:
+          PETRINEX_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
       # The API's database roles get logins for this throwaway database only.
       - name: Enable the app_api and petro_api logins (local database only)
         run: >-

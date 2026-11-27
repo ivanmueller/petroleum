@@ -39,10 +39,12 @@ select ok(
 -- The owner (the manual load) writes.
 insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
 values ('https://www.petrinex.gov.ab.ca/publicdata/API/Files/AB/Vol/', 'duvernay', '2022-01-01', '2022-02-01', 2, 1, 2);
-insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours)
+-- Each row is a version written by a load (F-331, 20261216010000_petro_production_versions.sql).
+create temp table this_load on commit drop as select max(id) as id from petro.production_loads;
+insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, load_id)
 values
-  ('00/11-23-030-27W4/2', '2022-01-01', 310.5, 120.25, 80, null, 744),
-  ('00/11-23-030-27W4/2', '2022-02-01', 280, 110, null, 12.125, 600);
+  ('00/11-23-030-27W4/2', '2022-01-01', 310.5, 120.25, 80, null, 744, (select id from this_load)),
+  ('00/11-23-030-27W4/2', '2022-02-01', 280, 110, null, 12.125, 600, (select id from this_load));
 
 select is(
   (select oil_m3::text || ' ' || coalesce(condensate_m3::text, 'none') from petro.well_production
@@ -51,23 +53,23 @@ select is(
   'a month keeps its volumes, and a product not reported stays empty'
 );
 select throws_ok(
-  $$insert into petro.well_production (uwi, month, oil_m3) values ('00/11-23-030-27W4/2', '2022-01-01', 1)$$,
-  '23505', null, 'a well has one row a month'
+  $$insert into petro.well_production (uwi, month, oil_m3, load_id) values ('00/11-23-030-27W4/2', '2022-01-01', 1, (select id from this_load))$$,
+  '23505', null, 'a load writes one version of a well''s month'
 );
 select throws_ok(
-  $$insert into petro.well_production (uwi, month, oil_m3) values ('bad', '2022-03-01', 1)$$,
+  $$insert into petro.well_production (uwi, month, oil_m3, load_id) values ('bad', '2022-03-01', 1, (select id from this_load))$$,
   '23514', null, 'a UWI has the form the wells use'
 );
 select throws_ok(
-  $$insert into petro.well_production (uwi, month, oil_m3) values ('00/11-23-030-27W4/2', '2022-03-15', 1)$$,
+  $$insert into petro.well_production (uwi, month, oil_m3, load_id) values ('00/11-23-030-27W4/2', '2022-03-15', 1, (select id from this_load))$$,
   '23514', null, 'a month is written as its first day'
 );
 select throws_ok(
-  $$insert into petro.well_production (uwi, month, gas_e3m3) values ('00/11-23-030-27W4/2', '2022-03-01', -1)$$,
+  $$insert into petro.well_production (uwi, month, gas_e3m3, load_id) values ('00/11-23-030-27W4/2', '2022-03-01', -1, (select id from this_load))$$,
   '23514', null, 'a volume is not negative'
 );
 select throws_ok(
-  $$insert into petro.well_production (uwi, month, hours) values ('00/11-23-030-27W4/2', '2022-03-01', 745)$$,
+  $$insert into petro.well_production (uwi, month, hours, load_id) values ('00/11-23-030-27W4/2', '2022-03-01', 745, (select id from this_load))$$,
   '23514', null, 'a month has at most 744 hours'
 );
 select throws_ok(
