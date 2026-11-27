@@ -2,6 +2,13 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-27 — From `docs/FEATURES.md`, "Changes (strict review)", the rows of F-320 and F-321 as they stood, moved with F-329-3 (word for word)
+
+| ID | What | Status |
+|---|---|---|
+| F-320 | How Claude asks for a merge, made one operation that can only switch automatic merging on and never merges at once, in a terminal and in a cloud session alike; the merge guard (`.claude/hooks/guard-merge.js`) taught to refuse anything else and to cover the request a cloud session makes, with its two safeguards. From F-319's four final reviews (F-319-D1-01, F-319-D1-03, F-319-R1-02, F-319-R2-01, F-319-R3-01): `gh pr merge --auto` merges at once when the checks have already passed, or pass while the guard is still asking GitHub its questions; a cloud session's GitHub tool is not seen by the guard. Governance (a rules file), with tests | To do, after F-319 |
+| F-321 | `/start` begins from GitHub (the owner, 2026-11-26: "I just want to make sure we fix this potential error"): a script that `/start` runs first, with a test for each case F-319-2's reviews found in the written step. It fetches GitHub's branches into `refs/remotes/origin/*` only, whatever the clone's fetch mappings (`--refmap=`), touching no tag (`--no-tags --no-prune-tags`) and dropping branches deleted on GitHub; pins the commit of `refs/remotes/origin/main` by its full name and uses that one commit for every read, for the unlock check and for the new branch; stops if the fetch fails or gives no commit; and stops and asks, changing nothing, when there are uncommitted or untracked files (`git status --porcelain=v1 --untracked-files=all`) or the checked-out commit, on a branch or detached, is on no branch of GitHub. From F-319-2-D1-01, -R1-01, -R2-01, -R2-02, -R3-01, -R3-02. Governance (`.claude/`) | To do, after F-319-2; until then a session on the owner's computer is told to fetch first |
+
 ## 2026-11-27 — From `docs/FEATURES.md`, "Changes (strict review)", the rows of F-319, F-323, F-324 and F-329 as they stood, moved with F-329-3 (word for word)
 
 | ID | What | Status |

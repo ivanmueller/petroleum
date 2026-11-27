@@ -47,13 +47,13 @@ jobs:
           # Every applied migration, as one fingerprint, read before anything is prepared: each write
           # compares it again inside its own transaction, under the load lock (F-323-2;
           # scripts/review-migration-lock.js, beginLoad).
-          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
+          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
           if ! [[ "$applied" =~ ^[0-9a-f]{32}$ ]]; then
             echo "::error::The applied migrations could not be read; nothing was loaded."
             exit 1
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
-          version=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select petro.schema_version()")
+          version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
           if [ "$version" -lt 7 ]; then
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 7)."
             exit 1
@@ -64,13 +64,13 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/petrinex"
           cd "$RUNNER_TEMP/petrinex"
-          psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select uwi from petro.st37_wells order by uwi" > uwis.txt
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select uwi from petro.st37_wells order by uwi" > uwis.txt
           wells=$(wc -l < uwis.txt)
           if [ "$wells" -eq 0 ]; then
             echo "::error::No wells in the oil and gas database: run Load ST37 wells first."
             exit 1
           fi
-          formation=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select coalesce(formation, '-') from petro.st37_loads order by id desc limit 1")
+          formation=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select coalesce(formation, '-') from petro.st37_loads order by id desc limit 1")
           [[ "$formation" =~ ^(-|[a-z][a-z_]{1,39})$ ]] || { echo "::error::Unexpected formation name."; exit 1; }
           echo "FORMATION=$formation" >> "$GITHUB_ENV"
           echo "$wells wells to look for (formation: $formation)."
@@ -128,7 +128,7 @@ jobs:
           node --experimental-strip-types scripts/load-petrinex.js sql \
             "$RUNNER_TEMP/petrinex/rows.csv" "$FORMATION" "$FIRST_MONTH" "$LAST_MONTH" "$FILES" \
             0 > "$RUNNER_TEMP/petrinex/load.sql"
-          psql "$PETROLEUM_STAGING_DB_URL" -q -f "$RUNNER_TEMP/petrinex/load.sql"
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$RUNNER_TEMP/petrinex/load.sql"
       - name: Remove Petrinex's files from the runner
         if: always()
         run: rm -rf "$RUNNER_TEMP/petrinex"

@@ -58,18 +58,18 @@ jobs:
           # Every applied migration, as one fingerprint, read before anything is prepared: each write
           # compares it again inside its own transaction, under the load lock (F-323-2;
           # scripts/review-migration-lock.js, beginLoad).
-          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
+          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
           if ! [[ "$applied" =~ ^[0-9a-f]{32}$ ]]; then
             echo "::error::The applied migrations could not be read; nothing was loaded."
             exit 1
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
-          version=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select petro.schema_version()")
+          version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
           if [ "$version" -lt 22 ]; then
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 22)."
             exit 1
           fi
-          petro=$(psql "$PETROLEUM_STAGING_DB_URL" -tA -c "select pg_database_size(current_database())")
+          petro=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select pg_database_size(current_database())")
           echo "The oil and gas database: $((petro / 1048576)) MB."
           mkdir -p "$RUNNER_TEMP/geology"
       - name: Load the formation tops picked in wells
@@ -78,7 +78,7 @@ jobs:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
           dir="$RUNNER_TEMP/geology"
-          psql "$PETROLEUM_STAGING_DB_URL" -tA -F ',' -c "select licence_number, surface_longitude, surface_latitude, bottom_longitude, bottom_latitude from petro.st37_wells" > "$dir/held.csv"
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -F ',' -c "select licence_number, surface_longitude, surface_latitude, bottom_longitude, bottom_latitude from petro.st37_wells" > "$dir/held.csv"
           if [ ! -s "$dir/held.csv" ]; then
             echo "::error::No wells in the oil and gas database: run Load ST37 wells first."
             exit 1
@@ -90,7 +90,7 @@ jobs:
           echo "Downloaded $(( $(stat -c %s "$dir/points.zip") / 1048576 )) MB, dated $date."
           node --experimental-strip-types scripts/load-geology.js picks "$dir/points.zip" "$dir/held.csv" "$dir/picks.json"
           node --experimental-strip-types scripts/load-geology.js sql picks "$dir/picks.json" "$url" "$date" 0 > "$dir/picks.sql"
-          psql "$PETROLEUM_STAGING_DB_URL" -q -f "$dir/picks.sql"
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$dir/picks.sql"
           rm -f "$dir/points.zip" "$dir/picks.sql"
       - name: Load the Rock-Eval samples
         if: inputs.what != 'picks'
@@ -104,7 +104,7 @@ jobs:
           date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
           node --experimental-strip-types scripts/load-geology.js samples "$dir/dig.zip" "$dir/samples.json"
           node --experimental-strip-types scripts/load-geology.js sql samples "$dir/samples.json" "$url" "$date" 0 > "$dir/samples.sql"
-          psql "$PETROLEUM_STAGING_DB_URL" -q -f "$dir/samples.sql"
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$dir/samples.sql"
       - name: Remove the files from the runner
         if: always()
         run: rm -rf "$RUNNER_TEMP/geology"

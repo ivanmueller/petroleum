@@ -393,7 +393,7 @@ describe('the Deploy workflow applies migrations only through the lock check', (
     assert.match(step, /^ {10}PETROLEUM_LOADS: \$\{\{ vars\.PETROLEUM_LOADS \}\}$/m);
     assert.doesNotMatch(step, /^\s*(- )?if:|continue-on-error/m);
     assert.doesNotMatch(script, /\$\{\{/, 'values reach the script through env only');
-    // Every workflow here is listed: the four of the process, and the eight loaders switched on
+    // Every workflow here is listed: the four of the process, and the seven loaders switched on
     // at the switch-over (F-329-3), each of which takes the lock
     // (scripts/review-migration-lock.test.js holds that for every load-*.yml in this folder).
     assert.deepEqual(
@@ -404,7 +404,6 @@ describe('the Deploy workflow applies migrations only through the lock check', (
         'load-facilities.yml',
         'load-formation-layers.yml',
         'load-geology.yml',
-        'load-land-sales.yml',
         'load-land.yml',
         'load-licences.yml',
         'load-pipelines.yml',
@@ -507,7 +506,7 @@ describe('the loader workflows reach this database only', () => {
     }
   });
 
-  // F-329-3: eight loaders are switched on. What starts each loader is held here: a person, from
+  // F-329-3: seven loaders are switched on. What starts each loader is held here: a person, from
   // the Actions tab, and for three of them a schedule; never a push or a pull request. Of the
   // three with a schedule only the licence lists are on.
   test('each is started by hand, three also on a schedule, and by nothing else', () => {
@@ -554,15 +553,17 @@ describe('the loader workflows reach this database only', () => {
 
   // Codex's design review of F-329-3 (D1-01 to D1-03): a Petrinex load drops stored months when
   // the year turns, a price load can replace a complete set with a partial one, and a frac load
-  // stores missing water as zero. Those three stay off until F-331, F-332 and F-333 fix them.
-  test('eight are in the folder GitHub runs; Petrinex, prices and frac are held off', () => {
+  // stores missing water as zero. Its full review (R1-01): a land sales load takes a results file
+  // the site no longer has as a sale with no results. Those four stay off until F-331, F-332,
+  // F-333 and F-334 fix them.
+  test('seven are in the folder GitHub runs; four with a known fault are held off', () => {
     assert.deepEqual(
       read('workflows-off')
         .map(([name]) => name)
         .sort(),
-      ['load-frac.yml', 'load-petrinex.yml', 'load-prices.yml'],
+      ['load-frac.yml', 'load-land-sales.yml', 'load-petrinex.yml', 'load-prices.yml'],
     );
-    assert.equal(read('workflows').length, 8);
+    assert.equal(read('workflows').length, 7);
     // So the only loader GitHub starts by itself is the licence lists.
     const scheduled = read('workflows')
       .filter(([, text]) => /^ {2}schedule:/m.test(text))
@@ -577,14 +578,30 @@ describe('the loader workflows reach this database only', () => {
     }
   });
 
-  test('every psql call is given this database, by its one variable', () => {
+  // F-329-3-R1-02: what PostgreSQL says when it refuses a row can quote the row (DETAIL: Failing
+  // row contains …; CONTEXT: COPY …, line n: "…"), and psql prints it into the Actions log. With
+  // VERBOSITY=sqlstate psql prints the severity and the five-character code only, and still fails.
+  // Tried against PostgreSQL 16 with made-up rows (a check constraint, a day outside its month, a
+  // raised exception): nothing of the row or the message is printed, the exit status is kept.
+  test('every psql call is given this database, by its one variable, and prints no error text', () => {
     for (const [name, text] of loaders) {
       const calls = text.split('\n').filter((line) => /\bpsql\b/.test(line) && !/^\s*#/.test(line));
       assert.ok(calls.length > 0, name);
       for (const line of calls) {
         assert.equal(line.split(/\bpsql\b/).length - 1, 1, `${name}: ${line.trim()}`);
-        assert.match(line, /\bpsql "\$PETROLEUM_STAGING_DB_URL" /, `${name}: ${line.trim()}`);
+        assert.match(
+          line,
+          /\bpsql "\$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate /,
+          `${name}: ${line.trim()}`,
+        );
       }
+      // Set once per call, on the command line, and never changed: not by a later -v, and not by
+      // a \set in the workflow.
+      assert.equal(
+        text.split('VERBOSITY').length - 1,
+        calls.length,
+        `${name}: VERBOSITY named outside a psql call`,
+      );
       // The variable is set from the secret and nowhere else.
       for (const line of text.split('\n').filter((l) => /PETROLEUM_STAGING_DB_URL\s*[:=]/.test(l)))
         assert.equal(

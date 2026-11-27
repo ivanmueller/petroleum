@@ -8,14 +8,15 @@ database connections:
 
 - `hyperdrive-staging.yml`: creates or updates a database connection. Not needed for now: the owner
   creates this platform's connection in the Cloudflare dashboard.
-- `load-petrinex.yml`, `load-prices.yml`, `load-frac.yml`: three loaders held off until a known
-  fault in each is fixed (the owner, 2026-11-27, on Codex's design review of F-329-3). A Petrinex
-  load deletes the stored production months and keeps only the years it downloads (F-331); a price
-  load with a failed download replaces the whole price table with what it did get (F-332); a frac
-  load stores a missing water volume as zero (F-333). Each is moved to `.github/workflows/` by its
-  own governance change once fixed.
+- `load-petrinex.yml`, `load-prices.yml`, `load-frac.yml`, `load-land-sales.yml`: four loaders
+  held off until a known fault in each is fixed (the owner, 2026-11-27, on Codex's reviews of
+  F-329-3). A Petrinex load deletes the stored production months and keeps only the years it
+  downloads (F-331); a price load with a failed download replaces the whole price table with what
+  it did get (F-332); a frac load stores a missing water volume as zero (F-333); a land sales load
+  takes a results file the site no longer has as a sale with no results (F-334). Each is moved to
+  `.github/workflows/` by its own governance change once fixed.
 
-Eight other `load-*.yml` are no longer here: they were moved to `.github/workflows/` on the
+Seven other `load-*.yml` are no longer here: they were moved to `.github/workflows/` on the
 switch-over day, 2026-11-27 (F-329-3), after the owner had switched them off in the other
 repository, so two copies never load at once. The licence lists run every day; the rest are
 started by hand from the Actions tab. All eleven name one secret only, this platform's own
