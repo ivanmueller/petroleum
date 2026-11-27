@@ -15,7 +15,7 @@ import {
   RIG_TARGETS_SCHEMA_VERSION,
   rigsAnswer,
 } from './aer-lists';
-import type { AerLicenceServed, AerRigServed } from './aer-lists-db';
+import { MigratedDuringRun, type AerLicenceServed, type AerRigServed } from './aer-lists-db';
 import type { Database } from './db';
 import { createApp } from './index';
 import { PETROLEUM_SCHEMA_VERSION, type PetroleumFactory } from './petroleum-db';
@@ -300,6 +300,56 @@ describe('refreshAerLists', () => {
     expect(await refreshAerLists(env, open, fetchImpl)).toEqual({ status: 'not_ready' });
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(petroleum.close).toHaveBeenCalled();
+  });
+
+  // F-329-2: the run reads the applied migrations before it fetches or prepares anything.
+  it('starts the run before the first fetch, and fetches nothing when it cannot start', async () => {
+    const order: string[] = [];
+    petroleum.aerStartRun.mockImplementation(() => {
+      order.push('start');
+      return Promise.resolve();
+    });
+    const st1Url = AER_SOURCES[0]?.url ?? '';
+    const fetchImpl = vi.fn<typeof fetch>((input) => {
+      order.push('fetch');
+      return Promise.resolve(
+        urlOf(input) === st1Url ? text(ST1) : text('missing', { status: 404 }),
+      );
+    });
+    expect(await refreshAerLists(env, open, fetchImpl)).toEqual({ status: 'done' });
+    expect(order[0]).toBe('start');
+    expect(order.filter((step) => step === 'start')).toHaveLength(1);
+    expect(order.length).toBeGreaterThan(1);
+
+    petroleum = fakePetroleum();
+    petroleum.aerStartRun.mockRejectedValue(new Error('function does not exist'));
+    const none = fetchFor({});
+    expect(await refreshAerLists(env, open, none)).toEqual({ status: 'database_failed' });
+    expect(none).not.toHaveBeenCalled();
+    expect(petroleum.aerCapture).not.toHaveBeenCalled();
+    expect(petroleum.aerFilesToRead).not.toHaveBeenCalled();
+    expect(petroleum.close).toHaveBeenCalled();
+  });
+
+  // F-329-2-R1-02: a migration during the run ends it; it is not one more failed file.
+  it('stops the run when the database was migrated during it, fetching nothing more', async () => {
+    petroleum.aerCapture.mockRejectedValue(new MigratedDuringRun());
+    const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(text(ST1)));
+    expect(await refreshAerLists(env, open, fetchImpl)).toEqual({ status: 'migrated' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(petroleum.aerCapture).toHaveBeenCalledTimes(1);
+    expect(petroleum.aerFilesToRead).not.toHaveBeenCalled();
+    expect(logs).toContain('AER lists: the database was migrated during this run; the run stopped');
+    expect(logs.join('\n')).not.toMatch(/not kept|not refreshed/);
+    expect(petroleum.close).toHaveBeenCalled();
+
+    // The same from a reading: the file is not recorded unreadable.
+    petroleum = fakePetroleum();
+    petroleum.aerFilesToRead.mockResolvedValue([{ id: 'file-st1', report: 'st1', body: ST1 }]);
+    petroleum.aerStoreReading.mockRejectedValue(new MigratedDuringRun());
+    expect(await refreshAerLists(env, open, fetchFor({}))).toEqual({ status: 'migrated' });
+    expect(petroleum.aerStoreReading).toHaveBeenCalledTimes(1);
+    expect(petroleum.aerSubdivisionsToLocate).not.toHaveBeenCalled();
   });
 
   it('captures each file before reading it, then reads the new ones first', async () => {

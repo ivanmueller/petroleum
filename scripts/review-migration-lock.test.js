@@ -142,9 +142,57 @@ describe('the migration lock', () => {
         file === 'scripts/review-migration-lock.js' ||
           /^scripts\/load-[a-z0-9-]+\.test\.js$/.test(file) ||
           file.endsWith('.md') ||
-          /^petroleum\/supabase\/migrations\//.test(file),
+          /^petroleum\/supabase\/migrations\//.test(file) ||
+          // The Worker's AER job takes the lock too (F-329-2), and its database test holds it.
+          file === 'apps/api/src/aer-lists-db.ts' ||
+          file === 'apps/api/src/aer-lists.db.test.ts',
         `${file} names the key`,
       );
+  });
+
+  // F-329-2: the Worker's twice-daily AER job signs in as petro_api, which cannot read the
+  // migration history, so a function answers the fingerprint; every transaction of the job takes
+  // the lock, shared, and compares it.
+  test("the Worker's AER job takes the same lock and compares the same fingerprint", () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const migration = readFileSync(
+      join(root, 'petroleum/supabase/migrations/20261215020000_petro_migrations_applied.sql'),
+      'utf8',
+    );
+    assert.ok(hasLockHeader(migration));
+    // The function's query is the loaders', word for word, and its only statement.
+    assert.equal(migration.split(`return (${APPLIED_QUERY});`).length - 1, 1);
+    assert.match(
+      migration,
+      /^revoke all on function petro\.migrations_applied\(\) from public, anon, authenticated, service_role;$/m,
+    );
+    assert.match(
+      migration,
+      /^grant execute on function petro\.migrations_applied\(\) to petro_api;$/m,
+    );
+    assert.equal(migration.split(/\bgrant\b/).length - 1, 1, 'one grant');
+
+    const worker = readFileSync(join(root, 'apps/api/src/aer-lists-db.ts'), 'utf8');
+    assert.equal(worker.split(`const LOAD_LOCK_KEY = '${LOCK_KEY}';`).length - 1, 1);
+    assert.equal(worker.split(LOCK_KEY).length - 1, 1, 'the key is written once');
+    // asJob: read committed, the shared lock, then the comparison, before the job's own work.
+    const asJob = worker.slice(
+      worker.indexOf('async function asJob<T>('),
+      worker.indexOf('async function asMember<T>('),
+    );
+    const begin = asJob.indexOf("sql.begin('isolation level read committed'");
+    const lock = asJob.indexOf('select pg_advisory_xact_lock_shared(${LOAD_LOCK_KEY}::bigint)');
+    const compare = asJob.indexOf('select petro.migrations_applied() as applied');
+    const refuse = asJob.indexOf('if (now?.applied !== applied) throw new MigratedDuringRun();');
+    const work = asJob.indexOf('return fn(tx);');
+    assert.ok(begin > 0 && lock > begin && compare > lock && refuse > compare && work > refuse);
+    // The job opens no transaction of its own: each of its queries goes through asJob.
+    const queries = worker.slice(worker.indexOf('export function aerListsQueries('));
+    assert.equal(queries.split('asJob(').length - 1, 1, 'asJob is called from one place, `job`');
+    const begins = [...queries.matchAll(/\b(sql|tx)\.begin\(/g)].length;
+    assert.equal(begins, 1, 'one transaction opened directly: the start of the run');
+    assert.match(queries, /async aerStartRun\(\) \{[^}]*sql\.begin\(/s);
+    assert.equal(queries.split('asMember(sql, ctx').length - 1, 2, 'two reads for members');
   });
 
   test('pending: the files whose version is not applied, sorted; nothing guessed', () => {

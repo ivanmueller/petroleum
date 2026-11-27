@@ -45,6 +45,7 @@ export function fakePetroleum() {
         listDates: [],
       }),
     ),
+    aerStartRun: vi.fn<PetroleumDatabase['aerStartRun']>(() => Promise.resolve()),
     aerArchiveMonthsKept: vi.fn<PetroleumDatabase['aerArchiveMonthsKept']>(() =>
       Promise.resolve([]),
     ),

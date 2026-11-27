@@ -1,20 +1,28 @@
 import { AER_READER_VERSION } from '@grain/domain';
+import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 
 import { bodySha256 } from './aer-lists';
-import type { AerLicenceRow, AerReading, AerRigRow } from './aer-lists-db';
+import {
+  MIGRATED_DURING_RUN,
+  type AerLicenceRow,
+  type AerReading,
+  type AerRigRow,
+} from './aer-lists-db';
 import { postgresPetroleum, type PetroleumDatabase } from './petroleum-db';
 
 // Integration test (F-243 part 1): the AER queries as the real `petro_api` role against the real
 // migration (README, "The oil and gas database"). The lists are public data shared by every run,
 // so each test uses its own random contents, list dates, licence numbers and places. Synthetic.
 const PETRO_URL = process.env.PETROLEUM_TEST_DATABASE_URL;
-if (!PETRO_URL) {
+const ADMIN_URL = process.env.API_TEST_ADMIN_DATABASE_URL;
+if (!PETRO_URL || !ADMIN_URL) {
   throw new Error(
-    'Set PETROLEUM_TEST_DATABASE_URL (petro_api login on the local petroleum database).',
+    'Set PETROLEUM_TEST_DATABASE_URL (petro_api login on the local petroleum database) and API_TEST_ADMIN_DATABASE_URL.',
   );
 }
 const URL = PETRO_URL;
+const ADMIN = ADMIN_URL;
 
 const ST1_URL = 'https://static.aer.ca/prd/data/well-lic/WELLSTUE.TXT';
 const ST49_URL = 'https://static.aer.ca/prd/data/wells/SPUDTue.txt';
@@ -105,8 +113,15 @@ async function storedRead(
   return fileId;
 }
 
-async function using<T>(fn: (db: PetroleumDatabase) => Promise<T>): Promise<T> {
+/** A database object with its run started, as the job starts one (F-329-2). */
+async function started(): Promise<PetroleumDatabase> {
   const db = postgresPetroleum(URL);
+  await db.aerStartRun();
+  return db;
+}
+
+async function using<T>(fn: (db: PetroleumDatabase) => Promise<T>): Promise<T> {
+  const db = await started();
   try {
     return await fn(db);
   } finally {
@@ -134,8 +149,8 @@ describe('the AER lists as petro_api', () => {
     }));
 
   it('records one edition when two runs see the same change at once (F-243-1-D2-05)', async () => {
-    const one = postgresPetroleum(URL);
-    const two = postgresPetroleum(URL);
+    const one = await started();
+    const two = await started();
     try {
       const body = unique();
       const results = await Promise.all([
@@ -414,4 +429,200 @@ describe('the AER lists as petro_api', () => {
       const nobody = { ...member(), role: 'not-a-role' };
       expect((await db.aerLicences(nobody, '2000-01-01')).rows).toEqual([]);
     }));
+});
+
+// F-329-2: every transaction of the job takes the load lock, shared, and compares the applied
+// migrations with what the run read at its start (docs/AI_WORKFLOW.md §11.6). The made-up
+// migration is a row in the history of this throwaway database, removed again by each test; the
+// tests of this file run one after another, and no other file runs the job.
+describe('the AER job under the load lock', () => {
+  // The same key as LOCK_KEY (scripts/review-migration-lock.test.js holds the Worker's equal).
+  const KEY = '732303230323';
+  const madeUp = () => `2999${String(random(1_000_000_000, 9_999_999_999))}`;
+  const stored = async (admin: postgres.Sql, sha: string) => {
+    const [row] = await admin<{ n: number }[]>`
+      select count(*)::int as n from petro.aer_list_files where body_sha256 = ${sha}`;
+    return row?.n ?? -1;
+  };
+  async function waitFor(what: string, check: () => Promise<boolean>) {
+    // Three seconds at most: inside the test's own time limit, so a failure is reported as one.
+    for (let i = 0; i < 60; i += 1) {
+      if (await check()) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(`Timed out waiting until ${what}`);
+  }
+  const sharedWaiting = async (admin: postgres.Sql) => {
+    const [row] = await admin<{ n: number }[]>`
+      select count(*)::int as n from pg_locks
+      where locktype = 'advisory' and mode = 'ShareLock' and not granted
+        and ((classid::bigint << 32) | objid::bigint) = ${KEY}::bigint`;
+    return (row?.n ?? 0) > 0;
+  };
+
+  it('does nothing before the run is started', async () => {
+    const db = postgresPetroleum(URL);
+    const admin = postgres(ADMIN, { max: 1 });
+    try {
+      const body = unique();
+      await expect(capture(db, 'st1', ST1_URL, body)).rejects.toThrow(/was not started/);
+      await expect(db.aerArchiveMonthsKept()).rejects.toThrow(/was not started/);
+      expect(await stored(admin, await bodySha256(body))).toBe(0);
+    } finally {
+      await db.close();
+      await admin.end();
+    }
+  });
+
+  it('refuses to write after the database was migrated, and a fresh run writes', async () => {
+    const db = await started();
+    const admin = postgres(ADMIN, { max: 1 });
+    const version = madeUp();
+    try {
+      const body = unique();
+      const sha = await bodySha256(body);
+      await admin`insert into supabase_migrations.schema_migrations (version) values (${version})`;
+      await expect(capture(db, 'st1', ST1_URL, body)).rejects.toThrow(MIGRATED_DURING_RUN);
+      await expect(db.aerFilesToRead(AER_READER_VERSION, [], 1)).rejects.toThrow(
+        MIGRATED_DURING_RUN,
+      );
+      expect(await stored(admin, sha)).toBe(0);
+      // The refusal carries no database error code: the job never takes it for refused rows.
+      const refusal: unknown = await capture(db, 'st1', ST1_URL, body).catch((e: unknown) => e);
+      expect(refusal).toBeInstanceOf(Error);
+      expect(refusal).not.toHaveProperty('code');
+      // A run started now reads the new history and writes.
+      await db.aerStartRun();
+      expect(await capture(db, 'st1', ST1_URL, body)).toMatchObject({ newFile: true });
+      expect(await stored(admin, sha)).toBe(1);
+    } finally {
+      await admin`delete from supabase_migrations.schema_migrations where version = ${version}`;
+      await db.close();
+      await admin.end();
+    }
+  });
+
+  // F-329-2-D1-03: the comparison comes after the wait, not before it.
+  it('waits for a migration that holds the lock, then refuses itself and writes nothing', async () => {
+    const db = await started();
+    const admin = postgres(ADMIN, { max: 1 });
+    const migration = postgres(ADMIN, { max: 1 });
+    const version = madeUp();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let migrated: Promise<unknown> | undefined;
+    try {
+      const body = unique();
+      const sha = await bodySha256(body);
+      let locked: () => void = () => undefined;
+      const isLocked = new Promise<void>((resolve) => (locked = resolve));
+      // The migration: the lock, exclusively, then its line in the history, in one transaction.
+      migrated = migration.begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(${KEY}::bigint)`;
+        locked();
+        await held;
+        await tx`insert into supabase_migrations.schema_migrations (version) values (${version})`;
+      });
+      await isLocked;
+      const write = capture(db, 'st1', ST1_URL, body).then(
+        () => 'written',
+        (error: unknown) => (error instanceof Error ? error.message : 'failed'),
+      );
+      await waitFor('the job waits for the lock', () => sharedWaiting(admin));
+      expect(await stored(admin, sha)).toBe(0);
+      release();
+      await migrated;
+      expect(await write).toBe(MIGRATED_DURING_RUN);
+      expect(await stored(admin, sha)).toBe(0);
+      await db.aerStartRun();
+      expect(await capture(db, 'st1', ST1_URL, body)).toMatchObject({ newFile: true });
+    } finally {
+      // Whatever failed above, the lock is let go before anything else is cleaned up.
+      release();
+      await migrated?.catch(() => undefined);
+      await admin`delete from supabase_migrations.schema_migrations where version = ${version}`;
+      await db.abort();
+      await migration.end({ timeout: 5 });
+      await admin.end({ timeout: 5 });
+    }
+  });
+
+  it('waits for a lock held without a migration, then writes', async () => {
+    const db = await started();
+    const admin = postgres(ADMIN, { max: 1 });
+    const holder = postgres(ADMIN, { max: 1 });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let holding: Promise<unknown> | undefined;
+    try {
+      const body = unique();
+      let locked: () => void = () => undefined;
+      const isLocked = new Promise<void>((resolve) => (locked = resolve));
+      holding = holder.begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(${KEY}::bigint)`;
+        locked();
+        await held;
+      });
+      await isLocked;
+      const write = capture(db, 'st1', ST1_URL, body);
+      await waitFor('the job waits for the lock', () => sharedWaiting(admin));
+      expect(await stored(admin, await bodySha256(body))).toBe(0);
+      release();
+      await holding;
+      expect(await write).toMatchObject({ newFile: true });
+    } finally {
+      release();
+      await holding?.catch(() => undefined);
+      await db.abort();
+      await holder.end({ timeout: 5 });
+      await admin.end({ timeout: 5 });
+    }
+  });
+
+  it('holds the lock, shared, while a job transaction is open: a migration waits for it', async () => {
+    const db = await started();
+    const admin = postgres(ADMIN, { max: 1 });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let holding: Promise<unknown> | undefined;
+    try {
+      // Two captures of one address: the second waits for the first's per-address lock, which
+      // the test holds, so the second sits inside its transaction with the load lock taken.
+      const body = unique();
+      let locked: () => void = () => undefined;
+      const isLocked = new Promise<void>((resolve) => (locked = resolve));
+      const url = ST1_URL;
+      holding = admin.begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(
+                   hashtextextended('petro.aer_list_editions:' || ${url}, 0))`;
+        locked();
+        await held;
+      });
+      await isLocked;
+      const write = capture(db, 'st1', url, body);
+      const probe = postgres(ADMIN, { max: 1 });
+      try {
+        await waitFor('the job holds the load lock, shared', async () => {
+          const [row] = await probe<{ n: number }[]>`
+            select count(*)::int as n from pg_locks
+            where locktype = 'advisory' and mode = 'ShareLock' and granted
+              and ((classid::bigint << 32) | objid::bigint) = ${KEY}::bigint`;
+          return (row?.n ?? 0) > 0;
+        });
+        const [free] = await probe<{ free: boolean }[]>`
+          select pg_try_advisory_lock(${KEY}::bigint) as free`;
+        expect(free?.free).toBe(false);
+      } finally {
+        await probe.end();
+      }
+      release();
+      await holding;
+      expect(await write).toMatchObject({ newFile: true });
+    } finally {
+      release();
+      await holding?.catch(() => undefined);
+      await db.abort();
+      await admin.end({ timeout: 5 });
+    }
+  });
 });
