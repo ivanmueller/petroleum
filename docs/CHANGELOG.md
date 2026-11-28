@@ -2,6 +2,11 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-28 — From `docs/HANDOFF.md`, moved after pull request #28 (word for word): two of its "Latest merges"
+
+- `069b22f` (2026-11-27), pull request #23: the handoff and the tracker after F-329-3, documents only.
+- `fd3e890` (2026-11-27), pull request #22, **F-329-3**: the AER job's schedule and seven loader workflows switched on; Petrinex, prices, frac and land sales held off (the owner's decision on Codex's findings); every loader's `psql` prints an error's code only. One design review (three serious findings, brought to the owner), the full review (one serious and one security finding, fixed) and one verification, which approved: round 2 of 3, 252,835 Codex tokens (`docs/reviews/F-329-3.md`). The owner approved by comment and label and merged; Deploy run 22 passed. A second pull request for the same task, #21, from another session, was closed unmerged by the owner.
+
 ## 2026-11-28 — From `docs/HANDOFF.md`, moved after pull requests #26 and #27 (word for word): one of its "Latest merges"
 
 - `e0446fe` (2026-11-27), pull request #20, **F-329-2**: the Worker's AER job takes the load lock, with the migration `petro.migrations_applied()`. One design review, the full review and one verification, all approving: round 2 of 3, nothing serious, 161,843 Codex tokens (`docs/reviews/F-329-2.md`); one finding to F-330, one to F-328. The owner approved by comment and label on the switch-over day, after `PETROLEUM_LOADS` was `locked`, and merged; Deploy run 21 passed, the migration applied.
