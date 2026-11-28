@@ -357,16 +357,18 @@ describe('the job, rigs on the map', () => {
     expect(petroleum.aerCapture).not.toHaveBeenCalled();
   });
 
-  // F-330-D1-01: a day renamed only in case is the day kept, never a new edition.
-  it('takes a day renamed in another case for the day kept, and one day once per archive', async () => {
+  // F-330-D1-01: a day renamed only in case is the day kept, never a new edition. Two names for
+  // one day not kept before are both captured, as before (F-330-R1-02).
+  it('takes a day renamed in another case for the day kept, and keeps every new name', async () => {
     petroleum.aerArchiveDaysKept.mockResolvedValue([kept('2026-09', 'SPUD0901.txt')]);
     const renamed = zipOf([
       { name: 'spud2026-09/SPUD0901.TXT', body: 'day one' },
-      { name: 'spud2026-09/SPUD0902.TXT', body: 'day two' },
-      { name: 'spud2026-09/spud0902.txt', body: 'day two again' },
+      { name: 'spud2026-09/SPUD0902.TXT', body: 'not a list' },
+      { name: 'spud2026-09/spud0902.txt', body: 'day two' },
     ]);
     expect(await refreshAerLists(env, open, september(renamed))).toEqual({ status: 'done' });
-    expect(capturedUrls()).toEqual([`${rigArchiveUrl('2026-09')}#SPUD0902.TXT`]);
+    const archiveUrl = rigArchiveUrl('2026-09');
+    expect(capturedUrls()).toEqual([`${archiveUrl}#SPUD0902.TXT`, `${archiveUrl}#spud0902.txt`]);
   });
 
   // F-330: a run that stops part-way through an archive is completed by the next one.

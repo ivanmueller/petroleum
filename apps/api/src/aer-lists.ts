@@ -835,10 +835,9 @@ export async function refreshAerLists(
           continue;
         }
         let stored = 0;
+        // Every day file of this fetch not kept before it is captured, as the first fetch of a
+        // month always did: two names for one day in one archive are both kept (F-330-R1-02).
         for (const file of archive.files) {
-          const key = archiveDayKey(month, file.name);
-          // Two names for one day in the same archive: the first is kept, the other passed over.
-          if (kept.has(key)) continue;
           try {
             const capture = await db.aerCapture(
               'st49',
@@ -847,7 +846,6 @@ export async function refreshAerLists(
               await bodySha256(file.body),
               archive.fetchedAt,
             );
-            kept.add(key);
             if (capture.newEdition) stored += 1;
             if (capture.newFile) captured.push(capture.fileId);
           } catch (error) {
