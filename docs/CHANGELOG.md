@@ -2,6 +2,28 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-28 — From `docs/FEATURES.md`, the rows of F-314, F-319, F-324, F-327, F-323, F-318 and F-316, moved with F-331 (word for word)
+
+| F-314 | Supabase's default access to new objects in the `public` schema closed for its API roles; the browser tests brought up to the map home page | Done: pull request #2, `d344123`, 2026-11-26 (`docs/reviews/F-314.md`). The full row is in `docs/CHANGELOG.md` |
+| F-319 | The rules brought in line with 2026-11-26 (the deploy on, `main` protected, where the work is done). Governance | Done as **F-319-2**: pull request #11, `8075c71` (`docs/reviews/F-319-2.md`). The full row: `docs/CHANGELOG.md` |
+| F-327 | CI made faster without dropping a check: two jobs side by side (`code`, `database`) and `check` after them. Governance | Done: pull request #14, `0c8a81d`, 2026-11-27 (`docs/reviews/F-327.md`). Not built: skipping the database and browser steps for documents only (its own item if the owner wants it). The full row is in `docs/CHANGELOG.md` |
+| F-324 | A review loop that ends: one full review, then at most two verifications; only serious findings block. Governance | Done: pull request #12, `fcc2e0a` (`docs/reviews/F-324.md`). Deferred: F-325, F-326. The full row: `docs/CHANGELOG.md` |
+| F-323 | A migration and a load never overlap: one lock in the database (`docs/AI_WORKFLOW.md` §11.6). Governance | Done: pull requests #16 (`41f2470`) and #17 (`1270729`, F-323-2), 2026-11-27. The full rows: `docs/CHANGELOG.md` |
+| F-318 | The Claude and Codex review loop made reliable (the owner, 2026-11-26). Governance. Two pull requests: the rules first, then F-318-2 (the prompt's lessons, the two small findings owed from #5, the runner's first real run) | Under way: the rules are done, pull request #5, `7db3a39`, 2026-11-26 (`docs/reviews/F-318.md`). F-318-2: to do. The full row is in `docs/CHANGELOG.md` |
+| F-316 | The `Merge policy` check made to run here (its fetch of `main` without credentials fixed). Governance | The fix is done: pull request #4, `062a071`, 2026-11-26 (`docs/reviews/F-316.md`). Still to do: the test its one open finding asks for, F-316-R7-01 (the lookup given a ref that is not a commit); the check seen refusing on test pull requests (step 1.4). The full row is in `docs/CHANGELOG.md` |
+
+## 2026-11-28 — From `docs/FEATURES.md`, "Next", items 1 and 2, moved with F-331 (word for word)
+
+1. **F-314: done** (the table above).
+2. **The merge procedure, recorded: done** as F-319-2 (the table above); how the question stood is in `docs/CHANGELOG.md`.
+
+## 2026-11-27 — From `docs/FEATURES.md`, "Waiting for the owner", item 5, moved with F-331 (word for word)
+
+5. **The switch-over day (F-329): the owner's steps, in this order.**
+   - (a) and (b): **done by the owner on 2026-11-27** (the other repository's loader workflows disabled, its Worker's AER job removed and deployed; then `PETROLEUM_LOADS` set to `locked`). Claude cannot see either; nothing is started by hand in the other repository afterwards. The steps as written: `docs/CHANGELOG.md`.
+   - (c) and (d): **done by the owner on 2026-11-27** (the address pointed at this Worker; the old Worker's oil and gas routes and connection removed, the passwords of `petro_api` and `postgres` changed and put into the Cloudflare connection and the secret `PETROLEUM_STAGING_DB_URL`). Claude cannot see them; the next deploy and the next load show whether the secret is right. The steps as written: `docs/CHANGELOG.md`.
+   - **Answered (the owner, 2026-11-27; F-329-D1-03):** `petroleum-staging` is in its own Supabase organization, `petroleum`, which the owner moved it to, so its size limit is its own and the loaders' 450 MB cap on this database alone stands. Claude cannot see the organization.
+
 ## 2026-11-27 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-329-3 (word for word): the handoff's switch-over line, two of its "Latest merges" and its next task; the tracker's row of F-329 and steps (c) and (d) of the day
 
 - **The switch-over (2026-11-27, F-329):** the owner reports the other repository's loader workflows disabled and its Worker's AER job removed and deployed (step (a)); Claude cannot see either. F-329-3 switches on here the AER job's schedule and seven loaders; Petrinex, prices, frac and land sales stay off until fixed (F-331 to F-334). Still the owner's: the address (c) and the old platform's way into the database with the two passwords (d).

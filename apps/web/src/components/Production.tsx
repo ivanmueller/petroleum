@@ -78,10 +78,12 @@ export function productSeries(
 ): { months: string[]; values: (number | null)[]; total: number; any: boolean } {
   const { firstMonth, lastMonth } = answer.source;
   const byMonth = new Map(answer.months.map((m) => [m.month, m[product]]));
-  const months =
-    firstMonth && lastMonth
-      ? petrinexMonths(firstMonth, lastMonth)
-      : answer.months.map((m) => m.month);
+  // Every calendar month in between, so a month with no line is a gap, never closed up: over the
+  // history known, or, when it is not known, from the first month read to the last (F-331-R5-03).
+  const read = answer.months.map((m) => m.month).sort();
+  const from = firstMonth ?? read[0];
+  const to = lastMonth ?? read.at(-1);
+  const months = from && to && from <= to ? petrinexMonths(from, to) : read;
   const values = months.map((m) => byMonth.get(m) ?? null);
   let total = 0;
   for (const v of values) total += v ?? 0;
@@ -250,6 +252,12 @@ export function ProductionCharts({
         <span>{months[0] ? monthLabel(months[0]) : ''}</span>
         <span>{months.at(-1) ? monthLabel(months.at(-1) ?? '') : ''}</span>
       </div>
+      {answer.source.firstMonth === null && (
+        <p className="text-[0.6875rem] text-muted-foreground">
+          Figures kept from earlier loads, not yet confirmed by a full Petrinex load: a month, or a
+          well or leg in a total, may be missing, so each figure is the sum of the lines kept.
+        </p>
+      )}
     </div>
   );
 }
@@ -341,9 +349,23 @@ export function productionTotal(answers: readonly ProductionAnswer[]): {
     }
   }
   begins.sort();
+  // The legs' histories together (F-331): the months every leg is known for, from the latest
+  // first month to the earliest last month; not known when one leg's is not.
+  const firsts = answers.map((a) => a.source.firstMonth);
+  const lasts = answers.map((a) => a.source.lastMonth);
+  const known = (months: (string | null)[]): months is string[] => months.every((m) => m !== null);
+  const from = known(firsts) ? ([...firsts].sort().at(-1) ?? null) : null;
+  const to = known(lasts) ? ([...lasts].sort()[0] ?? null) : null;
+  // Legs that share no month known are not known together (F-331-R6-01).
+  const shared = from !== null && to !== null && from <= to;
+  const source = {
+    ...first.source,
+    firstMonth: shared ? from : null,
+    lastMonth: shared ? to : null,
+  };
   return {
     answer: {
-      source: first.source,
+      source,
       months: [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month)),
     },
     // The first leg to produce starts the well; each later one is a new leg starting.
@@ -395,7 +417,9 @@ export function WellProduction({
   if (answer.months.length === 0) {
     return (
       <p className="mt-2 text-xs text-muted-foreground">
-        No production reported{firstMonth ? ` since ${monthLabel(firstMonth)}` : ''}.
+        {firstMonth
+          ? `No production reported since ${monthLabel(firstMonth)}.`
+          : 'No production kept for this well, whose history is not yet confirmed by a full Petrinex load.'}
       </p>
     );
   }

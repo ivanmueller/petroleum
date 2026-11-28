@@ -8,10 +8,10 @@ import type { ProductionLoad } from './production-db';
  */
 
 /**
- * The oil and gas schema version production needs: a play's total reads each well's play
- * (20261125010000_petro_plays_fields_pools.sql).
+ * The oil and gas schema version production needs: the current versions of each well's months
+ * (F-331, 20261216010000_petro_production_versions.sql).
  */
-export const PRODUCTION_SCHEMA_VERSION = 8;
+export const PRODUCTION_SCHEMA_VERSION = 27;
 
 export const PRODUCTION_SOURCE_NAME =
   'Petrinex public data, Conventional Volumetric Data, © Government of Alberta';
@@ -40,7 +40,8 @@ export function productionAnswer<M>(load: ProductionLoad | null, months: M[]) {
     source: {
       name: PRODUCTION_SOURCE_NAME,
       loadedAt: load?.loadedAt ?? null,
-      // The months the load asked for: a well's earlier production is not in the free files.
+      // The months whose history is known (F-331): a well's earlier production is not in the
+      // free files, or was not looked for.
       firstMonth: load?.firstMonth ?? null,
       lastMonth: load?.lastMonth ?? null,
     },

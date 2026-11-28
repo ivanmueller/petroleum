@@ -82,20 +82,49 @@ describe('petrinexMonth', () => {
     ]);
   });
 
-  it('adds two lines of the same product and counts an unreadable volume', () => {
-    const { wells, skipped } = petrinexMonth(
-      [
-        HEADER,
-        line('PROD', 'COND', 'WI', WELL, '1.1'),
-        line('PROD', 'COND', 'WI', WELL, '2.2'),
-        line('PROD', 'OIL', 'WI', WELL, 'n/a'),
-      ],
+  it('adds two lines of the same product', () => {
+    const { wells, skipped, held } = petrinexMonth(
+      [HEADER, line('PROD', 'COND', 'WI', WELL, '1.1'), line('PROD', 'COND', 'WI', WELL, '2.2')],
       '2026-08',
       uwis,
     );
     expect(wells.get(UWI)?.condensate).toBe(3300);
-    expect(wells.get(UWI)?.oil).toBeNull();
-    expect(skipped).toBe(1);
+    expect(skipped).toBe(0);
+    expect(held.size).toBe(0);
+  });
+
+  // F-331-D1-02: a well with an unreadable line is held, never loaded with what was readable.
+  it('holds a well whose volume or hours cannot be read, and keeps the others', () => {
+    const OTHER = '00/02-06-065-03W4/0';
+    const both = new Set([UWI, OTHER]);
+    const sole = petrinexMonth([HEADER, line('PROD', 'OIL', 'WI', WELL, 'n/a')], '2026-08', both);
+    expect(sole.wells.has(UWI)).toBe(false);
+    expect([...sole.held]).toEqual([UWI]);
+    expect(sole.skipped).toBe(1);
+
+    const partOfTotal = petrinexMonth(
+      [
+        HEADER,
+        line('PROD', 'COND', 'WI', WELL, '1.1'),
+        line('PROD', 'COND', 'WI', WELL, '2.2.2'),
+        line('PROD', 'OIL', 'WI', '100020606503W400', '77', '700'),
+      ],
+      '2026-08',
+      both,
+    );
+    expect(partOfTotal.wells.has(UWI)).toBe(false);
+    expect([...partOfTotal.held]).toEqual([UWI]);
+    expect(partOfTotal.wells.get(OTHER)?.oil).toBe(77000);
+
+    for (const hours of ['7.5', '745', 'x']) {
+      const read = petrinexMonth(
+        [HEADER, line('PROD', 'OIL', 'WI', WELL, '1', hours)],
+        '2026-08',
+        both,
+      );
+      expect(read.wells.has(UWI)).toBe(false);
+      expect([...read.held]).toEqual([UWI]);
+    }
   });
 
   it('refuses a file of another month, a file without its columns and an empty file', () => {
@@ -106,6 +135,8 @@ describe('petrinexMonth', () => {
       /no column ActivityID/,
     );
     expect(() => petrinexMonth([], '2026-08', uwis)).toThrow(/empty/);
+    // F-331-R1-02: a header and nothing else is not a month's file.
+    expect(() => petrinexMonth([HEADER, '', '\r'], '2026-08', uwis)).toThrow(/no lines/);
   });
 });
 

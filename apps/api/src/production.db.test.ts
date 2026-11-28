@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import { postgresPetroleum } from './petroleum-db';
 
-// Integration test (F-252 step 3): monthly production read as the real `petro_api` role against
-// the real migration. The rows are written as the database's owner, as the manual load does.
-// Synthetic wells and volumes only, in months no load reaches.
+// Integration test (F-252 step 3; F-331): monthly production read as the real `petro_api` role
+// against the real migration. The rows are written as the database's owner, as the manual load
+// does. Synthetic wells and volumes only, in months no load reaches.
+//
+// Production and its loads can never be changed or deleted (F-331): each run writes wells of its
+// own, named afresh, with loads of its own, and leaves them. The ST37 wells are removed as before.
 const PETRO_URL = process.env.PETROLEUM_TEST_DATABASE_URL;
 const ADMIN_URL = process.env.API_TEST_ADMIN_DATABASE_URL;
 if (!PETRO_URL || !ADMIN_URL) {
@@ -21,51 +24,129 @@ const member = () => ({
   requestId: crypto.randomUUID(),
 });
 
-const [ONE, TWO, THREE] = ['00/01-01-126-01W6/0', '00/02-01-126-01W6/2', '00/04-01-126-01W6/0'];
-const UWIS = [ONE, TWO, THREE];
+// A made-up first pair of characters, letters only (never Petrinex's), for this run alone.
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const pick = () => LETTERS.charAt(Math.floor(Math.random() * LETTERS.length));
+const TAG = `${pick()}${pick()}`;
+const [ONE, TWO, THREE, FOUR, FIVE, SIX] = [
+  `${TAG}/01-01-126-01W6/0`,
+  `${TAG}/02-01-126-01W6/2`,
+  `${TAG}/04-01-126-01W6/0`,
+  `${TAG}/05-01-126-01W6/0`,
+  `${TAG}/06-01-126-01W6/0`,
+  `${TAG}/07-01-126-01W6/0`,
+];
+const UWIS = [ONE, TWO, THREE, FOUR, FIVE, SIX];
 const PLAY = 'example_play';
+const SOURCE = 'https://www.petrinex.gov.ab.ca/publicdata/API/Files/AB/Vol/';
 
 describe('monthly production as petro_api', () => {
-  it("reads a well's months in order and the total of one play's wells by month", async () => {
+  it("reads each month's latest version of a well, and of one play's wells by month", async () => {
     const admin = postgres(ADMIN, { max: 1 });
     const db = postgresPetroleum(PETRO_URL);
     try {
-      await admin`delete from petro.well_production where uwi in ${admin(UWIS)}`;
       await admin`delete from petro.st37_wells where uwi in ${admin(UWIS)}`;
       // Both wells belong to a play of their own; a third well's production to no play.
       await admin`
         insert into petro.st37_wells (uwi, licence_number, status_class, formation,
           surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
         values (${ONE}, '0999001', 'producing', ${PLAY}, -119.9, 59.95, -119.91, 59.95),
-               (${TWO}, '0999002', 'producing', ${PLAY}, -119.9, 59.96, -119.91, 59.96)`;
+               (${TWO}, '0999002', 'producing', ${PLAY}, -119.9, 59.96, -119.91, 59.96),
+               (${FOUR}, '0999004', 'producing', ${PLAY}, -119.9, 59.97, -119.91, 59.97)`;
+      // The first load reads January and February.
+      const [first] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
+        values (${SOURCE}, ${PLAY}, '1990-01-01', '1990-02-01', 2, 3, 5) returning id`;
       await admin`
-        insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours)
+        insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, load_id)
         values
-          (${ONE}, '1990-02-01', 280, 110.125, null, 12.5, 600),
-          (${ONE}, '1990-01-01', 310.5, 120.25, 80, null, 744),
-          (${TWO}, '1990-01-01', 100.25, null, 20, null, null),
-          (${THREE}, '1990-01-01', 999, 999, 999, 999, 1)`;
+          (${ONE}, '1990-02-01', 280, 110.125, null, 12.5, 600, ${first?.id ?? null}),
+          (${ONE}, '1990-01-01', 310.5, 120.25, 80, null, 744, ${first?.id ?? null}),
+          (${TWO}, '1990-01-01', 100.25, null, 20, null, null, ${first?.id ?? null}),
+          (${TWO}, '1990-02-01', 7, null, null, null, null, ${first?.id ?? null}),
+          (${THREE}, '1990-01-01', 999, 999, 999, 999, 1, ${first?.id ?? null})`;
+      await admin`
+        insert into petro.production_load_wells (load_id, uwi)
+        values (${first?.id ?? null}, ${ONE}), (${first?.id ?? null}, ${TWO}), (${first?.id ?? null}, ${THREE})`;
+      // The second reads February and March: one February revised, the other gone from the file,
+      // March new. January is not read again, and stays. It
+      // also looks, for the first time, for FOUR, a well of the play the first load did not.
+      const [second] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn)
+        values (${SOURCE}, ${PLAY}, '1990-02-01', '1990-03-01', 2, 1, 2, 2, 1) returning id`;
+      await admin`
+        insert into petro.production_load_wells (load_id, uwi)
+        values (${second?.id ?? null}, ${ONE}), (${second?.id ?? null}, ${TWO}), (${second?.id ?? null}, ${FOUR})`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, load_id, state)
+        values
+          (${ONE}, '1990-02-01', 285, 110.125, null, 12.5, 600, ${second?.id ?? null}, 'read'),
+          (${ONE}, '1990-03-01', 50, null, null, null, 300, ${second?.id ?? null}, 'read'),
+          (${TWO}, '1990-02-01', null, null, null, null, null, ${second?.id ?? null}, 'left_file')`;
 
       const well = await db.wellProduction(member(), ONE);
       expect(well.months).toEqual([
         { month: '1990-01', oil: 310.5, gas: 120.25, water: 80, condensate: null, hours: 744 },
-        { month: '1990-02', oil: 280, gas: 110.125, water: null, condensate: 12.5, hours: 600 },
+        { month: '1990-02', oil: 285, gas: 110.125, water: null, condensate: 12.5, hours: 600 },
+        { month: '1990-03', oil: 50, gas: null, water: null, condensate: null, hours: 300 },
       ]);
-      expect((await db.wellProduction(member(), '00/03-01-126-01W6/0')).months).toEqual([]);
+      // ONE was looked for by both loads: known from January.
+      expect(well.load).toMatchObject({ firstMonth: '1990-01', lastMonth: '1990-03' });
+      // FOUR was first looked for in February.
+      expect((await db.wellProduction(member(), FOUR)).load).toMatchObject({
+        firstMonth: '1990-02',
+        lastMonth: '1990-03',
+      });
+      // A well no load looked for has no known history: the months are null.
+      expect((await db.wellProduction(member(), `${TAG}/09-01-126-01W6/0`)).load).toMatchObject({
+        firstMonth: null,
+        lastMonth: null,
+      });
+      // F-331-R4-01: THREE's January was kept from the first load, which did look for it; a figure
+      // kept from before F-331 (here SIX, whose load recorded no wells) is still read, its
+      // history not known.
+      const [old] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
+        values (${SOURCE}, ${PLAY}, '1989-01-01', '1989-12-01', 12, 1, 1) returning id`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, load_id)
+        values (${SIX}, '1989-06-01', 12.5, ${old?.id ?? null})`;
+      const kept = await db.wellProduction(member(), SIX);
+      expect(kept.months).toEqual([
+        { month: '1989-06', oil: 12.5, gas: null, water: null, condensate: null, hours: null },
+      ]);
+      expect(kept.load).toMatchObject({ firstMonth: null, lastMonth: null });
+      expect(kept.load?.loadedAt).toEqual(expect.any(String));
+      expect((await db.wellProduction(member(), `${TAG}/03-01-126-01W6/0`)).months).toEqual([]);
 
       const formation = await db.formationProduction(member(), PLAY);
-      expect(formation.months).toEqual([
+      const ours = formation.months.filter((m) => m.month.startsWith('1990-'));
+      // The play's history is known from February, the first month every well of it was looked
+      // for.
+      expect(formation.load).toMatchObject({ firstMonth: '1990-02', lastMonth: '1990-03' });
+      expect(ours).toEqual([
         { month: '1990-01', oil: 410.75, gas: 120.25, water: 100, condensate: null, wells: 2 },
-        { month: '1990-02', oil: 280, gas: 110.125, water: null, condensate: 12.5, wells: 1 },
+        { month: '1990-02', oil: 285, gas: 110.125, water: null, condensate: 12.5, wells: 1 },
+        { month: '1990-03', oil: 50, gas: null, water: null, condensate: null, wells: 1 },
       ]);
 
       expect((await db.formationProduction(member(), 'another_play')).months).toEqual([]);
+
+      // F-331-R2-02: a well of the play that no load has looked for yet makes its history not
+      // known at all, rather than the other wells' total shown as the play's.
+      await admin`
+        insert into petro.st37_wells (uwi, licence_number, status_class, formation,
+          surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
+        values (${FIVE}, '0999005', 'producing', ${PLAY}, -119.9, 59.98, -119.91, 59.98)`;
+      expect((await db.formationProduction(member(), PLAY)).load).toMatchObject({
+        firstMonth: null,
+        lastMonth: null,
+      });
 
       // Without a member the rows are not read at all.
       const nobody = { ...member(), role: 'stranger' };
       expect((await db.wellProduction(nobody, ONE)).months).toEqual([]);
     } finally {
-      await admin`delete from petro.well_production where uwi in ${admin(UWIS)}`;
       await admin`delete from petro.st37_wells where uwi in ${admin(UWIS)}`;
       await admin.end();
       await db.close();

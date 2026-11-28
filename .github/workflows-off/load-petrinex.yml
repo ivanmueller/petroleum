@@ -4,8 +4,12 @@ name: Load Petrinex production
 # "Load ST37 wells". Downloads Petrinex's public Conventional Volumetric Data, one file a month
 # (about 8 MB zipped) for the years it gives free (the current production year and the four
 # before it), keeps the monthly oil, gas, water and condensate volumes and hours of the wells
-# already in the oil and gas database (petroleum-staging), and loads them there, replacing the
-# copy in one transaction (F-252 step 3, docs/FEATURES_OIL_GAS.md).
+# already in the oil and gas database (petroleum-staging), and loads them there in one
+# transaction (F-252 step 3, docs/FEATURES_OIL_GAS.md). A load only adds versions (F-331): a
+# well's month whose figures are new or changed, or that has left the file; months before the
+# window, and earlier versions, stay. Nothing is loaded when a line of a well looked for cannot be
+# read, more than 20 well-months (and 1 in 100) leave the file at once, a month read before has
+# none of the wells, or a month's file has no lines.
 #
 # Petrinex's data is used on the owner's decision (docs/DECISIONS.md, 2026-11-20: non-commercial,
 # members only, never exported, Crown copyright acknowledged): it stays on the runner and in
@@ -54,8 +58,9 @@ jobs:
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
           version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
-          if [ "$version" -lt 7 ]; then
-            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 7)."
+          # 27: production keeps every version (F-331). Checked before anything is downloaded.
+          if [ "$version" -lt 27 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 27)."
             exit 1
           fi
       - name: List the wells to look for
@@ -126,7 +131,7 @@ jobs:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
           node --experimental-strip-types scripts/load-petrinex.js sql \
-            "$RUNNER_TEMP/petrinex/rows.csv" "$FORMATION" "$FIRST_MONTH" "$LAST_MONTH" "$FILES" \
+            "$RUNNER_TEMP/petrinex/rows.csv" "$RUNNER_TEMP/petrinex/uwis.txt" "$FORMATION" "$FIRST_MONTH" "$LAST_MONTH" "$FILES" \
             0 > "$RUNNER_TEMP/petrinex/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$RUNNER_TEMP/petrinex/load.sql"
       - name: Remove Petrinex's files from the runner

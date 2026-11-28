@@ -1,8 +1,10 @@
-// Tests of scripts/load-petrinex.js (F-252 step 3): a month's file becomes rows, the rows become
-// one transaction that replaces the copy under the size guard. Made-up wells and volumes only.
+// Tests of scripts/load-petrinex.js (F-252 step 3; F-331): a month's file becomes rows, or stops
+// the run when a line of a well asked for cannot be read; the rows become one transaction that
+// only adds versions, under the size guard.
+// Made-up wells and volumes only. What the SQL does in a database: petrinex-loader.db-test.js.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -47,6 +49,34 @@ describe('load-petrinex.js', () => {
     assert.match(out.stderr, /2026-08: 1 of 2 wells produced\./);
   });
 
+  test('month: a line of a well asked for that cannot be read stops the run, its figures unsaid', () => {
+    const odd = join(dir, 'odd.CSV');
+    writeFileSync(
+      odd,
+      [
+        HEADER,
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027W402,310.5,,744',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100112303027W402,12x,,',
+      ].join('\n'),
+    );
+    const out = run('month', odd, '2026-08', uwis);
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, '');
+    assert.match(
+      out.stderr,
+      /2026-08: 1 lines of 1 wells asked for could not be read; nothing was loaded\./,
+    );
+    assert.doesNotMatch(out.stderr, /310|12x/);
+  });
+
+  test('month: a wells list with a line that is not a UWI is refused', () => {
+    const odd = join(dir, 'odd-uwis.txt');
+    writeFileSync(odd, '00/11-23-030-27W4/2\nnot a well\n');
+    const out = run('month', vol, '2026-08', odd);
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, '');
+  });
+
   test('month: a file of another month is refused', () => {
     const out = run('month', vol, '2026-07', uwis);
     assert.equal(out.status, 1);
@@ -54,7 +84,7 @@ describe('load-petrinex.js', () => {
     assert.equal(out.stdout, '');
   });
 
-  test('sql: one transaction that replaces the copy, records the load and checks the size', () => {
+  test('sql: one transaction that only adds, records the load and checks the size', () => {
     const rows = join(dir, 'rows.csv');
     writeFileSync(
       rows,
@@ -67,6 +97,7 @@ describe('load-petrinex.js', () => {
         SCRIPT,
         'sql',
         rows,
+        uwis,
         'duvernay',
         '2022-01',
         '2026-08',
@@ -79,11 +110,22 @@ describe('load-petrinex.js', () => {
       sql,
       /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;/,
     );
-    assert.match(sql, /delete from petro\.well_production;\ncopy petro\.well_production/);
+    // F-331: nothing is changed or deleted; versions are added.
+    assert.doesNotMatch(sql, /\b(delete|truncate|update)\b/i);
     assert.match(
       sql,
-      /values \('https:\/\/www\.petrinex\.gov\.ab\.ca\/publicdata\/API\/Files\/AB\/Vol\/', 'duvernay', '2022-01-01', '2026-08-01', 56, 1, 2\);/,
+      /copy incoming \(uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours\) from stdin/,
     );
+    assert.match(sql, /insert into petro\.well_production \(/);
+    assert.match(
+      sql,
+      /values \('https:\/\/www\.petrinex\.gov\.ab\.ca\/publicdata\/API\/Files\/AB\/Vol\/', 'duvernay', '2022-01-01', '2026-08-01', 56, 1, 2, \(select count\(\*\) from changed\), \(select count\(\*\) from gone\)\)/,
+    );
+    assert.match(
+      sql,
+      /where uwi in \(select uwi from looked_for\) and month between '2022-01-01' and '2026-08-01'/,
+    );
+    assert.match(sql, /from petro\.well_production_current;\n$/);
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     assert.ok(sql.indexOf('Size guard') < sql.indexOf('commit;'));
   });
@@ -91,12 +133,44 @@ describe('load-petrinex.js', () => {
   test('sql: rows in another form, or none, load nothing', () => {
     const bad = join(dir, 'bad.csv');
     writeFileSync(bad, "00/11-23-030-27W4/2,2026-08-01,1.000'); drop table x; --,,,,\n");
-    const refused = run('sql', bad, '-', '2026-08', '2026-08', '1', '0');
+    const refused = run('sql', bad, uwis, '-', '2026-08', '2026-08', '1', '0');
     assert.equal(refused.status, 2);
     assert.equal(refused.stdout, '');
     assert.doesNotMatch(refused.stderr, /drop table/);
     const empty = join(dir, 'empty.csv');
     writeFileSync(empty, '');
-    assert.equal(run('sql', empty, '-', '2026-08', '2026-08', '1', '0').status, 2);
+    assert.equal(run('sql', empty, uwis, '-', '2026-08', '2026-08', '1', '0').status, 2);
+  });
+
+  test('sql: a row outside the months read, or a well-month twice, loads nothing', () => {
+    const rows = join(dir, 'one.csv');
+    writeFileSync(rows, '00/11-23-030-27W4/2,2026-08-01,1.000,,,,1\n');
+    assert.equal(run('sql', rows, uwis, '-', '2026-07', '2026-07', '1', '0').status, 2);
+    const twice = join(dir, 'twice.csv');
+    writeFileSync(
+      twice,
+      '00/11-23-030-27W4/2,2026-08-01,1.000,,,,1\n00/11-23-030-27W4/2,2026-08-01,2.000,,,,1\n',
+    );
+    assert.equal(run('sql', twice, uwis, '-', '2026-08', '2026-08', '1', '0').status, 2);
+    assert.equal(run('sql', rows, uwis, '-', '2026-08', '2026-08', '1', '0').status, 0);
+  });
+
+  // F-331-D1-05: the workflow, still off, calls the loader as it now reads, and needs schema 27
+  // before it downloads anything.
+  test('the workflow hands the loader its wells, and waits for schema 27', () => {
+    const workflow = readFileSync(
+      fileURLToPath(new URL('../.github/workflows-off/load-petrinex.yml', import.meta.url)),
+      'utf8',
+    ).replace(/\\\n\s*/g, '');
+    assert.match(workflow, /load-petrinex\.js"\s+month "\$csv" "\$month" uwis\.txt >> rows\.csv/);
+    assert.match(
+      workflow,
+      /load-petrinex\.js sql "\$RUNNER_TEMP\/petrinex\/rows\.csv" "\$RUNNER_TEMP\/petrinex\/uwis\.txt" "\$FORMATION" "\$FIRST_MONTH" "\$LAST_MONTH" "\$FILES" 0 >/,
+    );
+    assert.match(workflow, /if \[ "\$version" -lt 27 \]/);
+    assert.ok(
+      workflow.indexOf('-lt 27') < workflow.indexOf('curl '),
+      'checked before any download',
+    );
   });
 });

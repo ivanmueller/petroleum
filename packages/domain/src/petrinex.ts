@@ -91,12 +91,17 @@ export interface PetrinexMonthResult {
   wells: Map<string, PetrinexWellMonth>;
   /** Production lines of those wells left out as unreadable (a volume that is not a number). */
   skipped: number;
+  /**
+   * The wells with at least one such line, or a line whose hours cannot be read (F-331): their
+   * month cannot be known whole, so they are not in `wells`, and the loader loads nothing.
+   */
+  held: Set<string>;
 }
 
 /**
  * Reads one month's file, line by line (the first is the header), and keeps the production of
  * the wells in `uwis`. A line of another month than `month` ("2026-08") is an error: the file
- * is not the one asked for.
+ * is not the one asked for. So is a file with no line after its header.
  */
 export function petrinexMonth(
   lines: Iterable<string>,
@@ -106,6 +111,8 @@ export function petrinexMonth(
   const wells = new Map<string, PetrinexWellMonth>();
   let at: Record<Column, number> | null = null;
   let skipped = 0;
+  const held = new Set<string>();
+  let records = 0;
   for (const raw of lines) {
     const line = raw.replace(/\r$/, '');
     if (line === '') continue;
@@ -122,6 +129,7 @@ export function petrinexMonth(
       at = found;
       continue;
     }
+    records += 1;
     // Most lines are not a well's production: a cheap look before splitting the line.
     if (!line.includes(',PROD,')) continue;
     const fields = csvFields(line);
@@ -135,8 +143,11 @@ export function petrinexMonth(
     const product = PRODUCTS[get('ProductID')];
     if (!product) continue;
     const volume = petrinexThousandths(get('Volume'));
-    if (volume === null) {
+    const hoursText = get('Hours');
+    const hours = /^\d{1,3}$/.test(hoursText) ? Number(hoursText) : null;
+    if (volume === null || (hoursText !== '' && (hours === null || hours > 744))) {
       skipped += 1;
+      held.add(uwi);
       continue;
     }
     const well = wells.get(uwi) ?? {
@@ -147,13 +158,15 @@ export function petrinexMonth(
       hours: null,
     };
     well[product] = (well[product] ?? 0) + volume;
-    const hours = /^\d{1,3}$/.test(get('Hours')) ? Number(get('Hours')) : null;
     // Hours come with one product or several: the well's are the most any of them reports.
-    if (hours !== null && hours <= 744) well.hours = Math.max(well.hours ?? 0, hours);
+    if (hours !== null) well.hours = Math.max(well.hours ?? 0, hours);
     wells.set(uwi, well);
   }
   if (at === null) throw new Error('The file is empty.');
-  return { wells, skipped };
+  // A month's file always has lines; one without any is not the whole file (F-331-R1-02).
+  if (records === 0) throw new Error('The file has its header and no lines.');
+  for (const uwi of held) wells.delete(uwi);
+  return { wells, skipped, held };
 }
 
 /** The months from `first` to `last`, both "YYYY-MM", in order. */
