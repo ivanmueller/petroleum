@@ -212,8 +212,11 @@ describe('the proppant C* counts', () => {
 
 // F-331-R1-03: the history the cost allowance needs is known from the latest leg's first month.
 describe('historyFrom', () => {
-  const leg = (firstMonth: string | null): ProductionAnswer => ({
-    source: { ...SOURCE, firstMonth },
+  const leg = (
+    firstMonth: string | null,
+    lastMonth: string | null = '2026-08',
+  ): ProductionAnswer => ({
+    source: { ...SOURCE, firstMonth, lastMonth },
     months: [],
   });
   it('is the latest first month of the legs, and not known when one leg is not', () => {
@@ -221,6 +224,8 @@ describe('historyFrom', () => {
     expect(historyFrom([leg('2022-01')])).toBe('2022-01');
     expect(historyFrom([leg('2022-01'), leg('2023-01')])).toBe('2023-01');
     expect(historyFrom([leg('2022-01'), leg(null)])).toBeNull();
+    // F-331-R6-01: legs known over months that do not meet.
+    expect(historyFrom([leg('2022-01', '2022-06'), leg('2022-07', '2022-12')])).toBeNull();
   });
   it('makes a well spud before a leg was first looked for wait for its whole history', () => {
     const well = wellRoyalty(

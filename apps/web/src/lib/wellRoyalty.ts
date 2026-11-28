@@ -152,16 +152,18 @@ export interface WellRoyalty {
 
 /**
  * The first month from which every leg's production is known (F-331): the latest of the legs'
- * first months. Null when a leg's history is not known at all.
+ * first months. Null when a leg's history is not known at all, or the legs share no month known.
  */
 export function historyFrom(answers: readonly ProductionAnswer[]): string | null {
   if (answers.length === 0) return null;
   let from: string | null = null;
+  let to: string | null = null;
   for (const { source } of answers) {
-    if (source.firstMonth === null) return null;
+    if (source.firstMonth === null || source.lastMonth === null) return null;
     if (from === null || source.firstMonth > from) from = source.firstMonth;
+    if (to === null || source.lastMonth < to) to = source.lastMonth;
   }
-  return from;
+  return from !== null && to !== null && from <= to ? from : null;
 }
 
 /** The well's estimate, month by month, over the production loaded. */

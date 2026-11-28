@@ -174,6 +174,10 @@ describe('legs known over different months', () => {
     expect(
       productionTotal([leg('2022-01', '2026-09'), leg(null, null)]).answer?.source.firstMonth,
     ).toBeNull();
+    // F-331-R6-01: legs known over months that do not meet are not known together.
+    expect(
+      productionTotal([leg('2022-01', '2022-06'), leg('2022-07', '2022-12')]).answer?.source,
+    ).toMatchObject({ firstMonth: null, lastMonth: null });
   });
 });
 

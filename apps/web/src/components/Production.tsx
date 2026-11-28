@@ -354,10 +354,14 @@ export function productionTotal(answers: readonly ProductionAnswer[]): {
   const firsts = answers.map((a) => a.source.firstMonth);
   const lasts = answers.map((a) => a.source.lastMonth);
   const known = (months: (string | null)[]): months is string[] => months.every((m) => m !== null);
+  const from = known(firsts) ? ([...firsts].sort().at(-1) ?? null) : null;
+  const to = known(lasts) ? ([...lasts].sort()[0] ?? null) : null;
+  // Legs that share no month known are not known together (F-331-R6-01).
+  const shared = from !== null && to !== null && from <= to;
   const source = {
     ...first.source,
-    firstMonth: known(firsts) ? ([...firsts].sort().at(-1) ?? null) : null,
-    lastMonth: known(lasts) ? ([...lasts].sort()[0] ?? null) : null,
+    firstMonth: shared ? from : null,
+    lastMonth: shared ? to : null,
   };
   return {
     answer: {
