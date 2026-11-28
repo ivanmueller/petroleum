@@ -196,8 +196,11 @@ export interface AerListsDatabase {
     ctx: PetroleumContext,
     since: string,
   ): Promise<{ rows: AerRigServed[]; dates: AerSourceDates; listDates: string[] }>;
-  /** Job (F-282): the months ('2026-09') of the AER's rig archives already kept. */
-  aerArchiveMonthsKept(): Promise<string[]>;
+  /**
+   * Job (F-282, F-330): the addresses of the day files kept from the AER's rig archives of the
+   * months given ('2026-09'), as stored (`…/spud2026-09.zip#SPUD0901.txt`).
+   */
+  aerArchiveDaysKept(months: string[]): Promise<string[]>;
   /**
    * Job (F-282): the licences of rig activity on lists dated `since` or later with no location
    * yet, or not found for a week, at most `limit`.
@@ -576,14 +579,18 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
       });
     },
 
-    aerArchiveMonthsKept() {
+    aerArchiveDaysKept(months) {
+      if (months.length === 0) return Promise.resolve([]);
       return job(async (tx) => {
-        const rows = await tx<{ month: string }[]>`
-          select distinct substring(source_url from 'spud([0-9]{4}-[0-9]{2})[.]zip#') as month
+        // The months go as JSON: the Worker's connection does not fetch types.
+        const rows = await tx<{ source_url: string }[]>`
+          select distinct source_url
           from petro.aer_list_editions
           where source_url like 'https://static.aer.ca/prd/data/wells/spud%.zip#%'
-          order by month`;
-        return rows.map((r) => r.month);
+            and substring(source_url from 'spud([0-9]{4}-[0-9]{2})[.]zip#') in
+                (select jsonb_array_elements_text(${tx.json(months)}::jsonb))
+          order by source_url`;
+        return rows.map((r) => r.source_url);
       });
     },
 
