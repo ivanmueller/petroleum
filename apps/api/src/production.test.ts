@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from './db';
 import { createApp } from './index';
 import type { PetroleumFactory } from './petroleum-db';
-import { parseUwi, PRODUCTION_SCHEMA_VERSION, productionAnswer } from './production';
+import {
+  parseUwi,
+  PRODUCTION_SCHEMA_VERSION,
+  productionAnswer,
+  productionNotReadAnswer,
+} from './production';
 import { heldMonths } from './production-db';
 import { ENV, fakeDatabase, mockAuthServer, USER_ID, VALID_TOKEN } from './testing/helpers';
 import { fakePetroleum } from './testing/petroleum';
@@ -19,11 +24,13 @@ const AUTH = { Authorization: `Bearer ${VALID_TOKEN}` };
 const UWI = '00/11-23-030-27W4/2';
 const WELL = `/api/v1/petroleum/production/well?uwi=${encodeURIComponent(UWI)}`;
 const FORMATION = '/api/v1/petroleum/production/formation?formation=duvernay';
+const NOT_READ = '/api/v1/petroleum/production/not-read';
 const LOAD = {
   loadedAt: '2026-11-20T22:00:00.000Z',
   formation: 'duvernay',
   firstMonth: '2022-01',
   lastMonth: '2026-09',
+  revision: '7',
 };
 
 let grain = fakeDatabase();
@@ -85,6 +92,15 @@ describe('productionAnswer', () => {
     expect(answer.units).toEqual({ oil: 'm3', gas: 'e3m3', water: 'm3', condensate: 'm3' });
     expect(productionAnswer(null, []).source.loadedAt).toBeNull();
   });
+
+  // F-338, F-338-D1-01: the months not read, and the newest load, in every answer.
+  it('names the newest load and the months not read', () => {
+    const answer = productionAnswer(LOAD, [], ['2026-03']);
+    expect(answer.source.revision).toBe('7');
+    expect(answer.notRead).toEqual(['2026-03']);
+    expect(productionAnswer(null, []).source.revision).toBeNull();
+    expect(productionAnswer(null, []).notRead).toEqual([]);
+  });
 });
 
 describe('GET /api/v1/petroleum/production', () => {
@@ -96,7 +112,7 @@ describe('GET /api/v1/petroleum/production', () => {
   };
 
   it('refuses a non-member without opening the oil and gas database', async () => {
-    for (const path of [WELL, FORMATION]) {
+    for (const path of [WELL, FORMATION, NOT_READ]) {
       grain.memberships.mockResolvedValueOnce([]);
       const res = await app.request(path, { headers: AUTH }, env);
       expect(res.status).toBe(403);
@@ -120,6 +136,51 @@ describe('GET /api/v1/petroleum/production', () => {
     const res = await app.request(WELL, { headers: AUTH }, env);
     expect(res.status).toBe(503);
     expect(petroleum.wellProduction).not.toHaveBeenCalled();
+    const list = await app.request(NOT_READ, { headers: AUTH }, env);
+    expect(list.status).toBe(503);
+    expect(petroleum.productionNotRead).not.toHaveBeenCalled();
+  });
+
+  it('refuses the production routes without sign-in, before any database', async () => {
+    for (const path of [WELL, FORMATION, NOT_READ]) {
+      const res = await app.request(path, {}, env);
+      expect(res.status).toBe(401);
+    }
+    expect(openPetroleum).not.toHaveBeenCalled();
+  });
+
+  it("refuses another organization's production", async () => {
+    viewer();
+    for (const path of [WELL, FORMATION, NOT_READ]) {
+      const join = path.includes('?') ? '&' : '?';
+      const res = await app.request(`${path}${join}organization_id=org-b`, { headers: AUTH }, env);
+      expect(res.status).toBe(403);
+    }
+    expect(openPetroleum).not.toHaveBeenCalled();
+  });
+
+  // F-338: the map's list of the well-months not read.
+  it('gives a member the well-months not read, asked as that member', async () => {
+    viewer();
+    petroleum.productionNotRead.mockResolvedValue({
+      load: { loadedAt: LOAD.loadedAt, revision: '7', notRead: 2 },
+      total: 3,
+      items: [{ uwi: UWI, month: '2026-03' }],
+    });
+    const res = await app.request(NOT_READ, { headers: AUTH }, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-cache');
+    const body = await res.json<ReturnType<typeof productionNotReadAnswer>>();
+    expect(body).toMatchObject({
+      source: { loadedAt: LOAD.loadedAt, revision: '7' },
+      latestLoadNotRead: 2,
+      total: 3,
+      items: [{ uwi: UWI, month: '2026-03' }],
+    });
+    expect(body.source.name).toMatch(/Petrinex/);
+    expect(petroleum.productionNotRead).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org-a', role: 'viewer' }),
+    );
   });
 
   it("gives a viewer a well's months, asked as that member", async () => {
@@ -127,12 +188,14 @@ describe('GET /api/v1/petroleum/production', () => {
     const months = [
       { month: '2026-08', oil: 310.5, gas: 120.25, water: null, condensate: null, hours: 744 },
     ];
-    petroleum.wellProduction.mockResolvedValue({ load: LOAD, months });
+    petroleum.wellProduction.mockResolvedValue({ load: LOAD, months, notRead: ['2026-07'] });
     const res = await app.request(WELL, { headers: AUTH }, env);
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-cache');
     const body = await res.json<ReturnType<typeof productionAnswer>>();
     expect(body.months).toEqual(months);
+    expect(body.notRead).toEqual(['2026-07']);
+    expect(body.source.revision).toBe('7');
     expect(body.source.lastMonth).toBe('2026-09');
     expect(petroleum.wellProduction).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: 'org-a', role: 'viewer' }),
@@ -145,10 +208,12 @@ describe('GET /api/v1/petroleum/production', () => {
     const months = [
       { month: '2026-08', oil: 1000, gas: 5000, water: 300, condensate: 50, wells: 12 },
     ];
-    petroleum.formationProduction.mockResolvedValue({ load: LOAD, months });
+    petroleum.formationProduction.mockResolvedValue({ load: LOAD, months, notRead: ['2026-07'] });
     const res = await app.request(FORMATION, { headers: AUTH }, env);
     expect(res.status).toBe(200);
-    expect((await res.json<ReturnType<typeof productionAnswer>>()).months).toEqual(months);
+    const body = await res.json<ReturnType<typeof productionAnswer>>();
+    expect(body.months).toEqual(months);
+    expect(body.notRead).toEqual(['2026-07']);
     expect(petroleum.formationProduction).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: 'org-a' }),
       'duvernay',

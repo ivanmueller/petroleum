@@ -16,6 +16,12 @@ import type { PetroleumContext } from './petroleum-db';
  * one of its wells is known for, and not at all while one of them has never been looked for, so
  * its total never counts a month some of its wells were not looked for. All the reads of a route
  * run in one repeatable-read transaction, so the months and the figures are of the same loads.
+ *
+ * A month whose line Petrinex's file could not be read is not known (F-338,
+ * 20261217010000_petro_production_not_read.sql): it is never in `months`, and is listed in
+ * `notRead`. A play's month is not known when any of its wells' is, so no partial total is given
+ * (the owner, 2026-11-28: a month not known shows nothing). Every answer names the latest load
+ * (`revision`), so a reader can tell answers of two loads apart (F-338-D1-01).
  */
 
 export interface ProductionMonth {
@@ -46,19 +52,48 @@ export interface ProductionLoad {
    */
   firstMonth: string | null;
   lastMonth: string | null;
+  /** The newest Petrinex load's ID, the same in every answer read after that load (F-338-D1-01). */
+  revision: string;
 }
+
+/** The months asked about whose line could not be read, "YYYY-MM", oldest first (F-338). */
+export type NotReadMonths = string[];
+
+/** The well-months not read now, for the map (F-338): the newest first, at most NOT_READ_SHOWN. */
+export interface ProductionNotRead {
+  /** The newest load, and how many well-months it could not read (null before F-338). */
+  load: { loadedAt: string; revision: string; notRead: number | null } | null;
+  total: number;
+  items: { uwi: string; month: string }[];
+}
+
+/** The most well-months the map's list is given; `total` says how many there are. */
+export const NOT_READ_SHOWN = 100;
 
 export interface ProductionDatabase {
   /** Members: the latest load and one well's months, oldest first. */
   wellProduction(
     ctx: PetroleumContext,
     uwi: string,
-  ): Promise<{ load: ProductionLoad | null; months: WellProductionMonth[] }>;
-  /** Members: the latest load and the production of one play's wells added up, by month. */
+  ): Promise<{
+    load: ProductionLoad | null;
+    months: WellProductionMonth[];
+    notRead: NotReadMonths;
+  }>;
+  /**
+   * Members: the latest load and the production of one play's wells added up, by month; a month
+   * one of them could not be read for is left out and listed in `notRead`.
+   */
   formationProduction(
     ctx: PetroleumContext,
     formation: string,
-  ): Promise<{ load: ProductionLoad | null; months: FormationProductionMonth[] }>;
+  ): Promise<{
+    load: ProductionLoad | null;
+    months: FormationProductionMonth[];
+    notRead: NotReadMonths;
+  }>;
+  /** Members: the well-months not read now (F-338). */
+  productionNotRead(ctx: PetroleumContext): Promise<ProductionNotRead>;
 }
 
 interface LoadRow {
@@ -138,14 +173,18 @@ async function historyOf(
     select id::text as id, loaded_at, formation,
            to_char(first_month, 'YYYY-MM') as first_month,
            to_char(last_month, 'YYYY-MM') as last_month
-    from petro.production_loads order by id`;
+    from petro.production_loads l
+    -- The table's number, not the text it is given out as (F-338-R1-01): 10 comes after 9.
+    order by l.id`;
   const newest = all.at(-1);
   if (!newest) return null;
+  const revision = newest.id;
   const unknown = {
     loadedAt: newest.loaded_at.toISOString(),
     formation: newest.formation,
     firstMonth: null,
     lastMonth: null,
+    revision,
   };
   // Each well's loads, as one text (the connection reads no array type): "4,7,9"; '' for a well
   // no load looked for.
@@ -174,6 +213,7 @@ async function historyOf(
         formation: latest.formation,
         firstMonth: first,
         lastMonth: last,
+        revision,
       }
     : unknown;
 }
@@ -190,7 +230,14 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
           select to_char(month, 'YYYY-MM') as month, oil_m3 as oil, gas_e3m3 as gas,
                  water_m3 as water, condensate_m3 as condensate, hours
           from petro.well_production_current where uwi = ${uwi} order by month`;
-        return { load, months: rows.map((r) => ({ ...volumes(r), hours: r.hours })) };
+        const notRead = await tx<{ month: string }[]>`
+          select to_char(month, 'YYYY-MM') as month
+          from petro.well_production_not_read where uwi = ${uwi} order by month`;
+        return {
+          load,
+          months: rows.map((r) => ({ ...volumes(r), hours: r.hours })),
+          notRead: notRead.map((r) => r.month),
+        };
       });
     },
     formationProduction(ctx, formation) {
@@ -200,13 +247,53 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
           tx,
           tx`select uwi from petro.st37_wells where formation = ${formation}`,
         );
+        // The months one of the play's wells could not be read for: no total is given for them.
+        const notRead = await tx<{ month: string }[]>`
+          select distinct to_char(month, 'YYYY-MM') as month
+          from petro.well_production_not_read
+          where uwi in (select uwi from petro.st37_wells where formation = ${formation})
+          order by month`;
         const rows = await tx<(MonthRow & { wells: number })[]>`
           select to_char(month, 'YYYY-MM') as month, sum(oil_m3) as oil, sum(gas_e3m3) as gas,
                  sum(water_m3) as water, sum(condensate_m3) as condensate, count(*)::int as wells
           from petro.well_production_current
           where uwi in (select uwi from petro.st37_wells where formation = ${formation})
+            and month not in (
+              select n.month from petro.well_production_not_read n
+              where n.uwi in (select uwi from petro.st37_wells where formation = ${formation}))
           group by month order by month`;
-        return { load, months: rows.map((r) => ({ ...volumes(r), wells: r.wells })) };
+        return {
+          load,
+          months: rows.map((r) => ({ ...volumes(r), wells: r.wells })),
+          notRead: notRead.map((r) => r.month),
+        };
+      });
+    },
+    productionNotRead(ctx) {
+      return sql.begin(SNAPSHOT, async (tx) => {
+        await asMember(tx, ctx);
+        const [newest] = await tx<{ id: string; loaded_at: Date; not_read: number | null }[]>`
+          select id::text as id, loaded_at, not_read
+          from petro.production_loads l
+          -- The table's number, not the text it is given out as (F-338-R1-01).
+          order by l.id desc limit 1`;
+        const [count] = await tx<{ total: number }[]>`
+          select count(*)::int as total from petro.well_production_not_read`;
+        const items = await tx<{ uwi: string; month: string }[]>`
+          select uwi, to_char(month, 'YYYY-MM') as month
+          from petro.well_production_not_read
+          order by month desc, uwi limit ${NOT_READ_SHOWN}`;
+        return {
+          load: newest
+            ? {
+                loadedAt: newest.loaded_at.toISOString(),
+                revision: newest.id,
+                notRead: newest.not_read,
+              }
+            : null,
+          total: count?.total ?? 0,
+          items: [...items],
+        };
       });
     },
   };

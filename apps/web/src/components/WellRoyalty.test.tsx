@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mockApi } from '../test/api';
 import type { PricesAnswer } from './Prices';
-import { clearProductionCache, type ProductionAnswer } from './Production';
+import { type ProductionAnswer } from './Production';
 import { clearFrac } from './WellFrac';
 import { clearRoyaltyPrices, WellRoyalty } from './WellRoyalty';
 
@@ -36,7 +36,6 @@ const PRICES: PricesAnswer = {
 };
 
 afterEach(() => {
-  clearProductionCache();
   clearRoyaltyPrices();
   clearFrac();
   vi.unstubAllGlobals();

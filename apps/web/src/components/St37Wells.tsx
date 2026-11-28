@@ -409,7 +409,7 @@ export function useSt37Wells(organizationId: string, token: string): St37State {
         </p>
       )}
       {formation && (
-        <Fold label="Production" note={`${formation.name} · by month`}>
+        <Fold label="Production" note={`${formation.name} · by month`} mountWhenOpen>
           <FormationProduction
             formation={formation.key}
             name={formation.name}

@@ -3,24 +3,27 @@
 // Petrinex's public Conventional Volumetric Data files (F-252 step 3); run by
 // .github/workflows/load-petrinex.yml, "Load Petrinex production".
 //
-// 1. For each monthly file, the rows of the wells asked for (one UWI a line in <uwis.txt>). A line
-//    of one of those wells that cannot be read stops the run: nothing is loaded (F-331):
+// 1. For each monthly file, the rows of the wells asked for (one UWI a line in <uwis.txt>). A well
+//    with a line that cannot be read (its volume or hours) is left out of the rows and its month
+//    appended to <not-read.csv> instead (F-338):
 //
 //   node --experimental-strip-types scripts/load-petrinex.js month <Vol_YYYY-MM-AB.CSV> \
-//     <YYYY-MM> <uwis.txt> >> rows.csv
+//     <YYYY-MM> <uwis.txt> <not-read.csv> >> rows.csv
 //
 // 2. Then the SQL, one transaction, which only adds (F-331; AGENTS.md rule 8; the owner,
 //    2026-11-27: keep every version):
 //
-//   node --experimental-strip-types scripts/load-petrinex.js sql <rows.csv> <uwis.txt> \
-//     <formation|-> <first YYYY-MM> <last YYYY-MM> <files> <grain-bytes> > load.sql
+//   node --experimental-strip-types scripts/load-petrinex.js sql <rows.csv> <not-read.csv> \
+//     <uwis.txt> <formation|-> <first YYYY-MM> <last YYYY-MM> <files> <grain-bytes> > load.sql
 //
 // For the wells asked for and the months read, a well's month gets a new version when its figures
-// are new or differ from its current version, and one saying it left the file when the file no
-// longer has it. Months not read, and wells not asked for, are not touched. The load records the
-// wells it looked for. Nothing is updated or deleted (the database refuses both). A run is refused
-// whole when it would take more than a few well-months out of the file at once, or find none of
-// the wells in a month that had them.
+// are new or differ from its current version, one saying it was not read when its line could not
+// be (F-338: never its older figure), and one saying it left the file when the file no longer has
+// it. Months not read, and wells not asked for, are not touched. The load records the wells it
+// looked for, and how many well-months it could not read. Nothing is updated or deleted (the
+// database refuses both). A run is refused whole when more than 20 well-months could not be read
+// (the file's form has likely changed), when it would take more than a few well-months out of the
+// file at once, or when it finds none of the wells in a month that had them.
 //
 // <grain-bytes> is the size of grain's database: the load is refused, and nothing changes, if
 // both databases together would pass 450 MB (the free plan's limit is shared, docs/DECISIONS.md,
@@ -28,7 +31,7 @@
 // it is never written to the repository; the files live only on the runner.
 
 import { Buffer } from 'node:buffer';
-import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
+import { appendFileSync, closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 
 import { petrinexDecimal, petrinexMonth } from '../packages/domain/src/petrinex.ts';
@@ -42,11 +45,16 @@ const UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/
 const ROW = /^[0-9A-Z/-]{19},\d{4}-\d{2}-01(,(\d+\.\d{3})?){4},\d{0,3}$/;
 /** The most well-months a run may take out of the file: 20, or 1 in 100 of those in it before. */
 export const MOST_WITHDRAWN = 20;
+/** One line of not-read.csv: a well's month whose line could not be read (F-338). */
+const NOT_READ =
+  /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z],\d{4}-(0[1-9]|1[0-2])-01$/;
+/** The most well-months a run may not read: past it, the file's form has likely changed (F-338). */
+export const MOST_NOT_READ = 20;
 
 export function usage() {
   return [
-    'usage: load-petrinex.js month <vol.csv> <YYYY-MM> <uwis.txt>',
-    '       load-petrinex.js sql <rows.csv> <uwis.txt> <formation|-> <first YYYY-MM> <last YYYY-MM> <files> <grain-bytes>',
+    'usage: load-petrinex.js month <vol.csv> <YYYY-MM> <uwis.txt> <not-read.csv>',
+    '       load-petrinex.js sql <rows.csv> <not-read.csv> <uwis.txt> <formation|-> <first YYYY-MM> <last YYYY-MM> <files> <grain-bytes>',
   ].join('\n');
 }
 
@@ -88,7 +96,7 @@ export function rowsFor(wells, month) {
     );
 }
 
-export function sqlFor({ rows, uwis }, formation, first, last, files, grainBytes) {
+export function sqlFor({ rows, notRead = [], uwis }, formation, first, last, files, grainBytes) {
   const wells = new Set(rows.map((r) => r.slice(0, 19))).size;
   const window = `month between '${first}-01' and '${last}-01'`;
   return [
@@ -105,37 +113,73 @@ export function sqlFor({ rows, uwis }, formation, first, last, files, grainBytes
     ...uwis,
     '\\.',
     "do $$ begin if exists (select 1 from incoming i where not exists (select 1 from looked_for l where l.uwi = i.uwi)) then raise exception 'A row is for a well not asked for; nothing was loaded.'; end if; end $$;",
+    // The wells' months whose line could not be read (F-338): known to be not known.
+    'create temp table not_read_in (uwi text, month date, primary key (uwi, month)) on commit drop;',
+    'copy not_read_in (uwi, month) from stdin with (format csv);',
+    ...notRead,
+    '\\.',
+    'do $$',
+    'begin',
+    '  if exists (select 1 from not_read_in n where not exists (select 1 from looked_for l where l.uwi = n.uwi)) then',
+    "    raise exception 'A month not read is for a well not asked for; nothing was loaded.';",
+    '  end if;',
+    '  if exists (select 1 from not_read_in n join incoming i using (uwi, month)) then',
+    "    raise exception 'A well-month is both read and not read; nothing was loaded.';",
+    '  end if;',
+    `  if (select count(*) from not_read_in) > ${String(MOST_NOT_READ)} then`,
+    "    raise exception 'Too many well-months could not be read; nothing was loaded.';",
+    '  end if;',
+    'end',
+    '$$;',
     // Each asked-for well's month, read this time, at its latest version.
     'create temp table latest on commit drop as',
     '  select distinct on (uwi, month) uwi, month, oil_m3, gas_e3m3, water_m3, condensate_m3, hours, state',
     '  from petro.well_production',
     `  where uwi in (select uwi from looked_for) and ${window}`,
     '  order by uwi, month, load_id desc;',
+    // Nothing found at all: refused, unless all it does is close months not read before that the
+    // files no longer have (F-338-R1-03). A month read before that now has nothing is refused
+    // below whatever the run holds.
+    'do $$',
+    'begin',
+    '  if not exists (select 1 from incoming) and not exists (select 1 from not_read_in)',
+    "     and not exists (select 1 from latest where state = 'not_read') then",
+    "    raise exception 'No production found for these wells: nothing was loaded.';",
+    '  end if;',
+    'end',
+    '$$;',
     // New, back in the file, or with any figure different: a new version.
     'create temp table changed on commit drop as',
     '  select i.* from incoming i left join latest l using (uwi, month)',
     "  where l.uwi is null or l.state <> 'read'",
     '     or (i.oil_m3, i.gas_e3m3, i.water_m3, i.condensate_m3, i.hours)',
     '        is distinct from (l.oil_m3, l.gas_e3m3, l.water_m3, l.condensate_m3, l.hours);',
-    // Read before, now not in the file: a version saying it left the file.
+    // Not read this time, and not already so: a version saying it was not read. A figure read
+    // before is never left to show for a month whose line can no longer be read (F-338).
+    'create temp table still_not_read on commit drop as',
+    '  select n.uwi, n.month from not_read_in n left join latest l using (uwi, month)',
+    "  where l.uwi is null or l.state <> 'not_read';",
+    // Read, or not read, before, and now not in the file: a version saying it left the file.
     'create temp table gone on commit drop as',
     '  select l.uwi, l.month from latest l',
-    "  where l.state = 'read'",
-    '    and not exists (select 1 from incoming i where i.uwi = l.uwi and i.month = l.month);',
+    "  where l.state in ('read', 'not_read')",
+    '    and not exists (select 1 from incoming i where i.uwi = l.uwi and i.month = l.month)',
+    '    and not exists (select 1 from not_read_in n where n.uwi = l.uwi and n.month = l.month);',
     'do $$',
     'begin',
     `  if (select count(*) from gone) > greatest(${String(MOST_WITHDRAWN)}, (select count(*) from latest where state = 'read') / 100) then`,
     "    raise exception 'Too many well-months would leave the file at once; nothing was loaded.';",
     '  end if;',
     // A month whose file has none of the wells it had before is a file that is not whole.
-    "  if exists (select 1 from latest l where l.state = 'read' and not exists (select 1 from incoming i where i.month = l.month)) then",
+    // A month of only months not read, gone, is closed instead (F-338-D1-02).
+    "  if exists (select 1 from latest l where l.state = 'read' and not exists (select 1 from incoming i where i.month = l.month) and not exists (select 1 from not_read_in n where n.month = l.month)) then",
     "    raise exception 'A month read before now has none of these wells; nothing was loaded.';",
     '  end if;',
     'end',
     '$$;',
     'with load as (',
-    '  insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn)',
-    `  values ('${SOURCE_URL}', ${formation ? `'${formation}'` : 'null'}, '${first}-01', '${last}-01', ${String(files)}, ${String(wells)}, ${String(rows.length)}, (select count(*) from changed), (select count(*) from gone))`,
+    '  insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, not_read)',
+    `  values ('${SOURCE_URL}', ${formation ? `'${formation}'` : 'null'}, '${first}-01', '${last}-01', ${String(files)}, ${String(wells)}, ${String(rows.length)}, (select count(*) from changed), (select count(*) from gone), (select count(*) from not_read_in))`,
     '  returning id',
     '), looked as (',
     '  insert into petro.production_load_wells (load_id, uwi)',
@@ -149,8 +193,12 @@ export function sqlFor({ rows, uwis }, formation, first, last, files, grainBytes
     '  insert into petro.well_production (uwi, month, load_id, state)',
     "  select g.uwi, g.month, load.id, 'left_file' from gone g, load",
     '  returning 1',
+    '), unread as (',
+    '  insert into petro.well_production (uwi, month, load_id, state)',
+    "  select s.uwi, s.month, load.id, 'not_read' from still_not_read s, load",
+    '  returning 1',
     ')',
-    'select (select count(*) from looked) as wells_looked_for, (select count(*) from added) as versions_added, (select count(*) from withdrawn) as withdrawn;',
+    'select (select count(*) from looked) as wells_looked_for, (select count(*) from added) as versions_added, (select count(*) from withdrawn) as withdrawn, (select count(*) from unread) as not_read_added;',
     // Measured inside the transaction, with the new rows written: over the guard, nothing stays.
     'do $$',
     'begin',
@@ -181,17 +229,21 @@ export function readUwis(file) {
   return lines;
 }
 
-function mainMonth([file, month, uwisFile]) {
-  if (!file || !uwisFile || !MONTH.test(month ?? '')) fail(usage());
+/** The not-read lines of a month's held wells, sorted by UWI (F-338). */
+export function notReadFor(held, month) {
+  return [...held].sort().map((uwi) => `${uwi},${month}-01`);
+}
+
+function mainMonth([file, month, uwisFile, notReadFile]) {
+  if (!file || !uwisFile || !notReadFile || !MONTH.test(month ?? '')) fail(usage());
   const uwis = new Set(readUwis(uwisFile));
   if (uwis.size === 0) fail('No wells to look for: load the wells first.');
   const { wells, skipped, held } = petrinexMonth(linesOf(file), month, uwis);
-  // Never echoed: a line could hold the source's data. Nothing is loaded (F-331).
-  if (held.size > 0)
-    fail(
-      `${month}: ${String(skipped)} lines of ${String(held.size)} wells asked for could not be read; nothing was loaded.`,
-    );
-  console.error(`${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced.`);
+  // Counts only, never a line or a UWI: they could hold the source's data (F-338).
+  console.error(
+    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read.`,
+  );
+  if (held.size > 0) appendFileSync(notReadFile, `${notReadFor(held, month).join('\n')}\n`);
   const rows = rowsFor(wells, month);
   if (rows.length > 0) process.stdout.write(`${rows.join('\n')}\n`);
 }
@@ -201,12 +253,13 @@ const linesOf_ = (file) =>
     .split('\n')
     .filter((l) => l !== '');
 
-function mainSql([rowsFile, uwisFile, formationArg, first, last, filesArg, grainArg]) {
+function mainSql([rowsFile, notReadFile, uwisFile, formationArg, first, last, filesArg, grainArg]) {
   const formation = formationArg === '-' ? null : formationArg;
   const files = Number(filesArg);
   const bytes = Number(grainArg);
   if (
     !rowsFile ||
+    !notReadFile ||
     !uwisFile ||
     !MONTH.test(first ?? '') ||
     !MONTH.test(last ?? '') ||
@@ -233,8 +286,29 @@ function mainSql([rowsFile, uwisFile, formationArg, first, last, filesArg, grain
   const keys = rows.map((l) => l.slice(0, 30));
   if (new Set(keys).size !== keys.length)
     fail('A well-month is written twice; nothing was loaded.');
-  if (rows.length === 0) fail('No production found for these wells: nothing was loaded.');
-  process.stdout.write(sqlFor({ rows, uwis }, formation, first, last, files, bytes));
+  const notRead = linesOf_(notReadFile);
+  // Never echoed: a line names a well (F-338).
+  if (notRead.some((l) => !NOT_READ.test(l)))
+    fail(
+      'A line of the months not read is not in the form the month step writes; nothing was loaded.',
+    );
+  if (!notRead.every(inWindow))
+    fail('A month not read is outside the months read; nothing was loaded.');
+  if (new Set(notRead).size !== notRead.length)
+    fail('A well-month not read is written twice; nothing was loaded.');
+  const keySet = new Set(keys);
+  if (notRead.some((l) => keySet.has(l)))
+    fail('A well-month is both read and not read; nothing was loaded.');
+  const asked = new Set(uwis);
+  if (notRead.some((l) => !asked.has(l.slice(0, 19))))
+    fail('A month not read is for a well not asked for; nothing was loaded.');
+  if (notRead.length > MOST_NOT_READ)
+    fail(
+      `${String(notRead.length)} well-months could not be read, more than ${String(MOST_NOT_READ)}: the file's form may have changed; nothing was loaded.`,
+    );
+  // A run with no rows and nothing not read goes on to the SQL, which loads it only to close
+  // months not read before that the files no longer have (F-338-R1-03).
+  process.stdout.write(sqlFor({ rows, notRead, uwis }, formation, first, last, files, bytes));
 }
 
 function main(argv) {

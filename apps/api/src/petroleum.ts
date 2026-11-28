@@ -37,8 +37,8 @@ import {
   parseUwi,
   PRODUCTION_SCHEMA_VERSION,
   productionAnswer,
+  productionNotReadAnswer,
 } from './production';
-import type { ProductionLoad } from './production-db';
 import {
   parseSt37Box,
   ST37_3D_MAX_NEARBY,
@@ -1105,15 +1105,12 @@ export function petroleumRoutes(
     ),
   );
 
-  // /petroleum/production/well and /formation: monthly production from Petrinex's public data
-  // (F-252 step 3). Membership first, as above. JSON for the charts only, never another format
-  // (Petrinex's terms and the owner's decision, docs/DECISIONS.md 2026-11-20).
+  // /petroleum/production/well, /formation and /not-read: monthly production from Petrinex's
+  // public data (F-252 step 3; F-338). Membership first, as above. JSON for the charts only, never
+  // another format (Petrinex's terms and the owner's decision, docs/DECISIONS.md 2026-11-20).
   const production = (
     c: Context<ApiEnv>,
-    read: (
-      petroleum: PetroleumDatabase,
-      ctx: PetroleumContext,
-    ) => Promise<{ load: ProductionLoad | null; months: unknown[] }>,
+    read: (petroleum: PetroleumDatabase, ctx: PetroleumContext) => Promise<unknown>,
   ) =>
     withDatabase(c, openDatabase, async (db, ctx) => {
       const membership = membershipOf(c, await db.memberships(ctx.userId));
@@ -1127,13 +1124,13 @@ export function petroleumRoutes(
             'The oil and gas database is being updated. Try again in a few minutes.',
           );
         }
-        const { load, months } = await read(petroleum, {
+        const answer = await read(petroleum, {
           userId: ctx.userId,
           organizationId: membership.organizationId,
           role: membership.role,
           requestId: ctx.requestId,
         });
-        return keptJson(c, productionAnswer(load, months));
+        return keptJson(c, answer);
       });
     });
 
@@ -1141,14 +1138,29 @@ export function petroleumRoutes(
     c.header('Cache-Control', 'no-store');
     const asked = parseUwi(c.req.query('uwi'));
     if (typeof asked === 'string') return apiError(c, 400, 'VALIDATION_FAILED', asked);
-    return production(c, (petroleum, ctx) => petroleum.wellProduction(ctx, asked.uwi));
+    return production(c, async (petroleum, ctx) => {
+      const { load, months, notRead } = await petroleum.wellProduction(ctx, asked.uwi);
+      return productionAnswer(load, months, notRead);
+    });
   });
 
   routes.get('/production/formation', (c) => {
     c.header('Cache-Control', 'no-store');
     const asked = parseFormation(c.req.query('formation'));
     if (typeof asked === 'string') return apiError(c, 400, 'VALIDATION_FAILED', asked);
-    return production(c, (petroleum, ctx) => petroleum.formationProduction(ctx, asked.formation));
+    return production(c, async (petroleum, ctx) => {
+      const { load, months, notRead } = await petroleum.formationProduction(ctx, asked.formation);
+      return productionAnswer(load, months, notRead);
+    });
+  });
+
+  // The well-months whose line could not be read (F-338), for the map's list. No parameter but
+  // the organization.
+  routes.get('/production/not-read', (c) => {
+    c.header('Cache-Control', 'no-store');
+    return production(c, async (petroleum, ctx) =>
+      productionNotReadAnswer(await petroleum.productionNotRead(ctx)),
+    );
   });
 
   return routes;
