@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mockApi } from '../test/api';
 import {
-  clearProductionCache,
   FormationProduction,
   FormationProductionAbout,
   monthLabel,
@@ -38,7 +37,6 @@ const FORMATION_PATH =
   'GET /petroleum/production/formation?organization_id=org-a&formation=duvernay';
 
 afterEach(() => {
-  clearProductionCache();
   vi.unstubAllGlobals();
 });
 
@@ -94,7 +92,6 @@ describe('WellProduction', () => {
     const first = render(<WellProduction {...props} />);
     expect(await screen.findByText('No production reported since Jun 2026.')).toBeInTheDocument();
     first.unmount();
-    clearProductionCache();
     mockApi({
       [WELL_PATH]: () =>
         Response.json({ source: { ...SOURCE, loadedAt: null, firstMonth: null }, months: [] }),
@@ -103,6 +100,56 @@ describe('WellProduction', () => {
     await vi.waitFor(() => {
       expect(container).toBeEmptyDOMElement();
     });
+  });
+
+  // F-338-D1-01 (the owner, 2026-11-28): nothing is kept between openings, so a load since is seen.
+  it('asks again each time the well is opened, and shows what a load since says', async () => {
+    let oil = 250;
+    const calls = mockApi({
+      [WELL_PATH]: () =>
+        Response.json({
+          source: { ...SOURCE, revision: String(oil) },
+          months: [{ month: '2026-09', oil, gas: null, water: null, condensate: null }],
+        }),
+    });
+    const first = render(<WellProduction {...props} />);
+    expect(await screen.findByText('250')).toBeInTheDocument();
+    first.unmount();
+    oil = 260;
+    render(<WellProduction {...props} />);
+    expect(await screen.findByText('260')).toBeInTheDocument();
+    expect(screen.queryByText('250')).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.path.startsWith('/petroleum/production/well'))).toHaveLength(2);
+  });
+
+  it("asks once more for legs read after two loads, and shows the well's total only from one", async () => {
+    const EARLIER = '00/11-23-030-27W4/0';
+    const EARLIER_PATH = `GET /petroleum/production/well?organization_id=org-a&uwi=${encodeURIComponent(EARLIER)}`;
+    const leg = (revision: string, oil: number): ProductionAnswer => ({
+      source: { ...SOURCE, revision },
+      months: [{ month: '2026-09', oil, gas: null, water: null, condensate: null }],
+    });
+    // The first reading straddles a load; the second is of one load: its total is shown.
+    let earlierReads = 0;
+    mockApi({
+      [WELL_PATH]: () => Response.json(leg('8', 100)),
+      [EARLIER_PATH]: () => {
+        earlierReads += 1;
+        return Response.json(leg(earlierReads === 1 ? '7' : '8', 50));
+      },
+    });
+    const first = render(<WellProduction {...props} uwis={[UWI, EARLIER]} />);
+    expect(await screen.findByText('150')).toBeInTheDocument();
+    expect(earlierReads).toBe(2);
+    first.unmount();
+    // Still two loads when asked again: not shown, never a total of two loads.
+    mockApi({
+      [WELL_PATH]: () => Response.json(leg('8', 100)),
+      [EARLIER_PATH]: () => Response.json(leg('7', 50)),
+    });
+    render(<WellProduction {...props} uwis={[UWI, EARLIER]} />);
+    expect(await screen.findByText('Production could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('150')).not.toBeInTheDocument();
   });
 
   it('says so when it cannot be loaded', async () => {
@@ -266,9 +313,10 @@ describe('FormationProduction', () => {
     expect(screen.getByText('Duvernay production')).toBeInTheDocument();
     // What it shows and its source are in the panel's About this data.
     expect(screen.queryByText(/Petrinex/)).not.toBeInTheDocument();
+    // Nothing is kept between openings (F-338-D1-01): the panel's text asks again.
     render(<FormationProductionAbout formation="duvernay" organizationId="org-a" token="token" />);
     expect(
-      screen.getByText(
+      await screen.findByText(
         /Production: the total of the formation's wells, by month, Jun 2026 to Sep 2026; 12 wells in the last month\. Point at a chart for a month\. A well drilled before Jun 2026 shows only its production since then\. Petrinex public data, Conventional Volumetric Data, © Government of Alberta\. Not an official record\./,
       ),
     ).toBeInTheDocument();

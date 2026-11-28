@@ -31,6 +31,8 @@ export interface ProductionAnswer {
     loadedAt: string | null;
     firstMonth: string | null;
     lastMonth: string | null;
+    /** The newest Petrinex load the answer was read after (F-338-D1-01); null before any. */
+    revision?: string | null;
   };
   months: ProductionMonth[];
 }
@@ -264,36 +266,42 @@ export function ProductionCharts({
 
 interface Loaded {
   key: string;
-  failed: boolean;
+  answers: ProductionAnswer[] | null;
 }
 
-/** Answers already read in this visit, by address: pointing at a well again asks nothing. */
-const cache = new Map<string, ProductionAnswer>();
+/** Whether answers were all read after the same newest load (F-338-D1-01). */
+export function oneLoad(answers: readonly ProductionAnswer[]): boolean {
+  const revisions = new Set(answers.map((a) => a.source.revision ?? null));
+  return revisions.size <= 1;
+}
 
 /**
  * Reads production answers (one address each) after a short wait, so passing over wells asks for
- * none of them. All of them, or none: a well's total is never shown with a leg missing.
+ * none of them. Nothing is kept between openings (the owner, 2026-11-28, on F-338-D1-01): each
+ * opening asks the server again, so a load since is always seen. All of them, or none, and all
+ * read after the same load: a well's total is never shown with a leg missing, nor with legs of
+ * two loads. Answers of two loads are asked for once more; still two, the reading fails.
  */
 export function useProductions(paths: readonly string[], token: string, waitMs: number) {
   const key = paths.join('\n');
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   useEffect(() => {
-    const missing = key === '' ? [] : key.split('\n').filter((path) => !cache.has(path));
-    if (missing.length === 0) return;
+    if (key === '') return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
+    const readAll = () =>
       Promise.all(
-        missing.map((path) =>
-          apiJson<ProductionAnswer>(path, token, { signal: controller.signal }).then((answer) => {
-            cache.set(path, answer);
-          }),
-        ),
-      )
-        .then(() => {
-          setLoaded({ key, failed: false });
+        key
+          .split('\n')
+          .map((path) => apiJson<ProductionAnswer>(path, token, { signal: controller.signal })),
+      );
+    const timer = window.setTimeout(() => {
+      readAll()
+        .then(async (answers) => (oneLoad(answers) ? answers : readAll()))
+        .then((answers) => {
+          setLoaded({ key, answers: oneLoad(answers) ? answers : null });
         })
         .catch(() => {
-          if (!controller.signal.aborted) setLoaded({ key, failed: true });
+          if (!controller.signal.aborted) setLoaded({ key, answers: null });
         });
     }, waitMs);
     return () => {
@@ -302,10 +310,9 @@ export function useProductions(paths: readonly string[], token: string, waitMs: 
     };
   }, [key, token, waitMs]);
   if (paths.length === 0) return { answers: null, state: 'idle' as const };
-  const answers = paths.flatMap((path) => cache.get(path) ?? []);
-  if (answers.length === paths.length) return { answers, state: 'ok' as const };
-  if (loaded?.key === key && loaded.failed) return { answers: null, state: 'failed' as const };
-  return { answers: null, state: 'loading' as const };
+  if (loaded?.key !== key) return { answers: null, state: 'loading' as const };
+  if (loaded.answers === null) return { answers: null, state: 'failed' as const };
+  return { answers: loaded.answers, state: 'ok' as const };
 }
 
 function useProduction(path: string | null, token: string, waitMs: number) {
@@ -373,14 +380,9 @@ export function productionTotal(answers: readonly ProductionAnswer[]): {
   };
 }
 
-/** A leg's production address; the same address is read once in a visit. */
+/** A leg's production address. */
 export function wellProductionPath(organizationId: string, uwi: string): string {
   return `/petroleum/production/well?${new URLSearchParams({ organization_id: organizationId, uwi }).toString()}`;
-}
-
-/** For tests: forget the answers read. */
-export function clearProductionCache() {
-  cache.clear();
 }
 
 /**
