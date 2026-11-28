@@ -46,9 +46,7 @@ export function fakePetroleum() {
       }),
     ),
     aerStartRun: vi.fn<PetroleumDatabase['aerStartRun']>(() => Promise.resolve()),
-    aerArchiveMonthsKept: vi.fn<PetroleumDatabase['aerArchiveMonthsKept']>(() =>
-      Promise.resolve([]),
-    ),
+    aerArchiveDaysKept: vi.fn<PetroleumDatabase['aerArchiveDaysKept']>(() => Promise.resolve([])),
     aerLicencesToLocate: vi.fn<PetroleumDatabase['aerLicencesToLocate']>(() => Promise.resolve([])),
     aerStoreLicenceLocations: vi.fn<PetroleumDatabase['aerStoreLicenceLocations']>(() =>
       Promise.resolve(),

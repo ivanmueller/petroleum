@@ -2,6 +2,11 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-28 — From `docs/FEATURES.md`, "Next", items 1 and 2, moved with F-331 (word for word)
+
+1. **F-314: done** (the table above).
+2. **The merge procedure, recorded: done** as F-319-2 (the table above); how the question stood is in `docs/CHANGELOG.md`.
+
 ## 2026-11-27 — From `docs/FEATURES.md`, "Waiting for the owner", item 5, moved with F-331 (word for word)
 
 5. **The switch-over day (F-329): the owner's steps, in this order.**

@@ -420,6 +420,30 @@ describe('refreshAerLists', () => {
     });
   });
 
+  // F-330: a migration first noticed when the reading is marked unreadable ends the run there.
+  it('stops the run when marking a reading unreadable finds the database migrated', async () => {
+    petroleum.aerFilesToRead.mockResolvedValue([{ id: 'file-1', report: 'st1', body: ST1 }]);
+    petroleum.aerStoreReading
+      .mockRejectedValueOnce(Object.assign(new Error('check'), { code: '23514' }))
+      .mockRejectedValueOnce(new MigratedDuringRun());
+    expect(await refreshAerLists(env, open, fetchFor({}))).toEqual({ status: 'migrated' });
+    expect(petroleum.aerStoreReading).toHaveBeenCalledTimes(2);
+    expect(petroleum.aerSubdivisionsToLocate).not.toHaveBeenCalled();
+    expect(logs).toContain('AER lists: the database was migrated during this run; the run stopped');
+  });
+
+  it('logs a failed unreadable mark by its code and goes on', async () => {
+    petroleum.aerFilesToRead.mockResolvedValue([{ id: 'file-1', report: 'st1', body: ST1 }]);
+    petroleum.aerStoreReading
+      .mockRejectedValueOnce(Object.assign(new Error('check'), { code: '23514' }))
+      .mockRejectedValueOnce(Object.assign(new Error('EXAMPLE lost'), { code: '08006' }));
+    expect(await refreshAerLists(env, open, fetchFor({}))).toEqual({ status: 'done' });
+    expect(petroleum.aerSubdivisionsToLocate).toHaveBeenCalled();
+    const line = logs.find((l) => l.startsWith('AER ST1 unreadable not recorded'));
+    expect(line).toContain('08006');
+    expect(logs.join('\n')).not.toContain('EXAMPLE');
+  });
+
   it('locates subdivisions in batches; a failed batch writes nothing', async () => {
     const pending = Array.from({ length: 45 }, (_, i) => ({
       lsd: (i % 16) + 1,

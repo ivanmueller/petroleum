@@ -40,14 +40,22 @@ async function inflateRaw(data: Uint8Array, max: number): Promise<Uint8Array> {
   return out;
 }
 
+export interface ZipReadOptions {
+  /** Which files to open, by their name in the zip; the rest are passed over unopened. */
+  wanted?: (name: string) => boolean;
+  /** The most bytes all the files opened may come to, together (F-330-D1-02). */
+  maxTotalBytes?: number;
+}
+
 /**
  * The files in a zip (folders left out), each at most `maxEntryBytes` once opened, at most
- * `maxEntries` of them.
+ * `maxEntries` of them; only those `wanted`, and together at most `maxTotalBytes`.
  */
 export async function readZip(
   zip: Uint8Array,
   maxEntryBytes: number,
   maxEntries = 100,
+  options: ZipReadOptions = {},
 ): Promise<ZipEntry[]> {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
   // The end of the central directory: in the last 22 bytes, or before a comment of up to 64 KB.
@@ -69,6 +77,7 @@ export async function readZip(
   if (directoryAt + directorySize > end) throw new ZipError('a broken zip');
   const names = new TextDecoder('utf-8');
   const entries: ZipEntry[] = [];
+  let total = 0;
   let at = directoryAt;
   for (let i = 0; i < count; i += 1) {
     if (at + 46 > end || view.getUint32(at, true) !== DIRECTORY_ENTRY) {
@@ -85,9 +94,16 @@ export async function readZip(
     const name = names.decode(zip.subarray(at + 46, at + 46 + nameLength));
     at += 46 + nameLength + extraLength + commentLength;
     if (name.endsWith('/')) continue;
+    if (options.wanted && !options.wanted(name)) continue;
     if ((flags & 1) !== 0) throw new ZipError('an encrypted zip');
     if (compressed === 0xffffffff || size === 0xffffffff) throw new ZipError('a zip64 file');
     if (size > maxEntryBytes) throw new ZipError('a file in the zip is too large');
+    // The size each file says it has, counted before it is opened; an opened file of any other
+    // size is refused below, so the total opened never passes the budget by more than one file.
+    total += size;
+    if (options.maxTotalBytes !== undefined && total > options.maxTotalBytes) {
+      throw new ZipError('the files in the zip are too large once opened');
+    }
     if (localAt + 30 > zip.byteLength || view.getUint32(localAt, true) !== LOCAL_HEADER) {
       throw new ZipError('a broken zip');
     }

@@ -124,12 +124,33 @@ export function archiveDayName(name: string): string | null {
   return /^spud[0-9]{4}\.txt$/i.test(base) ? base : null;
 }
 
-/** Fetches a month's archive: its day files, or why not. */
+/** The most the day files of one archive may come to once opened (F-330-D1-02). */
+const ARCHIVE_MAX_OPENED_BYTES = 20_000_000;
+
+/**
+ * Whether a day of an archive is kept, by its month and its name in capitals (F-330-D1-01): a
+ * day file the publisher renames in another case is the same day, never a new edition.
+ */
+export function archiveDayKey(month: string, name: string): string {
+  return `${month}#${name.toUpperCase()}`;
+}
+
+/** The key of a kept day file's address (`…/spud2026-09.zip#SPUD0901.txt`), or null. */
+export function archiveDayKeyOf(sourceUrl: string): string | null {
+  const match = /spud([0-9]{4}-[0-9]{2})[.]zip#([^#/]+)$/.exec(sourceUrl);
+  return match?.[1] && match[2] ? archiveDayKey(match[1], match[2]) : null;
+}
+
+/**
+ * Fetches a month's archive: its day files not already kept (`kept`, by name; those are never
+ * opened), the number passed over as kept, or why not.
+ */
 export async function fetchRigArchive(
   url: string,
   fetchImpl: typeof fetch,
+  kept: (name: string) => boolean = () => false,
 ): Promise<
-  | { kind: 'ok'; files: { name: string; body: string }[]; fetchedAt: Date }
+  | { kind: 'ok'; files: { name: string; body: string }[]; alreadyKept: number; fetchedAt: Date }
   | { kind: 'refused' | 'failed'; reason: string }
 > {
   let res: Response;
@@ -155,15 +176,28 @@ export async function fetchRigArchive(
   }
   if (bytes === null) return { kind: 'refused', reason: 'too large' };
   try {
+    let alreadyKept = 0;
+    const entries = await readZip(bytes, AER_LIST_MAX_CHARS, undefined, {
+      wanted: (entry) => {
+        const name = archiveDayName(entry);
+        if (name === null) return false;
+        if (kept(name)) {
+          alreadyKept += 1;
+          return false;
+        }
+        return true;
+      },
+      maxTotalBytes: ARCHIVE_MAX_OPENED_BYTES,
+    });
     const files = [];
-    for (const entry of await readZip(bytes, AER_LIST_MAX_CHARS)) {
+    for (const entry of entries) {
       const name = archiveDayName(entry.name);
       if (name === null) continue;
       const body = new TextDecoder('windows-1252').decode(entry.bytes);
       if (body.trim() !== '') files.push({ name, body });
     }
-    if (files.length === 0) return { kind: 'refused', reason: 'no day files' };
-    return { kind: 'ok', files, fetchedAt };
+    if (files.length === 0 && alreadyKept === 0) return { kind: 'refused', reason: 'no day files' };
+    return { kind: 'ok', files, alreadyKept, fetchedAt };
   } catch (error) {
     return {
       kind: 'refused',
@@ -779,19 +813,30 @@ export async function refreshAerLists(
       );
     }
 
-    // The AER's monthly rig archives for the months the rigs shown cover (F-282), each month
-    // once: its day files are kept as the daily ones are, then read with them.
+    // The AER's monthly rig archives for the months the rigs shown cover (F-282): each month's
+    // archive is fetched every run, and its day files not kept yet are kept as the daily ones are,
+    // then read with them. A month counts as done only day by day (F-330), so a run that stopped
+    // part-way through an archive is completed by the next one.
     const rigsReady = (await db.schemaVersion()) >= RIGS_SCHEMA_VERSION;
     if (rigsReady) {
-      const kept = new Set(await db.aerArchiveMonthsKept());
-      for (const month of rigArchiveMonths(new Date()).filter((m) => !kept.has(m))) {
+      const months = rigArchiveMonths(new Date());
+      const kept = new Set<string>();
+      for (const address of await db.aerArchiveDaysKept(months)) {
+        const key = archiveDayKeyOf(address);
+        if (key !== null) kept.add(key);
+      }
+      for (const month of months) {
         const url = rigArchiveUrl(month);
-        const archive = await fetchRigArchive(url, fetchImpl);
+        const archive = await fetchRigArchive(url, fetchImpl, (name) =>
+          kept.has(archiveDayKey(month, name)),
+        );
         if (archive.kind !== 'ok') {
           console.warn(`AER ST49 archive ${month}: ${archive.kind}, ${archive.reason}`);
           continue;
         }
         let stored = 0;
+        // Every day file of this fetch not kept before it is captured, as the first fetch of a
+        // month always did: two names for one day in one archive are both kept (F-330-R1-02).
         for (const file of archive.files) {
           try {
             const capture = await db.aerCapture(
@@ -808,9 +853,12 @@ export async function refreshAerLists(
             console.error(`AER ST49 archive ${month} not kept: ${failureSummary(error)}`);
           }
         }
-        console.log(
-          `AER ST49 archive ${month}: ${String(archive.files.length)} day files, ${String(stored)} kept`,
-        );
+        if (archive.files.length > 0) {
+          console.log(
+            `AER ST49 archive ${month}: ${String(archive.files.length + archive.alreadyKept)} day files, ` +
+              `${String(archive.alreadyKept)} kept before, ${String(stored)} kept now`,
+          );
+        }
       }
     }
 
@@ -837,9 +885,16 @@ export async function refreshAerLists(
         // unreadable at this version; anything else (a timeout, a lost connection) leaves the file
         // to be read again next run (F-243-1-R1-02). The file itself always stays.
         if (refusedRows(error)) {
+          // A migration noticed here ends the run at once (F-330); any other failure leaves the
+          // file to be read again next run.
           await db
             .aerStoreReading(file.id, AER_READER_VERSION, { status: 'unreadable' })
-            .catch(() => undefined);
+            .catch((again: unknown) => {
+              if (again instanceof MigratedDuringRun) throw again;
+              console.error(
+                `AER ${file.report.toUpperCase()} unreadable not recorded: ${failureSummary(again)}`,
+              );
+            });
         }
       }
     }
