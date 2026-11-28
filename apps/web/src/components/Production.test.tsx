@@ -161,37 +161,19 @@ describe('WellProduction', () => {
   });
 });
 
-// F-331: legs whose histories differ, and months Petrinex's file could not be read for.
-describe('histories and months not known', () => {
-  it('combines the legs: known from the latest first month, with every month not read', () => {
-    const leg = (firstMonth: string | null, unreadableMonths: string[]): ProductionAnswer => ({
-      source: { ...SOURCE, firstMonth, unreadableMonths },
+// F-331: legs whose histories differ.
+describe('legs known over different months', () => {
+  it('combines the legs over the months every leg is known for', () => {
+    const leg = (firstMonth: string | null, lastMonth: string | null): ProductionAnswer => ({
+      source: { ...SOURCE, firstMonth, lastMonth },
       months: WELL.months,
     });
     expect(
-      productionTotal([leg('2022-01', ['2024-03']), leg('2023-01', ['2023-05'])]).answer?.source,
-    ).toMatchObject({
-      firstMonth: '2023-01',
-      lastMonth: '2026-09',
-      unreadableMonths: ['2023-05', '2024-03'],
-    });
+      productionTotal([leg('2022-01', '2026-09'), leg('2023-01', '2026-08')]).answer?.source,
+    ).toMatchObject({ firstMonth: '2023-01', lastMonth: '2026-08' });
     expect(
-      productionTotal([leg('2022-01', []), leg(null, [])]).answer?.source.firstMonth,
+      productionTotal([leg('2022-01', '2026-09'), leg(null, null)]).answer?.source.firstMonth,
     ).toBeNull();
-  });
-
-  it('says which months could not be read, and leaves them blank', async () => {
-    const notRead: ProductionAnswer = {
-      ...WELL,
-      source: { ...SOURCE, unreadableMonths: ['2026-07'] },
-    };
-    mockApi({ [WELL_PATH]: () => Response.json(notRead) });
-    render(<WellProduction uwis={[UWI]} organizationId="org-a" token="t" />);
-    expect(
-      await screen.findByText(
-        /Petrinex's file could not be read for one month \(Jul 2026\): left blank, and not counted in a total\./,
-      ),
-    ).toBeInTheDocument();
   });
 });
 

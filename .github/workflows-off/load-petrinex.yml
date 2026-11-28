@@ -7,10 +7,9 @@ name: Load Petrinex production
 # already in the oil and gas database (petroleum-staging), and loads them there in one
 # transaction (F-252 step 3, docs/FEATURES_OIL_GAS.md). A load only adds versions (F-331): a
 # well's month whose figures are new or changed, or that has left the file; months before the
-# window, and earlier versions, stay. A well whose month cannot be read is recorded as not known
-# (shown blank, never as an older figure) and the run warns. Nothing is loaded when more than 20
-# cannot be read, more than 20 (and 1 in 100) leave the file at once, a month read before has none
-# of the wells, or a month's file has no lines.
+# window, and earlier versions, stay. Nothing is loaded when a line of a well looked for cannot be
+# read, more than 20 well-months (and 1 in 100) leave the file at once, a month read before has
+# none of the wells, or a month's file has no lines.
 #
 # Petrinex's data is used on the owner's decision (docs/DECISIONS.md, 2026-11-20: non-commercial,
 # members only, never exported, Crown copyright acknowledged): it stays on the runner and in
@@ -89,7 +88,6 @@ jobs:
           first="$(( $(date -u +%Y) - 4 ))-01"
           now=$(date -u +%Y-%m)
           : > rows.csv
-          : > held.csv
           files=0
           last=""
           missing=""
@@ -106,7 +104,7 @@ jobs:
                 exit 1
               fi
               node --experimental-strip-types "$GITHUB_WORKSPACE/scripts/load-petrinex.js" \
-                month "$csv" "$month" uwis.txt held.csv >> rows.csv
+                month "$csv" "$month" uwis.txt >> rows.csv
               files=$((files + 1))
               last=$month
             else
@@ -127,18 +125,13 @@ jobs:
           echo "FIRST_MONTH=$first" >> "$GITHUB_ENV"
           echo "LAST_MONTH=$last" >> "$GITHUB_ENV"
           echo "FILES=$files" >> "$GITHUB_ENV"
-          held=$(wc -l < held.csv)
-          if [ "$held" -gt 0 ]; then
-            echo "::warning::$held well-months could not be read: they show as not known until a run reads them."
-          fi
           echo "$files monthly files read, $first to $last."
       - name: Load the production
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
           node --experimental-strip-types scripts/load-petrinex.js sql \
-            "$RUNNER_TEMP/petrinex/rows.csv" "$RUNNER_TEMP/petrinex/held.csv" \
-            "$RUNNER_TEMP/petrinex/uwis.txt" "$FORMATION" "$FIRST_MONTH" "$LAST_MONTH" "$FILES" \
+            "$RUNNER_TEMP/petrinex/rows.csv" "$RUNNER_TEMP/petrinex/uwis.txt" "$FORMATION" "$FIRST_MONTH" "$LAST_MONTH" "$FILES" \
             0 > "$RUNNER_TEMP/petrinex/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$RUNNER_TEMP/petrinex/load.sql"
       - name: Remove Petrinex's files from the runner

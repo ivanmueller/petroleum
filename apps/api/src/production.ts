@@ -44,8 +44,6 @@ export function productionAnswer<M>(load: ProductionLoad | null, months: M[]) {
       // free files, or was not looked for.
       firstMonth: load?.firstMonth ?? null,
       lastMonth: load?.lastMonth ?? null,
-      // Months whose line in Petrinex's file could not be read: not known, so left blank.
-      unreadableMonths: load?.unreadableMonths ?? [],
     },
     units: PRODUCTION_UNITS,
     months,

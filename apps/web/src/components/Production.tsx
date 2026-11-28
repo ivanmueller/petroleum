@@ -31,11 +31,6 @@ export interface ProductionAnswer {
     loadedAt: string | null;
     firstMonth: string | null;
     lastMonth: string | null;
-    /**
-     * Months whose line in Petrinex's file could not be read (F-331): not known, so left blank,
-     * and a history that holds one is not whole. Absent from an older Worker's answer.
-     */
-    unreadableMonths?: string[];
   };
   months: ProductionMonth[];
 }
@@ -255,21 +250,7 @@ export function ProductionCharts({
         <span>{months[0] ? monthLabel(months[0]) : ''}</span>
         <span>{months.at(-1) ? monthLabel(months.at(-1) ?? '') : ''}</span>
       </div>
-      <UnreadableNote answer={answer} />
     </div>
-  );
-}
-
-/** The months Petrinex's file could not be read for, said in words: blank, never 0 (F-331). */
-export function UnreadableNote({ answer }: { answer: ProductionAnswer }) {
-  const months = answer.source.unreadableMonths ?? [];
-  if (months.length === 0) return null;
-  return (
-    <p className="text-[0.6875rem] text-muted-foreground">
-      Petrinex's file could not be read for{' '}
-      {months.length === 1 ? 'one month' : `${String(months.length)} months`} (
-      {months.map(monthLabel).join(', ')}): left blank, and not counted in a total.
-    </p>
   );
 }
 
@@ -360,18 +341,15 @@ export function productionTotal(answers: readonly ProductionAnswer[]): {
     }
   }
   begins.sort();
-  // The legs' histories together (F-331): known from the latest of their first months, with
-  // every month any leg could not read.
+  // The legs' histories together (F-331): the months every leg is known for, from the latest
+  // first month to the earliest last month; not known when one leg's is not.
   const firsts = answers.map((a) => a.source.firstMonth);
-  const lasts = answers.flatMap((a) => (a.source.lastMonth === null ? [] : [a.source.lastMonth]));
-  const unreadable = [...new Set(answers.flatMap((a) => a.source.unreadableMonths ?? []))].sort();
+  const lasts = answers.map((a) => a.source.lastMonth);
+  const known = (months: (string | null)[]): months is string[] => months.every((m) => m !== null);
   const source = {
     ...first.source,
-    firstMonth: firsts.some((f) => f === null)
-      ? null
-      : ([...(firsts as string[])].sort().at(-1) ?? null),
-    lastMonth: lasts.sort().at(-1) ?? null,
-    unreadableMonths: unreadable,
+    firstMonth: known(firsts) ? ([...firsts].sort().at(-1) ?? null) : null,
+    lastMonth: known(lasts) ? ([...lasts].sort()[0] ?? null) : null,
   };
   return {
     answer: {

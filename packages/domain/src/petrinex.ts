@@ -93,7 +93,7 @@ export interface PetrinexMonthResult {
   skipped: number;
   /**
    * The wells with at least one such line, or a line whose hours cannot be read (F-331): their
-   * month cannot be known whole, so they are not in `wells` and a load leaves the month as it was.
+   * month cannot be known whole, so they are not in `wells`, and the loader loads nothing.
    */
   held: Set<string>;
 }

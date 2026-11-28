@@ -150,17 +150,9 @@ export interface WellRoyalty {
   firstLoaded: string | null;
 }
 
-const nextMonth = (month: string) => {
-  const year = Number(month.slice(0, 4));
-  const m = Number(month.slice(5, 7));
-  return m === 12 ? `${String(year + 1)}-01` : `${String(year)}-${String(m + 1).padStart(2, '0')}`;
-};
-
 /**
  * The first month from which every leg's production is known (F-331): the latest of the legs'
- * first months, and after the last month any leg's line could not be read, since the cumulative
- * total the cost allowance (C*) needs cannot pass over a month not known. Null when a leg's
- * history is not known at all.
+ * first months. Null when a leg's history is not known at all.
  */
 export function historyFrom(answers: readonly ProductionAnswer[]): string | null {
   if (answers.length === 0) return null;
@@ -168,10 +160,6 @@ export function historyFrom(answers: readonly ProductionAnswer[]): string | null
   for (const { source } of answers) {
     if (source.firstMonth === null) return null;
     if (from === null || source.firstMonth > from) from = source.firstMonth;
-    for (const month of source.unreadableMonths ?? []) {
-      const after = nextMonth(month);
-      if (after > from) from = after;
-    }
   }
   return from;
 }

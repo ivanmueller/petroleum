@@ -24,7 +24,6 @@ const LOAD = {
   formation: 'duvernay',
   firstMonth: '2022-01',
   lastMonth: '2026-09',
-  unreadableMonths: ['2024-03'],
 };
 
 let grain = fakeDatabase();
@@ -82,12 +81,7 @@ describe('productionAnswer', () => {
   it('names the source, its units and the months the load covers', () => {
     const answer = productionAnswer(LOAD, []);
     expect(answer.source.name).toMatch(/Petrinex.*Government of Alberta/);
-    expect(answer.source).toMatchObject({
-      firstMonth: '2022-01',
-      lastMonth: '2026-09',
-      unreadableMonths: ['2024-03'],
-    });
-    expect(productionAnswer(null, []).source.unreadableMonths).toEqual([]);
+    expect(answer.source).toMatchObject({ firstMonth: '2022-01', lastMonth: '2026-09' });
     expect(answer.units).toEqual({ oil: 'm3', gas: 'e3m3', water: 'm3', condensate: 'm3' });
     expect(productionAnswer(null, []).source.loadedAt).toBeNull();
   });

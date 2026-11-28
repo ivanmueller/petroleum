@@ -9,14 +9,13 @@ import type { PetroleumContext } from './petroleum-db';
  * and condensate, e3m3 for gas; null when the month's file has no line of that product.
  *
  * Every version is kept (F-331, 20261216010000_petro_production_versions.sql): the routes read
- * each well's month at its latest version (petro.well_production_current), and the months whose
- * latest version could not be read (petro.well_production_unreadable). A load reads only
+ * each well's month at its latest version (petro.well_production_current). A load reads only
  * Petrinex's last five years, and the months before stay. A well's history is known over the
- * windows of the loads that looked for it (petro.production_load_wells): from the first month of
- * the unbroken run of those windows that reaches the latest month (heldMonths). A play's is known
- * from the latest such first month of its wells, so its total never counts a month some of its
- * wells were not looked for. All the reads of a route run in one repeatable-read transaction, so
- * the months and the figures are of the same loads.
+ * windows of the loads that looked for it (petro.production_load_wells): the unbroken run of those
+ * windows that reaches the latest month (heldMonths). A play's is known only over the months every
+ * one of its wells is known for, and not at all while one of them has never been looked for, so
+ * its total never counts a month some of its wells were not looked for. All the reads of a route
+ * run in one repeatable-read transaction, so the months and the figures are of the same loads.
  */
 
 export interface ProductionMonth {
@@ -42,8 +41,6 @@ export interface ProductionLoad {
   formation: string | null;
   firstMonth: string;
   lastMonth: string;
-  /** Months whose line in Petrinex's file could not be read: not known, never shown as 0. */
-  unreadableMonths: string[];
 }
 
 export interface ProductionDatabase {
@@ -122,23 +119,24 @@ async function asMember(tx: postgres.TransactionSql, ctx: PetroleumContext) {
 }
 
 /**
- * The history known for some wells: each set of wells looked for by the same loads gives one
- * run of windows (heldMonths); the wells' history is known from the latest of their first months
- * to the latest month. The load named is the latest that looked for any of them. Null when no
- * load looked for them.
+ * The history known for every one of some wells: each well's run of windows (heldMonths), and
+ * the months all of them share, from the latest first month to the earliest last month. Null when
+ * there are no wells, when one of them was never looked for, or when they share no month. The load
+ * named is the latest that looked for any of them.
  */
 async function historyOf(
   tx: postgres.TransactionSql,
   wells: postgres.PendingQuery<postgres.Row[]>,
-): Promise<Omit<ProductionLoad, 'unreadableMonths'> | null> {
-  // Each well's loads, as one text (the connection reads no array type): "4,7,9".
+): Promise<ProductionLoad | null> {
+  // Each well's loads, as one text (the connection reads no array type): "4,7,9"; '' for a well
+  // no load looked for.
   const groups = await tx<{ loads: string }[]>`
-    select distinct loads from (
-      select string_agg(load_id::text, ',' order by load_id) as loads
-      from petro.production_load_wells where uwi in (${wells})
-      group by uwi
-    ) by_well`;
-  if (groups.length === 0) return null;
+    select distinct coalesce((
+      select string_agg(p.load_id::text, ',' order by p.load_id)
+      from petro.production_load_wells p where p.uwi = w.uwi
+    ), '') as loads
+    from (${wells}) w`;
+  if (groups.length === 0 || groups.some((g) => g.loads === '')) return null;
   const loads = new Map(
     (
       await tx<LoadRow[]>`
@@ -154,12 +152,12 @@ async function historyOf(
   for (const { loads: seen } of groups) {
     const rows = seen.split(',').flatMap((id) => loads.get(id) ?? []);
     const held = heldMonths(rows.map((l) => ({ first: l.first_month, last: l.last_month })));
-    if (!held) continue;
+    if (!held) return null;
     if (first === null || held.first > first) first = held.first;
-    if (last === null || held.last > last) last = held.last;
+    if (last === null || held.last < last) last = held.last;
     for (const l of rows) if (!latest || Number(l.id) > Number(latest.id)) latest = l;
   }
-  return latest && first && last
+  return latest && first && last && first <= last
     ? {
         loadedAt: latest.loaded_at.toISOString(),
         formation: latest.formation,
@@ -176,11 +174,7 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
     wellProduction(ctx, uwi) {
       return sql.begin(SNAPSHOT, async (tx) => {
         await asMember(tx, ctx);
-        const history = await historyOf(tx, tx`select ${uwi}::text`);
-        const unreadable = await tx<{ month: string }[]>`
-          select to_char(month, 'YYYY-MM') as month
-          from petro.well_production_unreadable where uwi = ${uwi} order by month`;
-        const load = history && { ...history, unreadableMonths: unreadable.map((r) => r.month) };
+        const load = await historyOf(tx, tx`select ${uwi}::text as uwi`);
         const rows = await tx<(MonthRow & { hours: number | null })[]>`
           select to_char(month, 'YYYY-MM') as month, oil_m3 as oil, gas_e3m3 as gas,
                  water_m3 as water, condensate_m3 as condensate, hours
@@ -191,14 +185,10 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
     formationProduction(ctx, formation) {
       return sql.begin(SNAPSHOT, async (tx) => {
         await asMember(tx, ctx);
-        const wells = tx`select uwi from petro.st37_wells where formation = ${formation}`;
-        const history = await historyOf(tx, wells);
-        const unreadable = await tx<{ month: string }[]>`
-          select distinct to_char(month, 'YYYY-MM') as month
-          from petro.well_production_unreadable
-          where uwi in (select uwi from petro.st37_wells where formation = ${formation})
-          order by month`;
-        const load = history && { ...history, unreadableMonths: unreadable.map((r) => r.month) };
+        const load = await historyOf(
+          tx,
+          tx`select uwi from petro.st37_wells where formation = ${formation}`,
+        );
         const rows = await tx<(MonthRow & { wells: number })[]>`
           select to_char(month, 'YYYY-MM') as month, sum(oil_m3) as oil, sum(gas_e3m3) as gas,
                  sum(water_m3) as water, sum(condensate_m3) as condensate, count(*)::int as wells

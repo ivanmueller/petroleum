@@ -50,8 +50,8 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 const row = (uwi, month, oil, hours = '700') => `${uwi},${month}-01,${oil},,,,${hours}`;
 /** One load as the workflow runs it: the sql step, then psql on what it wrote. */
-function load({ rows, held = [], uwis = [W1, W2, W3], first, last }) {
-  const files = { rows: rows, held, uwis };
+function load({ rows, uwis = [W1, W2, W3], first, last }) {
+  const files = { rows, uwis };
   for (const [name, lines] of Object.entries(files))
     writeFileSync(join(dir, name), lines.length ? `${lines.join('\n')}\n` : '');
   const made = spawnSync(
@@ -61,7 +61,6 @@ function load({ rows, held = [], uwis = [W1, W2, W3], first, last }) {
       LOADER,
       'sql',
       join(dir, 'rows'),
-      join(dir, 'held'),
       join(dir, 'uwis'),
       'duvernay',
       first,
@@ -121,9 +120,9 @@ describe('a Petrinex load adds versions and never removes one', () => {
     assert.equal(versions(), '6', 'the revised February is added beside the first one');
     assert.equal(
       sql(
-        `select versions_added || ' ' || withdrawn || ' ' || held from petro.production_loads order by id desc limit 1`,
+        `select versions_added || ' ' || withdrawn from petro.production_loads order by id desc limit 1`,
       ),
-      '3 0 0',
+      '3 0',
     );
   });
 
@@ -141,26 +140,23 @@ describe('a Petrinex load adds versions and never removes one', () => {
     assert.equal(versions(), '6');
   });
 
-  test('a month not read is not known, never its older figure; a month gone from the file is taken out, never shown as 0', () => {
+  test('a month gone from the file is taken out, never shown as 0', () => {
     const result = load({
-      // W1's February could not be read (held); W3's February has left the file.
-      rows: [row(W2, '2021-02', '1.000'), row(W1, '2021-03', '80.000')],
-      held: [`${W1},2021-02-01`],
+      // W3's February has left the file; W1's is unchanged; W2 appears in February.
+      rows: [
+        row(W1, '2021-02', '95.000'),
+        row(W2, '2021-02', '1.000'),
+        row(W1, '2021-03', '80.000'),
+      ],
       first: '2021-02',
       last: '2021-03',
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(
       current(),
-      '01-01-001-01W4 2021-01=100.000; 01-01-001-01W4 2021-03=80.000; 02-01-001-01W4 2021-01=50.000; 02-01-001-01W4 2021-02=1.000',
+      '01-01-001-01W4 2021-01=100.000; 01-01-001-01W4 2021-02=95.000; 01-01-001-01W4 2021-03=80.000; 02-01-001-01W4 2021-01=50.000; 02-01-001-01W4 2021-02=1.000',
     );
-    assert.equal(
-      sql(
-        `select string_agg(split_part(uwi, '/', 2) || ' ' || to_char(month, 'YYYY-MM'), '; ') from petro.well_production_unreadable where uwi like '${tag}/%'`,
-      ),
-      '01-01-001-01W4 2021-02',
-    );
-    assert.equal(versions(), '9', 'W1 not read, W3 gone, W2 new');
+    assert.equal(versions(), '8', 'W3 gone, W2 new');
     assert.equal(
       sql(
         'select count(*) from petro.production_load_wells where load_id = (select max(id) from petro.production_loads)',
@@ -170,7 +166,7 @@ describe('a Petrinex load adds versions and never removes one', () => {
     );
   });
 
-  test('a month read again after it could not be, or after it left the file, gets a new version', () => {
+  test('a month back in the file gets a new version', () => {
     const result = load({
       rows: [
         row(W1, '2021-02', '95.000'),
@@ -182,16 +178,11 @@ describe('a Petrinex load adds versions and never removes one', () => {
       last: '2021-03',
     });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(current(), /01-01-001-01W4 2021-02=95\.000/);
     assert.match(current(), /03-01-001-01W4 2021-02=10\.000/);
-    assert.equal(
-      sql(`select count(*) from petro.well_production_unreadable where uwi like '${tag}/%'`),
-      '0',
-    );
-    assert.equal(versions(), '11');
+    assert.equal(versions(), '9');
   });
 
-  test('refused whole, nothing written: too many withdrawals, too many held, a stray well, a month twice', () => {
+  test('refused whole, nothing written: too many withdrawals, a stray well, a month twice, a month emptied', () => {
     // 22 wells in the file, then one of them: 21, more than 20, would leave at once.
     const many = Array.from(
       { length: 22 },
@@ -210,34 +201,12 @@ describe('a Petrinex load adds versions and never removes one', () => {
     const cases = [
       { rows: [row(many[0], '2020-01', '1.000')], uwis: many, first: '2020-01', last: '2020-01' },
       {
-        rows: [row(W1, '2021-03', '80.000')],
-        held: Array.from(
-          { length: 21 },
-          (_, i) => `${tag}/${String(i + 40).padStart(2, '0')}-01-001-01W4/0,2021-03-01`,
-        ),
-        uwis: [
-          W1,
-          ...Array.from(
-            { length: 21 },
-            (_, i) => `${tag}/${String(i + 40).padStart(2, '0')}-01-001-01W4/0`,
-          ),
-        ],
-        first: '2021-03',
-        last: '2021-03',
-      },
-      {
         rows: [row(`${tag}/99-01-001-01W4/0`, '2021-03', '1.000')],
         first: '2021-03',
         last: '2021-03',
       },
       {
         rows: [row(W1, '2021-03', '1.000'), row(W1, '2021-03', '2.000')],
-        first: '2021-03',
-        last: '2021-03',
-      },
-      {
-        rows: [row(W1, '2021-03', '1.000')],
-        held: [`${W1},2021-03-01`],
         first: '2021-03',
         last: '2021-03',
       },
@@ -262,6 +231,6 @@ describe('a Petrinex load adds versions and never removes one', () => {
       const result = psql(['-c', statement]);
       assert.notEqual(result.status, 0, statement);
     }
-    assert.equal(versions(), String(11 + 22));
+    assert.equal(versions(), String(9 + 22));
   });
 });
