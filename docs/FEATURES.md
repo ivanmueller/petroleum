@@ -36,7 +36,7 @@ Every new request from the owner is added here, with its open questions, before 
 | ID | What | Status |
 |---|---|---|
 | F-314 | Supabase's default access to new objects in `public` closed; browser tests up to the map | Done: pull request #2, `d344123`. Full row: `docs/CHANGELOG.md` |
-| F-316 | The `Merge policy` check made to run here (its fetch of `main` without credentials fixed). Governance | The fix is done: pull request #4, `062a071`, 2026-11-26 (`docs/reviews/F-316.md`). Still to do: the test its one open finding asks for, F-316-R7-01 (the lookup given a ref that is not a commit); the check seen refusing on test pull requests (step 1.4). The full row is in `docs/CHANGELOG.md` |
+| F-316 | The `Merge policy` check made to run here. Governance | The fix done (pull request #4, `062a071`); still to do: its test F-316-R7-01 and step 1.4. Full row: `docs/CHANGELOG.md` |
 | F-318 | The Claude and Codex review loop made reliable. Governance | The rules done (pull request #5, `7db3a39`); F-318-2 to do. Full row: `docs/CHANGELOG.md` |
 | F-317 | The browser tests draw the map with a stand-in for Mapbox and check the map, its menu and its panels for the signed-in person's email and organization. Closes the carried rows `F-314-R2-01` and `F-314-R4-01` (section A). High (the browser tests' setup); governance too if the CI workflow must change | To do |
 | F-319 | The rules brought in line with 2026-11-26. Governance | Done as F-319-2: pull request #11, `8075c71`. Full row: `docs/CHANGELOG.md` |
