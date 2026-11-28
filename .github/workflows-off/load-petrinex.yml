@@ -58,9 +58,9 @@ jobs:
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
           version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
-          # 27: production keeps every version (F-331). Checked before anything is downloaded.
-          if [ "$version" -lt 27 ]; then
-            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 27)."
+          # 28: a well-month not read is kept as such (F-338). Checked before anything is downloaded.
+          if [ "$version" -lt 28 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 28)."
             exit 1
           fi
       - name: List the wells to look for
@@ -88,6 +88,7 @@ jobs:
           first="$(( $(date -u +%Y) - 4 ))-01"
           now=$(date -u +%Y-%m)
           : > rows.csv
+          : > not-read.csv
           files=0
           last=""
           missing=""
@@ -104,7 +105,7 @@ jobs:
                 exit 1
               fi
               node --experimental-strip-types "$GITHUB_WORKSPACE/scripts/load-petrinex.js" \
-                month "$csv" "$month" uwis.txt >> rows.csv
+                month "$csv" "$month" uwis.txt not-read.csv >> rows.csv
               files=$((files + 1))
               last=$month
             else
@@ -131,7 +132,7 @@ jobs:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
           node --experimental-strip-types scripts/load-petrinex.js sql \
-            "$RUNNER_TEMP/petrinex/rows.csv" "$RUNNER_TEMP/petrinex/uwis.txt" "$FORMATION" "$FIRST_MONTH" "$LAST_MONTH" "$FILES" \
+            "$RUNNER_TEMP/petrinex/rows.csv" "$RUNNER_TEMP/petrinex/not-read.csv" "$RUNNER_TEMP/petrinex/uwis.txt" "$FORMATION" "$FIRST_MONTH" "$LAST_MONTH" "$FILES" \
             0 > "$RUNNER_TEMP/petrinex/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$RUNNER_TEMP/petrinex/load.sql"
       - name: Remove Petrinex's files from the runner

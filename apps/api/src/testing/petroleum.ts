@@ -76,10 +76,13 @@ export function fakePetroleum() {
       Promise.resolve({ load: null, cells: [] }),
     ),
     wellProduction: vi.fn<PetroleumDatabase['wellProduction']>(() =>
-      Promise.resolve({ load: null, months: [] }),
+      Promise.resolve({ load: null, months: [], notRead: [] }),
     ),
     formationProduction: vi.fn<PetroleumDatabase['formationProduction']>(() =>
-      Promise.resolve({ load: null, months: [] }),
+      Promise.resolve({ load: null, months: [], notRead: [] }),
+    ),
+    productionNotRead: vi.fn<PetroleumDatabase['productionNotRead']>(() =>
+      Promise.resolve({ load: null, total: 0, items: [] }),
     ),
     land: vi.fn<PetroleumDatabase['land']>(() =>
       Promise.resolve({ loads: [], agreements: [], offsets: [], freehold: [] }),

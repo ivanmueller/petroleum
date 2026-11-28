@@ -1,5 +1,5 @@
-// Tests of scripts/load-petrinex.js (F-252 step 3; F-331): a month's file becomes rows, or stops
-// the run when a line of a well asked for cannot be read; the rows become one transaction that
+// Tests of scripts/load-petrinex.js (F-252 step 3; F-331; F-338): a month's file becomes rows, and
+// the wells whose line cannot be read become months not read; both become one transaction that
 // only adds versions, under the size guard.
 // Made-up wells and volumes only. What the SQL does in a database: petrinex-loader.db-test.js.
 import assert from 'node:assert/strict';
@@ -40,16 +40,32 @@ writeFileSync(
 );
 const uwis = join(dir, 'uwis.txt');
 writeFileSync(uwis, '00/11-23-030-27W4/2\n00/01-27-030-27W4/0\n');
+const none = join(dir, 'none.csv');
+writeFileSync(none, '');
+/** A fresh, empty not-read file for the month step to append to. */
+let fresh = 0;
+const notReadFile = () => {
+  fresh += 1;
+  const file = join(dir, `not-read-${String(fresh)}.csv`);
+  writeFileSync(file, '');
+  return file;
+};
 
 describe('load-petrinex.js', () => {
   test('month: the rows of the wells asked for, and no others', () => {
-    const out = run('month', vol, '2026-08', uwis);
+    const notRead = notReadFile();
+    const out = run('month', vol, '2026-08', uwis, notRead);
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.stdout, '00/11-23-030-27W4/2,2026-08-01,310.500,120.250,,,744\n');
-    assert.match(out.stderr, /2026-08: 1 of 2 wells produced\./);
+    assert.match(
+      out.stderr,
+      /2026-08: 1 of 2 wells produced; 0 lines of 0 wells could not be read\./,
+    );
+    assert.equal(readFileSync(notRead, 'utf8'), '');
   });
 
-  test('month: a line of a well asked for that cannot be read stops the run, its figures unsaid', () => {
+  // F-338: the well with a line that cannot be read becomes a month not read; the others load.
+  test('month: a well whose line cannot be read is a month not read, the others its rows', () => {
     const odd = join(dir, 'odd.CSV');
     writeFileSync(
       odd,
@@ -57,28 +73,46 @@ describe('load-petrinex.js', () => {
         HEADER,
         '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027W402,310.5,,744',
         '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100112303027W402,12x,,',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100012703027W400,5,,9999',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100020606503W400,9,,100',
       ].join('\n'),
     );
-    const out = run('month', odd, '2026-08', uwis);
-    assert.equal(out.status, 2);
-    assert.equal(out.stdout, '');
+    const notRead = notReadFile();
+    writeFileSync(notRead, '00/11-23-030-27W4/2,2026-07-01\n');
+    const both = join(dir, 'both-uwis.txt');
+    writeFileSync(both, '00/11-23-030-27W4/2\n00/01-27-030-27W4/0\n00/02-06-065-03W4/0\n');
+    const out = run('month', odd, '2026-08', both, notRead);
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, '00/02-06-065-03W4/0,2026-08-01,,9.000,,,100\n');
+    // Appended, sorted by UWI; a volume or hours that cannot be read both hold the well.
+    assert.equal(
+      readFileSync(notRead, 'utf8'),
+      '00/11-23-030-27W4/2,2026-07-01\n00/01-27-030-27W4/0,2026-08-01\n00/11-23-030-27W4/2,2026-08-01\n',
+    );
     assert.match(
       out.stderr,
-      /2026-08: 1 lines of 1 wells asked for could not be read; nothing was loaded\./,
+      /2026-08: 1 of 3 wells produced; 2 lines of 2 wells could not be read\./,
     );
-    assert.doesNotMatch(out.stderr, /310|12x/);
+    // Counts only: no figure, no UWI in the log.
+    assert.doesNotMatch(out.stderr, /310|12x|9999|W4|W40/);
+  });
+
+  test('month: without a not-read file, the run is refused', () => {
+    const out = run('month', vol, '2026-08', uwis);
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, '');
   });
 
   test('month: a wells list with a line that is not a UWI is refused', () => {
     const odd = join(dir, 'odd-uwis.txt');
     writeFileSync(odd, '00/11-23-030-27W4/2\nnot a well\n');
-    const out = run('month', vol, '2026-08', odd);
+    const out = run('month', vol, '2026-08', odd, notReadFile());
     assert.equal(out.status, 2);
     assert.equal(out.stdout, '');
   });
 
   test('month: a file of another month is refused', () => {
-    const out = run('month', vol, '2026-07', uwis);
+    const out = run('month', vol, '2026-07', uwis, notReadFile());
     assert.equal(out.status, 1);
     assert.match(out.stderr, /holds 2026-08, not 2026-07/);
     assert.equal(out.stdout, '');
@@ -97,6 +131,7 @@ describe('load-petrinex.js', () => {
         SCRIPT,
         'sql',
         rows,
+        none,
         uwis,
         'duvernay',
         '2022-01',
@@ -119,7 +154,7 @@ describe('load-petrinex.js', () => {
     assert.match(sql, /insert into petro\.well_production \(/);
     assert.match(
       sql,
-      /values \('https:\/\/www\.petrinex\.gov\.ab\.ca\/publicdata\/API\/Files\/AB\/Vol\/', 'duvernay', '2022-01-01', '2026-08-01', 56, 1, 2, \(select count\(\*\) from changed\), \(select count\(\*\) from gone\)\)/,
+      /values \('https:\/\/www\.petrinex\.gov\.ab\.ca\/publicdata\/API\/Files\/AB\/Vol\/', 'duvernay', '2022-01-01', '2026-08-01', 56, 1, 2, \(select count\(\*\) from changed\), \(select count\(\*\) from gone\), \(select count\(\*\) from not_read_in\)\)/,
     );
     assert.match(
       sql,
@@ -133,43 +168,110 @@ describe('load-petrinex.js', () => {
   test('sql: rows in another form, or none, load nothing', () => {
     const bad = join(dir, 'bad.csv');
     writeFileSync(bad, "00/11-23-030-27W4/2,2026-08-01,1.000'); drop table x; --,,,,\n");
-    const refused = run('sql', bad, uwis, '-', '2026-08', '2026-08', '1', '0');
+    const refused = run('sql', bad, none, uwis, '-', '2026-08', '2026-08', '1', '0');
     assert.equal(refused.status, 2);
     assert.equal(refused.stdout, '');
     assert.doesNotMatch(refused.stderr, /drop table/);
     const empty = join(dir, 'empty.csv');
     writeFileSync(empty, '');
-    assert.equal(run('sql', empty, uwis, '-', '2026-08', '2026-08', '1', '0').status, 2);
+    assert.equal(run('sql', empty, none, uwis, '-', '2026-08', '2026-08', '1', '0').status, 2);
   });
 
   test('sql: a row outside the months read, or a well-month twice, loads nothing', () => {
     const rows = join(dir, 'one.csv');
     writeFileSync(rows, '00/11-23-030-27W4/2,2026-08-01,1.000,,,,1\n');
-    assert.equal(run('sql', rows, uwis, '-', '2026-07', '2026-07', '1', '0').status, 2);
+    assert.equal(run('sql', rows, none, uwis, '-', '2026-07', '2026-07', '1', '0').status, 2);
     const twice = join(dir, 'twice.csv');
     writeFileSync(
       twice,
       '00/11-23-030-27W4/2,2026-08-01,1.000,,,,1\n00/11-23-030-27W4/2,2026-08-01,2.000,,,,1\n',
     );
-    assert.equal(run('sql', twice, uwis, '-', '2026-08', '2026-08', '1', '0').status, 2);
-    assert.equal(run('sql', rows, uwis, '-', '2026-08', '2026-08', '1', '0').status, 0);
+    assert.equal(run('sql', twice, none, uwis, '-', '2026-08', '2026-08', '1', '0').status, 2);
+    assert.equal(run('sql', rows, none, uwis, '-', '2026-08', '2026-08', '1', '0').status, 0);
   });
 
-  // F-331-D1-05: the workflow, still off, calls the loader as it now reads, and needs schema 27
-  // before it downloads anything.
-  test('the workflow hands the loader its wells, and waits for schema 27', () => {
+  // F-338: the months not read are checked as the rows are, and past 20 the run is refused.
+  test('sql: months not read are loaded as such, checked, and past 20 refused', () => {
+    const rows = join(dir, 'nr-rows.csv');
+    writeFileSync(rows, '00/11-23-030-27W4/2,2026-08-01,1.000,,,,1\n');
+    const nr = (name, lines) => {
+      const file = join(dir, name);
+      writeFileSync(file, lines.length ? `${lines.join('\n')}\n` : '');
+      return file;
+    };
+    const one = nr('nr-one.csv', ['00/01-27-030-27W4/0,2026-08-01']);
+    const made = run('sql', rows, one, uwis, '-', '2026-08', '2026-08', '1', '0');
+    assert.equal(made.status, 0, made.stderr);
+    assert.match(
+      made.stdout,
+      /copy not_read_in \(uwi, month\) from stdin with \(format csv\);\n00\/01-27-030-27W4\/0,2026-08-01\n\\\.\n/,
+    );
+    assert.match(
+      made.stdout,
+      /select s\.uwi, s\.month, load\.id, 'not_read' from still_not_read s, load/,
+    );
+    assert.match(
+      made.stdout,
+      /> 20 then\n {4}raise exception 'Too many well-months could not be read/,
+    );
+    assert.doesNotMatch(made.stdout, /\b(delete|truncate|update)\b/i);
+    // Only months not read, no rows: loaded (the file had lines; the wells were looked for).
+    const empty = nr('nr-no-rows.csv', []);
+    assert.equal(run('sql', empty, one, uwis, '-', '2026-08', '2026-08', '1', '0').status, 0);
+    const refused = (file, why) => {
+      const out = run('sql', rows, file, uwis, '-', '2026-08', '2026-08', '1', '0');
+      assert.equal(out.status, 2, why);
+      assert.equal(out.stdout, '', why);
+      assert.doesNotMatch(out.stderr, /W4/, why);
+    };
+    refused(nr('nr-form.csv', ["00/01-27-030-27W4/0,2026-08-01'); drop table x; --"]), 'form');
+    refused(nr('nr-window.csv', ['00/01-27-030-27W4/0,2026-07-01']), 'outside the months read');
+    refused(
+      nr('nr-twice.csv', ['00/01-27-030-27W4/0,2026-08-01', '00/01-27-030-27W4/0,2026-08-01']),
+      'twice',
+    );
+    refused(nr('nr-both.csv', ['00/11-23-030-27W4/2,2026-08-01']), 'both read and not read');
+    refused(nr('nr-other.csv', ['00/03-27-030-27W4/0,2026-08-01']), 'a well not asked for');
+    const many = join(dir, 'many-uwis.txt');
+    const wells = Array.from(
+      { length: 21 },
+      (_, i) => `00/${String(i + 10).padStart(2, '0')}-27-030-27W4/0`,
+    );
+    writeFileSync(many, `${['00/11-23-030-27W4/2', ...wells].join('\n')}\n`);
+    const twenty = nr(
+      'nr-20.csv',
+      wells.slice(0, 20).map((w) => `${w},2026-08-01`),
+    );
+    assert.equal(run('sql', rows, twenty, many, '-', '2026-08', '2026-08', '1', '0').status, 0);
+    const over = nr(
+      'nr-21.csv',
+      wells.map((w) => `${w},2026-08-01`),
+    );
+    const out = run('sql', rows, over, many, '-', '2026-08', '2026-08', '1', '0');
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, '');
+    assert.match(out.stderr, /21 well-months could not be read, more than 20/);
+  });
+
+  // F-331-D1-05, F-338: the workflow, still off, calls the loader as it now reads, and needs
+  // schema 28 before it downloads anything.
+  test('the workflow hands the loader its wells and months not read, and waits for schema 28', () => {
     const workflow = readFileSync(
       fileURLToPath(new URL('../.github/workflows-off/load-petrinex.yml', import.meta.url)),
       'utf8',
     ).replace(/\\\n\s*/g, '');
-    assert.match(workflow, /load-petrinex\.js"\s+month "\$csv" "\$month" uwis\.txt >> rows\.csv/);
     assert.match(
       workflow,
-      /load-petrinex\.js sql "\$RUNNER_TEMP\/petrinex\/rows\.csv" "\$RUNNER_TEMP\/petrinex\/uwis\.txt" "\$FORMATION" "\$FIRST_MONTH" "\$LAST_MONTH" "\$FILES" 0 >/,
+      /load-petrinex\.js"\s+month "\$csv" "\$month" uwis\.txt not-read\.csv >> rows\.csv/,
     );
-    assert.match(workflow, /if \[ "\$version" -lt 27 \]/);
+    assert.match(workflow, /: > rows\.csv\n\s*: > not-read\.csv\n/);
+    assert.match(
+      workflow,
+      /load-petrinex\.js sql "\$RUNNER_TEMP\/petrinex\/rows\.csv" "\$RUNNER_TEMP\/petrinex\/not-read\.csv" "\$RUNNER_TEMP\/petrinex\/uwis\.txt" "\$FORMATION" "\$FIRST_MONTH" "\$LAST_MONTH" "\$FILES" 0 >/,
+    );
+    assert.match(workflow, /if \[ "\$version" -lt 28 \]/);
     assert.ok(
-      workflow.indexOf('-lt 27') < workflow.indexOf('curl '),
+      workflow.indexOf('-lt 28') < workflow.indexOf('curl '),
       'checked before any download',
     );
   });

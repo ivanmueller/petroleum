@@ -49,18 +49,19 @@ before(() => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const row = (uwi, month, oil, hours = '700') => `${uwi},${month}-01,${oil},,,,${hours}`;
-/** One load as the workflow runs it: the sql step, then psql on what it wrote. */
-function load({ rows, uwis = [W1, W2, W3], first, last }) {
-  const files = { rows, uwis };
+/** The SQL step's output, or its refusal. */
+function made({ rows, notRead = [], uwis = [W1, W2, W3], first, last }) {
+  const files = { rows, notRead, uwis };
   for (const [name, lines] of Object.entries(files))
     writeFileSync(join(dir, name), lines.length ? `${lines.join('\n')}\n` : '');
-  const made = spawnSync(
+  return spawnSync(
     process.execPath,
     [
       '--experimental-strip-types',
       LOADER,
       'sql',
       join(dir, 'rows'),
+      join(dir, 'notRead'),
       join(dir, 'uwis'),
       'duvernay',
       first,
@@ -70,15 +71,31 @@ function load({ rows, uwis = [W1, W2, W3], first, last }) {
     ],
     { encoding: 'utf8', env },
   );
-  if (made.status !== 0) return { status: made.status, stderr: made.stderr };
-  const ran = psql(['-v', 'VERBOSITY=sqlstate'], made.stdout);
-  return { status: ran.status, stderr: ran.stderr };
 }
+/** One load as the workflow runs it: the sql step, then psql on what it wrote. */
+function load(files) {
+  const step = made(files);
+  if (step.status !== 0) return { status: step.status, stderr: step.stderr };
+  return run(step.stdout);
+}
+const run = (text) => {
+  const ran = psql(['-v', 'VERBOSITY=sqlstate'], text);
+  return { status: ran.status, stderr: ran.stderr };
+};
 const current = () =>
   sql(
     `select coalesce(string_agg(split_part(uwi, '/', 2) || ' ' || to_char(month, 'YYYY-MM') || '=' || coalesce(oil_m3::text, '-'), '; ' order by uwi, month), '') from petro.well_production_current where uwi like '${tag}/%'`,
   );
 const versions = () => sql(`select count(*) from petro.well_production where uwi like '${tag}/%'`);
+/** A made-up well's months by their latest version's state (F-338), e.g. "2021-01=read". */
+const states = (uwi) =>
+  sql(
+    `select coalesce(string_agg(to_char(month, 'YYYY-MM') || '=' || state, ' ' order by month), '') from (select distinct on (month) month, state from petro.well_production where uwi = '${uwi}' order by month, load_id desc) v`,
+  );
+const notReadNow = () =>
+  sql(
+    `select coalesce(string_agg(split_part(uwi, '/', 2) || ' ' || to_char(month, 'YYYY-MM'), '; ' order by uwi, month), '') from petro.well_production_not_read where uwi like '${tag}/%'`,
+  );
 const loads = () => sql('select count(*) from petro.production_loads');
 
 describe('a Petrinex load adds versions and never removes one', () => {
@@ -232,5 +249,168 @@ describe('a Petrinex load adds versions and never removes one', () => {
       assert.notEqual(result.status, 0, statement);
     }
     assert.equal(versions(), String(9 + 22));
+  });
+});
+
+// F-338: a well whose line cannot be read is recorded as not read for that month; the rest loads.
+// Wells of their own (N1 to N3), so the counts above are not touched.
+describe('a well-month that cannot be read is recorded as not read, and the rest loads', () => {
+  const N1 = `${tag}/71-01-001-01W4/0`;
+  const N2 = `${tag}/72-01-001-01W4/0`;
+  const N3 = `${tag}/73-01-001-01W4/0`;
+  const uwis = [N1, N2, N3];
+  const lastNotRead = () =>
+    sql('select not_read from petro.production_loads order by id desc limit 1');
+
+  test('a well read before turns not read, never keeping its older figure; the others load', () => {
+    assert.equal(
+      load({
+        rows: [row(N1, '2019-01', '10.000'), row(N2, '2019-01', '20.000')],
+        uwis,
+        first: '2019-01',
+        last: '2019-01',
+      }).status,
+      0,
+    );
+    const result = load({
+      rows: [row(N2, '2019-01', '21.000'), row(N3, '2019-01', '30.000')],
+      notRead: [`${N1},2019-01-01`],
+      uwis,
+      first: '2019-01',
+      last: '2019-01',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(states(N1), '2019-01=not_read');
+    assert.equal(notReadNow(), '71-01-001-01W4 2019-01');
+    assert.doesNotMatch(current(), /71-01-001-01W4 2019-01/, 'its older figure is not current');
+    assert.match(current(), /72-01-001-01W4 2019-01=21\.000; 73-01-001-01W4 2019-01=30\.000/);
+    assert.equal(lastNotRead(), '1', 'the load counts the well-month it could not read');
+  });
+
+  test('not read again: no new version, and the load still counts it', () => {
+    const before = versions();
+    const result = load({
+      rows: [row(N2, '2019-01', '21.000'), row(N3, '2019-01', '30.000')],
+      notRead: [`${N1},2019-01-01`],
+      uwis,
+      first: '2019-01',
+      last: '2019-01',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(versions(), before);
+    assert.equal(lastNotRead(), '1');
+  });
+
+  test('read again: a version with its figures', () => {
+    const result = load({
+      rows: [
+        row(N1, '2019-01', '11.000'),
+        row(N2, '2019-01', '21.000'),
+        row(N3, '2019-01', '30.000'),
+      ],
+      uwis,
+      first: '2019-01',
+      last: '2019-01',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(states(N1), '2019-01=read');
+    assert.equal(notReadNow(), '');
+    assert.match(current(), /71-01-001-01W4 2019-01=11\.000/);
+    assert.equal(lastNotRead(), '0');
+  });
+
+  test('a month not read that a later file no longer has is closed as gone from the file', () => {
+    assert.equal(
+      load({
+        rows: [row(N2, '2019-02', '1.000'), row(N3, '2019-02', '1.000')],
+        notRead: [`${N1},2019-02-01`],
+        uwis,
+        first: '2019-02',
+        last: '2019-02',
+      }).status,
+      0,
+    );
+    assert.equal(states(N1), '2019-01=read 2019-02=not_read');
+    const result = load({
+      rows: [row(N2, '2019-02', '1.000'), row(N3, '2019-02', '1.000')],
+      uwis,
+      first: '2019-02',
+      last: '2019-02',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(states(N1), '2019-01=read 2019-02=left_file');
+    assert.equal(notReadNow(), '');
+  });
+
+  // F-338-D1-02: a month whose only well asked for was not read can still be closed.
+  test('a lone month not read, gone from a later file while other months load, is closed', () => {
+    assert.equal(
+      load({
+        rows: [row(N2, '2019-04', '1.000')],
+        notRead: [`${N1},2019-03-01`],
+        uwis,
+        first: '2019-03',
+        last: '2019-04',
+      }).status,
+      0,
+    );
+    assert.equal(notReadNow(), '71-01-001-01W4 2019-03');
+    const result = load({
+      rows: [row(N2, '2019-04', '1.000')],
+      uwis,
+      first: '2019-03',
+      last: '2019-04',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(states(N1), /2019-03=left_file/);
+    assert.equal(notReadNow(), '');
+  });
+
+  test('only months not read, no rows: they are recorded', () => {
+    const result = load({
+      rows: [],
+      notRead: [`${N3},2019-05-01`],
+      uwis,
+      first: '2019-05',
+      last: '2019-05',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(notReadNow(), '73-01-001-01W4 2019-05');
+  });
+
+  test("refused whole, nothing written: past 20 not read, and the SQL's own checks", () => {
+    const many = Array.from(
+      { length: 21 },
+      (_, i) => `${tag}/${String(i + 40).padStart(2, '0')}-02-001-01W4/0`,
+    );
+    const before = [versions(), loads()];
+    const over = load({
+      rows: [row(N2, '2019-06', '1.000')],
+      notRead: many.map((w) => `${w},2019-06-01`),
+      uwis: [...uwis, ...many],
+      first: '2019-06',
+      last: '2019-06',
+    });
+    assert.notEqual(over.status, 0);
+    assert.doesNotMatch(over.stderr, /W4/, 'no UWI is printed');
+    // The SQL's own checks, behind the sql step's: a month both read and not read, and one for a
+    // well not asked for, written into the SQL by hand.
+    const step = made({
+      rows: [row(N2, '2019-06', '1.000')],
+      notRead: [`${N1},2019-06-01`],
+      uwis,
+      first: '2019-06',
+      last: '2019-06',
+    });
+    assert.equal(step.status, 0, step.stderr);
+    for (const [from, to] of [
+      [`${N1},2019-06-01`, `${N2},2019-06-01`],
+      [`${N1},2019-06-01`, `${tag}/98-01-001-01W4/0,2019-06-01`],
+    ]) {
+      const changed = step.stdout.replace(`\n${from}\n\\.`, `\n${to}\n\\.`);
+      assert.notEqual(changed, step.stdout);
+      assert.notEqual(run(changed).status, 0, to);
+    }
+    assert.deepEqual([versions(), loads()], before);
   });
 });

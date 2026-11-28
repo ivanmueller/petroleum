@@ -1,4 +1,4 @@
-import type { ProductionLoad } from './production-db';
+import type { ProductionLoad, ProductionNotRead } from './production-db';
 
 /**
  * Monthly production by well on the oil and gas map (F-252 step 3; docs/FEATURES_OIL_GAS.md).
@@ -9,9 +9,10 @@ import type { ProductionLoad } from './production-db';
 
 /**
  * The oil and gas schema version production needs: the current versions of each well's months
- * (F-331, 20261216010000_petro_production_versions.sql).
+ * (F-331, 20261216010000_petro_production_versions.sql), and the months not read (F-338,
+ * 20261217010000_petro_production_not_read.sql).
  */
-export const PRODUCTION_SCHEMA_VERSION = 27;
+export const PRODUCTION_SCHEMA_VERSION = 28;
 
 export const PRODUCTION_SOURCE_NAME =
   'Petrinex public data, Conventional Volumetric Data, © Government of Alberta';
@@ -35,7 +36,11 @@ export function parseFormation(raw: string | undefined): { formation: string } |
     : 'formation must be the key of a play, such as duvernay.';
 }
 
-export function productionAnswer<M>(load: ProductionLoad | null, months: M[]) {
+export function productionAnswer<M>(
+  load: ProductionLoad | null,
+  months: M[],
+  notRead: readonly string[] = [],
+) {
   return {
     source: {
       name: PRODUCTION_SOURCE_NAME,
@@ -44,8 +49,27 @@ export function productionAnswer<M>(load: ProductionLoad | null, months: M[]) {
       // free files, or was not looked for.
       firstMonth: load?.firstMonth ?? null,
       lastMonth: load?.lastMonth ?? null,
+      // The newest load, so answers of two loads are told apart (F-338-D1-01).
+      revision: load?.revision ?? null,
     },
     units: PRODUCTION_UNITS,
     months,
+    // Months whose line could not be read (F-338): not known, so never shown, added or zero.
+    notRead: [...notRead],
+  };
+}
+
+/** The well-months not read now, for the map (F-338). */
+export function productionNotReadAnswer(found: ProductionNotRead) {
+  return {
+    source: {
+      name: PRODUCTION_SOURCE_NAME,
+      loadedAt: found.load?.loadedAt ?? null,
+      revision: found.load?.revision ?? null,
+    },
+    /** How many well-months the newest load could not read; null for a load before F-338. */
+    latestLoadNotRead: found.load?.notRead ?? null,
+    total: found.total,
+    items: found.items,
   };
 }

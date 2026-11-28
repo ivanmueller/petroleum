@@ -152,4 +152,96 @@ describe('monthly production as petro_api', () => {
       await db.close();
     }
   });
+
+  // F-338: a well's month whose line could not be read is not known: never in `months`, listed in
+  // `notRead`; a play's month is not known when any of its wells' is; the newest load is named.
+  it('leaves out a month not read, lists it, and names the newest load', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const NR_PLAY = 'example_play_not_read';
+    const [A, B] = [`${TAG}/11-01-126-01W6/0`, `${TAG}/12-01-126-01W6/0`];
+    try {
+      await admin`delete from petro.st37_wells where uwi in ${admin([A, B])}`;
+      await admin`
+        insert into petro.st37_wells (uwi, licence_number, status_class, formation,
+          surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
+        values (${A}, '0999011', 'producing', ${NR_PLAY}, -119.9, 59.91, -119.91, 59.91),
+               (${B}, '0999012', 'producing', ${NR_PLAY}, -119.9, 59.92, -119.91, 59.92)`;
+      const [first] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, not_read)
+        values (${SOURCE}, ${NR_PLAY}, '1991-01-01', '1991-02-01', 2, 2, 4, 4, 0, 0) returning id`;
+      await admin`
+        insert into petro.production_load_wells (load_id, uwi)
+        values (${first?.id ?? null}, ${A}), (${first?.id ?? null}, ${B})`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, hours, load_id)
+        values (${A}, '1991-01-01', 10, 700, ${first?.id ?? null}),
+               (${A}, '1991-02-01', 11, 700, ${first?.id ?? null}),
+               (${B}, '1991-01-01', 20, 700, ${first?.id ?? null}),
+               (${B}, '1991-02-01', 21, 700, ${first?.id ?? null})`;
+      // The second load cannot read A's February: its older figure is not shown.
+      const [second] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, not_read)
+        values (${SOURCE}, ${NR_PLAY}, '1991-01-01', '1991-02-01', 2, 2, 3, 0, 0, 1) returning id`;
+      await admin`
+        insert into petro.production_load_wells (load_id, uwi)
+        values (${second?.id ?? null}, ${A}), (${second?.id ?? null}, ${B})`;
+      await admin`
+        insert into petro.well_production (uwi, month, load_id, state)
+        values (${A}, '1991-02-01', ${second?.id ?? null}, 'not_read')`;
+
+      const well = await db.wellProduction(member(), A);
+      expect(well.months.map((m) => m.month)).toEqual(['1991-01']);
+      expect(well.notRead).toEqual(['1991-02']);
+      // The history is still known over the window: the month is known to be not known.
+      expect(well.load).toMatchObject({ firstMonth: '1991-01', lastMonth: '1991-02' });
+      const [newest] = await admin<{ id: string }[]>`
+        select max(id)::text as id from petro.production_loads`;
+      expect(well.load?.revision).toBe(newest?.id);
+      expect((await db.wellProduction(member(), B)).notRead).toEqual([]);
+
+      const play = await db.formationProduction(member(), NR_PLAY);
+      // February has no total: one of the play's wells could not be read.
+      expect(play.months).toEqual([
+        { month: '1991-01', oil: 30, gas: null, water: null, condensate: null, wells: 2 },
+      ]);
+      expect(play.notRead).toEqual(['1991-02']);
+      expect(play.load?.revision).toBe(newest?.id);
+
+      const listed = await db.productionNotRead(member());
+      expect(listed.load).toMatchObject({ revision: newest?.id });
+      expect(listed.total).toBeGreaterThanOrEqual(1);
+      expect(listed.items.length).toBeLessThanOrEqual(100);
+      // Newest month first, then by UWI.
+      const byMonthThenUwi = [...listed.items].sort((x, y) =>
+        x.month === y.month ? (x.uwi < y.uwi ? -1 : 1) : x.month < y.month ? 1 : -1,
+      );
+      expect(listed.items).toEqual(byMonthThenUwi);
+      if (listed.total <= 100) expect(listed.items).toContainEqual({ uwi: A, month: '1991-02' });
+
+      // Read again by a third load: no longer not read, its new figure shown.
+      const [third] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, not_read)
+        values (${SOURCE}, ${NR_PLAY}, '1991-01-01', '1991-02-01', 2, 2, 4, 1, 0, 0) returning id`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, hours, load_id)
+        values (${A}, '1991-02-01', 12, 700, ${third?.id ?? null})`;
+      const again = await db.wellProduction(member(), A);
+      expect(again.notRead).toEqual([]);
+      expect(again.months.map((m) => `${m.month}=${String(m.oil)}`)).toEqual([
+        '1991-01=10',
+        '1991-02=12',
+      ]);
+      expect((await db.formationProduction(member(), NR_PLAY)).notRead).toEqual([]);
+
+      // Without a member nothing is read.
+      const nobody = { ...member(), role: 'stranger' };
+      expect((await db.productionNotRead(nobody)).items).toEqual([]);
+      expect((await db.wellProduction(nobody, A)).notRead).toEqual([]);
+    } finally {
+      await admin`delete from petro.st37_wells where uwi in ${admin([A, B])}`;
+      await admin.end();
+      await db.close();
+    }
+  });
 });
