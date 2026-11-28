@@ -412,16 +412,22 @@ describe('the AER lists as petro_api', () => {
       expect(row).toMatchObject({ place: null, longitude: null });
     }));
 
-  it('knows the months of the rig archives kept (F-282)', () =>
+  it('knows the day files kept from the rig archives of the months asked (F-282, F-330)', () =>
     using(async (db) => {
-      const month = `${String(random(2070, 2099))}-${String(random(1, 12)).padStart(2, '0')}`;
-      await capture(
-        db,
-        'st49',
-        `https://static.aer.ca/prd/data/wells/spud${month}.zip#SPUD${month.slice(5)}01.txt`,
-        unique(),
-      );
-      expect(await db.aerArchiveMonthsKept()).toContain(month);
+      const year = String(random(2070, 2099));
+      const month = `${year}-03`;
+      const other = `${year}-04`;
+      const url = (m: string, name: string) =>
+        `https://static.aer.ca/prd/data/wells/spud${m}.zip#${name}`;
+      await capture(db, 'st49', url(month, 'SPUD0301.txt'), unique());
+      await capture(db, 'st49', url(month, 'SPUD0302.txt'), unique());
+      await capture(db, 'st49', url(other, 'SPUD0401.txt'), unique());
+      expect(await db.aerArchiveDaysKept([month])).toEqual([
+        url(month, 'SPUD0301.txt'),
+        url(month, 'SPUD0302.txt'),
+      ]);
+      expect(await db.aerArchiveDaysKept([month, other])).toContain(url(other, 'SPUD0401.txt'));
+      expect(await db.aerArchiveDaysKept([])).toEqual([]);
     }));
 
   it('shows nothing to a person the Worker did not name', () =>
@@ -466,7 +472,7 @@ describe('the AER job under the load lock', () => {
     try {
       const body = unique();
       await expect(capture(db, 'st1', ST1_URL, body)).rejects.toThrow(/was not started/);
-      await expect(db.aerArchiveMonthsKept()).rejects.toThrow(/was not started/);
+      await expect(db.aerArchiveDaysKept(['2026-09'])).rejects.toThrow(/was not started/);
       expect(await stored(admin, await bodySha256(body))).toBe(0);
     } finally {
       await db.close();

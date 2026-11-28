@@ -4,6 +4,8 @@ import { AER_LICENCE_LIST_HEADER, AER_LICENCE_LIST_URL } from '@grain/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  archiveDayKey,
+  archiveDayKeyOf,
   archiveDayName,
   fetchRigArchive,
   fetchZipEntries,
@@ -17,6 +19,7 @@ import {
   rigArchiveUrl,
   RIGS_SCHEMA_VERSION,
 } from './aer-lists';
+import { MigratedDuringRun } from './aer-lists-db';
 import type { PetroleumFactory } from './petroleum-db';
 import { ENV } from './testing/helpers';
 import { fakePetroleum } from './testing/petroleum';
@@ -137,6 +140,28 @@ describe('the zip reader', () => {
     ]);
     await expect(readZip(many, 100, 1)).rejects.toThrow('too many');
   });
+
+  // F-330-D1-02: the files passed over are never opened, and the files opened have a total.
+  it('opens only the files wanted, and refuses files too large together', async () => {
+    const zip = zipOf([
+      { name: 'SPUD0901.txt', body: 'a'.repeat(600) },
+      { name: 'SPUD0902.txt', body: 'b'.repeat(600) },
+      { name: 'SPUD0903.txt', body: 'c'.repeat(600) },
+    ]);
+    const asked: string[] = [];
+    const some = await readZip(zip, 1_000, 100, {
+      wanted: (name) => {
+        asked.push(name);
+        return name !== 'SPUD0902.txt';
+      },
+      maxTotalBytes: 1_200,
+    });
+    expect(asked).toEqual(['SPUD0901.txt', 'SPUD0902.txt', 'SPUD0903.txt']);
+    expect(some.map((e) => e.name)).toEqual(['SPUD0901.txt', 'SPUD0903.txt']);
+    await expect(readZip(zip, 1_000, 100, { maxTotalBytes: 1_200 })).rejects.toThrow(
+      'too large once opened',
+    );
+  });
 });
 
 describe('the rig archives', () => {
@@ -180,6 +205,33 @@ describe('the rig archives', () => {
       Promise.resolve(new Response('<html></html>', { status: 200 })),
     );
     expect(page.kind).toBe('refused');
+  });
+
+  // F-330: the days kept are passed over unopened; an archive of kept days only is still read.
+  it('passes over the days already kept, and counts them', async () => {
+    const zip = zipOf([
+      { name: 'spud2026-09/SPUD0901.txt', body: 'day one' },
+      { name: 'spud2026-09/SPUD0902.txt', body: 'day two' },
+    ]);
+    const answer = () => Promise.resolve(new Response(zip, { status: 200 }));
+    expect(
+      await fetchRigArchive('https://x.test/a.zip', answer, (name) => name === 'SPUD0901.txt'),
+    ).toMatchObject({ kind: 'ok', alreadyKept: 1, files: [{ name: 'SPUD0902.txt' }] });
+    expect(await fetchRigArchive('https://x.test/a.zip', answer, () => true)).toMatchObject({
+      kind: 'ok',
+      alreadyKept: 2,
+      files: [],
+    });
+  });
+
+  it('knows a kept day by its month and its name in capitals (F-330-D1-01)', () => {
+    expect(
+      archiveDayKeyOf('https://static.aer.ca/prd/data/wells/spud2026-09.zip#SPUD0901.txt'),
+    ).toBe(archiveDayKey('2026-09', 'spud0901.TXT'));
+    expect(archiveDayKey('2026-09', 'SPUD0901.txt')).not.toBe(
+      archiveDayKey('2026-10', 'SPUD0901.txt'),
+    );
+    expect(archiveDayKeyOf('https://static.aer.ca/prd/data/wells/spud2026-09.zip')).toBeNull();
   });
 });
 
@@ -244,17 +296,10 @@ describe('the job, rigs on the map', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps each day of the months not kept yet, at its own address, then reads them first', async () => {
-    petroleum.aerArchiveMonthsKept.mockResolvedValue(['2026-08']);
-    petroleum.aerCapture.mockImplementation((_report, url) =>
-      Promise.resolve({ fileId: `file:${url}`, newFile: true, newEdition: true }),
-    );
-    const zip = zipOf([
-      { name: 'spud2026-09/SPUD0901.txt', body: 'day one' },
-      { name: 'spud2026-09/SPUD0902.txt', body: 'day two' },
-    ]);
-    const asked: string[] = [];
-    const fetchImpl = vi.fn<typeof fetch>((input) => {
+  const kept = (month: string, name: string) => `${rigArchiveUrl(month)}#${name}`;
+  /** Answers September with the zip given, and every other address 404. */
+  function september(zip: Uint8Array, asked: string[] = []) {
+    return vi.fn<typeof fetch>((input) => {
       const url = urlOf(input);
       asked.push(url);
       return Promise.resolve(
@@ -263,23 +308,120 @@ describe('the job, rigs on the map', () => {
           : new Response('missing', { status: 404 }),
       );
     });
-    expect(await refreshAerLists(env, open, fetchImpl)).toEqual({ status: 'done' });
-    // August is kept; September is fetched; October is not posted yet (asked, 404).
-    expect(asked).not.toContain(rigArchiveUrl('2026-08'));
-    expect(asked).toContain(rigArchiveUrl('2026-10'));
+  }
+  const threeDays = zipOf([
+    { name: 'spud2026-09/SPUD0901.txt', body: 'day one' },
+    { name: 'spud2026-09/SPUD0902.txt', body: 'day two' },
+    { name: 'spud2026-09/SPUD0903.txt', body: 'day three' },
+  ]);
+  const capturedUrls = () => petroleum.aerCapture.mock.calls.map((call) => call[1]);
+
+  it('keeps each day of every month not kept yet, at its own address, then reads them first', async () => {
+    petroleum.aerArchiveDaysKept.mockResolvedValue([
+      kept('2026-08', 'SPUD0801.txt'),
+      kept('2026-09', 'SPUD0901.txt'),
+    ]);
+    petroleum.aerCapture.mockImplementation((_report, url) =>
+      Promise.resolve({ fileId: `file:${url}`, newFile: true, newEdition: true }),
+    );
+    const asked: string[] = [];
+    expect(await refreshAerLists(env, open, september(threeDays, asked))).toEqual({
+      status: 'done',
+    });
+    // Every month is asked for, the ones with days kept too; October is not posted yet (404).
+    expect(petroleum.aerArchiveDaysKept).toHaveBeenCalledWith(['2026-08', '2026-09', '2026-10']);
+    for (const month of ['2026-08', '2026-09', '2026-10']) {
+      expect(asked).toContain(rigArchiveUrl(month));
+    }
     const archiveUrl = rigArchiveUrl('2026-09');
+    expect(capturedUrls()).toEqual([`${archiveUrl}#SPUD0902.txt`, `${archiveUrl}#SPUD0903.txt`]);
     expect(petroleum.aerCapture).toHaveBeenCalledWith(
       'st49',
-      `${archiveUrl}#SPUD0901.txt`,
-      'day one',
+      `${archiveUrl}#SPUD0902.txt`,
+      'day two',
       expect.any(String),
       expect.any(Date),
     );
     expect(petroleum.aerFilesToRead).toHaveBeenCalledWith(
       expect.any(Number),
-      [`file:${archiveUrl}#SPUD0901.txt`, `file:${archiveUrl}#SPUD0902.txt`],
+      [`file:${archiveUrl}#SPUD0902.txt`, `file:${archiveUrl}#SPUD0903.txt`],
       150,
     );
+  });
+
+  it('captures nothing from a month whose every day is kept', async () => {
+    petroleum.aerArchiveDaysKept.mockResolvedValue(
+      ['SPUD0901.txt', 'SPUD0902.txt', 'SPUD0903.txt'].map((n) => kept('2026-09', n)),
+    );
+    expect(await refreshAerLists(env, open, september(threeDays))).toEqual({ status: 'done' });
+    expect(petroleum.aerCapture).not.toHaveBeenCalled();
+  });
+
+  // F-330-D1-01: a day renamed only in case is the day kept, never a new edition. Two names for
+  // one day not kept before are both captured, as before (F-330-R1-02).
+  it('takes a day renamed in another case for the day kept, and keeps every new name', async () => {
+    petroleum.aerArchiveDaysKept.mockResolvedValue([kept('2026-09', 'SPUD0901.txt')]);
+    const renamed = zipOf([
+      { name: 'spud2026-09/SPUD0901.TXT', body: 'day one' },
+      { name: 'spud2026-09/SPUD0902.TXT', body: 'not a list' },
+      { name: 'spud2026-09/spud0902.txt', body: 'day two' },
+    ]);
+    expect(await refreshAerLists(env, open, september(renamed))).toEqual({ status: 'done' });
+    const archiveUrl = rigArchiveUrl('2026-09');
+    expect(capturedUrls()).toEqual([`${archiveUrl}#SPUD0902.TXT`, `${archiveUrl}#spud0902.txt`]);
+  });
+
+  // F-330: a run that stops part-way through an archive is completed by the next one.
+  it('leaves a day the database did not keep to the next run, keeping the others', async () => {
+    petroleum.aerCapture
+      .mockResolvedValueOnce({ fileId: 'a', newFile: true, newEdition: true })
+      .mockRejectedValueOnce(Object.assign(new Error('timeout'), { code: '57014' }))
+      .mockResolvedValueOnce({ fileId: 'c', newFile: true, newEdition: true });
+    expect(await refreshAerLists(env, open, september(threeDays))).toEqual({ status: 'done' });
+    const archiveUrl = rigArchiveUrl('2026-09');
+    expect(capturedUrls()).toEqual([
+      `${archiveUrl}#SPUD0901.txt`,
+      `${archiveUrl}#SPUD0902.txt`,
+      `${archiveUrl}#SPUD0903.txt`,
+    ]);
+
+    petroleum = fakePetroleum();
+    petroleum.schemaVersion.mockResolvedValue(RIGS_SCHEMA_VERSION);
+    petroleum.aerArchiveDaysKept.mockResolvedValue([
+      kept('2026-09', 'SPUD0901.txt'),
+      kept('2026-09', 'SPUD0903.txt'),
+    ]);
+    expect(await refreshAerLists(env, open, september(threeDays))).toEqual({ status: 'done' });
+    expect(capturedUrls()).toEqual([`${archiveUrl}#SPUD0902.txt`]);
+  });
+
+  it('stops at a migration in the middle of an archive; the next run keeps the rest', async () => {
+    petroleum.aerCapture
+      .mockResolvedValueOnce({ fileId: 'a', newFile: true, newEdition: true })
+      .mockRejectedValueOnce(new MigratedDuringRun());
+    expect(await refreshAerLists(env, open, september(threeDays))).toEqual({ status: 'migrated' });
+    expect(petroleum.aerCapture).toHaveBeenCalledTimes(2);
+    expect(petroleum.aerFilesToRead).not.toHaveBeenCalled();
+
+    petroleum = fakePetroleum();
+    petroleum.schemaVersion.mockResolvedValue(RIGS_SCHEMA_VERSION);
+    petroleum.aerArchiveDaysKept.mockResolvedValue([kept('2026-09', 'SPUD0901.txt')]);
+    expect(await refreshAerLists(env, open, september(threeDays))).toEqual({ status: 'done' });
+    const archiveUrl = rigArchiveUrl('2026-09');
+    expect(capturedUrls()).toEqual([`${archiveUrl}#SPUD0902.txt`, `${archiveUrl}#SPUD0903.txt`]);
+  });
+
+  // F-330-D1-02: an archive too large once opened is refused and the run goes on.
+  it('refuses an archive too large once opened, and goes on to the reading', async () => {
+    const big = zipOf(
+      Array.from({ length: 12 }, (_, i) => ({
+        name: `spud2026-09/SPUD09${String(i + 1).padStart(2, '0')}.txt`,
+        body: 'x'.repeat(1_900_000),
+      })),
+    );
+    expect(await refreshAerLists(env, open, september(big))).toEqual({ status: 'done' });
+    expect(petroleum.aerCapture).not.toHaveBeenCalled();
+    expect(petroleum.aerFilesToRead).toHaveBeenCalled();
   });
 
   it('reads the list of every licence only for rigs with no location, marking missing ones only after the whole list', async () => {
@@ -309,7 +451,7 @@ describe('the job, rigs on the map', () => {
       Promise.resolve(new Response('missing', { status: 404 })),
     );
     await refreshAerLists(env, open, fetchImpl);
-    expect(petroleum.aerArchiveMonthsKept).not.toHaveBeenCalled();
+    expect(petroleum.aerArchiveDaysKept).not.toHaveBeenCalled();
     expect(petroleum.aerLicencesToLocate).not.toHaveBeenCalled();
   });
 });
