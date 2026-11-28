@@ -250,6 +250,12 @@ export function ProductionCharts({
         <span>{months[0] ? monthLabel(months[0]) : ''}</span>
         <span>{months.at(-1) ? monthLabel(months.at(-1) ?? '') : ''}</span>
       </div>
+      {answer.source.firstMonth === null && (
+        <p className="text-[0.6875rem] text-muted-foreground">
+          Figures kept from earlier loads; their history is not yet confirmed by a full Petrinex
+          load, so a month may be missing.
+        </p>
+      )}
     </div>
   );
 }

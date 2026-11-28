@@ -39,8 +39,13 @@ export interface FormationProductionMonth extends ProductionMonth {
 export interface ProductionLoad {
   loadedAt: string;
   formation: string | null;
-  firstMonth: string;
-  lastMonth: string;
+  /**
+   * The months whose history is known whole for the wells asked about; null while it is not
+   * (no load since F-331 has looked for one of them), when the figures shown are those kept from
+   * earlier loads and nothing confirms that no month is missing (F-331-R3-01, R4-01).
+   */
+  firstMonth: string | null;
+  lastMonth: string | null;
 }
 
 export interface ProductionDatabase {
@@ -120,14 +125,28 @@ async function asMember(tx: postgres.TransactionSql, ctx: PetroleumContext) {
 
 /**
  * The history known for every one of some wells: each well's run of windows (heldMonths), and
- * the months all of them share, from the latest first month to the earliest last month. Null when
- * there are no wells, when one of them was never looked for, or when they share no month. The load
- * named is the latest that looked for any of them.
+ * the months all of them share, from the latest first month to the earliest last month. The load
+ * named is the latest that looked for any of them. When the history is not known (no wells, one
+ * of them never looked for, or no month shared), the months are null and the load named is the
+ * latest load, whose figures are still shown. Null only before any load.
  */
 async function historyOf(
   tx: postgres.TransactionSql,
   wells: postgres.PendingQuery<postgres.Row[]>,
 ): Promise<ProductionLoad | null> {
+  const all = await tx<LoadRow[]>`
+    select id::text as id, loaded_at, formation,
+           to_char(first_month, 'YYYY-MM') as first_month,
+           to_char(last_month, 'YYYY-MM') as last_month
+    from petro.production_loads order by id`;
+  const newest = all.at(-1);
+  if (!newest) return null;
+  const unknown = {
+    loadedAt: newest.loaded_at.toISOString(),
+    formation: newest.formation,
+    firstMonth: null,
+    lastMonth: null,
+  };
   // Each well's loads, as one text (the connection reads no array type): "4,7,9"; '' for a well
   // no load looked for.
   const groups = await tx<{ loads: string }[]>`
@@ -136,23 +155,15 @@ async function historyOf(
       from petro.production_load_wells p where p.uwi = w.uwi
     ), '') as loads
     from (${wells}) w`;
-  if (groups.length === 0 || groups.some((g) => g.loads === '')) return null;
-  const loads = new Map(
-    (
-      await tx<LoadRow[]>`
-        select id::text as id, loaded_at, formation,
-               to_char(first_month, 'YYYY-MM') as first_month,
-               to_char(last_month, 'YYYY-MM') as last_month
-        from petro.production_loads order by id`
-    ).map((l) => [l.id, l]),
-  );
+  if (groups.length === 0 || groups.some((g) => g.loads === '')) return unknown;
+  const loads = new Map(all.map((l) => [l.id, l]));
   let first: string | null = null;
   let last: string | null = null;
   let latest: LoadRow | null = null;
   for (const { loads: seen } of groups) {
     const rows = seen.split(',').flatMap((id) => loads.get(id) ?? []);
     const held = heldMonths(rows.map((l) => ({ first: l.first_month, last: l.last_month })));
-    if (!held) return null;
+    if (!held) return unknown;
     if (first === null || held.first > first) first = held.first;
     if (last === null || held.last < last) last = held.last;
     for (const l of rows) if (!latest || Number(l.id) > Number(latest.id)) latest = l;
@@ -164,7 +175,7 @@ async function historyOf(
         firstMonth: first,
         lastMonth: last,
       }
-    : null;
+    : unknown;
 }
 
 const SNAPSHOT = 'isolation level repeatable read read only';

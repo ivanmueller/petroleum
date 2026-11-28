@@ -177,6 +177,22 @@ describe('legs known over different months', () => {
   });
 });
 
+// F-331-R4-01: figures kept from before F-331, whose history no new load has confirmed yet, are
+// shown with a note, never hidden and never presented as a whole history.
+describe('figures whose history is not confirmed', () => {
+  it('shows them, with a note', async () => {
+    const kept: ProductionAnswer = {
+      ...WELL,
+      source: { ...SOURCE, firstMonth: null, lastMonth: null },
+    };
+    mockApi({ [WELL_PATH]: () => Response.json(kept) });
+    render(<WellProduction uwis={[UWI]} organizationId="org-a" token="t" />);
+    expect(
+      await screen.findByText(/their history is not yet confirmed by a full Petrinex load/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('FormationProduction', () => {
   it('shows the total by month, and the month pointed at in every chart', async () => {
     mockApi({

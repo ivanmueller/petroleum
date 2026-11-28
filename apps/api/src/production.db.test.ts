@@ -28,14 +28,15 @@ const member = () => ({
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const pick = () => LETTERS.charAt(Math.floor(Math.random() * LETTERS.length));
 const TAG = `${pick()}${pick()}`;
-const [ONE, TWO, THREE, FOUR, FIVE] = [
+const [ONE, TWO, THREE, FOUR, FIVE, SIX] = [
   `${TAG}/01-01-126-01W6/0`,
   `${TAG}/02-01-126-01W6/2`,
   `${TAG}/04-01-126-01W6/0`,
   `${TAG}/05-01-126-01W6/0`,
   `${TAG}/06-01-126-01W6/0`,
+  `${TAG}/07-01-126-01W6/0`,
 ];
-const UWIS = [ONE, TWO, THREE, FOUR, FIVE];
+const UWIS = [ONE, TWO, THREE, FOUR, FIVE, SIX];
 const PLAY = 'example_play';
 const SOURCE = 'https://www.petrinex.gov.ab.ca/publicdata/API/Files/AB/Vol/';
 
@@ -96,8 +97,26 @@ describe('monthly production as petro_api', () => {
         firstMonth: '1990-02',
         lastMonth: '1990-03',
       });
-      // A well no load looked for has no history at all.
-      expect((await db.wellProduction(member(), `${TAG}/09-01-126-01W6/0`)).load).toBeNull();
+      // A well no load looked for has no known history: the months are null.
+      expect((await db.wellProduction(member(), `${TAG}/09-01-126-01W6/0`)).load).toMatchObject({
+        firstMonth: null,
+        lastMonth: null,
+      });
+      // F-331-R4-01: THREE's January was kept from the first load, which did look for it; a figure
+      // kept from before F-331 (here SIX, whose load recorded no wells) is still read, its
+      // history not known.
+      const [old] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
+        values (${SOURCE}, ${PLAY}, '1989-01-01', '1989-12-01', 12, 1, 1) returning id`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, load_id)
+        values (${SIX}, '1989-06-01', 12.5, ${old?.id ?? null})`;
+      const kept = await db.wellProduction(member(), SIX);
+      expect(kept.months).toEqual([
+        { month: '1989-06', oil: 12.5, gas: null, water: null, condensate: null, hours: null },
+      ]);
+      expect(kept.load).toMatchObject({ firstMonth: null, lastMonth: null });
+      expect(kept.load?.loadedAt).toEqual(expect.any(String));
       expect((await db.wellProduction(member(), `${TAG}/03-01-126-01W6/0`)).months).toEqual([]);
 
       const formation = await db.formationProduction(member(), PLAY);
@@ -119,7 +138,10 @@ describe('monthly production as petro_api', () => {
         insert into petro.st37_wells (uwi, licence_number, status_class, formation,
           surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
         values (${FIVE}, '0999005', 'producing', ${PLAY}, -119.9, 59.98, -119.91, 59.98)`;
-      expect((await db.formationProduction(member(), PLAY)).load).toBeNull();
+      expect((await db.formationProduction(member(), PLAY)).load).toMatchObject({
+        firstMonth: null,
+        lastMonth: null,
+      });
 
       // Without a member the rows are not read at all.
       const nobody = { ...member(), role: 'stranger' };
