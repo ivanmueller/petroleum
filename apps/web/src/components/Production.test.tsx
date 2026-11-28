@@ -188,8 +188,51 @@ describe('figures whose history is not confirmed', () => {
     mockApi({ [WELL_PATH]: () => Response.json(kept) });
     render(<WellProduction uwis={[UWI]} organizationId="org-a" token="t" />);
     expect(
-      await screen.findByText(/their history is not yet confirmed by a full Petrinex load/),
+      await screen.findByText(
+        /not yet confirmed by a full Petrinex load: a month, or a well or leg in a total, may be missing/,
+      ),
     ).toBeInTheDocument();
+  });
+
+  it('says a well with nothing kept is not confirmed, never that it reported nothing', async () => {
+    const none: ProductionAnswer = {
+      source: { ...SOURCE, firstMonth: null, lastMonth: null },
+      months: [],
+    };
+    mockApi({ [WELL_PATH]: () => Response.json(none) });
+    render(<WellProduction uwis={[UWI]} organizationId="org-a" token="t" />);
+    expect(
+      await screen.findByText(
+        'No production kept for this well, whose history is not yet confirmed by a full Petrinex load.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No production reported/)).toBeNull();
+  });
+
+  // F-331-R5-01: a play's total while one of its wells has no confirmed history.
+  it("says a play's total may leave out a well", async () => {
+    const partial: ProductionAnswer = {
+      source: { ...SOURCE, firstMonth: null, lastMonth: null },
+      months: [{ month: '2026-08', oil: 50, gas: null, water: null, condensate: null, wells: 1 }],
+    };
+    mockApi({ [FORMATION_PATH]: () => Response.json(partial) });
+    render(
+      <FormationProduction formation="duvernay" name="Duvernay" organizationId="org-a" token="t" />,
+    );
+    expect(
+      await screen.findByText(/a month, or a well or leg in a total, may be missing/),
+    ).toBeInTheDocument();
+  });
+
+  it('spaces the months read by the calendar, a month without a line left as a gap', () => {
+    const kept: ProductionAnswer = {
+      ...WELL,
+      source: { ...SOURCE, firstMonth: null, lastMonth: null },
+    };
+    expect(productSeries(kept, 'oil')).toMatchObject({
+      months: ['2026-06', '2026-07', '2026-08', '2026-09'],
+      values: [400, null, 310.5, 250],
+    });
   });
 });
 

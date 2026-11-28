@@ -78,10 +78,12 @@ export function productSeries(
 ): { months: string[]; values: (number | null)[]; total: number; any: boolean } {
   const { firstMonth, lastMonth } = answer.source;
   const byMonth = new Map(answer.months.map((m) => [m.month, m[product]]));
-  const months =
-    firstMonth && lastMonth
-      ? petrinexMonths(firstMonth, lastMonth)
-      : answer.months.map((m) => m.month);
+  // Every calendar month in between, so a month with no line is a gap, never closed up: over the
+  // history known, or, when it is not known, from the first month read to the last (F-331-R5-03).
+  const read = answer.months.map((m) => m.month).sort();
+  const from = firstMonth ?? read[0];
+  const to = lastMonth ?? read.at(-1);
+  const months = from && to && from <= to ? petrinexMonths(from, to) : read;
   const values = months.map((m) => byMonth.get(m) ?? null);
   let total = 0;
   for (const v of values) total += v ?? 0;
@@ -252,8 +254,8 @@ export function ProductionCharts({
       </div>
       {answer.source.firstMonth === null && (
         <p className="text-[0.6875rem] text-muted-foreground">
-          Figures kept from earlier loads; their history is not yet confirmed by a full Petrinex
-          load, so a month may be missing.
+          Figures kept from earlier loads, not yet confirmed by a full Petrinex load: a month, or a
+          well or leg in a total, may be missing, so each figure is the sum of the lines kept.
         </p>
       )}
     </div>
@@ -411,7 +413,9 @@ export function WellProduction({
   if (answer.months.length === 0) {
     return (
       <p className="mt-2 text-xs text-muted-foreground">
-        No production reported{firstMonth ? ` since ${monthLabel(firstMonth)}` : ''}.
+        {firstMonth
+          ? `No production reported since ${monthLabel(firstMonth)}.`
+          : 'No production kept for this well, whose history is not yet confirmed by a full Petrinex load.'}
       </p>
     );
   }
