@@ -16,10 +16,10 @@ select pg_advisory_xact_lock(732303230323);
 --
 -- The rows already here were all written by the latest load (each load replaced the table whole;
 -- the only change since, 20261213010000_petro_waterflood_removed.sql, deleted other wells' rows),
--- so they become versions of that load. The wells it looked for were the ST37 wells then held
--- (.github/workflows-off/load-petrinex.yml lists them all): the wells with a row from it, and every
--- well of a formation whose wells have not been loaded again since (a load of a formation's wells
--- replaces that formation's, scripts/load-st37.js). Any other well counts from the first load
+-- so they become versions of that load. No well is recorded as looked for by that load or any
+-- earlier one: the copied loader that made them passed over a line it could not read and loaded
+-- the rest, recording nothing of it, so no history made by it is known whole (F-331-R3-01; the
+-- owner, 2026-11-28). A well's history counts from the first load
 -- after this one. Tests: tests/database/petro_production_versions.test.sql.
 
 do $$
@@ -63,15 +63,6 @@ create table petro.production_load_wells (
 );
 -- A well's loads, for its history.
 create index production_load_wells_by_well on petro.production_load_wells (uwi, load_id);
-
-insert into petro.production_load_wells (load_id, uwi)
-select distinct load_id, uwi from petro.well_production
-union
-select latest.id, w.uwi
-from petro.st37_wells w,
-     (select id, loaded_at from petro.production_loads order by id desc limit 1) latest
-where (select max(l.loaded_at) from petro.st37_loads l
-       where l.formation is not distinct from w.formation) < latest.loaded_at;
 
 alter table petro.production_load_wells enable row level security;
 create policy production_load_wells_read on petro.production_load_wells

@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(28);
+select plan(29);
 
 select ok((select petro.schema_version()) >= 27, 'the schema is at version 27 or later');
 select has_column('petro', 'well_production', 'load_id', 'each version names its load');
@@ -15,6 +15,14 @@ select has_column('petro', 'well_production', 'state', 'and whether it was read 
 select col_is_pk('petro', 'well_production', array['uwi', 'month', 'load_id'],
                  'a well''s month has one version a load');
 select has_column('petro', 'production_loads', 'withdrawn', 'a load counts the well-months that left the file');
+
+-- F-331-R3-01: no load made before this change counts as having looked for any well (versions_added
+-- is null only for those loads), so no history made by the copied loader counts as whole.
+select is(
+  (select count(*)::int from petro.production_load_wells w
+   join petro.production_loads l on l.id = w.load_id where l.versions_added is null),
+  0, 'no earlier load is recorded as having looked for a well'
+);
 
 -- Two loads of made-up figures: the second revises January, withdraws February, adds March, and
 -- leaves April as the first read it.
