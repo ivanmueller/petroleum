@@ -173,7 +173,9 @@ async function historyOf(
     select id::text as id, loaded_at, formation,
            to_char(first_month, 'YYYY-MM') as first_month,
            to_char(last_month, 'YYYY-MM') as last_month
-    from petro.production_loads order by id`;
+    from petro.production_loads l
+    -- The table's number, not the text it is given out as (F-338-R1-01): 10 comes after 9.
+    order by l.id`;
   const newest = all.at(-1);
   if (!newest) return null;
   const revision = newest.id;
@@ -272,7 +274,9 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
         await asMember(tx, ctx);
         const [newest] = await tx<{ id: string; loaded_at: Date; not_read: number | null }[]>`
           select id::text as id, loaded_at, not_read
-          from petro.production_loads order by id desc limit 1`;
+          from petro.production_loads l
+          -- The table's number, not the text it is given out as (F-338-R1-01).
+          order by l.id desc limit 1`;
         const [count] = await tx<{ total: number }[]>`
           select count(*)::int as total from petro.well_production_not_read`;
         const items = await tx<{ uwi: string; month: string }[]>`

@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
+import { useState } from 'react';
 
 import { cn } from '../lib/utils';
 
@@ -172,18 +173,30 @@ export function FilterChip({
   );
 }
 
-/** A part of a section folded away until asked for: its name, and a few words beside it. */
+/**
+ * A part of a section folded away until asked for: its name, and a few words beside it. With
+ * `mountWhenOpen`, what it holds exists only while it is open, so each opening reads afresh
+ * (F-338-R1-02: production is asked again each time it is opened).
+ */
 export function Fold({
   label,
   note,
+  mountWhenOpen = false,
   children,
 }: {
   label: string;
   note?: React.ReactNode;
+  mountWhenOpen?: boolean;
   children: React.ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="group border-t pt-2.5">
+    <details
+      className="group border-t pt-2.5"
+      onToggle={(event) => {
+        setOpen(event.currentTarget.open);
+      }}
+    >
       <summary className="flex cursor-pointer list-none items-center gap-2 select-none [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden="true"
@@ -196,7 +209,7 @@ export function Fold({
           </span>
         )}
       </summary>
-      <div className="mt-2.5 flex flex-col gap-2">{children}</div>
+      <div className="mt-2.5 flex flex-col gap-2">{!mountWhenOpen || open ? children : null}</div>
     </details>
   );
 }

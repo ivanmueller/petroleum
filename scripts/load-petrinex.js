@@ -137,6 +137,17 @@ export function sqlFor({ rows, notRead = [], uwis }, formation, first, last, fil
     '  from petro.well_production',
     `  where uwi in (select uwi from looked_for) and ${window}`,
     '  order by uwi, month, load_id desc;',
+    // Nothing found at all: refused, unless all it does is close months not read before that the
+    // files no longer have (F-338-R1-03). A month read before that now has nothing is refused
+    // below whatever the run holds.
+    'do $$',
+    'begin',
+    '  if not exists (select 1 from incoming) and not exists (select 1 from not_read_in)',
+    "     and not exists (select 1 from latest where state = 'not_read') then",
+    "    raise exception 'No production found for these wells: nothing was loaded.';",
+    '  end if;',
+    'end',
+    '$$;',
     // New, back in the file, or with any figure different: a new version.
     'create temp table changed on commit drop as',
     '  select i.* from incoming i left join latest l using (uwi, month)',
@@ -295,8 +306,8 @@ function mainSql([rowsFile, notReadFile, uwisFile, formationArg, first, last, fi
     fail(
       `${String(notRead.length)} well-months could not be read, more than ${String(MOST_NOT_READ)}: the file's form may have changed; nothing was loaded.`,
     );
-  if (rows.length === 0 && notRead.length === 0)
-    fail('No production found for these wells: nothing was loaded.');
+  // A run with no rows and nothing not read goes on to the SQL, which loads it only to close
+  // months not read before that the files no longer have (F-338-R1-03).
   process.stdout.write(sqlFor({ rows, notRead, uwis }, formation, first, last, files, bytes));
 }
 

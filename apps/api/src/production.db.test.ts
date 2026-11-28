@@ -167,6 +167,18 @@ describe('monthly production as petro_api', () => {
           surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
         values (${A}, '0999011', 'producing', ${NR_PLAY}, -119.9, 59.91, -119.91, 59.91),
                (${B}, '0999012', 'producing', ${NR_PLAY}, -119.9, 59.92, -119.91, 59.92)`;
+      // F-338-R1-01: enough loads that the second below, the newest, would not be last if the
+      // numbers were sorted as text (an earlier load's number, as text, sorts after its own: 9
+      // after 10), so the test fails if the newest is found by the text.
+      for (;;) {
+        const [top] = await admin<{ max: string; text: string }[]>`
+          select coalesce(max(id), 0)::text as max, coalesce(max(id::text), '') as text
+          from petro.production_loads`;
+        if (String(Number(top?.max ?? '0') + 2) < (top?.text ?? '')) break;
+        await admin`
+          insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
+          values (${SOURCE}, ${NR_PLAY}, '1980-01-01', '1980-01-01', 1, 0, 0)`;
+      }
       const [first] = await admin<{ id: string }[]>`
         insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, not_read)
         values (${SOURCE}, ${NR_PLAY}, '1991-01-01', '1991-02-01', 2, 2, 4, 4, 0, 0) returning id`;
@@ -198,6 +210,7 @@ describe('monthly production as petro_api', () => {
       const [newest] = await admin<{ id: string }[]>`
         select max(id)::text as id from petro.production_loads`;
       expect(well.load?.revision).toBe(newest?.id);
+      expect(newest?.id).toBe(second?.id);
       expect((await db.wellProduction(member(), B)).notRead).toEqual([]);
 
       const play = await db.formationProduction(member(), NR_PLAY);
@@ -209,7 +222,7 @@ describe('monthly production as petro_api', () => {
       expect(play.load?.revision).toBe(newest?.id);
 
       const listed = await db.productionNotRead(member());
-      expect(listed.load).toMatchObject({ revision: newest?.id });
+      expect(listed.load).toMatchObject({ revision: newest?.id, notRead: 1 });
       expect(listed.total).toBeGreaterThanOrEqual(1);
       expect(listed.items.length).toBeLessThanOrEqual(100);
       // Newest month first, then by UWI.

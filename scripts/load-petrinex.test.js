@@ -172,9 +172,13 @@ describe('load-petrinex.js', () => {
     assert.equal(refused.status, 2);
     assert.equal(refused.stdout, '');
     assert.doesNotMatch(refused.stderr, /drop table/);
+    // No rows and nothing not read: the SQL decides (it refuses, unless all the run does is close
+    // months not read before; F-338-R1-03).
     const empty = join(dir, 'empty.csv');
     writeFileSync(empty, '');
-    assert.equal(run('sql', empty, none, uwis, '-', '2026-08', '2026-08', '1', '0').status, 2);
+    const nothing = run('sql', empty, none, uwis, '-', '2026-08', '2026-08', '1', '0');
+    assert.equal(nothing.status, 0, nothing.stderr);
+    assert.match(nothing.stdout, /No production found for these wells: nothing was loaded\./);
   });
 
   test('sql: a row outside the months read, or a well-month twice, loads nothing', () => {

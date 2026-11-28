@@ -366,6 +366,26 @@ describe('a well-month that cannot be read is recorded as not read, and the rest
     assert.equal(notReadNow(), '');
   });
 
+  // F-338-R1-03: a run that finds nothing at all only closes months not read before.
+  test('a run with nothing in it closes a month not read before, and is refused otherwise', () => {
+    assert.equal(
+      load({ rows: [], notRead: [`${N2},2018-01-01`], uwis, first: '2018-01', last: '2018-01' })
+        .status,
+      0,
+    );
+    assert.equal(notReadNow(), '72-01-001-01W4 2018-01');
+    const result = load({ rows: [], uwis, first: '2018-01', last: '2018-01' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(states(N2), /2018-01=left_file/);
+    assert.equal(notReadNow(), '');
+    // Nothing found and nothing to close: refused, nothing written.
+    const before = [versions(), loads()];
+    const refused = load({ rows: [], uwis, first: '2018-01', last: '2018-01' });
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /P0001/, 'refused by the load itself');
+    assert.deepEqual([versions(), loads()], before);
+  });
+
   test('only months not read, no rows: they are recorded', () => {
     const result = load({
       rows: [],
