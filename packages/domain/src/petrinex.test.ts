@@ -6,6 +6,7 @@ import {
   petrinexMonth,
   petrinexMonths,
   PETRINEX_MOST_RECORD,
+  petrinexRecords,
   petrinexThousandths,
   petrinexWellUwi,
 } from './petrinex';
@@ -186,6 +187,36 @@ describe('petrinexMonth', () => {
     expect(named.wells.get(UWI)?.oil).toBe(30000);
   });
 
+  // F-339-R1-01: a quote inside an unquoted field joins nothing, so no line between is lost.
+  it('takes a stray quote inside an unquoted field as a character', () => {
+    const stray = (name: string) =>
+      `2026-08,0001,${name},ABBT0000001,2026-10-20,FUEL,GAS,ABWI${WELL},AB,WI,${WELL},5,,,`;
+    const { wells, skipped, held } = petrinexMonth(
+      [
+        HEADER,
+        line('PROD', 'OIL', 'WI', WELL, '10'),
+        stray('EXAMPLE 5" PIPE'),
+        line('PROD', 'OIL', 'WI', WELL, '20'),
+        stray('EXAMPLE "QUOTED'),
+      ],
+      '2026-08',
+      uwis,
+    );
+    expect(wells.get(UWI)?.oil).toBe(30000);
+    expect(skipped).toBe(0);
+    expect(held.size).toBe(0);
+  });
+
+  it('refuses text after a closing quote', () => {
+    expect(() =>
+      petrinexMonth(
+        [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('"PROD"X', 'OIL', 'WI', WELL, '20')],
+        '2026-08',
+        uwis,
+      ),
+    ).toThrow(/text after a closing quote/);
+  });
+
   it('refuses a quote that never closes, and a record longer than it takes', () => {
     expect(() =>
       petrinexMonth(
@@ -223,6 +254,31 @@ describe('petrinexMonth', () => {
     expect(() => petrinexMonth([], '2026-08', uwis)).toThrow(/empty/);
     // F-331-R1-02: a header and nothing else is not a month's file.
     expect(() => petrinexMonth([HEADER, '', '\r'], '2026-08', uwis)).toThrow(/no lines/);
+  });
+});
+
+describe('petrinexRecords', () => {
+  const read = (lines: string[]) => [...petrinexRecords(lines)].map((r) => r.fields);
+
+  it('splits fields, quoted or not, and keeps a quote inside an unquoted field', () => {
+    expect(read(['﻿a,b', '', 'c,"d, e","say ""hi""",', 'x"y,z\r'])).toEqual([
+      ['a', 'b'],
+      ['c', 'd, e', 'say "hi"', ''],
+      ['x"y', 'z'],
+    ]);
+  });
+
+  it('runs a quoted field over its line breaks, blank lines included', () => {
+    expect(read(['a,"b', '', 'c",d', 'e'])).toEqual([['a', 'b\n\nc', 'd'], ['e']]);
+    expect([...petrinexRecords(['a,"b', 'c"'])][0]?.text).toBe('a,"b\nc"');
+  });
+
+  it('refuses a quote that never closes and text after a closing quote, naming no field', () => {
+    expect(() => read(['a,"SECRET'])).toThrow(/never closes/);
+    expect(() => read(['a,"b"SECRET,c'])).toThrow(/text after a closing quote/);
+    for (const bad of [['a,"SECRET'], ['a,"b"SECRET,c']]) {
+      expect(() => read(bad)).not.toThrow(/SECRET/);
+    }
   });
 });
 

@@ -7,33 +7,6 @@
  * (docs/DECISIONS.md, 2026-11-20): non-commercial, members only, never exported.
  */
 
-/**
- * One line of a CSV file as its fields (quotes doubled inside quoted fields). Its own copy of
- * st37.ts's reader: the loader script runs this file with Node directly, which follows no
- * import between the package's files.
- */
-function csvFields(line: string): string[] {
-  const out: string[] = [];
-  let field = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line.charAt(i);
-    if (quoted) {
-      if (ch !== '"') field += ch;
-      else if (line.charAt(i + 1) === '"') {
-        field += '"';
-        i += 1;
-      } else quoted = false;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ',') {
-      out.push(field);
-      field = '';
-    } else field += ch;
-  }
-  out.push(field);
-  return out;
-}
-
 /** A well's production in one month. Volumes in thousandths (of m3, or of e3m3 for gas). */
 export interface PetrinexWellMonth {
   oil: number | null;
@@ -53,11 +26,77 @@ const PRODUCTS: Record<string, 'oil' | 'gas' | 'water' | 'condensate'> = {
 /** The longest record taken, in characters: a quote left open would otherwise take the file. */
 export const PETRINEX_MOST_RECORD = 65_536;
 
-/** How many quote marks a text holds: a record is whole when the count is even. */
-function quotes(text: string): number {
-  let n = 0;
-  for (let i = text.indexOf('"'); i >= 0; i = text.indexOf('"', i + 1)) n += 1;
-  return n;
+/** One record of the file: its text, and its fields. */
+export interface PetrinexRecord {
+  text: string;
+  fields: string[];
+}
+
+/**
+ * The file's records, from its lines as split at each line break (F-339). A quote opens a quoted
+ * field only at the start of a field; inside an unquoted field it is a character like any other
+ * (F-339-R1-01). In a quoted field a doubled quote is one quote, and a line break is part of the
+ * field, so the record goes on over the next line. After a closing quote only a comma or the
+ * record's end may come. Blank lines between records are passed over; a byte order mark before
+ * the first is dropped. Throws when a quote never closes, after a closing quote comes anything
+ * else, or a record passes `PETRINEX_MOST_RECORD` characters. No message names a field.
+ */
+export function* petrinexRecords(lines: Iterable<string>): Generator<PetrinexRecord> {
+  let first = true;
+  let text = '';
+  let fields: string[] = [];
+  let field = '';
+  // Where the reader is: at a field's start, in an unquoted one, in a quoted one, or just after
+  // a quoted one's closing quote.
+  let mode: 'start' | 'plain' | 'quoted' | 'closed' = 'start';
+  for (const raw of lines) {
+    let piece = raw.replace(/\r$/, '');
+    if (first && piece.charCodeAt(0) === 0xfeff) piece = piece.slice(1);
+    first = false;
+    const open = mode === 'quoted';
+    if (!open && piece === '') continue;
+    if (open) {
+      text += `\n${piece}`;
+      field += '\n';
+    } else {
+      text = piece;
+      fields = [];
+      field = '';
+      mode = 'start';
+    }
+    if (text.length > PETRINEX_MOST_RECORD) {
+      throw new Error('A record of the file is longer than any the reader takes.');
+    }
+    // Most records hold no quote: their fields are the text split at its commas.
+    if (!open && !piece.includes('"')) {
+      yield { text, fields: piece.split(',') };
+      continue;
+    }
+    for (let i = 0; i < piece.length; i += 1) {
+      const ch = piece.charAt(i);
+      if (mode === 'quoted') {
+        if (ch !== '"') field += ch;
+        else if (piece.charAt(i + 1) === '"') {
+          field += '"';
+          i += 1;
+        } else mode = 'closed';
+      } else if (ch === ',') {
+        fields.push(field);
+        field = '';
+        mode = 'start';
+      } else if (mode === 'closed') {
+        throw new Error('A record of the file has text after a closing quote.');
+      } else if (mode === 'start' && ch === '"') mode = 'quoted';
+      else {
+        field += ch;
+        mode = 'plain';
+      }
+    }
+    if (mode === 'quoted') continue;
+    fields.push(field);
+    yield { text, fields };
+  }
+  if (mode === 'quoted') throw new Error('A quote in the file never closes.');
 }
 
 /** The columns read, by their names in the file's first line. */
@@ -109,11 +148,10 @@ export interface PetrinexMonthResult {
 }
 
 /**
- * Reads one month's file, record by record (the first is the header), and keeps the production
- * of the wells in `uwis`. A record is one line, or several when a quoted field holds a line
- * break: lines are joined until the record's quotes close (F-339-D1-01, the owner's choice of
- * 2026-11-29), so no piece of a record is passed over unread. A quote that never closes, or a
- * record longer than `PETRINEX_MOST_RECORD` characters, is an error. A record of another month
+ * Reads one month's file, record by record as `petrinexRecords` reads them (the first is the
+ * header), and keeps the production of the wells in `uwis`. A record is one line, or several
+ * when a quoted field holds a line break (F-339-D1-01, the owner's choice of 2026-11-29), so no
+ * piece of a record is passed over unread; a record the reader cannot take refuses the file. A record of another month
  * than `month` ("2026-08") is an error: the file is not the one asked for. So is a file with no
  * record after its header. No message names a field of the file (F-331-2-D1-04).
  */
@@ -127,21 +165,9 @@ export function petrinexMonth(
   let skipped = 0;
   const held = new Set<string>();
   let records = 0;
-  // The record being put together, and whether its quotes are still open.
-  let line = '';
-  let open = false;
-  for (const raw of lines) {
-    const piece = raw.replace(/\r$/, '');
-    if (open) line += `\n${piece}`;
-    else if (piece === '') continue;
-    else line = piece;
-    if (line.length > PETRINEX_MOST_RECORD) {
-      throw new Error('A record of the file is longer than any the reader takes.');
-    }
-    if (quotes(piece) % 2 === 1) open = !open;
-    if (open) continue;
+  for (const record of petrinexRecords(lines)) {
     if (at === null) {
-      const names = csvFields(line.charCodeAt(0) === 0xfeff ? line.slice(1) : line);
+      const names = record.fields;
       const found = Object.fromEntries(COLUMNS.map((c) => [c, names.indexOf(c)])) as Record<
         Column,
         number
@@ -156,8 +182,8 @@ export function petrinexMonth(
     records += 1;
     // Most records are not a well's production: a cheap look before splitting the record. A field
     // that reads PROD, quoted or padded, always holds the four letters together (F-331-2-D1-01).
-    if (!line.includes('PROD')) continue;
-    const fields = csvFields(line);
+    if (!record.text.includes('PROD')) continue;
+    const fields = record.fields;
     const get = (c: Column) => (fields[at?.[c] ?? -1] ?? '').trim();
     if (get('ActivityID') !== 'PROD' || get('FromToIDType') !== 'WI') continue;
     const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
@@ -189,7 +215,6 @@ export function petrinexMonth(
     if (hours !== null) well.hours = Math.max(well.hours ?? 0, hours);
     wells.set(uwi, well);
   }
-  if (open) throw new Error('A quote in the file never closes.');
   if (at === null) throw new Error('The file is empty.');
   // A month's file always has lines; one without any is not the whole file (F-331-R1-02).
   if (records === 0) throw new Error('The file has its header and no lines.');
