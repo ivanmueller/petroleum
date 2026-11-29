@@ -154,6 +154,7 @@ export const PETRINEX_UNREAD = [
   ['volume_negative', 'volume negative'],
   ['volume_decimals', 'volume with more than 3 decimals'],
   ['volume_large', 'volume too large'],
+  ['volume_padded', 'volume with leading zeros'],
   ['volume_other', 'volume not a number'],
   ['hours_decimal', 'hours with decimals'],
   ['hours_padded', 'hours with leading zeros'],
@@ -168,7 +169,11 @@ function volumeKind(value: string): PetrinexUnread {
   if (/^-\d+(?:\.\d+)?$/.test(value)) return 'volume_negative';
   const plain = /^(\d+)(?:\.(\d+))?$/.exec(value);
   if (!plain) return 'volume_other';
-  if ((plain[1] ?? '').length > 10) return 'volume_large';
+  // More than 10 digits: past the limit once its leading zeros are dropped, or only padded
+  // (F-340-R1-01).
+  const digits = plain[1] ?? '';
+  if (digits.replace(/^0+(?=\d)/, '').length > 10) return 'volume_large';
+  if (digits.length > 10) return 'volume_padded';
   return 'volume_decimals';
 }
 
