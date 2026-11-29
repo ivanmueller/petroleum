@@ -404,6 +404,20 @@ describe('months not read', () => {
     expect(screen.getByText('none')).toBeInTheDocument();
   });
 
+  // F-338-2-D1-04, round 1: a row kept outside the chart's months leaves the charts empty.
+  it('names the source with the notice even when rows are kept outside the months shown', async () => {
+    mockApi({
+      [WELL_PATH]: () => Response.json(leg([m('2025-01', 3)], ['2026-07'])),
+    });
+    render(<WellProduction uwis={[UWI]} organizationId="org-a" token="token" />);
+    expect(
+      await screen.findByText('1 month not read in Petrinex’s file, not shown or added: Jul 2026.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Petrinex public data, .*, loaded .*\. Not an official record\.$/),
+    ).toBeInTheDocument();
+  });
+
   it('a well with every month not read: the notice and its source, never "no production"', async () => {
     mockApi({
       [WELL_PATH]: () => Response.json(leg([], ['2026-06', '2026-07'])),

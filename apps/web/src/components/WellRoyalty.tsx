@@ -130,7 +130,7 @@ export function WellRoyalty({
     );
   }
   if (!result) return <p className="text-xs text-muted-foreground">Royalty: loading…</p>;
-  const { estimate, firstLoaded, notRead } = result;
+  const { estimate, firstLoaded, notRead, outsideHistory } = result;
   // Months a leg's line could not be read are left out (the owner, 2026-11-29), and said so in
   // view, beside the figures, never only in More info (F-338-2-D1-03).
   const notReadNote =
@@ -141,11 +141,19 @@ export function WellRoyalty({
       </p>
     ) : null;
   if (estimate.months.length === 0) {
-    return (
-      notReadNote ?? (
-        <p className="text-xs text-muted-foreground">No production loaded, so no royalty.</p>
-      )
-    );
+    if (notReadNote) return notReadNote;
+    // Rows kept, but none in the months every leg is known for (F-338-2-R1-01).
+    if (outsideHistory > 0) {
+      return (
+        <p className="text-xs text-muted-foreground">
+          No production in the months every leg is known for
+          {firstLoaded ? ` (from ${monthLabel(firstLoaded)})` : ''}, so no royalty: the{' '}
+          {outsideHistory === 1 ? 'month' : `${String(outsideHistory)} months`} kept outside them
+          {outsideHistory === 1 ? ' is' : ' are'} not estimated.
+        </p>
+      );
+    }
+    return <p className="text-xs text-muted-foreground">No production loaded, so no royalty.</p>;
   }
   const firstLabel = firstLoaded ? monthLabel(firstLoaded) : null;
   const estimated = estimate.months.filter(

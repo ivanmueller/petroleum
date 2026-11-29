@@ -104,6 +104,8 @@ const volume = (n: number | null | undefined): string | null =>
  */
 export function wellMonths(
   answers: readonly ProductionAnswer[],
+  /** Told each month left out as outside the legs' shared history. */
+  outside: (month: string) => void = () => undefined,
 ): Map<
   string,
   { oil: number | null; gas: number | null; condensate: number | null; hours: number | null }
@@ -120,7 +122,10 @@ export function wellMonths(
   for (const answer of answers) {
     for (const m of answer.months) {
       if (notRead.has(m.month)) continue;
-      if (from !== null && to !== null && (m.month < from || m.month > to)) continue;
+      if (from !== null && to !== null && (m.month < from || m.month > to)) {
+        outside(m.month);
+        continue;
+      }
       const sum = byMonth.get(m.month);
       const hours = m.hours ?? null;
       byMonth.set(
@@ -155,6 +160,8 @@ export interface WellRoyalty {
   estimate: WellRoyaltyEstimate;
   /** The months a leg's line could not be read (F-338), left out of the estimate, oldest first. */
   notRead: string[];
+  /** Months kept but outside the months every leg is known for, left out (F-338-2-R1-01). */
+  outsideHistory: number;
   /**
    * The month from which the well's production is known whole (historyFrom); a well spud
    * earlier shows only these.
@@ -201,7 +208,12 @@ export function wellRoyalty(
   const firstLoaded = historyFrom(answers);
   const table = priceTable(prices);
   const price = (series: string, month: string) => table.get(series)?.get(month) ?? null;
-  const months: WellMonthInput[] = [...wellMonths(answers)]
+  const outside = new Set<string>();
+  const months: WellMonthInput[] = [
+    ...wellMonths(answers, (month) => {
+      outside.add(month);
+    }),
+  ]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, m]) => {
       const gas = volume(m.gas);
@@ -232,6 +244,7 @@ export function wellRoyalty(
   return {
     firstLoaded,
     notRead,
+    outsideHistory: outside.size,
     estimate: estimateWellRoyalties({
       spudDate: spud,
       measuredDepthM: well.totalDepthM === null ? null : well.totalDepthM.toFixed(2),

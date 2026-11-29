@@ -465,14 +465,16 @@ export function WellProduction({
         {notReadText(notRead, 'not read in Petrinex’s file, not shown or added')}
       </p>
     ) : null;
-  if (answer.months.length === 0 && notice) {
-    // The notice is all there is: it says whose file and of when (F-338-2-D1-04).
-    return (
-      <div className="mt-2 flex flex-col gap-1 border-t pt-2">
-        {notice}
-        <p className="text-[0.6875rem] text-muted-foreground">{sourceLine(answer.source)}</p>
-      </div>
-    );
+  // A notice always says whose file and of when: the charts beside it may be empty, even with rows
+  // kept outside their months (F-338-2-D1-04).
+  const noticed = notice ? (
+    <>
+      {notice}
+      <p className="text-[0.6875rem] text-muted-foreground">{sourceLine(answer.source)}</p>
+    </>
+  ) : null;
+  if (answer.months.length === 0 && noticed) {
+    return <div className="mt-2 flex flex-col gap-1 border-t pt-2">{noticed}</div>;
   }
   if (answer.months.length === 0) {
     return (
@@ -486,7 +488,7 @@ export function WellProduction({
   return (
     <div className="mt-2 flex flex-col gap-1 border-t pt-2">
       <ProductionCharts answer={answer} interactive={interactive} starts={starts} />
-      {notice}
+      {noticed}
     </div>
   );
 }
