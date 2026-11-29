@@ -111,6 +111,14 @@ const COLUMNS = [
 ] as const;
 type Column = (typeof COLUMNS)[number];
 
+/** The columns that say whose production a record is, and of which month. */
+const IDENTITY: readonly Column[] = [
+  'ProductionMonth',
+  'ActivityID',
+  'FromToIDType',
+  'FromToIDIdentifier',
+];
+
 /**
  * Petrinex's well identifier as the UWI the wells use: 100020606503W400 → 00/02-06-065-03W4/0.
  * Null when it is not an Alberta-style well identifier, or its event has no one-character form.
@@ -138,7 +146,10 @@ export function petrinexDecimal(thousandths: number): string {
 export interface PetrinexMonthResult {
   /** The production of the wells asked for, by UWI. */
   wells: Map<string, PetrinexWellMonth>;
-  /** Production lines of those wells left out as unreadable (a volume that is not a number). */
+  /**
+   * Production lines of those wells left out as unreadable (a volume that is not a number, or a
+   * record cut short).
+   */
   skipped: number;
   /**
    * The wells with at least one such line, or a line whose hours cannot be read (F-331): their
@@ -162,6 +173,7 @@ export function petrinexMonth(
 ): PetrinexMonthResult {
   const wells = new Map<string, PetrinexWellMonth>();
   let at: Record<Column, number> | null = null;
+  let width = 0;
   let skipped = 0;
   const held = new Set<string>();
   let records = 0;
@@ -177,14 +189,37 @@ export function petrinexMonth(
         throw new Error(`The file has no column ${missing.join(', ')}.`);
       }
       at = found;
+      width = names.length;
       continue;
     }
     records += 1;
+    const fields = record.fields;
+    const get = (c: Column) => (fields[at?.[c] ?? -1] ?? '').trim();
+    // A record with fewer fields than the header was cut short, so its last field cannot be
+    // trusted: a volume cut after its first digit would read as a smaller one (F-331-2-R1-01).
+    // When the fields that say whose production it is come before that last one, a production
+    // record of a well looked for holds its well's month; any other record is passed over. A
+    // record with more fields than the header, or one cut before those fields, cannot be placed:
+    // it refuses the file.
+    if (fields.length !== width) {
+      const placed =
+        fields.length < width && IDENTITY.every((c) => (at?.[c] ?? width) < fields.length - 1);
+      if (!placed) throw new Error("A record of the file does not have its header's fields.");
+      if (get('ActivityID') !== 'PROD' || get('FromToIDType') !== 'WI') continue;
+      const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
+      if (uwi === null || !uwis.has(uwi)) continue;
+      if (get('ProductionMonth') !== month) {
+        throw new Error(
+          `A record of a well looked for is not of ${month}: the file is not the one asked for.`,
+        );
+      }
+      skipped += 1;
+      held.add(uwi);
+      continue;
+    }
     // Most records are not a well's production: a cheap look before splitting the record. A field
     // that reads PROD, quoted or padded, always holds the four letters together (F-331-2-D1-01).
     if (!record.text.includes('PROD')) continue;
-    const fields = record.fields;
-    const get = (c: Column) => (fields[at?.[c] ?? -1] ?? '').trim();
     if (get('ActivityID') !== 'PROD' || get('FromToIDType') !== 'WI') continue;
     const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
     if (uwi === null || !uwis.has(uwi)) continue;

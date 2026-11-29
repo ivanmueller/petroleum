@@ -393,8 +393,8 @@ describe('the Deploy workflow applies migrations only through the lock check', (
     assert.match(step, /^ {10}PETROLEUM_LOADS: \$\{\{ vars\.PETROLEUM_LOADS \}\}$/m);
     assert.doesNotMatch(step, /^\s*(- )?if:|continue-on-error/m);
     assert.doesNotMatch(script, /\$\{\{/, 'values reach the script through env only');
-    // Every workflow here is listed: the four of the process, and the seven loaders switched on
-    // at the switch-over (F-329-3), each of which takes the lock
+    // Every workflow here is listed: the four of the process, the seven loaders switched on at
+    // the switch-over (F-329-3) and Petrinex (F-331-2), each of which takes the lock
     // (scripts/review-migration-lock.test.js holds that for every load-*.yml in this folder).
     assert.deepEqual(
       Object.keys(workflows).sort(),
@@ -406,6 +406,7 @@ describe('the Deploy workflow applies migrations only through the lock check', (
         'load-geology.yml',
         'load-land.yml',
         'load-licences.yml',
+        'load-petrinex.yml',
         'load-pipelines.yml',
         'load-st37.yml',
         'merge-policy.yml',
@@ -506,13 +507,14 @@ describe('the loader workflows reach this database only', () => {
     }
   });
 
-  // F-329-3: seven loaders are switched on. What starts each loader is held here: a person, from
-  // the Actions tab, and for three of them a schedule; never a push or a pull request. Of the
-  // three with a schedule only the licence lists are on.
-  test('each is started by hand, three also on a schedule, and by nothing else', () => {
+  // F-329-3, F-331-2: eight loaders are switched on. What starts each loader is held here: a
+  // person, from the Actions tab, and for four of them a schedule; never a push or a pull request.
+  // Of the four with a schedule the licence lists and Petrinex are on.
+  test('each is started by hand, four also on a schedule, and by nothing else', () => {
     const SCHEDULES = {
       'load-frac.yml': ['45 15 20 * *'],
       'load-licences.yml': ['30 13 * * *'],
+      'load-petrinex.yml': ['20 16 10 * *'],
       'load-prices.yml': ['30 15 1,16 * *'],
     };
     for (const [name, text] of loaders) {
@@ -554,21 +556,21 @@ describe('the loader workflows reach this database only', () => {
   // Codex's design review of F-329-3 (D1-01 to D1-03): a Petrinex load drops stored months when
   // the year turns, a price load can replace a complete set with a partial one, and a frac load
   // stores missing water as zero. Its full review (R1-01): a land sales load takes a results file
-  // the site no longer has as a sale with no results. Those four stay off until F-331, F-332,
-  // F-333 and F-334 fix them.
-  test('seven are in the folder GitHub runs; four with a known fault are held off', () => {
+  // the site no longer has as a sale with no results. Those four stayed off until F-331, F-332,
+  // F-333 and F-334 fix them; Petrinex is on since F-331-2.
+  test('eight are in the folder GitHub runs; three with a known fault are held off', () => {
     assert.deepEqual(
       read('workflows-off')
         .map(([name]) => name)
         .sort(),
-      ['load-frac.yml', 'load-land-sales.yml', 'load-petrinex.yml', 'load-prices.yml'],
+      ['load-frac.yml', 'load-land-sales.yml', 'load-prices.yml'],
     );
-    assert.equal(read('workflows').length, 7);
-    // So the only loader GitHub starts by itself is the licence lists.
+    assert.equal(read('workflows').length, 8);
+    // So the only loaders GitHub starts by itself are the licence lists and Petrinex.
     const scheduled = read('workflows')
       .filter(([, text]) => /^ {2}schedule:/m.test(text))
       .map(([name]) => name);
-    assert.deepEqual(scheduled, ['load-licences.yml']);
+    assert.deepEqual(scheduled, ['load-licences.yml', 'load-petrinex.yml']);
   });
 
   test('nothing of the other platform is named', () => {

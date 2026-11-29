@@ -4,7 +4,7 @@
 // Made-up wells and volumes only. What the SQL does in a database: petrinex-loader.db-test.js.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -293,11 +293,11 @@ describe('load-petrinex.js', () => {
     assert.match(out.stderr, /21 well-months could not be read, more than 20/);
   });
 
-  // F-331-D1-05, F-338: the workflow, still off, calls the loader as it now reads, and needs
-  // schema 28 before it downloads anything.
+  // F-331-D1-05, F-338: the workflow calls the loader as it now reads, and needs schema 28 before
+  // it downloads anything.
   test('the workflow hands the loader its wells and months not read, and waits for schema 28', () => {
     const workflow = readFileSync(
-      fileURLToPath(new URL('../.github/workflows-off/load-petrinex.yml', import.meta.url)),
+      fileURLToPath(new URL('../.github/workflows/load-petrinex.yml', import.meta.url)),
       'utf8',
     ).replace(/\\\n\s*/g, '');
     assert.match(
@@ -314,5 +314,172 @@ describe('load-petrinex.js', () => {
       workflow.indexOf('-lt 28') < workflow.indexOf('curl '),
       'checked before any download',
     );
+  });
+
+  // F-331-2: the workflow's two steps that read, run as they stand with stand-ins for psql, curl,
+  // unzip and the loader, in a folder of their own. Made-up wells only.
+  const workflowText = readFileSync(
+    fileURLToPath(new URL('../.github/workflows/load-petrinex.yml', import.meta.url)),
+    'utf8',
+  );
+  /** The run script of one step, as GitHub hands it to bash. */
+  const stepScript = (name) => {
+    const start = workflowText.indexOf(`      - name: ${name}\n`);
+    assert.ok(start >= 0, name);
+    const rest = workflowText.slice(start).split('\n').slice(1);
+    const at = rest.findIndex((line) => line === '        run: |');
+    const body = [];
+    for (const line of rest.slice(at + 1)) {
+      if (line !== '' && !line.startsWith('          ')) break;
+      body.push(line.slice(10));
+    }
+    return body.join('\n');
+  };
+  /** Runs a step with stand-in commands (name → shell body); returns its status, output and env. */
+  const runStep = (name, stubs) => {
+    const root = mkdtempSync(join(tmpdir(), 'petrinex-step-'));
+    try {
+      const bin = join(root, 'bin');
+      const temp = join(root, 'temp');
+      mkdirSync(bin);
+      mkdirSync(join(temp, 'petrinex'), { recursive: true });
+      writeFileSync(join(temp, 'petrinex', 'uwis.txt'), 'W1\n');
+      const env = join(root, 'env');
+      writeFileSync(env, '');
+      const calls = join(root, 'calls');
+      writeFileSync(calls, '');
+      for (const [command, body] of Object.entries(stubs)) {
+        writeFileSync(join(bin, command), `#!/bin/bash\necho ${command} >> "${calls}"\n${body}\n`);
+        chmodSync(join(bin, command), 0o755);
+      }
+      const result = spawnSync('bash', ['-e', '-c', stepScript(name)], {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          RUNNER_TEMP: temp,
+          GITHUB_ENV: env,
+          GITHUB_WORKSPACE: root,
+          PETROLEUM_STAGING_DB_URL: 'postgresql://postgres:pw@db.example.invalid:5432/postgres',
+        },
+      });
+      let uwisAfter = '';
+      try {
+        uwisAfter = readFileSync(join(temp, 'petrinex', 'uwis.txt'), 'utf8');
+      } catch {
+        // No list was written.
+      }
+      return {
+        status: result.status,
+        out: result.stdout + result.stderr,
+        env: readFileSync(env, 'utf8'),
+        calls: readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean),
+        uwis: uwisAfter,
+      };
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  // The months the step reads, as it works them out: January of the fourth year before this one
+  // to this month.
+  const today = new Date();
+  const window = [];
+  for (
+    let y = today.getUTCFullYear() - 4, m = 1;
+    y < today.getUTCFullYear() || (y === today.getUTCFullYear() && m <= today.getUTCMonth() + 1);
+    m === 12 ? ((m = 1), (y += 1)) : (m += 1)
+  )
+    window.push(`${String(y)}-${String(m).padStart(2, '0')}`);
+  const last = window.length - 1;
+  /**
+   * A stand-in for curl: the month in the address picks the answer. `answers` maps a month to
+   * `404`, `500`, `exit <n>` (no answer) or `bad` (an archive that does not open); any other
+   * month is a good file.
+   */
+  const curl = (answers) => {
+    const cases = Object.entries(answers)
+      .map(([month, answer]) => {
+        if (answer.startsWith('exit ')) return `  *"/${month}/"*) exit ${answer.slice(5)} ;;`;
+        if (answer === 'bad') return `  *"/${month}/"*) echo bad > "$out"; printf 200 ;;`;
+        return `  *"/${month}/"*) printf ${answer} ;;`;
+      })
+      .join('\n');
+    return [
+      'out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; url="$a"; done',
+      `case "$url" in\n${cases}\n  *) echo good > "$out"; printf 200 ;;\nesac`,
+    ].join('\n');
+  };
+  // A stand-in for unzip: an archive reading "good" opens into one table; anything else fails.
+  const unzip = [
+    // Called as: unzip -q -o <archive> -d <folder>.
+    'src="$3"; dir="$5"',
+    'case "$src" in *"*"*) touch "$dir/Vol.CSV"; exit 0 ;; esac',
+    'grep -qx good "$src" || exit 9',
+  ].join('\n');
+  const loader = 'echo "W1,row"';
+  const read = (answers) =>
+    runStep("Read each month's file", { curl: curl(answers), unzip, node: loader });
+  const months = (from, to) => Object.fromEntries(window.slice(from, to).map((m) => [m, '404']));
+
+  test('the workflow passes over up to four months at the end that Petrinex has no file for', () => {
+    const out = read(months(last - 2));
+    assert.equal(out.status, 0, out.out);
+    assert.match(out.env, new RegExp(`^LAST_MONTH=${window[last - 3]}$`, 'm'));
+    assert.match(out.env, new RegExp(`^FILES=${String(window.length - 3)}$`, 'm'));
+    const five = read(months(last - 4));
+    assert.notEqual(five.status, 0);
+    assert.match(five.out, /More than four months are missing at the end/);
+    const middle = read({ [window[3]]: '404' });
+    assert.notEqual(middle.status, 0);
+    assert.match(middle.out, new RegExp(`gave no file for ${window[3]}, but one for ${window[4]}`));
+  });
+
+  // F-331-2-D1-02: a failure that is not Petrinex saying "no such file" stops the run, even where
+  // a month not yet published would have been passed over.
+  test('the workflow stops at a download that fails, whatever the months after it', () => {
+    const newest = window[last - 3];
+    for (const [answer, message] of [
+      ['exit 28', `file for ${newest} could not be downloaded \\(curl exit 28\\)`],
+      ['500', `answered HTTP 500 for ${newest}`],
+      ['403', `answered HTTP 403 for ${newest}`],
+      ['bad', `file for ${newest} did not open as an archive`],
+    ]) {
+      const out = read({ ...months(last - 2), [newest]: answer });
+      assert.notEqual(out.status, 0, answer);
+      assert.match(out.out, new RegExp(`::error::Petrinex.*${message}`), answer);
+      assert.doesNotMatch(out.env, /LAST_MONTH=/, answer);
+    }
+  });
+
+  // F-331-2-D1-03: the formation and the wells come from one psql call, one statement.
+  // F-331-2-R1-02: the load names a formation only when every well is of it.
+  test('the workflow reads the wells and their formation in one statement', () => {
+    const list = (rows) =>
+      runStep('List the wells to look for', { psql: `printf '${rows.join('\\n')}\\n'` });
+    const ok = list(['W1,duvernay', 'W2,duvernay']);
+    assert.equal(ok.status, 0, ok.out);
+    assert.deepEqual(ok.calls, ['psql']);
+    assert.equal(ok.uwis, 'W1\nW2\n');
+    assert.match(ok.env, /^FORMATION=duvernay$/m);
+    // A rectangle's wells (no formation) beside a formation's, or two formations: no formation.
+    for (const rows of [
+      ['W1,', 'W2,duvernay'],
+      ['W1,duvernay', 'W2,montney'],
+      ['W1,', 'W2,'],
+    ]) {
+      const mixed = list(rows);
+      assert.equal(mixed.status, 0, mixed.out);
+      assert.equal(mixed.uwis, 'W1\nW2\n');
+      assert.match(mixed.env, /^FORMATION=-$/m, rows.join(' '));
+    }
+    const odd = list(['W1,Not A Name']);
+    assert.notEqual(odd.status, 0);
+    assert.match(odd.out, /Unexpected formation name/);
+    const noWells = runStep('List the wells to look for', { psql: 'true' });
+    assert.notEqual(noWells.status, 0);
+    assert.match(noWells.out, /No wells in the oil and gas database/);
+    const step = stepScript('List the wells to look for');
+    assert.equal(step.split(/\bpsql\b/).length - 1, 1);
   });
 });

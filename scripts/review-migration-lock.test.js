@@ -276,8 +276,9 @@ describe('the migration lock', () => {
   });
 
   // F-323-D1-03: a loader workflow reads the fingerprint before anything is prepared and hands it
-  // to every later step, switched on or off. Eight are switched on since the switch-over
-  // (F-329-3); three are held off until their loaders are fixed (F-331, F-332, F-333).
+  // to every later step, switched on or off. Eight are switched on (seven since the switch-over,
+  // F-329-3, and Petrinex since F-331-2); three are held off until their loaders are fixed (F-332,
+  // F-333, F-334).
   test('every loader workflow hands the applied migrations to its writes, on or off', () => {
     const folder = (name) => fileURLToPath(new URL(`../.github/${name}/`, import.meta.url));
     const loaders = (name) =>
