@@ -5,6 +5,7 @@ import {
   petrinexFirstFreeMonth,
   petrinexMonth,
   petrinexMonths,
+  PETRINEX_MOST_RECORD,
   petrinexThousandths,
   petrinexWellUwi,
 } from './petrinex';
@@ -127,10 +128,95 @@ describe('petrinexMonth', () => {
     }
   });
 
+  // F-331-2-D1-01: a production line whose activity is quoted or padded is read, never passed over.
+  it('reads every production line, its activity quoted, padded or in the first column', () => {
+    for (const activity of ['"PROD"', ' PROD ', '" PROD "']) {
+      const { wells, skipped, held } = petrinexMonth(
+        [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line(activity, 'OIL', 'WI', WELL, '20')],
+        '2026-08',
+        uwis,
+      );
+      expect(wells.get(UWI)?.oil).toBe(30000);
+      expect(skipped).toBe(0);
+      expect(held.size).toBe(0);
+    }
+    const first = petrinexMonth(
+      [
+        'ActivityID,ProductionMonth,ProductID,FromToIDType,FromToIDIdentifier,Volume,Hours',
+        `PROD,2026-08,OIL,WI,${WELL},10,`,
+        `"PROD",2026-08,OIL,WI,${WELL},20,`,
+      ],
+      '2026-08',
+      uwis,
+    );
+    expect(first.wells.get(UWI)?.oil).toBe(30000);
+    // A field that reads otherwise is not production: "PR""OD" is PR"OD.
+    const other = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('"PR""OD"', 'OIL', 'WI', WELL, '20')],
+      '2026-08',
+      uwis,
+    );
+    expect(other.wells.get(UWI)?.oil).toBe(10000);
+  });
+
+  // F-339-D1-01: a record whose quoted field holds a line break is put together and read.
+  it('reads a record that runs over several lines as one', () => {
+    // The file's lines, as the loader hands them: split at every line break, each with its \r.
+    const pieces = line('" \nPROD\n "', 'OIL', 'WI', WELL, '20').split('\n');
+    expect(pieces).toHaveLength(3);
+    const { wells, skipped, held } = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), ...pieces.map((p) => `${p}\r`), ''],
+      '2026-08',
+      uwis,
+    );
+    expect(wells.get(UWI)?.oil).toBe(30000);
+    expect(skipped).toBe(0);
+    expect(held.size).toBe(0);
+    // An operator's name over two lines, then a production line: both kept apart.
+    const named = petrinexMonth(
+      [
+        HEADER,
+        `2026-08,0001,"EXAMPLE`,
+        `ENERGY",ABBT0000001,2026-10-20,PROD,OIL,ABWI${WELL},AB,WI,${WELL},10,,,`,
+        line('PROD', 'OIL', 'WI', WELL, '20'),
+      ],
+      '2026-08',
+      uwis,
+    );
+    expect(named.wells.get(UWI)?.oil).toBe(30000);
+  });
+
+  it('refuses a quote that never closes, and a record longer than it takes', () => {
+    expect(() =>
+      petrinexMonth(
+        [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('"PROD', 'OIL', 'WI', WELL, '20')],
+        '2026-08',
+        uwis,
+      ),
+    ).toThrow(/never closes/);
+    const long = Array.from({ length: PETRINEX_MOST_RECORD / 64 + 1 }, () => 'x'.repeat(63));
+    expect(() =>
+      petrinexMonth([HEADER, `2026-08,"${long[0] ?? ''}`, ...long], '2026-08', uwis),
+    ).toThrow(/longer than any the reader takes/);
+  });
+
+  // F-331-2-D1-04: no field of the file is ever put in a message.
+  it('names the month asked for, never the field, when a record is of another month', () => {
+    const odd = line('PROD', 'OIL', 'WI', WELL, '1').replace(/^2026-08/, 'MARKER-1234');
+    let message = '';
+    try {
+      petrinexMonth([HEADER, odd], '2026-08', uwis);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toMatch(/not of 2026-08/);
+    expect(message).not.toMatch(/MARKER/);
+  });
+
   it('refuses a file of another month, a file without its columns and an empty file', () => {
     expect(() =>
       petrinexMonth([HEADER, line('PROD', 'OIL', 'WI', WELL, '1')], '2026-07', uwis),
-    ).toThrow(/holds 2026-08, not 2026-07/);
+    ).toThrow(/not of 2026-07: the file is not the one asked for/);
     expect(() => petrinexMonth(['ProductionMonth,Volume'], '2026-08', uwis)).toThrow(
       /no column ActivityID/,
     );

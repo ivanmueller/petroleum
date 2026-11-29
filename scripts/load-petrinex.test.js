@@ -114,8 +114,44 @@ describe('load-petrinex.js', () => {
   test('month: a file of another month is refused', () => {
     const out = run('month', vol, '2026-07', uwis, notReadFile());
     assert.equal(out.status, 1);
-    assert.match(out.stderr, /holds 2026-08, not 2026-07/);
+    assert.match(out.stderr, /not of 2026-07: the file is not the one asked for/);
     assert.equal(out.stdout, '');
+  });
+
+  // F-331-2-D1-04, F-339-D1-02: what the log gets names the month asked for, never a field.
+  test('month: a malformed month field is refused, and never printed', () => {
+    const odd = join(dir, 'Vol_odd-AB.CSV');
+    writeFileSync(
+      odd,
+      [HEADER, 'MARKER-1234,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027W402,1,,', ''].join(
+        '\r\n',
+      ),
+    );
+    const notRead = notReadFile();
+    const out = run('month', odd, '2026-08', uwis, notRead);
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /not of 2026-08/);
+    assert.doesNotMatch(out.stderr, /MARKER/);
+    assert.equal(out.stdout, '');
+    assert.equal(readFileSync(notRead, 'utf8'), '');
+  });
+
+  // F-339-D1-01: a record over two lines, its activity quoted with a line break, is read whole.
+  test('month: a record that runs over two lines is read as one', () => {
+    const split = join(dir, 'Vol_split-AB.CSV');
+    writeFileSync(
+      split,
+      [
+        HEADER,
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027W402,10,,',
+        '2026-08,"EXAMPLE ENERGY, LTD.","',
+        'PROD",OIL,WI,100112303027W402,20,,',
+        '',
+      ].join('\r\n'),
+    );
+    const out = run('month', split, '2026-08', uwis, notReadFile());
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, '00/11-23-030-27W4/2,2026-08-01,30.000,,,,\n');
   });
 
   test('sql: one transaction that only adds, records the load and checks the size', () => {

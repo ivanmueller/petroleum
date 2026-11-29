@@ -50,6 +50,16 @@ const PRODUCTS: Record<string, 'oil' | 'gas' | 'water' | 'condensate'> = {
   COND: 'condensate',
 };
 
+/** The longest record taken, in characters: a quote left open would otherwise take the file. */
+export const PETRINEX_MOST_RECORD = 65_536;
+
+/** How many quote marks a text holds: a record is whole when the count is even. */
+function quotes(text: string): number {
+  let n = 0;
+  for (let i = text.indexOf('"'); i >= 0; i = text.indexOf('"', i + 1)) n += 1;
+  return n;
+}
+
 /** The columns read, by their names in the file's first line. */
 const COLUMNS = [
   'ProductionMonth',
@@ -99,9 +109,13 @@ export interface PetrinexMonthResult {
 }
 
 /**
- * Reads one month's file, line by line (the first is the header), and keeps the production of
- * the wells in `uwis`. A line of another month than `month` ("2026-08") is an error: the file
- * is not the one asked for. So is a file with no line after its header.
+ * Reads one month's file, record by record (the first is the header), and keeps the production
+ * of the wells in `uwis`. A record is one line, or several when a quoted field holds a line
+ * break: lines are joined until the record's quotes close (F-339-D1-01, the owner's choice of
+ * 2026-11-29), so no piece of a record is passed over unread. A quote that never closes, or a
+ * record longer than `PETRINEX_MOST_RECORD` characters, is an error. A record of another month
+ * than `month` ("2026-08") is an error: the file is not the one asked for. So is a file with no
+ * record after its header. No message names a field of the file (F-331-2-D1-04).
  */
 export function petrinexMonth(
   lines: Iterable<string>,
@@ -113,9 +127,19 @@ export function petrinexMonth(
   let skipped = 0;
   const held = new Set<string>();
   let records = 0;
+  // The record being put together, and whether its quotes are still open.
+  let line = '';
+  let open = false;
   for (const raw of lines) {
-    const line = raw.replace(/\r$/, '');
-    if (line === '') continue;
+    const piece = raw.replace(/\r$/, '');
+    if (open) line += `\n${piece}`;
+    else if (piece === '') continue;
+    else line = piece;
+    if (line.length > PETRINEX_MOST_RECORD) {
+      throw new Error('A record of the file is longer than any the reader takes.');
+    }
+    if (quotes(piece) % 2 === 1) open = !open;
+    if (open) continue;
     if (at === null) {
       const names = csvFields(line.charCodeAt(0) === 0xfeff ? line.slice(1) : line);
       const found = Object.fromEntries(COLUMNS.map((c) => [c, names.indexOf(c)])) as Record<
@@ -130,15 +154,18 @@ export function petrinexMonth(
       continue;
     }
     records += 1;
-    // Most lines are not a well's production: a cheap look before splitting the line.
-    if (!line.includes(',PROD,')) continue;
+    // Most records are not a well's production: a cheap look before splitting the record. A field
+    // that reads PROD, quoted or padded, always holds the four letters together (F-331-2-D1-01).
+    if (!line.includes('PROD')) continue;
     const fields = csvFields(line);
     const get = (c: Column) => (fields[at?.[c] ?? -1] ?? '').trim();
     if (get('ActivityID') !== 'PROD' || get('FromToIDType') !== 'WI') continue;
     const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
     if (uwi === null || !uwis.has(uwi)) continue;
     if (get('ProductionMonth') !== month) {
-      throw new Error(`The file holds ${get('ProductionMonth')}, not ${month}.`);
+      throw new Error(
+        `A record of a well looked for is not of ${month}: the file is not the one asked for.`,
+      );
     }
     const product = PRODUCTS[get('ProductID')];
     if (!product) continue;
@@ -162,6 +189,7 @@ export function petrinexMonth(
     if (hours !== null) well.hours = Math.max(well.hours ?? 0, hours);
     wells.set(uwi, well);
   }
+  if (open) throw new Error('A quote in the file never closes.');
   if (at === null) throw new Error('The file is empty.');
   // A month's file always has lines; one without any is not the whole file (F-331-R1-02).
   if (records === 0) throw new Error('The file has its header and no lines.');
