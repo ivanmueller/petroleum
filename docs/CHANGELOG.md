@@ -2,6 +2,14 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-29 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after pull request #32 (word for word): one of the handoff's "Latest merges"; the tracker's row of F-339 as it stood
+
+- `44c49f4` (2026-11-28), pull request #25, **F-331**: Petrinex production keeps every month and every version, with the migration `petro_production_versions`; a line that cannot be read stops the load (holding only its well-month is F-338); nothing the copied loader made counts as a known history, its figures shown with a note (the owner's two choices). One design review, the full review and six verifications, the last approving: round 7, beyond three by the owner's label, 484,227 Codex tokens (`docs/reviews/F-331.md`). The owner approved and merged; Deploy run 25 passed. Its workflow stays off (F-331-2).
+
+| ID | What | Status |
+|---|---|---|
+| F-339 | **The Petrinex reader takes every line it is given** (F-331-2-D1-01, a P1, and F-331-2-D1-04; the owner, 2026-11-29: fixed first, in its own pull request). A line whose activity is quoted (`"PROD"`, valid in a CSV file) is passed over before the line is decoded, so a well's month can load with less than its production, as a revision (`packages/domain/src/petrinex.ts`); and a malformed month field is printed in the error, so a field of the file can reach the Actions log. High (the domain package's reader), section B | Under way (`docs/reviews/F-339.md`) |
+
 ## 2026-11-29 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after pull request #30 (word for word): two of the handoff's "Latest merges"; the tracker's rows of F-329, F-330 and F-338 as they stood
 
 - `c8ff3d9` (2026-11-28), pull request #24, **F-330**: a rig archive month kept day by day; a migration noticed at the unreadable write ends the run; no migration. One design review (one serious finding, brought to the owner), the full review and one verification, which approved: round 2 of 3, 179,119 Codex tokens (`docs/reviews/F-330.md`); one finding rejected with evidence and recorded as F-335. The owner merged; Deploy run 24 passed.
