@@ -129,6 +129,60 @@ describe('petrinexMonth', () => {
     }
   });
 
+  // F-331-2-R1-01: a record with fewer fields than the header was cut short; its volume may be cut
+  // too, so its well's month is held, never loaded with a smaller figure.
+  it('holds a well whose record was cut short, and refuses a record it cannot place', () => {
+    const OTHER = '00/02-06-065-03W4/0';
+    const both = new Set([UWI, OTHER]);
+    const whole = line('PROD', 'OIL', 'WI', WELL, '20');
+    // Cut after the first digit of the volume: 2 where the file said 20.
+    const cut = whole.slice(0, whole.indexOf(',20,') + 2);
+    const read = petrinexMonth(
+      [
+        HEADER,
+        line('PROD', 'OIL', 'WI', WELL, '10'),
+        cut,
+        line('PROD', 'OIL', 'WI', '100020606503W400', '77', '700'),
+      ],
+      '2026-08',
+      both,
+    );
+    expect(read.wells.has(UWI)).toBe(false);
+    expect([...read.held]).toEqual([UWI]);
+    expect(read.skipped).toBe(1);
+    expect(read.wells.get(OTHER)?.oil).toBe(77000);
+    // A record cut short that is not a looked-for well's production is passed over, as a whole one is.
+    const fuel = line('FUEL', 'GAS', 'WI', WELL, '5');
+    const elsewhere = line('PROD', 'OIL', 'WI', '100010101001W500', '9');
+    const passed = petrinexMonth(
+      [
+        HEADER,
+        line('PROD', 'OIL', 'WI', WELL, '10'),
+        fuel.slice(0, fuel.indexOf(',5,') + 2),
+        elsewhere.slice(0, elsewhere.indexOf(',9,') + 2),
+      ],
+      '2026-08',
+      both,
+    );
+    expect(passed.wells.get(UWI)?.oil).toBe(10000);
+    expect(passed.held.size).toBe(0);
+    // Cut before its well identifier, or with a field too many: it cannot be placed, and the
+    // error names no field of the file.
+    const marker = 'MARKER';
+    const early = `2026-08,0001,${marker},ABBT0000001,2026-10-20,PROD,OIL`;
+    const extra = `${line('PROD', 'OIL', 'WI', WELL, '10')},${marker}`;
+    for (const bad of [early, extra]) {
+      expect(() => petrinexMonth([HEADER, bad], '2026-08', both)).toThrow(
+        "A record of the file does not have its header's fields.",
+      );
+      try {
+        petrinexMonth([HEADER, bad], '2026-08', both);
+      } catch (error) {
+        expect(String(error)).not.toContain(marker);
+      }
+    }
+  });
+
   // F-331-2-D1-01: a production line whose activity is quoted or padded is read, never passed over.
   it('reads every production line, its activity quoted, padded or in the first column', () => {
     for (const activity of ['"PROD"', ' PROD ', '" PROD "']) {

@@ -76,14 +76,15 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/petrinex"
           cd "$RUNNER_TEMP/petrinex"
-          # The formation of the last ST37 load and its wells, read in one statement, so in one
-          # snapshot: an ST37 load committed during this step cannot label the load with another
-          # formation (F-331-2-D1-03). The first line is the formation (empty if no ST37 load), the
-          # rest are the wells.
-          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select v from (select 0 as k, (select coalesce(formation, '-') from petro.st37_loads order by id desc limit 1) as v union all select 1, uwi from petro.st37_wells) as t order by k, v" > st37.txt
-          formation=$(head -n 1 st37.txt)
-          tail -n +2 st37.txt > uwis.txt
+          # The wells and each one's formation, read in one statement, so in one snapshot
+          # (F-331-2-D1-03). The load is labelled with a formation only when every well it looks
+          # for is of that one formation; wells loaded by area (no formation) or of several
+          # formations label it with none, "-" (F-331-2-R1-02).
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select uwi || ',' || coalesce(formation, '') from petro.st37_wells order by uwi" > st37.txt
+          cut -d, -f1 st37.txt > uwis.txt
+          kinds=$(cut -d, -f2 st37.txt | sort -u)
           rm st37.txt
+          if [ -n "$kinds" ] && [ "$(wc -l <<< "$kinds")" -eq 1 ]; then formation=$kinds; else formation=-; fi
           wells=$(wc -l < uwis.txt)
           if [ "$wells" -eq 0 ]; then
             echo "::error::No wells in the oil and gas database: run Load ST37 wells first."

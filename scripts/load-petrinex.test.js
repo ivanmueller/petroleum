@@ -453,16 +453,30 @@ describe('load-petrinex.js', () => {
   });
 
   // F-331-2-D1-03: the formation and the wells come from one psql call, one statement.
+  // F-331-2-R1-02: the load names a formation only when every well is of it.
   test('the workflow reads the wells and their formation in one statement', () => {
-    const ok = runStep('List the wells to look for', { psql: 'printf "duvernay\\nW1\\nW2\\n"' });
+    const list = (rows) =>
+      runStep('List the wells to look for', { psql: `printf '${rows.join('\\n')}\\n'` });
+    const ok = list(['W1,duvernay', 'W2,duvernay']);
     assert.equal(ok.status, 0, ok.out);
     assert.deepEqual(ok.calls, ['psql']);
     assert.equal(ok.uwis, 'W1\nW2\n');
     assert.match(ok.env, /^FORMATION=duvernay$/m);
-    const noLoad = runStep('List the wells to look for', { psql: 'printf "\\nW1\\n"' });
-    assert.notEqual(noLoad.status, 0);
-    assert.match(noLoad.out, /Unexpected formation name/);
-    const noWells = runStep('List the wells to look for', { psql: 'printf "duvernay\\n"' });
+    // A rectangle's wells (no formation) beside a formation's, or two formations: no formation.
+    for (const rows of [
+      ['W1,', 'W2,duvernay'],
+      ['W1,duvernay', 'W2,montney'],
+      ['W1,', 'W2,'],
+    ]) {
+      const mixed = list(rows);
+      assert.equal(mixed.status, 0, mixed.out);
+      assert.equal(mixed.uwis, 'W1\nW2\n');
+      assert.match(mixed.env, /^FORMATION=-$/m, rows.join(' '));
+    }
+    const odd = list(['W1,Not A Name']);
+    assert.notEqual(odd.status, 0);
+    assert.match(odd.out, /Unexpected formation name/);
+    const noWells = runStep('List the wells to look for', { psql: 'true' });
     assert.notEqual(noWells.status, 0);
     assert.match(noWells.out, /No wells in the oil and gas database/);
     const step = stepScript('List the wells to look for');
