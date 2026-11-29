@@ -1,15 +1,18 @@
 name: Load Petrinex production
 
-# Run by hand from the Actions tab (Actions → Load Petrinex production → Run workflow), after
-# "Load ST37 wells". Downloads Petrinex's public Conventional Volumetric Data, one file a month
-# (about 8 MB zipped) for the years it gives free (the current production year and the four
-# before it), keeps the monthly oil, gas, water and condensate volumes and hours of the wells
-# already in the oil and gas database (petroleum-staging), and loads them there in one
-# transaction (F-252 step 3, docs/FEATURES_OIL_GAS.md). A load only adds versions (F-331): a
-# well's month whose figures are new or changed, or that has left the file; months before the
-# window, and earlier versions, stay. Nothing is loaded when a line of a well looked for cannot be
-# read, more than 20 well-months (and 1 in 100) leave the file at once, a month read before has
-# none of the wells, or a month's file has no lines.
+# Run by itself on the 10th of every month, and by hand from the Actions tab (Actions → Load
+# Petrinex production → Run workflow), after "Load ST37 wells". Downloads Petrinex's public
+# Conventional Volumetric Data, one file a month (about 8 MB zipped) for the years it gives free
+# (the current production year and the four before it), keeps the monthly oil, gas, water and
+# condensate volumes and hours of the wells already in the oil and gas database
+# (petroleum-staging), and loads them there in one transaction (F-252 step 3,
+# docs/FEATURES_OIL_GAS.md). A load only adds versions (F-331): a well's month whose figures are
+# new or changed, or that has left the file; months before the window, and earlier versions, stay.
+# A well-month whose line cannot be read is recorded as not read and the rest loads (F-338).
+# Nothing is loaded when more than 20 well-months cannot be read, more than 20 (and 1 in 100) leave
+# the file at once, a month read before has none of the wells, a month's file has no lines, or a
+# month's file fails to download or open (F-331-2). Only Petrinex's answer that a month has no
+# file (HTTP 404) counts as a month not yet published.
 #
 # Petrinex's data is used on the owner's decision (docs/DECISIONS.md, 2026-11-20: non-commercial,
 # members only, never exported, Crown copyright acknowledged): it stays on the runner and in
@@ -18,6 +21,10 @@ name: Load Petrinex production
 # there is none, F-329).
 on:
   workflow_dispatch:
+  schedule:
+    # The 10th of every month, 16:20 UTC (9:20 or 10:20 in Alberta). Each run reads the whole free
+    # window again, so a month Petrinex posts after one run is loaded by the next.
+    - cron: '20 16 10 * *'
 
 permissions:
   contents: read
@@ -69,13 +76,19 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/petrinex"
           cd "$RUNNER_TEMP/petrinex"
-          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select uwi from petro.st37_wells order by uwi" > uwis.txt
+          # The formation of the last ST37 load and its wells, read in one statement, so in one
+          # snapshot: an ST37 load committed during this step cannot label the load with another
+          # formation (F-331-2-D1-03). The first line is the formation (empty if no ST37 load), the
+          # rest are the wells.
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select v from (select 0 as k, (select coalesce(formation, '-') from petro.st37_loads order by id desc limit 1) as v union all select 1, uwi from petro.st37_wells) as t order by k, v" > st37.txt
+          formation=$(head -n 1 st37.txt)
+          tail -n +2 st37.txt > uwis.txt
+          rm st37.txt
           wells=$(wc -l < uwis.txt)
           if [ "$wells" -eq 0 ]; then
             echo "::error::No wells in the oil and gas database: run Load ST37 wells first."
             exit 1
           fi
-          formation=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select coalesce(formation, '-') from petro.st37_loads order by id desc limit 1")
           [[ "$formation" =~ ^(-|[a-z][a-z_]{1,39})$ ]] || { echo "::error::Unexpected formation name."; exit 1; }
           echo "FORMATION=$formation" >> "$GITHUB_ENV"
           echo "$wells wells to look for (formation: $formation)."
@@ -83,8 +96,11 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/petrinex"
           # The free years: January of the fourth year before this one, to this month. The latest
-          # months are not published yet: up to four missing at the end are passed over; a
-          # missing month before them stops the load.
+          # months are not published yet: up to four at the end that Petrinex answers with "no
+          # such file" (HTTP 404) are passed over; such a month before them stops the load. Any
+          # other failure (no answer after the retries, another HTTP status, an archive that does
+          # not open) stops the load, naming the month and the kind of failure, never counted as
+          # a month not yet published (F-331-2-D1-02).
           first="$(( $(date -u +%Y) - 4 ))-01"
           now=$(date -u +%Y-%m)
           : > rows.csv
@@ -96,8 +112,23 @@ jobs:
           while [[ ! "$month" > "$now" ]]; do
             url="https://www.petrinex.gov.ab.ca/publicdata/API/Files/AB/Vol/$month/CSV"
             rm -rf month && mkdir month
-            if curl -sSfL --retry 3 --retry-delay 5 -o month/vol.zip "$url" 2>/dev/null \
-              && unzip -q -o month/vol.zip -d month && unzip -q -o 'month/*.zip' -d month; then
+            got=0
+            status=$(curl -sSL --retry 3 --retry-delay 5 -o month/vol.zip -w '%{http_code}' "$url" 2>/dev/null) || got=$?
+            if [ "$got" -ne 0 ]; then
+              echo "::error::Petrinex's file for $month could not be downloaded (curl exit $got); nothing was loaded."
+              exit 1
+            fi
+            if [ "$status" = "404" ]; then
+              missing="$missing $month"
+              echo "$month: no file."
+            elif [ "$status" != "200" ]; then
+              echo "::error::Petrinex answered HTTP ${status:0:3} for $month; nothing was loaded."
+              exit 1
+            else
+              if ! { unzip -q -o month/vol.zip -d month && unzip -q -o 'month/*.zip' -d month; } >/dev/null 2>&1; then
+                echo "::error::Petrinex's file for $month did not open as an archive; nothing was loaded."
+                exit 1
+              fi
               csv=$(find month -maxdepth 1 -iname '*.csv' | head -1)
               [ -n "$csv" ] || { echo "::error::No table in Petrinex's file for $month."; exit 1; }
               if [ -n "$missing" ]; then
@@ -108,9 +139,6 @@ jobs:
                 month "$csv" "$month" uwis.txt not-read.csv >> rows.csv
               files=$((files + 1))
               last=$month
-            else
-              missing="$missing $month"
-              echo "$month: no file."
             fi
             month=$(date -u -d "$month-01 +1 month" +%Y-%m)
           done
