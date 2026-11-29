@@ -143,6 +143,46 @@ export function petrinexDecimal(thousandths: number): string {
   return `${String(whole)}.${String(thousandths - whole * 1000).padStart(3, '0')}`;
 }
 
+/**
+ * Why a production line of a well looked for could not be read (F-340), in the order a month's
+ * log line names them, each with its fixed words: counts only are printed, never a value of the
+ * file. A line is counted once, by its first reason.
+ */
+export const PETRINEX_UNREAD = [
+  ['cut_short', 'record cut short'],
+  ['volume_blank', 'volume blank'],
+  ['volume_negative', 'volume negative'],
+  ['volume_decimals', 'volume with more than 3 decimals'],
+  ['volume_large', 'volume too large'],
+  ['volume_other', 'volume not a number'],
+  ['hours_decimal', 'hours with decimals'],
+  ['hours_padded', 'hours with leading zeros'],
+  ['hours_over', 'hours over 744'],
+  ['hours_other', 'hours not a number'],
+] as const;
+export type PetrinexUnread = (typeof PETRINEX_UNREAD)[number][0];
+
+/** The kind of a Volume field `petrinexThousandths` cannot read (trimmed). */
+function volumeKind(value: string): PetrinexUnread {
+  if (value === '') return 'volume_blank';
+  if (/^-\d+(?:\.\d+)?$/.test(value)) return 'volume_negative';
+  const plain = /^(\d+)(?:\.(\d+))?$/.exec(value);
+  if (!plain) return 'volume_other';
+  if ((plain[1] ?? '').length > 10) return 'volume_large';
+  return 'volume_decimals';
+}
+
+/** The kind of an Hours field that is not an integer from 0 to 744 of at most 3 digits. */
+function hoursKind(value: string): PetrinexUnread {
+  if (/^\d+\.\d+$/.test(value)) return 'hours_decimal';
+  if (!/^\d+$/.test(value)) return 'hours_other';
+  // Digits only: within 744 once its leading zeros are dropped (F-340-D1-01), or over it.
+  const significant = value.replace(/^0+(?=\d)/, '');
+  return significant.length <= 3 && Number(significant) <= 744 && significant !== value
+    ? 'hours_padded'
+    : 'hours_over';
+}
+
 export interface PetrinexMonthResult {
   /** The production of the wells asked for, by UWI. */
   wells: Map<string, PetrinexWellMonth>;
@@ -156,6 +196,8 @@ export interface PetrinexMonthResult {
    * month cannot be known whole, so they are not in `wells`, and the loader loads nothing.
    */
   held: Set<string>;
+  /** The `skipped` lines by why they could not be read (F-340); the counts add up to `skipped`. */
+  unread: Record<PetrinexUnread, number>;
 }
 
 /**
@@ -176,6 +218,10 @@ export function petrinexMonth(
   let width = 0;
   let skipped = 0;
   const held = new Set<string>();
+  const unread = Object.fromEntries(PETRINEX_UNREAD.map(([kind]) => [kind, 0])) as Record<
+    PetrinexUnread,
+    number
+  >;
   let records = 0;
   for (const record of petrinexRecords(lines)) {
     if (at === null) {
@@ -213,7 +259,9 @@ export function petrinexMonth(
           `A record of a well looked for is not of ${month}: the file is not the one asked for.`,
         );
       }
+      // Whatever its product: the product field may be the one cut (F-340-D1-02).
       skipped += 1;
+      unread.cut_short += 1;
       held.add(uwi);
       continue;
     }
@@ -234,6 +282,7 @@ export function petrinexMonth(
     const hoursText = get('Hours');
     const hours = /^\d{1,3}$/.test(hoursText) ? Number(hoursText) : null;
     if (volume === null || (hoursText !== '' && (hours === null || hours > 744))) {
+      unread[volume === null ? volumeKind(get('Volume')) : hoursKind(hoursText)] += 1;
       skipped += 1;
       held.add(uwi);
       continue;
@@ -254,7 +303,7 @@ export function petrinexMonth(
   // A month's file always has lines; one without any is not the whole file (F-331-R1-02).
   if (records === 0) throw new Error('The file has its header and no lines.');
   for (const uwi of held) wells.delete(uwi);
-  return { wells, skipped, held };
+  return { wells, skipped, held, unread };
 }
 
 /** The months from `first` to `last`, both "YYYY-MM", in order. */

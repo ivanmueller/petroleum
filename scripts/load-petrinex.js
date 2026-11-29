@@ -34,7 +34,11 @@ import { Buffer } from 'node:buffer';
 import { appendFileSync, closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 
-import { petrinexDecimal, petrinexMonth } from '../packages/domain/src/petrinex.ts';
+import {
+  PETRINEX_UNREAD,
+  petrinexDecimal,
+  petrinexMonth,
+} from '../packages/domain/src/petrinex.ts';
 import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
@@ -238,10 +242,14 @@ function mainMonth([file, month, uwisFile, notReadFile]) {
   if (!file || !uwisFile || !notReadFile || !MONTH.test(month ?? '')) fail(usage());
   const uwis = new Set(readUwis(uwisFile));
   if (uwis.size === 0) fail('No wells to look for: load the wells first.');
-  const { wells, skipped, held } = petrinexMonth(linesOf(file), month, uwis);
-  // Counts only, never a line or a UWI: they could hold the source's data (F-338).
+  const { wells, skipped, held, unread } = petrinexMonth(linesOf(file), month, uwis);
+  // Counts only, never a line or a UWI: they could hold the source's data (F-338). Why lines
+  // could not be read, by kind, in fixed words (F-340).
+  const kinds = PETRINEX_UNREAD.filter(([kind]) => unread[kind] > 0)
+    .map(([kind, words]) => `${words} ${String(unread[kind])}`)
+    .join(', ');
   console.error(
-    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read.`,
+    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read${kinds ? ` (${kinds})` : ''}.`,
   );
   if (held.size > 0) appendFileSync(notReadFile, `${notReadFor(held, month).join('\n')}\n`);
   const rows = rowsFor(wells, month);
