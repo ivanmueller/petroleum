@@ -169,7 +169,9 @@ describe('GET /api/v1/petroleum/production', () => {
     });
     const res = await app.request(NOT_READ, { headers: AUTH }, env);
     expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toBe('private, no-cache');
+    // Never kept by the browser, not even to ask again with a tag (F-338-2-D1-05).
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(res.headers.get('ETag')).toBeNull();
     const body = await res.json<ReturnType<typeof productionNotReadAnswer>>();
     expect(body).toMatchObject({
       source: { loadedAt: LOAD.loadedAt, revision: '7' },

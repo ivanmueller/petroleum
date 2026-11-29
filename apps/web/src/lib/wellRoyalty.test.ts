@@ -61,6 +61,49 @@ describe('the well and its months', () => {
     expect(months.get('2026-06')).toEqual({ oil: 150.75, gas: 10, condensate: 2, hours: 744 });
   });
 
+  // F-338-2: a month a leg could not read is not known for the well, never the other legs alone.
+  it('leaves out a month any leg could not read, and names it', () => {
+    const legs = [
+      answer([
+        { month: '2026-06', oil: 100, gas: null, water: null, condensate: null, hours: 700 },
+        { month: '2026-07', oil: 100, gas: null, water: null, condensate: null, hours: 700 },
+      ]),
+      {
+        ...answer([
+          { month: '2026-06', oil: 50, gas: null, water: null, condensate: null, hours: 700 },
+        ]),
+        notRead: ['2026-07'],
+      },
+    ];
+    expect([...wellMonths(legs).keys()]).toEqual(['2026-06']);
+    const { estimate, notRead } = wellRoyalty(OLD_WELL, legs, PRICES);
+    expect(notRead).toEqual(['2026-07']);
+    expect(estimate.months.map((m) => m.month)).toEqual(['2026-06']);
+  });
+
+  // F-331's round-3 observation: past one leg's history, the sum would leave that leg out.
+  it('adds legs only over the months every leg is known for', () => {
+    const short = { ...SOURCE, lastMonth: '2026-06' };
+    const months = wellMonths([
+      answer([
+        { month: '2026-06', oil: 100, gas: null, water: null, condensate: null, hours: 700 },
+        { month: '2026-07', oil: 100, gas: null, water: null, condensate: null, hours: 700 },
+      ]),
+      {
+        source: short,
+        months: [
+          { month: '2026-06', oil: 50, gas: null, water: null, condensate: null, hours: 700 },
+        ],
+      },
+    ]);
+    expect([...months.keys()]).toEqual(['2026-06']);
+    expect(months.get('2026-06')?.oil).toBe(150);
+  });
+
+  it('says why a modernized month after one not read is not estimated', () => {
+    expect(blockText('production_month_not_read', null)).toMatch(/not read in Petrinex/);
+  });
+
   it('an ARF oil well: its own rate on the light oil par price', () => {
     const { estimate } = wellRoyalty(
       OLD_WELL,

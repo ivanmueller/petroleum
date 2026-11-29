@@ -1111,6 +1111,8 @@ export function petroleumRoutes(
   const production = (
     c: Context<ApiEnv>,
     read: (petroleum: PetroleumDatabase, ctx: PetroleumContext) => Promise<unknown>,
+    /** Answered with `no-store`, never kept by the browser (F-338-2-D1-05); else keptJson. */
+    { kept = true }: { kept?: boolean } = {},
   ) =>
     withDatabase(c, openDatabase, async (db, ctx) => {
       const membership = membershipOf(c, await db.memberships(ctx.userId));
@@ -1130,7 +1132,9 @@ export function petroleumRoutes(
           role: membership.role,
           requestId: ctx.requestId,
         });
-        return keptJson(c, answer);
+        if (kept) return keptJson(c, answer);
+        c.header('Cache-Control', 'no-store');
+        return c.json(answer);
       });
     });
 
@@ -1156,12 +1160,13 @@ export function petroleumRoutes(
 
   // The well-months whose line could not be read (F-338), for the map's list. No parameter but
   // the organization.
-  routes.get('/production/not-read', (c) => {
-    c.header('Cache-Control', 'no-store');
-    return production(c, async (petroleum, ctx) =>
-      productionNotReadAnswer(await petroleum.productionNotRead(ctx)),
-    );
-  });
+  routes.get('/production/not-read', (c) =>
+    production(
+      c,
+      async (petroleum, ctx) => productionNotReadAnswer(await petroleum.productionNotRead(ctx)),
+      { kept: false },
+    ),
+  );
 
   return routes;
 }

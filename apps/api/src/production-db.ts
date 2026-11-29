@@ -262,9 +262,17 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
               select n.month from petro.well_production_not_read n
               where n.uwi in (select uwi from petro.st37_wells where formation = ${formation}))
           group by month order by month`;
+        // Only months inside the play's known history (F-331's round-3 observation): outside it
+        // some of its wells were not looked for, so the total would be partial. While it is not
+        // known (null), the figures kept are given, as F-331 shows them with a note.
+        const from = load?.firstMonth ?? null;
+        const to = load?.lastMonth ?? null;
+        const inside = rows.filter(
+          (r) => from === null || to === null || (r.month >= from && r.month <= to),
+        );
         return {
           load,
-          months: rows.map((r) => ({ ...volumes(r), wells: r.wells })),
+          months: inside.map((r) => ({ ...volumes(r), wells: r.wells })),
           notRead: notRead.map((r) => r.month),
         };
       });

@@ -6,6 +6,8 @@ import {
   FormationProduction,
   FormationProductionAbout,
   monthLabel,
+  NotReadList,
+  notReadText,
   productionTotal,
   productSeries,
   seriesPath,
@@ -317,7 +319,7 @@ describe('FormationProduction', () => {
     render(<FormationProductionAbout formation="duvernay" organizationId="org-a" token="token" />);
     expect(
       await screen.findByText(
-        /Production: the total of the formation's wells, by month, Jun 2026 to Sep 2026; 12 wells in the last month\. Point at a chart for a month\. A well drilled before Jun 2026 shows only its production since then\. Petrinex public data, Conventional Volumetric Data, © Government of Alberta\. Not an official record\./,
+        /Production: the total of the formation's wells, by month, Jun 2026 to Sep 2026; 12 wells in Sep 2026\. Point at a chart for a month\. A well drilled before Jun 2026 shows only its production since then\. Petrinex public data, Conventional Volumetric Data, © Government of Alberta\. Not an official record\./,
       ),
     ).toBeInTheDocument();
     // The latest month until a month is pointed at.
@@ -346,5 +348,162 @@ describe('FormationProduction', () => {
       expect(calls).toHaveLength(1);
     });
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+// F-338-2: a month whose line Petrinex's file could not be read shows nothing, never a partial
+// figure or zero, and is said so. Made-up wells and volumes only.
+describe('months not read', () => {
+  const LEG = '00/12-23-030-27W4/0';
+  const LEG_PATH = `GET /petroleum/production/well?organization_id=org-a&uwi=${encodeURIComponent(LEG)}`;
+  const leg = (months: ProductionAnswer['months'], notRead: string[] = []): ProductionAnswer => ({
+    source: { ...SOURCE, revision: '9' },
+    months,
+    notRead,
+  });
+  const m = (month: string, oil: number) => ({
+    month,
+    oil,
+    gas: null,
+    water: null,
+    condensate: null,
+  });
+
+  it("leaves a month out of the well's total when one leg could not read it", () => {
+    const { answer } = productionTotal([
+      leg([m('2026-06', 10), m('2026-07', 10)]),
+      leg([m('2026-06', 5)], ['2026-07']),
+    ]);
+    expect(answer?.months.map((x) => `${x.month}=${String(x.oil)}`)).toEqual(['2026-06=15']);
+    expect(answer?.notRead).toEqual(['2026-07']);
+  });
+
+  it('names the months, at most six, then how many more', () => {
+    expect(notReadText(['2026-03'], 'not read')).toBe('1 month not read: Mar 2026.');
+    const eight = ['01', '02', '03', '04', '05', '06', '07', '08'].map((x) => `2025-${x}`);
+    expect(notReadText(eight, 'not read')).toBe(
+      '8 months not read: Jan 2025, Feb 2025, Mar 2025, Apr 2025, May 2025, Jun 2025, and 2 more.',
+    );
+  });
+
+  it('reads "not read" at such a month, and says so under the charts', async () => {
+    mockApi({
+      [WELL_PATH]: () => Response.json(leg([m('2026-06', 400), m('2026-08', 300)], ['2026-07'])),
+    });
+    render(<WellProduction uwis={[UWI]} organizationId="org-a" token="token" interactive />);
+    const oil = await screen.findByRole('img', { name: /^Oil, m³ a month/ });
+    expect(
+      screen.getByText('1 month not read in Petrinex’s file, not shown or added: Jul 2026.'),
+    ).toBeInTheDocument();
+    oil.getBoundingClientRect = () => ({ left: 0, width: 300 }) as DOMRect;
+    // Four months, June to September: July is the second.
+    fireEvent.pointerMove(oil, { clientX: 100 });
+    expect(screen.getByText('not read')).toBeInTheDocument();
+    // September has no line at all: "none", not "not read".
+    fireEvent.pointerMove(oil, { clientX: 300 });
+    expect(screen.getByText('none')).toBeInTheDocument();
+  });
+
+  it('a well with every month not read: the notice and its source, never "no production"', async () => {
+    mockApi({
+      [WELL_PATH]: () => Response.json(leg([], ['2026-06', '2026-07'])),
+      [LEG_PATH]: () => Response.json(leg([m('2026-06', 1)])),
+    });
+    render(<WellProduction uwis={[UWI, LEG]} organizationId="org-a" token="token" />);
+    expect(
+      await screen.findByText(
+        '2 months not read in Petrinex’s file, not shown or added: Jun 2026, Jul 2026.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No production reported/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/^Petrinex public data, .*, loaded .*\. Not an official record\.$/),
+    ).toBeInTheDocument();
+  });
+
+  it('a play: says which months are left out, and its source when nothing is left', async () => {
+    mockApi({
+      [FORMATION_PATH]: () => Response.json({ source: SOURCE, months: [], notRead: ['2026-09'] }),
+    });
+    render(
+      <FormationProduction
+        formation="duvernay"
+        name="Duvernay"
+        organizationId="org-a"
+        token="token"
+      />,
+    );
+    expect(
+      await screen.findByText(
+        '1 month left out, as a well’s line was not read in Petrinex’s file: Sep 2026.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Petrinex public data, .*, loaded /)).toBeInTheDocument();
+    // Its About still names the source.
+    render(<FormationProductionAbout formation="duvernay" organizationId="org-a" token="token" />);
+    expect(
+      await screen.findByText(/Not an official record\./, { selector: 'p:not([class])' }),
+    ).toBeInTheDocument();
+  });
+
+  it('a play whose last month was not read: the well count names the month it counts', async () => {
+    mockApi({
+      [FORMATION_PATH]: () =>
+        Response.json({
+          source: SOURCE,
+          months: [
+            { month: '2026-08', oil: 1, gas: null, water: null, condensate: null, wells: 2 },
+          ],
+          notRead: ['2026-09'],
+        }),
+    });
+    render(<FormationProductionAbout formation="duvernay" organizationId="org-a" token="token" />);
+    expect(
+      await screen.findByText(/Jun 2026 to Sep 2026; 2 wells in Aug 2026\./),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('NotReadList', () => {
+  const PATH = 'GET /petroleum/production/not-read?organization_id=org-a';
+  const LIST = {
+    source: { name: SOURCE.name, loadedAt: SOURCE.loadedAt, revision: '9' },
+    latestLoadNotRead: 2,
+    total: 3,
+    items: [
+      { uwi: '00/11-23-030-27W4/2', month: '2026-09' },
+      { uwi: '00/12-23-030-27W4/0', month: '2026-08' },
+    ],
+  };
+
+  it('lists the well-months not read, how many more, and the source, never kept', async () => {
+    const calls = mockApi({ [PATH]: () => Response.json(LIST) });
+    const first = render(<NotReadList organizationId="org-a" token="token" />);
+    expect(await screen.findByText(/^3 well-months across all wells/)).toBeInTheDocument();
+    expect(screen.getByText('00/11-23-030-27W4/2')).toBeInTheDocument();
+    expect(screen.getByText('and 1 more.')).toBeInTheDocument();
+    expect(screen.getByText(/^Petrinex public data, .*, loaded /)).toBeInTheDocument();
+    // Not kept by the browser's cache either (F-338-2-D1-05).
+    const init = vi.mocked(fetch).mock.calls[0]?.[1];
+    expect(init?.cache).toBe('no-store');
+    first.unmount();
+    render(<NotReadList organizationId="org-a" token="token" />);
+    await vi.waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+  });
+
+  it('shows nothing while there are none, and says so when it cannot be loaded', async () => {
+    mockApi({ [PATH]: () => Response.json({ ...LIST, total: 0, items: [] }) });
+    const none = render(<NotReadList organizationId="org-a" token="token" />);
+    await vi.waitFor(() => {
+      expect(vi.mocked(fetch)).toHaveBeenCalled();
+    });
+    expect(none.container).toBeEmptyDOMElement();
+    none.unmount();
+    mockApi({ [PATH]: () => new Response(null, { status: 500 }) });
+    render(<NotReadList organizationId="org-a" token="token" />);
+    expect(await screen.findByText('The months not read could not be loaded.')).toBeInTheDocument();
   });
 });
