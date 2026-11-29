@@ -314,6 +314,57 @@ describe('a well, month by month', () => {
     expect(waiting.effectivePct).toBeNull();
   });
 
+  it('after a month not read, every modernized month with a C* is blocked, even past C*', () => {
+    const cStarPast = {
+      status: 'calculated',
+      cStar: '150000',
+      lateralLengthM: '0',
+      y: '1',
+      tppe: '0',
+    } as const;
+    const months = [monthOf('2018-03'), monthOf('2018-04'), monthOf('2018-06'), monthOf('2018-07')];
+    const whole = estimateWellRoyalties({
+      spudDate: '2018-01-10',
+      measuredDepthM: null,
+      cStar: cStarPast,
+      fromFirstProduction: true,
+      months,
+    });
+    // Without a gap, C* is reached in April and June is past it.
+    expect(whole.months[2]).toMatchObject({ status: 'estimated', cStarPhase: 'post' });
+    // May not read: its value is not known, and could be negative (a negative gas reference
+    // price), so June is not known to be past C* (F-338-2-D1-01).
+    const gap = estimateWellRoyalties({
+      spudDate: '2018-01-10',
+      measuredDepthM: null,
+      cStar: cStarPast,
+      fromFirstProduction: true,
+      months,
+      notRead: ['2018-05'],
+    });
+    expect(gap.months.slice(0, 2).map((m) => m.status)).toEqual(['estimated', 'estimated']);
+    expect(gap.months.slice(2)).toEqual([
+      { month: '2018-06', status: 'blocked', blockedBy: ['production_month_not_read'] },
+      { month: '2018-07', status: 'blocked', blockedBy: ['production_month_not_read'] },
+    ]);
+    expect(gap.royaltyCad).toBe(royaltyTotals(whole.months.slice(0, 2)).royaltyCad);
+  });
+
+  it('a month not read blocks nothing under the older rules, nor before it', () => {
+    const estimate = estimateWellRoyalties({
+      spudDate: '2012-05-01',
+      measuredDepthM: '4200',
+      cStar: null,
+      fromFirstProduction: false,
+      months: [
+        monthOf('2022-02', { volumes: v('150', null, null) }),
+        monthOf('2022-04', { volumes: v('150', null, null) }),
+      ],
+      notRead: ['2022-03'],
+    });
+    expect(estimate.months.map((m) => m.status)).toEqual(['estimated', 'estimated']);
+  });
+
   it('an ARF well: blocked without hours or gas energy, then estimated on its own rates', () => {
     const estimate = estimateWellRoyalties({
       spudDate: '2012-05-01',

@@ -1,4 +1,4 @@
-import { petrinexMonths } from '@grain/domain';
+import { formatAlberta, petrinexMonths } from '@grain/domain';
 import { useEffect, useMemo, useState } from 'react';
 
 import { apiJson } from '../lib/api';
@@ -35,6 +35,32 @@ export interface ProductionAnswer {
     revision?: string | null;
   };
   months: ProductionMonth[];
+  /**
+   * Months whose line Petrinex's file could not be read (F-338), "YYYY-MM": not known, so never
+   * shown, added or counted as zero. Absent from a server before F-338.
+   */
+  notRead?: string[];
+}
+
+/** The months any of the answers could not read, once each, oldest first (F-338). */
+export function notReadOf(answers: readonly ProductionAnswer[]): string[] {
+  return [...new Set(answers.flatMap((a) => a.notRead ?? []))].sort();
+}
+
+/** How many named in a notice before "and N more". */
+const NOT_READ_NAMED = 6;
+
+/** "2 months not read …: Mar 2026, Apr 2026", at most NOT_READ_NAMED named. */
+export function notReadText(months: readonly string[], lead: string): string {
+  const named = months.slice(0, NOT_READ_NAMED).map(monthLabel).join(', ');
+  const more = months.length - NOT_READ_NAMED;
+  const count = `${String(months.length)} ${months.length === 1 ? 'month' : 'months'}`;
+  return `${count} ${lead}: ${named}${more > 0 ? `, and ${String(more)} more` : ''}.`;
+}
+
+/** The source line, with the load's date: for a panel where the notice is all there is. */
+function sourceLine(source: { name: string; loadedAt: string | null }): string {
+  return `${source.name}${source.loadedAt ? `, loaded ${formatAlberta(source.loadedAt, { weekday: false })}` : ''}. Not an official record.`;
 }
 
 export const PRODUCTS: readonly { key: Product; label: string; unit: string }[] = [
@@ -125,6 +151,7 @@ function MiniSeries({
   at,
   onAt,
   marks = [],
+  notRead,
 }: {
   label: string;
   unit: string;
@@ -135,6 +162,8 @@ function MiniSeries({
   onAt?: (index: number | null) => void;
   /** Months marked with a thin dashed line: where another leg of the well starts (F-258). */
   marks?: readonly number[];
+  /** Months not read (F-338): pointed at, they read "not read", not "none". */
+  notRead?: ReadonlySet<string>;
 }) {
   const max = Math.max(0, ...values.map((v) => v ?? 0));
   const last = values.reduce<number>((found, v, i) => (v === null ? found : i), -1);
@@ -150,7 +179,13 @@ function MiniSeries({
         </span>
         <span className="text-muted-foreground tabular-nums">
           {shown >= 0 && months[shown] ? `${monthLabel(months[shown])}: ` : ''}
-          <span className="text-foreground">{value === null ? 'none' : volumeText(value)}</span>
+          <span className="text-foreground">
+            {value !== null
+              ? volumeText(value)
+              : notRead?.has(months[shown] ?? '')
+                ? 'not read'
+                : 'none'}
+          </span>
         </span>
       </div>
       <svg
@@ -233,6 +268,7 @@ export function ProductionCharts({
     () => PRODUCTS.map((p) => ({ ...p, ...productSeries(answer, p.key) })).filter((s) => s.any),
     [answer],
   );
+  const notRead = useMemo(() => new Set(answer.notRead ?? []), [answer]);
   if (series.length === 0) return null;
   const months = series[0]?.months ?? [];
   const marks = starts.map((month) => months.indexOf(month)).filter((index) => index > 0);
@@ -247,6 +283,7 @@ export function ProductionCharts({
           values={s.values}
           at={interactive ? at : null}
           marks={marks}
+          notRead={notRead}
           {...(interactive && { onAt: setAt })}
         />
       ))}
@@ -336,10 +373,14 @@ export function productionTotal(answers: readonly ProductionAnswer[]): {
     a === null ? b : b === null ? a : Math.round((a + b) * 1000) / 1000;
   const byMonth = new Map<string, ProductionMonth>();
   const begins: string[] = [];
+  // A month a leg could not read is not known for the well: never the other legs' alone (F-338).
+  const notRead = notReadOf(answers);
+  const skipped = new Set(notRead);
   for (const { months } of answers) {
     const begin = months.map((m) => m.month).sort()[0];
     if (begin !== undefined) begins.push(begin);
     for (const m of months) {
+      if (skipped.has(m.month)) continue;
       const sum = byMonth.get(m.month);
       byMonth.set(
         m.month,
@@ -374,6 +415,7 @@ export function productionTotal(answers: readonly ProductionAnswer[]): {
     answer: {
       source,
       months: [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month)),
+      notRead,
     },
     // The first leg to produce starts the well; each later one is a new leg starting.
     starts: [...new Set(begins.slice(1))].filter((month) => month !== begins[0]),
@@ -416,6 +458,24 @@ export function WellProduction({
   }
   if (!answer?.source.loadedAt) return null;
   const { firstMonth } = answer.source;
+  const notRead = answer.notRead ?? [];
+  const notice =
+    notRead.length > 0 ? (
+      <p className="text-xs text-muted-foreground" data-not-read>
+        {notReadText(notRead, 'not read in Petrinex’s file, not shown or added')}
+      </p>
+    ) : null;
+  // A notice always says whose file and of when: the charts beside it may be empty, even with rows
+  // kept outside their months (F-338-2-D1-04).
+  const noticed = notice ? (
+    <>
+      {notice}
+      <p className="text-[0.6875rem] text-muted-foreground">{sourceLine(answer.source)}</p>
+    </>
+  ) : null;
+  if (answer.months.length === 0 && noticed) {
+    return <div className="mt-2 flex flex-col gap-1 border-t pt-2">{noticed}</div>;
+  }
   if (answer.months.length === 0) {
     return (
       <p className="mt-2 text-xs text-muted-foreground">
@@ -426,8 +486,9 @@ export function WellProduction({
     );
   }
   return (
-    <div className="mt-2 border-t pt-2">
+    <div className="mt-2 flex flex-col gap-1 border-t pt-2">
       <ProductionCharts answer={answer} interactive={interactive} starts={starts} />
+      {noticed}
     </div>
   );
 }
@@ -451,13 +512,23 @@ export function FormationProduction({
     token,
     0,
   );
-  if (state !== 'ok' || !answer.source.loadedAt || answer.months.length === 0) return null;
+  if (state !== 'ok' || !answer.source.loadedAt) return null;
+  const notRead = answer.notRead ?? [];
+  if (answer.months.length === 0 && notRead.length === 0) return null;
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
         {name} production
       </p>
       <ProductionCharts answer={answer} interactive />
+      {notRead.length > 0 && (
+        <p className="text-xs text-muted-foreground" data-not-read>
+          {notReadText(notRead, 'left out, as a well’s line was not read in Petrinex’s file')}
+        </p>
+      )}
+      {answer.months.length === 0 && (
+        <p className="text-[0.6875rem] text-muted-foreground">{sourceLine(answer.source)}</p>
+      )}
     </div>
   );
 }
@@ -481,19 +552,87 @@ export function FormationProductionAbout({
     token,
     0,
   );
-  if (state !== 'ok' || !answer.source.loadedAt || answer.months.length === 0) return null;
+  if (state !== 'ok' || !answer.source.loadedAt) return null;
+  if (answer.months.length === 0 && (answer.notRead ?? []).length === 0) return null;
   const { firstMonth, lastMonth } = answer.source;
-  const wells = answer.months.at(-1)?.wells;
+  // The count is of the last month with a row, named, which is not the last month of the history
+  // when that one was not read (F-338-2-D1-02).
+  const lastRow = answer.months.at(-1);
+  const wells = lastRow?.wells;
   return (
     <p>
       Production: the total of the formation's wells, by month
       {firstMonth && lastMonth ? `, ${monthLabel(firstMonth)} to ${monthLabel(lastMonth)}` : ''}
-      {wells !== undefined ? `; ${wells.toLocaleString('en-CA')} wells in the last month` : ''}.
-      Point at a chart for a month.
+      {wells !== undefined && lastRow
+        ? `; ${wells.toLocaleString('en-CA')} wells in ${monthLabel(lastRow.month)}`
+        : ''}
+      . Point at a chart for a month.
       {firstMonth
         ? ` A well drilled before ${monthLabel(firstMonth)} shows only its production since then.`
         : ''}{' '}
       {answer.source.name}. Not an official record.
     </p>
+  );
+}
+
+/** GET /petroleum/production/not-read (F-338). */
+export interface NotReadAnswer {
+  source: { name: string; loadedAt: string | null; revision: string | null };
+  latestLoadNotRead: number | null;
+  total: number;
+  items: { uwi: string; month: string }[];
+}
+
+/**
+ * The well-months not read now, across all wells, in the play's Production fold (the owner,
+ * 2026-11-29). Read each time the fold opens, as the fold mounts it only while open; never kept,
+ * by this page or the browser's own cache (F-338-2-D1-05). Nothing shown while there are none.
+ */
+export function NotReadList({ organizationId, token }: { organizationId: string; token: string }) {
+  const [loaded, setLoaded] = useState<NotReadAnswer | 'failed' | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ organization_id: organizationId });
+    apiJson<NotReadAnswer>(`/petroleum/production/not-read?${query.toString()}`, token, {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then(setLoaded)
+      .catch(() => {
+        if (!controller.signal.aborted) setLoaded('failed');
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [organizationId, token]);
+  if (loaded === null) return null;
+  if (loaded === 'failed') {
+    return (
+      <p className="text-xs text-muted-foreground">The months not read could not be loaded.</p>
+    );
+  }
+  if (loaded.total === 0) return null;
+  const more = loaded.total - loaded.items.length;
+  return (
+    <div className="flex flex-col gap-1" aria-label="Months not read">
+      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        Months not read in Petrinex’s files
+      </p>
+      <p className="text-xs">
+        {loaded.total.toLocaleString('en-CA')} {loaded.total === 1 ? 'well-month' : 'well-months'}{' '}
+        across all wells: not shown or added anywhere on the map.
+      </p>
+      <ul className="flex flex-col gap-0.5 text-xs tabular-nums">
+        {loaded.items.map((item) => (
+          <li key={`${item.uwi} ${item.month}`}>
+            <span className="font-mono">{item.uwi}</span> · {monthLabel(item.month)}
+          </li>
+        ))}
+      </ul>
+      {more > 0 && (
+        <p className="text-xs text-muted-foreground">and {more.toLocaleString('en-CA')} more.</p>
+      )}
+      <p className="text-[0.6875rem] text-muted-foreground">{sourceLine(loaded.source)}</p>
+    </div>
   );
 }

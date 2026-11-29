@@ -122,10 +122,9 @@ describe('monthly production as petro_api', () => {
       const formation = await db.formationProduction(member(), PLAY);
       const ours = formation.months.filter((m) => m.month.startsWith('1990-'));
       // The play's history is known from February, the first month every well of it was looked
-      // for.
+      // for; January, outside it, is not given (F-331's round-3 observation, F-338-2).
       expect(formation.load).toMatchObject({ firstMonth: '1990-02', lastMonth: '1990-03' });
       expect(ours).toEqual([
-        { month: '1990-01', oil: 410.75, gas: 120.25, water: 100, condensate: null, wells: 2 },
         { month: '1990-02', oil: 285, gas: 110.125, water: null, condensate: 12.5, wells: 1 },
         { month: '1990-03', oil: 50, gas: null, water: null, condensate: null, wells: 1 },
       ]);
@@ -253,6 +252,55 @@ describe('monthly production as petro_api', () => {
       expect((await db.wellProduction(nobody, A)).notRead).toEqual([]);
     } finally {
       await admin`delete from petro.st37_wells where uwi in ${admin([A, B])}`;
+      await admin.end();
+      await db.close();
+    }
+  });
+  it("gives a play's totals only inside the months all its wells are known for", async () => {
+    // F-331's round-3 observation: outside the play's known history one of its wells was not
+    // looked for, so a month's total there would be partial.
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const WINDOW_PLAY = 'example_play_window';
+    const [C, D] = [`${TAG}/13-01-126-01W6/0`, `${TAG}/14-01-126-01W6/0`];
+    try {
+      await admin`delete from petro.st37_wells where uwi in ${admin([C, D])}`;
+      await admin`
+        insert into petro.st37_wells (uwi, licence_number, status_class, formation,
+          surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
+        values (${C}, '0999013', 'producing', ${WINDOW_PLAY}, -119.9, 59.93, -119.91, 59.93),
+               (${D}, '0999014', 'producing', ${WINDOW_PLAY}, -119.9, 59.94, -119.91, 59.94)`;
+      // The first load looks for C alone, January to March; the second for both, from February.
+      const [first] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, not_read)
+        values (${SOURCE}, ${WINDOW_PLAY}, '1992-01-01', '1992-03-01', 3, 1, 3, 3, 0, 0) returning id`;
+      await admin`
+        insert into petro.production_load_wells (load_id, uwi) values (${first?.id ?? null}, ${C})`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, hours, load_id)
+        values (${C}, '1992-01-01', 10, 700, ${first?.id ?? null}),
+               (${C}, '1992-02-01', 10, 700, ${first?.id ?? null}),
+               (${C}, '1992-03-01', 10, 700, ${first?.id ?? null})`;
+      const [second] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months, versions_added, withdrawn, not_read)
+        values (${SOURCE}, ${WINDOW_PLAY}, '1992-02-01', '1992-03-01', 2, 2, 2, 2, 0, 0) returning id`;
+      await admin`
+        insert into petro.production_load_wells (load_id, uwi)
+        values (${second?.id ?? null}, ${C}), (${second?.id ?? null}, ${D})`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, hours, load_id)
+        values (${D}, '1992-02-01', 5, 700, ${second?.id ?? null}),
+               (${D}, '1992-03-01', 5, 700, ${second?.id ?? null})`;
+
+      const play = await db.formationProduction(member(), WINDOW_PLAY);
+      expect(play.load).toMatchObject({ firstMonth: '1992-02', lastMonth: '1992-03' });
+      // January has C alone, D not looked for: not given.
+      expect(play.months.map((m) => `${m.month}=${String(m.oil)}/${String(m.wells)}`)).toEqual([
+        '1992-02=15/2',
+        '1992-03=15/2',
+      ]);
+    } finally {
+      await admin`delete from petro.st37_wells where uwi in ${admin([C, D])}`;
       await admin.end();
       await db.close();
     }

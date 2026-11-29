@@ -12,7 +12,7 @@ import {
 import { PanelTiles } from './MapPanel';
 import { useFrac } from './WellFrac';
 import type { PricesAnswer } from './Prices';
-import { monthLabel, useProductions, wellProductionPath } from './Production';
+import { monthLabel, notReadText, useProductions, wellProductionPath } from './Production';
 
 /**
  * A well's estimated Crown royalty, on its panel (F-285 part 4; the owner, 2026-11-23): each
@@ -130,8 +130,29 @@ export function WellRoyalty({
     );
   }
   if (!result) return <p className="text-xs text-muted-foreground">Royalty: loading…</p>;
-  const { estimate, firstLoaded } = result;
+  const { estimate, firstLoaded, notRead, outsideHistory } = result;
+  // Months a leg's line could not be read are left out (the owner, 2026-11-29), and said so in
+  // view, beside the figures, never only in More info (F-338-2-D1-03).
+  const notReadNote =
+    notRead.length > 0 ? (
+      <p className="mt-2 text-xs" data-not-read>
+        {notReadText(notRead, 'not read in Petrinex’s file, not included')} The figures add up
+        estimated months only.
+      </p>
+    ) : null;
   if (estimate.months.length === 0) {
+    if (notReadNote) return notReadNote;
+    // Rows kept, but none in the months every leg is known for (F-338-2-R1-01).
+    if (outsideHistory > 0) {
+      return (
+        <p className="text-xs text-muted-foreground">
+          No production in the months every leg is known for
+          {firstLoaded ? ` (from ${monthLabel(firstLoaded)})` : ''}, so no royalty: the{' '}
+          {outsideHistory === 1 ? 'month' : `${String(outsideHistory)} months`} kept outside them
+          {outsideHistory === 1 ? ' is' : ' are'} not estimated.
+        </p>
+      );
+    }
     return <p className="text-xs text-muted-foreground">No production loaded, so no royalty.</p>;
   }
   const firstLabel = firstLoaded ? monthLabel(firstLoaded) : null;
@@ -187,6 +208,7 @@ export function WellRoyalty({
           </p>
         </>
       ) : null}
+      {notReadNote}
       {/* With nothing estimated, the reasons are the answer and stay in view. */}
       {!last && reasonList}
       <details className="mt-2 text-xs">

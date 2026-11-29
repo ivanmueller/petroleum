@@ -32,7 +32,7 @@ import {
   SIDE_LABEL,
   SIDE_SELECT,
 } from './MapSide';
-import { FormationProduction, FormationProductionAbout } from './Production';
+import { FormationProduction, FormationProductionAbout, NotReadList } from './Production';
 
 /**
  * The AER's ST37 wells on the oil and gas map (F-243 part 4): the Wells & licences section of
@@ -416,6 +416,7 @@ export function useSt37Wells(organizationId: string, token: string): St37State {
             organizationId={organizationId}
             token={token}
           />
+          <NotReadList organizationId={organizationId} token={token} />
         </Fold>
       )}
       {loading && <p className="text-xs text-muted-foreground">Loading…</p>}

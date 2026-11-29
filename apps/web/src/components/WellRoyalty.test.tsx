@@ -91,6 +91,65 @@ describe('the royalty section', () => {
     expect(screen.getByText(/37\.3 GJ per 10³ m³/)).toBeInTheDocument();
   });
 
+  // F-338-2-D1-03: months left out are said beside the figures, not only in More info.
+  it('says how many months were not read, in view beside the figures', async () => {
+    mockApi({
+      [WELL_PATH]: () => Response.json({ ...PRODUCTION, notRead: ['2026-05'] }),
+      [PRICES_PATH]: () => Response.json(PRICES),
+    });
+    render(
+      <WellRoyalty
+        well={{ spudDate: '2012-05-01', totalDepthM: 1800, trueVerticalDepthM: 1700 }}
+        {...props}
+      />,
+    );
+    expect(await screen.findByText('21.9%')).toBeInTheDocument();
+    const note = screen.getByText(/^1 month not read in Petrinex’s file, not included: May 2026\./);
+    expect(note).toHaveTextContent('The figures add up estimated months only.');
+    expect(note.closest('details')).toBeNull();
+  });
+
+  it('a well with every month not read: the note, not "no production loaded"', async () => {
+    mockApi({
+      [WELL_PATH]: () => Response.json({ ...PRODUCTION, months: [], notRead: ['2026-06'] }),
+      [PRICES_PATH]: () => Response.json(PRICES),
+    });
+    render(
+      <WellRoyalty
+        well={{ spudDate: '2012-05-01', totalDepthM: 1800, trueVerticalDepthM: 1700 }}
+        {...props}
+      />,
+    );
+    expect(
+      await screen.findByText(/^1 month not read in Petrinex’s file, not included/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No production loaded/)).not.toBeInTheDocument();
+  });
+
+  // F-338-2-R1-01: rows kept outside the legs' shared history are not "no production loaded".
+  it('says when the rows kept are all outside the months every leg is known for', async () => {
+    mockApi({
+      [WELL_PATH]: () =>
+        Response.json({
+          ...PRODUCTION,
+          source: { ...PRODUCTION.source, firstMonth: '2027-01', lastMonth: '2027-02' },
+        }),
+      [PRICES_PATH]: () => Response.json(PRICES),
+    });
+    render(
+      <WellRoyalty
+        well={{ spudDate: '2012-05-01', totalDepthM: 1800, trueVerticalDepthM: 1700 }}
+        {...props}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        'No production in the months every leg is known for (from Jan 2027), so no royalty: the month kept outside them is not estimated.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No production loaded/)).not.toBeInTheDocument();
+  });
+
   it('says a newer well is waiting on frac data', async () => {
     mockApi({
       [WELL_PATH]: () => Response.json(PRODUCTION),

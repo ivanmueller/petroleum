@@ -12,7 +12,7 @@ import {
   type WellRoyaltyEstimate,
 } from '@grain/domain';
 
-import type { ProductionAnswer } from '../components/Production';
+import { notReadOf, type ProductionAnswer } from '../components/Production';
 import type { PricesAnswer } from '../components/Prices';
 
 /**
@@ -96,9 +96,16 @@ export const ROYALTY_SERIES = {
 const volume = (n: number | null | undefined): string | null =>
   n === null || n === undefined ? null : n.toFixed(3);
 
-/** Adds the legs' months together (volumes exactly, in thousandths); the hours are the longest leg's. */
+/**
+ * Adds the legs' months together (volumes exactly, in thousandths); the hours are the longest leg's.
+ * A month any leg could not read is left out, never added from the other legs (F-338); and when
+ * the legs' history is known, so is a month outside the months every leg is known for (F-331's
+ * round-3 observation): a leg not looked for that month would make the sum partial.
+ */
 export function wellMonths(
   answers: readonly ProductionAnswer[],
+  /** Told each month left out as outside the legs' shared history. */
+  outside: (month: string) => void = () => undefined,
 ): Map<
   string,
   { oil: number | null; gas: number | null; condensate: number | null; hours: number | null }
@@ -109,8 +116,16 @@ export function wellMonths(
     string,
     { oil: number | null; gas: number | null; condensate: number | null; hours: number | null }
   >();
+  const notRead = new Set(notReadOf(answers));
+  const from = historyFrom(answers);
+  const to = from === null ? null : historyTo(answers);
   for (const answer of answers) {
     for (const m of answer.months) {
+      if (notRead.has(m.month)) continue;
+      if (from !== null && to !== null && (m.month < from || m.month > to)) {
+        outside(m.month);
+        continue;
+      }
       const sum = byMonth.get(m.month);
       const hours = m.hours ?? null;
       byMonth.set(
@@ -143,6 +158,10 @@ function priceTable(prices: PricesAnswer): Map<string, Map<string, string>> {
 
 export interface WellRoyalty {
   estimate: WellRoyaltyEstimate;
+  /** The months a leg's line could not be read (F-338), left out of the estimate, oldest first. */
+  notRead: string[];
+  /** Months kept but outside the months every leg is known for, left out (F-338-2-R1-01). */
+  outsideHistory: number;
   /**
    * The month from which the well's production is known whole (historyFrom); a well spud
    * earlier shows only these.
@@ -166,6 +185,16 @@ export function historyFrom(answers: readonly ProductionAnswer[]): string | null
   return from !== null && to !== null && from <= to ? from : null;
 }
 
+/** The last month every leg's production is known to, when `historyFrom` is known. */
+function historyTo(answers: readonly ProductionAnswer[]): string | null {
+  let to: string | null = null;
+  for (const { source } of answers) {
+    if (source.lastMonth === null) return null;
+    if (to === null || source.lastMonth < to) to = source.lastMonth;
+  }
+  return to;
+}
+
 /** The well's estimate, month by month, over the production loaded. */
 export function wellRoyalty(
   well: RoyaltyWell,
@@ -179,7 +208,12 @@ export function wellRoyalty(
   const firstLoaded = historyFrom(answers);
   const table = priceTable(prices);
   const price = (series: string, month: string) => table.get(series)?.get(month) ?? null;
-  const months: WellMonthInput[] = [...wellMonths(answers)]
+  const outside = new Set<string>();
+  const months: WellMonthInput[] = [
+    ...wellMonths(answers, (month) => {
+      outside.add(month);
+    }),
+  ]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, m]) => {
       const gas = volume(m.gas);
@@ -206,8 +240,11 @@ export function wellRoyalty(
   const tvds = legs.flatMap((l) => (l.trueVerticalDepthM === null ? [] : [l.trueVerticalDepthM]));
   const tds = legs.flatMap((l) => (l.totalDepthM === null ? [] : [l.totalDepthM]));
   const fracked = cStarProppant(frac, spud, today);
+  const notRead = notReadOf(answers);
   return {
     firstLoaded,
+    notRead,
+    outsideHistory: outside.size,
     estimate: estimateWellRoyalties({
       spudDate: spud,
       measuredDepthM: well.totalDepthM === null ? null : well.totalDepthM.toFixed(2),
@@ -225,6 +262,7 @@ export function wellRoyalty(
       // Whole only when the load starts no later than the well's spud month.
       fromFirstProduction: spud !== null && firstLoaded !== null && spud.slice(0, 7) >= firstLoaded,
       months,
+      notRead,
     }),
   };
 }
@@ -257,6 +295,8 @@ export function blockText(reason: RoyaltyBlock, firstLoaded: string | null): str
       return `Its production before ${firstLoaded ?? 'the months loaded'} is not known in full, so how much of its cost allowance (C*) is used up is not known.`;
     case 'no_spud_date':
       return 'The well has no spud date, so which royalty rules apply is not known.';
+    case 'production_month_not_read':
+      return 'A month before it was not read in Petrinex’s file, so how much of its drilling and completion cost allowance (C*) is used up is not known.';
     case 'before_2009':
       return 'Months before 2009 fall under earlier rules not covered here.';
     case 'early_opt_in_unknown':

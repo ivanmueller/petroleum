@@ -12,7 +12,7 @@ import { Decimal } from 'decimal.js';
 // The sources and what is left out are listed in docs/FEATURES_OIL_GAS.md, F-285.
 
 /** Changes whenever a formula or a constant here changes; kept with every saved estimate. */
-export const ROYALTY_FORMULAS_VERSION = 'alberta-royalty-2026-11-23.2';
+export const ROYALTY_FORMULAS_VERSION = 'alberta-royalty-2026-11-29.1';
 
 /**
  * The energy of a well's gas where its own is not published (F-285 part 4; the owner,
@@ -542,6 +542,13 @@ export interface WellRoyaltyInput {
   fromFirstProduction: boolean;
   /** Months in order, oldest first. */
   months: readonly WellMonthInput[];
+  /**
+   * Months whose Petrinex line could not be read ("YYYY-MM", F-338): their value is not known, so
+   * under the modernized rules the cumulative value after one, and so the C* phase, is not known
+   * either. Months' values can be negative (a negative gas reference price), so C* reached before
+   * the gap does not settle it (F-338-2-D1-01).
+   */
+  notRead?: readonly string[];
 }
 
 export type RoyaltyBlock =
@@ -552,6 +559,7 @@ export type RoyaltyBlock =
   | 'frac_data_suspect'
   | 'c_star_inputs_missing'
   | 'production_history_incomplete'
+  | 'production_month_not_read'
   | 'oil_par_price'
   | 'methane_par_price'
   | 'gas_reference_price'
@@ -685,6 +693,8 @@ function estimateMonth(
       );
     }
     if (!input.fromFirstProduction) blocks.push('production_history_incomplete');
+    if ((input.notRead ?? []).some((month) => month < m.month))
+      blocks.push('production_month_not_read');
   }
   if (blocks.length > 0) return { month: m.month, status: 'blocked', blockedBy: blocks };
 
