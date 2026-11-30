@@ -2,6 +2,16 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-332-6 (word for word): the oldest line of "Latest merges" and the next task's paragraph "Done, in order"; the tracker's row of F-349 (its status brought to Done)
+
+**Done, in order:** F-331-2, F-340, F-341 (pull requests #34 to #37: Petrinex on; run 4 passed and checked); F-342 closed with no code (the owner, 2026-11-30: in October 2026's file all 16,504 identifiers `***` are dispositions; if a run ever stops on it, it is fixed then, with that file in hand); F-343, F-332, F-332-3, F-332-4, F-344, F-332-5, F-350 and F-332-2 (pull requests #39 to #48: the price loader fixed, then on, by hand only).
+
+- `6560160` (2026-11-30), pull request #53, **F-355**: the six 1996-11 prices filed from 1997-11's sheet withdrawn by a new record (a table of withdrawals; the view leaves a withdrawn month out, nothing edited or deleted); Deploy run 53 passed, applying its migration. One design review (49,841 tokens), the full review (75,184 tokens) and one verification (30,648 tokens), round 2 of 3; F-355-R1-01 deferred to F-351 (`docs/reviews/F-355.md`).
+
+| ID | What | Status |
+|---|---|---|
+| F-349 | **A price with a space or `$` inside** (F-332-5, round 2's observation): `priceOf` drops every space and `$`, so "1$2.34" reads as 12.34; allow a leading `$` and outer spaces only. High, section F | Done: pull request #55, `d23570b`, 2026-11-30 (`docs/reviews/F-349.md`); Deploy run 55 passed |
+
 ## 2026-11-30 — From `docs/HANDOFF.md`, moved with price run 4's reconciliation (word for word): the paragraph on price runs 1 and 2
 
 **Price run 1** (2026-11-30, started by the owner) was refused at reading, nothing written: 22 of the 371 monthly sheets set some prices in three layouts the reader does not know (two prices on one line, 2000 to 2001; a price in a sentence, 2001-11 and 2001-12; a unit written without "/", 2008-03 to 2008-06), which before #46 were taken as missing. **F-352 is done** (pull request #49: the reader learns the three layouts). **Price run 2** (2026-11-30) was refused at reading too: GitHub's runner is now Ubuntu 26.04, whose newer `pdftotext` lays the 2001-08 sheet out differently from the 24.02 every check used.

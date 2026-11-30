@@ -12,11 +12,17 @@ name: Load prices
 # once (code PR050, after a line of counts), two files for one month disagree, or a gas table cell
 # is neither blank nor a price.
 #
-# Run by hand only, from the Actions tab (Actions → Load prices → Run workflow; F-332-2, the owner,
-# 2026-11-30): its first run is reconciled against the province's files before its schedule (the
-# 1st and the 16th) is switched on by F-332-6. Public data of the Government of Alberta; the files
-# stay on the runner, never in the repository or the logs; a refusal names no price.
+# On a schedule since F-332-6, after runs 3 and 4 were reconciled against the province's files
+# (F-332-2, the owner, 2026-11-30): the 1st and the 16th of every month, 15:30 UTC (8:30 or 9:30 in
+# Alberta), an hour clear of the licence lists' 13:30 and the AER job's 14:15. The province's sheets
+# and letters come out through the month; each run reads every file again and only adds. Also by
+# hand, from the Actions tab (Actions → Load prices → Run workflow). A run that leaves a file unread
+# still passes: its unread addresses, in its load record, are compared one by one with load 6's at
+# the next /start (F-332-6-D1-01, R1-01). Public data of the Government of Alberta; the files stay
+# on the runner, never in the repository or the logs; a refusal names no price.
 on:
+  schedule:
+    - cron: '30 15 1,16 * *'
   workflow_dispatch:
 
 permissions:
