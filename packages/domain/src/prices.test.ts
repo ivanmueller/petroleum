@@ -3,14 +3,22 @@ import { describe, expect, it } from 'vitest';
 import {
   LetterMonthError,
   PRICE_SERIES,
+  PriceConflictError,
   PriceSheetError,
+  SheetMonthError,
+  SheetUnreadError,
+  WrongMonthError,
   gasReferenceTable,
   monthOf,
   parLetterLinks,
   parLetterPrices,
   priceOf,
+  reconcilePrices,
+  samePrice,
+  sheetListing,
   sheetMonth,
   sheetPrices,
+  sheetStatedMonths,
 } from './prices';
 
 // Alberta's royalty prices (F-285): the province's pages and files read as the loader reads them.
@@ -68,6 +76,9 @@ describe('sheetMonth', () => {
     );
     expect(sheetMonth('em-monthly-reference-price-calculations-2024-13.pdf')).toBeNull();
     expect(sheetMonth('dataset?q=monthly')).toBeNull();
+    // July to December 2019 (F-343).
+    expect(sheetMonth('energy-rp203007.pdf')).toBe('2030-07');
+    expect(sheetMonth('energyrp203007.pdf')).toBeNull();
   });
 });
 
@@ -101,6 +112,7 @@ describe('sheetPrices', () => {
 
   it('reads the older names: no unit, "Butane", "Pentanes", units before the slash', () => {
     const text = [
+      'June 1997',
       'Pentanes Reference Price 111.11',
       'Pentanes Par Price 112.22',
       'Propane Reference Price $/m3',
@@ -127,12 +139,293 @@ describe('sheetPrices', () => {
     ).toThrow(PriceSheetError);
     // The same price twice is one price.
     expect(
-      sheetPrices('Ethane Par Price $1.11 /GJ\nEthane Par Price $1.11 /GJ', '2030-01'),
+      sheetPrices(
+        'January 2030\nEthane Par Price $1.11 /GJ\nEthane Par Price $1.11 /GJ',
+        '2030-01',
+      ),
     ).toHaveLength(1);
   });
 
   it('reads nothing from a scanned sheet with no text', () => {
     expect(sheetPrices('\f\f', '2030-01')).toEqual([]);
+  });
+
+  // F-343: the units each era writes, exactly; anything else refuses the sheet.
+  it('takes GJ, m3, m³ and tonne in any case, and refuses any other unit', () => {
+    const sheet = (line: string) => `January 2030\n${line}`;
+    expect(sheetPrices(sheet('Pentanes Plus Par Price 1.00 /M3'), '2030-01')).toHaveLength(1);
+    expect(sheetPrices(sheet('Pentanes Plus Par Price 1.00 /m³'), '2030-01')).toHaveLength(1);
+    expect(sheetPrices(sheet('Ethane Par Price 1.00 $/gj'), '2030-01')).toHaveLength(1);
+    expect(sheetPrices(sheet('Sulphur Default Price 1.00 /Tonne'), '2030-01')).toHaveLength(1);
+    for (const unit of ['/m2', '/m', '/bbl', '/m3x', '/GJs']) {
+      expect(() => sheetPrices(sheet(`Pentanes Plus Par Price 1.00 ${unit}`), '2030-01')).toThrow(
+        PriceSheetError,
+      );
+    }
+  });
+
+  // F-343: a sheet's month is the one its headings say, and it must be the listing's.
+  it('refuses a sheet whose headings name another month, and leaves one that names none', () => {
+    const line = 'Ethane Par Price $1.11 /GJ';
+    expect(() => sheetPrices(`February 2030\n${line}`, '2030-01')).toThrow(SheetMonthError);
+    try {
+      sheetPrices(`February 2030\n${line}`, '2030-01');
+    } catch (error) {
+      expect(error).toBeInstanceOf(WrongMonthError);
+      expect((error as WrongMonthError).month).toBe('2030-02');
+    }
+    expect(() => sheetPrices(line, '2030-01')).toThrow(SheetUnreadError);
+    expect(() => sheetPrices(`January 2030\nFebruary 2030\n${line}`, '2030-01')).toThrow(
+      SheetUnreadError,
+    );
+    // A heading wrapped by the PDF tool, then a deduction dated the listing's month: the heading
+    // decides, so June's prices are never kept as May's (F-343-D1-02).
+    expect(() =>
+      sheetPrices(
+        `Monthly Reference Price Calculations - June\n2030\n${line}\nTransport deduction for May 2030`,
+        '2030-05',
+      ),
+    ).toThrow(SheetMonthError);
+    expect(
+      sheetPrices(
+        `Monthly Reference Price Calculations - June\n2030\n${line}\nTransport deduction for May 2030`,
+        '2030-06',
+      ),
+    ).toHaveLength(1);
+    // The title's own words wrapped, and a later dated line standing alone: the title is read,
+    // the later line is no heading, so June's prices are never May's (F-343-R1-02).
+    const wrapped = [
+      'Monthly Reference Price',
+      'Calculations - June 2030',
+      line,
+      'Propane Par Price $2.22 /GJ',
+      'Transport deduction for',
+      'May 2030',
+    ].join('\n');
+    expect(() => sheetPrices(wrapped, '2030-05')).toThrow(SheetMonthError);
+    expect(sheetPrices(wrapped, '2030-06')).toHaveLength(2);
+    // With no title at all, a month alone low on the page decides nothing.
+    expect(() =>
+      sheetPrices(`x\ny\nz\n${line}\nTransport deduction for\nMay 2030`, '2030-05'),
+    ).toThrow(SheetUnreadError);
+  });
+
+  it('takes no month from the top of a continuation page (F-343-R2-01)', () => {
+    const text = 'Ethane Par Price $1.11 /GJ\nTransport deduction for\n\fMay 2030\n';
+    expect(() => sheetPrices(text, '2030-05')).toThrow(SheetUnreadError);
+  });
+
+  it('sets a sheet of another month aside before refusing its units (F-343-R1-03)', () => {
+    const other = (text: string) => `June 2030\n${text}`;
+    expect(() => sheetPrices(other('Pentanes Plus Par Price 1.00 /bbl'), '2030-05')).toThrow(
+      SheetMonthError,
+    );
+    expect(() =>
+      sheetPrices(other('Ethane Par Price $1.11 /GJ\nEthane Par Price $1.12 /GJ'), '2030-05'),
+    ).toThrow(SheetMonthError);
+    // Its own month's: the unit still refuses it.
+    expect(() => sheetPrices(other('Pentanes Plus Par Price 1.00 /bbl'), '2030-06')).toThrow(
+      PriceSheetError,
+    );
+    expect(() => sheetPrices(other('Pentanes Plus Par Price 1.00 /bbl'), '2030-06')).not.toThrow(
+      SheetMonthError,
+    );
+  });
+});
+
+describe('sheetStatedMonths', () => {
+  it('reads the month of each era’s heading, and nothing else', () => {
+    expect(sheetStatedMonths('December 2030\nDecember 2030 Reference Price 1.00 $/GJ')).toEqual([
+      '2030-12',
+    ]);
+    expect(sheetStatedMonths('Natural Gas Reference Price: June 2031\n')).toEqual(['2031-06']);
+    expect(sheetStatedMonths('Natural Gas\nReference Price: June\n2031\n')).toEqual(['2031-06']);
+    // A month alone counts at the top of the first page only, not lower down, and not at the top
+    // of a later page (F-343-R2-01).
+    expect(sheetStatedMonths('a\nb\nc\nd\nMay 2030\n\fMay 2030\n')).toEqual([]);
+    expect(sheetStatedMonths('May 2030\nb\n\fJune 2030\n')).toEqual(['2030-05']);
+    expect(sheetStatedMonths('a\nb\nc\nd\nMay 2030\n')).toEqual([]);
+    expect(sheetStatedMonths('a\nb\nc\nMay\n2030\n')).toEqual(['2030-05']);
+    expect(
+      sheetStatedMonths('Monthly Reference Price Calculations – september   2032\r\nx'),
+    ).toEqual(['2032-09']);
+    // A month inside a sentence, or of the year before 1980, is no heading.
+    expect(sheetStatedMonths('The price for March 2030 is 1.00\nJanuary 1970')).toEqual([]);
+    expect(sheetStatedMonths('February 2030\nJanuary 2030 GAS Adjusted Deduction')).toEqual([
+      '2030-02',
+    ]);
+  });
+
+  it('takes a long text of no headings in linear time', () => {
+    const long = `${'May '.repeat(50_000)}\n${' '.repeat(50_000)}x`;
+    const started = Date.now();
+    expect(sheetStatedMonths(long)).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('samePrice', () => {
+  it('compares amounts, not how they are written', () => {
+    expect(samePrice('2.20', '2.200')).toBe(true);
+    expect(samePrice('2.2', '2.20')).toBe(true);
+    expect(samePrice('02.20', '2.2')).toBe(true);
+    expect(samePrice('0.00', '-0')).toBe(true);
+    expect(samePrice('2.20', '2.21')).toBe(false);
+    expect(samePrice('-2.20', '2.20')).toBe(false);
+    expect(samePrice('20', '2')).toBe(false);
+  });
+});
+
+describe('reconcilePrices', () => {
+  const A = 'https://open.alberta.ca/a/sheet-a.pdf';
+  const B = 'https://open.alberta.ca/b/sheet-b.pdf';
+  const row = (series: 'ethane_par' | 'propane_par', price: string) => ({
+    series,
+    month: '2030-07',
+    price,
+  });
+  const sheet = (url: string, rows: ReturnType<typeof row>[] | null) => ({
+    kind: 'sheet' as const,
+    month: '2030-07',
+    url,
+    rows,
+  });
+
+  it('keeps a file alone for its month, and lists one not read as unread', () => {
+    const result = reconcilePrices([
+      sheet(A, [row('ethane_par', '1.11')]),
+      { ...sheet(B, null), month: '2030-08' },
+      { ...sheet('https://open.alberta.ca/c.pdf', []), month: '2030-09' },
+    ]);
+    expect(result.rows).toEqual([{ ...row('ethane_par', '1.11'), source: A }]);
+    expect(result.unread).toEqual([B, 'https://open.alberta.ca/c.pdf']);
+  });
+
+  it('records why a file alone for its month was left out, when it is another month’s', () => {
+    const wrong = { ...sheet(A, null), otherMonth: '2031-07' };
+    expect(reconcilePrices([wrong]).unread).toEqual([`${A}#for-2031-07`]);
+    // Beside the month's own file, it is set aside, not compared with it.
+    const own = sheet(B, [row('ethane_par', '1.11')]);
+    expect(reconcilePrices([wrong, own])).toEqual({
+      rows: [{ ...row('ethane_par', '1.11'), source: B }],
+      unread: [`${A}#for-2031-07`],
+    });
+  });
+
+  it('takes two files for one month that agree as one, from the lowest address, in either order', () => {
+    const one = sheet(A, [row('ethane_par', '1.10'), row('propane_par', '2.00')]);
+    const two = sheet(B, [row('propane_par', '2.0'), row('ethane_par', '1.1')]);
+    for (const files of [
+      [one, two],
+      [two, one],
+    ]) {
+      expect(reconcilePrices(files).rows).toEqual([
+        { ...row('ethane_par', '1.10'), source: A },
+        { ...row('propane_par', '2.00'), source: A },
+      ]);
+    }
+  });
+
+  it('stops on two files for one month that differ, or that cannot both be read', () => {
+    const one = sheet(A, [row('ethane_par', '1.11')]);
+    const cases = [
+      sheet(B, [row('ethane_par', '1.12')]),
+      sheet(B, null),
+      sheet(B, []),
+      // Read only in part: a series the other file has is missing.
+      sheet(B, [row('propane_par', '2.00')]),
+      sheet(B, [row('ethane_par', '1.11'), row('propane_par', '2.00')]),
+    ];
+    for (const other of cases) {
+      expect(() => reconcilePrices([one, other])).toThrow(PriceConflictError);
+      expect(() => reconcilePrices([other, one])).toThrow(PriceConflictError);
+    }
+  });
+
+  it('compares a file that names no month as unread, never sets it aside (F-343-R1-01)', () => {
+    const letter = (url: string, rows: ReturnType<typeof row>[] | null) => ({
+      ...sheet(url, rows),
+      kind: 'letter' as const,
+    });
+    // A blank letter beside a read one: no month of its own, so not another month's.
+    expect(() =>
+      reconcilePrices([letter(A, [row('ethane_par', '1.11')]), letter(B, null)]),
+    ).toThrow(PriceConflictError);
+    // Naming its own listed month is no reason to set it aside either.
+    expect(() =>
+      reconcilePrices([
+        sheet(A, [row('ethane_par', '1.11')]),
+        { ...sheet(B, null), otherMonth: '2030-07' },
+      ]),
+    ).toThrow(PriceConflictError);
+  });
+
+  it('never writes a price in its error', () => {
+    expect(() =>
+      reconcilePrices([
+        sheet(A, [row('ethane_par', '1.11')]),
+        sheet(B, [row('ethane_par', '7.77')]),
+      ]),
+    ).toThrow(/^(?!.*(1\.11|7\.77))/);
+  });
+
+  it('checks prices given beside the files, such as the gas table, the same way', () => {
+    const gas = { series: 'ethane_par' as const, month: '2030-07', price: '9.99', source: B };
+    expect(() => reconcilePrices([sheet(A, [row('ethane_par', '1.11')])], [gas])).toThrow(
+      PriceConflictError,
+    );
+    expect(
+      reconcilePrices([sheet(A, [row('ethane_par', '9.990')])], [gas]).rows.map((r) => r.source),
+    ).toEqual([A]);
+  });
+});
+
+describe('sheetListing', () => {
+  const LIST = 'https://open.alberta.ca/api/3/action/package_show?id=monthly-2030';
+  const allowed = (url: string) => url.startsWith('https://open.alberta.ca/');
+  const listed = (resources: unknown) => JSON.stringify({ success: true, result: { resources } });
+  const read = (status: number, body: string) => sheetListing(status, body, 2030, LIST, allowed);
+
+  it('says not published only for the site’s own answer for a year it does not have', () => {
+    const notFound = JSON.stringify({ success: false, error: { __type: 'Not Found Error' } });
+    expect(read(404, notFound)).toEqual({ kind: 'not-published' });
+    expect(read(404, '<html>Not found</html>')).toEqual({ kind: 'unread' });
+    expect(read(404, JSON.stringify({ success: false }))).toEqual({ kind: 'unread' });
+  });
+
+  it('reads any other failure, or an answer without a list of files, as unread', () => {
+    expect(read(500, listed([]))).toEqual({ kind: 'unread' });
+    expect(read(200, 'not json')).toEqual({ kind: 'unread' });
+    expect(read(200, JSON.stringify({ success: false }))).toEqual({ kind: 'unread' });
+    expect(read(200, JSON.stringify({ success: true, result: {} }))).toEqual({ kind: 'unread' });
+    expect(read(200, JSON.stringify({ success: true, result: { resources: 'x' } }))).toEqual({
+      kind: 'unread',
+    });
+    expect(read(200, listed([]))).toEqual({ kind: 'listed', sheets: [], unread: [] });
+  });
+
+  it('keeps every sheet listed; one it cannot place is unread, one elsewhere is marked', () => {
+    const body = listed([
+      { url: 'https://open.alberta.ca/dataset?q=monthly', format: 'URI' },
+      { url: 'https://open.alberta.ca/x/rp203007.pdf', format: 'PDF' },
+      { url: 'https://open.alberta.ca/y/energy-rp203007.pdf', format: 'PDF' },
+      { url: 'https://open.alberta.ca/z/notes.pdf', format: 'PDF' },
+      { url: 'https://open.alberta.ca/z/rp202912.pdf', format: 'PDF' },
+      { url: 'https://example.test/rp203008.pdf', format: 'PDF' },
+      { format: 'PDF' },
+    ]);
+    expect(read(200, body)).toEqual({
+      kind: 'listed',
+      sheets: [
+        { month: '2030-07', url: 'https://open.alberta.ca/x/rp203007.pdf' },
+        { month: '2030-07', url: 'https://open.alberta.ca/y/energy-rp203007.pdf' },
+      ],
+      unread: [
+        'https://open.alberta.ca/z/notes.pdf',
+        'https://open.alberta.ca/z/rp202912.pdf',
+        `${LIST}#not-the-province:2`,
+      ],
+    });
   });
 });
 
@@ -159,6 +452,18 @@ describe('parLetterLinks', () => {
         month: '2031-02',
         url: 'https://inform.energy.gov.ab.ca/Documents/Published/IL-2030-46.pdf',
       },
+    ]);
+  });
+});
+
+describe('parLetterLinks, two for one month', () => {
+  it('returns both, to be compared once read (F-343)', () => {
+    const cell = (n: string) =>
+      `<td><a href="http://inform.energy.gov.ab.ca/Documents/Published/IL-${n}.pdf">January</a></td>`;
+    const html = `<table><tr><th>2031 by month</th></tr><tr>${cell('2030-47')}${cell('2030-43')}</tr></table>`;
+    expect(parLetterLinks(html).map((l) => l.url)).toEqual([
+      'https://inform.energy.gov.ab.ca/Documents/Published/IL-2030-43.pdf',
+      'https://inform.energy.gov.ab.ca/Documents/Published/IL-2030-47.pdf',
     ]);
   });
 });

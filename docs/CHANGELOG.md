@@ -2,6 +2,16 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md`, moved after pull request #38 (word for word): the oldest line of "Latest merges"
+
+- `e008148` (2026-11-29), pull request #34, **F-331-2**: the Petrinex workflow switched on, by hand and on the 10th of every month at 16:20 UTC; only a 404 counts as a month not yet published, any other failed download stops the run; wells and formation read in one statement; a record cut short holds its well's month (F-331-2-R1-01, a P1). Governance, the owner's approval. One design review, the full review and one verification, which approved: round 2 of 3, 176,966 Codex tokens (`docs/reviews/F-331-2.md`). Run 1 by hand was refused whole: 652 well-months could not be read.
+
+## 2026-11-30 — From `docs/FEATURES.md`, moved after pull request #38 (word for word): the tracker's row of F-342 as it stood
+
+| ID | What | Status |
+|---|---|---|
+| F-342 | **A Petrinex well identifier `***`** (16,504 lines of October 2026's file): such a line cannot be matched to a well, so a well of ours masked so in a month would read as no production that month (`AGENTS.md` rule 6). To find out first, by counts only: which activities and products, and whether a well looked for can be told to be missing. Known from F-341: in October 2026's file all 16,504 are dispositions, none a well's production; since F-341 a well's production so masked refuses the file. High, section B | Closed with no code (the owner, 2026-11-30): the loader reads no disposition, and the refusal stays, loud and safe; if a run ever stops on it, it is fixed then, with that file in hand |
+
 ## 2026-11-30 — From `docs/FEATURES.md`, moved after pull request #37 (word for word): the tracker's row of F-341 as it stood
 
 | ID | What | Status |
