@@ -210,6 +210,11 @@ describe('sheetPrices', () => {
     ).toThrow(SheetUnreadError);
   });
 
+  it('takes no month from the top of a continuation page (F-343-R2-01)', () => {
+    const text = 'Ethane Par Price $1.11 /GJ\nTransport deduction for\n\fMay 2030\n';
+    expect(() => sheetPrices(text, '2030-05')).toThrow(SheetUnreadError);
+  });
+
   it('sets a sheet of another month aside before refusing its units (F-343-R1-03)', () => {
     const other = (text: string) => `June 2030\n${text}`;
     expect(() => sheetPrices(other('Pentanes Plus Par Price 1.00 /bbl'), '2030-05')).toThrow(
@@ -235,8 +240,10 @@ describe('sheetStatedMonths', () => {
     ]);
     expect(sheetStatedMonths('Natural Gas Reference Price: June 2031\n')).toEqual(['2031-06']);
     expect(sheetStatedMonths('Natural Gas\nReference Price: June\n2031\n')).toEqual(['2031-06']);
-    // A month alone counts at the top of any page, not lower down.
-    expect(sheetStatedMonths('a\nb\nc\nd\nMay 2030\n\fMay 2030\n')).toEqual(['2030-05']);
+    // A month alone counts at the top of the first page only, not lower down, and not at the top
+    // of a later page (F-343-R2-01).
+    expect(sheetStatedMonths('a\nb\nc\nd\nMay 2030\n\fMay 2030\n')).toEqual([]);
+    expect(sheetStatedMonths('May 2030\nb\n\fJune 2030\n')).toEqual(['2030-05']);
     expect(sheetStatedMonths('a\nb\nc\nd\nMay 2030\n')).toEqual([]);
     expect(sheetStatedMonths('a\nb\nc\nMay\n2030\n')).toEqual(['2030-05']);
     expect(

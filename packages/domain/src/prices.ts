@@ -223,7 +223,7 @@ const MONTH_WORDS =
   'January|February|March|April|May|June|July|August|September|October|November|December';
 // The headings that say a sheet's production month, as every era writes them (checked against
 // all 371 sheets listed, 1994 to 2026, on 2026-11-30): the month alone on its line ("December
-// 1994"), always among the first four lines of a page, so only there; "Natural Gas Reference
+// 1994"), which every sheet has among the first four lines of its first page, so only there; "Natural Gas Reference
 // Price: June 1997"; and "Monthly Reference Price Calculations - June 2023". Any space between
 // the words, a line break too, since the PDF tool can wrap a heading (F-343-R1-02).
 const ALONE = new RegExp(`^[ \\t]*(${MONTH_WORDS})\\s+(\\d{4})[ \\t\\r]*$`, 'gim');
@@ -237,10 +237,10 @@ const TITLES = [
     'gim',
   ),
 ];
-/** How many lines at the top of a page a month alone on its line may stand in. */
+/** How many lines at the top of the first page a month alone on its line may stand in. */
 const HEAD_LINES = 4;
 
-/** The top of a page: its first HEAD_LINES lines that are not blank, and the line after them. */
+/** The top of the first page: its first HEAD_LINES lines that are not blank, and the line after. */
 function pageHead(page: string): string {
   const lines = page.split('\n');
   let seen = 0;
@@ -263,7 +263,8 @@ export function sheetStatedMonths(rawText: string): string[] {
     const month = monthOf(m[1] ?? '', m[2] ?? '');
     if (month !== null) months.add(month);
   };
-  for (const page of rawText.split('\f')) for (const m of pageHead(page).matchAll(ALONE)) add(m);
+  // The first page only: a date at the top of a later page is not the sheet's (F-343-R2-01).
+  for (const m of pageHead(rawText.split('\f')[0] ?? '').matchAll(ALONE)) add(m);
   for (const title of TITLES) for (const m of rawText.matchAll(title)) add(m);
   return [...months].sort();
 }
