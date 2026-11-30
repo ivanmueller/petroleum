@@ -18,6 +18,32 @@ export interface PriceDbRow {
   source_url: string;
   /** When the load that last read it ran, when the latest load did not read it (kept); else null. */
   kept_from: string | null;
+  /**
+   * The number of the load that last read it, as decimal text (F-351-R1-01): the latest load's
+   * when it read it. Absent from rows made before F-351.
+   */
+  read_by?: string;
+}
+
+/**
+ * A file a load did not read (F-351, 20261221010000_petro_price_load_unread.sql): its load, its
+ * kind, the months it is listed for (YYYY-MM, both included) and why. Only files that cover months.
+ */
+export interface UnreadDbRow {
+  /** The load's number as decimal text, so no digit is lost. */
+  load_id: string;
+  url: string;
+  kind: 'sheet' | 'letter';
+  first_month: string;
+  last_month: string;
+  reason: string;
+}
+
+/** A series' month whose latest version is withdrawn (F-355), with that version's own address. */
+export interface WithdrawnDbRow {
+  series: string;
+  month: string;
+  source_url: string;
 }
 
 /** The latest load. */
@@ -36,8 +62,16 @@ export interface PriceLoad {
 }
 
 export interface PricesDatabase {
-  /** Members: the latest load and every price, by series and month. */
-  prices(ctx: PetroleumContext): Promise<{ load: PriceLoad | null; rows: PriceDbRow[] }>;
+  /**
+   * Members: the latest load, every price by series and month, every file a load did not read that
+   * covers months (F-351), and the months whose latest version is withdrawn (F-355).
+   */
+  prices(ctx: PetroleumContext): Promise<{
+    load: PriceLoad | null;
+    rows: PriceDbRow[];
+    unread: UnreadDbRow[];
+    withdrawn: WithdrawnDbRow[];
+  }>;
 }
 
 /**
@@ -69,11 +103,34 @@ export function priceQueries(sql: postgres.Sql): PricesDatabase {
                  to_char(last_month, 'YYYY-MM') as last_month, cardinality(unread) as unread
           from petro.price_loads order by id desc limit 1`;
         const rows = await tx<(Omit<PriceDbRow, 'kept_from'> & { kept_from: Date | null })[]>`
-          select series, to_char(month, 'YYYY-MM') as month, price::text as price, unit,
-                 source_url, kept_from
-          from petro.reference_prices_current
-          order by series, month`;
+          select c.series, to_char(c.month, 'YYYY-MM') as month, c.price::text as price, c.unit,
+                 c.source_url, c.kept_from,
+                 coalesce(k.last_read_load_id, l.id)::text as read_by
+          from petro.reference_prices_current c
+          cross join (select max(id) as id from petro.price_loads) l
+          left join petro.price_load_kept k
+            on k.load_id = l.id and k.series = c.series and k.month = c.month
+          order by c.series, c.month`;
+        // Every load's, newest first: a later listing that leaves a file out does not take its
+        // status away (F-351-D1-04).
+        const unread = await tx<UnreadDbRow[]>`
+          select load_id::text as load_id, url, kind, to_char(first_month, 'YYYY-MM') as first_month,
+                 to_char(last_month, 'YYYY-MM') as last_month, reason
+          from petro.price_load_unread
+          where first_month is not null
+          order by load_id desc, url, first_month`;
+        const withdrawn = await tx<WithdrawnDbRow[]>`
+          select r.series, to_char(r.month, 'YYYY-MM') as month, r.source_url
+          from (
+            select distinct on (series, month) series, month, load_id, source_url
+            from petro.reference_prices
+            order by series, month, load_id desc
+          ) r
+          join petro.price_withdrawals w using (series, month, load_id)
+          order by r.series, r.month`;
         return {
+          unread,
+          withdrawn,
           load: load
             ? {
                 id: load.id,

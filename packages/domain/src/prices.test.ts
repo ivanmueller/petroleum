@@ -13,8 +13,10 @@ import {
   parLetterLinks,
   parLetterPrices,
   priceOf,
+  readOutcome,
   reconcilePrices,
   samePrice,
+  seriesSource,
   sheetListing,
   sheetMonth,
   sheetPrices,
@@ -587,6 +589,113 @@ describe('samePrice', () => {
   });
 });
 
+describe('seriesSource (F-351)', () => {
+  it('names the files that give each series', () => {
+    expect(seriesSource('gas_reference')).toBe('gas');
+    expect(seriesSource('oil_light_par')).toBe('letter');
+    expect(seriesSource('propane_reference')).toBe('sheet');
+    expect(seriesSource('sulphur_default')).toBe('sheet');
+    expect(seriesSource('oil_unknown')).toBeNull();
+  });
+});
+
+describe('readOutcome (F-351)', () => {
+  const rows = [{ series: 'ethane_par' as const, month: '2030-07', price: '1.11' }];
+  const heading = 'Monthly Reference Price Calculations\nJuly 2030\nPage 1';
+  const never = () => {
+    throw new Error('not asked');
+  };
+
+  it('gives the prices read, without asking for pictures', () => {
+    expect(
+      readOutcome(
+        () => 'x',
+        () => rows,
+        never,
+      ),
+    ).toEqual({ rows });
+  });
+
+  it('calls a file with no price a scan only with pictures and no amount in its text', () => {
+    expect(
+      readOutcome(
+        () => heading,
+        () => [],
+        () => true,
+      ),
+    ).toEqual({
+      rows: null,
+      reason: 'scanned',
+    });
+    expect(
+      readOutcome(
+        () => heading,
+        () => [],
+        () => false,
+      ),
+    ).toEqual({
+      rows: null,
+      reason: 'no-prices',
+    });
+    // An ordinary sheet in a layout the reader does not know: a logo, and amounts in its text.
+    expect(
+      readOutcome(
+        () => `${heading}\nSomething 12.34`,
+        () => [],
+        () => true,
+      ),
+    ).toEqual({
+      rows: null,
+      reason: 'no-prices',
+    });
+  });
+
+  it('reads a letter that names no month as a scan or as no-month (F-351-D1-03)', () => {
+    const noMonth = () => {
+      throw new LetterMonthError('2030-07: the letter is for null', null);
+    };
+    expect(
+      readOutcome(
+        () => 'Page 1',
+        noMonth,
+        () => true,
+      ),
+    ).toEqual({
+      rows: null,
+      reason: 'scanned',
+    });
+    expect(
+      readOutcome(
+        () => 'Page 1',
+        noMonth,
+        () => false,
+      ),
+    ).toEqual({
+      rows: null,
+      reason: 'no-month',
+    });
+  });
+
+  it('gives another month named by the file itself, and no-month for a sheet unsure of its month', () => {
+    const other = () => {
+      throw new SheetMonthError('2030-07: the sheet is for 2031-07', '2031-07');
+    };
+    expect(readOutcome(() => 'x', other, never)).toEqual({ rows: null, otherMonth: '2031-07' });
+    const unsure = () => {
+      throw new SheetUnreadError('2030-07: the sheet’s headings name no month');
+    };
+    expect(readOutcome(() => 'x', unsure, never)).toEqual({ rows: null, reason: 'no-month' });
+  });
+
+  it('stops on a file the reader refuses, as before; text it cannot have is no-prices', () => {
+    const refused = () => {
+      throw new PriceSheetError('2030-07: no par price table');
+    };
+    expect(() => readOutcome(() => 'x', refused, never)).toThrow(PriceSheetError);
+    expect(readOutcome(never, () => rows, never)).toEqual({ rows: null, reason: 'no-prices' });
+  });
+});
+
 describe('reconcilePrices', () => {
   const A = 'https://open.alberta.ca/a/sheet-a.pdf';
   const B = 'https://open.alberta.ca/b/sheet-b.pdf';
@@ -609,17 +718,60 @@ describe('reconcilePrices', () => {
       { ...sheet('https://open.alberta.ca/c.pdf', []), month: '2030-09' },
     ]);
     expect(result.rows).toEqual([{ ...row('ethane_par', '1.11'), source: A }]);
-    expect(result.unread).toEqual([B, 'https://open.alberta.ca/c.pdf']);
+    expect(result.unread).toEqual([
+      { url: B, kind: 'sheet', first: '2030-08', last: '2030-08', reason: 'no-prices' },
+      {
+        url: 'https://open.alberta.ca/c.pdf',
+        kind: 'sheet',
+        first: '2030-09',
+        last: '2030-09',
+        reason: 'no-prices',
+      },
+    ]);
+  });
+
+  it('records why each file was not read, and its kind and month (F-351)', () => {
+    const letter = { ...sheet(A, null), kind: 'letter' as const, reason: 'scanned' as const };
+    const fetched = { ...sheet(B, null), month: '2030-08', reason: 'not-fetched' as const };
+    // A file read with no price and no reason is no-prices.
+    const empty = { ...sheet('https://open.alberta.ca/c.pdf', []) };
+    expect(reconcilePrices([fetched, empty, letter]).unread).toEqual([
+      { url: A, kind: 'letter', first: '2030-07', last: '2030-07', reason: 'scanned' },
+      { url: B, kind: 'sheet', first: '2030-08', last: '2030-08', reason: 'not-fetched' },
+      {
+        url: 'https://open.alberta.ca/c.pdf',
+        kind: 'sheet',
+        first: '2030-07',
+        last: '2030-07',
+        reason: 'no-prices',
+      },
+    ]);
+  });
+
+  it('keeps one address listed for two months as two entries (F-351-D1-02)', () => {
+    const one = { ...sheet(A, null), kind: 'letter' as const, reason: 'not-fetched' as const };
+    const two = { ...one, month: '2030-08' };
+    expect(reconcilePrices([two, one]).unread).toEqual([
+      { url: A, kind: 'letter', first: '2030-07', last: '2030-07', reason: 'not-fetched' },
+      { url: A, kind: 'letter', first: '2030-08', last: '2030-08', reason: 'not-fetched' },
+    ]);
   });
 
   it('records why a file alone for its month was left out, when it is another month’s', () => {
     const wrong = { ...sheet(A, null), otherMonth: '2031-07' };
-    expect(reconcilePrices([wrong]).unread).toEqual([`${A}#for-2031-07`]);
+    const set = {
+      url: `${A}#for-2031-07`,
+      kind: 'sheet',
+      first: '2030-07',
+      last: '2030-07',
+      reason: 'other-month',
+    };
+    expect(reconcilePrices([wrong]).unread).toEqual([set]);
     // Beside the month's own file, it is set aside, not compared with it.
     const own = sheet(B, [row('ethane_par', '1.11')]);
     expect(reconcilePrices([wrong, own])).toEqual({
       rows: [{ ...row('ethane_par', '1.11'), source: B }],
-      unread: [`${A}#for-2031-07`],
+      unread: [set],
     });
   });
 

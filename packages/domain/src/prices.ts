@@ -582,12 +582,91 @@ export interface SourcedPrice extends PriceRow {
   source: string;
 }
 
+/**
+ * Why a file the loader asked for was not read (F-351): not fetched (or its year's listing not
+ * read); a scan (no price in its text, pictures in the file); no price in its text otherwise; no
+ * month, or several, in its headings; another month's file by its own word; or a listed file that
+ * names no month of its year, or is not at the province's address (it covers no month).
+ */
+export const UNREAD_REASONS = [
+  'not-fetched',
+  'scanned',
+  'no-prices',
+  'no-month',
+  'other-month',
+  'unlisted',
+] as const;
+export type UnreadReason = (typeof UNREAD_REASONS)[number];
+
+/** Which of the province's files give a series: the gas archive, the monthly sheets or the oil letters. */
+export function seriesSource(key: string): 'gas' | 'sheet' | 'letter' | null {
+  if (!SERIES_BY_KEY.has(key)) return null;
+  if (key === 'gas_reference') return 'gas';
+  return key.startsWith('oil_') ? 'letter' : 'sheet';
+}
+
+/**
+ * A file not read (F-351): its address, its kind, the months it is listed for (YYYY-MM, both
+ * included; null for a file that covers no month) and why.
+ */
+export interface UnreadFile {
+  url: string;
+  kind: 'sheet' | 'letter';
+  first: string | null;
+  last: string | null;
+  reason: UnreadReason;
+}
+
+/** What reading one fetched file gave: its prices, or why not, or the month it names itself. */
+export interface FileOutcome {
+  rows: PriceRow[] | null;
+  reason?: UnreadReason;
+  otherMonth?: string;
+}
+
+/**
+ * Reads one fetched file (F-351): `text` gives its text (pdftotext), `read` its prices, `hasImages`
+ * whether the file holds pictures (pdfimages). A file that gives no price, or whose text names no
+ * month, is a scan when the file holds pictures and its text has no amount with a decimal point
+ * (a scanned sheet's text is its page headings only; an ordinary sheet holds a logo too, and many
+ * amounts). Another month's file, by its own word, gives that month; a sheet whose headings name no
+ * month or several is `no-month`; a file the reader refuses (PriceSheetError) stops the run, as
+ * before. Text that cannot be had is `no-prices`. No price is written in a reason.
+ */
+export function readOutcome(
+  text: () => string,
+  read: (raw: string) => PriceRow[],
+  hasImages: () => boolean,
+): FileOutcome {
+  let raw: string;
+  try {
+    raw = text();
+  } catch {
+    return { rows: null, reason: 'no-prices' };
+  }
+  const scanned = () => !/\d[.,]\d/.test(raw) && hasImages();
+  try {
+    const rows = read(raw);
+    if (rows.length > 0) return { rows };
+    return { rows: null, reason: scanned() ? 'scanned' : 'no-prices' };
+  } catch (error) {
+    if (error instanceof WrongMonthError) {
+      if (error.month !== null) return { rows: null, otherMonth: error.month };
+      return { rows: null, reason: scanned() ? 'scanned' : 'no-month' };
+    }
+    if (error instanceof SheetUnreadError) return { rows: null, reason: 'no-month' };
+    throw error;
+  }
+}
+
 /** One file the loader asked for: its kind, its month, and its prices, or null when not read. */
 export interface PriceFile {
   kind: 'sheet' | 'letter';
   month: string;
   url: string;
   rows: readonly PriceRow[] | null;
+  /** Why it was not read, when `rows` is null (F-351); a file read with no price is `no-prices`. */
+  reason?: UnreadReason;
   /**
    * The month the file names itself when that is another month (YYYY-MM): the listing is wrong,
    * so it is set aside and recorded after its address (`#for-1997-11`). Only a month the file
@@ -595,6 +674,10 @@ export interface PriceFile {
    */
   otherMonth?: string;
 }
+
+/** Unread files in a fixed order: by address, then by the months they are listed for. */
+export const byUnread = (a: UnreadFile, b: UnreadFile) =>
+  a.url.localeCompare(b.url) || (a.first ?? '').localeCompare(b.first ?? '');
 
 const byKey = (a: SourcedPrice, b: SourcedPrice) =>
   a.series.localeCompare(b.series) || a.month.localeCompare(b.month);
@@ -612,13 +695,20 @@ const byKey = (a: SourcedPrice, b: SourcedPrice) =>
 export function reconcilePrices(
   files: readonly PriceFile[],
   given: readonly SourcedPrice[] = [],
-): { rows: SourcedPrice[]; unread: string[] } {
+): { rows: SourcedPrice[]; unread: UnreadFile[] } {
   const groups = new Map<string, PriceFile[]>();
-  const unread: string[] = [];
+  const unread: UnreadFile[] = [];
   for (const file of files) {
-    // Another month's file, by its own word, is not this month's: set aside, recorded.
+    // Another month's file, by its own word, is not this month's: set aside, recorded for the
+    // month it is listed for.
     if (file.otherMonth !== undefined && file.otherMonth !== file.month) {
-      unread.push(`${file.url}#for-${file.otherMonth}`);
+      unread.push({
+        url: `${file.url}#for-${file.otherMonth}`,
+        kind: file.kind,
+        first: file.month,
+        last: file.month,
+        reason: 'other-month',
+      });
       continue;
     }
     const key = `${file.kind}|${file.month}`;
@@ -629,8 +719,16 @@ export function reconcilePrices(
     const sorted = [...group].sort((a, b) => a.url.localeCompare(b.url));
     if (sorted.length === 1) {
       const [file] = sorted;
-      if (!file?.rows || file.rows.length === 0) unread.push(file?.url ?? '');
-      else for (const row of file.rows) rows.push({ ...row, source: file.url });
+      if (!file) continue;
+      if (!file.rows || file.rows.length === 0) {
+        unread.push({
+          url: file.url,
+          kind: file.kind,
+          first: file.month,
+          last: file.month,
+          reason: file.reason ?? 'no-prices',
+        });
+      } else for (const row of file.rows) rows.push({ ...row, source: file.url });
       continue;
     }
     if (sorted.some((f) => !f.rows || f.rows.length === 0)) {
@@ -666,7 +764,7 @@ export function reconcilePrices(
       throw new PriceConflictError(`${key}: given twice, at different prices`);
     } else if (row.source < before.source) seen.set(key, row);
   }
-  return { rows: [...seen.values()].sort(byKey), unread: unread.sort() };
+  return { rows: [...seen.values()].sort(byKey), unread: unread.sort(byUnread) };
 }
 
 /** A year's list of monthly sheets on the open data site, as read (F-343). */

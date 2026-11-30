@@ -55,7 +55,35 @@ describe('prices as petro_api', () => {
         insert into petro.price_load_kept (load_id, series, month, last_read_load_id)
         values (${second?.id ?? null}, ${SERIES}, '1994-02-01', ${first?.id ?? null})`;
 
-      const { load: latest, rows } = await db.prices(member());
+      // F-351: the second load could not read March's sheet; F-355: April's only version withdrawn.
+      const scan = `https://open.alberta.ca/${SERIES}-1994-03.pdf`;
+      await admin`
+        insert into petro.price_load_unread (load_id, url, kind, first_month, last_month, reason) values
+          (${second?.id ?? null}, ${scan}, 'sheet', '1994-03-01', '1994-03-01', 'scanned'),
+          (${second?.id ?? null}, 'https://open.alberta.ca/elsewhere', 'sheet', null, null, 'unlisted')`;
+      await admin`
+        insert into petro.reference_prices (series, month, price, unit, source_url, load_id) values
+          (${SERIES}, '1994-04-01', 1, '$/m3', 'https://open.alberta.ca/april.pdf', ${first?.id ?? null})`;
+      await admin`
+        insert into petro.price_withdrawals (series, month, load_id, reason)
+        values (${SERIES}, '1994-04-01', ${first?.id ?? null}, 'F-351 test')`;
+
+      const { load: latest, rows, unread, withdrawn } = await db.prices(member());
+      // Only files that cover months, each with its load (F-351).
+      expect(unread.filter((u) => u.url.includes(SERIES))).toEqual([
+        {
+          load_id: second?.id,
+          url: scan,
+          kind: 'sheet',
+          first_month: '1994-03',
+          last_month: '1994-03',
+          reason: 'scanned',
+        },
+      ]);
+      expect(unread.some((u) => u.url === 'https://open.alberta.ca/elsewhere')).toBe(false);
+      expect(withdrawn.filter((w) => w.series === SERIES)).toEqual([
+        { series: SERIES, month: '1994-04', source_url: 'https://open.alberta.ca/april.pdf' },
+      ]);
       expect(latest).toMatchObject({
         // The load's own number (F-332-4).
         id: second?.id,
@@ -64,6 +92,7 @@ describe('prices as petro_api', () => {
         lastMonth: '1994-01',
         unread: 1,
       });
+      // Each with the load that last read it (F-351-R1-01).
       expect(rows.filter((r) => r.series === SERIES)).toEqual([
         {
           series: SERIES,
@@ -72,6 +101,7 @@ describe('prices as petro_api', () => {
           unit: '$/m3',
           source_url: 'https://open.alberta.ca/example.pdf',
           kept_from: null,
+          read_by: second?.id,
         },
         {
           series: SERIES,
@@ -80,6 +110,7 @@ describe('prices as petro_api', () => {
           unit: '$/m3',
           source_url: 'https://www.alberta.ca/example',
           kept_from: first?.loaded_at.toISOString(),
+          read_by: first?.id,
         },
       ]);
     } finally {

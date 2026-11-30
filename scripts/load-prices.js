@@ -6,15 +6,16 @@
 //     fetches the province's gas price archive, its yearly lists of monthly reference price
 //     calculations (1994 to this year) and its oil par price letters (2012 on), reads each PDF with
 //     `pdftotext -raw` (poppler-utils), and writes <dir>/prices.json. A file that cannot be fetched
-//     or read is listed as unread, and its month keeps its last price (F-332); a file read as nonsense (a
+//     or read is listed as unread, with its kind, its months and why (F-351; a scan is told by
+//     `pdfimages -list`), and its month keeps its last price (F-332); a file read as nonsense (a
 //     price in the wrong unit) stops the load; a file that is another month's (the listing is
 //     wrong) is left out, recorded with the month it says. Every file listed is read; two for one
 //     month must agree, or the load stops (F-343).
 //
 //   node --experimental-strip-types scripts/load-prices.js sql <prices.json> <grain-bytes> > load.sql
 //     writes the SQL that adds, in one transaction, each price new or changed since the last load
-//     as a new version, and records the months on show this run did not read, which keep their
-//     last price (F-332); refused if more than 50 prices on show would be revised at once, or if
+//     as a new version, records each file it did not read (F-351), and the months on show this
+//     run did not read, which keep their last price (F-332); refused if more than 50 prices on show would be revised at once, or if
 //     grain's and the oil and gas databases together would pass 450 MB.
 //
 // Only the province's own addresses are asked for, and redirects are not followed.
@@ -27,12 +28,13 @@ import { TextDecoder } from 'node:util';
 
 import {
   PriceSheetError,
-  SheetUnreadError,
-  WrongMonthError,
+  UNREAD_REASONS,
+  byUnread,
   gasReferenceTable,
   parLetterLinks,
   parLetterPrices,
   priceSeries,
+  readOutcome,
   reconcilePrices,
   samePrice,
   sheetListing,
@@ -109,29 +111,51 @@ async function eachLimited(items, width, work) {
   return results;
 }
 
+/** Whether a PDF holds pictures, as `pdfimages -list` (poppler-utils) lists them (F-351). */
+function hasImages(path) {
+  const list = execFileSync('pdfimages', ['-list', path], {
+    encoding: 'utf8',
+    maxBuffer: 1 << 24,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  // Two lines of heading, then one line a picture.
+  return list
+    .split('\n')
+    .slice(2)
+    .some((line) => line.trim() !== '');
+}
+
 /**
- * Downloads a file and reads it: its prices, or null when it cannot be fetched or read, with the
- * month it names when that is another month.
+ * Downloads a file and reads it (readOutcome): its prices, or null with why (F-351), or the month
+ * it names when that is another month. A file the reader refuses stops the run.
  */
 async function readFile(path, url, read) {
   try {
     writeFileSync(path, await fetchBytes(url));
   } catch {
-    return { rows: null };
+    console.error(`Left out, not fetched: ${url}.`);
+    return { rows: null, reason: 'not-fetched' };
   }
+  let outcome;
   try {
-    return { rows: read(pdfText(path)) };
+    outcome = readOutcome(
+      () => pdfText(path),
+      read,
+      () => hasImages(path),
+    );
   } catch (error) {
+    if (error instanceof PriceSheetError) fail(`${error.message} (${url}): nothing was loaded.`, 3);
+    console.error(`Left out, not read: ${url}.`);
+    return { rows: null, reason: 'no-prices' };
+  }
+  if (outcome.rows === null) {
     // Set aside only when the file names another month itself; one that names none is unread,
     // and so still compared with any other file listed for its month (F-343-R1-01).
-    if (error instanceof WrongMonthError) {
-      console.error(`Left out: ${error.message} (${url}).`);
-      return error.month === null ? { rows: null } : { rows: null, otherMonth: error.month };
-    }
-    if (error instanceof PriceSheetError) fail(`${error.message} (${url}): nothing was loaded.`, 3);
-    if (error instanceof SheetUnreadError) console.error(`Left out: ${error.message} (${url}).`);
-    return { rows: null };
+    console.error(
+      `Left out, ${outcome.otherMonth ? `for ${outcome.otherMonth}` : String(outcome.reason)}: ${url}.`,
+    );
   }
+  return outcome;
 }
 
 async function fetchAll(dir) {
@@ -171,11 +195,16 @@ async function fetchAll(dir) {
     }
     if (listing.kind === 'not-published') continue; // 1995 is not published.
     if (listing.kind === 'unread') {
-      unread.push(url);
+      // Every month of the year, to this month for this year (F-351).
+      const last = year === thisYear ? new Date().toISOString().slice(0, 7) : `${String(year)}-12`;
+      unread.push({ url, kind: 'sheet', first: `${String(year)}-01`, last, reason: 'not-fetched' });
       continue;
     }
     sheets.push(...listing.sheets);
-    unread.push(...listing.unread);
+    // A file that names no month of its year, or a mark for files elsewhere: no month of its own.
+    for (const u of listing.unread) {
+      unread.push({ url: u, kind: 'sheet', first: null, last: null, reason: 'unlisted' });
+    }
   }
   sheets.sort((a, b) => a.month.localeCompare(b.month) || a.url.localeCompare(b.url));
 
@@ -217,7 +246,7 @@ async function fetchAll(dir) {
   console.error(
     `${String(rows.length)} prices in ${String(series.size)} series: gas ${String(gas.length)} months, ${String(sheets.length)} monthly sheets, ${String(letters.length)} oil letters; ${String(unread.length)} files unread.`,
   );
-  writeFileSync(join(dir, 'prices.json'), JSON.stringify({ rows, unread: unread.sort() }));
+  writeFileSync(join(dir, 'prices.json'), JSON.stringify({ rows, unread: unread.sort(byUnread) }));
 }
 
 /** A value for COPY's CSV format: quoted, always on one line. */
@@ -260,7 +289,35 @@ function sql(file, grainBytes) {
   }
   if (lines.length === 0) fail('No prices: nothing was loaded.', 2);
   const months = rows.map((r) => r.month).sort();
-  const list = (unread ?? []).filter((u) => ALLOWED.test(u)).slice(0, 1000);
+  // Each file not read, its kind, its months and why (F-351): an address not the province's is
+  // left out, as before; every other entry in the fetch step's shape, at most 1000, or nothing is
+  // loaded.
+  const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+  if (!Array.isArray(unread)) fail('An unexpected list of unread files: nothing was loaded.');
+  const ours = unread.filter((u) => typeof u?.url !== 'string' || ALLOWED.test(u.url));
+  if (ours.length > 1000) fail('An unexpected list of unread files: nothing was loaded.');
+  const unreadLines = ours.map((u) => {
+    const months = u?.first === null && u?.last === null;
+    if (
+      typeof u?.url !== 'string' ||
+      u.url.length > 2000 ||
+      !['sheet', 'letter'].includes(u.kind) ||
+      !UNREAD_REASONS.includes(u.reason) ||
+      (months
+        ? u.reason !== 'unlisted'
+        : u.reason === 'unlisted' ||
+          !MONTH.test(u.first) ||
+          !MONTH.test(u.last) ||
+          u.first < '1994-01' ||
+          u.first > u.last)
+    ) {
+      fail('An unexpected unread file: nothing was loaded.');
+    }
+    return [u.url, u.kind, months ? '' : `${u.first}-01`, months ? '' : `${u.last}-01`, u.reason]
+      .map((v) => (v === '' ? '' : csv(v)))
+      .join(',');
+  });
+  const list = ours.map((u) => u.url);
   // Every price is kept (F-332; 20261218010000_petro_price_versions.sql): the run adds a version of
   // a series' month only when its price or unit is new or differs from the current version, and
   // records each month on show it did not read, with the latest load that did. Nothing is emptied
@@ -275,7 +332,10 @@ function sql(file, grainBytes) {
   const out = [
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
-    'lock table petro.price_loads, petro.reference_prices, petro.price_load_kept, petro.price_source_changes in exclusive mode;',
+    // The files not read are written from schema 32 (F-351-R1-04): an older database refuses the
+    // load at once, nothing written, until Deploy has applied the migration.
+    "do $$ begin if petro.schema_version() < 32 then raise exception using errcode = 'PR032', message = 'The oil and gas database is older than schema 32: run Deploy first; nothing was loaded.'; end if; end $$;",
+    'lock table petro.price_loads, petro.reference_prices, petro.price_load_kept, petro.price_source_changes, petro.price_load_unread in exclusive mode;',
     'create temp table incoming (series text not null, month date not null, price numeric(12, 4) not null, unit text not null, source_url text not null, primary key (series, month)) on commit drop;',
     'copy incoming (series, month, price, unit, source_url) from stdin with (format csv);',
     ...lines,
@@ -289,6 +349,12 @@ function sql(file, grainBytes) {
     'select count(*) filter (where revised) as revised, count(*) filter (where not revised) as new_prices from changed;',
     `do $$ begin if (select count(*) from changed where revised) > ${String(MAX_REVISED)} then raise exception using errcode = 'PR050', message = 'More than ${String(MAX_REVISED)} prices on show would be revised at once; nothing was loaded.'; end if; end $$;`,
     `insert into petro.price_loads (prices, first_month, last_month, unread, versions_added, revised, kept, sources_changed) values (${String(lines.length)}, '${months[0]}-01', '${months.at(-1)}-01', array[${list.map(sqlText).join(', ')}]::text[], (select count(*) from changed), (select count(*) from changed where revised), (select count(*) from on_show s where not exists (select 1 from incoming i where i.series = s.series and i.month = s.month)), (select count(*) from moved));`,
+    // The files this load did not read, each with its kind, months and why (F-351).
+    'create temp table unread_files (url text not null, kind text not null, first_month date, last_month date, reason text not null) on commit drop;',
+    'copy unread_files (url, kind, first_month, last_month, reason) from stdin with (format csv);',
+    ...unreadLines,
+    '\\.',
+    `insert into petro.price_load_unread (load_id, url, kind, first_month, last_month, reason) select ${thisLoad}, url, kind, first_month, last_month, reason from unread_files;`,
     `insert into petro.reference_prices (series, month, price, unit, source_url, load_id) select series, month, price, unit, source_url, ${thisLoad} from changed;`,
     `insert into petro.price_source_changes (load_id, series, month, source_url) select ${thisLoad}, series, month, source_url from moved;`,
     `insert into petro.price_load_kept (load_id, series, month, last_read_load_id) select ${thisLoad}, s.series, s.month, coalesce(k.last_read_load_id, p.id) from on_show s cross join previous_load p left join petro.price_load_kept k on k.load_id = p.id and k.series = s.series and k.month = s.month where not exists (select 1 from incoming i where i.series = s.series and i.month = s.month);`,

@@ -2,6 +2,25 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/FEATURES.md`, moved with F-351's round 1 (word for word): the tracker's rows of F-323, F-324 and F-331
+
+| ID | What | Status |
+|---|---|---|
+| F-323 | A migration and a load never overlap: one lock in the database. Governance | Done: pull requests #16 (`41f2470`) and #17 (`1270729`). Full rows: `docs/CHANGELOG.md` |
+| F-324 | A review loop that ends. Governance | Done: pull request #12, `fcc2e0a`; deferred F-325, F-326. Full row: `docs/CHANGELOG.md` |
+| F-331 | The Petrinex loader keeps every production month and every version; its workflow on since F-331-2. High, section B | Done: pull requests #25 and #34. The row: `docs/CHANGELOG.md` |
+
+## 2026-11-30 — From `docs/FEATURES.md`, moved with F-351 (word for word): the tracker's rows of F-332-6 (its status brought to Done) and F-329
+
+| ID | What | Status |
+|---|---|---|
+| F-332-6 | **The price workflow's schedule** (the 1st and 16th, 15:30 UTC) switched on once the first run is reconciled. Governance | Done: pull request #56, `9e8cce4`, 2026-11-30 (`docs/reviews/F-332-6.md`). Each scheduled run's unread addresses compared at the next `/start` with load 6's (D1-01); a missed 2026-12-01 run started by hand (D1-02) |
+| F-329 | The switch-over (the owner, 2026-11-27): the loading moves here. Governance | Done: pull requests #19, #20, #22; the licence lists' schedule seen starting on 2026-11-29 (21:25 UTC, about eight hours late). Full row: `docs/CHANGELOG.md` |
+
+## 2026-11-30 — From `docs/HANDOFF.md`, moved after F-332-6 (word for word): the next task's paragraph on F-353 and price run 3
+
+**F-353 is done** (pull request #50: the workflow pinned to Ubuntu 24.04, its tool's version checked). **Price run 3** (2026-11-30) passed: load 5, 4,581 prices read, 113 new, none revised, 6 kept, 12 files unread; **reconciled by Claude** (read only, by series fingerprints, no price in Git or the logs): all 23 series match the province's files in count, amount and source. It found F-354 (four 1996 sheets in capitals), F-355 (six 1996-11 prices that are 1997-11's) and four scanned sheets (F-351); the owner chose to fix the first two and accept the scans. F-354 and F-355 are done (pull requests #52, #53).
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-332-6 (word for word): the oldest line of "Latest merges" and the next task's paragraph "Done, in order"; the tracker's row of F-349 (its status brought to Done)
 
 **Done, in order:** F-331-2, F-340, F-341 (pull requests #34 to #37: Petrinex on; run 4 passed and checked); F-342 closed with no code (the owner, 2026-11-30: in October 2026's file all 16,504 identifiers `***` are dispositions; if a run ever stops on it, it is fixed then, with that file in hand); F-343, F-332, F-332-3, F-332-4, F-344, F-332-5, F-350 and F-332-2 (pull requests #39 to #48: the price loader fixed, then on, by hand only).
