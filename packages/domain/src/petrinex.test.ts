@@ -354,6 +354,26 @@ describe('petrinexMonth', () => {
       uwis,
     );
     expect(steam.wells.get(UWI)?.oil).toBe(10000);
+    // A product code that is a key every object inherits is no product (F-341-R2-01).
+    for (const code of ['constructor', 'toString', '__proto__']) {
+      const odd = petrinexMonth(
+        [
+          HEADER,
+          line('PROD', 'OIL', 'WI', WELL, '10'),
+          line('PROD', code, 'WI', '***', '5'),
+          line('PROD', code, 'WI', WELL, '5'),
+        ],
+        '2026-08',
+        uwis,
+      );
+      expect(odd.wells.get(UWI), code).toEqual({
+        oil: 10000,
+        gas: null,
+        water: null,
+        condensate: null,
+        hours: null,
+      });
+    }
   });
 
   // F-331-2-D1-01: a production line whose activity is quoted or padded is read, never passed over.

@@ -23,6 +23,9 @@ const PRODUCTS: Record<string, 'oil' | 'gas' | 'water' | 'condensate'> = {
   COND: 'condensate',
 };
 
+/** The product a code names, among the four read; never a key the object inherits (F-341-R2-01). */
+const productOf = (code: string) => (Object.hasOwn(PRODUCTS, code) ? PRODUCTS[code] : undefined);
+
 /** The longest record taken, in characters: a quote left open would otherwise take the file. */
 export const PETRINEX_MOST_RECORD = 65_536;
 
@@ -317,7 +320,7 @@ export function petrinexMonth(
     // of the wells looked for: passing it over could leave a well's month partial and read as
     // whole (F-341-R1-01). Not seen in October 2026's file, where `***` stands as the identifier
     // of dispositions only; it refuses the file.
-    if (get('FromToIDIdentifier') === PETRINEX_WITHHELD && PRODUCTS[get('ProductID')]) {
+    if (get('FromToIDIdentifier') === PETRINEX_WITHHELD && productOf(get('ProductID'))) {
       throw new Error(WITHHELD_WELL);
     }
     const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
@@ -327,7 +330,7 @@ export function petrinexMonth(
         `A record of a well looked for is not of ${month}: the file is not the one asked for.`,
       );
     }
-    const product = PRODUCTS[get('ProductID')];
+    const product = productOf(get('ProductID'));
     if (!product) continue;
     const volume = petrinexThousandths(get('Volume'));
     const hoursText = get('Hours');
