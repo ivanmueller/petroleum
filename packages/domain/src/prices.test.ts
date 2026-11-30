@@ -541,12 +541,13 @@ describe('parLetterPrices', () => {
       `Light Oil less than 850 kilograms per cubic metre ${prices[0] ?? ''}`,
       'Medium Oil',
       'greater than or equal to 850 kilograms per',
-      'cubic metre and less than 900 kilograms',
+      'cubic metre and less than 900 kilograms per cubic metre',
       prices[1] ?? '',
       'Heavy Oil',
       prices[2] ?? '',
       'Ultra Heavy Oil',
       'greater than or equal to 925 kilograms per',
+      'cubic metre',
       prices[3] ?? '',
       'For further information, please contact:',
       'Light Par Price 999.99',
@@ -626,7 +627,7 @@ describe('parLetterPrices', () => {
       'MEDIUM OIL',
       '$22.22',
       'Ultra-Heavy Oil',
-      'greater than or equal to 925 kilograms per',
+      'greater than or equal to 925 kilograms per cubic metre',
       '44.44',
       'Light less than 850 kilograms per cubic metre $11.11',
       'Heavy',
@@ -661,6 +662,20 @@ describe('parLetterPrices', () => {
     expect(() => parLetterPrices(trailing, '2031-01')).toThrow(
       /a number where no par price stands/,
     );
+    // F-350-R1-01: a density cut over three lines, alone on its own, with the price missing.
+    const wrapped = letter(heading, ['', '2.22', '3.33', '4.44']).replace(
+      'Light Oil less than 850 kilograms per cubic metre ',
+      'Light Oil less than\n849.50\nkilograms per cubic metre',
+    );
+    expect(() => parLetterPrices(wrapped, '2031-01')).toThrow(
+      /2031-01: a par price row not in a form the reader takes$/,
+    );
+    // Any other wording between a name and its price.
+    const worded = letter(heading, ['1.11', '2.22', '3.33', '4.44']).replace(
+      'Heavy Oil\n3.33',
+      'Heavy Oil\nposted\n3.33',
+    );
+    expect(() => parLetterPrices(worded, '2031-01')).toThrow(/a par price row not in a form/);
   });
 
   it('refuses a row missing, repeated or without exactly one price', () => {
@@ -700,6 +715,13 @@ describe('parLetterPrices', () => {
     expect(() =>
       parLetterPrices(text.replace('Medium Oil', 'Heavyweight crude'), '2031-01'),
     ).toThrow(/row missing or repeated/);
+    // F-350-R1-02: a grade the reader does not know is never read as one it does.
+    expect(() =>
+      parLetterPrices(text.replace('\nHeavy Oil\n', '\nExtra-Heavy Oil\n'), '2031-01'),
+    ).toThrow(/row missing or repeated/);
+    expect(() =>
+      parLetterPrices(text.replace('\n4.44', '\n4.44\nExtra-Heavy Oil'), '2031-01'),
+    ).toThrow(/a par price row not in a form the reader takes/);
   });
 
   it('names no amount when it refuses a letter', () => {

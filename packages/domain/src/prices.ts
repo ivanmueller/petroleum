@@ -395,10 +395,19 @@ const OIL_SERIES: readonly PriceSeriesKey[] = [
 ];
 
 /**
- * A row's name in a letter's table: "Ultra Heavy" (a space or a hyphen between) before "Heavy", so
- * one is never taken for the other; "Oil" after it optional; whole words only, any case.
+ * A row's name in a letter's table, at the start of its line (F-350-R1-02): "Ultra Heavy" (a space
+ * or a hyphen between) before "Heavy", so one is never taken for the other; any case.
  */
-const OIL_ROW = /\b(?:(ultra[\s-]+heavy)|(light)|(medium)|(heavy))(?:\s+oil)?\b/gi;
+const OIL_ROW = /^[ \t]*(?:(ultra[\s-]+heavy)|(light)|(medium)|(heavy))\b/gim;
+
+/**
+ * What stands between a row's name and its price, its spaces and line breaks made one space: the
+ * letters' own wording, nothing else (F-350-D1-01, R1-01). "Oil", then its density in kilograms per
+ * cubic metre in whole numbers ("less than 850 …", "greater than or equal to 850 … and less than
+ * 900 …"), each part optional, then a "$". A density cut by its price is not this wording.
+ */
+const OIL_ROW_TEXT =
+  /^(?:oil)?(?: ?(?:less than|greater than or equal(?: to)?) \d{1,4} kilograms per cubic metres?(?: and less than \d{1,4} kilograms per cubic metres?)?)? ?\$?$/i;
 
 /**
  * The four oil par prices of one letter (`pdftotext -raw`): its month from "Par Prices for
@@ -422,16 +431,25 @@ export function parLetterPrices(rawText: string, month: string): PriceRow[] {
   if (!unit || end < unit.index) throw new PriceSheetError(`${month}: no par price table`);
   const table = rawText.slice(unit.index + unit[0].length, end);
   // Each row's name exactly once (F-350): where it stands, and its series.
-  const names: { at: number; series: number }[] = [];
+  const names: { at: number; end: number; series: number }[] = [];
   for (const m of table.matchAll(OIL_ROW)) {
     const series = [m[2], m[3], m[4], m[1]].findIndex((group) => group !== undefined);
-    names.push({ at: m.index, series });
+    names.push({ at: m.index, end: m.index + m[0].length, series });
   }
   if (
     names.length !== OIL_SERIES.length ||
     new Set(names.map((name) => name.series)).size !== OIL_SERIES.length
   ) {
     throw new PriceSheetError(`${month}: a par price row missing or repeated`);
+  }
+  // A grade's word anywhere else ("Extra-Heavy Oil") is a row the reader cannot name: refused,
+  // never read as one it knows (F-350-R1-02).
+  let rest = table;
+  for (const name of names) {
+    rest = rest.slice(0, name.at) + ' '.repeat(name.end - name.at) + rest.slice(name.end);
+  }
+  if (/light|medium|heavy|ultra/i.test(rest)) {
+    throw new PriceSheetError(`${month}: a par price row not in a form the reader takes`);
   }
   // Every number with a point, taken whole (F-332-5-D1-01): "1,234.56" is 1234.56, never 234.56.
   // Each must be a price exactly, with nothing like a sign before it, or the letter is refused:
@@ -475,6 +493,11 @@ export function parLetterPrices(rawText: string, month: string): PriceRow[] {
     }
     if (prices[owner.series] !== undefined) {
       throw new PriceSheetError(`${month}: a par price row without exactly one price`);
+    }
+    // From its name to its price, the row's own wording only, so a density cut over lines is
+    // never taken for its price (F-350-R1-01).
+    if (!OIL_ROW_TEXT.test(table.slice(owner.end, m.index).replace(/\s+/g, ' ').trim())) {
+      throw new PriceSheetError(`${month}: a par price row not in a form the reader takes`);
     }
     prices[owner.series] = token.replaceAll(',', '');
   }
