@@ -43,6 +43,52 @@ describe('the words of a price', () => {
     expect(priceOf('1,234,567.5')).toBeNull();
   });
 
+  it('takes a "$" once, before the digits, and spaces only at the ends or after a mark (F-349)', () => {
+    for (const [text, price] of [
+      ['$1.23', '1.23'],
+      [' 1.23 ', '1.23'],
+      [' 1.23 ', '1.23'],
+      ['$ 1.23', '1.23'],
+      ['-$1.23', '-1.23'],
+      ['- $ 1.23', '-1.23'],
+      ['$- 1.23', '-1.23'],
+      ['- 1.23', '-1.23'],
+    ] as const) {
+      expect(priceOf(text), text).toBe(price);
+    }
+    for (const text of [
+      '1$2.34',
+      '1 2.34',
+      '12.34$',
+      '12.34 $',
+      '1, 234.50',
+      '1 ,234.50',
+      '$$1.23',
+      '$-$1.23',
+      '1.2 3',
+      '1 .23',
+      '1. 23',
+      '1 234.50',
+      '-',
+      '$',
+      '--1.23',
+      '- -1.23',
+      '1.23-',
+      '$1.23 4',
+    ]) {
+      expect(priceOf(text), text).toBeNull();
+    }
+  });
+
+  it('reads long runs of spaces in linear time (F-349)', () => {
+    const spaces = ' '.repeat(100_000);
+    const started = Date.now();
+    expect(priceOf(`$${spaces}x`)).toBeNull();
+    expect(priceOf(`-${spaces}$${spaces}x`)).toBeNull();
+    expect(priceOf(`${spaces}x${spaces}`)).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it('gives each series one unit', () => {
     const keys = PRICE_SERIES.map((s) => s.key);
     expect(new Set(keys).size).toBe(keys.length);
@@ -90,6 +136,25 @@ describe('gasReferenceTable', () => {
       message = (error as Error).message;
     }
     expect(message).toBe('2026-02: the gas reference price is not in a form the reader takes');
+  });
+
+  // F-349: a space, a "$" or a tag inside the digits refuses the archive, never joined to 12.34.
+  it('refuses a cell with a space, a "$" or a line break inside its digits', () => {
+    for (const cell of ['1 2.34', '1$2.34', '1&nbsp;2.34', '1<br>2.34', '1<br/>2.34', '12.34$']) {
+      expect(() => gasReferenceTable(html.replace('2.22', cell)), cell).toThrow(
+        '2026-02: the gas reference price is not in a form the reader takes',
+      );
+    }
+    // A year written with inline markup still reads; only a price cell takes a tag as a break
+    // (F-349-R1-01).
+    const marked = gasReferenceTable(html.replace('>2026</a>', '>20<span>26</span></a>'));
+    expect(marked.filter((r) => r.month.startsWith('2026-')).map((r) => r.price)).toEqual([
+      '1.11',
+      '2.22',
+    ]);
+    // A tag around the whole price, or a "$" before it, still reads.
+    expect(gasReferenceTable(html.replace('2.22', '<span>2.22</span>'))[1]?.price).toBe('2.22');
+    expect(gasReferenceTable(html.replace('2.22', '$ 2.22'))[1]?.price).toBe('2.22');
   });
 
   it('reads nothing without the archive', () => {
