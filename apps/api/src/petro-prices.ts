@@ -2,11 +2,16 @@ import { PRICE_SERIES } from '@grain/domain';
 
 import type { PriceDbRow, PriceLoad } from './petro-prices-db';
 
-/** The Worker's prices route needs this oil and gas schema (20261206010000). */
-export const PRICES_SCHEMA_VERSION = 19;
+/** The Worker's prices route needs this oil and gas schema (20261218010000, F-332). */
+export const PRICES_SCHEMA_VERSION = 29;
 
-/** One month's price: YYYY-MM, the price as stored (a decimal string), its source's index. */
-export type PricePoint = [month: string, price: string, source: number];
+/**
+ * One month's price: YYYY-MM, the price as stored (a decimal string), its source's index, and,
+ * only when the latest load did not read it and it was kept, when the load that last read it ran.
+ */
+export type PricePoint =
+  | [month: string, price: string, source: number]
+  | [month: string, price: string, source: number, keptFrom: string];
 
 export interface PricesAnswer {
   load: PriceLoad | null;
@@ -28,7 +33,9 @@ export function pricesAnswer(load: PriceLoad | null, rows: PriceDbRow[]): Prices
       sourceAt.set(row.source_url, at);
     }
     const list = points.get(row.series) ?? [];
-    list.push([row.month, row.price, at]);
+    list.push(
+      row.kept_from ? [row.month, row.price, at, row.kept_from] : [row.month, row.price, at],
+    );
     points.set(row.series, list);
   }
   const series = PRICE_SERIES.filter((s) => points.has(s.key)).map((s) => ({

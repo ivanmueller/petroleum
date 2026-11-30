@@ -1,6 +1,7 @@
-// Tests of scripts/load-prices.js (F-285): the prices read become one transaction that replaces
-// the copy under the size guard. Made-up prices only; the fetch step is tested through
-// packages/domain/src/prices.test.ts.
+// Tests of scripts/load-prices.js (F-285): the prices read become one transaction that adds each
+// new or changed price as a version and records the months it kept (F-332), under the size guard.
+// Made-up prices only; the fetch step is tested through packages/domain/src/prices.test.ts, and
+// the SQL against a real database in scripts/prices-loader.db-test.js.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -33,7 +34,7 @@ const GAS = 'https://www.alberta.ca/alberta-natural-gas-reference-price';
 const LETTER = 'https://inform.energy.gov.ab.ca/Documents/Published/IL-2030-43.pdf';
 
 describe('load-prices.js sql', () => {
-  test('writes one transaction: the copy replaced, the load recorded, the size guard', () => {
+  test('writes one transaction: versions added, months kept, the load recorded, the size guard', () => {
     const path = file('ok.json', {
       rows: [
         { series: 'gas_reference', month: '2030-02', price: '2.22', source: GAS },
@@ -49,17 +50,24 @@ describe('load-prices.js sql', () => {
     const sql = result.stdout;
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.reference_prices;/,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nlock table petro\.price_loads, petro\.reference_prices, petro\.price_load_kept in exclusive mode;\ncreate temp table incoming /,
     );
     assert.match(sql, /"gas_reference","2030-02-01","2.22","\$\/GJ","https:\/\/www\.alberta\.ca\//);
     assert.match(sql, /"oil_light_par","2031-01-01","0.00","\$\/m3",/);
     assert.equal(sql.includes('1.110'), false);
     assert.match(
       sql,
-      /insert into petro\.price_loads \(prices, first_month, last_month, unread\) values \(3, '2030-01-01', '2031-01-01', array\['https:\/\/open\.alberta\.ca\/x''y\.pdf'\]::text\[\]\);/,
+      /insert into petro\.price_loads \(prices, first_month, last_month, unread, versions_added, revised, kept\) values \(3, '2030-01-01', '2031-01-01', array\['https:\/\/open\.alberta\.ca\/x''y\.pdf'\]::text\[\], /,
     );
+    assert.match(sql, /More than 50 prices on show would be revised at once/);
+    assert.match(sql, /insert into petro\.price_load_kept /);
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
-    assert.match(sql, /commit;/);
+    // Nothing is emptied or replaced; the summary is read before the commit, which ends the file.
+    assert.equal(/truncate|delete from|update petro/i.test(sql), false);
+    assert.match(
+      sql,
+      /from petro\.reference_prices_current group by series order by series;\ncommit;\n$/,
+    );
   });
 
   test('refuses a price of no known series, an unparsed price, or another site', () => {

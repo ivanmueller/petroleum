@@ -41,9 +41,12 @@ select ok(
 -- The owner (the load) writes.
 insert into petro.price_loads (prices, first_month, last_month, unread)
 values (2, '2001-01-01', '2001-02-01', '{https://open.alberta.ca/example.pdf}');
-insert into petro.reference_prices (series, month, price, unit, source_url) values
-  ('gas_reference', '2001-01-01', 1.11, '$/GJ', 'https://www.alberta.ca/example'),
-  ('oil_light_par', '2001-02-01', 222.22, '$/m3', 'https://inform.energy.gov.ab.ca/example.pdf');
+-- Each price is a version of the load that wrote it (F-332, 20261218010000_petro_price_versions.sql).
+insert into petro.reference_prices (series, month, price, unit, source_url, load_id) values
+  ('gas_reference', '2001-01-01', 1.11, '$/GJ', 'https://www.alberta.ca/example',
+   (select max(id) from petro.price_loads)),
+  ('oil_light_par', '2001-02-01', 222.22, '$/m3', 'https://inform.energy.gov.ab.ca/example.pdf',
+   (select max(id) from petro.price_loads));
 
 select is(
   (select price from petro.reference_prices where series = 'oil_light_par'),
@@ -51,24 +54,24 @@ select is(
   'a price is kept exactly, as a decimal'
 );
 select throws_ok(
-  $$insert into petro.reference_prices (series, month, price, unit, source_url)
-    values ('gas_reference', '2001-03-15', 1, '$/GJ', 'https://www.alberta.ca/x')$$,
+  $$insert into petro.reference_prices (series, month, price, unit, source_url, load_id)
+    values ('gas_reference', '2001-03-15', 1, '$/GJ', 'https://www.alberta.ca/x', (select max(id) from petro.price_loads))$$,
   '23514', null, 'a price is for a whole month, kept as its first day'
 );
 select throws_ok(
-  $$insert into petro.reference_prices (series, month, price, unit, source_url)
-    values ('gas_reference', '2001-03-01', 1, '$/bbl', 'https://www.alberta.ca/x')$$,
+  $$insert into petro.reference_prices (series, month, price, unit, source_url, load_id)
+    values ('gas_reference', '2001-03-01', 1, '$/bbl', 'https://www.alberta.ca/x', (select max(id) from petro.price_loads))$$,
   '23514', null, 'a price is in one of the province''s units'
 );
 select throws_ok(
-  $$insert into petro.reference_prices (series, month, price, unit, source_url)
-    values ('gas_reference', '2001-03-01', 1, '$/GJ', 'https://example.test/x')$$,
+  $$insert into petro.reference_prices (series, month, price, unit, source_url, load_id)
+    values ('gas_reference', '2001-03-01', 1, '$/GJ', 'https://example.test/x', (select max(id) from petro.price_loads))$$,
   '23514', null, 'a price comes from the province''s own sites'
 );
 select throws_ok(
-  $$insert into petro.reference_prices (series, month, price, unit, source_url)
-    values ('gas_reference', '2001-01-01', 2, '$/GJ', 'https://www.alberta.ca/x')$$,
-  '23505', null, 'one price per series and month'
+  $$insert into petro.reference_prices (series, month, price, unit, source_url, load_id)
+    values ('gas_reference', '2001-01-01', 2, '$/GJ', 'https://www.alberta.ca/x', (select max(id) from petro.price_loads))$$,
+  '23505', null, 'one price per series and month in one load'
 );
 
 grant petro_api to current_user;
