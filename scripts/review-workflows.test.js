@@ -509,14 +509,15 @@ describe('the loader workflows reach this database only', () => {
   });
 
   // F-329-3, F-331-2, F-332-2: nine loaders are switched on. What starts each loader is held
-  // here: a person, from the Actions tab, and for three of them a schedule; never a push or a pull
-  // request. Of the three with a schedule the licence lists and Petrinex are on. Prices run by hand
-  // only until their first run is reconciled (F-332-2-D1-01); F-332-6 adds their schedule.
-  test('each is started by hand, three also on a schedule, and by nothing else', () => {
+  // here: a person, from the Actions tab, and for four of them a schedule; never a push or a pull
+  // request. Of the four with a schedule the licence lists, Petrinex and prices are on; prices since
+  // F-332-6, after their runs 3 and 4 were reconciled (F-332-2-D1-01).
+  test('each is started by hand, four also on a schedule, and by nothing else', () => {
     const SCHEDULES = {
       'load-frac.yml': ['45 15 20 * *'],
       'load-licences.yml': ['30 13 * * *'],
       'load-petrinex.yml': ['20 16 10 * *'],
+      'load-prices.yml': ['30 15 1,16 * *'],
     };
     for (const [name, text] of loaders) {
       const code = text
@@ -567,11 +568,11 @@ describe('the loader workflows reach this database only', () => {
       ['load-frac.yml', 'load-land-sales.yml'],
     );
     assert.equal(read('workflows').length, 9);
-    // So the only loaders GitHub starts by itself are the licence lists and Petrinex.
+    // So the only loaders GitHub starts by itself are the licence lists, Petrinex and prices.
     const scheduled = read('workflows')
       .filter(([, text]) => /^ {2}schedule:/m.test(text))
       .map(([name]) => name);
-    assert.deepEqual(scheduled, ['load-licences.yml', 'load-petrinex.yml']);
+    assert.deepEqual(scheduled, ['load-licences.yml', 'load-petrinex.yml', 'load-prices.yml']);
   });
 
   test('nothing of the other platform is named', () => {
