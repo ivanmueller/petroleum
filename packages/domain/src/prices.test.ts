@@ -82,11 +82,11 @@ describe('the words of a price', () => {
 
   it('reads long runs of spaces in linear time (F-349)', () => {
     const spaces = ' '.repeat(100_000);
-    const started = performance.now();
+    const started = Date.now();
     expect(priceOf(`$${spaces}x`)).toBeNull();
     expect(priceOf(`-${spaces}$${spaces}x`)).toBeNull();
     expect(priceOf(`${spaces}x${spaces}`)).toBeNull();
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it('gives each series one unit', () => {
