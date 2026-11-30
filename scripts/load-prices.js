@@ -18,6 +18,13 @@
 //     run did not read, which keep their last price (F-332); refused if more than 50 prices on show would be revised at once, or if
 //     grain's and the oil and gas databases together would pass 450 MB.
 //
+//   node --experimental-strip-types scripts/load-prices.js report [<load id>] > report.sql
+//     writes one read-only query (F-351-2): the files the latest load did not read that the
+//     programmer must hear of, one line each with its reason and months: every file not fetched,
+//     and every file whose address the load before it did not leave unread. Run by the workflow
+//     after the load is written; a line printed fails the run, so GitHub mails the owner. With a
+//     load's number, that load's (a run whose report could not complete, read again at /start).
+//
 // Only the province's own addresses are asked for, and redirects are not followed.
 
 import { execFileSync } from 'node:child_process';
@@ -372,7 +379,41 @@ function sql(file, grainBytes) {
   writeSync(1, `${out.join('\n')}\n`);
 }
 
+/**
+ * The files the latest load did not read that the programmer must hear of (F-351-2; the owner,
+ * 2026-11-30): each one not fetched, whatever came before, and each whose address the load before
+ * it did not leave unread (compared with that load's address list, which every load has). One
+ * read-only query, no temporary table (F-351-2-D1-01); addresses, reasons and months only, never a
+ * price. No previous load: every file not read is new.
+ */
+function report(loadId) {
+  // The latest load, or one named (F-351-2-R1-01): a run whose report could not complete is
+  // reported again for its own load at the next /start, whatever loads came after.
+  if (loadId !== undefined && !/^[1-9]\d{0,17}$/.test(loadId))
+    fail('usage: load-prices.js report [<load id>]');
+  const thisLoad =
+    loadId === undefined
+      ? 'select max(id) as id from petro.price_loads'
+      : `select id from petro.price_loads where id = ${loadId}`;
+  const out = [
+    '\\set ON_ERROR_STOP on',
+    // Read only for the whole session: no transaction of its own, so it needs no load lock.
+    'set session characteristics as transaction read only;',
+    // A load named that does not exist refuses the report, so a mistyped number never reads as a
+    // clean one (F-351-2-R2-01).
+    ...(loadId === undefined
+      ? []
+      : [
+          `do $$ begin if not exists (select 1 from petro.price_loads where id = ${loadId}) then raise exception using errcode = 'PR052', message = 'No price load has that number; nothing was reported.'; end if; end $$;`,
+        ]),
+    `with this_load as (${thisLoad}), before_load as (select max(id) as id from petro.price_loads where id < (select id from this_load)) select case when u.reason = 'not-fetched' then 'Not fetched' else 'Not read for the first time' end || ' (' || u.reason || coalesce(', ' || to_char(u.first_month, 'YYYY-MM') || case when u.last_month > u.first_month then ' to ' || to_char(u.last_month, 'YYYY-MM') else '' end, '') || '): ' || u.url from petro.price_load_unread u where u.load_id = (select id from this_load) and (u.reason = 'not-fetched' or not exists (select 1 from petro.price_loads b cross join unnest(b.unread) as known(url) where b.id = (select id from before_load) and known.url = u.url)) order by u.url, u.first_month;`,
+  ];
+  writeSync(1, `${out.join('\n')}\n`);
+}
+
 const [command, ...rest] = process.argv.slice(2);
 if (command === 'fetch' && rest[0]) await fetchAll(rest[0]);
 else if (command === 'sql') sql(rest[0], rest[1]);
-else fail('usage: load-prices.js fetch <dir> | sql <prices.json> <grain-bytes>');
+else if (command === 'report') report(rest[0]);
+else
+  fail('usage: load-prices.js fetch <dir> | sql <prices.json> <grain-bytes> | report [<load id>]');

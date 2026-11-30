@@ -305,6 +305,22 @@ describe('a withdrawn price is not kept, and a reading of its month is a new pri
   });
 });
 
+/** The report as the workflow runs it (F-351-2): its lines, or its failure. */
+function report(loadId) {
+  const args = ['--experimental-strip-types', LOADER, 'report', ...(loadId ? [loadId] : [])];
+  const step = spawnSync(process.execPath, args, {
+    encoding: 'utf8',
+    env,
+  });
+  assert.equal(step.status, 0, step.stderr);
+  const ran = spawnSync(
+    'psql',
+    [URL_, '-v', 'VERBOSITY=sqlstate', '-X', '-q', '-tA', '-v', 'ON_ERROR_STOP=1'],
+    { encoding: 'utf8', input: step.stdout },
+  );
+  return { status: ran.status, lines: ran.stdout.trim(), stderr: ran.stderr };
+}
+
 // F-351: each file a load did not read is recorded with its kind, months and why, one row an
 // entry: one address listed for two months is two rows (F-351-D1-02).
 describe('a load records each file it did not read', () => {
@@ -345,5 +361,69 @@ describe('a load records each file it did not read', () => {
     );
     const refused = psql(['-c', `delete from petro.price_load_unread where load_id = ${before}`]);
     assert.notEqual(refused.status, 0);
+  });
+});
+
+// F-351-2: after a load, the files the programmer must hear of: every one not fetched, and every
+// one whose address the load before did not leave unread. A load with only known ones prints
+// nothing. The report writes nothing.
+describe('the report of the files not read', () => {
+  const SCAN = `https://open.alberta.ca/dataset/x/resource/y/download/scan-${Y}-06.pdf`;
+  const scan = { url: SCAN, kind: 'sheet', first: `${Y}-06`, last: `${Y}-06`, reason: 'scanned' };
+  const lost = {
+    url: LETTER,
+    kind: 'letter',
+    first: `${Y}-07`,
+    last: `${Y}-07`,
+    reason: 'not-fetched',
+  };
+
+  test('a file unread for the first time is named', () => {
+    assert.equal(load([gas('01', '1.15')], [scan]).status, 0);
+    const result = report();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.lines, `Not read for the first time (scanned, ${Y}-06): ${SCAN}`);
+  });
+
+  test('the same file unread again, alone, is not', () => {
+    assert.equal(load([gas('01', '1.15')], [scan]).status, 0);
+    const before = sql('select count(*) from petro.price_load_unread');
+    const result = report();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.lines, '');
+    assert.equal(sql('select count(*) from petro.price_load_unread'), before);
+  });
+
+  test('a file not fetched is named every time', () => {
+    for (let i = 0; i < 2; i++) {
+      assert.equal(load([gas('01', '1.15')], [scan, lost]).status, 0);
+      assert.equal(report().lines, `Not fetched (not-fetched, ${Y}-07): ${LETTER}`);
+    }
+  });
+
+  test('a load that read everything prints nothing', () => {
+    assert.equal(load([gas('01', '1.15')]).status, 0);
+    assert.equal(report().lines, '');
+  });
+
+  test('a load whose report did not complete is reported again by its number (F-351-2-R1-01)', () => {
+    const NEW = `https://open.alberta.ca/dataset/x/resource/y/download/new-${Y}-08.pdf`;
+    const fresh = { ...scan, url: NEW, first: `${Y}-08`, last: `${Y}-08` };
+    assert.equal(load([gas('01', '1.15')], [fresh]).status, 0);
+    const missed = latest();
+    // The next run, with the same file unread: its own report is silent.
+    assert.equal(load([gas('01', '1.15')], [fresh]).status, 0);
+    assert.equal(report().lines, '');
+    // The missed load's own report still names it.
+    assert.equal(report(missed).lines, `Not read for the first time (scanned, ${Y}-08): ${NEW}`);
+    // A load that read everything, named, prints nothing; a number no load has is refused, never
+    // a clean report (F-351-2-R2-01).
+    assert.equal(load([gas('01', '1.15')]).status, 0);
+    const clean = report(latest());
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.equal(clean.lines, '');
+    const unknown = report(String(BigInt(latest()) + 1000n));
+    assert.notEqual(unknown.status, 0);
+    assert.match(unknown.stderr, /PR052/);
   });
 });

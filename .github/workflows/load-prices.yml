@@ -16,9 +16,11 @@ name: Load prices
 # (F-332-2, the owner, 2026-11-30): the 1st and the 16th of every month, 15:30 UTC (8:30 or 9:30 in
 # Alberta), an hour clear of the licence lists' 13:30 and the AER job's 14:15. The province's sheets
 # and letters come out through the month; each run reads every file again and only adds. Also by
-# hand, from the Actions tab (Actions → Load prices → Run workflow). A run that leaves a file unread
-# still passes: its unread addresses, in its load record, are compared one by one with load 6's at
-# the next /start (F-332-6-D1-01, R1-01). Public data of the Government of Alberta; the files stay
+# hand, from the Actions tab (Actions → Load prices → Run workflow). After the load is written, a
+# run that left a file not fetched, or a file unread whose address the load before did not leave
+# unread, fails, naming each, so GitHub mails the owner (F-351-2; the owner, 2026-11-30: the
+# programmer hears of it, the screen does not); its prices stay loaded. Claude also reads each
+# scheduled run's result at the next /start. Public data of the Government of Alberta; the files stay
 # on the runner, never in the repository or the logs; a refusal names no price.
 on:
   schedule:
@@ -76,8 +78,9 @@ jobs:
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
           version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
-          if [ "$version" -lt 30 ]; then
-            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 30)."
+          # 32: the load records each file it did not read (F-351, F-351-R1-04).
+          if [ "$version" -lt 32 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 32)."
             exit 1
           fi
       - name: Read the province's prices
@@ -89,6 +92,25 @@ jobs:
           dir="$RUNNER_TEMP/prices"
           node --experimental-strip-types scripts/load-prices.js sql "$dir/prices.json" 0 > "$dir/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$dir/load.sql"
+      # After the load is written (F-351-2): the files the programmer must hear of. A line fails the
+      # run, so GitHub mails the owner; a check that cannot complete fails it too, saying so
+      # (F-351-2-D1-02). Addresses, reasons and months only.
+      - name: Report the files not read
+        env:
+          PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
+        run: |
+          dir="$RUNNER_TEMP/prices"
+          node --experimental-strip-types scripts/load-prices.js report > "$dir/report.sql"
+          if ! flagged=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -q -tA -v ON_ERROR_STOP=1 -f "$dir/report.sql"); then
+            echo "::error::The prices were loaded, but the check of the files not read could not be completed."
+            exit 1
+          fi
+          if [ -n "$flagged" ]; then
+            printf '%s\n' "$flagged"
+            echo "::error::The prices were loaded; the files listed above were not read: a download failed, or a file is unread for the first time."
+            exit 1
+          fi
+          echo "Files not read: none failed to download, none new."
       - name: Remove the files from the runner
         if: always()
         run: rm -rf "$RUNNER_TEMP/prices"
