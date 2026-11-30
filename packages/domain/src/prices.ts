@@ -196,9 +196,28 @@ const SHEET_LINES: readonly [RegExp, PriceSeriesKey][] = [
   [/^Sulphur Default Price\b/, 'sulphur_default'],
 ];
 
-// The price and its unit after a series' name: "$904.18/m3", "6.27 $/GJ", "84.22 /tonne", "123.06".
-// Any unit written is captured, and must then be one unitOf knows (F-343).
-const AFTER_NAME = /^\s*\$?\s*([-\u2212\u2013]?[\d,]+(?:\.\d+)?)\s*(\$\s*)?(?:\/\s*(\S+))?\s*$/;
+// The price and its unit after a series' name: "$904.18/m3", "6.27 $/GJ", "84.22 /tonne", "123.06",
+// or the unit written without "/" ("$3.45GJ", 2008; F-352). Any unit written is captured, and must
+// then be one unitOf knows (F-343), so any other word after an amount refuses the sheet.
+const AFTER_NAME =
+  /^\s*\$?\s*([-\u2212\u2013]?[\d,]+(?:\.\d+)?)\s*(\$\s*)?(?:\/\s*(\S+)|([A-Za-z]\S*))?\s*$/;
+
+// Every series' name where it starts anywhere in a line, in SHEET_LINES' order, so that a line
+// holding two ("Ethane Reference Price 1.25 Ethane Par Price 1.30", 2000 and 2001; F-352) is cut
+// into one piece for each.
+const SHEET_NAMES = new RegExp(
+  SHEET_LINES.map(([name]) => `(?:${name.source.replace(/^\^/, '\\b')})`).join('|'),
+  'g',
+);
+
+// A series' name as a heading of the sheet's own month ("Sulphur Default Price: November 2001"):
+// not an amount (F-352).
+const HEADING = /^\s*:\s*([A-Za-z]+)\s+(\d{4})\s*$/;
+
+// The sulphur default price set in a sentence under that heading (2001-11 and 2001-12; F-352):
+// "The sulphur default price for November 2001 is 1.25 $ / tonne".
+const SULPHUR_SENTENCE = /^The sulphur default price for\b/i;
+const SULPHUR_SENTENCE_WHOLE = /^The sulphur default price for ([A-Za-z]+) (\d{4}) is (.+?)\.?$/i;
 
 /** The units the sheets write, 1994 to 2026: GJ, m3, m³, tonne, in any case (F-343). */
 const UNITS: Readonly<Record<string, RoyaltyPriceUnit>> = {
@@ -299,45 +318,77 @@ export function sheetPrices(rawText: string, month: string): PriceRow[] {
   const found = new Map<PriceSeriesKey, string>();
   // A unit refused is thrown only once the sheet is known to be this month's (F-343-R1-03).
   let refused: PriceSheetError | null = null;
+  // One amount for one series, or the sheet refused (the reason kept until the sheet is known to
+  // be this month's).
+  const take = (series: PriceSeriesKey, rest: string, mustHave: boolean): void => {
+    const after = AFTER_NAME.exec(rest);
+    const price = after ? priceOf(after[1] ?? '') : null;
+    if (!after || price === null) {
+      // A name with no amount after it (alone, or with its unit only, as the older sheets set
+      // it) is missing; an amount the reader cannot take exactly refuses the sheet (F-332-5). A
+      // piece with another series' name after it must hold its amount (F-352-D1-01).
+      if (mustHave || /\d/.test(rest.replace(/\/\s*\S+\s*$/, ''))) {
+        refused ??= new PriceSheetError(
+          `${month}: ${series}: its price is not in a form the reader takes`,
+        );
+      }
+      return;
+    }
+    const unit = unitOf(after[3] ?? after[4]);
+    const expected = priceSeries(series)?.unit;
+    if (unit === null) {
+      refused ??= new PriceSheetError(`${month}: ${series} given in an unknown unit`);
+      return;
+    }
+    if (unit !== undefined && unit !== expected) {
+      refused ??= new PriceSheetError(
+        `${month}: ${series} given in ${unit}, expected ${String(expected)}`,
+      );
+      return;
+    }
+    const before = found.get(series);
+    if (before !== undefined && before !== price) {
+      // The month and the series only: no amount reaches the log (F-332-2-D1-03).
+      refused ??= new PriceSheetError(`${month}: ${series} given twice, at different amounts`);
+      return;
+    }
+    found.set(series, price);
+  };
   for (const line of rawText.split(/\r?\n/)) {
     const text = line.trim();
-    for (const [name, series] of SHEET_LINES) {
-      const match = name.exec(text);
-      if (!match) continue;
-      const rest = text.slice(match[0].length).replace(/^\s*:/, '');
-      const after = AFTER_NAME.exec(rest);
-      const price = after ? priceOf(after[1] ?? '') : null;
-      if (!after || price === null) {
-        // A name with no amount after it (alone, or with its unit only, as the older sheets set
-        // it) is missing; an amount the reader cannot take exactly refuses the sheet (F-332-5).
-        if (/\d/.test(rest.replace(/\/\s*\S+\s*$/, ''))) {
-          refused ??= new PriceSheetError(
-            `${month}: ${series}: its price is not in a form the reader takes`,
-          );
-        }
-        break;
-      }
-      const unit = unitOf(after[3]);
-      const expected = priceSeries(series)?.unit;
-      if (unit === null) {
-        refused ??= new PriceSheetError(`${month}: ${series} given in an unknown unit`);
-        break;
-      }
-      if (unit !== undefined && unit !== expected) {
+    if (SULPHUR_SENTENCE.test(text)) {
+      const whole = SULPHUR_SENTENCE_WHOLE.exec(text);
+      const said = whole ? monthOf(whole[1] ?? '', whole[2] ?? '') : null;
+      if (!whole || said === null) {
         refused ??= new PriceSheetError(
-          `${month}: ${series} given in ${unit}, expected ${String(expected)}`,
+          `${month}: sulphur_default: its price is not in a form the reader takes`,
         );
-        break;
+      } else if (said !== month) {
+        refused ??= new PriceSheetError(`${month}: sulphur_default: a sentence for another month`);
+      } else {
+        take('sulphur_default', whole[3] ?? '', true);
       }
-      const before = found.get(series);
-      if (before !== undefined && before !== price) {
-        // The month and the series only: no amount reaches the log (F-332-2-D1-03).
-        refused ??= new PriceSheetError(`${month}: ${series} given twice, at different amounts`);
-        break;
-      }
-      found.set(series, price);
-      break;
+      continue;
     }
+    // The line's names, the first at its start; text before it means the line is not read.
+    const names = [...text.matchAll(SHEET_NAMES)];
+    if (names[0]?.index !== 0) continue;
+    names.forEach((name, i) => {
+      const series = SHEET_LINES.find(([pattern]) => pattern.test(name[0]))?.[1];
+      if (series === undefined) return;
+      const next = names[i + 1];
+      const rest = text.slice(name.index + name[0].length, next?.index ?? text.length);
+      const heading = HEADING.exec(rest);
+      if (heading && next === undefined) {
+        // A heading of the sheet's own month holds no price; of another month, the sheet is
+        // refused.
+        if (monthOf(heading[1] ?? '', heading[2] ?? '') !== month) {
+          refused ??= new PriceSheetError(`${month}: ${series}: a heading for another month`);
+        }
+        return;
+      }
+      take(series, rest.replace(/^\s*:/, ''), next !== undefined);
+    });
   }
   if (found.size === 0 && refused === null) return [];
   // Another month's sheet, by its own one heading, is set aside whatever it holds; otherwise a
