@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md`, moved with F-351-2 (word for word): the oldest line of "Latest merges"
+
+- `9e8cce4` (2026-11-30), pull request #56, **F-332-6**: the price workflow on a schedule, the 1st and 16th, 15:30 UTC, beside the hand start; each scheduled run checked at the next `/start` (below). One design review (57,352 tokens), the full review (51,627) and one verification (29,654), round 2 of 3; F-332-6-D1-01's screen part deferred to F-351 (`docs/reviews/F-332-6.md`).
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-351 (word for word): the oldest line of "Latest merges"; the tracker's row of F-351 (its status brought to Done)
 
 - `d23570b` (2026-11-30), pull request #55, **F-349**: a written price with a space or `$` inside is refused, never joined; a tag in a gas price cell is a break; the province's files, recorded once and read by both readers, give the same 4,599 prices and 8 unread; Deploy run 55 passed. One design review (38,130 tokens), the full review (61,650) and one verification (42,724), round 2 of 3; F-349-R2-01 deferred to F-356 (`docs/reviews/F-349.md`).

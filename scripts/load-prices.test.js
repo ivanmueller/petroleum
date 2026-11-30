@@ -44,6 +44,24 @@ describe('load-prices.js report (F-351-2)', () => {
     assert.match(lines[2] ?? '', /^with this_load as /);
     assert.equal(/create|insert|update|delete|truncate|lock /i.test(lines[2] ?? ''), false);
     assert.match(lines[2] ?? '', /u\.reason = 'not-fetched' or not exists/);
+    assert.match(
+      lines[2] ?? '',
+      /^with this_load as \(select max\(id\) as id from petro\.price_loads\)/,
+    );
+  });
+
+  test('for a load named by its number, and nothing else (F-351-2-R1-01)', () => {
+    const named = run('report', '42');
+    assert.equal(named.status, 0, named.stderr);
+    assert.match(
+      named.stdout,
+      /with this_load as \(select id from petro\.price_loads where id = 42\)/,
+    );
+    for (const bad of ['0', '-1', '4x', '1; drop table x', '1'.repeat(19)]) {
+      const refused = run('report', bad);
+      assert.equal(refused.status, 1, bad);
+      assert.equal(refused.stdout, '');
+    }
   });
 });
 

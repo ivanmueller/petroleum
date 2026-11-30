@@ -306,8 +306,9 @@ describe('a withdrawn price is not kept, and a reading of its month is a new pri
 });
 
 /** The report as the workflow runs it (F-351-2): its lines, or its failure. */
-function report() {
-  const step = spawnSync(process.execPath, ['--experimental-strip-types', LOADER, 'report'], {
+function report(loadId) {
+  const args = ['--experimental-strip-types', LOADER, 'report', ...(loadId ? [loadId] : [])];
+  const step = spawnSync(process.execPath, args, {
     encoding: 'utf8',
     env,
   });
@@ -403,5 +404,17 @@ describe('the report of the files not read', () => {
   test('a load that read everything prints nothing', () => {
     assert.equal(load([gas('01', '1.15')]).status, 0);
     assert.equal(report().lines, '');
+  });
+
+  test('a load whose report did not complete is reported again by its number (F-351-2-R1-01)', () => {
+    const NEW = `https://open.alberta.ca/dataset/x/resource/y/download/new-${Y}-08.pdf`;
+    const fresh = { ...scan, url: NEW, first: `${Y}-08`, last: `${Y}-08` };
+    assert.equal(load([gas('01', '1.15')], [fresh]).status, 0);
+    const missed = latest();
+    // The next run, with the same file unread: its own report is silent.
+    assert.equal(load([gas('01', '1.15')], [fresh]).status, 0);
+    assert.equal(report().lines, '');
+    // The missed load's own report still names it.
+    assert.equal(report(missed).lines, `Not read for the first time (scanned, ${Y}-08): ${NEW}`);
   });
 });
