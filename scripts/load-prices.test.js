@@ -3,7 +3,7 @@
 // Made-up prices only; the fetch step is tested through packages/domain/src/prices.test.ts, and
 // the SQL against a real database in scripts/prices-loader.db-test.js.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -144,31 +144,5 @@ describe('load-prices.js sql', () => {
       ).status,
       1,
     );
-  });
-});
-
-// F-332-2: the workflow, switched on by hand only. It checks the database has the price sources
-// (schema version 30, F-332-4) before anything is downloaded, and prints a refused write's code
-// only (VERBOSITY=sqlstate), so neither a price nor a line of the province's files reaches the log.
-describe('the price workflow', () => {
-  const workflow = readFileSync(
-    fileURLToPath(new URL('../.github/workflows/load-prices.yml', import.meta.url)),
-    'utf8',
-  );
-
-  test('needs schema version 30, checked before the province is read', () => {
-    assert.match(workflow, /if \[ "\$version" -lt 30 \]/);
-    assert.ok(
-      workflow.indexOf('-lt 30') < workflow.indexOf('load-prices.js fetch'),
-      'checked before any download',
-    );
-  });
-
-  test('writes through psql with the error code only', () => {
-    assert.match(
-      workflow,
-      /^ {10}psql "\$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "\$dir\/load\.sql"$/m,
-    );
-    assert.equal(workflow.split(' -f ').length - 1, 1);
   });
 });

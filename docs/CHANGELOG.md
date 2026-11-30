@@ -2,7 +2,7 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
-## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-332-2 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-344 and F-348, F-338 to F-343, F-332-3, F-332-4 and F-332-5 as they stood (F-332-5's with its status brought to Done)
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-350 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-344 and F-348, F-338 to F-343, F-332-3, F-332-4 and F-332-5 as they stood (F-332-5's with its status brought to Done)
 
 - `689a625` (2026-11-30), pull request #44, **F-332-4**: a price's source is the file that last gave it: a month read at the price on show from another address is recorded (`petro.price_source_changes`), not a version nor a revision; the Prices section and every royalty estimate name the load they read by its number; the month pointed at links each series' own file; one migration (schema version 30), approved by the owner; Deploy run 44 passed, applying it. One design review (54,761 tokens), the full review and one verification (87,473 and 29,556 tokens), which approved: round 2 of 3 (`docs/reviews/F-332-4.md`).
 
