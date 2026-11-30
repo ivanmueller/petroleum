@@ -46,6 +46,8 @@ jobs:
             echo "::error::pdftotext is not version 24.02.0, the one the price reader was checked with; nothing was loaded."
             exit 1
           fi
+          # The exact build, in the run's log, for the reconciliation of what it read (F-353-D1-01).
+          echo "pdftotext: poppler-utils $(dpkg-query -W -f='${Version}' poppler-utils)"
       - name: Check the database
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}

@@ -174,6 +174,15 @@ describe('the price workflow', () => {
       workflow,
       /^ {10}if \[ "\$\(pdftotext -v 2>&1 \| head -n 1\)" != "pdftotext version 24\.02\.0" \]; then\n {12}echo "::error::[^"\n]*"\n {12}exit 1\n {10}fi$/m,
     );
+    // The exact build is printed, so each run's reconciliation records it (F-353-D1-01).
+    assert.match(
+      workflow,
+      /^ {10}echo "pdftotext: poppler-utils \$\(dpkg-query -W -f='\$\{Version\}' poppler-utils\)"$/m,
+    );
+    assert.ok(
+      workflow.indexOf('dpkg-query') < workflow.indexOf('load-prices.js fetch'),
+      'printed before reading',
+    );
     const check = workflow.indexOf('pdftotext version 24.02.0');
     assert.ok(check > workflow.indexOf('apt-get install -y -q poppler-utils'), 'after installing');
     assert.ok(check < workflow.indexOf('load-prices.js fetch'), 'before reading');
