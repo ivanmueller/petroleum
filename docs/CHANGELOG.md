@@ -2,6 +2,12 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/FEATURES.md`, moved after pull request #35 (word for word): the tracker's row of F-340 as it stood
+
+| ID | What | Status |
+|---|---|---|
+| F-340 | **Why a Petrinex line could not be read, counted by kind** (the owner, 2026-11-29). The first run of F-331-2 (run 1, 2026-11-29) was refused whole: 652 well-months of 58 months could not be read, against a limit of 20; two wells each month from 2022, then a climb from 2025-12 to 144 wells in 2026-10. The log says only "could not be read". Each month's log line is to give the lines that could not be read as counts by kind (a volume blank, negative, with more than three decimals, too large or otherwise not a number; hours with decimals, over 744 or otherwise not a number; a record cut short), never a value of the file. Then the owner runs it once by hand, and decides what the loader does with each kind found. High (the domain package's reader, a loader), section B | Under way (`docs/reviews/F-340.md`) |
+
 ## 2026-11-29 — From `docs/FEATURES.md`, moved after pull request #34 (word for word): the tracker's row of F-331 as it stood
 
 | ID | What | Status |

@@ -159,6 +159,12 @@ export const PETRINEX_UNREAD = [
   ['hours_decimal', 'hours with decimals'],
   ['hours_padded', 'hours with leading zeros'],
   ['hours_over', 'hours over 744'],
+  ['hours_negative', 'hours negative'],
+  ['hours_plus', 'hours with a plus sign'],
+  ['hours_point', 'hours with a point at one end'],
+  ['hours_comma', 'hours with a comma'],
+  ['hours_space', 'hours with a space inside'],
+  ['hours_letters', 'hours with letters'],
   ['hours_other', 'hours not a number'],
 ] as const;
 export type PetrinexUnread = (typeof PETRINEX_UNREAD)[number][0];
@@ -180,7 +186,17 @@ function volumeKind(value: string): PetrinexUnread {
 /** The kind of an Hours field that is not an integer from 0 to 744 of at most 3 digits. */
 function hoursKind(value: string): PetrinexUnread {
   if (/^\d+\.\d+$/.test(value)) return 'hours_decimal';
-  if (!/^\d+$/.test(value)) return 'hours_other';
+  if (!/^\d+$/.test(value)) {
+    // Not digits: told apart by shape only, never printed (F-340-2), each pattern anchored at
+    // both ends (F-340-2-D1-01), tested in this order.
+    if (/^-\d+(?:\.\d+)?$/.test(value)) return 'hours_negative';
+    if (/^\+\d+(?:\.\d+)?$/.test(value)) return 'hours_plus';
+    if (/^\.\d+$/.test(value) || /^\d+\.$/.test(value)) return 'hours_point';
+    if (/^\d+,\d+$/.test(value)) return 'hours_comma';
+    if (/\s/.test(value)) return 'hours_space';
+    if (/[A-Za-z]/.test(value)) return 'hours_letters';
+    return 'hours_other';
+  }
   // Digits only: within 744 once its leading zeros are dropped (F-340-D1-01), or over it.
   const significant = value.replace(/^0+(?=\d)/, '');
   return significant.length <= 3 && Number(significant) <= 744 && significant !== value
