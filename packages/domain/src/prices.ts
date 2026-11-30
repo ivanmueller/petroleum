@@ -222,30 +222,49 @@ export class PriceConflictError extends PriceSheetError {}
 const MONTH_WORDS =
   'January|February|March|April|May|June|July|August|September|October|November|December';
 // The headings that say a sheet's production month, as every era writes them (checked against
-// the sheets of 1994 to 2026, 2026-11-30): the month alone on its line ("December 1994"), "Natural
-// Gas Reference Price: June 1997", and "Monthly Reference Price Calculations - June 2023". Any
-// space between the month and its year, a line break too (the PDF tool can wrap a heading).
-const HEADINGS = [
-  new RegExp(`^[ \\t]*(${MONTH_WORDS})\\s+(\\d{4})[ \\t\\r]*$`, 'gim'),
+// all 371 sheets listed, 1994 to 2026, on 2026-11-30): the month alone on its line ("December
+// 1994"), always among the first four lines of a page, so only there; "Natural Gas Reference
+// Price: June 1997"; and "Monthly Reference Price Calculations - June 2023". Any space between
+// the words, a line break too, since the PDF tool can wrap a heading (F-343-R1-02).
+const ALONE = new RegExp(`^[ \\t]*(${MONTH_WORDS})\\s+(\\d{4})[ \\t\\r]*$`, 'gim');
+const TITLES = [
   new RegExp(
-    `^[ \\t]*Natural Gas Reference Price:\\s*(${MONTH_WORDS})\\s+(\\d{4})[ \\t\\r]*$`,
+    `^[ \\t]*Natural\\s+Gas\\s+Reference\\s+Price:\\s*(${MONTH_WORDS})\\s+(\\d{4})[ \\t\\r]*$`,
     'gim',
   ),
   new RegExp(
-    `^[ \\t]*Monthly Reference Price Calculations\\s*[-–—]\\s*(${MONTH_WORDS})\\s+(\\d{4})[ \\t\\r]*$`,
+    `^[ \\t]*Monthly\\s+Reference\\s+Price\\s+Calculations\\s*[-–—]\\s*(${MONTH_WORDS})\\s+(\\d{4})[ \\t\\r]*$`,
     'gim',
   ),
 ];
+/** How many lines at the top of a page a month alone on its line may stand in. */
+const HEAD_LINES = 4;
+
+/** The top of a page: its first HEAD_LINES lines that are not blank, and the line after them. */
+function pageHead(page: string): string {
+  const lines = page.split('\n');
+  let seen = 0;
+  let end = 0;
+  while (end < lines.length && seen <= HEAD_LINES) {
+    if ((lines[end] ?? '').trim() !== '') seen++;
+    end++;
+  }
+  // The line after them is kept only so that a month wrapped from the last of them still reads.
+  const head = lines.slice(0, end);
+  const last = head.at(-1);
+  if (seen > HEAD_LINES && last !== undefined && !/^\s*\d{4}\s*$/.test(last)) head.pop();
+  return head.join('\n');
+}
 
 /** Every production month a sheet's headings name (YYYY-MM), each once, in order. */
 export function sheetStatedMonths(rawText: string): string[] {
   const months = new Set<string>();
-  for (const heading of HEADINGS) {
-    for (const m of rawText.matchAll(heading)) {
-      const month = monthOf(m[1] ?? '', m[2] ?? '');
-      if (month !== null) months.add(month);
-    }
-  }
+  const add = (m: RegExpMatchArray) => {
+    const month = monthOf(m[1] ?? '', m[2] ?? '');
+    if (month !== null) months.add(month);
+  };
+  for (const page of rawText.split('\f')) for (const m of pageHead(page).matchAll(ALONE)) add(m);
+  for (const title of TITLES) for (const m of rawText.matchAll(title)) add(m);
   return [...months].sort();
 }
 
@@ -258,6 +277,8 @@ export function sheetStatedMonths(rawText: string): string[] {
  */
 export function sheetPrices(rawText: string, month: string): PriceRow[] {
   const found = new Map<PriceSeriesKey, string>();
+  // A unit refused is thrown only once the sheet is known to be this month's (F-343-R1-03).
+  let refused: PriceSheetError | null = null;
   for (const line of rawText.split(/\r?\n/)) {
     const text = line.trim();
     for (const [name, series] of SHEET_LINES) {
@@ -269,33 +290,37 @@ export function sheetPrices(rawText: string, month: string): PriceRow[] {
       if (price === null) break;
       const unit = unitOf(after[3]);
       const expected = priceSeries(series)?.unit;
-      if (unit === null) throw new PriceSheetError(`${month}: ${series} given in an unknown unit`);
+      if (unit === null) {
+        refused ??= new PriceSheetError(`${month}: ${series} given in an unknown unit`);
+        break;
+      }
       if (unit !== undefined && unit !== expected) {
-        throw new PriceSheetError(
+        refused ??= new PriceSheetError(
           `${month}: ${series} given in ${unit}, expected ${String(expected)}`,
         );
+        break;
       }
       const before = found.get(series);
       if (before !== undefined && before !== price) {
-        throw new PriceSheetError(`${month}: ${series} given as both ${before} and ${price}`);
+        refused ??= new PriceSheetError(`${month}: ${series} given as both ${before} and ${price}`);
+        break;
       }
       found.set(series, price);
       break;
     }
   }
-  if (found.size > 0) {
-    const stated = sheetStatedMonths(rawText);
-    if (stated.length !== 1) {
-      throw new SheetUnreadError(
-        `${month}: the sheet's headings name ${stated.length === 0 ? 'no month' : 'more than one month'}`,
-      );
-    }
-    if (stated[0] !== month) {
-      throw new SheetMonthError(
-        `${month}: the sheet is for ${String(stated[0])}`,
-        stated[0] ?? null,
-      );
-    }
+  if (found.size === 0 && refused === null) return [];
+  // Another month's sheet, by its own one heading, is set aside whatever it holds; otherwise a
+  // price refused stops the run; then a sheet whose headings name no month, or several, is unread.
+  const stated = sheetStatedMonths(rawText);
+  if (stated.length === 1 && stated[0] !== month) {
+    throw new SheetMonthError(`${month}: the sheet is for ${String(stated[0])}`, stated[0] ?? null);
+  }
+  if (refused !== null) throw refused;
+  if (stated.length !== 1) {
+    throw new SheetUnreadError(
+      `${month}: the sheet's headings name ${stated.length === 0 ? 'no month' : 'more than one month'}`,
+    );
   }
   return [...found].map(([series, price]) => ({ series, month, price }));
 }
@@ -377,8 +402,12 @@ export interface PriceFile {
   month: string;
   url: string;
   rows: readonly PriceRow[] | null;
-  /** Why it was not read, recorded after its address (`#for-1997-11`), when it is known. */
-  reason?: string;
+  /**
+   * The month the file names itself when that is another month (YYYY-MM): the listing is wrong,
+   * so it is set aside and recorded after its address (`#for-1997-11`). Only a month the file
+   * names; a file that names none is unread, and compared as such (F-343-R1-01).
+   */
+  otherMonth?: string;
 }
 
 const byKey = (a: SourcedPrice, b: SourcedPrice) =>
@@ -387,8 +416,8 @@ const byKey = (a: SourcedPrice, b: SourcedPrice) =>
 /**
  * The prices of every file read, one per series and month (F-343; the owner, 2026-11-30). A file
  * alone for its month: its prices, or, when it was not read or gave none, its address among the
- * unread (its month keeps what it had). A file that is another month's (`reason`) is not compared
- * with its listed month's: its address and reason are among the unread. Two or more files of one kind for one month must all be
+ * unread (its month keeps what it had). A file that names another month itself (`otherMonth`) is
+ * not compared with its listed month's: its address and that month are among the unread. Two or more files of one kind for one month must all be
  * read and give the same series at the same prices: then the prices of the lowest address, so the
  * result does not depend on which download finished first; anything else stops the run
  * (PriceConflictError). Prices given beside them (the gas table) are checked the same way. No
@@ -401,9 +430,9 @@ export function reconcilePrices(
   const groups = new Map<string, PriceFile[]>();
   const unread: string[] = [];
   for (const file of files) {
-    // Another month's file (its reason says which) is not this month's: set aside, recorded.
-    if (file.reason !== undefined) {
-      unread.push(`${file.url}#${file.reason}`);
+    // Another month's file, by its own word, is not this month's: set aside, recorded.
+    if (file.otherMonth !== undefined && file.otherMonth !== file.month) {
+      unread.push(`${file.url}#for-${file.otherMonth}`);
       continue;
     }
     const key = `${file.kind}|${file.month}`;

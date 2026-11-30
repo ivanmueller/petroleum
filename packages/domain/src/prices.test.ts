@@ -192,6 +192,39 @@ describe('sheetPrices', () => {
         '2030-06',
       ),
     ).toHaveLength(1);
+    // The title's own words wrapped, and a later dated line standing alone: the title is read,
+    // the later line is no heading, so June's prices are never May's (F-343-R1-02).
+    const wrapped = [
+      'Monthly Reference Price',
+      'Calculations - June 2030',
+      line,
+      'Propane Par Price $2.22 /GJ',
+      'Transport deduction for',
+      'May 2030',
+    ].join('\n');
+    expect(() => sheetPrices(wrapped, '2030-05')).toThrow(SheetMonthError);
+    expect(sheetPrices(wrapped, '2030-06')).toHaveLength(2);
+    // With no title at all, a month alone low on the page decides nothing.
+    expect(() =>
+      sheetPrices(`x\ny\nz\n${line}\nTransport deduction for\nMay 2030`, '2030-05'),
+    ).toThrow(SheetUnreadError);
+  });
+
+  it('sets a sheet of another month aside before refusing its units (F-343-R1-03)', () => {
+    const other = (text: string) => `June 2030\n${text}`;
+    expect(() => sheetPrices(other('Pentanes Plus Par Price 1.00 /bbl'), '2030-05')).toThrow(
+      SheetMonthError,
+    );
+    expect(() =>
+      sheetPrices(other('Ethane Par Price $1.11 /GJ\nEthane Par Price $1.12 /GJ'), '2030-05'),
+    ).toThrow(SheetMonthError);
+    // Its own month's: the unit still refuses it.
+    expect(() => sheetPrices(other('Pentanes Plus Par Price 1.00 /bbl'), '2030-06')).toThrow(
+      PriceSheetError,
+    );
+    expect(() => sheetPrices(other('Pentanes Plus Par Price 1.00 /bbl'), '2030-06')).not.toThrow(
+      SheetMonthError,
+    );
   });
 });
 
@@ -201,6 +234,11 @@ describe('sheetStatedMonths', () => {
       '2030-12',
     ]);
     expect(sheetStatedMonths('Natural Gas Reference Price: June 2031\n')).toEqual(['2031-06']);
+    expect(sheetStatedMonths('Natural Gas\nReference Price: June\n2031\n')).toEqual(['2031-06']);
+    // A month alone counts at the top of any page, not lower down.
+    expect(sheetStatedMonths('a\nb\nc\nd\nMay 2030\n\fMay 2030\n')).toEqual(['2030-05']);
+    expect(sheetStatedMonths('a\nb\nc\nd\nMay 2030\n')).toEqual([]);
+    expect(sheetStatedMonths('a\nb\nc\nMay\n2030\n')).toEqual(['2030-05']);
     expect(
       sheetStatedMonths('Monthly Reference Price Calculations – september   2032\r\nx'),
     ).toEqual(['2032-09']);
@@ -257,7 +295,7 @@ describe('reconcilePrices', () => {
   });
 
   it('records why a file alone for its month was left out, when it is another month’s', () => {
-    const wrong = { ...sheet(A, null), reason: 'for-2031-07' };
+    const wrong = { ...sheet(A, null), otherMonth: '2031-07' };
     expect(reconcilePrices([wrong]).unread).toEqual([`${A}#for-2031-07`]);
     // Beside the month's own file, it is set aside, not compared with it.
     const own = sheet(B, [row('ethane_par', '1.11')]);
@@ -295,6 +333,24 @@ describe('reconcilePrices', () => {
       expect(() => reconcilePrices([one, other])).toThrow(PriceConflictError);
       expect(() => reconcilePrices([other, one])).toThrow(PriceConflictError);
     }
+  });
+
+  it('compares a file that names no month as unread, never sets it aside (F-343-R1-01)', () => {
+    const letter = (url: string, rows: ReturnType<typeof row>[] | null) => ({
+      ...sheet(url, rows),
+      kind: 'letter' as const,
+    });
+    // A blank letter beside a read one: no month of its own, so not another month's.
+    expect(() =>
+      reconcilePrices([letter(A, [row('ethane_par', '1.11')]), letter(B, null)]),
+    ).toThrow(PriceConflictError);
+    // Naming its own listed month is no reason to set it aside either.
+    expect(() =>
+      reconcilePrices([
+        sheet(A, [row('ethane_par', '1.11')]),
+        { ...sheet(B, null), otherMonth: '2030-07' },
+      ]),
+    ).toThrow(PriceConflictError);
   });
 
   it('never writes a price in its error', () => {

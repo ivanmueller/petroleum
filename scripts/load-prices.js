@@ -107,7 +107,7 @@ async function eachLimited(items, width, work) {
 
 /**
  * Downloads a file and reads it: its prices, or null when it cannot be fetched or read, with the
- * reason when it is another month's file.
+ * month it names when that is another month.
  */
 async function readFile(path, url, read) {
   try {
@@ -118,9 +118,11 @@ async function readFile(path, url, read) {
   try {
     return { rows: read(pdfText(path)) };
   } catch (error) {
+    // Set aside only when the file names another month itself; one that names none is unread,
+    // and so still compared with any other file listed for its month (F-343-R1-01).
     if (error instanceof WrongMonthError) {
       console.error(`Left out: ${error.message} (${url}).`);
-      return { rows: null, reason: error.month ? `for-${error.month}` : 'another-month' };
+      return error.month === null ? { rows: null } : { rows: null, otherMonth: error.month };
     }
     if (error instanceof PriceSheetError) fail(`${error.message} (${url}): nothing was loaded.`, 3);
     if (error instanceof SheetUnreadError) console.error(`Left out: ${error.message} (${url}).`);
