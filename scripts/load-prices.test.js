@@ -164,6 +164,30 @@ describe('the price workflow', () => {
     );
   });
 
+  // F-353: the reader is checked against the province's files with Ubuntu 24.04's pdftotext; a
+  // newer one (Ubuntu 26.04, GitHub's ubuntu-latest since late 2026) lays some sheets out
+  // differently. The workflow runs there, and refuses any other version before reading.
+  test('reads with the tested pdftotext only, on Ubuntu 24.04', () => {
+    assert.equal(workflow.split(/^ {4}runs-on: /m).length - 1, 1);
+    assert.match(workflow, /^ {4}runs-on: ubuntu-24\.04$/m);
+    assert.match(
+      workflow,
+      /^ {10}if \[ "\$\(pdftotext -v 2>&1 \| head -n 1\)" != "pdftotext version 24\.02\.0" \]; then\n {12}echo "::error::[^"\n]*"\n {12}exit 1\n {10}fi$/m,
+    );
+    // The exact build is printed, so each run's reconciliation records it (F-353-D1-01).
+    assert.match(
+      workflow,
+      /^ {10}echo "pdftotext: poppler-utils \$\(dpkg-query -W -f='\$\{Version\}' poppler-utils\)"$/m,
+    );
+    assert.ok(
+      workflow.indexOf('dpkg-query') < workflow.indexOf('load-prices.js fetch'),
+      'printed before reading',
+    );
+    const check = workflow.indexOf('pdftotext version 24.02.0');
+    assert.ok(check > workflow.indexOf('apt-get install -y -q poppler-utils'), 'after installing');
+    assert.ok(check < workflow.indexOf('load-prices.js fetch'), 'before reading');
+  });
+
   test('writes through psql with the error code only', () => {
     assert.match(
       workflow,
