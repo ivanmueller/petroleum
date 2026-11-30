@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PricesAnswer } from '../components/Prices';
+import type { PricePoint, PricesAnswer } from '../components/Prices';
 import type { ProductionAnswer } from '../components/Production';
 import {
   blockText,
@@ -349,5 +349,127 @@ describe('historyFrom', () => {
       PRICES,
     );
     expect(well.firstLoaded).toBe('2024-07');
+  });
+});
+
+// F-332-3: which estimated months use a price kept from an earlier load. Made-up prices only.
+describe('kept prices', () => {
+  const EARLY = '2026-07-02T03:00:00.000Z';
+  const LATE = '2026-08-02T03:00:00.000Z';
+  const point = (month: string, price: string, keptFrom?: string): PricePoint =>
+    keptFrom === undefined ? [month, price, 0] : [month, price, 0, keptFrom];
+  const prices = (kept: Partial<Record<string, Record<string, string>>>): PricesAnswer => ({
+    load: {
+      loadedAt: '2026-09-01T03:00:00.000Z',
+      prices: 0,
+      firstMonth: '2026-06',
+      lastMonth: '2026-07',
+      unread: 0,
+    },
+    sources: ['https://www.alberta.ca/'],
+    series: PRICES.series.map((s) => ({
+      ...s,
+      points: s.points.map((p) => point(p[0], p[1], kept[s.key]?.[p[0]])),
+    })),
+  });
+  const gas = (month: string) => ({
+    month,
+    oil: null,
+    gas: 100,
+    water: null,
+    condensate: null,
+    hours: 744,
+  });
+  const oil = (month: string) => ({
+    month,
+    oil: 150,
+    gas: null,
+    water: null,
+    condensate: null,
+    hours: 720,
+  });
+  const frac = {
+    source: { name: 'AER', page: 'https://www.aer.ca/', loadedAt: '2026-11-20', sourceDate: null },
+    wells: [
+      {
+        uwi: '00/11-23-030-27W4/0',
+        firstFracDate: '2023-10-01',
+        lastFracDate: '2023-10-10',
+        fracs: 1,
+        stages: 30,
+        waterM3: '1',
+        proppantT: '4000',
+        upgradeHintT: '0',
+        refracProppantT: '0',
+        maxTvdM: null,
+        suspect: false,
+      },
+    ],
+  };
+
+  it('counts only a price the month needs, and leaves the figures as they were', () => {
+    const plain = wellRoyalty(OLD_WELL, [answer([gas('2026-06')])], PRICES);
+    // The oil price kept: a gas well does not use it.
+    const oilKept = wellRoyalty(
+      OLD_WELL,
+      [answer([gas('2026-06')])],
+      prices({ oil_light_par: { '2026-06': EARLY } }),
+    );
+    expect(oilKept.kept).toEqual({ months: [], oldestRead: null, carriesToLaterMonths: false });
+    // Its gas reference price kept: counted, the oldest read named, the figures unchanged.
+    const gasKept = wellRoyalty(
+      OLD_WELL,
+      [answer([gas('2026-06')])],
+      prices({ gas_reference: { '2026-06': LATE }, methane_isc_par: { '2026-06': EARLY } }),
+    );
+    expect(gasKept.kept).toEqual({
+      months: ['2026-06'],
+      oldestRead: EARLY,
+      carriesToLaterMonths: false,
+    });
+    expect(gasKept.estimate).toEqual(plain.estimate);
+    expect(gasKept.pricesLoadedAt).toBe('2026-09-01T03:00:00.000Z');
+    expect(plain.pricesLoadedAt).toBeNull();
+  });
+
+  it('does not count a blocked month, and keeps a kept price with no readable date', () => {
+    const { kept, estimate } = wellRoyalty(
+      OLD_WELL,
+      // July has no methane par price: blocked.
+      [answer([gas('2026-06'), gas('2026-07')])],
+      prices({ gas_reference: { '2026-06': 'not a date', '2026-07': EARLY } }),
+    );
+    expect(estimate.months[1]).toMatchObject({ status: 'blocked' });
+    expect(kept).toEqual({ months: ['2026-06'], oldestRead: null, carriesToLaterMonths: false });
+  });
+
+  // F-332-3-D1-01: only a price C*'s running total adds up, before a later month, carries forward.
+  it('says a kept price can change later rates only through what C* adds up', () => {
+    const run = (keptPrices: Partial<Record<string, Record<string, string>>>) =>
+      wellRoyalty(
+        NEW_WELL,
+        [answer([oil('2026-06'), oil('2026-07')])],
+        prices(keptPrices),
+        frac,
+        '2026-11-23',
+      );
+    const first = run({ oil_light_par: { '2026-06': EARLY } });
+    expect(first.estimate.months.map((m) => m.status)).toEqual(['estimated', 'estimated']);
+    expect(first.kept).toMatchObject({ months: ['2026-06'], carriesToLaterMonths: true });
+    // Kept in the last month only: no month after it.
+    expect(run({ oil_light_par: { '2026-07': EARLY } }).kept).toMatchObject({
+      months: ['2026-07'],
+      carriesToLaterMonths: false,
+    });
+    // Methane par sets a rate only, never C*'s running total.
+    const methane = wellRoyalty(
+      NEW_WELL,
+      [answer([gas('2026-06'), oil('2026-07')])],
+      prices({ methane_isc_par: { '2026-06': EARLY } }),
+      frac,
+      '2026-11-23',
+    );
+    expect(methane.estimate.months.map((m) => m.status)).toEqual(['estimated', 'estimated']);
+    expect(methane.kept).toMatchObject({ months: ['2026-06'], carriesToLaterMonths: false });
   });
 });

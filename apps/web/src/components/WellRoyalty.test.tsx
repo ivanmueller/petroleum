@@ -198,6 +198,82 @@ describe('the royalty section', () => {
     expect(await screen.findByText(/reads as a reporting error/)).toBeInTheDocument();
   });
 
+  // F-332-3: a kept price is used, and said in view beside the figures, with the load it is from.
+  it('says when the estimate uses a price kept from an earlier load', async () => {
+    mockApi({
+      [WELL_PATH]: () => Response.json(PRODUCTION),
+      [PRICES_PATH]: () =>
+        Response.json({
+          ...PRICES,
+          load: {
+            loadedAt: '2026-09-02T02:00:00.000Z',
+            prices: 1,
+            firstMonth: '2026-06',
+            lastMonth: '2026-06',
+            unread: 1,
+          },
+          series: [
+            { ...PRICES.series[0], points: [['2026-06', '389.61', 0, '2026-07-10T18:00:00.000Z']] },
+          ],
+        }),
+    });
+    render(
+      <WellRoyalty
+        well={{ spudDate: '2012-05-01', totalDepthM: 1800, trueVerticalDepthM: 1700 }}
+        {...props}
+      />,
+    );
+    // The same figures as with the price read.
+    expect(await screen.findByText('21.9%')).toBeInTheDocument();
+    const note = screen.getByText(/^1 of the estimated months uses a price kept/);
+    // Dates in Alberta: 02:00 UTC on 2 September is 1 September there.
+    expect(note).toHaveTextContent(
+      '1 of the estimated months uses a price kept from an earlier load (the oldest last read 2026-07-10): it was not among the results of the load these prices are from, 2026-09-01.',
+    );
+    expect(note.closest('details')).toBeNull();
+    expect(note).not.toHaveTextContent(/C\*/);
+  });
+
+  it('says a kept price before a later month can change its rate through C*', async () => {
+    const kept = '2026-07-10T18:00:00.000Z';
+    mockApi({
+      [WELL_PATH]: () =>
+        Response.json({
+          ...PRODUCTION,
+          source: { ...PRODUCTION.source, lastMonth: '2026-07' },
+          months: [
+            { month: '2026-06', oil: 150, gas: null, water: 3, condensate: null, hours: 720 },
+            { month: '2026-07', oil: 150, gas: null, water: 3, condensate: null, hours: 720 },
+          ],
+        }),
+      [PRICES_PATH]: () =>
+        Response.json({
+          ...PRICES,
+          series: [
+            {
+              ...PRICES.series[0],
+              points: [
+                ['2026-06', '389.61', 0, kept],
+                ['2026-07', '389.61', 0],
+              ],
+            },
+          ],
+        }),
+      [FRAC_PATH]: () => Response.json(FRAC),
+    });
+    render(
+      <WellRoyalty
+        well={{ spudDate: '2023-09-03', totalDepthM: 5846, trueVerticalDepthM: 2233 }}
+        {...props}
+      />,
+    );
+    expect(await screen.findByText('5.0%')).toBeInTheDocument();
+    // No load named: an answer without one says only what it knows.
+    expect(screen.getByText(/^1 of the estimated months uses a price kept/)).toHaveTextContent(
+      '1 of the estimated months uses a price kept from an earlier load (the oldest last read 2026-07-10): it was not among the results of the load these prices are from. Through its drilling and completion cost allowance (C*), it can also change the rates of the months after.',
+    );
+  });
+
   it('says when the prices cannot be read', async () => {
     mockApi({ [WELL_PATH]: () => Response.json(PRODUCTION) });
     render(

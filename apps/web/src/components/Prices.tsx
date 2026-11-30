@@ -8,7 +8,14 @@ import { ApiError, apiJson } from '../lib/api';
 import { FilterChip, MapSection, SIDE_LABEL } from './MapSide';
 import { monthLabel } from './Production';
 
-type PricePoint = [month: string, price: string, source: number];
+/**
+ * One month's price, as the route sends it (F-332): a fourth element, when present, is when the
+ * latest load that did read it ran: the price was not among the latest load's results and is kept
+ * from that earlier read.
+ */
+export type PricePoint =
+  | [month: string, price: string, source: number]
+  | [month: string, price: string, source: number, keptFrom: string];
 
 export interface PricesAnswer {
   load: {
@@ -21,6 +28,36 @@ export interface PricesAnswer {
   sources: string[];
   series: { key: string; name: string; unit: string; points: PricePoint[] }[];
 }
+
+/**
+ * A timestamp's day in Alberta (YYYY-MM-DD), as every date here is shown (F-332-3-D1-04); null
+ * when it is not a timestamp.
+ */
+export function albertaDate(iso: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(iso)) return null;
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Edmonton',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(at);
+}
+
+/**
+ * Whether a point is kept from an earlier read, and when that read ran. A point is kept exactly
+ * when it has a fourth element that is a non-empty string; its date may still be unreadable, which
+ * leaves it kept with no date (`from` null).
+ */
+export function keptOf(point: readonly unknown[]): { kept: boolean; from: string | null } {
+  const from = point[3];
+  if (typeof from !== 'string' || from === '') return { kept: false, from: null };
+  return { kept: true, from: albertaDate(from) };
+}
+
+/** "kept, last read 2030-01-01", or "kept" when the date is not known. */
+const keptText = (from: string | null) => (from ? `kept, last read ${from}` : 'kept');
 
 /** The products, each with its series as the province names them, older and newer apart. */
 export const PRICE_GROUPS = [
@@ -135,6 +172,7 @@ function PriceChart({
   unit,
   months,
   prices,
+  kept,
   at,
   onAt,
 }: {
@@ -143,6 +181,8 @@ function PriceChart({
   months: readonly string[];
   /** The price as written for each month, null where the province published none. */
   prices: readonly (string | null)[];
+  /** For each month: undefined when read in the latest load, else when it was last read (or null). */
+  kept: readonly (string | null | undefined)[];
   at: number | null;
   onAt: (index: number | null) => void;
 }) {
@@ -159,6 +199,9 @@ function PriceChart({
   const span = max - min;
   const y = value === null ? null : H - 1 - (span > 0 ? (value - min) / span : 0.5) * (H - 3);
   const missing = values.filter((v) => v === null).length;
+  // A kept month always has a price: a gap is never marked kept.
+  const keptAt = kept.flatMap((k, i) => (k !== undefined && values[i] !== null ? [i] : []));
+  const shownKept = shown >= 0 && values[shown] !== null ? kept[shown] : undefined;
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2 text-xs">
@@ -168,6 +211,7 @@ function PriceChart({
         <span className="text-muted-foreground tabular-nums">
           {shown >= 0 && months[shown] ? `${monthLabel(months[shown])}: ` : ''}
           <span className="text-foreground">{price === null ? 'none published' : `$${price}`}</span>
+          {shownKept !== undefined && <span> ({keptText(shownKept)})</span>}
         </span>
       </div>
       <svg
@@ -179,7 +223,9 @@ function PriceChart({
           months.at(-1) ? monthLabel(months.at(-1) ?? '') : ''
         }; highest ${known.length > 0 ? String(Math.max(...known)) : 'none'}, lowest ${
           known.length > 0 ? String(Math.min(...known)) : 'none'
-        }${missing > 0 ? `; ${String(missing)} months not published` : ''}`}
+        }${missing > 0 ? `; ${String(missing)} months not published` : ''}${
+          keptAt.length > 0 ? `; ${String(keptAt.length)} months kept from an earlier load` : ''
+        }`}
         onPointerMove={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
           const ratio = box.width > 0 ? (event.clientX - box.left) / box.width : 0;
@@ -210,6 +256,23 @@ function PriceChart({
             vectorEffect="non-scaling-stroke"
           />
         )}
+        {/* A kept month: a hollow circle, a shape rather than a colour (F-332-3). */}
+        {keptAt.map((i) => {
+          const v = values[i] ?? 0;
+          return (
+            <circle
+              key={i}
+              data-kept
+              cx={i * step}
+              cy={H - 1 - (span > 0 ? (v - min) / span : 0.5) * (H - 3)}
+              r="2"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+            />
+          );
+        })}
         {at !== null && y !== null && <circle cx={at * step} cy={y} r="2.5" fill="currentColor" />}
       </svg>
     </div>
@@ -284,6 +347,12 @@ export function usePrices(organizationId: string, token: string): Prices {
           name: s.name,
           unit: s.unit,
           prices: months.map((m) => byMonth.get(m)?.[1] ?? null),
+          kept: months.map((m) => {
+            const p = byMonth.get(m);
+            if (!p) return undefined;
+            const k = keptOf(p);
+            return k.kept ? k.from : undefined;
+          }),
           sources: months.map((m) => {
             const p = byMonth.get(m);
             return p ? (answer.sources[p[2]] ?? null) : null;
@@ -299,6 +368,26 @@ export function usePrices(organizationId: string, token: string): Prices {
   const pointedSource =
     at !== null && view ? (view.charts.map((c) => c.sources[at]).find((s) => s) ?? null) : null;
   const recent = view ? view.months.slice(-12).reverse() : [];
+  // Every kept price of the period, newest first, so none is found only by pointing (D1-05).
+  const keptList = view
+    ? view.charts.flatMap((c) =>
+        view.months.flatMap((m, i) => {
+          const k = c.kept[i];
+          const p = c.prices[i];
+          return k !== undefined && p !== null && p !== undefined
+            ? [{ key: `${c.key}:${m}`, name: c.name, unit: c.unit, month: m, price: p, from: k }]
+            : [];
+        }),
+      )
+    : [];
+  keptList.sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name));
+  const tableKept = view
+    ? recent.some((m) => {
+        const i = view.months.indexOf(m);
+        return view.charts.some((c) => c.prices[i] != null && c.kept[i] !== undefined);
+      })
+    : false;
+  const loadedOn = answer?.load ? albertaDate(answer.load.loadedAt) : null;
 
   const section = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
     <MapSection title="Prices" open={open} onToggle={onToggle} on={on} onSwitch={setOn}>
@@ -353,6 +442,7 @@ export function usePrices(organizationId: string, token: string): Prices {
                   unit={c.unit}
                   months={view.months}
                   prices={c.prices}
+                  kept={c.kept}
                   at={at}
                   onAt={setAt}
                 />
@@ -377,6 +467,31 @@ export function usePrices(organizationId: string, token: string): Prices {
             A gap is a month the province published no price for. Source: Government of Alberta; not
             the official version.
           </p>
+          <p className="text-xs text-muted-foreground" data-load>
+            Latest load{loadedOn ? `: ${loadedOn}` : ''}.
+            {answer.load.unread > 0
+              ? ` It recorded ${String(answer.load.unread)} ${
+                  answer.load.unread === 1 ? 'problem' : 'problems'
+                } reading the province’s files.`
+              : ''}
+            {keptList.length > 0
+              ? ' A price marked kept was not among that load’s results: it is kept from an earlier read.'
+              : ''}
+          </p>
+          {keptList.length > 0 && (
+            <details className="text-xs">
+              <summary className="cursor-pointer text-muted-foreground select-none hover:text-foreground">
+                Kept prices in this period ({keptList.length})
+              </summary>
+              <ul className="mt-1 flex flex-col gap-0.5" aria-label="Kept prices in this period">
+                {keptList.map((k) => (
+                  <li key={k.key}>
+                    {`${k.name}, ${monthLabel(k.month)}: $${k.price} ${unitText(k.unit)} (${keptText(k.from)})`}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {view.charts.length > 0 && (
             <details className="text-xs">
               <summary className="cursor-pointer text-muted-foreground select-none hover:text-foreground">
@@ -399,16 +514,34 @@ export function usePrices(organizationId: string, token: string): Prices {
                     return (
                       <tr key={m}>
                         <td className="py-0.5 pr-2 text-muted-foreground">{monthLabel(m)}</td>
-                        {view.charts.map((c) => (
-                          <td key={c.key} className="py-0.5 pr-2">
-                            {c.prices[i] ?? '–'}
-                          </td>
-                        ))}
+                        {view.charts.map((c) => {
+                          const k = c.prices[i] == null ? undefined : c.kept[i];
+                          return (
+                            <td
+                              key={c.key}
+                              className="py-0.5 pr-2"
+                              title={k === undefined ? undefined : keptText(k)}
+                            >
+                              {c.prices[i] ?? '–'}
+                              {k !== undefined && (
+                                <>
+                                  <span aria-hidden="true">*</span>
+                                  <span className="sr-only"> (kept)</span>
+                                </>
+                              )}
+                            </td>
+                          );
+                        })}
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
+              {tableKept && (
+                <p className="mt-1 text-muted-foreground">
+                  * Kept from an earlier load: not among the latest load’s results.
+                </p>
+              )}
             </details>
           )}
         </>
@@ -423,7 +556,8 @@ export function usePrices(organizationId: string, token: string): Prices {
       and floor prices of the gas liquids and sulphur from its monthly reference price calculations
       (open.alberta.ca, Open Government Licence – Alberta), and the oil par prices since 2012 from
       its information letters (alberta.ca, for non-commercial use). Not the official version; a
-      month the province did not publish, or published only as a picture, is left blank.
+      month the province did not publish, or published only as a picture, is left blank. A price the
+      latest load did not read keeps the one last read, marked kept with that read’s date.
     </p>
   );
 
