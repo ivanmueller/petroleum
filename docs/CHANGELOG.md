@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md`, moved after F-332-6 (word for word): the next task's paragraph on F-353 and price run 3
+
+**F-353 is done** (pull request #50: the workflow pinned to Ubuntu 24.04, its tool's version checked). **Price run 3** (2026-11-30) passed: load 5, 4,581 prices read, 113 new, none revised, 6 kept, 12 files unread; **reconciled by Claude** (read only, by series fingerprints, no price in Git or the logs): all 23 series match the province's files in count, amount and source. It found F-354 (four 1996 sheets in capitals), F-355 (six 1996-11 prices that are 1997-11's) and four scanned sheets (F-351); the owner chose to fix the first two and accept the scans. F-354 and F-355 are done (pull requests #52, #53).
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-332-6 (word for word): the oldest line of "Latest merges" and the next task's paragraph "Done, in order"; the tracker's row of F-349 (its status brought to Done)
 
 **Done, in order:** F-331-2, F-340, F-341 (pull requests #34 to #37: Petrinex on; run 4 passed and checked); F-342 closed with no code (the owner, 2026-11-30: in October 2026's file all 16,504 identifiers `***` are dispositions; if a run ever stops on it, it is fixed then, with that file in hand); F-343, F-332, F-332-3, F-332-4, F-344, F-332-5, F-350 and F-332-2 (pull requests #39 to #48: the price loader fixed, then on, by hand only).
