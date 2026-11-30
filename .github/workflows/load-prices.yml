@@ -28,7 +28,9 @@ concurrency:
 
 jobs:
   load:
-    runs-on: ubuntu-latest
+    # The sheets and letters are read as Ubuntu 24.04's pdftotext lays them out, the version every
+    # check of the reader used; a newer one lays some out differently (F-353).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: staging
     steps:
@@ -37,7 +39,13 @@ jobs:
         with:
           node-version: 22
       - name: Install pdftotext
-        run: sudo apt-get install -y -q poppler-utils > /dev/null
+        run: |
+          sudo apt-get install -y -q poppler-utils > /dev/null
+          # Only the version the reader was checked with (F-353): any other refuses the run.
+          if [ "$(pdftotext -v 2>&1 | head -n 1)" != "pdftotext version 24.02.0" ]; then
+            echo "::error::pdftotext is not version 24.02.0, the one the price reader was checked with; nothing was loaded."
+            exit 1
+          fi
       - name: Check the database
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}

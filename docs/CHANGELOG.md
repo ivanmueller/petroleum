@@ -2,6 +2,14 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-353 (word for word): the oldest line of "Latest merges"; the tracker's row of F-352 (its status brought to Done)
+
+- `24a8d2e` (2026-11-30), pull request #47, **F-350**: each oil par price bound to its row's name, in any order (F-332-2-R1-01, a P1); a number where no price stands, text other than the letters' own density wording, or a grade word it cannot name refuses the letter; the 178 letters listed for their own month read as before (by shape only); no migration; Deploy run 47 passed. One design review (28,390 tokens), the full review and one verification (46,482 and 31,016 tokens), which approved: round 2 of 3 (`docs/reviews/F-350.md`).
+
+| ID | What | Status |
+|---|---|---|
+| F-352 | **Three sheet layouts the price reader does not know** (price run 1, 2026-11-30): 22 of the 371 monthly sheets set prices as two on one line ("Ethane Reference Price *a* Ethane Par Price *b*", 16 sheets, 2000 to 2001), in a sentence under a heading ("The sulphur default price for November 2001 is *x* $ / tonne", 2001-11 and 2001-12), or with the unit written without "/" ("$*x*GJ", 2008-03 to 2008-06); since F-332-5 each refuses the run. The owner's choice (2026-11-30): the reader learns the three exactly. High, section F | Done: pull request #49, `441c14d`, 2026-11-30; Deploy run 49 passed. Run 2 refused at reading: F-353 |
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-352 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-332-2 and F-350 as they stood
 
 - `fe784a8` (2026-11-30), pull request #46, **F-332-5**: a price read exactly, or the file refused: an oil price taken whole ("1,234.56"), a sign, a dash or an odd shape refusing the letter; a sheet's or the gas table's amount it cannot take refuses the file, a minus written as HTML read; the guard of 50 revisions with its own code (PR050) after a line of counts; no amount in an error; no migration; Deploy run 46 passed. One design review (42,557 tokens), the full review and one verification (77,543 and 53,944 tokens), which approved: round 2 of 3 (`docs/reviews/F-332-5.md`). Its observation is F-349.
