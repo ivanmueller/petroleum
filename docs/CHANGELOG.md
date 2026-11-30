@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md`, moved after pull request #41 (word for word): the oldest line of "Latest merges"
+
+- `2d63229` (2026-11-30), pull request #37, **F-341**: Petrinex hours `***` read as withheld: the line's volumes load and the well's hours that month are stored unknown; the month's log counts the lines and wells withheld; a `***` volume still holds the month; a well's production whose well is withheld refuses the file (F-341-R1-01, a P1); the royalty leaves a month's hours unknown when a leg that reported a volume has none; no migration. One design review, the full review and two verifications, which approved: round 3 of 3, 159,639 Codex tokens (`docs/reviews/F-341.md`). Run 4 by hand then passed.
+
 ## 2026-11-30 — From `docs/HANDOFF.md`, moved after pull request #39 (word for word): the oldest two lines of "Latest merges"
 
 - `6c92a33` (2026-11-30), pull request #36, **F-340-2**: Petrinex hours that are not a number split by shape in the month's log (negative, plus sign, a point at one end, a comma, a space, letters, anything else); counts and fixed words only; no migration. One design review and the full review, which approved: round 1 of 3, 83,812 Codex tokens (`docs/reviews/F-340-2.md`). Run 3 still gave only "hours not a number"; the owner's October file then showed `***`.
