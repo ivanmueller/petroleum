@@ -2,6 +2,14 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-351 (word for word): the oldest line of "Latest merges"; the tracker's row of F-351 (its status brought to Done)
+
+- `d23570b` (2026-11-30), pull request #55, **F-349**: a written price with a space or `$` inside is refused, never joined; a tag in a gas price cell is a break; the province's files, recorded once and read by both readers, give the same 4,599 prices and 8 unread; Deploy run 55 passed. One design review (38,130 tokens), the full review (61,650) and one verification (42,724), round 2 of 3; F-349-R2-01 deferred to F-356 (`docs/reviews/F-349.md`).
+
+| ID | What | Status |
+|---|---|---|
+| F-351 | **A month not read shown as not read** (F-332-2-R1-02, F-332-6-D1-01, F-355-R1-01): the Prices screen calls every month with no price "none published". The owner's choices (2026-11-30): each load records each file it did not read, its month and why; a month with no price says "not read (scanned sheet)", "not read" (any other cause, a failed download included: the screen gives no reason for a failure) or "withdrawn", with a link to the province's file; the four scans stay unread (OCR is F-357). A scan is a sheet whose text holds no price and whose file holds pictures. High (a migration, a loader, the Worker, the screen), section F; waits for the owner's approval (a migration) | Done: pull request #57, `f77dbef`, 2026-11-30 (`docs/reviews/F-351.md`); Deploy run 57 passed, applying its migration |
+
 ## 2026-11-30 — From `docs/FEATURES.md`, moved with F-351's round 1 (word for word): the tracker's rows of F-323, F-324 and F-331
 
 | ID | What | Status |
