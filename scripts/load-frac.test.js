@@ -56,7 +56,7 @@ describe('load-frac.js sql', () => {
     const sql = out.stdout;
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.frac_wells;/,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nset local lock_timeout = '10min';\nselect pg_advisory_xact_lock\(732303230325\);\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.frac_wells;/,
     );
     assert.match(
       sql,

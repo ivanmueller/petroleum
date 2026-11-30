@@ -22,11 +22,11 @@ describe('the ST37 loader writes under the load lock', () => {
     test(`${name}: the transaction, the lock and the comparison come before the first write`, () => {
       process.env.PETRO_MIGRATIONS_APPLIED = APPLIED;
       const lines = build().split('\n');
-      assert.deepEqual(lines.slice(0, 4), ['\\set ON_ERROR_STOP on', ...beginLoad()]);
+      assert.deepEqual(lines.slice(0, 6), ['\\set ON_ERROR_STOP on', ...beginLoad()]);
       const firstWrite = lines.findIndex((line) =>
         /^(delete|insert|copy|create|truncate|update)\b/.test(line),
       );
-      assert.ok(firstWrite > 3, String(firstWrite));
+      assert.ok(firstWrite > 5, String(firstWrite));
       assert.equal(lines.filter((line) => /^begin [a-z ]+;$/.test(line)).length, 1);
       assert.equal(lines.filter((line) => line === 'commit;').length, 1);
     });

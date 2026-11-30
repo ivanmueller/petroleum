@@ -18,6 +18,8 @@ import {
   hasLockHeader,
   leavesItsTransaction,
   loaderStatements,
+  LOAD_TURN_KEY,
+  LOAD_TURN_WAIT,
   ownStatements,
   pendingMigrations,
 } from './review-migration-lock.js';
@@ -226,13 +228,23 @@ describe('the migration lock', () => {
     assert.match(bare.reason, /without the lock header/);
   });
 
-  test("a loader's opening: begin, the shared lock, then the migrations it started with", () => {
+  test("a loader's opening: begin, its turn, the shared lock, then the migrations it started with", () => {
     const applied = '0123456789abcdef0123456789abcdef';
     const [lock, check] = loaderStatements(applied);
     assert.equal(lock, `select pg_advisory_xact_lock_shared(${LOCK_KEY});`);
     assert.ok(check.includes(`(${APPLIED_QUERY}) is distinct from '${applied}'`));
     assert.match(check, /^do \$\$ begin if .* then raise exception '.*'; end if; end \$\$;$/);
-    assert.deepEqual(beginLoad({ [APPLIED_VARIABLE]: applied }), [LOAD_BEGIN, lock, check]);
+    // F-344: the turn, bounded, before the shared lock, under a key of its own.
+    assert.deepEqual(beginLoad({ [APPLIED_VARIABLE]: applied }), [
+      LOAD_BEGIN,
+      "set local lock_timeout = '10min';",
+      `select pg_advisory_xact_lock(${LOAD_TURN_KEY});`,
+      lock,
+      check,
+    ]);
+    assert.equal(LOAD_TURN_WAIT, '10min');
+    assert.notEqual(LOAD_TURN_KEY, LOCK_KEY);
+    assert.notEqual(LOAD_TURN_KEY, '732303230324', "not the database tests' barrier");
     // F-323-2-R1-02: the comparison must see what was committed while the load waited.
     assert.equal(LOAD_BEGIN, 'begin isolation level read committed;');
     // Not given, malformed or hostile: nothing is printed.
