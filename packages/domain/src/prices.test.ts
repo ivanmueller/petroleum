@@ -81,6 +81,17 @@ describe('gasReferenceTable', () => {
     expect(gasReferenceTable(html.replace('2.22', '&#8722;2.22'))[1]?.price).toBe('-2.22');
   });
 
+  // F-332-5-R1-02: a cell with something in it is a price, or the archive is refused.
+  it('refuses a cell that is not a blank or a price, naming its month only', () => {
+    let message = '';
+    try {
+      gasReferenceTable(html.replace('2.22', '2,2.22'));
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toBe('2026-02: the gas reference price is not in a form the reader takes');
+  });
+
   it('reads nothing without the archive', () => {
     expect(gasReferenceTable('<p>No table</p>')).toEqual([]);
   });
@@ -590,7 +601,15 @@ describe('parLetterPrices', () => {
         first,
       ).toThrow(/a par price with a sign or a dash before it/);
     }
-    for (const first of ['1,23.40', '12.345', '12345.67']) {
+    for (const first of [
+      '1,23.40',
+      '12.345',
+      '12345.67',
+      '$1.23E+2',
+      '1.23e2',
+      'x1.23',
+      '1.23.45',
+    ]) {
       expect(
         () => parLetterPrices(letter(heading, [first, '2.22', '3.33', '4.44']), '2031-01'),
         first,

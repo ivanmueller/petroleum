@@ -139,7 +139,14 @@ async function fetchAll(dir) {
   const unread = [];
 
   // Gas: one table, every month since 1994.
-  const gasTable = gasReferenceTable(await text(GAS_PAGE));
+  // A cell the reader cannot take refuses the archive, naming its month only (F-332-5-R1-02).
+  let gasTable;
+  try {
+    gasTable = gasReferenceTable(await text(GAS_PAGE));
+  } catch (error) {
+    if (error instanceof PriceSheetError) fail(`${error.message}: nothing was loaded.`, 3);
+    throw error;
+  }
   if (gasTable.length < 12 * 30)
     fail(
       `The gas price archive gave only ${String(gasTable.length)} months: nothing was loaded.`,

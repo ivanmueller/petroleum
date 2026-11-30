@@ -136,9 +136,17 @@ export function gasReferenceTable(html: string): PriceRow[] {
     const year = Number(cells[0]);
     if (cells.length !== 13 || !Number.isInteger(year) || year < 1994 || year > 2100) continue;
     cells.slice(1).forEach((cell, i) => {
+      const month = monthKey(year, i + 1);
+      // A blank cell is a month not yet published; anything else is a price read exactly, or the
+      // archive is refused, naming the month only (F-332-5-R1-02).
+      if (cell === '') return;
       const price = priceOf(cell);
-      if (price !== null)
-        rows.push({ series: 'gas_reference', month: monthKey(year, i + 1), price });
+      if (price === null) {
+        throw new PriceSheetError(
+          `${month}: the gas reference price is not in a form the reader takes`,
+        );
+      }
+      rows.push({ series: 'gas_reference', month, price });
     });
   }
   return rows;
@@ -410,8 +418,15 @@ export function parLetterPrices(rawText: string, month: string): PriceRow[] {
   // Each must be a price exactly, with nothing like a sign before it, or the letter is refused:
   // oil par prices are not negative, and a dash there may be a separator; neither is guessed.
   const prices: string[] = [];
-  for (const m of table.matchAll(/(?<![\d.,])\d[\d,]*\.\d+(?![\d])/g)) {
+  for (const m of table.matchAll(/(?<![\d.,])\d[\d,]*\.\d+/g)) {
     const token = m[0];
+    // The whole field: a letter or a digit right against it ("1.23E+2"), or a point and a digit
+    // after it, is not a price written whole (F-332-5-R1-01).
+    const next = table.slice(m.index + token.length, m.index + token.length + 2);
+    const prior = table.slice(0, m.index).at(-1) ?? '';
+    if (/^[A-Za-z_]/.test(next) || /^\.\d/.test(next) || /[A-Za-z_]/.test(prior)) {
+      throw new PriceSheetError(`${month}: a par price not in a form the reader takes`);
+    }
     const before =
       table
         .slice(0, m.index)
