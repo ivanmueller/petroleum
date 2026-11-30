@@ -3,16 +3,21 @@ name: Load prices
 # Alberta's royalty prices (F-285, docs/FEATURES_OIL_GAS.md): the gas reference price of every month
 # since 1994 (https://www.alberta.ca/alberta-natural-gas-reference-price), the liquids' and
 # sulphur's prices from the monthly reference price calculations on https://open.alberta.ca, and
-# the oil par prices since 2012 (https://www.alberta.ca/oil-par-prices). Every price is read again
-# and the whole copy replaced in one transaction in the oil and gas database (petroleum-staging).
+# the oil par prices since 2012 (https://www.alberta.ca/oil-par-prices), into the oil and gas
+# database (petroleum-staging), in one transaction. A load only adds (F-332): a version of a
+# series' month when its price is new or changed, the earlier kept; a month on show that the run did
+# not read keeps its last price, recorded with the load that last read it; a month read at its price
+# from another address is recorded with that address (F-332-4). Each price is read exactly, or its
+# file is refused (F-332-5). Nothing is loaded when more than 50 prices on show would be revised at
+# once (code PR050, after a line of counts), two files for one month disagree, or a gas table cell
+# is neither blank nor a price.
 #
-# Run by hand from the Actions tab (Actions → Load prices → Run workflow), and by itself on the 1st
-# and the 16th of each month, as the province publishes a month's sheet and letter. Public data of
-# the Government of Alberta; the files stay on the runner, never in the repository or the logs.
+# Run by hand only, from the Actions tab (Actions → Load prices → Run workflow; F-332-2, the owner,
+# 2026-11-30): its first run is reconciled against the province's files before its schedule (the
+# 1st and the 16th) is switched on by F-332-6. Public data of the Government of Alberta; the files
+# stay on the runner, never in the repository or the logs; a refusal names no price.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '30 15 1,16 * *'
 
 permissions:
   contents: read
@@ -55,8 +60,8 @@ jobs:
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
           version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
-          if [ "$version" -lt 19 ]; then
-            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 19)."
+          if [ "$version" -lt 30 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 30)."
             exit 1
           fi
       - name: Read the province's prices
