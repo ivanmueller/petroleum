@@ -11,7 +11,7 @@ import {
 } from '../lib/wellRoyalty';
 import { PanelTiles } from './MapPanel';
 import { useFrac } from './WellFrac';
-import type { PricesAnswer } from './Prices';
+import { albertaDate, albertaTime, type PricesAnswer } from './Prices';
 import { monthLabel, notReadText, useProductions, wellProductionPath } from './Production';
 
 /**
@@ -130,7 +130,30 @@ export function WellRoyalty({
     );
   }
   if (!result) return <p className="text-xs text-muted-foreground">Royalty: loading…</p>;
-  const { estimate, firstLoaded, notRead, outsideHistory } = result;
+  const { estimate, firstLoaded, notRead, outsideHistory, kept, pricesLoadedAt } = result;
+  // Months priced with a price kept from an earlier load (F-332-3): used, and said, in view
+  // beside the figures. The load named is the one this estimate read (F-332-3-D1-06).
+  const loadDate = pricesLoadedAt ? albertaTime(pricesLoadedAt) : null;
+  const oldestRead = kept.oldestRead ? albertaDate(kept.oldestRead) : null;
+  const keptNote =
+    kept.months.length > 0 ? (
+      <p className="mt-2 text-xs" data-kept-prices>
+        {`${String(kept.months.length)} of the estimated ${
+          kept.months.length === 1 ? 'months uses' : 'months use'
+        } a price kept from an earlier load${
+          oldestRead ? ` (the oldest last read ${oldestRead})` : ''
+        }: ${
+          kept.months.length === 1 ? 'it was' : 'they were'
+        } not among the results of the load these prices are from${
+          loadDate ? `, ${loadDate}` : ''
+        }.`}
+        {kept.carriesToLaterMonths
+          ? ` Through its drilling and completion cost allowance (C*), ${
+              kept.months.length === 1 ? 'it' : 'they'
+            } can also change the rates of the months after.`
+          : ''}
+      </p>
+    ) : null;
   // Months a leg's line could not be read are left out (the owner, 2026-11-29), and said so in
   // view, beside the figures, never only in More info (F-338-2-D1-03).
   const notReadNote =
@@ -209,6 +232,7 @@ export function WellRoyalty({
         </>
       ) : null}
       {notReadNote}
+      {keptNote}
       {/* With nothing estimated, the reasons are the answer and stay in view. */}
       {!last && reasonList}
       <details className="mt-2 text-xs">

@@ -13,7 +13,7 @@ import {
 } from '@grain/domain';
 
 import { notReadOf, type ProductionAnswer } from '../components/Production';
-import type { PricesAnswer } from '../components/Prices';
+import { keptOf, type PricePoint, type PricesAnswer } from '../components/Prices';
 
 /**
  * A well's estimated Crown royalty on its panel (F-285 part 4): its legs' Petrinex production,
@@ -161,11 +161,80 @@ export function wellMonths(
   return byMonth;
 }
 
-/** Each series' price by month, as stored. */
-function priceTable(prices: PricesAnswer): Map<string, Map<string, string>> {
-  return new Map(
-    prices.series.map((s) => [s.key, new Map(s.points.map(([month, price]) => [month, price]))]),
-  );
+/** Each series' point by month, as the route sends it. */
+function priceTable(prices: PricesAnswer): Map<string, Map<string, PricePoint>> {
+  return new Map(prices.series.map((s) => [s.key, new Map(s.points.map((p) => [p[0], p]))]));
+}
+
+/**
+ * The prices a month's estimate needs, by its volumes, exactly as packages/domain/src/royalties.ts
+ * blocks on them: oil par for oil, methane par and gas reference for gas, pentanes plus par for
+ * condensate, each only when that volume is above 0. `value` marks the ones its value is worked out
+ * from, which C*'s running total adds up (F-332-3-D1-01): methane par sets a rate only.
+ */
+function pricesNeeded(m: WellMonthInput): { series: string; value: boolean }[] {
+  const above = (v: string | null) => v !== null && Number(v) > 0;
+  const out: { series: string; value: boolean }[] = [];
+  if (above(m.volumes.oilM3)) out.push({ series: ROYALTY_SERIES.oilPar, value: true });
+  if (above(m.volumes.gasE3m3)) {
+    out.push({ series: ROYALTY_SERIES.methanePar, value: false });
+    out.push({ series: ROYALTY_SERIES.gasReference, value: true });
+  }
+  if (above(m.volumes.condensateM3))
+    out.push({ series: ROYALTY_SERIES.pentanesPlusPar, value: true });
+  return out;
+}
+
+/** What of an estimate rests on prices kept from an earlier load (F-332-3). */
+export interface KeptPrices {
+  /** The estimated months that use a price kept from an earlier load, oldest first. */
+  months: string[];
+  /** The oldest of their last reads, as the route sends it; null when none has a readable date. */
+  oldestRead: string | null;
+  /**
+   * A kept price that enters the value C*'s running total adds up, in an estimated month under
+   * the modernized rules with a C*, with a later such month after it: later rates can change.
+   */
+  carriesToLaterMonths: boolean;
+}
+
+/** Which estimated months use a kept price, by the one rule of `pricesNeeded`. */
+export function keptPrices(
+  months: readonly WellMonthInput[],
+  estimate: WellRoyaltyEstimate,
+  table: ReadonlyMap<string, ReadonlyMap<string, PricePoint>>,
+): KeptPrices {
+  const inputs = new Map(months.map((m) => [m.month, m]));
+  const used: string[] = [];
+  let oldest: { at: number; iso: string } | null = null;
+  let valueKeptAt: string | null = null;
+  let lastCStarMonth: string | null = null;
+  for (const result of estimate.months) {
+    if (result.status !== 'estimated') continue;
+    const withCStar = result.framework === 'mrf' && result.cStarPhase !== undefined;
+    if (withCStar) lastCStarMonth = result.month;
+    const input = inputs.get(result.month);
+    if (!input) continue;
+    let kept = false;
+    for (const need of pricesNeeded(input)) {
+      const point = table.get(need.series)?.get(result.month);
+      if (!point || !keptOf(point).kept) continue;
+      kept = true;
+      // Even past C*: a month valued below 0 can take the running total back under it
+      // (F-332-3-R1-01).
+      if (need.value && withCStar && valueKeptAt === null) valueKeptAt = result.month;
+      const iso = point[3] ?? '';
+      const at = keptOf(point).from === null ? Number.NaN : Date.parse(iso);
+      if (!Number.isNaN(at) && (oldest === null || at < oldest.at)) oldest = { at, iso };
+    }
+    if (kept) used.push(result.month);
+  }
+  return {
+    months: used,
+    oldestRead: oldest?.iso ?? null,
+    carriesToLaterMonths:
+      valueKeptAt !== null && lastCStarMonth !== null && lastCStarMonth > valueKeptAt,
+  };
 }
 
 export interface WellRoyalty {
@@ -179,6 +248,10 @@ export interface WellRoyalty {
    * earlier shows only these.
    */
   firstLoaded: string | null;
+  /** What of the estimate rests on prices kept from an earlier load (F-332-3). */
+  kept: KeptPrices;
+  /** When the load whose prices the estimate used ran (F-332-3-D1-06); null when none. */
+  pricesLoadedAt: string | null;
 }
 
 /**
@@ -219,7 +292,7 @@ export function wellRoyalty(
 ): WellRoyalty {
   const firstLoaded = historyFrom(answers);
   const table = priceTable(prices);
-  const price = (series: string, month: string) => table.get(series)?.get(month) ?? null;
+  const price = (series: string, month: string) => table.get(series)?.get(month)?.[1] ?? null;
   const outside = new Set<string>();
   const months: WellMonthInput[] = [
     ...wellMonths(answers, (month) => {
@@ -253,29 +326,32 @@ export function wellRoyalty(
   const tds = legs.flatMap((l) => (l.totalDepthM === null ? [] : [l.totalDepthM]));
   const fracked = cStarProppant(frac, spud, today);
   const notRead = notReadOf(answers);
+  const estimate = estimateWellRoyalties({
+    spudDate: spud,
+    measuredDepthM: well.totalDepthM === null ? null : well.totalDepthM.toFixed(2),
+    cStar: needsCStar
+      ? cStar({
+          tvdMaxM: tvds.length === 0 ? null : Math.max(...tvds).toFixed(2),
+          tvdAvgM:
+            tvds.length === 0 ? null : (tvds.reduce((a, b) => a + b, 0) / tvds.length).toFixed(2),
+          tmdM: tds.length === 0 ? null : Math.max(...tds).toFixed(2),
+          proppant: fracked.proppant,
+          proppantSuspect: fracked.suspect,
+          acciYear: Number(spud.slice(0, 4)),
+        })
+      : null,
+    // Whole only when the load starts no later than the well's spud month.
+    fromFirstProduction: spud !== null && firstLoaded !== null && spud.slice(0, 7) >= firstLoaded,
+    months,
+    notRead,
+  });
   return {
     firstLoaded,
     notRead,
     outsideHistory: outside.size,
-    estimate: estimateWellRoyalties({
-      spudDate: spud,
-      measuredDepthM: well.totalDepthM === null ? null : well.totalDepthM.toFixed(2),
-      cStar: needsCStar
-        ? cStar({
-            tvdMaxM: tvds.length === 0 ? null : Math.max(...tvds).toFixed(2),
-            tvdAvgM:
-              tvds.length === 0 ? null : (tvds.reduce((a, b) => a + b, 0) / tvds.length).toFixed(2),
-            tmdM: tds.length === 0 ? null : Math.max(...tds).toFixed(2),
-            proppant: fracked.proppant,
-            proppantSuspect: fracked.suspect,
-            acciYear: Number(spud.slice(0, 4)),
-          })
-        : null,
-      // Whole only when the load starts no later than the well's spud month.
-      fromFirstProduction: spud !== null && firstLoaded !== null && spud.slice(0, 7) >= firstLoaded,
-      months,
-      notRead,
-    }),
+    estimate,
+    kept: keptPrices(months, estimate, table),
+    pricesLoadedAt: prices.load?.loadedAt ?? null,
   };
 }
 

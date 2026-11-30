@@ -2,6 +2,12 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/FEATURES.md`, moved with F-332-3 (word for word): the tracker's row of F-332 as it stood
+
+| ID | What | Status |
+|---|---|---|
+| F-332 | **A price load never replaces a complete set with a partial one** (`scripts/load-prices.js`; from F-329-3-D1-02). The owner, 2026-11-30: a month whose file cannot be fetched, or that is no longer listed, keeps its last price; a revised price is a new version, the old kept (as F-331); screens show the latest version only; a kept price is marked, month by month, with the load that last read it (left to Claude, as F-338's months not read). High (a loader, a migration: the owner approves it), section F. Then, in this order (split in two by the owner, 2026-11-30): **F-332-3**, the screens (high, the browser's calculations; F-332-R1-02): the Prices screen marks a kept price and when it was last read, and the well's royalty estimate says when it rests on one; the wording, and whether a kept price is used, left to Claude: it is used, and said; **F-332-4**, the source (high, a loader, likely a migration; F-332-R1-01): a price's source is the file that last gave it, a republished file at a new address recorded, not counted as a revision; with it, F-332-3-D1-06: the Prices section and the royalty estimate each name the load they read by the load's own number, which the route then sends (today by its day and time, so two loads of one minute look alike); **F-344**; **F-332-2**, the workflow switched on (governance; left to Claude: no loader switched on while two loads can overlap, nor before a kept price is marked) | Done: pull request #41, `a69c91e`, 2026-11-30 (`docs/reviews/F-332.md`); Deploy run 41 passed. Next: F-332-3, F-332-4, F-344, F-332-2; the workflow and schedule stay off until F-332-2 |
+
 ## 2026-11-30 — From `docs/FEATURES.md`, moved with F-332-3 (word for word): the tracker's rows of F-338 to F-343 as they stood
 
 | ID | What | Status |

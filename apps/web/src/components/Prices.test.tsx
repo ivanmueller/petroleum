@@ -3,7 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mockApi } from '../test/api';
-import { monthsBetween, periodStart, pricePath, usePrices, type PricesAnswer } from './Prices';
+import {
+  albertaDate,
+  albertaTime,
+  keptOf,
+  monthsBetween,
+  periodStart,
+  pricePath,
+  usePrices,
+  type PricesAnswer,
+} from './Prices';
 
 // The Prices section (F-285 part 2): Alberta's royalty prices, one small chart a series, a product
 // at a time. Made-up prices only.
@@ -135,5 +144,104 @@ describe('usePrices', () => {
     expect(
       await screen.findByText('Not loaded yet: an admin runs Load prices (GitHub → Actions).'),
     ).toBeInTheDocument();
+  });
+});
+
+// F-332-3: a price the latest load did not read is kept from an earlier read, and marked so.
+describe('kept prices', () => {
+  // 02:00 UTC on 2 February is 1 February in Alberta (F-332-3-D1-04).
+  const KEPT_AT = '2031-02-02T02:00:00.000Z';
+  const OLD_AT = '2029-03-10T18:00:00.000Z';
+  const KEPT: PricesAnswer = {
+    ...ANSWER,
+    load: {
+      loadedAt: '2031-07-02T04:30:00.000Z',
+      prices: 6,
+      firstMonth: '2029-01',
+      lastMonth: '2031-01',
+      unread: 2,
+    },
+    series: [
+      {
+        key: 'gas_reference',
+        name: 'Gas reference price',
+        unit: '$/GJ',
+        points: [
+          // Kept, outside the last 12 months (F-332-3-D1-05), and with a date not readable.
+          ['2029-01', '7.7700', 0, OLD_AT],
+          ['2029-02', '8.8800', 0, 'not a date'],
+          ['2030-12', '3.3300', 0],
+          ['2031-01', '4.4400', 0, KEPT_AT],
+        ],
+      },
+      {
+        key: 'methane_isc_par',
+        name: 'Methane par price',
+        unit: '$/GJ',
+        points: [['2031-01', '5.5500', 1]],
+      },
+    ],
+  };
+
+  it('names the load, marks each kept price with its own date, and lists them all', async () => {
+    mockApi({ [`GET /petroleum/prices?organization_id=${ORG}`]: () => Response.json(KEPT) });
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('switch', { name: 'Prices' }));
+    const gas = await screen.findByRole('img', { name: /^Gas reference price/ });
+    expect(gas.getAttribute('aria-label')).toMatch(/; 3 months kept from an earlier load$/);
+    // Each chart's own readout: the kept one with its date in Alberta, the read one unmarked.
+    expect(screen.getByText('(kept, last read 2031-02-01)')).toBeInTheDocument();
+    expect(screen.getAllByText(/^\(kept, last read/)).toHaveLength(1);
+    expect(screen.getByText(/^Latest load: /)).toHaveTextContent(
+      'Latest load: 2031-07-01 22:30 Alberta time. It recorded 2 problems reading the province’s files. A price marked kept was not among that load’s results: it is kept from an earlier read.',
+    );
+
+    // Since 1994: every kept price is listed, an old one and one with no date included.
+    await userEvent.click(screen.getByRole('button', { name: 'Since 1994' }));
+    await userEvent.click(screen.getByText(/^Kept prices in this period/));
+    const list = screen.getByRole('list', { name: 'Kept prices in this period' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'Gas reference price, Jan 2031: $4.4400 $/GJ (kept, last read 2031-02-01)',
+      'Gas reference price, Feb 2029: $8.8800 $/GJ (kept)',
+      'Gas reference price, Jan 2029: $7.7700 $/GJ (kept, last read 2029-03-10)',
+    ]);
+
+    // The table: a kept cell marked with a star, read aloud as kept, and the star explained.
+    await userEvent.click(screen.getByText('The last 12 months as a table'));
+    const rows = within(screen.getByRole('table')).getAllByRole('row');
+    expect(rows[1]?.textContent).toBe('Jan 20314.4400* (kept)5.5500');
+    expect(screen.getByText(/^\* Kept from an earlier load/)).toBeInTheDocument();
+  });
+
+  it('says nothing of kept prices when none is kept, and no problems when none', async () => {
+    mockApi({ [`GET /petroleum/prices?organization_id=${ORG}`]: () => Response.json(ANSWER) });
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('switch', { name: 'Prices' }));
+    await screen.findByRole('img', { name: /^Gas reference price/ });
+    expect(screen.getByText(/^Latest load:/)).toHaveTextContent(
+      /^Latest load: 2031-02-01 \d\d:30 Alberta time\.$/,
+    );
+    expect(screen.queryByText(/^Kept prices in this period/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\(kept/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/marked kept was not/)).not.toBeInTheDocument();
+  });
+
+  it('reads an Alberta date and tells a kept point', () => {
+    expect(albertaDate('2030-01-02T02:00:00.000Z')).toBe('2030-01-01');
+    // Two loads of one day told apart (F-332-3-D1-06, R1-02), midnight as 00.
+    expect(albertaTime('2031-07-02T04:30:00.000Z')).toBe('2031-07-01 22:30 Alberta time');
+    expect(albertaTime('2031-07-01T14:30:00.000Z')).toBe('2031-07-01 08:30 Alberta time');
+    expect(albertaTime('2031-07-01T06:05:00.000Z')).toBe('2031-07-01 00:05 Alberta time');
+    expect(albertaTime('2031-02-01')).toBeNull();
+    expect(albertaDate('2030-07-02T07:00:00.000Z')).toBe('2030-07-02');
+    expect(albertaDate('2030-07-02')).toBeNull();
+    expect(keptOf(['2030-01', '1', 0])).toEqual({ kept: false, from: null });
+    expect(keptOf(['2030-01', '1', 0, ''])).toEqual({ kept: false, from: null });
+    expect(keptOf(['2030-01', '1', 0, null])).toEqual({ kept: false, from: null });
+    expect(keptOf(['2030-01', '1', 0, 'x'])).toEqual({ kept: true, from: null });
   });
 });
