@@ -171,29 +171,31 @@ export function sheetMonth(fileName: string): string | null {
 }
 
 // The liquids' and sulphur's lines of a monthly sheet, as `pdftotext -raw` gives them: the name
-// at the start of a line, then the price, its unit after it or not at all (1998).
+// at the start of a line, then the price, its unit after it or not at all (1998). A name in any
+// case: four sheets of 1996 write them in capitals (F-354). No `u` flag, so no character above
+// U+007F (the long s, the Kelvin sign) is taken for a letter of a name.
 const SHEET_LINES: readonly [RegExp, PriceSeriesKey][] = [
   // On one line in the sheets checked of 2010, 2018 and 2022 to 2026; the December 2012 sheet
   // sets the name apart from its price, so such months stay missing (and block an estimate).
-  [/^Methane ISC Par Price\b/, 'methane_isc_par'],
-  [/^Ethane Reference Price\b/, 'ethane_reference'],
-  [/^Ethane Par Price\b/, 'ethane_par'],
-  [/^Propane Reference Price\b/, 'propane_reference'],
-  [/^Propane Spec Reference Price\b/, 'propane_spec_reference'],
-  [/^Propane Mix Reference Price\b/, 'propane_mix_reference'],
-  [/^Propane Par Price\b/, 'propane_par'],
-  [/^Propane Floor Price\b/, 'propane_floor'],
+  [/^Methane ISC Par Price\b/i, 'methane_isc_par'],
+  [/^Ethane Reference Price\b/i, 'ethane_reference'],
+  [/^Ethane Par Price\b/i, 'ethane_par'],
+  [/^Propane Reference Price\b/i, 'propane_reference'],
+  [/^Propane Spec Reference Price\b/i, 'propane_spec_reference'],
+  [/^Propane Mix Reference Price\b/i, 'propane_mix_reference'],
+  [/^Propane Par Price\b/i, 'propane_par'],
+  [/^Propane Floor Price\b/i, 'propane_floor'],
   // "Butane" in the sheets of the 1990s.
-  [/^Butanes? Reference Price\b/, 'butanes_reference'],
-  [/^Butanes Spec Reference Price\b/, 'butanes_spec_reference'],
-  [/^Butanes Mix Reference Price\b/, 'butanes_mix_reference'],
-  [/^Butanes? Par Price\b/, 'butanes_par'],
-  [/^Butanes? Floor Price\b/, 'butanes_floor'],
-  [/^Pentanes(?: Plus)? Reference Price\b/, 'pentanes_plus_reference'],
-  [/^Pentanes Plus Spec Reference Price\b/, 'pentanes_plus_spec_reference'],
-  [/^Pentanes Plus Mix Reference Price\b/, 'pentanes_plus_mix_reference'],
-  [/^Pentanes(?: Plus)? Par Price\b/, 'pentanes_plus_par'],
-  [/^Sulphur Default Price\b/, 'sulphur_default'],
+  [/^Butanes? Reference Price\b/i, 'butanes_reference'],
+  [/^Butanes Spec Reference Price\b/i, 'butanes_spec_reference'],
+  [/^Butanes Mix Reference Price\b/i, 'butanes_mix_reference'],
+  [/^Butanes? Par Price\b/i, 'butanes_par'],
+  [/^Butanes? Floor Price\b/i, 'butanes_floor'],
+  [/^Pentanes(?: Plus)? Reference Price\b/i, 'pentanes_plus_reference'],
+  [/^Pentanes Plus Spec Reference Price\b/i, 'pentanes_plus_spec_reference'],
+  [/^Pentanes Plus Mix Reference Price\b/i, 'pentanes_plus_mix_reference'],
+  [/^Pentanes(?: Plus)? Par Price\b/i, 'pentanes_plus_par'],
+  [/^Sulphur Default Price\b/i, 'sulphur_default'],
 ];
 
 // The price and its unit after a series' name: "$904.18/m3", "6.27 $/GJ", "84.22 /tonne", "123.06",
@@ -207,7 +209,7 @@ const AFTER_NAME =
 // into one piece for each.
 const SHEET_NAMES = new RegExp(
   SHEET_LINES.map(([name]) => `(?:${name.source.replace(/^\^/, '\\b')})`).join('|'),
-  'g',
+  'gi',
 );
 
 // A series' name as a heading of the sheet's own month ("Sulphur Default Price: November 2001"):

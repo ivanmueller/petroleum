@@ -280,6 +280,70 @@ describe('sheetPrices', () => {
     ]);
   });
 
+  // F-354: four sheets of 1996 write the names in capitals. Made-up amounts.
+  describe('a name in any case (F-354)', () => {
+    it('reads a sheet written in capitals, its unit stated above', () => {
+      const text = [
+        'January 2030',
+        'The following are the Natural Gas Liquids Reference Prices for',
+        'January 2030 and are expressed in $/m3.',
+        'PENTANES REFERENCE PRICE $111.11',
+        'PENTANES PAR PRICE $112.22',
+        'PROPANE REFERENCE PRICE $121.21',
+        'PROPANE FLOOR PRICE $12.12',
+        'BUTANE REFERENCE PRICE $33.33',
+        'BUTANE FLOOR PRICE $13.13',
+      ].join('\n');
+      expect(sheetPrices(text, '2030-01')).toEqual([
+        { series: 'pentanes_plus_reference', month: '2030-01', price: '111.11' },
+        { series: 'pentanes_plus_par', month: '2030-01', price: '112.22' },
+        { series: 'propane_reference', month: '2030-01', price: '121.21' },
+        { series: 'propane_floor', month: '2030-01', price: '12.12' },
+        { series: 'butanes_reference', month: '2030-01', price: '33.33' },
+        { series: 'butanes_floor', month: '2030-01', price: '13.13' },
+      ]);
+    });
+
+    it('reads mixed case as title case, and keeps the longer names apart', () => {
+      const text = [
+        'January 2030',
+        'propane REFERENCE price $1.25 /m3',
+        'PROPANE SPEC REFERENCE PRICE $2.25 /m3',
+        'Butanes Mix reference Price $3.25 /m3',
+      ].join('\n');
+      expect(sheetPrices(text, '2030-01')).toEqual([
+        { series: 'propane_reference', month: '2030-01', price: '1.25' },
+        { series: 'propane_spec_reference', month: '2030-01', price: '2.25' },
+        { series: 'butanes_mix_reference', month: '2030-01', price: '3.25' },
+      ]);
+    });
+
+    it('cuts a line of two names in capitals into two series', () => {
+      const text = 'January 2030\nETHANE REFERENCE PRICE 1.25 ETHANE PAR PRICE 1.30';
+      expect(sheetPrices(text, '2030-01')).toEqual([
+        { series: 'ethane_reference', month: '2030-01', price: '1.25' },
+        { series: 'ethane_par', month: '2030-01', price: '1.30' },
+      ]);
+    });
+
+    it('still refuses a name in capitals with a wrong unit or an amount it cannot take', () => {
+      expect(() =>
+        sheetPrices('January 2030\nPROPANE SPEC REFERENCE PRICE $2.22 /GJ', '2030-01'),
+      ).toThrow(/^2030-01: propane_spec_reference given in \$\/GJ, expected \$\/m3$/);
+      expect(() => sheetPrices('January 2030\nBUTANE PAR PRICE $1,23.40', '2030-01')).toThrow(
+        /^2030-01: butanes_par: its price is not in a form the reader takes$/,
+      );
+    });
+
+    it('takes no character above U+007F for a letter of a name', () => {
+      // The long s (U+017F) and the Kelvin sign (U+212A) fold to "S" and "K" only under the u flag.
+      expect(sheetPrices('January 2030\n\u017fULPHUR DEFAULT PRICE 7.77', '2030-01')).toEqual([]);
+      expect(
+        sheetPrices('January 2030\nPENTANES PLUS \u017fPEC REFERENCE PRICE 7.77', '2030-01'),
+      ).toEqual([]);
+    });
+  });
+
   it('refuses a price in the wrong unit, or two prices for one series', () => {
     expect(() => sheetPrices('Propane Spec Reference Price $2.22 /GJ', '2030-01')).toThrow(
       PriceSheetError,

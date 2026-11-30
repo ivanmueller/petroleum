@@ -2,6 +2,15 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-354 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-327 and F-330
+
+- `4896d14` (2026-11-30), pull request #50, **F-353**: the price workflow runs on Ubuntu 24.04 and refuses any `pdftotext` but 24.02.0, the version every check of the reader used; the exact build printed in the run's log; approved by the owner; Deploy run 50 passed. One design review (32,778 tokens) and the full review (40,377 tokens), which approved: round 1 of 3 (`docs/reviews/F-353.md`).
+
+| ID | What | Status |
+|---|---|---|
+| F-327 | CI made faster: two jobs side by side. Governance | Done: pull request #14, `0c8a81d`. Full row: `docs/CHANGELOG.md` |
+| F-330 | A monthly rig archive kept day by day. High, section E | Done: pull request #24, `c8ff3d9`. Full row: `docs/CHANGELOG.md` |
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-353 (word for word): the two oldest lines of "Latest merges"; the tracker's rows of F-353 (its status brought to Done), F-332 and F-332-3 to F-332-5
 
 - `ef00336` (2026-11-30), pull request #48, **F-332-2**: the price workflow switched on, by hand only (no schedule until its first run is reconciled, F-332-6); its schema check raised to 30; nine loaders on, two held off; approved by the owner; Deploy run 48 passed. One design review (60,137 tokens), the full review and one verification (100,566 and 38,813 tokens), which approved: round 2 of 3 (`docs/reviews/F-332-2.md`). R1-01 fixed by F-350 first; R1-02 deferred to F-351.
