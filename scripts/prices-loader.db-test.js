@@ -169,8 +169,11 @@ describe('a price load adds versions and never removes one', () => {
     const before = [loads(), versions()];
     const result = load(at('3.01'));
     assert.notEqual(result.status, 0);
-    // The workflow's psql prints the error's code only (VERBOSITY=sqlstate): the raise.
-    assert.match(result.stderr, /P0001/);
+    // The workflow's psql prints the error's code only (VERBOSITY=sqlstate): the guard's own,
+    // after the counts (F-332-5): 51 revised.
+    assert.match(result.stderr, /PR050/);
+    assert.doesNotMatch(result.stderr, /P0001/);
+    assert.match(result.stdout, /^51\|0$/m);
     assert.deepEqual([loads(), versions()], before, 'nothing was written');
     // Fifty revised pass.
     assert.equal(load([...at('3.00').slice(0, 1), ...at('3.01').slice(1)]).status, 0);

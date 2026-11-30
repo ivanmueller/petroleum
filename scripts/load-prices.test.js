@@ -60,6 +60,12 @@ describe('load-prices.js sql', () => {
       /insert into petro\.price_loads \(prices, first_month, last_month, unread, versions_added, revised, kept, sources_changed\) values \(3, '2030-01-01', '2031-01-01', array\['https:\/\/open\.alberta\.ca\/x''y\.pdf'\]::text\[\], /,
     );
     assert.match(sql, /More than 50 prices on show would be revised at once/);
+    // F-332-5: the counts before the guard, and the guard's own code.
+    assert.match(
+      sql,
+      /select count\(\*\) filter \(where revised\) as revised, count\(\*\) filter \(where not revised\) as new_prices from changed;\ndo \$\$ begin if /,
+    );
+    assert.match(sql, /raise exception using errcode = 'PR050', message = 'More than 50 prices/);
     assert.match(sql, /insert into petro\.price_load_kept /);
     // A republished file: the address recorded, never a version or a revision (F-332-4).
     assert.match(

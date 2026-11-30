@@ -34,6 +34,13 @@ describe('the words of a price', () => {
     expect(priceOf('-11.76')).toBe('-11.76');
     expect(priceOf('')).toBeNull();
     expect(priceOf('n/a')).toBeNull();
+    // F-332-5: a minus sign or an en dash is a minus; commas only as thousands.
+    expect(priceOf('\u221211.76')).toBe('-11.76');
+    expect(priceOf('\u2013 11.76')).toBe('-11.76');
+    expect(priceOf('$-1,234.50')).toBe('-1234.50');
+    expect(priceOf('1,23.40')).toBeNull();
+    expect(priceOf('12,34')).toBeNull();
+    expect(priceOf('1,234,567.5')).toBeNull();
   });
 
   it('gives each series one unit', () => {
@@ -60,6 +67,18 @@ describe('gasReferenceTable', () => {
     expect(rows.find((r) => r.month === '1994-12')?.price).toBe('1.06');
     // The chart's table before the archive is not read.
     expect(rows.some((r) => r.price === '9.99')).toBe(false);
+  });
+
+  // F-332-5-D1-03: a minus written as HTML is read; a blank month is still not published.
+  it('reads a negative price written with an HTML minus', () => {
+    const signed = html.replace(
+      '<td class="goa-table-number">&nbsp;</td>',
+      '<td class="goa-table-number">&minus;1.23</td>',
+    );
+    const rows = gasReferenceTable(signed);
+    expect(rows.find((r) => r.month === '2026-03')?.price).toBe('-1.23');
+    expect(rows.some((r) => r.month === '2026-04')).toBe(false);
+    expect(gasReferenceTable(html.replace('2.22', '&#8722;2.22'))[1]?.price).toBe('-2.22');
   });
 
   it('reads nothing without the archive', () => {
@@ -144,6 +163,38 @@ describe('sheetPrices', () => {
         '2030-01',
       ),
     ).toHaveLength(1);
+  });
+
+  // F-332-5: a price read exactly or the sheet refused; a name with its unit only stays missing.
+  it('reads a minus, and refuses an amount it cannot take exactly', () => {
+    expect(sheetPrices('January 2030\nEthane Par Price \u22120.0500 $/GJ', '2030-01')).toEqual([
+      { series: 'ethane_par', month: '2030-01', price: '-0.0500' },
+    ]);
+    for (const line of [
+      'Ethane Par Price 0.05xx $/GJ',
+      'Ethane Par Price 1,23.40 $/GJ',
+      'Ethane Par Price (0.05) $/GJ',
+    ]) {
+      expect(() => sheetPrices(`January 2030\n${line}`, '2030-01'), line).toThrow(
+        /ethane_par: its price is not in a form the reader takes/,
+      );
+    }
+    expect(sheetPrices('June 1997\nPropane Reference Price $/m3', '1997-06')).toEqual([]);
+    expect(sheetPrices('June 1997\nPropane Reference Price', '1997-06')).toEqual([]);
+  });
+
+  // F-332-2-D1-03: a refusal names no amount, so none reaches the Actions log.
+  it('names neither amount when one series is given two', () => {
+    let message = '';
+    try {
+      sheetPrices(
+        'January 2030\nEthane Par Price $1.11 /GJ\nEthane Par Price $1.12 /GJ',
+        '2030-01',
+      );
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toBe('2030-01: ethane_par given twice, at different amounts');
   });
 
   it('reads nothing from a scanned sheet with no text', () => {
@@ -523,6 +574,28 @@ describe('parLetterPrices', () => {
         '2031-01',
       ),
     ).toHaveLength(4);
+  });
+
+  // F-332-5: each price taken whole and exactly, or the letter refused (F-332-2-D1-01, D1-01).
+  it('reads a grouped price whole, and refuses a sign, a dash or an odd shape', () => {
+    const heading = 'Par Prices for January 2031 Production Month';
+    expect(
+      parLetterPrices(letter(heading, ['$1,234.56', '$22.22', '$33.33', '$44.44']), '2031-01').map(
+        (r) => r.price,
+      ),
+    ).toEqual(['1234.56', '22.22', '33.33', '44.44']);
+    for (const first of ['-12.34', '\u221212.34', '\u2013 12.34', '($12.34)', '- $12.34']) {
+      expect(
+        () => parLetterPrices(letter(heading, [first, '2.22', '3.33', '4.44']), '2031-01'),
+        first,
+      ).toThrow(/a par price with a sign or a dash before it/);
+    }
+    for (const first of ['1,23.40', '12.345', '12345.67']) {
+      expect(
+        () => parLetterPrices(letter(heading, [first, '2.22', '3.33', '4.44']), '2031-01'),
+        first,
+      ).toThrow(/a par price not in a form the reader takes/);
+    }
   });
 
   it('refuses a letter for another month, or one without four prices', () => {
