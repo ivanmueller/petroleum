@@ -156,13 +156,8 @@ function decodeReferences(text: string): string {
  * digits, a tag left open.
  */
 function yearOf(html: string): { year: number } | 'none' | 'refused' {
-  let other = false;
-  const text = decodeReferences(
-    html.replace(WHOLE_TAG, (tag) => {
-      if (!YEAR_TAGS.test(tag)) other = true;
-      return '';
-    }),
-  ).trim();
+  const other = (html.match(WHOLE_TAG) ?? []).some((tag) => !YEAR_TAGS.test(tag));
+  const text = decodeReferences(html.replace(WHOLE_TAG, '')).trim();
   if (!/\d/.test(text)) return 'none';
   return !other && /^\d{4}$/.test(text) ? { year: Number(text) } : 'refused';
 }
