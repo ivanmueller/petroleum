@@ -7,6 +7,7 @@ import {
   PriceSheetError,
   SheetMonthError,
   SheetUnreadError,
+  WrongMonthError,
   gasReferenceTable,
   monthOf,
   parLetterLinks,
@@ -167,6 +168,12 @@ describe('sheetPrices', () => {
   it('refuses a sheet whose headings name another month, and leaves one that names none', () => {
     const line = 'Ethane Par Price $1.11 /GJ';
     expect(() => sheetPrices(`February 2030\n${line}`, '2030-01')).toThrow(SheetMonthError);
+    try {
+      sheetPrices(`February 2030\n${line}`, '2030-01');
+    } catch (error) {
+      expect(error).toBeInstanceOf(WrongMonthError);
+      expect((error as WrongMonthError).month).toBe('2030-02');
+    }
     expect(() => sheetPrices(line, '2030-01')).toThrow(SheetUnreadError);
     expect(() => sheetPrices(`January 2030\nFebruary 2030\n${line}`, '2030-01')).toThrow(
       SheetUnreadError,
@@ -247,6 +254,11 @@ describe('reconcilePrices', () => {
     ]);
     expect(result.rows).toEqual([{ ...row('ethane_par', '1.11'), source: A }]);
     expect(result.unread).toEqual([B, 'https://open.alberta.ca/c.pdf']);
+  });
+
+  it('records why a file alone for its month was left out, when it is another month’s', () => {
+    const wrong = { ...sheet(A, null), reason: 'for-2031-07' };
+    expect(reconcilePrices([wrong]).unread).toEqual([`${A}#for-2031-07`]);
   });
 
   it('takes two files for one month that agree as one, from the lowest address, in either order', () => {

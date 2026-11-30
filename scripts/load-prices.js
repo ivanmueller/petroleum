@@ -7,8 +7,9 @@
 //     calculations (1994 to this year) and its oil par price letters (2012 on), reads each PDF with
 //     `pdftotext -raw` (poppler-utils), and writes <dir>/prices.json. A file that cannot be fetched
 //     or read is listed as unread, and its month is simply missing; a file read as nonsense (a
-//     price in the wrong unit, a sheet whose heading names another month) stops the load. Every
-//     file listed is read; two for one month must agree, or the load stops (F-343).
+//     price in the wrong unit) stops the load; a file that is another month's (the listing is
+//     wrong) is left out, recorded with the month it says. Every file listed is read; two for one
+//     month must agree, or the load stops (F-343).
 //
 //   node --experimental-strip-types scripts/load-prices.js sql <prices.json> <grain-bytes> > load.sql
 //     writes the SQL that replaces the whole copy in one transaction, refused if grain's and the
@@ -23,9 +24,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { TextDecoder } from 'node:util';
 
 import {
-  LetterMonthError,
   PriceSheetError,
   SheetUnreadError,
+  WrongMonthError,
   gasReferenceTable,
   parLetterLinks,
   parLetterPrices,
@@ -104,23 +105,26 @@ async function eachLimited(items, width, work) {
   return results;
 }
 
-/** Downloads a file and reads it; null when it cannot be fetched or read. */
+/**
+ * Downloads a file and reads it: its prices, or null when it cannot be fetched or read, with the
+ * reason when it is another month's file.
+ */
 async function readFile(path, url, read) {
   try {
     writeFileSync(path, await fetchBytes(url));
   } catch {
-    return null;
+    return { rows: null };
   }
   try {
-    return read(pdfText(path));
+    return { rows: read(pdfText(path)) };
   } catch (error) {
-    if (error instanceof LetterMonthError) {
+    if (error instanceof WrongMonthError) {
       console.error(`Left out: ${error.message} (${url}).`);
-      return null;
+      return { rows: null, reason: error.month ? `for-${error.month}` : 'another-month' };
     }
     if (error instanceof PriceSheetError) fail(`${error.message} (${url}): nothing was loaded.`, 3);
     if (error instanceof SheetUnreadError) console.error(`Left out: ${error.message} (${url}).`);
-    return null;
+    return { rows: null };
   }
 }
 
@@ -166,9 +170,7 @@ async function fetchAll(dir) {
     kind: 'sheet',
     month,
     url,
-    rows: await readFile(join(dir, `sheet-${String(i)}.pdf`), url, (raw) =>
-      sheetPrices(raw, month),
-    ),
+    ...(await readFile(join(dir, `sheet-${String(i)}.pdf`), url, (raw) => sheetPrices(raw, month))),
   }));
 
   // Oil: the par price letters, each linked for its month. Counted by month, not by link
@@ -184,9 +186,9 @@ async function fetchAll(dir) {
     kind: 'letter',
     month,
     url,
-    rows: await readFile(join(dir, `letter-${String(i)}.pdf`), url, (raw) =>
+    ...(await readFile(join(dir, `letter-${String(i)}.pdf`), url, (raw) =>
       parLetterPrices(raw, month),
-    ),
+    )),
   }));
 
   let reconciled;

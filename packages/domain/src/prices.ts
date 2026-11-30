@@ -196,10 +196,21 @@ function unitOf(written: string | undefined): RoyaltyPriceUnit | null | undefine
 }
 
 export class PriceSheetError extends Error {}
+/**
+ * A file listed for one month that is another month's (the listing is wrong): left out, and
+ * recorded with the month it says (F-343; the owner, 2026-11-30). `month` is that month.
+ */
+export class WrongMonthError extends PriceSheetError {
+  readonly month: string | null;
+  constructor(message: string, month: string | null) {
+    super(message);
+    this.month = month;
+  }
+}
 /** A letter linked for one month that is another month's: the page's link is wrong. */
-export class LetterMonthError extends PriceSheetError {}
-/** A sheet whose own heading names another month than its listing (F-343): the run stops. */
-export class SheetMonthError extends PriceSheetError {}
+export class LetterMonthError extends WrongMonthError {}
+/** A sheet whose own headings name another month than its listing (F-343). */
+export class SheetMonthError extends WrongMonthError {}
 /**
  * A sheet with prices but no heading that says its month, or headings that disagree (F-343):
  * not read, its month left as it was. Not a PriceSheetError: it does not stop the run.
@@ -240,10 +251,10 @@ export function sheetStatedMonths(rawText: string): string[] {
 
 /**
  * The liquids' and sulphur's prices of one monthly sheet. A price whose unit is not its series'
- * unit, a unit not known, two different prices for one series, or headings for another month
- * than `month` (the listing's) refuse the sheet: the load stops rather than keep a wrong price. A
- * sheet with prices whose headings name no month, or more than one, is not read
- * (SheetUnreadError).
+ * unit, a unit not known, or two different prices for one series refuse the sheet: the load
+ * stops rather than keep a wrong price. A sheet whose headings name another month than `month`
+ * (the listing's) is another month's file (SheetMonthError: left out, recorded). A sheet with
+ * prices whose headings name no month, or more than one, is not read (SheetUnreadError).
  */
 export function sheetPrices(rawText: string, month: string): PriceRow[] {
   const found = new Map<PriceSeriesKey, string>();
@@ -280,7 +291,10 @@ export function sheetPrices(rawText: string, month: string): PriceRow[] {
       );
     }
     if (stated[0] !== month) {
-      throw new SheetMonthError(`${month}: the sheet is for ${String(stated[0])}`);
+      throw new SheetMonthError(
+        `${month}: the sheet is for ${String(stated[0])}`,
+        stated[0] ?? null,
+      );
     }
   }
   return [...found].map(([series, price]) => ({ series, month, price }));
@@ -338,7 +352,7 @@ export function parLetterPrices(rawText: string, month: string): PriceRow[] {
   );
   const letterMonth = said ? monthOf(said[1] ?? '', said[2] ?? '') : null;
   if (letterMonth !== month) {
-    throw new LetterMonthError(`${month}: the letter is for ${String(letterMonth)}`);
+    throw new LetterMonthError(`${month}: the letter is for ${String(letterMonth)}`, letterMonth);
   }
   // "$/M3", or "$/M" and its superscript 3 on the next line (poppler).
   const unit = /\$\/M\s*3/.exec(rawText);
@@ -363,6 +377,8 @@ export interface PriceFile {
   month: string;
   url: string;
   rows: readonly PriceRow[] | null;
+  /** Why it was not read, recorded after its address (`#for-1997-11`), when it is known. */
+  reason?: string;
 }
 
 const byKey = (a: SourcedPrice, b: SourcedPrice) =>
@@ -392,7 +408,8 @@ export function reconcilePrices(
     const sorted = [...group].sort((a, b) => a.url.localeCompare(b.url));
     if (sorted.length === 1) {
       const [file] = sorted;
-      if (!file?.rows || file.rows.length === 0) unread.push(file?.url ?? '');
+      if (!file?.rows || file.rows.length === 0)
+        unread.push(`${file?.url ?? ''}${file?.reason ? `#${file.reason}` : ''}`);
       else for (const row of file.rows) rows.push({ ...row, source: file.url });
       continue;
     }
