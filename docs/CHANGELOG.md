@@ -2,6 +2,19 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/FEATURES.md`, moved after pull request #37 (word for word): the tracker's row of F-341 as it stood
+
+| ID | What | Status |
+|---|---|---|
+| F-341 | **Petrinex hours `***` read as withheld** (from the owner's file, 2026-11-30: in October 2026's file `***` stands in three columns, the well identifier 16,504 lines, the hours 2,447 and the volume 8; 481 wells have `***` hours, every line of each such well, none mixed with readable or blank hours, their volumes ordinary numbers). Such a well-month's volumes load and its hours are stored unknown, never 0 or a guess; the log counts them as hours withheld; any other unreadable field, a `***` volume included, still holds the month. Petrinex's own description of `***` not found. High (the domain package's reader, a loader), section B | Under way (`docs/reviews/F-341.md`) |
+
+## 2026-11-30 — From `docs/HANDOFF.md`, moved after pull request #37 (word for word): the oldest four lines of "Latest merges"
+
+- `e78867d` (2026-11-29), pull request #32, **F-339**: the Petrinex reader takes every record it is given: one reader joins a record's lines and splits its fields by the CSV rules (a quoted or padded `PROD` read; a record over two lines put together, the owner's choice on F-339-D1-01; a quote never closed, text after a closing quote, or a record over 64 KB refuses the file); no error names a field of the file; no migration. One design review (one P1, brought to the owner), the full review (one P1 the first fix made) and one verification, which approved: round 2 of 3, 149,092 Codex tokens (`docs/reviews/F-339.md`). One P3 accepted (F-339-R2-01). The Petrinex workflow stays off until F-331-2.
+- `6a393a0` (2026-11-29), pull request #30, **F-338-2**: the screens and the royalty estimate show nothing for a Petrinex month not read: a notice in the well's panel, a list in the side panel never kept by the browser, the royalty leaving such months out with a note; F-331's two round-3 observations; no migration. One design review (five P2s, into the plan), the full review and one verification, which approved: round 2 of 3, 186,852 Codex tokens (`docs/reviews/F-338-2.md`). The owner merged. The Petrinex workflow stays off until F-331-2.
+- `55ed7e3` (2026-11-28), pull request #28, **F-338** (the data side): a well-month Petrinex's file cannot be read is recorded as not read and the rest loads; past 20 such well-months the run is refused; the map keeps no production answer and adds legs only of one load (the owner's choice on F-338-D1-01); the migration `petro_production_not_read`. One design review (one serious finding, brought to the owner), the full review and one verification, which approved: round 2 of 3, 220,116 Codex tokens (`docs/reviews/F-338.md`). The owner approved by comment and label and merged; Deploy run 28 passed and applied its migration. Its workflow stays off until F-338-2 and F-331-2.
+- `0fdc139` (2026-11-28), pull request #27: five known problems of the loaders left on or held off since the switch-over carried to the audits (`docs/reviews/CARRIED.md`, from C-09), documents only.
+
 ## 2026-11-30 — From `docs/FEATURES.md`, moved after pull request #36 (word for word): the tracker's row of F-340 as it stood
 
 | ID | What | Status |
