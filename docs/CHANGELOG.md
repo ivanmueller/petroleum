@@ -2,6 +2,17 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/FEATURES.md`, moved with F-332-3 (word for word): the tracker's rows of F-338 to F-343 as they stood
+
+| ID | What | Status |
+|---|---|---|
+| F-338 | A line Petrinex's file cannot be read stops only its own well and month. High, section B | Done: pull requests #28 (`55ed7e3`, the data) and #30 (`6a393a0`, the screens and the royalty estimate), 2026-11-28 and 2026-11-29 (`docs/reviews/F-338.md`, `docs/reviews/F-338-2.md`). Next: F-331-2. Full row: `docs/CHANGELOG.md` |
+| F-339 | The Petrinex reader takes every record it is given. High, section B | Done: pull request #32, `e78867d`, 2026-11-29 (`docs/reviews/F-339.md`). Next: F-331-2. Full row: `docs/CHANGELOG.md` |
+| F-340 | Why a Petrinex line could not be read, counted by kind (the owner, 2026-11-29). High, section B | Done: pull requests #35 (`983b62d`) and #36 (`6c92a33`, F-340-2), 2026-11-29 and 2026-11-30 (`docs/reviews/F-340.md`, `docs/reviews/F-340-2.md`). Run 3 still gave only "hours not a number"; the owner then gave October 2026's file, read on 2026-11-30 by counts and shapes only: the hours are `***`. Next: F-341. Full row: `docs/CHANGELOG.md` |
+| F-341 | Petrinex hours `***` read as withheld. High, section B | Done: pull request #37, `2d63229`, 2026-11-30 (`docs/reviews/F-341.md`); run 4 by hand then passed. Next: F-342. Full row: `docs/CHANGELOG.md` |
+| F-342 | A Petrinex well identifier `***`. High, section B | Closed with no code (the owner, 2026-11-30). Full row: `docs/CHANGELOG.md` |
+| F-343 | The price reader reads every file the province lists, and only for its own month. High, section F | Done: pull request #39, `4b23a04`, 2026-11-30 (`docs/reviews/F-343.md`). Next: F-332. Full row: `docs/CHANGELOG.md` |
+
 ## 2026-11-30 — From `docs/HANDOFF.md`, moved after pull request #41 (word for word): the oldest line of "Latest merges"
 
 - `2d63229` (2026-11-30), pull request #37, **F-341**: Petrinex hours `***` read as withheld: the line's volumes load and the well's hours that month are stored unknown; the month's log counts the lines and wells withheld; a `***` volume still holds the month; a well's production whose well is withheld refuses the file (F-341-R1-01, a P1); the royalty leaves a month's hours unknown when a leg that reported a volume has none; no migration. One design review, the full review and two verifications, which approved: round 3 of 3, 159,639 Codex tokens (`docs/reviews/F-341.md`). Run 4 by hand then passed.
