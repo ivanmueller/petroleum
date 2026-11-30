@@ -2,6 +2,14 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-355 (word for word): the oldest line of "Latest merges"; the tracker's row of F-354 (its status brought to Done)
+
+- `b3f3257` (2026-11-30), pull request #51, documents only: the handoff and tracker after #50 (price run 3 passed and reconciled; F-354 and F-355 added, the owner's choices); finished rows and the oldest merge lines moved to the changelog. No Codex round (cosmetic).
+
+| ID | What | Status |
+|---|---|---|
+| F-354 | **Sheet names in capitals** (price run 3's reconciliation): the sheets of 1996-01, 02, 03 and 05 write "PROPANE REFERENCE PRICE $…", which the reader's names do not match, so their months have no liquids prices. The owner's choices (2026-11-30): every series name the reader knows matched in any case, not only the four sheets'; the four checked against their sheets; the next price run by hand after F-355 too. High, section F | Done: pull request #52, `f8fae7c` |
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-354 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-327 and F-330
 
 - `4896d14` (2026-11-30), pull request #50, **F-353**: the price workflow runs on Ubuntu 24.04 and refuses any `pdftotext` but 24.02.0, the version every check of the reader used; the exact build printed in the run's log; approved by the owner; Deploy run 50 passed. One design review (32,778 tokens) and the full review (40,377 tokens), which approved: round 1 of 3 (`docs/reviews/F-353.md`).
