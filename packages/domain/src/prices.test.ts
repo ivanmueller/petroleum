@@ -541,12 +541,13 @@ describe('parLetterPrices', () => {
       `Light Oil less than 850 kilograms per cubic metre ${prices[0] ?? ''}`,
       'Medium Oil',
       'greater than or equal to 850 kilograms per',
-      'cubic metre and less than 900 kilograms',
+      'cubic metre and less than 900 kilograms per cubic metre',
       prices[1] ?? '',
       'Heavy Oil',
       prices[2] ?? '',
       'Ultra Heavy Oil',
       'greater than or equal to 925 kilograms per',
+      'cubic metre',
       prices[3] ?? '',
       'For further information, please contact:',
       'Light Par Price 999.99',
@@ -614,6 +615,129 @@ describe('parLetterPrices', () => {
         () => parLetterPrices(letter(heading, [first, '2.22', '3.33', '4.44']), '2031-01'),
         first,
       ).toThrow(/a par price not in a form the reader takes/);
+    }
+  });
+
+  // F-350: each price bound to its row's name, in whatever order the rows come (F-332-2-R1-01).
+  it('reads each price under its own row, in any order', () => {
+    const heading = 'Par Prices for January 2031 Production Month';
+    const text = [
+      heading,
+      '$/M3',
+      'MEDIUM OIL',
+      '$22.22',
+      'Ultra-Heavy Oil',
+      'greater than or equal to 925 kilograms per cubic metre',
+      '44.44',
+      'Light less than 850 kilograms per cubic metre $11.11',
+      'Heavy',
+      '33.33',
+      'For further information',
+    ].join('\n');
+    expect(parLetterPrices(text, '2031-01')).toEqual([
+      { series: 'oil_light_par', month: '2031-01', price: '11.11' },
+      { series: 'oil_medium_par', month: '2031-01', price: '22.22' },
+      { series: 'oil_heavy_par', month: '2031-01', price: '33.33' },
+      { series: 'oil_ultra_heavy_par', month: '2031-01', price: '44.44' },
+    ]);
+  });
+
+  // F-350-D1-01: a number with a point counts only where a price stands, so a density written
+  // with one is never taken for a missing price.
+  it('refuses a number where no price stands, a density among them', () => {
+    const heading = 'Par Prices for January 2031 Production Month';
+    const density = letter(heading, ['', '2.22', '3.33', '4.44']).replace(
+      'less than 850 kilograms',
+      'less than 849.50 kilograms',
+    );
+    expect(() => parLetterPrices(density, '2031-01')).toThrow(
+      /2031-01: a number where no par price stands$/,
+    );
+    const inline = letter(heading, ['1.11', '2.22', '3.33', '4.44']).replace(
+      'Heavy Oil\n3.33',
+      'Heavy Oil 3.33',
+    );
+    expect(() => parLetterPrices(inline, '2031-01')).toThrow(/a number where no par price stands/);
+    const trailing = letter(heading, ['1.11', '2.22 per m3', '3.33', '4.44']);
+    expect(() => parLetterPrices(trailing, '2031-01')).toThrow(
+      /a number where no par price stands/,
+    );
+    // F-350-R1-01: a density cut over three lines, alone on its own, with the price missing.
+    const wrapped = letter(heading, ['', '2.22', '3.33', '4.44']).replace(
+      'Light Oil less than 850 kilograms per cubic metre ',
+      'Light Oil less than\n849.50\nkilograms per cubic metre',
+    );
+    expect(() => parLetterPrices(wrapped, '2031-01')).toThrow(
+      /2031-01: a par price row not in a form the reader takes$/,
+    );
+    // Any other wording between a name and its price.
+    const worded = letter(heading, ['1.11', '2.22', '3.33', '4.44']).replace(
+      'Heavy Oil\n3.33',
+      'Heavy Oil\nposted\n3.33',
+    );
+    expect(() => parLetterPrices(worded, '2031-01')).toThrow(/a par price row not in a form/);
+  });
+
+  it('refuses a row missing, repeated or without exactly one price', () => {
+    const heading = 'Par Prices for January 2031 Production Month';
+    const text = letter(heading, ['1.11', '2.22', '3.33', '4.44']);
+    const cases: [string, string, RegExp][] = [
+      ['no medium row', text.replace('Medium Oil', 'Middle'), /row missing or repeated/],
+      ['two light rows', text.replace('Heavy Oil\n', 'Light Oil\n'), /row missing or repeated/],
+      ['ultra heavy as heavy', text.replace('Ultra Heavy Oil', 'Heavy Oil'), /missing or repeated/],
+      ['a row with no price', letter(heading, ['1.11', '', '3.33', '4.44']), /exactly one price/],
+      ['a row with two prices', text.replace('\n3.33\n', '\n3.33\n3.34\n'), /exactly one price/],
+      [
+        'a price before every name',
+        text.replace('$/M3\n', '$/M3\n9.99\n'),
+        /before its row's name/,
+      ],
+    ];
+    for (const [what, letterText, reason] of cases) {
+      expect(() => parLetterPrices(letterText, '2031-01'), what).toThrow(reason);
+    }
+    // The prices in a column after all four names: never guessed.
+    const column = [
+      heading,
+      '$/M3',
+      'Light Oil',
+      'Medium Oil',
+      'Heavy Oil',
+      'Ultra Heavy Oil',
+      '1.11',
+      '2.22',
+      '3.33',
+      '4.44',
+      'For further information',
+    ].join('\n');
+    expect(() => parLetterPrices(column, '2031-01')).toThrow(/exactly one price/);
+    // A word holding a name is not one.
+    expect(() =>
+      parLetterPrices(text.replace('Medium Oil', 'Heavyweight crude'), '2031-01'),
+    ).toThrow(/row missing or repeated/);
+    // F-350-R1-02: a grade the reader does not know is never read as one it does.
+    expect(() =>
+      parLetterPrices(text.replace('\nHeavy Oil\n', '\nExtra-Heavy Oil\n'), '2031-01'),
+    ).toThrow(/row missing or repeated/);
+    expect(() =>
+      parLetterPrices(text.replace('\n4.44', '\n4.44\nExtra-Heavy Oil'), '2031-01'),
+    ).toThrow(/a par price row not in a form the reader takes/);
+  });
+
+  it('names no amount when it refuses a letter', () => {
+    const heading = 'Par Prices for January 2031 Production Month';
+    for (const text of [
+      letter(heading, ['1.11', '2.22', '3.33', '4.44']).replace('\n3.33\n', '\n3.33\n7.77\n'),
+      letter(heading, ['1.11', '2.22 x', '3.33', '4.44']),
+    ]) {
+      let message = '';
+      try {
+        parLetterPrices(text, '2031-01');
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/^2031-01: /);
+      expect(message).not.toMatch(/\d\.\d/);
     }
   });
 

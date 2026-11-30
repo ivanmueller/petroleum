@@ -2,6 +2,17 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-350 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-344 and F-348, F-338 to F-343, F-332-3, F-332-4 and F-332-5 as they stood (F-332-5's with its status brought to Done)
+
+- `689a625` (2026-11-30), pull request #44, **F-332-4**: a price's source is the file that last gave it: a month read at the price on show from another address is recorded (`petro.price_source_changes`), not a version nor a revision; the Prices section and every royalty estimate name the load they read by its number; the month pointed at links each series' own file; one migration (schema version 30), approved by the owner; Deploy run 44 passed, applying it. One design review (54,761 tokens), the full review and one verification (87,473 and 29,556 tokens), which approved: round 2 of 3 (`docs/reviews/F-332-4.md`).
+
+| ID | What | Status |
+|---|---|---|
+| F-338 to F-343 | Petrinex's lines and records read (F-338 to F-341), F-342 closed with no code, the price reader (F-343). High, sections B and F | Done: pull requests #28 to #39, 2026-11-28 to 2026-11-30. The rows as they stood: `docs/CHANGELOG.md` |
+| F-344, F-348 | Two loads never overlap: every loader takes its turn; the switch-over done by the owner. Governance | Done: pull request #45 (`97f1aab`), 2026-11-30; Deploy run 45 passed. The rows: `docs/CHANGELOG.md` |
+| F-332-3, F-332-4 | A kept price marked on the screens; a price's source is the file that last gave it, each view naming its load by number. High, section F | Done: pull requests #43 (`8e7258f`) and #44 (`689a625`), 2026-11-30; Deploy runs 43 and 44 passed. The rows: `docs/CHANGELOG.md` |
+| F-332-5 | **A price read exactly, or the file refused** (F-332-2-D1-01 to D1-03): an oil price taken whole ("1,234.56"; the owner, 2026-11-30), a sign before it refused; a sheet's or the gas table's amount it cannot take refuses the file; the guard of 50 revisions with its own code (PR050) after its counts; no amount in an error. High, section F | Done: pull request #46, `fe784a8`, 2026-11-30 (`docs/reviews/F-332-5.md`); its observation is F-349 |
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-332-5 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-344 and F-348 as they stood (their status brought to Done), and F-331's
 
 - `8e7258f` (2026-11-30), pull request #43, **F-332-3**: a kept price marked: the Prices screen names the latest load (its day and time in Alberta) and the problems it recorded, and marks each kept price with when it was last read (its chart's readout, a hollow circle, a star in the table, a list of the period's kept prices); the royalty estimate uses a kept price and says so beside the figures, and when it can change later rates through C*; no migration; Deploy run 43 passed. One design review (51,300 tokens), the full review and two verifications (69,849, 32,634 and 26,221 tokens), which approved: round 3 of 3 (`docs/reviews/F-332-3.md`). D1-06 deferred to F-332-4.
