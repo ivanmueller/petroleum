@@ -131,23 +131,74 @@ const cellText = (html: string, tag = '') =>
     .replace(/&ndash;|&#8211;|&#x2013;/gi, '\u2013')
     .trim();
 
+/** A whole tag, quoted attributes included, so a quoted ">" does not end it (F-356-D1-02). */
+const WHOLE_TAG = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+/**
+ * The tags that may stand in a gas archive year: inline ones only (F-356; the owner, 2026-11-30).
+ * The province's page writes each year as a link (2026-11-30). Any other tag, a break or a block
+ * of any kind, is not listed, so it refuses: a list of breaks could never be complete (D1-01).
+ */
+const YEAR_TAGS = /^<\s*\/?\s*(?:a|abbr|b|em|font|i|mark|small|span|strong|sub|sup|u)(?=[\s/>])/i;
+
+/** A character reference as its character: `&nbsp;`, decimal and hexadecimal (F-356-D1-03). */
+function decodeReferences(text: string): string {
+  return text.replace(/&(?:nbsp|#(\d{1,7})|#x([0-9a-f]{1,6}));/gi, (whole, dec, hex) => {
+    if (dec === undefined && hex === undefined) return '\u00a0';
+    const code = dec !== undefined ? Number(dec) : Number.parseInt(String(hex), 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
+/**
+ * The year of a gas archive row's first cell (F-356): four ASCII digits with nothing but inline
+ * tags and outer spaces around them; `none` for a cell with no digit (a heading); `refused` for
+ * anything else with a digit in it: a break or a block tag, a space or a character between the
+ * digits, a tag left open.
+ */
+function yearOf(html: string): { year: number } | 'none' | 'refused' {
+  let other = false;
+  const text = decodeReferences(
+    html.replace(WHOLE_TAG, (tag) => {
+      if (!YEAR_TAGS.test(tag)) other = true;
+      return '';
+    }),
+  ).trim();
+  if (!/\d/.test(text)) return 'none';
+  return !other && /^\d{4}$/.test(text) ? { year: Number(text) } : 'refused';
+}
+
 /**
  * The gas reference prices of the province's price archive (Table 1 of
  * https://www.alberta.ca/alberta-natural-gas-reference-price): one row a year, twelve months.
- * Months not yet published are blank and left out.
+ * Months not yet published are blank and left out. A row whose first cell holds a digit is a
+ * year row: its year written plainly and twelve months, or the archive is refused, naming the
+ * row (F-356); a table inside the table refuses it too, as its rows cannot be told apart (D1-04).
  */
 export function gasReferenceTable(html: string): PriceRow[] {
   const start = html.indexOf('Table 1.');
   if (start < 0) return [];
   const end = html.indexOf('</table>', start);
   const table = html.slice(start, end < 0 ? undefined : end);
+  if ((table.match(/<table\b/gi) ?? []).length > 1) {
+    throw new PriceSheetError('the gas price archive holds a table inside its table');
+  }
   const rows: PriceRow[] = [];
+  let position = 0;
   for (const row of table.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
-    const cells = [...(row[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c, i) =>
-      cellText(c[1] ?? '', i === 0 ? '' : ' '),
-    );
-    const year = Number(cells[0]);
-    if (cells.length !== 13 || !Number.isInteger(year) || year < 1994 || year > 2100) continue;
+    position++;
+    const raw = [...(row[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1] ?? '');
+    const first = raw[0];
+    if (first === undefined) continue;
+    const found = yearOf(first);
+    if (found === 'none') continue;
+    if (found === 'refused' || raw.length !== 13) {
+      throw new PriceSheetError(
+        `row ${String(position)} of the gas price archive: its year is not written plainly, or it has not twelve months`,
+      );
+    }
+    const year = found.year;
+    if (year < 1994 || year > 2100) continue;
+    const cells = raw.map((c) => cellText(c, ' '));
     cells.slice(1).forEach((cell, i) => {
       const month = monthKey(year, i + 1);
       // A blank cell is a month not yet published; anything else is a price read exactly, or the
