@@ -2,6 +2,7 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+<<<<<<< HEAD
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-353 (word for word): the two oldest lines of "Latest merges"; the tracker's rows of F-353 (its status brought to Done), F-332 and F-332-3 to F-332-5
 
 - `ef00336` (2026-11-30), pull request #48, **F-332-2**: the price workflow switched on, by hand only (no schedule until its first run is reconciled, F-332-6); its schema check raised to 30; nine loaders on, two held off; approved by the owner; Deploy run 48 passed. One design review (60,137 tokens), the full review and one verification (100,566 and 38,813 tokens), which approved: round 2 of 3 (`docs/reviews/F-332-2.md`). R1-01 fixed by F-350 first; R1-02 deferred to F-351.
@@ -14,6 +15,8 @@ Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATUR
 | F-332 | A price load never replaces a complete set with a partial one. High, section F | Done: pull request #41, `a69c91e`, 2026-11-30 (`docs/reviews/F-332.md`); Deploy run 41 passed. Full row: `docs/CHANGELOG.md`. Next, in this order: F-344, F-332-2 |
 | F-332-3 to F-332-5 | A kept price marked on the screens; a price's source and each view's load; a price read exactly, or the file refused. High, section F | Done: pull requests #43, #44 and #46, 2026-11-30. The rows: `docs/CHANGELOG.md` |
 
+=======
+>>>>>>> origin/main
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-353 (word for word): the oldest line of "Latest merges"; the tracker's row of F-352 (its status brought to Done)
 
 - `24a8d2e` (2026-11-30), pull request #47, **F-350**: each oil par price bound to its row's name, in any order (F-332-2-R1-01, a P1); a number where no price stands, text other than the letters' own density wording, or a grade word it cannot name refuses the letter; the 178 letters listed for their own month read as before (by shape only); no migration; Deploy run 47 passed. One design review (28,390 tokens), the full review and one verification (46,482 and 31,016 tokens), which approved: round 2 of 3 (`docs/reviews/F-350.md`).
