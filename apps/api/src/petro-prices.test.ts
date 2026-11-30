@@ -226,6 +226,27 @@ describe('pricesAnswer', () => {
       expect(gapsOf(again, 'propane_reference')).toEqual([`2030-02 not-read ${SCAN}`]);
     });
 
+    it('a month’s own sheet read beside another month’s sheet set aside, in one load: none published (F-351-R2-01)', () => {
+      const answer = pricesAnswer(
+        LOAD,
+        [
+          { ...propane('2030-01'), read_by: '12' },
+          { ...propane('2030-03'), read_by: '12' },
+          {
+            ...row({ series: 'ethane_par', month: '2030-02', source_url: SHEET }),
+            read_by: '12',
+          },
+        ],
+        {
+          unread: [
+            unread({ first_month: '2030-02', url: `${SCAN}#for-2031-02`, reason: 'other-month' }),
+          ],
+          withdrawn: [],
+        },
+      );
+      expect(gapsOf(answer, 'propane_reference')).toEqual([]);
+    });
+
     it('takes the newest load’s files for a month; a scan only when all are scans', () => {
       const answer = pricesAnswer(LOAD, [propane('2030-01'), propane('2030-03')], {
         unread: [

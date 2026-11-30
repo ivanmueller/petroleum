@@ -53,9 +53,10 @@ function monthsBetween(first: string, last: string): string[] {
  * months with no price labelled (F-351), by one rule, in this order:
  * 1. withdrawn: the series' latest version of the month is withdrawn (F-355);
  * 2. none published (no label): the gas archive is never unread (a run that cannot read it loads
- *    nothing); nor is a month whose file of this kind a load read after the newest load that
- *    recorded it not read (a price of that kind on show, last read by that later load: it holds no
- *    price for this series; F-351-R1-01);
+ *    nothing); nor is a month whose file of this kind a load read at or after the newest load
+ *    that recorded it not read (a price of that kind on show, last read by that load or a later
+ *    one: it holds no price for this series; F-351-R1-01). The same load can read a month's own
+ *    sheet and set aside another month's sheet listed for it (F-343): read wins (F-351-R2-01);
  * 3. not read: the newest load that recorded a file of this kind not read for the month, whatever
  *    later listings say (F-351-D1-04), unless a later load read it (2); a scan only when every
  *    such file of that load is a scan; its lowest address;
@@ -146,7 +147,7 @@ export function pricesAnswer(
       const failed = unread.get(`${kind}|${month}`);
       if (!failed || failed.files.length === 0) continue;
       const readBy = read.get(`${kind}|${month}`);
-      if (readBy !== undefined && readBy > failed.load) continue;
+      if (readBy !== undefined && readBy >= failed.load) continue;
       const files = failed.files;
       const lowest = [...files].sort((a, b) => a.url.localeCompare(b.url))[0];
       if (!lowest) continue;
