@@ -162,6 +162,116 @@ describe('gasReferenceTable', () => {
   it('reads nothing without the archive', () => {
     expect(gasReferenceTable('<p>No table</p>')).toEqual([]);
   });
+
+  // F-356: a year written plainly, with inline tags only, or the archive is refused, naming the
+  // row, never a price.
+  describe('a year not written plainly (F-356)', () => {
+    const refusal = (page: string) => {
+      try {
+        gasReferenceTable(page);
+      } catch (error) {
+        expect(error).toBeInstanceOf(PriceSheetError);
+        return (error as Error).message;
+      }
+      return 'read';
+    };
+    const year = (cell: string) => html.replace('>2026</a>', `>${cell}</a>`);
+    const ROW =
+      'row 2 of the gas price archive: its year is not written plainly, or it has not twelve months';
+
+    it('refuses a year split by a break, a block, a space or a character', () => {
+      for (const cell of [
+        '20<br>26',
+        '20<br/>26',
+        '20<BR class="x">26',
+        '20</p><p>26',
+        // Any block, not only the ones a list would name (F-356-D1-01).
+        '20<section>26</section>',
+        '20<pre>26</pre>',
+        '20<!-- -->26',
+        '20 26',
+        '20&nbsp;26',
+        '20\n26',
+        // Encoded spaces (F-356-D1-03).
+        '20&#32;26',
+        '20&#160;26',
+        '20&#xA0;26',
+        '20&#x20;26',
+        '20-26',
+        '202',
+        '20266',
+        // Digits that could be hidden or moved (F-356-R1-01): only a bare inline tag, or a link.
+        '<span hidden>20</span>26',
+        '20<span style="display:none">99</span>26',
+        '<span class="x">2026</span>',
+        '<a hidden href="x">2026</a>',
+        '<sup>2026</sup>',
+      ]) {
+        expect(refusal(year(cell)), cell).toBe(ROW);
+      }
+    });
+
+    it('reads a year with inline tags, quoted attributes and outer spaces', () => {
+      for (const cell of [
+        '20<span>26</span>',
+        '<strong>2026</strong>',
+        ' 2026 ',
+        '2026&nbsp;',
+        '&#32;2026',
+        '<a href="https://open.alberta.ca/x" target="_blank" rel="noopener" title="Year">2026</a>',
+        '<a href="https://open.alberta.ca/x"><strong>2026</strong></a>',
+      ]) {
+        expect(gasReferenceTable(year(cell))[0], cell).toEqual({
+          series: 'gas_reference',
+          month: '2026-01',
+          price: '1.11',
+        });
+      }
+    });
+
+    it('refuses the archive for markup inside an attribute, which could cut a row (F-356-R1-02)', () => {
+      const MARKUP = 'the gas price archive holds markup inside an attribute';
+      for (const cell of [
+        '<a title="See </tr> markup">2026</a>',
+        '20<span title="a > b">26</span>',
+        '20<br title="a > b">26',
+        // A tag left open runs into the next one.
+        '20<span 26',
+      ]) {
+        expect(refusal(year(cell)), cell).toBe(MARKUP);
+      }
+    });
+
+    it('finds the archive’s own table when its caption is inside it (F-356-R1-03)', () => {
+      const captioned = html
+        .replace(
+          '<p><strong>Table 1.</strong>&nbsp;Monthly prices</p><table class="table">',
+          '<table class="table"><caption>Table 1. Monthly prices</caption>',
+        )
+        .replace('<tr><td><a', '<tr class="r"><td><a');
+      expect(gasReferenceTable(captioned)).toHaveLength(14);
+      expect(
+        refusal(captioned.replace('>2026</a>', '>20<table><tr><th>Note</th></tr></table>26</a>')),
+      ).toBe('the gas price archive holds a table inside its table');
+    });
+
+    it('refuses a year row without twelve months, and a table inside the table', () => {
+      expect(refusal(html.replace('<td class="goa-table-number">1.11</td>', ''))).toBe(ROW);
+      // A table in a year cell, with rows before and after it (F-356-D1-04).
+      expect(refusal(year('20<table><tbody><tr><td>26</td></tr></tbody></table>'))).toBe(
+        'the gas price archive holds a table inside its table',
+      );
+    });
+
+    it('skips a heading or note with no digit, and names no price in a refusal', () => {
+      const note = html.replace(
+        '<tbody>',
+        '<tbody><tr><td><em>Year</em></td><td>Jan</td></tr><tr><td><div>Note</div></td></tr>',
+      );
+      expect(gasReferenceTable(note)).toHaveLength(14);
+      expect(refusal(year('20<br>26'))).not.toMatch(/1\.11|2\.22|2026/);
+    });
+  });
 });
 
 describe('sheetMonth', () => {
