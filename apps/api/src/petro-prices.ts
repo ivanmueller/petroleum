@@ -53,11 +53,12 @@ function monthsBetween(first: string, last: string): string[] {
  * months with no price labelled (F-351), by one rule, in this order:
  * 1. withdrawn: the series' latest version of the month is withdrawn (F-355);
  * 2. none published (no label): the gas archive is never unread (a run that cannot read it loads
- *    nothing), and a month whose file the latest load read (a price of the same kind of file on
- *    show for it, not kept) holds no price for this series;
+ *    nothing); nor is a month whose file of this kind a load read after the newest load that
+ *    recorded it not read (a price of that kind on show, last read by that later load: it holds no
+ *    price for this series; F-351-R1-01);
  * 3. not read: the newest load that recorded a file of this kind not read for the month, whatever
- *    later listings say (F-351-D1-04); a scan only when every such file of that load is a scan; its
- *    lowest address;
+ *    later listings say (F-351-D1-04), unless a later load read it (2); a scan only when every
+ *    such file of that load is a scan; its lowest address;
  * 4. none published otherwise.
  */
 export function pricesAnswer(
@@ -76,8 +77,10 @@ export function pricesAnswer(
     return at;
   };
   const points = new Map<string, PricePoint[]>();
-  // The months the latest load read, by kind of file: a price of that kind on show and not kept.
-  const read = new Set<string>();
+  // The last load that read each kind of file for each month: a price of that kind on show, and
+  // the load that last read it (the latest load's when not kept).
+  const latestLoad = load && /^\d+$/.test(load.id) ? BigInt(load.id) : null;
+  const read = new Map<string, bigint>();
   for (const row of rows) {
     const at = source(row.source_url);
     const list = points.get(row.series) ?? [];
@@ -85,7 +88,15 @@ export function pricesAnswer(
       row.kept_from ? [row.month, row.price, at, row.kept_from] : [row.month, row.price, at],
     );
     points.set(row.series, list);
-    if (!row.kept_from) read.add(`${String(seriesSource(row.series))}|${row.month}`);
+    const by =
+      row.read_by !== undefined && /^\d+$/.test(row.read_by)
+        ? BigInt(row.read_by)
+        : row.kept_from
+          ? null
+          : latestLoad;
+    const readKey = `${String(seriesSource(row.series))}|${row.month}`;
+    const before = read.get(readKey);
+    if (by !== null && (before === undefined || by > before)) read.set(readKey, by);
   }
   const listed = PRICE_SERIES.filter((s) => points.has(s.key));
 
@@ -131,9 +142,12 @@ export function pricesAnswer(
         gaps.push([month, 'withdrawn', source(away)]);
         continue;
       }
-      if (kind === 'gas' || kind === null || read.has(`${kind}|${month}`)) continue;
-      const files = unread.get(`${kind}|${month}`)?.files;
-      if (!files || files.length === 0) continue;
+      if (kind === 'gas' || kind === null) continue;
+      const failed = unread.get(`${kind}|${month}`);
+      if (!failed || failed.files.length === 0) continue;
+      const readBy = read.get(`${kind}|${month}`);
+      if (readBy !== undefined && readBy > failed.load) continue;
+      const files = failed.files;
       const lowest = [...files].sort((a, b) => a.url.localeCompare(b.url))[0];
       if (!lowest) continue;
       const scanned = files.every((f) => f.reason === 'scanned');

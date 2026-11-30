@@ -92,6 +92,7 @@ describe('prices as petro_api', () => {
         lastMonth: '1994-01',
         unread: 1,
       });
+      // Each with the load that last read it (F-351-R1-01).
       expect(rows.filter((r) => r.series === SERIES)).toEqual([
         {
           series: SERIES,
@@ -100,6 +101,7 @@ describe('prices as petro_api', () => {
           unit: '$/m3',
           source_url: 'https://open.alberta.ca/example.pdf',
           kept_from: null,
+          read_by: second?.id,
         },
         {
           series: SERIES,
@@ -108,6 +110,7 @@ describe('prices as petro_api', () => {
           unit: '$/m3',
           source_url: 'https://www.alberta.ca/example',
           kept_from: first?.loaded_at.toISOString(),
+          read_by: first?.id,
         },
       ]);
     } finally {

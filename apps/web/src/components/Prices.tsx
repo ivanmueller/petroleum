@@ -255,7 +255,11 @@ function PriceChart({
   // From zero, unless a price is below it (a differential); a flat line sits in the middle.
   const min = Math.min(0, ...known);
   const max = Math.max(0, ...known);
-  const last = values.reduce<number>((found, v, i) => (v === null ? found : i), -1);
+  // The latest month with a price or a gap the route explains (F-351-R1-03).
+  const last = values.reduce<number>(
+    (found, v, i) => (v === null && gaps[i] === undefined ? found : i),
+    -1,
+  );
   const shown = at ?? last;
   const price = shown >= 0 ? (prices[shown] ?? null) : null;
   const step = values.length > 1 ? W / (values.length - 1) : 0;

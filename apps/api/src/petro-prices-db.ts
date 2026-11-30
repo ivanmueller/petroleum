@@ -18,6 +18,11 @@ export interface PriceDbRow {
   source_url: string;
   /** When the load that last read it ran, when the latest load did not read it (kept); else null. */
   kept_from: string | null;
+  /**
+   * The number of the load that last read it, as decimal text (F-351-R1-01): the latest load's
+   * when it read it. Absent from rows made before F-351.
+   */
+  read_by?: string;
 }
 
 /**
@@ -98,10 +103,14 @@ export function priceQueries(sql: postgres.Sql): PricesDatabase {
                  to_char(last_month, 'YYYY-MM') as last_month, cardinality(unread) as unread
           from petro.price_loads order by id desc limit 1`;
         const rows = await tx<(Omit<PriceDbRow, 'kept_from'> & { kept_from: Date | null })[]>`
-          select series, to_char(month, 'YYYY-MM') as month, price::text as price, unit,
-                 source_url, kept_from
-          from petro.reference_prices_current
-          order by series, month`;
+          select c.series, to_char(c.month, 'YYYY-MM') as month, c.price::text as price, c.unit,
+                 c.source_url, c.kept_from,
+                 coalesce(k.last_read_load_id, l.id)::text as read_by
+          from petro.reference_prices_current c
+          cross join (select max(id) as id from petro.price_loads) l
+          left join petro.price_load_kept k
+            on k.load_id = l.id and k.series = c.series and k.month = c.month
+          order by c.series, c.month`;
         // Every load's, newest first: a later listing that leaves a file out does not take its
         // status away (F-351-D1-04).
         const unread = await tx<UnreadDbRow[]>`

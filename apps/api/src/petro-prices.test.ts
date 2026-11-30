@@ -178,6 +178,54 @@ describe('pricesAnswer', () => {
       expect(gapsOf(answer, 'propane_reference')).toEqual([`2030-02 scanned ${SCAN}`]);
     });
 
+    it('a failure a later load resolved stays resolved when the file is later left out (F-351-R1-01)', () => {
+      // Load 9 could not fetch February's sheet; load 10 read it (ethane, no propane); load 12,
+      // the latest, did not list it, so ethane is kept, last read by load 10.
+      const answer = pricesAnswer(
+        LOAD,
+        [
+          { ...propane('2030-01'), read_by: '12' },
+          { ...propane('2030-03'), read_by: '12' },
+          {
+            ...row({
+              series: 'ethane_par',
+              month: '2030-02',
+              source_url: SHEET,
+              kept_from: '2030-01-01T00:00:00.000Z',
+            }),
+            read_by: '10',
+          },
+        ],
+        {
+          unread: [unread({ first_month: '2030-02', load_id: '9', reason: 'not-fetched' })],
+          withdrawn: [],
+        },
+      );
+      expect(gapsOf(answer, 'propane_reference')).toEqual([]);
+      // Failed again after that read (load 11): not read once more.
+      const again = pricesAnswer(
+        LOAD,
+        [
+          { ...propane('2030-01'), read_by: '12' },
+          { ...propane('2030-03'), read_by: '12' },
+          {
+            ...row({
+              series: 'ethane_par',
+              month: '2030-02',
+              source_url: SHEET,
+              kept_from: '2030-01-01T00:00:00.000Z',
+            }),
+            read_by: '10',
+          },
+        ],
+        {
+          unread: [unread({ first_month: '2030-02', load_id: '11', reason: 'not-fetched' })],
+          withdrawn: [],
+        },
+      );
+      expect(gapsOf(again, 'propane_reference')).toEqual([`2030-02 not-read ${SCAN}`]);
+    });
+
     it('takes the newest load’s files for a month; a scan only when all are scans', () => {
       const answer = pricesAnswer(LOAD, [propane('2030-01'), propane('2030-03')], {
         unread: [

@@ -142,8 +142,13 @@ describe('a month with no price (F-351)', () => {
     expect(chart.getAttribute('aria-label')).toMatch(
       /to Feb 2031; .*; 2 months not read; 1 months withdrawn$/,
     );
-    // The newest month is the one not read: the readout says so, with no reason given.
-    expect(screen.getByText('not read')).toBeInTheDocument();
+    // The newest month is the one not read: the chart's own readout says so at first, with no
+    // reason given (F-351-R1-03), not the last price.
+    const readout = screen
+      .getAllByText('not read')
+      .filter((e) => e.className === 'text-foreground');
+    expect(readout).toHaveLength(1);
+    expect(screen.queryByText('$40.0000')).not.toBeInTheDocument();
     expect(
       screen.getByText(/A gap is a month with no price: none published by the province, not read/),
     ).toBeInTheDocument();

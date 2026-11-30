@@ -332,6 +332,9 @@ function sql(file, grainBytes) {
   const out = [
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
+    // The files not read are written from schema 32 (F-351-R1-04): an older database refuses the
+    // load at once, nothing written, until Deploy has applied the migration.
+    "do $$ begin if petro.schema_version() < 32 then raise exception using errcode = 'PR032', message = 'The oil and gas database is older than schema 32: run Deploy first; nothing was loaded.'; end if; end $$;",
     'lock table petro.price_loads, petro.reference_prices, petro.price_load_kept, petro.price_source_changes, petro.price_load_unread in exclusive mode;',
     'create temp table incoming (series text not null, month date not null, price numeric(12, 4) not null, unit text not null, source_url text not null, primary key (series, month)) on commit drop;',
     'copy incoming (series, month, price, unit, source_url) from stdin with (format csv);',
