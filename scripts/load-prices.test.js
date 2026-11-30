@@ -43,21 +43,64 @@ describe('load-prices.js sql', () => {
         { series: 'gas_reference', month: '2030-01', price: '1.110', source: GAS },
         { series: 'oil_light_par', month: '2031-01', price: '0.00', source: LETTER },
       ],
-      unread: ["https://open.alberta.ca/x'y.pdf", 'https://example.test/not-ours.pdf'],
+      unread: [
+        {
+          url: "https://open.alberta.ca/x'y.pdf",
+          kind: 'sheet',
+          first: '2030-01',
+          last: '2030-01',
+          reason: 'scanned',
+        },
+        { url: LETTER, kind: 'letter', first: '2030-02', last: '2030-02', reason: 'not-fetched' },
+        { url: LETTER, kind: 'letter', first: '2030-03', last: '2030-03', reason: 'not-fetched' },
+        {
+          url: 'https://open.alberta.ca/z.pdf',
+          kind: 'sheet',
+          first: null,
+          last: null,
+          reason: 'unlisted',
+        },
+        // Not the province's: left out, as before.
+        {
+          url: 'https://example.test/not-ours.pdf',
+          kind: 'sheet',
+          first: null,
+          last: null,
+          reason: 'unlisted',
+        },
+      ],
     });
     const result = run('sql', path, '1000');
     assert.equal(result.status, 0, result.stderr);
     const sql = result.stdout;
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nset local lock_timeout = '10min';\nselect pg_advisory_xact_lock\(732303230325\);\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nlock table petro\.price_loads, petro\.reference_prices, petro\.price_load_kept, petro\.price_source_changes in exclusive mode;\ncreate temp table incoming /,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nset local lock_timeout = '10min';\nselect pg_advisory_xact_lock\(732303230325\);\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nlock table petro\.price_loads, petro\.reference_prices, petro\.price_load_kept, petro\.price_source_changes, petro\.price_load_unread in exclusive mode;\ncreate temp table incoming /,
     );
     assert.match(sql, /"gas_reference","2030-02-01","2.22","\$\/GJ","https:\/\/www\.alberta\.ca\//);
     assert.match(sql, /"oil_light_par","2031-01-01","0.00","\$\/m3",/);
     assert.equal(sql.includes('1.110'), false);
     assert.match(
       sql,
-      /insert into petro\.price_loads \(prices, first_month, last_month, unread, versions_added, revised, kept, sources_changed\) values \(3, '2030-01-01', '2031-01-01', array\['https:\/\/open\.alberta\.ca\/x''y\.pdf'\]::text\[\], /,
+      /insert into petro\.price_loads \(prices, first_month, last_month, unread, versions_added, revised, kept, sources_changed\) values \(3, '2030-01-01', '2031-01-01', array\['https:\/\/open\.alberta\.ca\/x''y\.pdf', '[^']+IL-2030-43\.pdf', '[^']+IL-2030-43\.pdf', 'https:\/\/open\.alberta\.ca\/z\.pdf'\]::text\[\], /,
+    );
+    // F-351: each file not read, its kind, months and why, after the load's own row.
+    assert.ok(
+      sql.includes(
+        [
+          'copy unread_files (url, kind, first_month, last_month, reason) from stdin with (format csv);',
+          `"https://open.alberta.ca/x'y.pdf","sheet","2030-01-01","2030-01-01","scanned"`,
+          `"${LETTER}","letter","2030-02-01","2030-02-01","not-fetched"`,
+          `"${LETTER}","letter","2030-03-01","2030-03-01","not-fetched"`,
+          '"https://open.alberta.ca/z.pdf","sheet",,,"unlisted"',
+          '\\.',
+        ].join('\n'),
+      ),
+    );
+    assert.equal(sql.includes('example.test'), false);
+    assert.ok(
+      sql.indexOf('insert into petro.price_load_unread') >
+        sql.indexOf('insert into petro.price_loads'),
     );
     assert.match(sql, /More than 50 prices on show would be revised at once/);
     // F-332-5: the counts before the guard, and the guard's own code.
@@ -116,6 +159,41 @@ describe('load-prices.js sql', () => {
     assert.match(result.stderr, /Two prices for one series and month \(gas_reference\|2030-01\)/);
   });
 
+  test('refuses an unread file not in the fetch step’s shape (F-351)', () => {
+    const row = { series: 'gas_reference', month: '2030-01', price: '1.11', source: GAS };
+    const good = {
+      url: LETTER,
+      kind: 'letter',
+      first: '2030-01',
+      last: '2030-01',
+      reason: 'scanned',
+    };
+    const cases = [
+      LETTER,
+      { ...good, kind: 'gas' },
+      { ...good, reason: 'lost' },
+      { ...good, first: '2030-02' },
+      { ...good, first: '2030-13', last: '2030-13' },
+      { ...good, first: '1993-12', last: '1993-12' },
+      { ...good, last: null },
+      { ...good, first: null, last: null },
+      { ...good, reason: 'unlisted' },
+      { ...good, url: `${LETTER}${'x'.repeat(2000)}` },
+    ];
+    cases.forEach((u, i) => {
+      const result = run(
+        'sql',
+        file(`unread-${String(i)}.json`, { rows: [row], unread: [u] }),
+        '0',
+      );
+      assert.equal(result.status, 1, JSON.stringify(u));
+      assert.equal(result.stdout, '');
+    });
+    const many = Array.from({ length: 1001 }, () => good);
+    assert.equal(run('sql', file('many.json', { rows: [row], unread: many }), '0').status, 1);
+    assert.equal(run('sql', file('none.json', { rows: [row] }), '0').status, 1);
+  });
+
   test('keeps a refused foreign address as the listing address with its mark (F-343)', () => {
     const marked =
       'https://open.alberta.ca/api/3/action/package_show?id=monthly-reference-price-calculations-2030#not-the-province:1';
@@ -123,7 +201,7 @@ describe('load-prices.js sql', () => {
       'sql',
       file('marked.json', {
         rows: [{ series: 'gas_reference', month: '2030-01', price: '1.11', source: GAS }],
-        unread: [marked],
+        unread: [{ url: marked, kind: 'sheet', first: null, last: null, reason: 'unlisted' }],
       }),
       '0',
     );

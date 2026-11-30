@@ -847,13 +847,13 @@ export function petroleumRoutes(
             'The oil and gas database is being updated. Try again in a few minutes.',
           );
         }
-        const { load, rows } = await petroleum.prices({
+        const { load, rows, unread, withdrawn } = await petroleum.prices({
           userId: ctx.userId,
           organizationId: membership.organizationId,
           role: membership.role,
           requestId: ctx.requestId,
         });
-        return keptJson(c, pricesAnswer(load, rows));
+        return keptJson(c, pricesAnswer(load, rows, { unread, withdrawn }));
       });
     });
   });

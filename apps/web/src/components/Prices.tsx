@@ -28,7 +28,14 @@ export interface PricesAnswer {
     unread: number;
   } | null;
   sources: string[];
-  series: { key: string; name: string; unit: string; points: PricePoint[] }[];
+  series: {
+    key: string;
+    name: string;
+    unit: string;
+    points: PricePoint[];
+    /** Months with no price that are withdrawn or not read (F-351); absent from an older Worker. */
+    gaps?: [month: string, label: string, source: number][];
+  }[];
 }
 
 /**
@@ -85,6 +92,27 @@ export function keptOf(point: readonly unknown[]): { kept: boolean; from: string
   const from = point[3];
   if (typeof from !== 'string' || from === '') return { kept: false, from: null };
   return { kept: true, from: albertaDate(from) };
+}
+
+/** Why a month has no price, when the province did not simply publish none (F-351). */
+export type GapLabel = 'withdrawn' | 'scanned' | 'not-read';
+
+const GAP_LABELS: readonly string[] = ['withdrawn', 'scanned', 'not-read'];
+/** A gap's label as the route sent it, or undefined (none published) for anything else. */
+export const gapLabelOf = (label: unknown): GapLabel | undefined =>
+  typeof label === 'string' && GAP_LABELS.includes(label) ? (label as GapLabel) : undefined;
+
+/**
+ * What a month with no price says (F-351; the owner, 2026-11-30): withdrawn, not read from a scan
+ * (a sheet, or an oil letter), not read for any other cause (the screen names no failure), or
+ * none published.
+ */
+export function gapText(label: GapLabel | undefined, seriesKey: string): string {
+  if (label === 'withdrawn') return 'withdrawn';
+  if (label === 'scanned')
+    return seriesKey.startsWith('oil_') ? 'not read (scanned letter)' : 'not read (scanned sheet)';
+  if (label === 'not-read') return 'not read';
+  return 'none published';
 }
 
 /** "kept, last read 2030-01-01", or "kept" when the date is not known. */
@@ -199,14 +227,17 @@ export function pricePath(values: readonly (number | null)[], min: number, max: 
 }
 
 function PriceChart({
+  seriesKey,
   name,
   unit,
   months,
   prices,
   kept,
+  gaps,
   at,
   onAt,
 }: {
+  seriesKey: string;
   name: string;
   unit: string;
   months: readonly string[];
@@ -214,6 +245,8 @@ function PriceChart({
   prices: readonly (string | null)[];
   /** For each month: undefined when read in the latest load, else when it was last read (or null). */
   kept: readonly (string | null | undefined)[];
+  /** For each month with no price: why, when withdrawn or not read; else undefined. */
+  gaps: readonly (GapLabel | undefined)[];
   at: number | null;
   onAt: (index: number | null) => void;
 }) {
@@ -229,7 +262,11 @@ function PriceChart({
   const value = shown >= 0 ? (values[shown] ?? null) : null;
   const span = max - min;
   const y = value === null ? null : H - 1 - (span > 0 ? (value - min) / span : 0.5) * (H - 3);
-  const missing = values.filter((v) => v === null).length;
+  const gapAt = (label: GapLabel | undefined) =>
+    values.filter((v, i) => v === null && gaps[i] === label).length;
+  const missing = gapAt(undefined);
+  const notRead = gapAt('scanned') + gapAt('not-read');
+  const withdrawn = gapAt('withdrawn');
   // A kept month always has a price: a gap is never marked kept.
   const keptAt = kept.flatMap((k, i) => (k !== undefined && values[i] !== null ? [i] : []));
   const shownKept = shown >= 0 && values[shown] !== null ? kept[shown] : undefined;
@@ -241,7 +278,11 @@ function PriceChart({
         </span>
         <span className="text-muted-foreground tabular-nums">
           {shown >= 0 && months[shown] ? `${monthLabel(months[shown])}: ` : ''}
-          <span className="text-foreground">{price === null ? 'none published' : `$${price}`}</span>
+          <span className="text-foreground">
+            {price === null
+              ? gapText(shown >= 0 ? gaps[shown] : undefined, seriesKey)
+              : `$${price}`}
+          </span>
           {shownKept !== undefined && <span> ({keptText(shownKept)})</span>}
         </span>
       </div>
@@ -255,6 +296,8 @@ function PriceChart({
         }; highest ${known.length > 0 ? String(Math.max(...known)) : 'none'}, lowest ${
           known.length > 0 ? String(Math.min(...known)) : 'none'
         }${missing > 0 ? `; ${String(missing)} months not published` : ''}${
+          notRead > 0 ? `; ${String(notRead)} months not read` : ''
+        }${withdrawn > 0 ? `; ${String(withdrawn)} months withdrawn` : ''}${
           keptAt.length > 0 ? `; ${String(keptAt.length)} months kept from an earlier load` : ''
         }`}
         onPointerMove={(event) => {
@@ -360,7 +403,13 @@ export function usePrices(organizationId: string, token: string): Prices {
       const s = bySeries.get(key);
       return s && s.points.length > 0 ? [s] : [];
     });
-    const all = list.flatMap((s) => s.points.map((p) => p[0])).sort();
+    // To the last month with a price or a gap the route explains (F-351-D1-01).
+    const all = list
+      .flatMap((s) => [
+        ...s.points.map((p) => p[0]),
+        ...(s.gaps ?? []).flatMap((g) => (gapLabelOf(g[1]) ? [g[0]] : [])),
+      ])
+      .sort();
     const first = all[0];
     const last = all.at(-1);
     if (first === undefined || last === undefined) return { months: [], charts: [] };
@@ -370,6 +419,7 @@ export function usePrices(organizationId: string, token: string): Prices {
     const charts = list
       .map((s) => {
         const byMonth = new Map(s.points.map((p) => [p[0], p]));
+        const gapOf = new Map((s.gaps ?? []).map((g) => [g[0], g]));
         return {
           key: s.key,
           name: s.name,
@@ -381,9 +431,12 @@ export function usePrices(organizationId: string, token: string): Prices {
             const k = keptOf(p);
             return k.kept ? k.from : undefined;
           }),
+          gaps: months.map((m) => (byMonth.has(m) ? undefined : gapLabelOf(gapOf.get(m)?.[1]))),
           sources: months.map((m) => {
             const p = byMonth.get(m);
-            return p ? (answer.sources[p[2]] ?? null) : null;
+            if (p) return answer.sources[p[2]] ?? null;
+            const g = gapOf.get(m);
+            return g && gapLabelOf(g[1]) ? (answer.sources[g[2]] ?? null) : null;
           }),
         };
       })
@@ -399,7 +452,8 @@ export function usePrices(organizationId: string, token: string): Prices {
   if (at !== null && view) {
     for (const c of view.charts) {
       const url = c.sources[at];
-      if (!url || c.prices[at] == null) continue;
+      // A price's own file, or the file of a month withdrawn or not read (F-351).
+      if (!url || (c.prices[at] == null && c.gaps[at] === undefined)) continue;
       const found = pointedSources.find((s) => s.url === url);
       if (found) found.names.push(c.name);
       else pointedSources.push({ url, names: [c.name] });
@@ -476,11 +530,13 @@ export function usePrices(organizationId: string, token: string): Prices {
               {view.charts.map((c) => (
                 <PriceChart
                   key={c.key}
+                  seriesKey={c.key}
                   name={c.name}
                   unit={c.unit}
                   months={view.months}
                   prices={c.prices}
                   kept={c.kept}
+                  gaps={c.gaps}
                   at={at}
                   onAt={setAt}
                 />
@@ -508,16 +564,12 @@ export function usePrices(organizationId: string, token: string): Prices {
                 .{' '}
               </>
             ) : null}
-            A gap is a month the province published no price for. Source: Government of Alberta; not
-            the official version.
+            A gap is a month with no price: none published by the province, not read from its file,
+            or withdrawn; pointing at it says which. Source: Government of Alberta; not the official
+            version.
           </p>
           <p className="text-xs text-muted-foreground" data-load>
             Latest load{loadedOn ? `: ${loadedOn}` : ''}.
-            {answer.load.unread > 0
-              ? ` It recorded ${String(answer.load.unread)} ${
-                  answer.load.unread === 1 ? 'problem' : 'problems'
-                } reading the province’s files.`
-              : ''}
             {keptList.length > 0
               ? ' A price marked kept was not among that load’s results: it is kept from an earlier read.'
               : ''}
@@ -560,13 +612,19 @@ export function usePrices(organizationId: string, token: string): Prices {
                         <td className="py-0.5 pr-2 text-muted-foreground">{monthLabel(m)}</td>
                         {view.charts.map((c) => {
                           const k = c.prices[i] == null ? undefined : c.kept[i];
+                          const gap = c.prices[i] == null ? gapText(c.gaps[i], c.key) : undefined;
                           return (
                             <td
                               key={c.key}
                               className="py-0.5 pr-2"
-                              title={k === undefined ? undefined : keptText(k)}
+                              title={gap ?? (k === undefined ? undefined : keptText(k))}
                             >
-                              {c.prices[i] ?? '–'}
+                              {c.prices[i] ?? (
+                                <>
+                                  <span aria-hidden="true">–</span>
+                                  <span className="sr-only">{gap}</span>
+                                </>
+                              )}
                               {k !== undefined && (
                                 <>
                                   <span aria-hidden="true">*</span>

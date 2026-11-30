@@ -304,3 +304,46 @@ describe('a withdrawn price is not kept, and a reading of its month is a new pri
     assert.equal(added(), '1 0');
   });
 });
+
+// F-351: each file a load did not read is recorded with its kind, months and why, one row an
+// entry: one address listed for two months is two rows (F-351-D1-02).
+describe('a load records each file it did not read', () => {
+  const entry = (month, reason = 'not-fetched') => ({
+    url: LETTER,
+    kind: 'letter',
+    first: `${Y}-${month}`,
+    last: `${Y}-${month}`,
+    reason,
+  });
+
+  test('one address for two months, and a scan, each its own row of this load', () => {
+    const scan = { ...entry('05', 'scanned'), url: SHEET, kind: 'sheet' };
+    const result = load([gas('01', '1.15')], [entry('03'), entry('04'), scan]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      sql(
+        `select string_agg(kind || ' ' || to_char(first_month, 'YYYY-MM') || ' ' || reason, '; ' order by first_month) from petro.price_load_unread where load_id = ${latest()}`,
+      ),
+      `letter ${Y}-03 not-fetched; letter ${Y}-04 not-fetched; sheet ${Y}-05 scanned`,
+    );
+    assert.equal(
+      sql(`select cardinality(unread) from petro.price_loads where id = ${latest()}`),
+      '3',
+    );
+  });
+
+  test('a later load records its own, and the earlier rows stay', () => {
+    const before = latest();
+    assert.equal(load([gas('01', '1.15')], [entry('04')]).status, 0);
+    assert.equal(
+      sql(`select count(*) from petro.price_load_unread where load_id = ${latest()}`),
+      '1',
+    );
+    assert.equal(
+      sql(`select count(*) from petro.price_load_unread where load_id = ${before}`),
+      '3',
+    );
+    const refused = psql(['-c', `delete from petro.price_load_unread where load_id = ${before}`]);
+    assert.notEqual(refused.status, 0);
+  });
+});

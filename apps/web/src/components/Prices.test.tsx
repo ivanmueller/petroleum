@@ -6,6 +6,8 @@ import { mockApi } from '../test/api';
 import {
   albertaDate,
   albertaTime,
+  gapLabelOf,
+  gapText,
   keptOf,
   loadLabel,
   monthsBetween,
@@ -94,6 +96,104 @@ describe('the months of a period', () => {
   });
 });
 
+describe('a month with no price (F-351)', () => {
+  it('says why, in the owner’s words, and none published for anything else', () => {
+    expect(gapText('withdrawn', 'propane_reference')).toBe('withdrawn');
+    expect(gapText('scanned', 'propane_reference')).toBe('not read (scanned sheet)');
+    expect(gapText('scanned', 'oil_light_par')).toBe('not read (scanned letter)');
+    expect(gapText('not-read', 'propane_reference')).toBe('not read');
+    expect(gapText(undefined, 'propane_reference')).toBe('none published');
+    expect(gapLabelOf('not-fetched')).toBeUndefined();
+    expect(gapLabelOf(3)).toBeUndefined();
+    expect(gapLabelOf('scanned')).toBe('scanned');
+  });
+
+  const SHEET = 'https://open.alberta.ca/dataset/x/resource/y/download/sheet-2031-02.pdf';
+  const GAPS: PricesAnswer = {
+    ...ANSWER,
+    sources: [GAS, LETTER, SHEET],
+    series: [
+      {
+        key: 'propane_reference',
+        name: 'Propane reference price',
+        unit: '$/m3',
+        points: [
+          ['2030-10', '10.0000', 2],
+          ['2031-01', '40.0000', 2],
+        ],
+        gaps: [
+          ['2030-11', 'scanned', 2],
+          ['2030-12', 'withdrawn', 2],
+          // The newest month not read, past the last price (F-351-D1-01).
+          ['2031-02', 'not-read', 2],
+          // A label the screen does not know: none published.
+          ['2031-03', 'lost', 2],
+        ],
+      },
+    ],
+  };
+
+  it('labels each gap, counts them, links their file, and runs to the newest one', async () => {
+    mockApi({ [`GET /petroleum/prices?organization_id=${ORG}`]: () => Response.json(GAPS) });
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('switch', { name: 'Prices' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Propane' }));
+    const chart = screen.getByRole('img', { name: /^Propane reference price/ });
+    expect(chart.getAttribute('aria-label')).toMatch(
+      /to Feb 2031; .*; 2 months not read; 1 months withdrawn$/,
+    );
+    // The newest month is the one not read: the readout says so, with no reason given.
+    expect(screen.getByText('not read')).toBeInTheDocument();
+    expect(
+      screen.getByText(/A gap is a month with no price: none published by the province, not read/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('The last 12 months as a table'));
+    const rows = within(screen.getByRole('table')).getAllByRole('row');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'MonthPropane reference',
+      'Feb 2031–not read',
+      'Jan 203140.0000',
+      'Dec 2030–withdrawn',
+      'Nov 2030–not read (scanned sheet)',
+      'Oct 203010.0000',
+    ]);
+
+    // Pointing at the scanned month: its readout and the province's file.
+    const box = { left: 0, width: 400, top: 0, height: 40, right: 400, bottom: 40, x: 0, y: 0 };
+    chart.getBoundingClientRect = () => ({ ...box, toJSON: () => box });
+    fireEvent.pointerMove(chart, { clientX: 400 / 4 });
+    // The readout, beside the table's cell read aloud.
+    expect(screen.getAllByText('not read (scanned sheet)').map((e) => e.className)).toEqual([
+      'text-foreground',
+      'sr-only',
+    ]);
+    expect(screen.getByRole('link', { name: 'the province’s file' })).toHaveAttribute(
+      'href',
+      SHEET,
+    );
+  });
+
+  it('calls every gap none published for a Worker that sends no reasons', async () => {
+    const old: PricesAnswer = {
+      ...GAPS,
+      series: GAPS.series.map((s) => ({
+        key: s.key,
+        name: s.name,
+        unit: s.unit,
+        points: s.points,
+      })),
+    };
+    mockApi({ [`GET /petroleum/prices?organization_id=${ORG}`]: () => Response.json(old) });
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('switch', { name: 'Prices' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Propane' }));
+    const chart = screen.getByRole('img', { name: /^Propane reference price/ });
+    expect(chart.getAttribute('aria-label')).toMatch(/to Jan 2031; .*; 2 months not published$/);
+    expect(screen.queryByText(/^not read/)).not.toBeInTheDocument();
+  });
+});
+
 describe('usePrices', () => {
   it('is off at first and asks for nothing until switched on', async () => {
     const calls = mockApi({
@@ -130,7 +230,8 @@ describe('usePrices', () => {
       'MonthGas reference',
       'Jan 20314.4400',
       'Dec 20303.3300',
-      'Nov 2030–',
+      // A month with no price: a dash, its reason read aloud (F-351).
+      'Nov 2030–none published',
       'Oct 20301.1100',
     ]);
   });
@@ -194,7 +295,8 @@ describe('kept prices', () => {
     expect(screen.getByText('(kept, last read 2031-02-01)')).toBeInTheDocument();
     expect(screen.getAllByText(/^\(kept, last read/)).toHaveLength(1);
     expect(screen.getByText(/^Latest load: /)).toHaveTextContent(
-      'Latest load: 2031-07-01 22:30 Alberta time. It recorded 2 problems reading the province’s files. A price marked kept was not among that load’s results: it is kept from an earlier read.',
+      // No count of problems: a failure is the programmer's to hear of, not the screen's (F-351).
+      'Latest load: 2031-07-01 22:30 Alberta time. A price marked kept was not among that load’s results: it is kept from an earlier read.',
     );
 
     // Since 1994: every kept price is listed, an old one and one with no date included.

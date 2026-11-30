@@ -20,6 +20,27 @@ export interface PriceDbRow {
   kept_from: string | null;
 }
 
+/**
+ * A file a load did not read (F-351, 20261221010000_petro_price_load_unread.sql): its load, its
+ * kind, the months it is listed for (YYYY-MM, both included) and why. Only files that cover months.
+ */
+export interface UnreadDbRow {
+  /** The load's number as decimal text, so no digit is lost. */
+  load_id: string;
+  url: string;
+  kind: 'sheet' | 'letter';
+  first_month: string;
+  last_month: string;
+  reason: string;
+}
+
+/** A series' month whose latest version is withdrawn (F-355), with that version's own address. */
+export interface WithdrawnDbRow {
+  series: string;
+  month: string;
+  source_url: string;
+}
+
 /** The latest load. */
 export interface PriceLoad {
   /**
@@ -36,8 +57,16 @@ export interface PriceLoad {
 }
 
 export interface PricesDatabase {
-  /** Members: the latest load and every price, by series and month. */
-  prices(ctx: PetroleumContext): Promise<{ load: PriceLoad | null; rows: PriceDbRow[] }>;
+  /**
+   * Members: the latest load, every price by series and month, every file a load did not read that
+   * covers months (F-351), and the months whose latest version is withdrawn (F-355).
+   */
+  prices(ctx: PetroleumContext): Promise<{
+    load: PriceLoad | null;
+    rows: PriceDbRow[];
+    unread: UnreadDbRow[];
+    withdrawn: WithdrawnDbRow[];
+  }>;
 }
 
 /**
@@ -73,7 +102,26 @@ export function priceQueries(sql: postgres.Sql): PricesDatabase {
                  source_url, kept_from
           from petro.reference_prices_current
           order by series, month`;
+        // Every load's, newest first: a later listing that leaves a file out does not take its
+        // status away (F-351-D1-04).
+        const unread = await tx<UnreadDbRow[]>`
+          select load_id::text as load_id, url, kind, to_char(first_month, 'YYYY-MM') as first_month,
+                 to_char(last_month, 'YYYY-MM') as last_month, reason
+          from petro.price_load_unread
+          where first_month is not null
+          order by load_id desc, url, first_month`;
+        const withdrawn = await tx<WithdrawnDbRow[]>`
+          select r.series, to_char(r.month, 'YYYY-MM') as month, r.source_url
+          from (
+            select distinct on (series, month) series, month, load_id, source_url
+            from petro.reference_prices
+            order by series, month, load_id desc
+          ) r
+          join petro.price_withdrawals w using (series, month, load_id)
+          order by r.series, r.month`;
         return {
+          unread,
+          withdrawn,
           load: load
             ? {
                 id: load.id,
