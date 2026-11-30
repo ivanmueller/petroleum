@@ -83,17 +83,25 @@ export function monthOf(name: string, year: string | number): string | null {
 
 // A price as written: digits with a point and up to four decimals, a sign allowed.
 const PRICE = /^-?\d{1,6}(\.\d{1,4})?$/;
-// Digits as written: grouped by commas in threes exactly ("1,234.50"), or not grouped (F-332-5).
-const WRITTEN = /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+/**
+ * A price as written, whole: one "$" at most, only before the digits (before or after a sign);
+ * spaces only at the two ends, after the "$" and after the sign; the digits grouped by commas in
+ * threes exactly ("1,234.50"), or not grouped (F-332-5). Anything inside the digits ("1 2.34",
+ * "1$2.34") is no price, never joined (F-349). Matched on the trimmed text; each run of spaces
+ * follows its own mark, so it reads in linear time.
+ */
+const WRITTEN =
+  /^(?:\$\s*(?:([-\u2212\u2013])\s*)?|([-\u2212\u2013])\s*(?:\$\s*)?)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)$/;
 /**
  * A written price ("$1,234.50") as a decimal string ("1234.50"); null when it is none. A minus sign
  * (U+2212) or an en dash before the digits is a minus; commas only as thousands, so "1,23.40" is
  * none, never 123.40 (F-332-5).
  */
 export function priceOf(text: string): string | null {
-  const plain = text.replace(/[$\s]/g, '').replace(/^[\u2212\u2013]/, '-');
-  if (!WRITTEN.test(plain)) return null;
-  const digits = plain.replaceAll(',', '');
+  const written = WRITTEN.exec(text.trim());
+  if (!written) return null;
+  const sign = (written[1] ?? written[2]) === undefined ? '' : '-';
+  const digits = sign + (written[3] ?? '').replaceAll(',', '');
   return PRICE.test(digits) ? digits : null;
 }
 
@@ -111,7 +119,8 @@ export const samePrice = (a: string, b: string): boolean => canonical(a) === can
 
 const cellText = (html: string) =>
   html
-    .replace(/<[^>]*>/g, '')
+    // A tag is a break: "1<br>2.34" is two pieces, never 12.34 (F-349-D1-03).
+    .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     // A minus written as HTML is read as one (F-332-5-D1-03).
     .replace(/&minus;|&#8722;|&#x2212;/gi, '\u2212')
