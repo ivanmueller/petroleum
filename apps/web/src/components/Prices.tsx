@@ -19,6 +19,8 @@ export type PricePoint =
 
 export interface PricesAnswer {
   load: {
+    /** The load's own number (F-332-4); absent from a Worker before it. */
+    id?: number;
     loadedAt: string;
     prices: number;
     firstMonth: string | null;
@@ -59,6 +61,19 @@ export function albertaTime(iso: string): string | null {
     hourCycle: 'h23',
   }).format(new Date(iso));
   return `${day} ${time} Alberta time`;
+}
+
+/**
+ * A load as a person reads it: its number and its day and time in Alberta ("no. 12, 2030-01-01
+ * 19:30 Alberta time"), so two views can tell which load each read (F-332-4, from
+ * F-332-3-D1-06). Either part is left out when not known; null when neither is.
+ */
+export function loadLabel(load: { id?: number; loadedAt: string }): string | null {
+  const parts = [
+    Number.isSafeInteger(load.id) && (load.id ?? 0) > 0 ? `no. ${String(load.id)}` : null,
+    albertaTime(load.loadedAt),
+  ].filter((p): p is string => p !== null);
+  return parts.length > 0 ? parts.join(', ') : null;
 }
 
 /**
@@ -381,8 +396,18 @@ export function usePrices(organizationId: string, token: string): Prices {
   }, [answer, chosen, period]);
 
   const pointed = at !== null && view ? (view.months[at] ?? null) : null;
-  const pointedSource =
-    at !== null && view ? (view.charts.map((c) => c.sources[at]).find((s) => s) ?? null) : null;
+  // Each series' own source for the month pointed at, one link an address, named by the series it
+  // gave (F-332-4-D1-01): a gas group draws from the gas page and the monthly sheets alike.
+  const pointedSources: { url: string; names: string[] }[] = [];
+  if (at !== null && view) {
+    for (const c of view.charts) {
+      const url = c.sources[at];
+      if (!url || c.prices[at] == null) continue;
+      const found = pointedSources.find((s) => s.url === url);
+      if (found) found.names.push(c.name);
+      else pointedSources.push({ url, names: [c.name] });
+    }
+  }
   const recent = view ? view.months.slice(-12).reverse() : [];
   // Every kept price of the period, newest first, so none is found only by pointing (D1-05).
   const keptList = view
@@ -403,7 +428,7 @@ export function usePrices(organizationId: string, token: string): Prices {
         return view.charts.some((c) => c.prices[i] != null && c.kept[i] !== undefined);
       })
     : false;
-  const loadedOn = answer?.load ? albertaTime(answer.load.loadedAt) : null;
+  const loadedOn = answer?.load ? loadLabel(answer.load) : null;
 
   const section = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
     <MapSection title="Prices" open={open} onToggle={onToggle} on={on} onSwitch={setOn}>
@@ -466,17 +491,23 @@ export function usePrices(organizationId: string, token: string): Prices {
             </div>
           )}
           <p className="text-xs text-muted-foreground">
-            {pointed && pointedSource ? (
+            {pointed && pointedSources.length > 0 ? (
               <>
                 {monthLabel(pointed)}:{' '}
-                <a
-                  href={pointedSource}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline hover:text-foreground"
-                >
-                  the province’s page
-                </a>
+                {pointedSources.map((s, i) => (
+                  <span key={s.url}>
+                    {i > 0 ? '; ' : ''}
+                    <a
+                      href={s.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline hover:text-foreground"
+                    >
+                      the province’s file
+                    </a>{' '}
+                    for {s.names.join(', ')}
+                  </span>
+                ))}
                 .{' '}
               </>
             ) : null}

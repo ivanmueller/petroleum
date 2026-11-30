@@ -11,7 +11,7 @@ import {
 } from '../lib/wellRoyalty';
 import { PanelTiles } from './MapPanel';
 import { useFrac } from './WellFrac';
-import { albertaDate, albertaTime, type PricesAnswer } from './Prices';
+import { albertaDate, loadLabel, type PricesAnswer } from './Prices';
 import { monthLabel, notReadText, useProductions, wellProductionPath } from './Production';
 
 /**
@@ -130,10 +130,10 @@ export function WellRoyalty({
     );
   }
   if (!result) return <p className="text-xs text-muted-foreground">Royalty: loading…</p>;
-  const { estimate, firstLoaded, notRead, outsideHistory, kept, pricesLoadedAt } = result;
+  const { estimate, firstLoaded, notRead, outsideHistory, kept, pricesLoad } = result;
   // Months priced with a price kept from an earlier load (F-332-3): used, and said, in view
   // beside the figures. The load named is the one this estimate read (F-332-3-D1-06).
-  const loadDate = pricesLoadedAt ? albertaTime(pricesLoadedAt) : null;
+  const loadDate = pricesLoad ? loadLabel(pricesLoad) : null;
   const oldestRead = kept.oldestRead ? albertaDate(kept.oldestRead) : null;
   const keptNote =
     kept.months.length > 0 ? (
@@ -251,6 +251,8 @@ export function WellRoyalty({
           paid.
           {firstLabel ? ` Production from ${firstLabel} only.` : ''} Formulas: Government of Alberta
           (version {estimate.version}).
+          {/* Every estimate names the load its prices are from (F-332-4-D1-02). */}
+          {loadDate ? ` Prices from the load ${loadDate}.` : ''}
         </p>
       </details>
     </div>

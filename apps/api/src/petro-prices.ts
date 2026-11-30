@@ -2,8 +2,8 @@ import { PRICE_SERIES } from '@grain/domain';
 
 import type { PriceDbRow, PriceLoad } from './petro-prices-db';
 
-/** The Worker's prices route needs this oil and gas schema (20261218010000, F-332). */
-export const PRICES_SCHEMA_VERSION = 29;
+/** The Worker's prices route needs this oil and gas schema (20261219010000, F-332-4). */
+export const PRICES_SCHEMA_VERSION = 30;
 
 /**
  * One month's price: YYYY-MM, the price as stored (a decimal string), its source's index, and,

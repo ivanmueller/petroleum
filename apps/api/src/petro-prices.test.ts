@@ -35,6 +35,7 @@ const row = (over: Partial<PriceDbRow>): PriceDbRow => ({
   ...over,
 });
 const LOAD = {
+  id: 12,
   loadedAt: '2030-02-01T15:30:00.000Z',
   prices: 3,
   firstMonth: '2030-01',
