@@ -17,8 +17,8 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `24a8d2e` (2026-11-30), pull request #47, **F-350**: each oil par price bound to its row's name, in any order (F-332-2-R1-01, a P1); a number where no price stands, text other than the letters' own density wording, or a grade word it cannot name refuses the letter; the 178 letters listed for their own month read as before (by shape only); no migration; Deploy run 47 started. One design review (28,390 tokens), the full review and one verification (46,482 and 31,016 tokens), which approved: round 2 of 3 (`docs/reviews/F-350.md`).
 - `fe784a8` (2026-11-30), pull request #46, **F-332-5**: a price read exactly, or the file refused: an oil price taken whole ("1,234.56"), a sign, a dash or an odd shape refusing the letter; a sheet's or the gas table's amount it cannot take refuses the file, a minus written as HTML read; the guard of 50 revisions with its own code (PR050) after a line of counts; no amount in an error; no migration; Deploy run 46 passed. One design review (42,557 tokens), the full review and one verification (77,543 and 53,944 tokens), which approved: round 2 of 3 (`docs/reviews/F-332-5.md`). Its observation is F-349.
-- `97f1aab` (2026-11-30), pull request #45, **F-344**: two loads never overlap: every loader's write first takes its turn (a second lock, exclusive, waited for at most ten minutes), then the shared migration lock; a waiting load holds nothing, and a migration waiting goes first; the AER job takes no turn (left to Claude); no migration; Deploy run 45 passed. The owner did the switch-over (F-348): the two scheduled loaders disabled before the merge, enabled after. One design review (63,888 tokens), the full review and one verification (73,453 and 28,433 tokens): round 2 of 3 (`docs/reviews/F-344.md`).
 
 ## Not verified yet
 

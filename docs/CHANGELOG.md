@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md`, moved with F-332-2 (word for word): the oldest line of "Latest merges"
+
+- `97f1aab` (2026-11-30), pull request #45, **F-344**: two loads never overlap: every loader's write first takes its turn (a second lock, exclusive, waited for at most ten minutes), then the shared migration lock; a waiting load holds nothing, and a migration waiting goes first; the AER job takes no turn (left to Claude); no migration; Deploy run 45 passed. The owner did the switch-over (F-348): the two scheduled loaders disabled before the merge, enabled after. One design review (63,888 tokens), the full review and one verification (73,453 and 28,433 tokens): round 2 of 3 (`docs/reviews/F-344.md`).
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-350 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-344 and F-348, F-338 to F-343, F-332-3, F-332-4 and F-332-5 as they stood (F-332-5's with its status brought to Done)
 
 - `689a625` (2026-11-30), pull request #44, **F-332-4**: a price's source is the file that last gave it: a month read at the price on show from another address is recorded (`petro.price_source_changes`), not a version nor a revision; the Prices section and every royalty estimate name the load they read by its number; the month pointed at links each series' own file; one migration (schema version 30), approved by the owner; Deploy run 44 passed, applying it. One design review (54,761 tokens), the full review and one verification (87,473 and 29,556 tokens), which approved: round 2 of 3 (`docs/reviews/F-332-4.md`).
