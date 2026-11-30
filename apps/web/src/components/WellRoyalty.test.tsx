@@ -282,7 +282,7 @@ describe('the royalty section', () => {
         Response.json({
           ...PRICES,
           load: {
-            id: 7,
+            id: '7',
             loadedAt: '2026-09-02T02:00:00.000Z',
             prices: 1,
             firstMonth: '2026-06',

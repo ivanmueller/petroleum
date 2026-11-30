@@ -252,7 +252,7 @@ describe('the load and the sources', () => {
   const SHEET = 'https://open.alberta.ca/dataset/x/resource/y/download/rp203101.pdf';
   const BOTH: PricesAnswer = {
     load: {
-      id: 12,
+      id: '12',
       loadedAt: '2031-07-02T04:30:00.000Z',
       prices: 2,
       firstMonth: '2031-01',
@@ -290,13 +290,22 @@ describe('the load and the sources', () => {
       [GAS, 'the province’s file for Gas reference price'],
       [SHEET, '; the province’s file for Methane par price'],
     ]);
+    // F-332-4-R1-01: leaving the chart for its links keeps the month chosen, so they can be used.
+    fireEvent.pointerLeave(gas);
+    expect(screen.getAllByRole('link', { name: 'the province’s file' })[1]).toHaveAttribute(
+      'href',
+      SHEET,
+    );
   });
 
   it('labels a load without a number by its time alone', () => {
     expect(loadLabel({ loadedAt: '2031-07-02T04:30:00.000Z' })).toBe(
       '2031-07-01 22:30 Alberta time',
     );
-    expect(loadLabel({ id: 3, loadedAt: 'x' })).toBe('no. 3');
-    expect(loadLabel({ id: 0, loadedAt: 'x' })).toBeNull();
+    expect(loadLabel({ id: '3', loadedAt: 'x' })).toBe('no. 3');
+    expect(loadLabel({ id: '0', loadedAt: 'x' })).toBeNull();
+    // A bigint past what a JavaScript number holds keeps every digit (F-332-4-R1-02).
+    expect(loadLabel({ id: '9007199254740993', loadedAt: 'x' })).toBe('no. 9007199254740993');
+    expect(loadLabel({ id: '12a', loadedAt: 'x' })).toBeNull();
   });
 });

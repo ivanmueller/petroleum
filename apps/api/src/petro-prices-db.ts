@@ -22,8 +22,11 @@ export interface PriceDbRow {
 
 /** The latest load. */
 export interface PriceLoad {
-  /** The load's own number (F-332-4), so two views can tell which load each read. */
-  id: number;
+  /**
+   * The load's own number (F-332-4), so two views can tell which load each read: a bigint, sent
+   * as its decimal text so no digit is lost (F-332-4-R1-02).
+   */
+  id: string;
   loadedAt: string;
   prices: number;
   firstMonth: string | null;
@@ -73,7 +76,7 @@ export function priceQueries(sql: postgres.Sql): PricesDatabase {
         return {
           load: load
             ? {
-                id: Number(load.id),
+                id: load.id,
                 loadedAt: load.loaded_at.toISOString(),
                 prices: load.prices,
                 firstMonth: load.first_month,

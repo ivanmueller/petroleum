@@ -251,7 +251,7 @@ export interface WellRoyalty {
   /** What of the estimate rests on prices kept from an earlier load (F-332-3). */
   kept: KeptPrices;
   /** The load whose prices the estimate used (F-332-3-D1-06, F-332-4); null when none. */
-  pricesLoad: { id?: number; loadedAt: string } | null;
+  pricesLoad: { id?: string; loadedAt: string } | null;
 }
 
 /**

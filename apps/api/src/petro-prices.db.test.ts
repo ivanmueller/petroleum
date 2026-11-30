@@ -58,7 +58,7 @@ describe('prices as petro_api', () => {
       const { load: latest, rows } = await db.prices(member());
       expect(latest).toMatchObject({
         // The load's own number (F-332-4).
-        id: Number(second?.id),
+        id: second?.id,
         prices: 1,
         firstMonth: '1994-01',
         lastMonth: '1994-01',

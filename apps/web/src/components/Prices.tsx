@@ -19,8 +19,8 @@ export type PricePoint =
 
 export interface PricesAnswer {
   load: {
-    /** The load's own number (F-332-4); absent from a Worker before it. */
-    id?: number;
+    /** The load's own number as decimal text (F-332-4); absent from a Worker before it. */
+    id?: string;
     loadedAt: string;
     prices: number;
     firstMonth: string | null;
@@ -68,9 +68,9 @@ export function albertaTime(iso: string): string | null {
  * 19:30 Alberta time"), so two views can tell which load each read (F-332-4, from
  * F-332-3-D1-06). Either part is left out when not known; null when neither is.
  */
-export function loadLabel(load: { id?: number; loadedAt: string }): string | null {
+export function loadLabel(load: { id?: string; loadedAt: string }): string | null {
   const parts = [
-    Number.isSafeInteger(load.id) && (load.id ?? 0) > 0 ? `no. ${String(load.id)}` : null,
+    typeof load.id === 'string' && /^[1-9]\d{0,18}$/.test(load.id) ? `no. ${load.id}` : null,
     albertaTime(load.loadedAt),
   ].filter((p): p is string => p !== null);
   return parts.length > 0 ? parts.join(', ') : null;
@@ -261,9 +261,6 @@ function PriceChart({
           const box = event.currentTarget.getBoundingClientRect();
           const ratio = box.width > 0 ? (event.clientX - box.left) / box.width : 0;
           onAt(Math.max(0, Math.min(values.length - 1, Math.round(ratio * (values.length - 1)))));
-        }}
-        onPointerLeave={() => {
-          onAt(null);
         }}
       >
         <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} stroke="currentColor" strokeOpacity="0.2" />
