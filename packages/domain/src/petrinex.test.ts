@@ -331,6 +331,31 @@ describe('petrinexMonth', () => {
     expect(heldToo.withheldWells.size).toBe(0);
   });
 
+  // F-341-R1-01: a well's production whose well is withheld refuses the file; a disposition so
+  // masked (as in Petrinex's files) is passed over.
+  it("refuses a well's production whose well is withheld, whole or cut short", () => {
+    const masked = line('PROD', 'OIL', 'WI', '***', '10');
+    const cut = masked.slice(0, masked.indexOf(',10,') + 2);
+    for (const bad of [masked, cut]) {
+      expect(() =>
+        petrinexMonth([HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), bad], '2026-08', uwis),
+      ).toThrow("A well's production in the file has its well withheld");
+    }
+    const disposition = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('DISP', 'OIL', '', '***', '5')],
+      '2026-08',
+      uwis,
+    );
+    expect(disposition.wells.get(UWI)?.oil).toBe(10000);
+    // Another product of a withheld well (not one read) is passed over.
+    const steam = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('PROD', 'STEAM', 'WI', '***', '5')],
+      '2026-08',
+      uwis,
+    );
+    expect(steam.wells.get(UWI)?.oil).toBe(10000);
+  });
+
   // F-331-2-D1-01: a production line whose activity is quoted or padded is read, never passed over.
   it('reads every production line, its activity quoted, padded or in the first column', () => {
     for (const activity of ['"PROD"', ' PROD ', '" PROD "']) {

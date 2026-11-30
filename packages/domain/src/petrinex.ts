@@ -177,6 +177,9 @@ export type PetrinexUnread = (typeof PETRINEX_UNREAD)[number][0];
  */
 export const PETRINEX_WITHHELD = '***';
 
+const WITHHELD_WELL =
+  "A well's production in the file has its well withheld, so it cannot be told whose it is.";
+
 /** The kind of a Volume field `petrinexThousandths` cannot read (trimmed). */
 function volumeKind(value: string): PetrinexUnread {
   if (value === PETRINEX_WITHHELD) return 'volume_withheld';
@@ -291,6 +294,8 @@ export function petrinexMonth(
         fields.length < width && IDENTITY.every((c) => (at?.[c] ?? width) < fields.length - 1);
       if (!placed) throw new Error("A record of the file does not have its header's fields.");
       if (get('ActivityID') !== 'PROD' || get('FromToIDType') !== 'WI') continue;
+      // Cut short, its product may be the field cut: a withheld well refuses the file.
+      if (get('FromToIDIdentifier') === PETRINEX_WITHHELD) throw new Error(WITHHELD_WELL);
       const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
       if (uwi === null || !uwis.has(uwi)) continue;
       if (get('ProductionMonth') !== month) {
@@ -308,6 +313,13 @@ export function petrinexMonth(
     // that reads PROD, quoted or padded, always holds the four letters together (F-331-2-D1-01).
     if (!record.text.includes('PROD')) continue;
     if (get('ActivityID') !== 'PROD' || get('FromToIDType') !== 'WI') continue;
+    // A well's production whose well Petrinex withheld cannot be told to be, or not to be, one
+    // of the wells looked for: passing it over could leave a well's month partial and read as
+    // whole (F-341-R1-01). Not seen in October 2026's file, where `***` stands as the identifier
+    // of dispositions only; it refuses the file.
+    if (get('FromToIDIdentifier') === PETRINEX_WITHHELD && PRODUCTS[get('ProductID')]) {
+      throw new Error(WITHHELD_WELL);
+    }
     const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
     if (uwi === null || !uwis.has(uwi)) continue;
     if (get('ProductionMonth') !== month) {

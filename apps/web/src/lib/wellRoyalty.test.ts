@@ -92,6 +92,16 @@ describe('the well and its months', () => {
       hours: null,
     };
     expect(wellMonths([answer([known]), answer([idle])]).get('2026-06')?.hours).toBe(200);
+    // F-341-R1-02: a leg that reported 0 without hours (withheld) leaves them unknown too.
+    const zero = {
+      month: '2026-06',
+      oil: null,
+      gas: 0,
+      water: null,
+      condensate: null,
+      hours: null,
+    };
+    expect(wellMonths([answer([known]), answer([zero])]).get('2026-06')?.hours).toBeNull();
   });
 
   // F-341-D1-01: so an ARF gas month on two legs, one withheld, is blocked on its hours; its
