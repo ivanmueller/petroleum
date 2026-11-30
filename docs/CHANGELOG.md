@@ -2,6 +2,14 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/FEATURES.md`, moved with F-351's round 1 (word for word): the tracker's rows of F-323, F-324 and F-331
+
+| ID | What | Status |
+|---|---|---|
+| F-323 | A migration and a load never overlap: one lock in the database. Governance | Done: pull requests #16 (`41f2470`) and #17 (`1270729`). Full rows: `docs/CHANGELOG.md` |
+| F-324 | A review loop that ends. Governance | Done: pull request #12, `fcc2e0a`; deferred F-325, F-326. Full row: `docs/CHANGELOG.md` |
+| F-331 | The Petrinex loader keeps every production month and every version; its workflow on since F-331-2. High, section B | Done: pull requests #25 and #34. The row: `docs/CHANGELOG.md` |
+
 ## 2026-11-30 — From `docs/FEATURES.md`, moved with F-351 (word for word): the tracker's rows of F-332-6 (its status brought to Done) and F-329
 
 | ID | What | Status |
