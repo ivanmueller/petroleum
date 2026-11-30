@@ -2,7 +2,7 @@
 
 Where things stand, the latest merges and the next exact task. Kept short (`scripts/guard-docs.test.js`): when "Latest merges" grows past about twenty lines, the oldest move to `docs/CHANGELOG.md`, word for word. The tracker is `docs/FEATURES.md`.
 
-## Status (2026-11-30: the loading is here; Petrinex loads since F-341; F-342 next)
+## Status (2026-11-30: the loading is here; Petrinex loads since F-341; F-342 closed; F-332 next)
 
 - **The approach (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, the entry "Copy it as it stands, connect it, review afterwards"). The eight review sections wait until after the switch-over.
 - **Live:** the Worker `petroleum` is deployed from `main` by the Deploy workflow, which is switched on; it applies the migrations to `petroleum-staging` and runs a smoke test. The owner signs in there, and the Team page lists the owner, its one member (2026-11-26). **Owner-only mode is not built** (step 3.2): sign-in with the second factor and membership are what the Worker checks, nothing refuses an account other than the owner's, and an admin can still add or activate a person.
@@ -33,7 +33,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Next exact task
 
-**F-331-2, F-340 and F-341 are done** (pull requests #34 to #37); the Petrinex workflow is on and its run 4 passed (see "Status"). Run 4's load is checked (see "Status"). Next: **F-342** (a Petrinex well identifier `***`; in October 2026's file all 16,504 such lines are dispositions, none a well's production, and since F-341 a well's production so masked refuses the file). Then the three loaders held off, each fixed and switched on by its own pull requests: **F-332** (prices), **F-333** (frac), **F-334** (land sales).
+**F-331-2, F-340 and F-341 are done** (pull requests #34 to #37); the Petrinex workflow is on and its run 4 passed (see "Status"). Run 4's load is checked (see "Status"). **F-342 is closed with no code** (the owner, 2026-11-30): in October 2026's file all 16,504 identifiers `***` are dispositions, which the loader does not read, and since F-341 a well's production so masked refuses the file; if a run ever stops on it, it is fixed then, with that file in hand. Next, the three loaders held off, each fixed and switched on by its own pull requests: **F-332** (prices), **F-333** (frac), **F-334** (land sales).
 
 **The rules** (one full review, at most two verifications; `docs/AI_WORKFLOW.md` §11.5) are on `main` since F-324. For each pull request, record its rounds and tokens here (the plan, section 9; the target is no pull request over three rounds and a median of two). After F-329, in this order: **F-320** (how Claude asks for a merge), **F-321** (`/start` begins from GitHub, as a script), **F-322** (the browser tests refuse any address but this machine). Then **F-318-2** ("Next", item 3: the prompt's lessons, the two findings owed from #5, and the round number taken from the register, since a new cloud session starts without the runner's own state), F-316's owed test (F-316-R7-01), step 1.4's two test pull requests, **F-325** (audits made to end, before step 3.3), **F-326** and **F-327** (CI made faster). F-315 needs the owner's three answers before any code.
 
