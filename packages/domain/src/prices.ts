@@ -133,12 +133,28 @@ const cellText = (html: string, tag = '') =>
 
 /** A whole tag, quoted attributes included, so a quoted ">" does not end it (F-356-D1-02). */
 const WHOLE_TAG = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+/** A tag's name and attributes, or null for anything else (a comment, a declaration). */
+const TAG_PARTS =
+  /^<\s*(\/?)\s*([a-z][a-z0-9]*)((?:\s+[a-z][a-z0-9-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?\s*>$/i;
+/** The links' attributes that change nothing shown (F-356-R1-01). */
+const LINK_ATTRIBUTES = new Set(['href', 'target', 'rel', 'title']);
 /**
- * The tags that may stand in a gas archive year: inline ones only (F-356; the owner, 2026-11-30).
- * The province's page writes each year as a link (2026-11-30). Any other tag, a break or a block
- * of any kind, is not listed, so it refuses: a list of breaks could never be complete (D1-01).
+ * Whether a tag may stand in a gas archive year (F-356; the owner, 2026-11-30): a link, with only
+ * the attributes that show nothing (the province's page writes each year as a link, 2026-11-30),
+ * or a bare span, strong, b, em or i. Any other tag, a break or a block of any kind, or an
+ * attribute that could hide or move digits (`hidden`, `style`, `class`), refuses: a list of what
+ * breaks could never be complete (D1-01, R1-01).
  */
-const YEAR_TAGS = /^<\s*\/?\s*(?:a|abbr|b|em|font|i|mark|small|span|strong|sub|sup|u)(?=[\s/>])/i;
+function yearTag(tag: string): boolean {
+  const parts = TAG_PARTS.exec(tag);
+  if (!parts) return false;
+  const name = (parts[2] ?? '').toLowerCase();
+  const names = [
+    ...(parts[3] ?? '').matchAll(/\s+([a-z][a-z0-9-]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?/gi),
+  ].map((a) => (a[1] ?? '').toLowerCase());
+  if (name === 'a') return names.every((n) => LINK_ATTRIBUTES.has(n));
+  return ['span', 'strong', 'b', 'em', 'i'].includes(name) && names.length === 0;
+}
 
 /** A character reference as its character: `&nbsp;`, decimal and hexadecimal (F-356-D1-03). */
 function decodeReferences(text: string): string {
@@ -156,7 +172,7 @@ function decodeReferences(text: string): string {
  * digits, a tag left open.
  */
 function yearOf(html: string): { year: number } | 'none' | 'refused' {
-  const other = (html.match(WHOLE_TAG) ?? []).some((tag) => !YEAR_TAGS.test(tag));
+  const other = (html.match(WHOLE_TAG) ?? []).some((tag) => !yearTag(tag));
   const text = decodeReferences(html.replace(WHOLE_TAG, '')).trim();
   if (!/\d/.test(text)) return 'none';
   return !other && /^\d{4}$/.test(text) ? { year: Number(text) } : 'refused';
@@ -172,14 +188,26 @@ function yearOf(html: string): { year: number } | 'none' | 'refused' {
 export function gasReferenceTable(html: string): PriceRow[] {
   const start = html.indexOf('Table 1.');
   if (start < 0) return [];
-  const end = html.indexOf('</table>', start);
-  const table = html.slice(start, end < 0 ? undefined : end);
+  // The archive's own table: the one its caption is in, or the first after its heading
+  // (F-356-R1-03); from its opening tag to the first closing one.
+  const opens = [...html.matchAll(/<table\b/gi)].map((m) => m.index);
+  const closes = [...html.matchAll(/<\/table\s*>/gi)].map((m) => m.index);
+  const before = opens.filter((i) => i < start).at(-1);
+  const inside = before !== undefined && !closes.some((i) => i > before && i < start);
+  const open = inside ? before : opens.find((i) => i > start);
+  if (open === undefined) return [];
+  const end = closes.find((i) => i > open);
+  const table = html.slice(open, end);
   if ((table.match(/<table\b/gi) ?? []).length > 1) {
     throw new PriceSheetError('the gas price archive holds a table inside its table');
   }
+  // A tag with markup in its quoted attributes would end a row or a cell early (F-356-R1-02).
+  if ((table.match(WHOLE_TAG) ?? []).some((tag) => /[<>]/.test(tag.slice(1, -1)))) {
+    throw new PriceSheetError('the gas price archive holds markup inside an attribute');
+  }
   const rows: PriceRow[] = [];
   let position = 0;
-  for (const row of table.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
+  for (const row of table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
     position++;
     const raw = [...(row[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1] ?? '');
     const first = raw[0];
