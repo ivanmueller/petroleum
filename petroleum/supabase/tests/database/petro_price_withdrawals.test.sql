@@ -9,7 +9,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(34);
+select plan(36);
 
 select ok((select petro.schema_version()) >= 31, 'the schema is at version 31 or later');
 select col_is_pk('petro', 'price_withdrawals', array['series', 'month', 'load_id'],
@@ -122,11 +122,26 @@ values ('propane_reference', '2998-11-01', (select id from later_load), 'F-355 t
 select is((select count(*)::int from petro.reference_prices_current where series = 'propane_reference' and month = '2998-11-01'),
           0, 'the newer version withdrawn: nothing shows, the older does not come back');
 
--- An earlier version withdrawn leaves the latest on show.
+-- Two versions, only the newer withdrawn: the older stays eligible and still does not show
+-- (F-355-R1-02). Two versions, only the older withdrawn: the newer shows.
+insert into petro.price_loads (prices, first_month, last_month, versions_added, revised, kept, sources_changed)
+values (2, '2998-11-01', '2999-11-01', 2, 2, 0, 0);
+create temp table revising_load on commit drop as select max(id) as id from petro.price_loads;
+insert into petro.reference_prices (series, month, price, unit, source_url, load_id)
+values
+  ('ethane_reference', '2999-11-01', 1.40, '$/m3', pg_temp.url('synthetic-2999-11-new.pdf'), (select id from revising_load)),
+  ('gas_reference', '2998-11-01', 2.60, '$/GJ', 'https://www.alberta.ca/alberta-natural-gas-reference-price', (select id from revising_load));
 insert into petro.price_withdrawals (series, month, load_id, reason)
-values ('ethane_reference', '2999-11-01', (select id from first_load), 'F-355 test');
+values ('ethane_reference', '2999-11-01', (select id from revising_load), 'F-355 test');
+select is((select count(*)::int from petro.price_withdrawals
+           where series = 'ethane_reference' and month = '2999-11-01'), 1,
+          'of two versions, only the newer is withdrawn');
 select is((select count(*)::int from petro.reference_prices_current where series = 'ethane_reference' and month = '2999-11-01'),
-          0, 'its only version withdrawn: the month shows nothing');
+          0, 'the newer withdrawn: nothing shows, though the older is not withdrawn');
+insert into petro.price_withdrawals (series, month, load_id, reason)
+values ('gas_reference', '2998-11-01', (select id from first_load), 'F-355 test');
+select is((select price::text from petro.reference_prices_current where series = 'gas_reference' and month = '2998-11-01'),
+          '2.6000', 'the older withdrawn: the newer shows');
 
 select throws_ok($$insert into petro.price_withdrawals (series, month, load_id, reason) values ('gas_reference', '2998-11-01', -1, 'x')$$,
                  '23503', null, 'only a version that exists is withdrawn');
@@ -182,7 +197,7 @@ $fn$;
 select pg_temp.be('00000000-0000-4000-8000-0000000000a1',
                   '00000000-0000-4000-8000-0000000000b1', 'viewer', '');
 select is(pg_temp.as_petro($$select count(*)::text from petro.price_withdrawals where month >= '2996-01-01'$$),
-          '8', 'a member reads the withdrawals');
+          '9', 'a member reads the withdrawals');
 select throws_ok(
   $$select pg_temp.as_petro('with d as (delete from petro.price_withdrawals returning 1) select count(*)::text from d')$$,
   '42501', null, 'a member deletes no withdrawal'
