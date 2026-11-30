@@ -38,8 +38,8 @@ describe('load-prices.js sql', () => {
       rows: [
         { series: 'gas_reference', month: '2030-02', price: '2.22', source: GAS },
         { series: 'gas_reference', month: '2030-01', price: '1.11', source: GAS },
-        // A series and month already given: the first wins.
-        { series: 'gas_reference', month: '2030-01', price: '9.99', source: GAS },
+        // A series and month already given, at the same amount: one (F-343).
+        { series: 'gas_reference', month: '2030-01', price: '1.110', source: GAS },
         { series: 'oil_light_par', month: '2031-01', price: '0.00', source: LETTER },
       ],
       unread: ["https://open.alberta.ca/x'y.pdf", 'https://example.test/not-ours.pdf'],
@@ -53,7 +53,7 @@ describe('load-prices.js sql', () => {
     );
     assert.match(sql, /"gas_reference","2030-02-01","2.22","\$\/GJ","https:\/\/www\.alberta\.ca\//);
     assert.match(sql, /"oil_light_par","2031-01-01","0.00","\$\/m3",/);
-    assert.equal(sql.includes('9.99'), false);
+    assert.equal(sql.includes('1.110'), false);
     assert.match(
       sql,
       /insert into petro\.price_loads \(prices, first_month, last_month, unread\) values \(3, '2030-01-01', '2031-01-01', array\['https:\/\/open\.alberta\.ca\/x''y\.pdf'\]::text\[\]\);/,
@@ -74,6 +74,38 @@ describe('load-prices.js sql', () => {
       assert.equal(result.status, 1, JSON.stringify(row));
       assert.equal(result.stdout, '');
     });
+  });
+
+  test('refuses two different prices for one series and month (F-343)', () => {
+    const result = run(
+      'sql',
+      file('two.json', {
+        rows: [
+          { series: 'gas_reference', month: '2030-01', price: '1.11', source: GAS },
+          { series: 'gas_reference', month: '2030-01', price: '1.12', source: GAS },
+        ],
+        unread: [],
+      }),
+      '0',
+    );
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Two prices for one series and month \(gas_reference\|2030-01\)/);
+  });
+
+  test('keeps a refused foreign address as the listing address with its mark (F-343)', () => {
+    const marked =
+      'https://open.alberta.ca/api/3/action/package_show?id=monthly-reference-price-calculations-2030#not-the-province:1';
+    const result = run(
+      'sql',
+      file('marked.json', {
+        rows: [{ series: 'gas_reference', month: '2030-01', price: '1.11', source: GAS }],
+        unread: [marked],
+      }),
+      '0',
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes(`array['${marked}']::text[]`));
   });
 
   test('loads nothing without prices or without the grain database size', () => {

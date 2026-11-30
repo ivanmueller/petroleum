@@ -7,7 +7,8 @@
 //     calculations (1994 to this year) and its oil par price letters (2012 on), reads each PDF with
 //     `pdftotext -raw` (poppler-utils), and writes <dir>/prices.json. A file that cannot be fetched
 //     or read is listed as unread, and its month is simply missing; a file read as nonsense (a
-//     price in the wrong unit, a letter for another month) stops the load.
+//     price in the wrong unit, a sheet whose heading names another month) stops the load. Every
+//     file listed is read; two for one month must agree, or the load stops (F-343).
 //
 //   node --experimental-strip-types scripts/load-prices.js sql <prices.json> <grain-bytes> > load.sql
 //     writes the SQL that replaces the whole copy in one transaction, refused if grain's and the
@@ -24,11 +25,14 @@ import { TextDecoder } from 'node:util';
 import {
   LetterMonthError,
   PriceSheetError,
+  SheetUnreadError,
   gasReferenceTable,
   parLetterLinks,
   parLetterPrices,
   priceSeries,
-  sheetMonth,
+  reconcilePrices,
+  samePrice,
+  sheetListing,
   sheetPrices,
 } from '../packages/domain/src/prices.ts';
 import { beginLoad } from './review-migration-lock.js';
@@ -45,22 +49,33 @@ function fail(message, code = 1) {
   process.exit(code);
 }
 
-async function fetchBytes(url) {
+/**
+ * One answer from the province: its status and body. Only the province's own addresses, no
+ * redirect followed; a failed connection or a server error is tried three times.
+ */
+async function fetchAnswer(url) {
   if (!ALLOWED.test(url)) throw new Error(`not one of the province's addresses: ${url}`);
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, {
         redirect: 'manual',
-        headers: { 'user-agent': 'grain-trading-platform price loader' },
+        headers: { 'user-agent': 'petroleum price loader' },
         signal: globalThis.AbortSignal.timeout(60_000),
       });
-      if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
-      return new Uint8Array(await response.arrayBuffer());
+      const body = new Uint8Array(await response.arrayBuffer());
+      if (response.status >= 500 && attempt < 3) throw new Error(`HTTP ${String(response.status)}`);
+      return { status: response.status, body };
     } catch (error) {
       if (attempt >= 3) throw error;
       await sleep(2000 * attempt);
     }
   }
+}
+
+async function fetchBytes(url) {
+  const { status, body } = await fetchAnswer(url);
+  if (status !== 200) throw new Error(`HTTP ${String(status)}`);
+  return body;
 }
 
 const text = async (url) => new TextDecoder().decode(await fetchBytes(url));
@@ -89,95 +104,103 @@ async function eachLimited(items, width, work) {
   return results;
 }
 
+/** Downloads a file and reads it; null when it cannot be fetched or read. */
+async function readFile(path, url, read) {
+  try {
+    writeFileSync(path, await fetchBytes(url));
+  } catch {
+    return null;
+  }
+  try {
+    return read(pdfText(path));
+  } catch (error) {
+    if (error instanceof LetterMonthError) {
+      console.error(`Left out: ${error.message} (${url}).`);
+      return null;
+    }
+    if (error instanceof PriceSheetError) fail(`${error.message} (${url}): nothing was loaded.`, 3);
+    if (error instanceof SheetUnreadError) console.error(`Left out: ${error.message} (${url}).`);
+    return null;
+  }
+}
+
 async function fetchAll(dir) {
   mkdirSync(dir, { recursive: true });
-  const rows = [];
   const unread = [];
-  const keep = (found, url) => {
-    for (const row of found) rows.push({ ...row, source: url });
-  };
 
   // Gas: one table, every month since 1994.
-  const gas = gasReferenceTable(await text(GAS_PAGE));
-  if (gas.length < 12 * 30)
-    fail(`The gas price archive gave only ${String(gas.length)} months: nothing was loaded.`, 2);
-  keep(gas, GAS_PAGE);
+  const gasTable = gasReferenceTable(await text(GAS_PAGE));
+  if (gasTable.length < 12 * 30)
+    fail(
+      `The gas price archive gave only ${String(gasTable.length)} months: nothing was loaded.`,
+      2,
+    );
+  const gas = gasTable.map((row) => ({ ...row, source: GAS_PAGE }));
 
-  // Liquids and sulphur: the monthly sheets, listed year by year on the open data site.
+  // Liquids and sulphur: the monthly sheets, listed year by year on the open data site. Every
+  // sheet listed is read, two for one month included (F-343).
   const thisYear = new Date().getUTCFullYear();
   const sheets = [];
   for (let year = 1994; year <= thisYear; year++) {
-    let listed;
+    const url = DATASET(year);
+    let listing;
     try {
-      listed = JSON.parse(await text(DATASET(year)));
+      const { status, body } = await fetchAnswer(url);
+      listing = sheetListing(status, new TextDecoder().decode(body), year, url, (u) =>
+        ALLOWED.test(u),
+      );
     } catch {
-      continue; // No list for that year (1995 is not published).
+      listing = { kind: 'unread' };
     }
-    for (const resource of listed?.result?.resources ?? []) {
-      const url = String(resource?.url ?? '');
-      const month = sheetMonth(url.split('/').pop() ?? '');
-      if (month !== null && month.startsWith(String(year)) && ALLOWED.test(url)) {
-        sheets.push({ month, url });
-      }
+    if (listing.kind === 'not-published') continue; // 1995 is not published.
+    if (listing.kind === 'unread') {
+      unread.push(url);
+      continue;
     }
+    sheets.push(...listing.sheets);
+    unread.push(...listing.unread);
   }
-  const byMonth = new Map();
-  for (const sheet of sheets) if (!byMonth.has(sheet.month)) byMonth.set(sheet.month, sheet);
-  const monthly = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
+  sheets.sort((a, b) => a.month.localeCompare(b.month) || a.url.localeCompare(b.url));
 
-  await eachLimited(monthly, 4, async ({ month, url }, i) => {
-    const path = join(dir, `sheet-${String(i)}.pdf`);
-    try {
-      writeFileSync(path, await fetchBytes(url));
-    } catch {
-      unread.push(url);
-      return;
-    }
-    let found;
-    try {
-      found = sheetPrices(pdfText(path), month);
-    } catch (error) {
-      if (error instanceof PriceSheetError)
-        fail(`${error.message} (${url}): nothing was loaded.`, 3);
-      unread.push(url);
-      return;
-    }
-    if (found.length === 0) unread.push(url);
-    keep(found, url);
-  });
+  const sheetFiles = await eachLimited(sheets, 4, async ({ month, url }, i) => ({
+    kind: 'sheet',
+    month,
+    url,
+    rows: await readFile(join(dir, `sheet-${String(i)}.pdf`), url, (raw) =>
+      sheetPrices(raw, month),
+    ),
+  }));
 
-  // Oil: the par price letters, each linked for its month.
+  // Oil: the par price letters, each linked for its month. Counted by month, not by link
+  // (F-343-D1-04).
   const letters = parLetterLinks(await text(OIL_PAGE));
-  if (letters.length < 12 * 10)
+  const letterMonths = new Set(letters.map((l) => l.month)).size;
+  if (letterMonths < 12 * 10)
     fail(
-      `The oil par price page linked only ${String(letters.length)} letters: nothing was loaded.`,
+      `The oil par price page linked letters for only ${String(letterMonths)} months: nothing was loaded.`,
       2,
     );
-  await eachLimited(letters, 4, async ({ month, url }, i) => {
-    const path = join(dir, `letter-${String(i)}.pdf`);
-    try {
-      writeFileSync(path, await fetchBytes(url));
-    } catch {
-      unread.push(url);
-      return;
-    }
-    try {
-      keep(parLetterPrices(pdfText(path), month), url);
-    } catch (error) {
-      if (error instanceof LetterMonthError) {
-        console.error(`Left out: ${error.message} (${url}).`);
-        unread.push(url);
-        return;
-      }
-      if (error instanceof PriceSheetError)
-        fail(`${error.message} (${url}): nothing was loaded.`, 3);
-      unread.push(url);
-    }
-  });
+  const letterFiles = await eachLimited(letters, 4, async ({ month, url }, i) => ({
+    kind: 'letter',
+    month,
+    url,
+    rows: await readFile(join(dir, `letter-${String(i)}.pdf`), url, (raw) =>
+      parLetterPrices(raw, month),
+    ),
+  }));
 
+  let reconciled;
+  try {
+    reconciled = reconcilePrices([...sheetFiles, ...letterFiles], gas);
+  } catch (error) {
+    if (error instanceof PriceSheetError) fail(`${error.message}: nothing was loaded.`, 3);
+    throw error;
+  }
+  const { rows } = reconciled;
+  unread.push(...reconciled.unread);
   const series = new Set(rows.map((r) => r.series));
   console.error(
-    `${String(rows.length)} prices in ${String(series.size)} series: gas ${String(gas.length)} months, ${String(monthly.length)} monthly sheets, ${String(letters.length)} oil letters; ${String(unread.length)} files unread.`,
+    `${String(rows.length)} prices in ${String(series.size)} series: gas ${String(gas.length)} months, ${String(sheets.length)} monthly sheets, ${String(letters.length)} oil letters; ${String(unread.length)} files unread.`,
   );
   writeFileSync(join(dir, 'prices.json'), JSON.stringify({ rows, unread: unread.sort() }));
 }
@@ -196,7 +219,7 @@ function sql(file, grainBytes) {
   }
   const { rows, unread } = JSON.parse(readFileSync(file, 'utf8'));
   const lines = [];
-  const seen = new Set();
+  const seen = new Map();
   for (const row of rows) {
     const series = priceSeries(row.series);
     const key = `${row.series}|${row.month}`;
@@ -208,9 +231,14 @@ function sql(file, grainBytes) {
     ) {
       fail(`An unexpected price row (${key}): nothing was loaded.`);
     }
-    // The first of a series and month wins: the sheets are read oldest first, once each.
-    if (seen.has(key)) continue;
-    seen.add(key);
+    // The fetch step gives one price per series and month (F-343). A repeat at the same amount is
+    // one; at another, the load stops: neither can be chosen.
+    const before = seen.get(key);
+    if (before !== undefined) {
+      if (samePrice(before, row.price)) continue;
+      fail(`Two prices for one series and month (${key}): nothing was loaded.`);
+    }
+    seen.set(key, row.price);
     lines.push(
       [row.series, `${row.month}-01`, row.price, series.unit, row.source].map(csv).join(','),
     );
