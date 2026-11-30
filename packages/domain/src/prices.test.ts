@@ -259,6 +259,12 @@ describe('reconcilePrices', () => {
   it('records why a file alone for its month was left out, when it is another month’s', () => {
     const wrong = { ...sheet(A, null), reason: 'for-2031-07' };
     expect(reconcilePrices([wrong]).unread).toEqual([`${A}#for-2031-07`]);
+    // Beside the month's own file, it is set aside, not compared with it.
+    const own = sheet(B, [row('ethane_par', '1.11')]);
+    expect(reconcilePrices([wrong, own])).toEqual({
+      rows: [{ ...row('ethane_par', '1.11'), source: B }],
+      unread: [`${A}#for-2031-07`],
+    });
   });
 
   it('takes two files for one month that agree as one, from the lowest address, in either order', () => {

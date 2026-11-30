@@ -387,7 +387,8 @@ const byKey = (a: SourcedPrice, b: SourcedPrice) =>
 /**
  * The prices of every file read, one per series and month (F-343; the owner, 2026-11-30). A file
  * alone for its month: its prices, or, when it was not read or gave none, its address among the
- * unread (its month keeps what it had). Two or more files of one kind for one month must all be
+ * unread (its month keeps what it had). A file that is another month's (`reason`) is not compared
+ * with its listed month's: its address and reason are among the unread. Two or more files of one kind for one month must all be
  * read and give the same series at the same prices: then the prices of the lowest address, so the
  * result does not depend on which download finished first; anything else stops the run
  * (PriceConflictError). Prices given beside them (the gas table) are checked the same way. No
@@ -398,18 +399,22 @@ export function reconcilePrices(
   given: readonly SourcedPrice[] = [],
 ): { rows: SourcedPrice[]; unread: string[] } {
   const groups = new Map<string, PriceFile[]>();
+  const unread: string[] = [];
   for (const file of files) {
+    // Another month's file (its reason says which) is not this month's: set aside, recorded.
+    if (file.reason !== undefined) {
+      unread.push(`${file.url}#${file.reason}`);
+      continue;
+    }
     const key = `${file.kind}|${file.month}`;
     groups.set(key, [...(groups.get(key) ?? []), file]);
   }
   const rows: SourcedPrice[] = [];
-  const unread: string[] = [];
   for (const [key, group] of groups) {
     const sorted = [...group].sort((a, b) => a.url.localeCompare(b.url));
     if (sorted.length === 1) {
       const [file] = sorted;
-      if (!file?.rows || file.rows.length === 0)
-        unread.push(`${file?.url ?? ''}${file?.reason ? `#${file.reason}` : ''}`);
+      if (!file?.rows || file.rows.length === 0) unread.push(file?.url ?? '');
       else for (const row of file.rows) rows.push({ ...row, source: file.url });
       continue;
     }
