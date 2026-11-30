@@ -2,6 +2,15 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-352 (word for word): the oldest line of "Latest merges"; the tracker's rows of F-332-2 and F-350 as they stood
+
+- `fe784a8` (2026-11-30), pull request #46, **F-332-5**: a price read exactly, or the file refused: an oil price taken whole ("1,234.56"), a sign, a dash or an odd shape refusing the letter; a sheet's or the gas table's amount it cannot take refuses the file, a minus written as HTML read; the guard of 50 revisions with its own code (PR050) after a line of counts; no amount in an error; no migration; Deploy run 46 passed. One design review (42,557 tokens), the full review and one verification (77,543 and 53,944 tokens), which approved: round 2 of 3 (`docs/reviews/F-332-5.md`). Its observation is F-349.
+
+| ID | What | Status |
+|---|---|---|
+| F-332-2 | **The price workflow switched on, by hand only** (governance). The owner, 2026-11-30, on its design review's P1 (F-332-2-D1-01: a run publishes with no check against the province's files): first F-332-5; then the workflow switched on with its hand start only, no schedule; its first run started by the owner and reconciled by Claude against the province's files, outside Git; then F-332-6 | Done: pull request #48, `ef00336`, 2026-11-30 (`docs/reviews/F-332-2.md`); Deploy run 48 passed. Run 1 (the owner, 2026-11-30) refused at reading, nothing written: F-352 |
+| F-350 | **Each oil par price bound to its row's name** (F-332-2-R1-01, a P1): the reader gives the four prices to light, medium, heavy and ultra heavy by their order in the letter, so a letter in another order loads each under the wrong series; a row it cannot name refuses the letter. High, section F | Done: pull request #47, `24a8d2e`, 2026-11-30 (`docs/reviews/F-350.md`) |
+
 ## 2026-11-30 — From `docs/HANDOFF.md`, moved with F-332-2 (word for word): the oldest line of "Latest merges"
 
 - `97f1aab` (2026-11-30), pull request #45, **F-344**: two loads never overlap: every loader's write first takes its turn (a second lock, exclusive, waited for at most ten minutes), then the shared migration lock; a waiting load holds nothing, and a migration waiting goes first; the AER job takes no turn (left to Claude); no migration; Deploy run 45 passed. The owner did the switch-over (F-348): the two scheduled loaders disabled before the merge, enabled after. One design review (63,888 tokens), the full review and one verification (73,453 and 28,433 tokens): round 2 of 3 (`docs/reviews/F-344.md`).

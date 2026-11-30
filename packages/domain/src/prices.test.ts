@@ -140,6 +140,126 @@ describe('sheetPrices', () => {
     ]);
   });
 
+  // F-352: the three layouts of 22 sheets that refused the first run (2000 to 2001, 2001-11 and
+  // 2001-12, 2008-03 to 2008-06). Made-up prices.
+  describe('three older layouts (F-352)', () => {
+    const sheet = (month: string, ...lines: string[]) =>
+      [`Monthly Reference Price Calculations - ${month}`, ...lines].join('\n');
+
+    it('reads two series on one line, each under its own name', () => {
+      expect(
+        sheetPrices(
+          sheet('May 2000', 'Ethane Reference Price 1.25 Ethane Par Price 1.30'),
+          '2000-05',
+        ),
+      ).toEqual([
+        { series: 'ethane_reference', month: '2000-05', price: '1.25' },
+        { series: 'ethane_par', month: '2000-05', price: '1.30' },
+      ]);
+      expect(
+        sheetPrices(
+          sheet('May 2000', 'Ethane Par Price 1.30 Ethane Reference Price 1.25'),
+          '2000-05',
+        ),
+      ).toHaveLength(2);
+    });
+
+    it('refuses a piece before another name that is not an amount', () => {
+      for (const line of [
+        // F-352-D1-01: a reference to another series, not a price of the first.
+        'Ethane Reference Price See Ethane Par Price 1.25',
+        'Ethane Reference Price Ethane Par Price 1.25',
+        'Ethane Reference Price 1.25 Something 1.30',
+      ]) {
+        expect(() => sheetPrices(sheet('May 2000', line), '2000-05'), line).toThrow(
+          /^2000-05: ethane_reference: its price is not in a form the reader takes$/,
+        );
+      }
+      // F-352-R1-01: the last amount of such a line wrapped to the next is not passed over.
+      expect(() =>
+        sheetPrices(
+          sheet('May 2000', 'Ethane Reference Price 1.25 Ethane Par Price', '1.30 $/GJ'),
+          '2000-05',
+        ),
+      ).toThrow(/^2000-05: ethane_par: its price is not in a form the reader takes$/);
+      expect(() =>
+        sheetPrices(
+          sheet('May 2000', 'Ethane Reference Price 1.25 Ethane Par Price $/GJ'),
+          '2000-05',
+        ),
+      ).toThrow(/^2000-05: ethane_par: its price is not in a form the reader takes$/);
+      // A word after the amount is taken as its unit, and refused as one it does not know.
+      expect(() =>
+        sheetPrices(
+          sheet('May 2000', 'Ethane Reference Price 1.25 per Ethane Par Price 1.30'),
+          '2000-05',
+        ),
+      ).toThrow(/^2000-05: ethane_reference given in an unknown unit$/);
+      expect(() =>
+        sheetPrices(sheet('May 2000', 'Ethane Par Price 1.25 Ethane Par Price 1.26'), '2000-05'),
+      ).toThrow(/^2000-05: ethane_par given twice, at different amounts$/);
+    });
+
+    it('reads the sulphur default price from its sentence, under its heading', () => {
+      for (const sentence of [
+        'The sulphur default price for November 2001 is 1.25 $ / tonne',
+        'The Sulphur Default Price for November 2001 is $1.25 /tonne.',
+      ]) {
+        expect(
+          sheetPrices(
+            sheet('November 2001', 'Sulphur Default Price: November 2001', sentence),
+            '2001-11',
+          ),
+          sentence,
+        ).toEqual([{ series: 'sulphur_default', month: '2001-11', price: '1.25' }]);
+      }
+      // The heading alone holds no price.
+      expect(
+        sheetPrices(
+          sheet('November 2001', 'Sulphur Default Price: November 2001', 'Ethane Par Price 1.30'),
+          '2001-11',
+        ),
+      ).toEqual([{ series: 'ethane_par', month: '2001-11', price: '1.30' }]);
+    });
+
+    it('refuses a heading or a sentence for another month, or a sentence of another shape', () => {
+      const cases: [string[], RegExp][] = [
+        [['Sulphur Default Price: October 2001'], /sulphur_default: a heading for another month$/],
+        [
+          ['The sulphur default price for October 2001 is 1.25 $ / tonne'],
+          /sulphur_default: a sentence for another month$/,
+        ],
+        [
+          ['The sulphur default price for November 2001 was about 1.25 $ / tonne'],
+          /sulphur_default: its price is not in a form the reader takes$/,
+        ],
+        [
+          ['The sulphur default price for November 2001 is 1.25 $ / GJ'],
+          /sulphur_default given in \$\/GJ, expected \$\/tonne$/,
+        ],
+      ];
+      for (const [lines, reason] of cases) {
+        expect(() => sheetPrices(sheet('November 2001', ...lines), '2001-11'), lines[0]).toThrow(
+          reason,
+        );
+      }
+    });
+
+    it('reads a unit written without its slash, and only a known one', () => {
+      for (const line of ['Methane ISC Par Price $1.25GJ', 'Methane ISC Par Price 1.25 GJ']) {
+        expect(sheetPrices(sheet('March 2008', line), '2008-03'), line).toEqual([
+          { series: 'methane_isc_par', month: '2008-03', price: '1.25' },
+        ]);
+      }
+      expect(() =>
+        sheetPrices(sheet('March 2008', 'Methane ISC Par Price $1.25xyz'), '2008-03'),
+      ).toThrow(/^2008-03: methane_isc_par given in an unknown unit$/);
+      expect(() =>
+        sheetPrices(sheet('March 2008', 'Methane ISC Par Price $1.25tonne'), '2008-03'),
+      ).toThrow(/^2008-03: methane_isc_par given in \$\/tonne, expected \$\/GJ$/);
+    });
+  });
+
   it('reads the older names: no unit, "Butane", "Pentanes", units before the slash', () => {
     const text = [
       'June 1997',
