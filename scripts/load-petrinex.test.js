@@ -91,10 +91,33 @@ describe('load-petrinex.js', () => {
     );
     assert.match(
       out.stderr,
-      /2026-08: 1 of 3 wells produced; 2 lines of 2 wells could not be read\./,
+      /2026-08: 1 of 3 wells produced; 2 lines of 2 wells could not be read \(volume not a number 1, hours over 744 1\)\./,
     );
     // Counts only: no figure, no UWI in the log.
     assert.doesNotMatch(out.stderr, /310|12x|9999|W4|W40/);
+  });
+
+  // F-340: why lines could not be read, by kind, in fixed words and their order; never a value.
+  test('month: the lines that could not be read are counted by kind, naming no value', () => {
+    const marked = join(dir, 'marked.CSV');
+    writeFileSync(
+      marked,
+      [
+        HEADER,
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027W402,,,744',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100112303027W402,MARKER1,,',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100012703027W400,-4.5,,',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100012703027W400,5,,MARKER2',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,WATER,WI,100012703027W400,5,,0007',
+      ].join('\n'),
+    );
+    const out = run('month', marked, '2026-08', uwis, notReadFile());
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(
+      out.stderr,
+      /2026-08: 0 of 2 wells produced; 5 lines of 2 wells could not be read \(volume blank 1, volume negative 1, volume not a number 1, hours with leading zeros 1, hours not a number 1\)\.\n$/,
+    );
+    assert.doesNotMatch(out.stderr, /MARKER|4\.5|0007|W4/);
   });
 
   test('month: without a not-read file, the run is refused', () => {

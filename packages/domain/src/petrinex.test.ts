@@ -6,6 +6,7 @@ import {
   petrinexMonth,
   petrinexMonths,
   PETRINEX_MOST_RECORD,
+  PETRINEX_UNREAD,
   petrinexRecords,
   petrinexThousandths,
   petrinexWellUwi,
@@ -181,6 +182,60 @@ describe('petrinexMonth', () => {
         expect(String(error)).not.toContain(marker);
       }
     }
+  });
+
+  // F-340: each line that cannot be read is counted once, by why, and what is held does not change.
+  it('counts each line that cannot be read by its kind', () => {
+    const zero = Object.fromEntries(PETRINEX_UNREAD.map(([kind]) => [kind, 0]));
+    const whole = line('PROD', 'OIL', 'WI', WELL, '20');
+    const cases: [string, string][] = [
+      ['volume_blank', line('PROD', 'OIL', 'WI', WELL, '')],
+      ['volume_negative', line('PROD', 'OIL', 'WI', WELL, '-3.25')],
+      ['volume_decimals', line('PROD', 'GAS', 'WI', WELL, '1.2345')],
+      ['volume_large', line('PROD', 'WATER', 'WI', WELL, '12345678901')],
+      ['volume_large', line('PROD', 'WATER', 'WI', WELL, '012345678901')],
+      ['volume_padded', line('PROD', 'WATER', 'WI', WELL, '00000000001')],
+      ['volume_padded', line('PROD', 'WATER', 'WI', WELL, '00000000001.5')],
+      ['volume_other', line('PROD', 'COND', 'WI', WELL, '1e5')],
+      ['volume_other', line('PROD', 'OIL', 'WI', WELL, '--5')],
+      ['hours_decimal', line('PROD', 'OIL', 'WI', WELL, '1', '7.5')],
+      ['hours_padded', line('PROD', 'OIL', 'WI', WELL, '1', '0001')],
+      ['hours_over', line('PROD', 'OIL', 'WI', WELL, '1', '745')],
+      ['hours_over', line('PROD', 'OIL', 'WI', WELL, '1', '0745')],
+      ['hours_other', line('PROD', 'OIL', 'WI', WELL, '1', 'x')],
+      // Bad in both: counted once, as its volume.
+      ['volume_blank', line('PROD', 'OIL', 'WI', WELL, '', 'x')],
+      ['cut_short', whole.slice(0, whole.indexOf(',20,') + 2)],
+    ];
+    for (const [kind, bad] of cases) {
+      const read = petrinexMonth(
+        [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), bad],
+        '2026-08',
+        uwis,
+      );
+      expect(read.unread, kind).toEqual({ ...zero, [kind]: 1 });
+      expect(read.skipped, kind).toBe(1);
+      expect([...read.held], kind).toEqual([UWI]);
+      expect(read.wells.has(UWI), kind).toBe(false);
+    }
+    // F-340-D1-02: a record cut short counts whatever its product, and holds its well's month.
+    const steam = line('PROD', 'STEAM', 'WI', WELL, '30');
+    const cutSteam = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), steam.slice(0, steam.indexOf(',30,') + 2)],
+      '2026-08',
+      uwis,
+    );
+    expect(cutSteam.unread).toEqual({ ...zero, cut_short: 1 });
+    expect(cutSteam.skipped).toBe(1);
+    expect(cutSteam.wells.has(UWI)).toBe(false);
+    // A whole line of another product is passed over, not counted.
+    const otherProduct = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('PROD', 'STEAM', 'WI', WELL, 'n/a')],
+      '2026-08',
+      uwis,
+    );
+    expect(otherProduct.unread).toEqual(zero);
+    expect(otherProduct.wells.get(UWI)?.oil).toBe(10000);
   });
 
   // F-331-2-D1-01: a production line whose activity is quoted or padded is read, never passed over.
