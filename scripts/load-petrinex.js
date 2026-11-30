@@ -5,7 +5,8 @@
 //
 // 1. For each monthly file, the rows of the wells asked for (one UWI a line in <uwis.txt>). A well
 //    with a line that cannot be read (its volume or hours) is left out of the rows and its month
-//    appended to <not-read.csv> instead (F-338):
+//    appended to <not-read.csv> instead (F-338). Hours Petrinex withheld (`***`) are not a line that
+//    cannot be read: the well's volumes are its row and its hours are left empty, unknown (F-341):
 //
 //   node --experimental-strip-types scripts/load-petrinex.js month <Vol_YYYY-MM-AB.CSV> \
 //     <YYYY-MM> <uwis.txt> <not-read.csv> >> rows.csv
@@ -242,14 +243,18 @@ function mainMonth([file, month, uwisFile, notReadFile]) {
   if (!file || !uwisFile || !notReadFile || !MONTH.test(month ?? '')) fail(usage());
   const uwis = new Set(readUwis(uwisFile));
   if (uwis.size === 0) fail('No wells to look for: load the wells first.');
-  const { wells, skipped, held, unread } = petrinexMonth(linesOf(file), month, uwis);
+  const { wells, skipped, held, unread, withheld, withheldWells } = petrinexMonth(
+    linesOf(file),
+    month,
+    uwis,
+  );
   // Counts only, never a line or a UWI: they could hold the source's data (F-338). Why lines
   // could not be read, by kind, in fixed words (F-340).
   const kinds = PETRINEX_UNREAD.filter(([kind]) => unread[kind] > 0)
     .map(([kind, words]) => `${words} ${String(unread[kind])}`)
     .join(', ');
   console.error(
-    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read${kinds ? ` (${kinds})` : ''}.`,
+    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read${kinds ? ` (${kinds})` : ''}${withheld > 0 ? `; hours withheld on ${String(withheld)} lines of ${String(withheldWells.size)} wells` : ''}.`,
   );
   if (held.size > 0) appendFileSync(notReadFile, `${notReadFor(held, month).join('\n')}\n`);
   const rows = rowsFor(wells, month);

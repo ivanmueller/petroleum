@@ -150,6 +150,7 @@ export function petrinexDecimal(thousandths: number): string {
  */
 export const PETRINEX_UNREAD = [
   ['cut_short', 'record cut short'],
+  ['volume_withheld', 'volume withheld'],
   ['volume_blank', 'volume blank'],
   ['volume_negative', 'volume negative'],
   ['volume_decimals', 'volume with more than 3 decimals'],
@@ -169,8 +170,16 @@ export const PETRINEX_UNREAD = [
 ] as const;
 export type PetrinexUnread = (typeof PETRINEX_UNREAD)[number][0];
 
+/**
+ * What Petrinex's file holds in place of a value it does not give (F-341): seen in a well's
+ * identifier, its hours and, rarely, its volume. Petrinex's own description of it was not found:
+ * it is read as withheld. Withheld hours are unknown hours; a withheld volume is not read.
+ */
+export const PETRINEX_WITHHELD = '***';
+
 /** The kind of a Volume field `petrinexThousandths` cannot read (trimmed). */
 function volumeKind(value: string): PetrinexUnread {
+  if (value === PETRINEX_WITHHELD) return 'volume_withheld';
   if (value === '') return 'volume_blank';
   if (/^-\d+(?:\.\d+)?$/.test(value)) return 'volume_negative';
   const plain = /^(\d+)(?:\.(\d+))?$/.exec(value);
@@ -219,6 +228,13 @@ export interface PetrinexMonthResult {
   held: Set<string>;
   /** The `skipped` lines by why they could not be read (F-340); the counts add up to `skipped`. */
   unread: Record<PetrinexUnread, number>;
+  /**
+   * Production lines of the wells in `wells` whose hours Petrinex withheld (F-341): read, their
+   * volumes added, and the well's hours that month unknown (null), whatever its other lines say.
+   */
+  withheld: number;
+  /** The wells in `wells` with such a line. */
+  withheldWells: Set<string>;
 }
 
 /**
@@ -244,6 +260,8 @@ export function petrinexMonth(
     number
   >;
   let records = 0;
+  // Lines whose hours Petrinex withheld, by well.
+  const withheldLines = new Map<string, number>();
   for (const record of petrinexRecords(lines)) {
     if (at === null) {
       const names = record.fields;
@@ -302,7 +320,11 @@ export function petrinexMonth(
     const volume = petrinexThousandths(get('Volume'));
     const hoursText = get('Hours');
     const hours = /^\d{1,3}$/.test(hoursText) ? Number(hoursText) : null;
-    if (volume === null || (hoursText !== '' && (hours === null || hours > 744))) {
+    const hoursWithheld = hoursText === PETRINEX_WITHHELD;
+    if (
+      volume === null ||
+      (hoursText !== '' && !hoursWithheld && (hours === null || hours > 744))
+    ) {
       unread[volume === null ? volumeKind(get('Volume')) : hoursKind(hoursText)] += 1;
       skipped += 1;
       held.add(uwi);
@@ -318,13 +340,25 @@ export function petrinexMonth(
     well[product] = (well[product] ?? 0) + volume;
     // Hours come with one product or several: the well's are the most any of them reports.
     if (hours !== null) well.hours = Math.max(well.hours ?? 0, hours);
+    if (hoursWithheld) withheldLines.set(uwi, (withheldLines.get(uwi) ?? 0) + 1);
     wells.set(uwi, well);
   }
   if (at === null) throw new Error('The file is empty.');
   // A month's file always has lines; one without any is not the whole file (F-331-R1-02).
   if (records === 0) throw new Error('The file has its header and no lines.');
   for (const uwi of held) wells.delete(uwi);
-  return { wells, skipped, held, unread };
+  // Withheld on any line: the month's hours are not known, even where another line gives some.
+  // A held well is not loaded, so its lines are not counted here.
+  let withheld = 0;
+  const withheldWells = new Set<string>();
+  for (const [uwi, count] of withheldLines) {
+    const well = wells.get(uwi);
+    if (!well) continue;
+    well.hours = null;
+    withheld += count;
+    withheldWells.add(uwi);
+  }
+  return { wells, skipped, held, unread, withheld, withheldWells };
 }
 
 /** The months from `first` to `last`, both "YYYY-MM", in order. */

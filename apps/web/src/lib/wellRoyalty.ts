@@ -97,7 +97,9 @@ const volume = (n: number | null | undefined): string | null =>
   n === null || n === undefined ? null : n.toFixed(3);
 
 /**
- * Adds the legs' months together (volumes exactly, in thousandths); the hours are the longest leg's.
+ * Adds the legs' months together (volumes exactly, in thousandths); the hours are the longest leg's,
+ * and unknown when any leg that produced that month has none (F-341-D1-01): Petrinex withholds some
+ * wells' hours, and another leg's hours alone could be fewer than the well's.
  * A month any leg could not read is left out, never added from the other legs (F-338); and when
  * the legs' history is known, so is a month outside the months every leg is known for (F-331's
  * round-3 observation): a leg not looked for that month would make the sum partial.
@@ -119,6 +121,8 @@ export function wellMonths(
   const notRead = new Set(notReadOf(answers));
   const from = historyFrom(answers);
   const to = from === null ? null : historyTo(answers);
+  // The months a leg produced in without hours: the well's hours that month are unknown.
+  const unknownHours = new Set<string>();
   for (const answer of answers) {
     for (const m of answer.months) {
       if (notRead.has(m.month)) continue;
@@ -128,6 +132,8 @@ export function wellMonths(
       }
       const sum = byMonth.get(m.month);
       const hours = m.hours ?? null;
+      const produced = [m.oil, m.gas, m.water, m.condensate].some((v) => v !== null && v > 0);
+      if (hours === null && produced) unknownHours.add(m.month);
       byMonth.set(
         m.month,
         sum
@@ -145,6 +151,10 @@ export function wellMonths(
           : { oil: m.oil, gas: m.gas, condensate: m.condensate, hours },
       );
     }
+  }
+  for (const month of unknownHours) {
+    const sum = byMonth.get(month);
+    if (sum) sum.hours = null;
   }
   return byMonth;
 }
