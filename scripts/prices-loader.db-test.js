@@ -183,7 +183,7 @@ describe('a price load adds versions and never removes one', () => {
     for (const statement of [
       `update petro.reference_prices set price = 0 where ${mine}`,
       `delete from petro.reference_prices where ${mine}`,
-      'truncate petro.reference_prices',
+      'truncate petro.reference_prices cascade',
       `delete from petro.price_loads where id = ${first}`,
       'truncate petro.price_loads cascade',
       `delete from petro.price_load_kept where load_id = ${keeper}`,
@@ -263,5 +263,44 @@ describe('a republished file changes the address on show, not the price', () => 
       assert.notEqual(result.status, 0, statement);
       assert.match(result.stderr, /Price history is never changed or deleted/, statement);
     }
+  });
+});
+
+// F-355: a version withdrawn (filed under the wrong month) is not on show, so a later load neither
+// keeps it nor counts it as revised; a load that reads the month again adds a version, counted new.
+describe('a withdrawn price is not kept, and a reading of its month is a new price', () => {
+  const propane = (price) => ({
+    series: 'propane_reference',
+    month: `${Y}-09`,
+    price,
+    source: SHEET,
+  });
+  const shown = () =>
+    sql(
+      `select coalesce(string_agg(price::text, ' '), 'none') from petro.reference_prices_current where series = 'propane_reference' and month = '${Y}-09-01'`,
+    );
+
+  test('withdrawn, then a load that does not read the month keeps nothing of it', () => {
+    assert.equal(load([propane('1.25')]).status, 0);
+    const version = latest();
+    sql(
+      `insert into petro.price_withdrawals (series, month, load_id, reason) values ('propane_reference', '${Y}-09-01', ${version}, 'F-355 test')`,
+    );
+    assert.equal(shown(), 'none');
+    const result = load([gas('01', '1.15')]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      sql(
+        `select count(*) from petro.price_load_kept where load_id = ${latest()} and series = 'propane_reference' and month = '${Y}-09-01'`,
+      ),
+      '0',
+    );
+  });
+
+  test('read again, at the same price, it is a new version, not a revision', () => {
+    const result = load([propane('1.25')]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(shown(), '1.2500');
+    assert.equal(added(), '1 0');
   });
 });
