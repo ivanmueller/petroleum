@@ -7,6 +7,7 @@ import {
   blockedReasons,
   cStarProppant,
   historyFrom,
+  keptPrices,
   lastMonthsTotals,
   wellMonths,
   wellRoyalty,
@@ -471,5 +472,47 @@ describe('kept prices', () => {
     );
     expect(methane.estimate.months.map((m) => m.status)).toEqual(['estimated', 'estimated']);
     expect(methane.kept).toMatchObject({ months: ['2026-06'], carriesToLaterMonths: false });
+  });
+
+  // F-332-3-R1-01: past C* too, a month valued below 0 can take the running total back under it.
+  it('counts a kept value price past C* as carrying to a later month', () => {
+    const post = (month: string) => ({
+      month,
+      status: 'estimated' as const,
+      framework: 'mrf' as const,
+      cStarPhase: 'post' as const,
+      products: [],
+      valueCad: '0',
+      royaltyCad: '0',
+      effectivePct: null,
+    });
+    const input = (month: string) => ({
+      month,
+      volumes: { oilM3: null, gasE3m3: '100.000', condensateM3: null },
+      hours: 744,
+      gasGJ: '3730.000',
+      prices: { oilPar: null, methanePar: '1', gasReference: '-1', pentanesPlusPar: null },
+    });
+    const table = new Map([
+      [
+        'gas_reference',
+        new Map<string, PricePoint>([
+          ['2026-06', ['2026-06', '-1', 0, EARLY]],
+          ['2026-07', ['2026-07', '1', 0]],
+        ]),
+      ],
+    ]);
+    const estimate = {
+      version: 'test',
+      months: [post('2026-06'), post('2026-07')],
+      valueCad: '0',
+      royaltyCad: '0',
+      effectivePct: null,
+    };
+    expect(keptPrices([input('2026-06'), input('2026-07')], estimate, table)).toEqual({
+      months: ['2026-06'],
+      oldestRead: EARLY,
+      carriesToLaterMonths: true,
+    });
   });
 });

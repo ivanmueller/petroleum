@@ -228,7 +228,7 @@ describe('the royalty section', () => {
     const note = screen.getByText(/^1 of the estimated months uses a price kept/);
     // Dates in Alberta: 02:00 UTC on 2 September is 1 September there.
     expect(note).toHaveTextContent(
-      '1 of the estimated months uses a price kept from an earlier load (the oldest last read 2026-07-10): it was not among the results of the load these prices are from, 2026-09-01.',
+      '1 of the estimated months uses a price kept from an earlier load (the oldest last read 2026-07-10): it was not among the results of the load these prices are from, 2026-09-01 20:00 Alberta time.',
     );
     expect(note.closest('details')).toBeNull();
     expect(note).not.toHaveTextContent(/C\*/);

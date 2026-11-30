@@ -193,8 +193,7 @@ export interface KeptPrices {
   oldestRead: string | null;
   /**
    * A kept price that enters the value C*'s running total adds up, in an estimated month under
-   * the modernized rules with a C* not yet past, with a later such month after it: later rates
-   * can change.
+   * the modernized rules with a C*, with a later such month after it: later rates can change.
    */
   carriesToLaterMonths: boolean;
 }
@@ -221,9 +220,9 @@ export function keptPrices(
       const point = table.get(need.series)?.get(result.month);
       if (!point || !keptOf(point).kept) continue;
       kept = true;
-      // Past C* already, the running total no longer changes a later month's rate.
-      if (need.value && withCStar && result.cStarPhase !== 'post' && valueKeptAt === null)
-        valueKeptAt = result.month;
+      // Even past C*: a month valued below 0 can take the running total back under it
+      // (F-332-3-R1-01).
+      if (need.value && withCStar && valueKeptAt === null) valueKeptAt = result.month;
       const iso = point[3] ?? '';
       const at = keptOf(point).from === null ? Number.NaN : Date.parse(iso);
       if (!Number.isNaN(at) && (oldest === null || at < oldest.at)) oldest = { at, iso };

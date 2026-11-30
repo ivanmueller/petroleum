@@ -46,6 +46,22 @@ export function albertaDate(iso: string): string | null {
 }
 
 /**
+ * A load's day and time in Alberta ("2030-01-01 19:30 Alberta time"), so two loads of one day
+ * can be told apart (F-332-3-D1-06, R1-02); null when it is not a timestamp.
+ */
+export function albertaTime(iso: string): string | null {
+  const day = albertaDate(iso);
+  if (day === null) return null;
+  const time = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Edmonton',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(iso));
+  return `${day} ${time} Alberta time`;
+}
+
+/**
  * Whether a point is kept from an earlier read, and when that read ran. A point is kept exactly
  * when it has a fourth element that is a non-empty string; its date may still be unreadable, which
  * leaves it kept with no date (`from` null).
@@ -387,7 +403,7 @@ export function usePrices(organizationId: string, token: string): Prices {
         return view.charts.some((c) => c.prices[i] != null && c.kept[i] !== undefined);
       })
     : false;
-  const loadedOn = answer?.load ? albertaDate(answer.load.loadedAt) : null;
+  const loadedOn = answer?.load ? albertaTime(answer.load.loadedAt) : null;
 
   const section = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
     <MapSection title="Prices" open={open} onToggle={onToggle} on={on} onSwitch={setOn}>

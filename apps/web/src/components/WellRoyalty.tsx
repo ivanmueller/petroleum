@@ -11,7 +11,7 @@ import {
 } from '../lib/wellRoyalty';
 import { PanelTiles } from './MapPanel';
 import { useFrac } from './WellFrac';
-import { albertaDate, type PricesAnswer } from './Prices';
+import { albertaDate, albertaTime, type PricesAnswer } from './Prices';
 import { monthLabel, notReadText, useProductions, wellProductionPath } from './Production';
 
 /**
@@ -133,7 +133,7 @@ export function WellRoyalty({
   const { estimate, firstLoaded, notRead, outsideHistory, kept, pricesLoadedAt } = result;
   // Months priced with a price kept from an earlier load (F-332-3): used, and said, in view
   // beside the figures. The load named is the one this estimate read (F-332-3-D1-06).
-  const loadDate = pricesLoadedAt ? albertaDate(pricesLoadedAt) : null;
+  const loadDate = pricesLoadedAt ? albertaTime(pricesLoadedAt) : null;
   const oldestRead = kept.oldestRead ? albertaDate(kept.oldestRead) : null;
   const keptNote =
     kept.months.length > 0 ? (

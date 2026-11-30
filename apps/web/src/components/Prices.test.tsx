@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi } from '../test/api';
 import {
   albertaDate,
+  albertaTime,
   keptOf,
   monthsBetween,
   periodStart,
@@ -154,7 +155,7 @@ describe('kept prices', () => {
   const KEPT: PricesAnswer = {
     ...ANSWER,
     load: {
-      loadedAt: '2031-02-02T05:30:00.000Z',
+      loadedAt: '2031-07-02T04:30:00.000Z',
       prices: 6,
       firstMonth: '2029-01',
       lastMonth: '2031-01',
@@ -191,8 +192,8 @@ describe('kept prices', () => {
     // Each chart's own readout: the kept one with its date in Alberta, the read one unmarked.
     expect(screen.getByText('(kept, last read 2031-02-01)')).toBeInTheDocument();
     expect(screen.getAllByText(/^\(kept, last read/)).toHaveLength(1);
-    expect(screen.getByText(/^Latest load: 2031-02-01\./)).toHaveTextContent(
-      'Latest load: 2031-02-01. It recorded 2 problems reading the province’s files. A price marked kept was not among that load’s results: it is kept from an earlier read.',
+    expect(screen.getByText(/^Latest load: /)).toHaveTextContent(
+      'Latest load: 2031-07-01 22:30 Alberta time. It recorded 2 problems reading the province’s files. A price marked kept was not among that load’s results: it is kept from an earlier read.',
     );
 
     // Since 1994: every kept price is listed, an old one and one with no date included.
@@ -221,7 +222,9 @@ describe('kept prices', () => {
     render(<Harness />);
     await userEvent.click(screen.getByRole('switch', { name: 'Prices' }));
     await screen.findByRole('img', { name: /^Gas reference price/ });
-    expect(screen.getByText(/^Latest load:/)).toHaveTextContent(/^Latest load: 2031-02-01\.$/);
+    expect(screen.getByText(/^Latest load:/)).toHaveTextContent(
+      /^Latest load: 2031-02-01 \d\d:30 Alberta time\.$/,
+    );
     expect(screen.queryByText(/^Kept prices in this period/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^\(kept/)).not.toBeInTheDocument();
     expect(screen.queryByText(/marked kept was not/)).not.toBeInTheDocument();
@@ -229,6 +232,11 @@ describe('kept prices', () => {
 
   it('reads an Alberta date and tells a kept point', () => {
     expect(albertaDate('2030-01-02T02:00:00.000Z')).toBe('2030-01-01');
+    // Two loads of one day told apart (F-332-3-D1-06, R1-02), midnight as 00.
+    expect(albertaTime('2031-07-02T04:30:00.000Z')).toBe('2031-07-01 22:30 Alberta time');
+    expect(albertaTime('2031-07-01T14:30:00.000Z')).toBe('2031-07-01 08:30 Alberta time');
+    expect(albertaTime('2031-07-01T06:05:00.000Z')).toBe('2031-07-01 00:05 Alberta time');
+    expect(albertaTime('2031-02-01')).toBeNull();
     expect(albertaDate('2030-07-02T07:00:00.000Z')).toBe('2030-07-02');
     expect(albertaDate('2030-07-02')).toBeNull();
     expect(keptOf(['2030-01', '1', 0])).toEqual({ kept: false, from: null });
