@@ -128,6 +128,13 @@ jobs:
         run: node --test scripts/petrinex-loader.db-test.js
         env:
           PETRINEX_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
+      # The price loader's SQL run against this database (F-332): a load only adds versions, a
+      # month it did not read keeps its last price with the load that last read it, and too many
+      # revisions at once are refused whole.
+      - name: Price loader database tests
+        run: node --test scripts/prices-loader.db-test.js
+        env:
+          PRICES_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
       # The API's database roles get logins for this throwaway database only.
       - name: Enable the app_api and petro_api logins (local database only)
         run: >-

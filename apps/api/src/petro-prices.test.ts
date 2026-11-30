@@ -31,6 +31,7 @@ const row = (over: Partial<PriceDbRow>): PriceDbRow => ({
   price: '1.1100',
   unit: '$/GJ',
   source_url: GAS,
+  kept_from: null,
   ...over,
 });
 const LOAD = {
@@ -54,6 +55,17 @@ afterEach(() => {
 });
 
 describe('pricesAnswer', () => {
+  it('names, for a price kept from an earlier load, when that load ran, and for no other (F-332)', () => {
+    const answer = pricesAnswer(LOAD, [
+      row({ month: '2030-01' }),
+      row({ month: '2030-02', price: '2.2200', kept_from: '2030-01-01T15:30:00.000Z' }),
+    ]);
+    expect(answer.series[0]?.points).toEqual([
+      ['2030-01', '1.1100', 0],
+      ['2030-02', '2.2200', 0, '2030-01-01T15:30:00.000Z'],
+    ]);
+  });
+
   it('lists the series in their own order, each month in order, each source once', () => {
     const answer = pricesAnswer(LOAD, [
       row({

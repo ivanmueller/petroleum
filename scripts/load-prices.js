@@ -6,14 +6,16 @@
 //     fetches the province's gas price archive, its yearly lists of monthly reference price
 //     calculations (1994 to this year) and its oil par price letters (2012 on), reads each PDF with
 //     `pdftotext -raw` (poppler-utils), and writes <dir>/prices.json. A file that cannot be fetched
-//     or read is listed as unread, and its month is simply missing; a file read as nonsense (a
+//     or read is listed as unread, and its month keeps its last price (F-332); a file read as nonsense (a
 //     price in the wrong unit) stops the load; a file that is another month's (the listing is
 //     wrong) is left out, recorded with the month it says. Every file listed is read; two for one
 //     month must agree, or the load stops (F-343).
 //
 //   node --experimental-strip-types scripts/load-prices.js sql <prices.json> <grain-bytes> > load.sql
-//     writes the SQL that replaces the whole copy in one transaction, refused if grain's and the
-//     oil and gas databases together would pass 450 MB.
+//     writes the SQL that adds, in one transaction, each price new or changed since the last load
+//     as a new version, and records the months on show this run did not read, which keep their
+//     last price (F-332); refused if more than 50 prices on show would be revised at once, or if
+//     grain's and the oil and gas databases together would pass 450 MB.
 //
 // Only the province's own addresses are asked for, and redirects are not followed.
 
@@ -39,6 +41,8 @@ import {
 import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
+/** More prices on show revised by one run than this refuses it: a misread file must not rewrite history (F-332). */
+const MAX_REVISED = 50;
 const GAS_PAGE = 'https://www.alberta.ca/alberta-natural-gas-reference-price';
 const OIL_PAGE = 'https://www.alberta.ca/oil-par-prices';
 const DATASET = (year) =>
@@ -250,14 +254,30 @@ function sql(file, grainBytes) {
   if (lines.length === 0) fail('No prices: nothing was loaded.', 2);
   const months = rows.map((r) => r.month).sort();
   const list = (unread ?? []).filter((u) => ALLOWED.test(u)).slice(0, 1000);
+  // Every price is kept (F-332; 20261218010000_petro_price_versions.sql): the run adds a version of
+  // a series' month only when its price or unit is new or differs from the current version, and
+  // records each month on show it did not read, with the latest load that did. Nothing is emptied
+  // or replaced, so a file that failed leaves its months' last prices on show. The two tables are
+  // locked against another price load (a reader is never blocked), and the load's own row is then
+  // the newest. The summary is printed before the commit, so a run that reports a failure after it
+  // has not committed; a run repeated after a lost acknowledgment of its commit adds a load and no
+  // version.
+  const thisLoad = '(select max(id) from petro.price_loads)';
   const out = [
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
-    'truncate petro.reference_prices;',
-    'copy petro.reference_prices (series, month, price, unit, source_url) from stdin with (format csv);',
+    'lock table petro.price_loads, petro.reference_prices, petro.price_load_kept in exclusive mode;',
+    'create temp table incoming (series text not null, month date not null, price numeric(12, 4) not null, unit text not null, source_url text not null, primary key (series, month)) on commit drop;',
+    'copy incoming (series, month, price, unit, source_url) from stdin with (format csv);',
     ...lines,
     '\\.',
-    `insert into petro.price_loads (prices, first_month, last_month, unread) values (${String(lines.length)}, '${months[0]}-01', '${months.at(-1)}-01', array[${list.map(sqlText).join(', ')}]::text[]);`,
+    'create temp table previous_load on commit drop as select max(id) as id from petro.price_loads;',
+    'create temp table on_show on commit drop as select distinct on (series, month) series, month, price, unit from petro.reference_prices order by series, month, load_id desc;',
+    'create temp table changed on commit drop as select i.series, i.month, i.price, i.unit, i.source_url, s.series is not null as revised from incoming i left join on_show s using (series, month) where s.series is null or (s.price, s.unit) is distinct from (i.price, i.unit);',
+    `do $$ begin if (select count(*) from changed where revised) > ${String(MAX_REVISED)} then raise exception 'More than ${String(MAX_REVISED)} prices on show would be revised at once; nothing was loaded.'; end if; end $$;`,
+    `insert into petro.price_loads (prices, first_month, last_month, unread, versions_added, revised, kept) values (${String(lines.length)}, '${months[0]}-01', '${months.at(-1)}-01', array[${list.map(sqlText).join(', ')}]::text[], (select count(*) from changed), (select count(*) from changed where revised), (select count(*) from on_show s where not exists (select 1 from incoming i where i.series = s.series and i.month = s.month)));`,
+    `insert into petro.reference_prices (series, month, price, unit, source_url, load_id) select series, month, price, unit, source_url, ${thisLoad} from changed;`,
+    `insert into petro.price_load_kept (load_id, series, month, last_read_load_id) select ${thisLoad}, s.series, s.month, coalesce(k.last_read_load_id, p.id) from on_show s cross join previous_load p left join petro.price_load_kept k on k.load_id = p.id and k.series = s.series and k.month = s.month where not exists (select 1 from incoming i where i.series = s.series and i.month = s.month);`,
     'do $$',
     'begin',
     `  if pg_database_size(current_database()) + ${String(bytes)} > ${String(BUDGET_BYTES)} then`,
@@ -265,8 +285,9 @@ function sql(file, grainBytes) {
     '  end if;',
     'end',
     '$$;',
+    'select prices, versions_added, revised, kept, cardinality(unread) as unread from petro.price_loads where id = (select max(id) from petro.price_loads);',
+    'select series, count(*) as months, min(month) as first, max(month) as last, count(kept_from) as kept from petro.reference_prices_current group by series order by series;',
     'commit;',
-    'select series, count(*) as months, min(month) as first, max(month) as last from petro.reference_prices group by series order by series;',
   ];
   writeSync(1, `${out.join('\n')}\n`);
 }

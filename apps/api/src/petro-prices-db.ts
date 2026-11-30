@@ -3,8 +3,9 @@ import type postgres from 'postgres';
 import type { PetroleumContext } from './petroleum-db';
 
 /**
- * Alberta's royalty prices (F-285; 20261206010000_petro_prices.sql): every price the "Load prices"
- * workflow stored, and its latest load. Members only read.
+ * Alberta's royalty prices (F-285; 20261206010000_petro_prices.sql): each series' month at its
+ * latest version, and the latest load (F-332, 20261218010000_petro_price_versions.sql). Members
+ * only read.
  */
 
 export interface PriceDbRow {
@@ -15,6 +16,8 @@ export interface PriceDbRow {
   price: string;
   unit: string;
   source_url: string;
+  /** When the load that last read it ran, when the latest load did not read it (kept); else null. */
+  kept_from: string | null;
 }
 
 /** The latest load. */
@@ -23,7 +26,7 @@ export interface PriceLoad {
   prices: number;
   firstMonth: string | null;
   lastMonth: string | null;
-  /** How many of the province's files could not be read; their months are missing. */
+  /** How many of the province's files could not be read; their months keep their last price. */
   unread: number;
 }
 
@@ -32,10 +35,16 @@ export interface PricesDatabase {
   prices(ctx: PetroleumContext): Promise<{ load: PriceLoad | null; rows: PriceDbRow[] }>;
 }
 
+/**
+ * One snapshot, read only: the load and the prices are of the same committed state, never a load
+ * that committed between the two statements (F-332-D1-05).
+ */
+const SNAPSHOT = 'isolation level repeatable read read only';
+
 export function priceQueries(sql: postgres.Sql): PricesDatabase {
   return {
     prices(ctx) {
-      return sql.begin(async (tx) => {
+      return sql.begin(SNAPSHOT, async (tx) => {
         await tx`select set_config('statement_timeout', '15s', true),
                         set_config('petro.user_id', ${ctx.userId}, true),
                         set_config('petro.organization_id', ${ctx.organizationId}, true),
@@ -53,10 +62,10 @@ export function priceQueries(sql: postgres.Sql): PricesDatabase {
           select loaded_at, prices, to_char(first_month, 'YYYY-MM') as first_month,
                  to_char(last_month, 'YYYY-MM') as last_month, cardinality(unread) as unread
           from petro.price_loads order by id desc limit 1`;
-        const rows = await tx<PriceDbRow[]>`
+        const rows = await tx<(Omit<PriceDbRow, 'kept_from'> & { kept_from: Date | null })[]>`
           select series, to_char(month, 'YYYY-MM') as month, price::text as price, unit,
-                 source_url
-          from petro.reference_prices
+                 source_url, kept_from
+          from petro.reference_prices_current
           order by series, month`;
         return {
           load: load
@@ -68,7 +77,10 @@ export function priceQueries(sql: postgres.Sql): PricesDatabase {
                 unread: load.unread,
               }
             : null,
-          rows,
+          rows: rows.map((row) => ({
+            ...row,
+            kept_from: row.kept_from ? row.kept_from.toISOString() : null,
+          })),
         };
       });
     },

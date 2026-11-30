@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import { postgresPetroleum } from './petroleum-db';
 
-// Integration test (F-285): the royalty prices read as the real `petro_api` role against the real
-// migration. The rows are written as the database's owner, as the load does. Made-up prices only,
-// in a month long before any the province publishes for (1994 on): every row written here is
-// removed after.
+// Integration test (F-285; F-332): the royalty prices read as the real `petro_api` role against
+// the real migration. The rows are written as the database's owner, as the load does. Made-up
+// prices only, in a month long before any the province publishes for (1994 on).
+//
+// Prices and their loads can never be changed or deleted (F-332): each run writes a series of its
+// own, named afresh, with loads of its own, and leaves them.
 const PETRO_URL = process.env.PETROLEUM_TEST_DATABASE_URL;
 const ADMIN_URL = process.env.API_TEST_ADMIN_DATABASE_URL;
 if (!PETRO_URL || !ADMIN_URL) {
@@ -22,52 +24,63 @@ const member = () => ({
   requestId: crypto.randomUUID(),
 });
 
+// A made-up series of this run alone.
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+const pick = () => LETTERS.charAt(Math.floor(Math.random() * LETTERS.length));
+const SERIES = `test_series_${pick()}${pick()}${pick()}${pick()}${pick()}${pick()}`;
+
 describe('prices as petro_api', () => {
-  it('reads every price, as written, and the latest load', async () => {
+  it("reads each month's latest version, a kept month with when it was last read, and the latest load", async () => {
     const admin = postgres(ADMIN, { max: 1 });
     const db = postgresPetroleum(PETRO_URL);
-    let load: string | undefined;
-    const clean = async () => {
-      await admin`delete from petro.reference_prices where series = 'test_series'`;
-      if (load) await admin`delete from petro.price_loads where id = ${load}`;
-    };
     try {
-      await clean();
+      // The first load reads January and February.
+      const [first] = await admin<{ id: string; loaded_at: Date }[]>`
+        insert into petro.price_loads (prices, first_month, last_month, unread, versions_added, revised, kept)
+        values (2, '1994-01-01', '1994-02-01', '{}', 2, 0, 0)
+        returning id::text as id, loaded_at`;
       await admin`
-        insert into petro.reference_prices (series, month, price, unit, source_url) values
-          ('test_series', '1994-02-01', 0.5, '$/m3', 'https://www.alberta.ca/example'),
-          ('test_series', '1994-01-01', 123.45, '$/m3', 'https://open.alberta.ca/example.pdf')`;
-      const [row] = await admin<{ id: string }[]>`
-        insert into petro.price_loads (prices, first_month, last_month, unread)
-        values (2, '1994-01-01', '1994-02-01', '{https://open.alberta.ca/x.pdf}')
+        insert into petro.reference_prices (series, month, price, unit, source_url, load_id) values
+          (${SERIES}, '1994-02-01', 0.5, '$/m3', 'https://www.alberta.ca/example', ${first?.id ?? null}),
+          (${SERIES}, '1994-01-01', 123.45, '$/m3', 'https://open.alberta.ca/example.pdf', ${first?.id ?? null})`;
+      // The second revises January and cannot read February, which keeps its price.
+      const [second] = await admin<{ id: string }[]>`
+        insert into petro.price_loads (prices, first_month, last_month, unread, versions_added, revised, kept)
+        values (1, '1994-01-01', '1994-01-01', '{https://open.alberta.ca/x.pdf}', 1, 1, 1)
         returning id::text as id`;
-      load = row?.id;
+      await admin`
+        insert into petro.reference_prices (series, month, price, unit, source_url, load_id) values
+          (${SERIES}, '1994-01-01', 123.5, '$/m3', 'https://open.alberta.ca/example.pdf', ${second?.id ?? null})`;
+      await admin`
+        insert into petro.price_load_kept (load_id, series, month, last_read_load_id)
+        values (${second?.id ?? null}, ${SERIES}, '1994-02-01', ${first?.id ?? null})`;
 
       const { load: latest, rows } = await db.prices(member());
       expect(latest).toMatchObject({
-        prices: 2,
+        prices: 1,
         firstMonth: '1994-01',
-        lastMonth: '1994-02',
+        lastMonth: '1994-01',
         unread: 1,
       });
-      expect(rows.filter((r) => r.series === 'test_series')).toEqual([
+      expect(rows.filter((r) => r.series === SERIES)).toEqual([
         {
-          series: 'test_series',
+          series: SERIES,
           month: '1994-01',
-          price: '123.4500',
+          price: '123.5000',
           unit: '$/m3',
           source_url: 'https://open.alberta.ca/example.pdf',
+          kept_from: null,
         },
         {
-          series: 'test_series',
+          series: SERIES,
           month: '1994-02',
           price: '0.5000',
           unit: '$/m3',
           source_url: 'https://www.alberta.ca/example',
+          kept_from: first?.loaded_at.toISOString(),
         },
       ]);
     } finally {
-      await clean();
       await admin.end();
       await db.close();
     }
