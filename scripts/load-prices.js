@@ -259,24 +259,28 @@ function sql(file, grainBytes) {
   // records each month on show it did not read, with the latest load that did. Nothing is emptied
   // or replaced, so a file that failed leaves its months' last prices on show. The two tables are
   // locked against another price load (a reader is never blocked), and the load's own row is then
-  // the newest. The summary is printed before the commit, so a run that reports a failure after it
+  // the newest. A month read at the price on show from another address (a file republished) is
+  // recorded with that address, not as a version, and does not count toward the guard on
+  // revisions (F-332-4; 20261219010000_petro_price_sources.sql). The summary is printed before the commit, so a run that reports a failure after it
   // has not committed; a run repeated after a lost acknowledgment of its commit adds a load and no
   // version.
   const thisLoad = '(select max(id) from petro.price_loads)';
   const out = [
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
-    'lock table petro.price_loads, petro.reference_prices, petro.price_load_kept in exclusive mode;',
+    'lock table petro.price_loads, petro.reference_prices, petro.price_load_kept, petro.price_source_changes in exclusive mode;',
     'create temp table incoming (series text not null, month date not null, price numeric(12, 4) not null, unit text not null, source_url text not null, primary key (series, month)) on commit drop;',
     'copy incoming (series, month, price, unit, source_url) from stdin with (format csv);',
     ...lines,
     '\\.',
     'create temp table previous_load on commit drop as select max(id) as id from petro.price_loads;',
-    'create temp table on_show on commit drop as select distinct on (series, month) series, month, price, unit from petro.reference_prices order by series, month, load_id desc;',
+    'create temp table on_show on commit drop as select series, month, price, unit, source_url from petro.reference_prices_current;',
     'create temp table changed on commit drop as select i.series, i.month, i.price, i.unit, i.source_url, s.series is not null as revised from incoming i left join on_show s using (series, month) where s.series is null or (s.price, s.unit) is distinct from (i.price, i.unit);',
+    'create temp table moved on commit drop as select i.series, i.month, i.source_url from incoming i join on_show s using (series, month) where (s.price, s.unit) is not distinct from (i.price, i.unit) and s.source_url is distinct from i.source_url;',
     `do $$ begin if (select count(*) from changed where revised) > ${String(MAX_REVISED)} then raise exception 'More than ${String(MAX_REVISED)} prices on show would be revised at once; nothing was loaded.'; end if; end $$;`,
-    `insert into petro.price_loads (prices, first_month, last_month, unread, versions_added, revised, kept) values (${String(lines.length)}, '${months[0]}-01', '${months.at(-1)}-01', array[${list.map(sqlText).join(', ')}]::text[], (select count(*) from changed), (select count(*) from changed where revised), (select count(*) from on_show s where not exists (select 1 from incoming i where i.series = s.series and i.month = s.month)));`,
+    `insert into petro.price_loads (prices, first_month, last_month, unread, versions_added, revised, kept, sources_changed) values (${String(lines.length)}, '${months[0]}-01', '${months.at(-1)}-01', array[${list.map(sqlText).join(', ')}]::text[], (select count(*) from changed), (select count(*) from changed where revised), (select count(*) from on_show s where not exists (select 1 from incoming i where i.series = s.series and i.month = s.month)), (select count(*) from moved));`,
     `insert into petro.reference_prices (series, month, price, unit, source_url, load_id) select series, month, price, unit, source_url, ${thisLoad} from changed;`,
+    `insert into petro.price_source_changes (load_id, series, month, source_url) select ${thisLoad}, series, month, source_url from moved;`,
     `insert into petro.price_load_kept (load_id, series, month, last_read_load_id) select ${thisLoad}, s.series, s.month, coalesce(k.last_read_load_id, p.id) from on_show s cross join previous_load p left join petro.price_load_kept k on k.load_id = p.id and k.series = s.series and k.month = s.month where not exists (select 1 from incoming i where i.series = s.series and i.month = s.month);`,
     'do $$',
     'begin',
@@ -285,7 +289,7 @@ function sql(file, grainBytes) {
     '  end if;',
     'end',
     '$$;',
-    'select prices, versions_added, revised, kept, cardinality(unread) as unread from petro.price_loads where id = (select max(id) from petro.price_loads);',
+    'select id, prices, versions_added, revised, kept, sources_changed, cardinality(unread) as unread from petro.price_loads where id = (select max(id) from petro.price_loads);',
     'select series, count(*) as months, min(month) as first, max(month) as last, count(kept_from) as kept from petro.reference_prices_current group by series order by series;',
     'commit;',
   ];

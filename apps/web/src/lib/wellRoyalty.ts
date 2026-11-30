@@ -250,8 +250,8 @@ export interface WellRoyalty {
   firstLoaded: string | null;
   /** What of the estimate rests on prices kept from an earlier load (F-332-3). */
   kept: KeptPrices;
-  /** When the load whose prices the estimate used ran (F-332-3-D1-06); null when none. */
-  pricesLoadedAt: string | null;
+  /** The load whose prices the estimate used (F-332-3-D1-06, F-332-4); null when none. */
+  pricesLoad: { id?: string; loadedAt: string } | null;
 }
 
 /**
@@ -351,7 +351,11 @@ export function wellRoyalty(
     outsideHistory: outside.size,
     estimate,
     kept: keptPrices(months, estimate, table),
-    pricesLoadedAt: prices.load?.loadedAt ?? null,
+    pricesLoad: prices.load
+      ? prices.load.id === undefined
+        ? { loadedAt: prices.load.loadedAt }
+        : { id: prices.load.id, loadedAt: prices.load.loadedAt }
+      : null,
   };
 }
 

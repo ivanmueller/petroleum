@@ -191,3 +191,74 @@ describe('a price load adds versions and never removes one', () => {
     }
   });
 });
+
+// F-332-4: a price's source is the file that last gave it. A file republished at a new address,
+// same price: the address is recorded, never a version or a revision.
+describe('a republished file changes the address on show, not the price', () => {
+  const MOVED = 'https://open.alberta.ca/dataset/example/resource/moved/download/rp300001.pdf';
+  const ethane = (price, source) => ({
+    series: 'ethane_par',
+    month: `${Y}-06`,
+    price,
+    source,
+  });
+  /** June's ethane price on show: "price address" and, when kept, " kept". */
+  const shown = () =>
+    sql(
+      `select price::text || ' ' || source_url || case when kept_from is null then '' else ' kept' end from petro.reference_prices_current where series = 'ethane_par' and month = '${Y}-06-01'`,
+    );
+  const ethaneVersions = () =>
+    sql(
+      `select count(*) from petro.reference_prices where series = 'ethane_par' and month = '${Y}-06-01'`,
+    );
+  /** The latest load's counts: versions added, revised, addresses changed. */
+  const counts = () =>
+    sql(
+      "select versions_added || ' ' || revised || ' ' || sources_changed from petro.price_loads order by id desc limit 1",
+    );
+
+  test('the same price at a new address: the new address, one change, no version', () => {
+    assert.equal(load([ethane('0.50', SHEET)]).status, 0);
+    assert.equal(shown(), `0.5000 ${SHEET}`);
+    const result = load([ethane('0.5', MOVED)]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(shown(), `0.5000 ${MOVED}`);
+    assert.equal(ethaneVersions(), '1');
+    assert.equal(counts(), '0 0 1', 'not a revision');
+    assert.equal(
+      sql(
+        `select source_url from petro.price_source_changes where load_id = ${latest()} and series = 'ethane_par'`,
+      ),
+      MOVED,
+    );
+  });
+
+  test('read again at that address, nothing more is recorded', () => {
+    assert.equal(load([ethane('0.50', MOVED)]).status, 0);
+    assert.equal(counts(), '0 0 0');
+  });
+
+  test('kept by a later load, it keeps the new address', () => {
+    assert.equal(load([gas('01', '1.15')]).status, 0);
+    assert.equal(shown(), `0.5000 ${MOVED} kept`);
+  });
+
+  test('revised, the version gives its own address', () => {
+    const result = load([ethane('0.60', SHEET)]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(shown(), `0.6000 ${SHEET}`);
+    assert.equal(counts(), '1 1 0');
+  });
+
+  test('the addresses recorded can be neither changed nor deleted', () => {
+    for (const statement of [
+      "update petro.price_source_changes set source_url = 'https://www.alberta.ca/x'",
+      'delete from petro.price_source_changes',
+      'truncate petro.price_source_changes',
+    ]) {
+      const result = psql(['-c', statement]);
+      assert.notEqual(result.status, 0, statement);
+      assert.match(result.stderr, /Price history is never changed or deleted/, statement);
+    }
+  });
+});

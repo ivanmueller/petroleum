@@ -429,8 +429,8 @@ describe('kept prices', () => {
       carriesToLaterMonths: false,
     });
     expect(gasKept.estimate).toEqual(plain.estimate);
-    expect(gasKept.pricesLoadedAt).toBe('2026-09-01T03:00:00.000Z');
-    expect(plain.pricesLoadedAt).toBeNull();
+    expect(gasKept.pricesLoad).toEqual({ loadedAt: '2026-09-01T03:00:00.000Z' });
+    expect(plain.pricesLoad).toBeNull();
   });
 
   it('does not count a blocked month, and keeps a kept price with no readable date', () => {

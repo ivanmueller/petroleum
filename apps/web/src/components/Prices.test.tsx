@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,7 @@ import {
   albertaDate,
   albertaTime,
   keptOf,
+  loadLabel,
   monthsBetween,
   periodStart,
   pricePath,
@@ -243,5 +244,68 @@ describe('kept prices', () => {
     expect(keptOf(['2030-01', '1', 0, ''])).toEqual({ kept: false, from: null });
     expect(keptOf(['2030-01', '1', 0, null])).toEqual({ kept: false, from: null });
     expect(keptOf(['2030-01', '1', 0, 'x'])).toEqual({ kept: true, from: null });
+  });
+});
+
+// F-332-4: the load named by its number; each series' own source for the month pointed at.
+describe('the load and the sources', () => {
+  const SHEET = 'https://open.alberta.ca/dataset/x/resource/y/download/rp203101.pdf';
+  const BOTH: PricesAnswer = {
+    load: {
+      id: '12',
+      loadedAt: '2031-07-02T04:30:00.000Z',
+      prices: 2,
+      firstMonth: '2031-01',
+      lastMonth: '2031-01',
+      unread: 0,
+    },
+    sources: [GAS, SHEET],
+    series: [
+      {
+        key: 'gas_reference',
+        name: 'Gas reference price',
+        unit: '$/GJ',
+        points: [['2031-01', '4.4400', 0]],
+      },
+      {
+        key: 'methane_isc_par',
+        name: 'Methane par price',
+        unit: '$/GJ',
+        points: [['2031-01', '5.5500', 1]],
+      },
+    ],
+  };
+
+  it("names the load by its number, and each series' own file for the month pointed at", async () => {
+    mockApi({ [`GET /petroleum/prices?organization_id=${ORG}`]: () => Response.json(BOTH) });
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('switch', { name: 'Prices' }));
+    const gas = await screen.findByRole('img', { name: /^Gas reference price/ });
+    expect(screen.getByText(/^Latest load:/)).toHaveTextContent(
+      /^Latest load: no\. 12, 2031-07-01 22:30 Alberta time\.$/,
+    );
+    fireEvent.pointerMove(gas, { clientX: 0 });
+    const links = screen.getAllByRole('link', { name: 'the province’s file' });
+    expect(links.map((a) => [a.getAttribute('href'), a.parentElement?.textContent])).toEqual([
+      [GAS, 'the province’s file for Gas reference price'],
+      [SHEET, '; the province’s file for Methane par price'],
+    ]);
+    // F-332-4-R1-01: leaving the chart for its links keeps the month chosen, so they can be used.
+    fireEvent.pointerLeave(gas);
+    expect(screen.getAllByRole('link', { name: 'the province’s file' })[1]).toHaveAttribute(
+      'href',
+      SHEET,
+    );
+  });
+
+  it('labels a load without a number by its time alone', () => {
+    expect(loadLabel({ loadedAt: '2031-07-02T04:30:00.000Z' })).toBe(
+      '2031-07-01 22:30 Alberta time',
+    );
+    expect(loadLabel({ id: '3', loadedAt: 'x' })).toBe('no. 3');
+    expect(loadLabel({ id: '0', loadedAt: 'x' })).toBeNull();
+    // A bigint past what a JavaScript number holds keeps every digit (F-332-4-R1-02).
+    expect(loadLabel({ id: '9007199254740993', loadedAt: 'x' })).toBe('no. 9007199254740993');
+    expect(loadLabel({ id: '12a', loadedAt: 'x' })).toBeNull();
   });
 });

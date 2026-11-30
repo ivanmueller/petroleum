@@ -50,17 +50,26 @@ describe('load-prices.js sql', () => {
     const sql = result.stdout;
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nlock table petro\.price_loads, petro\.reference_prices, petro\.price_load_kept in exclusive mode;\ncreate temp table incoming /,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nlock table petro\.price_loads, petro\.reference_prices, petro\.price_load_kept, petro\.price_source_changes in exclusive mode;\ncreate temp table incoming /,
     );
     assert.match(sql, /"gas_reference","2030-02-01","2.22","\$\/GJ","https:\/\/www\.alberta\.ca\//);
     assert.match(sql, /"oil_light_par","2031-01-01","0.00","\$\/m3",/);
     assert.equal(sql.includes('1.110'), false);
     assert.match(
       sql,
-      /insert into petro\.price_loads \(prices, first_month, last_month, unread, versions_added, revised, kept\) values \(3, '2030-01-01', '2031-01-01', array\['https:\/\/open\.alberta\.ca\/x''y\.pdf'\]::text\[\], /,
+      /insert into petro\.price_loads \(prices, first_month, last_month, unread, versions_added, revised, kept, sources_changed\) values \(3, '2030-01-01', '2031-01-01', array\['https:\/\/open\.alberta\.ca\/x''y\.pdf'\]::text\[\], /,
     );
     assert.match(sql, /More than 50 prices on show would be revised at once/);
     assert.match(sql, /insert into petro\.price_load_kept /);
+    // A republished file: the address recorded, never a version or a revision (F-332-4).
+    assert.match(
+      sql,
+      /create temp table on_show on commit drop as select series, month, price, unit, source_url from petro\.reference_prices_current;/,
+    );
+    assert.match(
+      sql,
+      /insert into petro\.price_source_changes \(load_id, series, month, source_url\) select [^\n]+ from moved;/,
+    );
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     // Nothing is emptied or replaced; the summary is read before the commit, which ends the file.
     assert.equal(/truncate|delete from|update petro/i.test(sql), false);

@@ -274,6 +274,36 @@ describe('the royalty section', () => {
     );
   });
 
+  // F-332-4-D1-02: every estimate names the load its prices are from, kept prices or none.
+  it('names the load its prices are from, with no kept price', async () => {
+    mockApi({
+      [WELL_PATH]: () => Response.json(PRODUCTION),
+      [PRICES_PATH]: () =>
+        Response.json({
+          ...PRICES,
+          load: {
+            id: '7',
+            loadedAt: '2026-09-02T02:00:00.000Z',
+            prices: 1,
+            firstMonth: '2026-06',
+            lastMonth: '2026-06',
+            unread: 0,
+          },
+        }),
+    });
+    render(
+      <WellRoyalty
+        well={{ spudDate: '2012-05-01', totalDepthM: 1800, trueVerticalDepthM: 1700 }}
+        {...props}
+      />,
+    );
+    expect(await screen.findByText('21.9%')).toBeInTheDocument();
+    expect(screen.queryByText(/uses a price kept/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^An estimate, as if all Crown land/)).toHaveTextContent(
+      /Prices from the load no\. 7, 2026-09-01 20:00 Alberta time\.$/,
+    );
+  });
+
   it('says when the prices cannot be read', async () => {
     mockApi({ [WELL_PATH]: () => Response.json(PRODUCTION) });
     render(
