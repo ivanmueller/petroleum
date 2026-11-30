@@ -91,7 +91,7 @@ select throws_ok(
 select throws_ok($$update petro.reference_prices set price = 0$$, 'P0001', null,
                  'no price is changed');
 select throws_ok($$delete from petro.reference_prices$$, 'P0001', null, 'no price is deleted');
-select throws_ok($$truncate petro.reference_prices$$, 'P0001', null, 'the prices are not emptied');
+select throws_ok($$truncate petro.reference_prices cascade$$, 'P0001', null, 'the prices are not emptied');
 select throws_ok($$update petro.price_loads set prices = 0$$, 'P0001', null, 'no load is changed');
 select throws_ok($$delete from petro.price_loads$$, 'P0001', null, 'no load is deleted');
 select throws_ok($$truncate petro.price_loads cascade$$, 'P0001', null, 'the loads are not emptied');
