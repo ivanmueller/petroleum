@@ -115,7 +115,7 @@ describe('load-petrinex.js', () => {
     assert.equal(out.status, 0, out.stderr);
     assert.match(
       out.stderr,
-      /2026-08: 0 of 2 wells produced; 5 lines of 2 wells could not be read \(volume blank 1, volume negative 1, volume not a number 1, hours with leading zeros 1, hours not a number 1\)\.\n$/,
+      /2026-08: 0 of 2 wells produced; 5 lines of 2 wells could not be read \(volume blank 1, volume negative 1, volume not a number 1, hours with leading zeros 1, hours with letters 1\)\.\n$/,
     );
     assert.doesNotMatch(out.stderr, /MARKER|4\.5|0007|W4/);
   });
