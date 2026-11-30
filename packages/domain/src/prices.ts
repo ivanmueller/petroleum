@@ -117,10 +117,14 @@ function canonical(price: string): string {
 /** Two written prices are the same amount (2.20 and 2.200 are; F-343-D1-03). */
 export const samePrice = (a: string, b: string): boolean => canonical(a) === canonical(b);
 
-const cellText = (html: string) =>
+/**
+ * A cell's text. A tag is removed, so a year or a month written with inline markup still reads; in
+ * a price cell (`tag` a space) it is a break instead: "1<br>2.34" is two pieces, never 12.34
+ * (F-349-D1-03, R1-01).
+ */
+const cellText = (html: string, tag = '') =>
   html
-    // A tag is a break: "1<br>2.34" is two pieces, never 12.34 (F-349-D1-03).
-    .replace(/<[^>]*>/g, ' ')
+    .replace(/<[^>]*>/g, tag)
     .replace(/&nbsp;/g, ' ')
     // A minus written as HTML is read as one (F-332-5-D1-03).
     .replace(/&minus;|&#8722;|&#x2212;/gi, '\u2212')
@@ -139,8 +143,8 @@ export function gasReferenceTable(html: string): PriceRow[] {
   const table = html.slice(start, end < 0 ? undefined : end);
   const rows: PriceRow[] = [];
   for (const row of table.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
-    const cells = [...(row[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) =>
-      cellText(c[1] ?? ''),
+    const cells = [...(row[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c, i) =>
+      cellText(c[1] ?? '', i === 0 ? '' : ' '),
     );
     const year = Number(cells[0]);
     if (cells.length !== 13 || !Number.isInteger(year) || year < 1994 || year > 2100) continue;

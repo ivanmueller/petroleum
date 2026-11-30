@@ -145,6 +145,13 @@ describe('gasReferenceTable', () => {
         '2026-02: the gas reference price is not in a form the reader takes',
       );
     }
+    // A year written with inline markup still reads; only a price cell takes a tag as a break
+    // (F-349-R1-01).
+    const marked = gasReferenceTable(html.replace('>2026</a>', '>20<span>26</span></a>'));
+    expect(marked.filter((r) => r.month.startsWith('2026-')).map((r) => r.price)).toEqual([
+      '1.11',
+      '2.22',
+    ]);
     // A tag around the whole price, or a "$" before it, still reads.
     expect(gasReferenceTable(html.replace('2.22', '<span>2.22</span>'))[1]?.price).toBe('2.22');
     expect(gasReferenceTable(html.replace('2.22', '$ 2.22'))[1]?.price).toBe('2.22');
