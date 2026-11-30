@@ -139,7 +139,14 @@ async function fetchAll(dir) {
   const unread = [];
 
   // Gas: one table, every month since 1994.
-  const gasTable = gasReferenceTable(await text(GAS_PAGE));
+  // A cell the reader cannot take refuses the archive, naming its month only (F-332-5-R1-02).
+  let gasTable;
+  try {
+    gasTable = gasReferenceTable(await text(GAS_PAGE));
+  } catch (error) {
+    if (error instanceof PriceSheetError) fail(`${error.message}: nothing was loaded.`, 3);
+    throw error;
+  }
   if (gasTable.length < 12 * 30)
     fail(
       `The gas price archive gave only ${String(gasTable.length)} months: nothing was loaded.`,
@@ -277,7 +284,10 @@ function sql(file, grainBytes) {
     'create temp table on_show on commit drop as select series, month, price, unit, source_url from petro.reference_prices_current;',
     'create temp table changed on commit drop as select i.series, i.month, i.price, i.unit, i.source_url, s.series is not null as revised from incoming i left join on_show s using (series, month) where s.series is null or (s.price, s.unit) is distinct from (i.price, i.unit);',
     'create temp table moved on commit drop as select i.series, i.month, i.source_url from incoming i join on_show s using (series, month) where (s.price, s.unit) is not distinct from (i.price, i.unit) and s.source_url is distinct from i.source_url;',
-    `do $$ begin if (select count(*) from changed where revised) > ${String(MAX_REVISED)} then raise exception 'More than ${String(MAX_REVISED)} prices on show would be revised at once; nothing was loaded.'; end if; end $$;`,
+    // Counts only, printed before the guard so a refused run says how many (F-332-2-D1-02); the
+    // guard raises a code of its own, PR050, apart from the other checks' P0001.
+    'select count(*) filter (where revised) as revised, count(*) filter (where not revised) as new_prices from changed;',
+    `do $$ begin if (select count(*) from changed where revised) > ${String(MAX_REVISED)} then raise exception using errcode = 'PR050', message = 'More than ${String(MAX_REVISED)} prices on show would be revised at once; nothing was loaded.'; end if; end $$;`,
     `insert into petro.price_loads (prices, first_month, last_month, unread, versions_added, revised, kept, sources_changed) values (${String(lines.length)}, '${months[0]}-01', '${months.at(-1)}-01', array[${list.map(sqlText).join(', ')}]::text[], (select count(*) from changed), (select count(*) from changed where revised), (select count(*) from on_show s where not exists (select 1 from incoming i where i.series = s.series and i.month = s.month)), (select count(*) from moved));`,
     `insert into petro.reference_prices (series, month, price, unit, source_url, load_id) select series, month, price, unit, source_url, ${thisLoad} from changed;`,
     `insert into petro.price_source_changes (load_id, series, month, source_url) select ${thisLoad}, series, month, source_url from moved;`,

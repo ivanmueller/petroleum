@@ -83,10 +83,18 @@ export function monthOf(name: string, year: string | number): string | null {
 
 // A price as written: digits with a point and up to four decimals, a sign allowed.
 const PRICE = /^-?\d{1,6}(\.\d{1,4})?$/;
-/** A written price ("$1,234.50") as a decimal string ("1234.50"); null when it is none. */
+// Digits as written: grouped by commas in threes exactly ("1,234.50"), or not grouped (F-332-5).
+const WRITTEN = /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+/**
+ * A written price ("$1,234.50") as a decimal string ("1234.50"); null when it is none. A minus sign
+ * (U+2212) or an en dash before the digits is a minus; commas only as thousands, so "1,23.40" is
+ * none, never 123.40 (F-332-5).
+ */
 export function priceOf(text: string): string | null {
-  const plain = text.replace(/[$,\s]/g, '');
-  return PRICE.test(plain) ? plain : null;
+  const plain = text.replace(/[$\s]/g, '').replace(/^[\u2212\u2013]/, '-');
+  if (!WRITTEN.test(plain)) return null;
+  const digits = plain.replaceAll(',', '');
+  return PRICE.test(digits) ? digits : null;
 }
 
 /** A decimal string with no trailing zeros after its point, and no sign on zero. */
@@ -105,6 +113,9 @@ const cellText = (html: string) =>
   html
     .replace(/<[^>]*>/g, '')
     .replace(/&nbsp;/g, ' ')
+    // A minus written as HTML is read as one (F-332-5-D1-03).
+    .replace(/&minus;|&#8722;|&#x2212;/gi, '\u2212')
+    .replace(/&ndash;|&#8211;|&#x2013;/gi, '\u2013')
     .trim();
 
 /**
@@ -125,9 +136,17 @@ export function gasReferenceTable(html: string): PriceRow[] {
     const year = Number(cells[0]);
     if (cells.length !== 13 || !Number.isInteger(year) || year < 1994 || year > 2100) continue;
     cells.slice(1).forEach((cell, i) => {
+      const month = monthKey(year, i + 1);
+      // A blank cell is a month not yet published; anything else is a price read exactly, or the
+      // archive is refused, naming the month only (F-332-5-R1-02).
+      if (cell === '') return;
       const price = priceOf(cell);
-      if (price !== null)
-        rows.push({ series: 'gas_reference', month: monthKey(year, i + 1), price });
+      if (price === null) {
+        throw new PriceSheetError(
+          `${month}: the gas reference price is not in a form the reader takes`,
+        );
+      }
+      rows.push({ series: 'gas_reference', month, price });
     });
   }
   return rows;
@@ -179,7 +198,7 @@ const SHEET_LINES: readonly [RegExp, PriceSeriesKey][] = [
 
 // The price and its unit after a series' name: "$904.18/m3", "6.27 $/GJ", "84.22 /tonne", "123.06".
 // Any unit written is captured, and must then be one unitOf knows (F-343).
-const AFTER_NAME = /^\s*\$?\s*(-?[\d,]+(?:\.\d+)?)\s*(\$\s*)?(?:\/\s*(\S+))?\s*$/;
+const AFTER_NAME = /^\s*\$?\s*([-\u2212\u2013]?[\d,]+(?:\.\d+)?)\s*(\$\s*)?(?:\/\s*(\S+))?\s*$/;
 
 /** The units the sheets write, 1994 to 2026: GJ, m3, m³, tonne, in any case (F-343). */
 const UNITS: Readonly<Record<string, RoyaltyPriceUnit>> = {
@@ -285,10 +304,19 @@ export function sheetPrices(rawText: string, month: string): PriceRow[] {
     for (const [name, series] of SHEET_LINES) {
       const match = name.exec(text);
       if (!match) continue;
-      const after = AFTER_NAME.exec(text.slice(match[0].length).replace(/^\s*:/, ''));
-      if (!after) break;
-      const price = priceOf(after[1] ?? '');
-      if (price === null) break;
+      const rest = text.slice(match[0].length).replace(/^\s*:/, '');
+      const after = AFTER_NAME.exec(rest);
+      const price = after ? priceOf(after[1] ?? '') : null;
+      if (!after || price === null) {
+        // A name with no amount after it (alone, or with its unit only, as the older sheets set
+        // it) is missing; an amount the reader cannot take exactly refuses the sheet (F-332-5).
+        if (/\d/.test(rest.replace(/\/\s*\S+\s*$/, ''))) {
+          refused ??= new PriceSheetError(
+            `${month}: ${series}: its price is not in a form the reader takes`,
+          );
+        }
+        break;
+      }
       const unit = unitOf(after[3]);
       const expected = priceSeries(series)?.unit;
       if (unit === null) {
@@ -303,7 +331,8 @@ export function sheetPrices(rawText: string, month: string): PriceRow[] {
       }
       const before = found.get(series);
       if (before !== undefined && before !== price) {
-        refused ??= new PriceSheetError(`${month}: ${series} given as both ${before} and ${price}`);
+        // The month and the series only: no amount reaches the log (F-332-2-D1-03).
+        refused ??= new PriceSheetError(`${month}: ${series} given twice, at different amounts`);
         break;
       }
       found.set(series, price);
@@ -385,7 +414,32 @@ export function parLetterPrices(rawText: string, month: string): PriceRow[] {
   const end = rawText.search(/For further information/i);
   if (!unit || end < unit.index) throw new PriceSheetError(`${month}: no par price table`);
   const table = rawText.slice(unit.index + unit[0].length, end);
-  const prices = [...table.matchAll(/\$?(\d{1,4}\.\d{2})\b/g)].map((m) => m[1] ?? '');
+  // Every number with a point, taken whole (F-332-5-D1-01): "1,234.56" is 1234.56, never 234.56.
+  // Each must be a price exactly, with nothing like a sign before it, or the letter is refused:
+  // oil par prices are not negative, and a dash there may be a separator; neither is guessed.
+  const prices: string[] = [];
+  for (const m of table.matchAll(/(?<![\d.,])\d[\d,]*\.\d+/g)) {
+    const token = m[0];
+    // The whole field: a letter or a digit right against it ("1.23E+2"), or a point and a digit
+    // after it, is not a price written whole (F-332-5-R1-01).
+    const next = table.slice(m.index + token.length, m.index + token.length + 2);
+    const prior = table.slice(0, m.index).at(-1) ?? '';
+    if (/^[A-Za-z_]/.test(next) || /^\.\d/.test(next) || /[A-Za-z_]/.test(prior)) {
+      throw new PriceSheetError(`${month}: a par price not in a form the reader takes`);
+    }
+    const before =
+      table
+        .slice(0, m.index)
+        .replace(/[\s$]+$/, '')
+        .at(-1) ?? '';
+    if ('-\u2212\u2013\u2014('.includes(before) && before !== '') {
+      throw new PriceSheetError(`${month}: a par price with a sign or a dash before it`);
+    }
+    if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,4})\.\d{2}$/.test(token)) {
+      throw new PriceSheetError(`${month}: a par price not in a form the reader takes`);
+    }
+    prices.push(token.replaceAll(',', ''));
+  }
   if (prices.length !== 4) {
     throw new PriceSheetError(`${month}: ${String(prices.length)} par prices, expected 4`);
   }
