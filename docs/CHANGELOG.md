@@ -2,6 +2,17 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md`, moved after pull request #39 (word for word): the oldest two lines of "Latest merges"
+
+- `6c92a33` (2026-11-30), pull request #36, **F-340-2**: Petrinex hours that are not a number split by shape in the month's log (negative, plus sign, a point at one end, a comma, a space, letters, anything else); counts and fixed words only; no migration. One design review and the full review, which approved: round 1 of 3, 83,812 Codex tokens (`docs/reviews/F-340-2.md`). Run 3 still gave only "hours not a number"; the owner's October file then showed `***`.
+- `983b62d` (2026-11-30), pull request #35, **F-340**: why a Petrinex line could not be read, counted by kind in each month's log line, in fixed words, never a value of the file; nothing held, skipped or loaded changes; no migration. One design review, the full review and one verification, which approved: round 2 of 3, 104,848 Codex tokens (`docs/reviews/F-340.md`). Run 2 by hand: all 652 well-months "hours not a number".
+
+## 2026-11-30 — From `docs/FEATURES.md`, moved after pull request #39 (word for word): the tracker's row of F-343 as it stood
+
+| ID | What | Status |
+|---|---|---|
+| F-343 | **The price reader reads every file the province lists, and only for its own month** (F-332-D1-01, D1-02). Two files listed for one month are both read; if their prices differ, or not all can be read, the run is refused; a file that is another month's is left out, recorded (the owner, 2026-11-30). A monthly sheet's own month must be the month its file name gives; a unit must be one of the exact spellings, not anything starting with "m". A year's list answering an error counts as unread (D1-03); the loader names this platform, not the other (D1-08). Seen 2026-11-30: 2019's six sheets named `energy-rp2019MM.pdf` (July to December) are passed over today, unread and unsaid. High (the domain package, a loader), section F | To do |
+
 ## 2026-11-30 — From `docs/HANDOFF.md`, moved after pull request #38 (word for word): the oldest line of "Latest merges"
 
 - `e008148` (2026-11-29), pull request #34, **F-331-2**: the Petrinex workflow switched on, by hand and on the 10th of every month at 16:20 UTC; only a 404 counts as a month not yet published, any other failed download stops the run; wells and formation read in one statement; a record cut short holds its well's month (F-331-2-R1-01, a P1). Governance, the owner's approval. One design review, the full review and one verification, which approved: round 2 of 3, 176,966 Codex tokens (`docs/reviews/F-331-2.md`). Run 1 by hand was refused whole: 652 well-months could not be read.
