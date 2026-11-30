@@ -225,7 +225,7 @@ describe('load-petrinex.js', () => {
     );
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;/,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nset local lock_timeout = '10min';\nselect pg_advisory_xact_lock\(732303230325\);\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;/,
     );
     // F-331: nothing is changed or deleted; versions are added.
     assert.doesNotMatch(sql, /\b(delete|truncate|update)\b/i);

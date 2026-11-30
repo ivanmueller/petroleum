@@ -6,6 +6,13 @@
 // its write transaction (beginLoad). So a migration waits for the loads that are writing,
 // and a load waits for a migration and then sees the new schema version.
 //
+// Two loads never overlap either (F-344; AGENTS.md rule 7): before the shared lock, every loader's
+// write transaction takes its turn, a second key held exclusively until the transaction ends. A
+// load waiting for its turn holds nothing yet, so a migration waits only for the load that is
+// writing. The Worker's AER job takes no turn (the owner left it to Claude, 2026-11-30): its many
+// small transactions cannot wait out a load, it writes only its own aer_* tables, and it has no size
+// guard; it still takes the shared lock, so it and a migration never overlap.
+//
 // Used by the gate (review-gate.js: a new migration without the header is refused) and by the
 // Deploy workflow (the commands at the end of this file). No dependencies: the Merge policy runs it
 // from main's checkout without an install.
@@ -17,6 +24,18 @@ import { pathToFileURL } from 'node:url';
 export const LOCK_KEY = '732303230323';
 /** How long a migration waits for the loads that are writing before it gives up, nothing applied. */
 export const LOCK_WAIT = '20min';
+
+/**
+ * The loaders' turn (F-344): one load writes at a time. Never change it, nor let it equal LOCK_KEY
+ * or the database tests' barrier (732303230324).
+ */
+export const LOAD_TURN_KEY = '732303230325';
+/**
+ * How long a load waits for its turn (and, after it, for the other locks of its transaction)
+ * before it gives up with nothing written. Short enough to leave each loader workflow time to
+ * write within its job's limit (F-344-D1-03): a load that gives up is simply run again.
+ */
+export const LOAD_TURN_WAIT = '10min';
 
 /** The first two statements of every new migration, exactly. */
 export const MIGRATION_HEADER = [
@@ -60,11 +79,20 @@ export function loaderStatements(applied) {
 export const LOAD_BEGIN = 'begin isolation level read committed;';
 
 /**
- * How every loader opens a write transaction: `begin`, the shared lock, the comparison. It throws
- * when the run was not given the fingerprint, so a generator cannot print a write without the lock.
+ * How every loader opens a write transaction: `begin`, a bounded wait, its turn (F-344), the shared
+ * lock, the comparison. The turn comes first, so a load still waiting for it holds no lock a
+ * migration waits on. It throws when the run was not given the fingerprint, so a generator cannot
+ * print a write without the locks.
  */
 export function beginLoad(env = process.env) {
-  return [LOAD_BEGIN, ...loaderStatements(env[APPLIED_VARIABLE])];
+  const [shared, check] = loaderStatements(env[APPLIED_VARIABLE]);
+  return [
+    LOAD_BEGIN,
+    `set local lock_timeout = '${LOAD_TURN_WAIT}';`,
+    `select pg_advisory_xact_lock(${LOAD_TURN_KEY});`,
+    shared,
+    check,
+  ];
 }
 
 /**

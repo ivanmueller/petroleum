@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import {
   APPLIED_QUERY,
   APPLIED_VARIABLE,
+  LOAD_TURN_KEY,
   LOCK_KEY,
   MIGRATION_HEADER,
   beginLoad,
@@ -78,7 +79,7 @@ const track = (child) => {
 const stopAll = () => {
   for (const child of started) child.kill('SIGKILL');
   sql(
-    `select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid() and ((classid::bigint << 32) | objid::bigint) in (${LOCK_KEY}, ${BARRIER})`,
+    `select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid() and ((classid::bigint << 32) | objid::bigint) in (${LOCK_KEY}, ${BARRIER}, ${LOAD_TURN_KEY})`,
   );
 };
 const push = (migration) => {
@@ -261,5 +262,136 @@ describe('the migration lock, against the database', { timeout: 120_000 }, () =>
       stopAll();
       sql(`drop table if exists ${TABLE}_dest`);
     }
+  });
+});
+
+// F-344: two loads never overlap. Each takes its turn before the shared lock, so a load waiting for
+// its turn holds nothing a migration waits on.
+describe('the loads take turns, against the database', { timeout: 120_000 }, () => {
+  const DEST = `${TABLE}_turns`;
+  /** Sessions holding (true) or waiting for (false) the turn. */
+  const turn = (granted) =>
+    sql(
+      `select count(*) from pg_locks where locktype = 'advisory' and mode = 'ExclusiveLock' and granted = ${granted} and ((classid::bigint << 32) | objid::bigint) = ${LOAD_TURN_KEY}`,
+    );
+  /** A load that opens as a loader does and holds its turn until `finish()`. */
+  const holding = (applied) => {
+    const child = track(
+      spawn('psql', [URL_, '-X', '-q', '-tA', '-v', 'ON_ERROR_STOP=1'], {
+        stdio: ['pipe', 'ignore', 'ignore'],
+      }),
+    );
+    child.stdin.write(`${beginLoad({ [APPLIED_VARIABLE]: applied }).join('\n')}\n`);
+    return {
+      finish: () =>
+        new Promise((resolve) => {
+          child.on('close', resolve);
+          child.stdin.end(`insert into ${DEST} values (1);\ncommit;\n`);
+        }),
+    };
+  };
+  /** A load run as the workflows run it (psql -f), writing `value`; its exit code and stderr. */
+  const loadFile = (applied, value, opening = beginLoad({ [APPLIED_VARIABLE]: applied })) => {
+    const file = join(work, `load-${String(value)}.sql`);
+    writeFileSync(
+      file,
+      [
+        '\\set ON_ERROR_STOP on',
+        ...opening,
+        `insert into ${DEST} values (${String(value)});`,
+        'commit;',
+        '',
+      ].join('\n'),
+    );
+    let stderr = '';
+    const child = track(
+      spawn('psql', [URL_, '-X', '-q', '-f', file], { stdio: ['ignore', 'ignore', 'pipe'] }),
+    );
+    child.stderr.on('data', (chunk) => (stderr += String(chunk)));
+    return new Promise((resolve) => child.on('close', (code) => resolve({ code, stderr })));
+  };
+  const rows = () => sql(`select coalesce(string_agg(i::text, ',' order by i), '') from ${DEST}`);
+
+  before(() => {
+    work = mkdtempSync(join(tmpdir(), 'load-turns-db-'));
+    cpSync(
+      fileURLToPath(new URL('../petroleum/supabase', import.meta.url)),
+      join(work, 'supabase'),
+      {
+        recursive: true,
+      },
+    );
+    cleanUp();
+  });
+  afterEach(() => {
+    stopAll();
+    cleanUp();
+    sql(`drop table if exists ${DEST}`);
+  });
+  after(() => rmSync(work, { recursive: true, force: true }));
+
+  test('a load waits for the load that is writing, holding nothing, then writes', async () => {
+    sql(`create table ${DEST} (i integer)`);
+    const applied = sql(APPLIED_QUERY);
+    const first = holding(applied);
+    await until('the first load has its turn', () => turn(true) === '1' && shared() === '1');
+    const second = loadFile(applied, 2);
+    await until('the second load waits for its turn', () => turn(false) === '1');
+    // Waiting, it holds no shared lock: only the first load does.
+    assert.equal(shared(), '1');
+    assert.equal(rows(), '');
+    await first.finish();
+    const { code, stderr } = await second;
+    assert.equal(code, 0, stderr);
+    assert.equal(rows(), '1,2');
+  });
+
+  // F-344-D1-04: three at once. A migration already waiting goes before a load that waited for
+  // its turn, and that load then refuses itself, nothing written.
+  test('a migration waiting goes before the next load, which then refuses itself', async () => {
+    sql(`create table ${DEST} (i integer)`);
+    const applied = sql(APPLIED_QUERY);
+    const first = holding(applied);
+    await until('the first load has its turn', () => turn(true) === '1' && shared() === '1');
+    const second = loadFile(applied, 2);
+    await until('the second load waits for its turn', () => turn(false) === '1');
+    const pushed = push(`${HEADER}\ncreate table ${TABLE} (i integer);\n`);
+    await until('the migration waits for the lock', () => exclusive() === 'false');
+    await first.finish();
+    assert.equal(await pushed, 0);
+    assert.equal(tableExists(), true);
+    const { code, stderr } = await second;
+    assert.notEqual(code, 0);
+    assert.match(stderr, /database was migrated while this load was being prepared/);
+    assert.equal(rows(), '1');
+  });
+
+  test('a load that cannot have its turn in time gives up with nothing written', async () => {
+    sql(`create table ${DEST} (i integer)`);
+    const applied = sql(APPLIED_QUERY);
+    const first = holding(applied);
+    await until('the first load has its turn', () => turn(true) === '1');
+    // The same opening with a short wait, to see the limit reached.
+    const opening = beginLoad({ [APPLIED_VARIABLE]: applied }).map((line) =>
+      line.startsWith('set local lock_timeout') ? "set local lock_timeout = '1s';" : line,
+    );
+    const { code, stderr } = await loadFile(applied, 2, opening);
+    assert.notEqual(code, 0);
+    assert.match(stderr, /lock timeout/);
+    await first.finish();
+    assert.equal(rows(), '1');
+  });
+
+  // The owner left the AER job to Claude (2026-11-30): it takes the shared lock only, no turn, so a
+  // load holding its turn does not hold it up.
+  test("the AER job's transaction is not held up by a load's turn", async () => {
+    sql(`create table ${DEST} (i integer)`);
+    const first = holding(sql(APPLIED_QUERY));
+    await until('the load has its turn', () => turn(true) === '1');
+    sql(
+      `begin; select pg_advisory_xact_lock_shared(${LOCK_KEY}); insert into ${DEST} values (3); commit;`,
+    );
+    await first.finish();
+    assert.equal(rows(), '1,3');
   });
 });
