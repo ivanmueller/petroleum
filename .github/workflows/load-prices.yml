@@ -17,9 +17,9 @@ name: Load prices
 # Alberta), an hour clear of the licence lists' 13:30 and the AER job's 14:15. The province's sheets
 # and letters come out through the month; each run reads every file again and only adds. Also by
 # hand, from the Actions tab (Actions → Load prices → Run workflow). A run that leaves a file unread
-# still passes: its counts are read at the next /start (F-332-6-D1-01). Public data of the
-# Government of Alberta; the files stay on the runner, never in the repository or the logs; a
-# refusal names no price.
+# still passes: its unread addresses, in its load record, are compared one by one with load 6's at
+# the next /start (F-332-6-D1-01, R1-01). Public data of the Government of Alberta; the files stay
+# on the runner, never in the repository or the logs; a refusal names no price.
 on:
   schedule:
     - cron: '30 15 1,16 * *'
