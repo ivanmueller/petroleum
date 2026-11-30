@@ -2,6 +2,16 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-356 (word for word): the two oldest lines of "Latest merges"; the tracker's rows of F-351-2 and F-356 (their status brought to Done)
+
+- `09d251c` (2026-11-30), pull request #58, **F-351-2**: after its load is written, a price run fails on GitHub, so GitHub mails the owner, when a file was not fetched or is unread for the first time, naming each; a load is reported again by its number (`load-prices.js report <load id>`); the workflow's schema check raised to 32; Deploy run 58 passed. One design review (71,770 tokens), the full review (58,603) and two verifications (30,418 and 28,211), round 3 of 3; nothing deferred (`docs/reviews/F-351-2.md`). Not yet seen in a real run: the first is the scheduled one of 2026-12-01.
+- `f77dbef` (2026-11-30), pull request #57, **F-351**: each price load records each file it did not read, its months and why (`petro.price_load_unread`, schema 32); the Prices screen says "withdrawn", "not read (scanned sheet)", "not read" or "none published", with the province's file; the count of problems gone; Deploy run 57 passed, applying its migration. One design review (61,521 tokens), the full review (97,131) and two verifications (45,859 and 31,400), round 3 of 3; R1-02 deferred to F-358, R1-04 to F-351-2 (`docs/reviews/F-351.md`). The labels show from the first price run after it.
+
+| ID | What | Status |
+|---|---|---|
+| F-351-2 | **A failed download tells the programmer** (the owner, 2026-11-30): not on the screen, in the back end. A run whose load leaves a file not fetched, or unread for the first time (an address not among the previous load's unread), fails on GitHub after its load is written, naming the addresses, so GitHub mails the owner; it replaces the by-hand comparison at `/start` (F-332-6-D1-01). With it, the workflow's schema check before the download raised to 32 (F-351-R1-04). Governance (the price workflow) | Done: pull request #58, `09d251c`, 2026-11-30 (`docs/reviews/F-351-2.md`) |
+| F-356 | **A gas archive year split by a line break** (F-349-R2-01): a year cell written "20<br>26" reads as 2026, as before F-349; a line break there should refuse the row (the archive refused, naming the row), while inline markup ("20<span>26</span>") still reads. No such cell in the province's archive today. High, section F | Done: pull request #59, `a6f9120`, 2026-11-30 (`docs/reviews/F-356.md`); D1-02 deferred to F-359 |
+
 ## 2026-11-30 — From `docs/HANDOFF.md`, moved with F-351-2 (word for word): the oldest line of "Latest merges"
 
 - `9e8cce4` (2026-11-30), pull request #56, **F-332-6**: the price workflow on a schedule, the 1st and 16th, 15:30 UTC, beside the hand start; each scheduled run checked at the next `/start` (below). One design review (57,352 tokens), the full review (51,627) and one verification (29,654), round 2 of 3; F-332-6-D1-01's screen part deferred to F-351 (`docs/reviews/F-332-6.md`).
