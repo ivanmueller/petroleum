@@ -175,6 +175,19 @@ describe('sheetPrices', () => {
           /^2000-05: ethane_reference: its price is not in a form the reader takes$/,
         );
       }
+      // F-352-R1-01: the last amount of such a line wrapped to the next is not passed over.
+      expect(() =>
+        sheetPrices(
+          sheet('May 2000', 'Ethane Reference Price 1.25 Ethane Par Price', '1.30 $/GJ'),
+          '2000-05',
+        ),
+      ).toThrow(/^2000-05: ethane_par: its price is not in a form the reader takes$/);
+      expect(() =>
+        sheetPrices(
+          sheet('May 2000', 'Ethane Reference Price 1.25 Ethane Par Price $/GJ'),
+          '2000-05',
+        ),
+      ).toThrow(/^2000-05: ethane_par: its price is not in a form the reader takes$/);
       // A word after the amount is taken as its unit, and refused as one it does not know.
       expect(() =>
         sheetPrices(

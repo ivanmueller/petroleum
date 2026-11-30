@@ -326,7 +326,7 @@ export function sheetPrices(rawText: string, month: string): PriceRow[] {
     if (!after || price === null) {
       // A name with no amount after it (alone, or with its unit only, as the older sheets set
       // it) is missing; an amount the reader cannot take exactly refuses the sheet (F-332-5). A
-      // piece with another series' name after it must hold its amount (F-352-D1-01).
+      // piece of a line holding several names must hold its amount (F-352-D1-01, R1-01).
       if (mustHave || /\d/.test(rest.replace(/\/\s*\S+\s*$/, ''))) {
         refused ??= new PriceSheetError(
           `${month}: ${series}: its price is not in a form the reader takes`,
@@ -387,7 +387,8 @@ export function sheetPrices(rawText: string, month: string): PriceRow[] {
         }
         return;
       }
-      take(series, rest.replace(/^\s*:/, ''), next !== undefined);
+      // On a line holding several names, each holds its amount, the last too (F-352-R1-01).
+      take(series, rest.replace(/^\s*:/, ''), names.length > 1);
     });
   }
   if (found.size === 0 && refused === null) return [];
