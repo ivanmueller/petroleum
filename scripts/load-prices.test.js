@@ -57,6 +57,11 @@ describe('load-prices.js report (F-351-2)', () => {
       named.stdout,
       /with this_load as \(select id from petro\.price_loads where id = 42\)/,
     );
+    // A number no load has refuses the report (F-351-2-R2-01).
+    assert.match(
+      named.stdout,
+      /if not exists \(select 1 from petro\.price_loads where id = 42\) then raise exception using errcode = 'PR052'/,
+    );
     for (const bad of ['0', '-1', '4x', '1; drop table x', '1'.repeat(19)]) {
       const refused = run('report', bad);
       assert.equal(refused.status, 1, bad);

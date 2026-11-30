@@ -399,6 +399,13 @@ function report(loadId) {
     '\\set ON_ERROR_STOP on',
     // Read only for the whole session: no transaction of its own, so it needs no load lock.
     'set session characteristics as transaction read only;',
+    // A load named that does not exist refuses the report, so a mistyped number never reads as a
+    // clean one (F-351-2-R2-01).
+    ...(loadId === undefined
+      ? []
+      : [
+          `do $$ begin if not exists (select 1 from petro.price_loads where id = ${loadId}) then raise exception using errcode = 'PR052', message = 'No price load has that number; nothing was reported.'; end if; end $$;`,
+        ]),
     `with this_load as (${thisLoad}), before_load as (select max(id) as id from petro.price_loads where id < (select id from this_load)) select case when u.reason = 'not-fetched' then 'Not fetched' else 'Not read for the first time' end || ' (' || u.reason || coalesce(', ' || to_char(u.first_month, 'YYYY-MM') || case when u.last_month > u.first_month then ' to ' || to_char(u.last_month, 'YYYY-MM') else '' end, '') || '): ' || u.url from petro.price_load_unread u where u.load_id = (select id from this_load) and (u.reason = 'not-fetched' or not exists (select 1 from petro.price_loads b cross join unnest(b.unread) as known(url) where b.id = (select id from before_load) and known.url = u.url)) order by u.url, u.first_month;`,
   ];
   writeSync(1, `${out.join('\n')}\n`);

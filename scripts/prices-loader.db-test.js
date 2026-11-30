@@ -416,5 +416,14 @@ describe('the report of the files not read', () => {
     assert.equal(report().lines, '');
     // The missed load's own report still names it.
     assert.equal(report(missed).lines, `Not read for the first time (scanned, ${Y}-08): ${NEW}`);
+    // A load that read everything, named, prints nothing; a number no load has is refused, never
+    // a clean report (F-351-2-R2-01).
+    assert.equal(load([gas('01', '1.15')]).status, 0);
+    const clean = report(latest());
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.equal(clean.lines, '');
+    const unknown = report(String(BigInt(latest()) + 1000n));
+    assert.notEqual(unknown.status, 0);
+    assert.match(unknown.stderr, /PR052/);
   });
 });
