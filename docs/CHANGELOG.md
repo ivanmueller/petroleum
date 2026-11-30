@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/HANDOFF.md`, moved with price run 4's reconciliation (word for word): the paragraph on price runs 1 and 2
+
+**Price run 1** (2026-11-30, started by the owner) was refused at reading, nothing written: 22 of the 371 monthly sheets set some prices in three layouts the reader does not know (two prices on one line, 2000 to 2001; a price in a sentence, 2001-11 and 2001-12; a unit written without "/", 2008-03 to 2008-06), which before #46 were taken as missing. **F-352 is done** (pull request #49: the reader learns the three layouts). **Price run 2** (2026-11-30) was refused at reading too: GitHub's runner is now Ubuntu 26.04, whose newer `pdftotext` lays the 2001-08 sheet out differently from the 24.02 every check used.
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-355 (word for word): the oldest line of "Latest merges"; the tracker's row of F-355 (its status brought to Done)
 
 - `f8fae7c` (2026-11-30), pull request #52, **F-354**: the monthly price sheets' series names read in any case, so the four 1996 sheets in capitals give their months' liquids prices (shown by both readers on the same 371 captured sheets: only those four months differ); Deploy run 52 passed. One design review (41,573 tokens) and the full review (108,859 tokens), round 1 of 3; one pre-existing P3 carried to section F (`docs/reviews/F-354.md`).
