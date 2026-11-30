@@ -33,6 +33,20 @@ function file(name, content) {
 const GAS = 'https://www.alberta.ca/alberta-natural-gas-reference-price';
 const LETTER = 'https://inform.energy.gov.ab.ca/Documents/Published/IL-2030-43.pdf';
 
+describe('load-prices.js report (F-351-2)', () => {
+  test('one query in a read-only session, no temporary table, no write', () => {
+    const result = run('report');
+    assert.equal(result.status, 0, result.stderr);
+    const lines = result.stdout.trimEnd().split('\n');
+    assert.deepEqual(lines[0], '\\set ON_ERROR_STOP on');
+    assert.equal(lines[1], 'set session characteristics as transaction read only;');
+    assert.equal(lines.length, 3);
+    assert.match(lines[2] ?? '', /^with this_load as /);
+    assert.equal(/create|insert|update|delete|truncate|lock /i.test(lines[2] ?? ''), false);
+    assert.match(lines[2] ?? '', /u\.reason = 'not-fetched' or not exists/);
+  });
+});
+
 describe('load-prices.js sql', () => {
   test('writes one transaction: versions added, months kept, the load recorded, the size guard', () => {
     const path = file('ok.json', {
@@ -234,11 +248,33 @@ describe('the price workflow', () => {
     'utf8',
   );
 
-  test('needs schema version 30, checked before the province is read', () => {
-    assert.match(workflow, /if \[ "\$version" -lt 30 \]/);
+  test('needs schema version 32, checked before the province is read (F-351-R1-04)', () => {
+    assert.match(workflow, /if \[ "\$version" -lt 32 \]/);
     assert.ok(
-      workflow.indexOf('-lt 30') < workflow.indexOf('load-prices.js fetch'),
+      workflow.indexOf('-lt 32') < workflow.indexOf('load-prices.js fetch'),
       'checked before any download',
+    );
+  });
+
+  // F-351-2: after the load, the files the programmer must hear of fail the run.
+  test('reports the files not read after the load, failing the run on any line or error', () => {
+    const load = workflow.indexOf('load-prices.js sql');
+    const reportAt = workflow.indexOf('load-prices.js report');
+    const cleanUp = workflow.indexOf('- name: Remove the files from the runner');
+    assert.ok(
+      load > 0 && reportAt > load && cleanUp > reportAt,
+      'after the load, before the clean-up',
+    );
+    const step = workflow.slice(workflow.indexOf('- name: Report the files not read'), cleanUp);
+    // Runs only when the load passed (no `if:`), with the error code only.
+    assert.equal(/^\s+if:/m.test(step), false);
+    assert.match(
+      step,
+      /if ! flagged=\$\(psql "\$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -q -tA -v ON_ERROR_STOP=1 -f "\$dir\/report\.sql"\); then\n\s+echo "::error::The prices were loaded, but the check of the files not read could not be completed\."\n\s+exit 1/,
+    );
+    assert.match(
+      step,
+      /if \[ -n "\$flagged" \]; then\n\s+printf '%s\\n' "\$flagged"\n\s+echo "::error::The prices were loaded; the files listed above were not read[^"]*"\n\s+exit 1/,
     );
   });
 
@@ -271,6 +307,10 @@ describe('the price workflow', () => {
       workflow,
       /^ {10}psql "\$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "\$dir\/load\.sql"$/m,
     );
-    assert.equal(workflow.split(' -f ').length - 1, 1);
+    // The load and the report of the files not read (F-351-2), each with the error code only.
+    const files = workflow.split('\n').filter((line) => line.includes(' -f '));
+    assert.equal(files.length, 2);
+    for (const line of files)
+      assert.match(line, /psql "\$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate /);
   });
 });
