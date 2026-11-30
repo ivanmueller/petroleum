@@ -2,6 +2,12 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-11-30 — From `docs/FEATURES.md`, moved after pull request #36 (word for word): the tracker's row of F-340 as it stood
+
+| ID | What | Status |
+|---|---|---|
+| F-340 | Why a Petrinex line could not be read, counted by kind (the owner, 2026-11-29). High, section B | Done: pull request #35, `983b62d`, 2026-11-29 (`docs/reviews/F-340.md`). Its run by hand (run 2, 2026-11-30) was refused as run 1 was, nothing written: all 652 well-months are **hours not a number** (no volume failed); none to 2024-03, 2 wells a month from 2024-04, then a climb from 2025-12 to 144 wells in 2026-10. **F-340-2** (the owner's choice B, 2026-11-30): that kind split by shape (a minus, a plus, a point with no digit on one side, a comma, a space inside, letters, anything else), then one more run by hand, then the owner decides what the loader does. Under way (`docs/reviews/F-340-2.md`). Full row: `docs/CHANGELOG.md` |
+
 ## 2026-11-30 — From `docs/FEATURES.md`, moved after pull request #35 (word for word): the tracker's row of F-340 as it stood
 
 | ID | What | Status |

@@ -97,6 +97,29 @@ describe('load-petrinex.js', () => {
     assert.doesNotMatch(out.stderr, /310|12x|9999|W4|W40/);
   });
 
+  // F-341: hours withheld: the row has the volumes and no hours, and the line counts them.
+  test('month: hours Petrinex withheld leave the row its volumes and no hours', () => {
+    const starred = join(dir, 'starred.CSV');
+    writeFileSync(
+      starred,
+      [
+        HEADER,
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027W402,310.5,,***',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100112303027W402,12.25,,***',
+      ].join('\n'),
+    );
+    const notRead = notReadFile();
+    const out = run('month', starred, '2026-08', uwis, notRead);
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, '00/11-23-030-27W4/2,2026-08-01,310.500,12.250,,,\n');
+    assert.equal(readFileSync(notRead, 'utf8'), '');
+    assert.match(
+      out.stderr,
+      /2026-08: 1 of 2 wells produced; 0 lines of 0 wells could not be read; hours withheld on 2 lines of 1 wells\.\n$/,
+    );
+    assert.doesNotMatch(out.stderr, /310|12\.25|W4/);
+  });
+
   // F-340: why lines could not be read, by kind, in fixed words and their order; never a value.
   test('month: the lines that could not be read are counted by kind, naming no value', () => {
     const marked = join(dir, 'marked.CSV');

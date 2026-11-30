@@ -256,6 +256,126 @@ describe('petrinexMonth', () => {
     expect(otherProduct.wells.get(UWI)?.oil).toBe(10000);
   });
 
+  // F-341: hours `***` are withheld: the volumes load, the month's hours are unknown.
+  it('reads hours Petrinex withheld as unknown, and loads the volumes', () => {
+    const OTHER = '00/02-06-065-03W4/0';
+    const both = new Set([UWI, OTHER]);
+    const read = petrinexMonth(
+      [
+        HEADER,
+        line('PROD', 'OIL', 'WI', WELL, '10', '***'),
+        line('PROD', 'GAS', 'WI', WELL, '2.5', ' *** '),
+        line('PROD', 'OIL', 'WI', '100020606503W400', '77', '700'),
+      ],
+      '2026-08',
+      both,
+    );
+    expect(read.wells.get(UWI)).toEqual({
+      oil: 10000,
+      gas: 2500,
+      water: null,
+      condensate: null,
+      hours: null,
+    });
+    expect(read.wells.get(OTHER)?.hours).toBe(700);
+    expect(read.withheld).toBe(2);
+    expect([...read.withheldWells]).toEqual([UWI]);
+    expect(read.skipped).toBe(0);
+    expect(read.held.size).toBe(0);
+    // Withheld on one line and given on another: the month's hours are unknown, never the given.
+    const mixed = petrinexMonth(
+      [
+        HEADER,
+        line('PROD', 'OIL', 'WI', WELL, '10', '500'),
+        line('PROD', 'GAS', 'WI', WELL, '1', '***'),
+      ],
+      '2026-08',
+      both,
+    );
+    expect(mixed.wells.get(UWI)?.hours).toBeNull();
+    expect(mixed.wells.get(UWI)?.oil).toBe(10000);
+    // Only exactly three asterisks: anything else still holds the month.
+    for (const odd of ['**', '****', '*', '*5', '5*']) {
+      const held = petrinexMonth(
+        [HEADER, line('PROD', 'OIL', 'WI', WELL, '10', odd)],
+        '2026-08',
+        both,
+      );
+      expect(held.held.has(UWI), odd).toBe(true);
+      expect(held.withheld, odd).toBe(0);
+    }
+    // A withheld volume is not read; nor is a blank volume beside withheld hours.
+    const volume = petrinexMonth([HEADER, line('PROD', 'OIL', 'WI', WELL, '***')], '2026-08', both);
+    expect(volume.held.has(UWI)).toBe(true);
+    expect(volume.unread.volume_withheld).toBe(1);
+    const blank = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '', '***')],
+      '2026-08',
+      both,
+    );
+    expect(blank.held.has(UWI)).toBe(true);
+    expect(blank.unread.volume_blank).toBe(1);
+    expect(blank.withheld).toBe(0);
+    // A well held for another line: its withheld lines are not counted as loaded.
+    const heldToo = petrinexMonth(
+      [
+        HEADER,
+        line('PROD', 'OIL', 'WI', WELL, '10', '***'),
+        line('PROD', 'GAS', 'WI', WELL, 'n/a'),
+      ],
+      '2026-08',
+      both,
+    );
+    expect(heldToo.held.has(UWI)).toBe(true);
+    expect(heldToo.withheld).toBe(0);
+    expect(heldToo.withheldWells.size).toBe(0);
+  });
+
+  // F-341-R1-01: a well's production whose well is withheld refuses the file; a disposition so
+  // masked (as in Petrinex's files) is passed over.
+  it("refuses a well's production whose well is withheld, whole or cut short", () => {
+    const masked = line('PROD', 'OIL', 'WI', '***', '10');
+    const cut = masked.slice(0, masked.indexOf(',10,') + 2);
+    for (const bad of [masked, cut]) {
+      expect(() =>
+        petrinexMonth([HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), bad], '2026-08', uwis),
+      ).toThrow("A well's production in the file has its well withheld");
+    }
+    const disposition = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('DISP', 'OIL', '', '***', '5')],
+      '2026-08',
+      uwis,
+    );
+    expect(disposition.wells.get(UWI)?.oil).toBe(10000);
+    // Another product of a withheld well (not one read) is passed over.
+    const steam = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('PROD', 'STEAM', 'WI', '***', '5')],
+      '2026-08',
+      uwis,
+    );
+    expect(steam.wells.get(UWI)?.oil).toBe(10000);
+    // A product code that is a key every object inherits is no product (F-341-R2-01).
+    for (const code of ['constructor', 'toString', '__proto__']) {
+      const odd = petrinexMonth(
+        [
+          HEADER,
+          line('PROD', 'OIL', 'WI', WELL, '10'),
+          line('PROD', code, 'WI', '***', '5'),
+          line('PROD', code, 'WI', WELL, '5'),
+        ],
+        '2026-08',
+        uwis,
+      );
+      expect(odd.wells.get(UWI), code).toEqual({
+        oil: 10000,
+        gas: null,
+        water: null,
+        condensate: null,
+        hours: null,
+      });
+    }
+  });
+
   // F-331-2-D1-01: a production line whose activity is quoted or padded is read, never passed over.
   it('reads every production line, its activity quoted, padded or in the first column', () => {
     for (const activity of ['"PROD"', ' PROD ', '" PROD "']) {

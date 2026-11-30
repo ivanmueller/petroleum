@@ -53,6 +53,78 @@ const OLD_WELL = { spudDate: '2012-05-01', totalDepthM: 1800, trueVerticalDepthM
 const NEW_WELL = { spudDate: '2023-09-03', totalDepthM: 5846, trueVerticalDepthM: 2233 };
 
 describe('the well and its months', () => {
+  // F-341-D1-01: a leg that produced without hours (withheld by Petrinex) leaves the well's hours
+  // unknown that month, whichever leg comes first; a leg that did not produce changes nothing.
+  it('leaves the hours unknown when a leg that produced has none', () => {
+    const known = {
+      month: '2026-06',
+      oil: null,
+      gas: 60,
+      water: null,
+      condensate: null,
+      hours: 200,
+    };
+    const masked = {
+      month: '2026-06',
+      oil: null,
+      gas: 60,
+      water: null,
+      condensate: null,
+      hours: null,
+    };
+    for (const legs of [
+      [answer([known]), answer([masked])],
+      [answer([masked]), answer([known])],
+    ]) {
+      expect(wellMonths(legs).get('2026-06')).toEqual({
+        oil: null,
+        gas: 120,
+        condensate: null,
+        hours: null,
+      });
+    }
+    const idle = {
+      month: '2026-06',
+      oil: null,
+      gas: null,
+      water: null,
+      condensate: null,
+      hours: null,
+    };
+    expect(wellMonths([answer([known]), answer([idle])]).get('2026-06')?.hours).toBe(200);
+    // F-341-R1-02: a leg that reported 0 without hours (withheld) leaves them unknown too.
+    const zero = {
+      month: '2026-06',
+      oil: null,
+      gas: 0,
+      water: null,
+      condensate: null,
+      hours: null,
+    };
+    expect(wellMonths([answer([known]), answer([zero])]).get('2026-06')?.hours).toBeNull();
+  });
+
+  // F-341-D1-01: so an ARF gas month on two legs, one withheld, is blocked on its hours; its
+  // production is kept, never estimated from the other leg's hours alone.
+  it('blocks an ARF month on its hours when one leg that produced has none', () => {
+    const { estimate } = wellRoyalty(
+      OLD_WELL,
+      [
+        answer([
+          { month: '2026-06', oil: null, gas: 60, water: null, condensate: null, hours: 200 },
+        ]),
+        answer([
+          { month: '2026-06', oil: null, gas: 60, water: null, condensate: null, hours: null },
+        ]),
+      ],
+      PRICES,
+    );
+    expect(estimate.months[0]).toMatchObject({ month: '2026-06', status: 'blocked' });
+    expect(estimate.months[0]?.status === 'blocked' && estimate.months[0].blockedBy).toContain(
+      'producing_hours',
+    );
+  });
+
   it('adds the legs together, the hours of the longest leg', () => {
     const months = wellMonths([
       answer([{ month: '2026-06', oil: 100.25, gas: 10, water: 5, condensate: null, hours: 700 }]),
