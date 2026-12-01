@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/HANDOFF.md`, moved with F-333-2 (word for word): the oldest line of "Latest merges"
+
+- `316d96c` (2026-12-01), pull request #61, **F-333**: a missing frac water volume stays unknown, with the count of reports that gave none; an impossible date refuses the load, naming its line; the answer at a new address (the old one says reload); the read takes the wells' lock before its snapshot; Deploy run 61 passed, applying its migration (schema 33). One design review (59,391 tokens), the full review (79,322) and two verifications (33,406 and 30,183), round 3 of 3; nothing deferred (`docs/reviews/F-333.md`). Until the next frac load every well's water reads "not known".
+
 ## 2026-12-01 — From `docs/FEATURES.md`, moved with F-333-4 (word for word): the tracker's row of F-333 (its status brought to Done)
 
 | ID | What | Status |
