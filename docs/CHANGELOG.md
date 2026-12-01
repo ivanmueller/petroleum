@@ -2,6 +2,16 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-333-5 (word for word): the two oldest lines of "Latest merges"; the tracker's rows of F-361 and F-333-2 (their status brought to Done)
+
+- `33defad` (2026-12-01), pull request #63, **F-360**: a proppant left out (another unit, or an amount that cannot be read) makes its total unknown, counted for the first completion and the later fracs; an amount not written cleanly is unreadable, water too; the royalty says why C* waits; the answer at v3; Deploy run 63 passed, applying its migration (schema 34). One design review (55,000 tokens), the full review (93,548) and one verification (30,848), round 2 of 3 (`docs/reviews/F-360.md`). The owner's standing rule recorded in `docs/DECISIONS.md`.
+- `e781a14` (2026-12-01), pull request #62, **F-333-4**: a frac line that cannot be read (field count, UWI, a start, end or submission date not a day or a day and time) refuses the whole load, naming each line's number and column, never a value, every one logged; a reading with lines skipped refused (the owner, 2026-12-01). One design review (40,539 tokens), the full review (49,285) and one verification (29,543), round 2 of 3 (`docs/reviews/F-333-4.md`). The last load (file of 2026-11-16) skipped 2 lines: the first run after F-333-2 will likely be refused on them.
+
+| ID | What | Status |
+|---|---|---|
+| F-333-2 | **The frac workflow switched on, by hand only**: `.github/workflows-off/load-frac.yml` moved back, its schema check raised from 20 to 33, F-361's certificate check; a load with more than 1% fewer wells than the last refused (the owner, 2026-12-01); the loader's request no longer names the other platform. Governance | Done: pull request #65, `9440db2`, 2026-12-01 (`docs/reviews/F-333-2.md`); Deploy run 65 passed. Its first run (run 1, 2026-12-01 03:46 UTC) was refused, nothing loaded: 2 lines of the file unreadable (field count), which are the AER's export footer (F-333-5) |
+| F-361 | **The workflows confirm they reach the real database** (F-333-2-R1-04, a security finding; details in the register once fixed): every workflow that connects to the database, the deploy and every loader, verifies the server's certificate against Supabase's public root certificate, which the owner downloads once. The owner, 2026-12-01: every workflow at once, before F-333-2. Governance | Done: pull request #64, `6619b60`, 2026-12-01 (`docs/reviews/F-361.md`); Deploy run 64 connected with it. The certificate (Supabase Root 2021 CA) expires 2031-04-26: replace it before then |
+
 ## 2026-12-01 — From `docs/FEATURES.md`, moved with F-361 (word for word): the tracker's row of F-360 (its status brought to Done)
 
 | ID | What | Status |

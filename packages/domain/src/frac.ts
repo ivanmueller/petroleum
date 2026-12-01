@@ -17,6 +17,15 @@ const UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/
 // Nothing else may follow: the submission's is the report's key (F-333-4-R1-01).
 const DAY = /^(\d{4}-\d{2}-\d{2})(?:[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?)?$/;
 
+/**
+ * The closing lines of the tool that exports the AER's file (F-333-5; seen in the file of
+ * 2026-11-16): after the data, blank lines around "(602436 rows affected)" and "Completion time:
+ * 2026-11-16T13:39:11.4122615-06:00". Exactly these, in this order, at the end.
+ */
+const ROWS_AFFECTED = /^\(([0-9]{1,9}) rows? affected\)$/;
+const COMPLETION_TIME =
+  /^Completion time: \d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,7})?[+-](?:[01]\d|2[0-3]):[0-5]\d$/;
+
 /** Unreadable lines listed by line number in the error; every one is reported as found. */
 export const LISTED_PROBLEMS = 20;
 // An amount written cleanly (F-360-D1-01; the owner, 2026-12-01): commas only between groups of
@@ -114,6 +123,8 @@ export interface FracWell {
 
 export interface FracRead {
   wells: FracWell[];
+  /** Data rows read after the header: as many as the file's own count says (F-333-5). */
+  rows: number;
   /** Proppant lines in a unit other than metric tonnes, left out (their well's proppant unknown). */
   otherUnits: number;
 }
@@ -198,6 +209,18 @@ export function fracWells(
   let otherUnits = 0;
   const wells = new Map<string, WellParts>();
   let lineNumber = 0;
+  // The file's own count of its data rows, from its closing lines; then only a completion time
+  // and blank lines may follow (F-333-5).
+  let declared: number | null = null;
+  let completed = false;
+  let rows = 0;
+  const refuseLine = (reasons: string[]) => {
+    unreadable += 1;
+    report(lineNumber, reasons);
+    if (listed.length < LISTED_PROBLEMS) {
+      listed.push(`line ${String(lineNumber)} (${reasons.join(', ')})`);
+    }
+  };
   for (const raw of lines) {
     lineNumber += 1;
     // The file starts with a byte order mark (U+FEFF), dropped.
@@ -218,6 +241,19 @@ export function fracWells(
       continue;
     }
     if (raw.trim() === '') continue;
+    if (declared === null) {
+      const count = ROWS_AFFECTED.exec(raw.trim());
+      if (count) {
+        declared = Number(count[1]);
+        continue;
+      }
+    } else {
+      // After the count: one completion time, then nothing but blank lines.
+      if (!completed && COMPLETION_TIME.test(raw.trim())) completed = true;
+      else refuseLine(['after the closing lines']);
+      continue;
+    }
+    rows += 1;
     const at = index;
     const get = (c: Column) => (fields[at[c]] ?? '').trim();
     const uwi = get('UWI');
@@ -241,11 +277,7 @@ export function fracWells(
       }
     }
     if (reasons.length > 0 || !start || !end) {
-      unreadable += 1;
-      report(lineNumber, reasons);
-      if (listed.length < LISTED_PROBLEMS) {
-        listed.push(`line ${String(lineNumber)} (${reasons.join(', ')})`);
-      }
+      refuseLine(reasons);
       continue;
     }
     let well = wells.get(uwi);
@@ -324,6 +356,20 @@ export function fracWells(
     sub.components.set(component, { start, tonnes, hint: hint || (before?.hint ?? false) });
   }
   if (index === null) throw new Error('The frac file has no header line.');
+  // The file must say how many rows it has, and have them all: a file cut short refuses
+  // (F-333-5-D1-01), counts only.
+  if (unreadable === 0 && (declared === null || !completed)) {
+    // Both closing lines, the count and the completion time: a file cut after the count refuses
+    // too (F-333-5-R1-01).
+    throw new Error(
+      'The frac file does not end with its row count and completion time (its closing lines are missing or changed).',
+    );
+  }
+  if (unreadable === 0 && declared !== rows) {
+    throw new Error(
+      `The frac file says it has ${String(declared)} rows but ${String(rows)} were read.`,
+    );
+  }
   if (unreadable > 0) {
     const more = unreadable - listed.length;
     throw new Error(
@@ -387,5 +433,5 @@ export function fracWells(
     });
   }
   out.sort((a, b) => a.uwi.localeCompare(b.uwi));
-  return { wells: out, otherUnits };
+  return { wells: out, rows, otherUnits };
 }
