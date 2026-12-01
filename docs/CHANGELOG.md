@@ -2,6 +2,11 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-333-3 (word for word): the oldest line of "Latest merges"; the tracker's row of F-333-3 (its status brought to Done)
+
+- `9440db2` (2026-12-01), pull request #65, **F-333-2**: the frac workflow on, by hand only, with F-361's certificate check; a load with more than 1% fewer wells than the last refused; the load's number printed before its commit; an unreadable depth unknown. Round 3 of 3 (`docs/reviews/F-333-2.md`). Deploy run 65 passed. **Run 1** (2026-12-01, 03:46 UTC, started by the owner) was refused, nothing loaded: lines 602,446 and 602,449, field count, which are the AER's export footer (F-333-5).
+| F-333-3 | **The frac workflow's monthly schedule** (the owner, 2026-12-01: "monthly like the AER"): the 20th of each month, after the AER's update, once the first run by hand is checked. The owner, 2026-12-01: the run checked both ways, the owner on the map and Claude by reconciling it (frac run 2, `docs/HANDOFF.md`); 06:10 UTC. Governance | Done: pull request #67, `0a294b8` |
+
 ## 2026-12-01 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-333-3 (word for word): the oldest line of "Latest merges"; the tracker's row of F-333-5 (its status brought to Done)
 
 - `6619b60` (2026-12-01), pull request #64, **F-361**: the deploy and every loader verify the database's server against Supabase's root certificate (verify-full), after checking the trust file is exactly the one pinned; tried before merge against a local TLS fixture (both psql and the supabase command refuse a rogue or misnamed server); Deploy run 64 passed, connecting with it. One design review (44,056 tokens), the full review (68,032) and one verification (35,398), round 2 of 3 (`docs/reviews/F-361.md`).
