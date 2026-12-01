@@ -265,7 +265,7 @@ describe('a line that cannot be read refuses the file (F-333-4)', () => {
       'Some title|with|bars',
       HEADER,
       '',
-      line({ start: '2030-01-02 00:00:00.000' }).replace('2030-01-02 00:00:00.000', '2030-01-02'),
+      line({}).replace('|2030-01-02 00:00:00.000|', '|2030-01-02|'),
       '   ',
     ]);
     expect(wells[0]).toMatchObject({ firstFracDate: '2030-01-02', fracs: 1 });
