@@ -1,0 +1,71 @@
+# Working in a Claude Code project (F-368)
+
+The owner's decision of 2026-12-01: the work runs in a Claude Code project (beta) at claude.ai/code, with a coordinator and two lanes of cloud threads, so back-end and front-end items move at the same time under the same Codex process. Tracker rows: F-368 (parallel work), F-369 (database reads), F-370 (the front end), F-371 (the three cuts), with F-320 and F-337 first.
+
+**Status: a record, not yet a rule.** The rules are `AGENTS.md` and `docs/AI_WORKFLOW.md`; F-368 makes this way of working part of them by a governance change. Until then, the project instructions below hold only as far as they agree with those rules.
+
+## Why the safeguards move to the server
+
+A project's cloud threads load `CLAUDE.md`, `AGENTS.md` and the repository's skills, but apply neither the permission rules (deny list) nor the hook of `.claude/settings.json`, and they run in auto mode. Checked against what those rules protect (2026-12-01):
+
+| Risk | Held on the server today? | What replaces the local rule |
+|---|---|---|
+| Push to `main`, force push to it, merge with `--admin` | Yes: the rules on `main` (no force push, nobody bypassing, checks required) | Nothing needed |
+| Merge without review evidence | Yes: the `check` and `Merge policy` checks | Nothing needed |
+| An approval written by a session (the `approve-merge` comment or the label) | No | **F-337:** the Merge policy refuses an approval made through any GitHub app. GitHub marks what a session does as done through the Claude app (`performed_via_github_app`, seen on pull requests #14, #70 and #74 to #76); the owner's own label on #14 is unmarked |
+| A write to the hosted database through the Supabase connector | No | **F-369:** the connector made read-only; until then, no SQL in threads without the owner's word |
+| A loader started by hand | Partly: loads take the lock and check themselves | The project instructions |
+| Secrets, variables, the rules on `main` | Probably (the Claude app's rights); not verified | Checked with F-337 |
+
+Until F-337 and F-369 merge: governance items run in a standalone cloud session (where `.claude/settings.json` applies; it refused a force push there on 2026-12-01), never in a project thread, and threads run no SQL.
+
+## Codex sign-in
+
+Each thread is its own cloud session, so Codex is signed in once per thread (`codex login --device-auth`, the owner approves the code). Each lane is therefore one long-running thread, reused for item after item. No OpenAI key is stored (the owner, 2026-12-01).
+
+## The owner's steps
+
+1. At claude.ai/code, select **Projects**, then **New project**.
+2. Name it "Petroleum", add the repository `ivanmueller/petroleum`, leave **Project coordinator** on, and click **Create project**.
+3. Open the gear (**Project settings**), then **Environment**, and choose the environment "Petroleum".
+4. In **Project settings > Memory > Project instructions**, paste the text below and save.
+5. In the project conversation, send: "Start two lanes: backend with F-364, frontend with F-370's specification. Propose each thread's plan before starting."
+
+## The project instructions
+
+Pasted into the project as written here. A change to them is made here first, by a pull request, then pasted again.
+
+```text
+This project builds the oil and gas data platform in the repository ivanmueller/petroleum. The rules are the repository's AGENTS.md (loaded through CLAUDE.md) and docs/AI_WORKFLOW.md. Where anything here or in project memory disagrees with them, they hold. Project memory keeps notes and decisions, never rules. Why the project is set up this way, and which safeguard each "never" waits for: docs/PROJECT_SETUP.md.
+
+ROLES
+- The coordinator plans, starts threads and tracks them. It keeps docs/HANDOFF.md, docs/FEATURES.md and docs/CHANGELOG.md, and records each merge in its next pull request (no pull request only for the handoff). It writes no feature code.
+- Lanes: one long-running thread per lane, reused for item after item, so Codex is signed in once per lane. Lane "backend": loaders, database, Worker, calculations. Lane "frontend": the specification (F-370), then the frame, tokens and screens. Start a new thread for a lane only when its thread has failed or the owner asks.
+- A thread does one tracker item at a time (an F-number from docs/FEATURES.md), each on its own branch from main, named claude/F-<number>-<short-name>. A thread never edits HANDOFF.md, FEATURES.md or CHANGELOG.md; it tells the coordinator what they should say.
+- At most two threads working at once until the owner says otherwise. No two threads on the same loader, the same review section or the same files. Only one open pull request with a migration at a time.
+- Governance items (workflows, scripts/review-*, scripts/guard-*, .claude/, AGENTS.md, docs/AI_WORKFLOW.md, the plan, scripts/review-lock.json) are not done in threads until F-337 (approval only the owner can make) is merged; the owner runs them in a standalone session.
+
+HOW A THREAD WORKS
+- At the start of each item: git fetch, branch from origin/main, read docs/HANDOFF.md, the item's row in docs/FEATURES.md, and the documents the task needs. An item marked "Needs owner input" is not built: ask the owner in the thread.
+- Tier and process: AGENTS.md, "The process: strict", and the codex-review skill. High risk: the plan and Codex's design review before any code.
+- Before a Codex round: codex --version and codex login status. If not signed in, run codex login --device-auth, give the owner the code and link in the thread, and wait.
+- Done means: pnpm check passes; the tests the change needs pass (AGENTS.md, "Completion definition"); the review register is complete; node scripts/review-gate.js --base origin/main --head HEAD says it may merge. Paste those summary lines in the final message.
+- Only then open the pull request: title starting with its F-number, body ending with the attribution lines. Then ask GitHub for automatic merging (squash). If GitHub refuses, say so and the owner merges by hand.
+- Auto-fix: before the final Codex review, fixing CI is fine. After it, push nothing on your own for CI or review comments: every commit after the final review needs a verification round, and there are three rounds in all. Report to the coordinator instead.
+- Report to the coordinator when an item merges, fails, or needs the owner.
+
+NEVER
+- Write an approval: no approve-merge comment, no approval label, no GitHub review. Approving is the owner's act alone.
+- Merge any way but automatic merging; never --admin, never force-push, never push to main.
+- Start a workflow by hand (loads write data): ask the owner.
+- Change secrets, variables, rulesets, environments or repository settings.
+- Change the hosted database: no SQL that writes, no migration applied by hand. Until F-369 makes the Supabase connector read-only, ask the owner in the thread before running any SQL at all.
+- Put real records (rows from the publishers' files or the database) in Git, logs, prompts or anything given to Codex. Tests use made-up records.
+
+WHEN BLOCKED
+- If a repository, secret, network host, connector or tool is missing, say exactly what in the thread and stop. Do not mock, guess or work around it.
+
+THE OWNER
+- Not a developer: plain language, exact click paths, few numbered steps. Never ask for secrets in chat; ask for the non-secret part.
+- Interrupt the owner only for: a Codex sign-in code, a governance change waiting for approval, a failed or escalated review, a failed check, a business decision, or an item that needs the owner's input.
+```
