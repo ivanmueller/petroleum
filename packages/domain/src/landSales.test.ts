@@ -332,6 +332,14 @@ describe('parseSaleResults', () => {
     });
   });
 
+  it('reads a sale date written with hyphens, as one of the department’s files has it (F-334)', () => {
+    expect(parseSaleResults(RESULTS.replace('2026/11/04', '2026-11-04'))?.saleDate).toBe(
+      '2026-11-04',
+    );
+    // Two marks mixed are no date.
+    expect(parseSaleResults(RESULTS.replace('2026/11/04', '2026-11/04'))).toBeNull();
+  });
+
   it('refuses a file that is not results', () => {
     expect(parseSaleResults('<p>File not found.</p>')).toBeNull();
   });

@@ -376,12 +376,18 @@ function share(text: string | null): string | null {
   return value === null ? null : value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 }
 
-/** A sale's results (its PSR file); null when the file is not results with a sale date. */
+/**
+ * A sale's results (its PSR file); null when the file is not results with a sale date. The date
+ * is written `2026/11/04`, and in at least one of the department's files `2019-08-28` (seen
+ * 2026-12-01, F-334): either, with the same mark twice.
+ */
 export function parseSaleResults(xml: string): SaleResults | null {
   const head =
-    /<MineralType>\s*PETROLEUM AND NATURAL GAS\s*<SaleDate>\s*(\d{4})\/(\d{2})\/(\d{2})/.exec(xml);
+    /<MineralType>\s*PETROLEUM AND NATURAL GAS\s*<SaleDate>\s*(\d{4})([/-])(\d{2})\2(\d{2})/.exec(
+      xml,
+    );
   if (!head) return null;
-  const saleDate = `${String(head[1])}-${String(head[2])}-${String(head[3])}`;
+  const saleDate = `${String(head[1])}-${String(head[3])}-${String(head[4])}`;
   const parcels: SaleResultParcel[] = [];
   for (const parcel of blocks(xml, 'Parcel')) {
     const flag = tag(parcel, 'ContractFlag');
