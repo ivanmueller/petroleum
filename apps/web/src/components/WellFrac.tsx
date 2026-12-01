@@ -10,10 +10,14 @@ import { PanelTiles } from './MapPanel';
  * feeds the royalty's C* (WellRoyalty).
  */
 
-/** The answers read in this visit, by licence: a panel opened again asks nothing. */
+/**
+ * The requests in flight, by licence: the panel and the royalty estimate opened together share
+ * one. An answer is not kept once it has arrived, so a panel opened again asks again and shows
+ * the latest load (F-333-D1-03).
+ */
 const fracRead = new Map<string, Promise<FracAnswer>>();
 
-/** For tests: forget the answers read. */
+/** For tests: forget the requests in flight. */
 export function clearFrac() {
   fracRead.clear();
 }
@@ -31,11 +35,15 @@ export function useFrac(
     let read = fracRead.get(key);
     if (!read) {
       read = apiJson<FracAnswer>(
-        `/petroleum/frac/licence?${new URLSearchParams({ organization_id: organizationId, licence }).toString()}`,
+        `/petroleum/frac/v2/licence?${new URLSearchParams({ organization_id: organizationId, licence }).toString()}`,
         token,
       );
       fracRead.set(key, read);
-      read.catch(() => fracRead.delete(key));
+      const asked = read;
+      const forget = () => {
+        if (fracRead.get(key) === asked) fracRead.delete(key);
+      };
+      read.then(forget, forget);
     }
     read
       .then((value) => {
@@ -55,6 +63,25 @@ const tonnes = (t: string) =>
   `${Number(t).toLocaleString('en-CA', { maximumFractionDigits: 0 })} t`;
 const cubic = (m3: string) =>
   `${Number(m3).toLocaleString('en-CA', { maximumFractionDigits: 0 })} m³`;
+
+/**
+ * The licence's water, in words (F-333): the total only when every report of every leg gave a
+ * volume; otherwise unknown, with how many reports gave none. A missing volume is never 0, and no
+ * partial sum stands for the whole.
+ */
+export function waterText(wells: FracAnswer['wells']): string {
+  if (wells.some((w) => w.waterUnknownReports === null)) {
+    return 'Water not known: loaded before missing volumes were recorded';
+  }
+  const unknown = wells.reduce((n, w) => n + (w.waterUnknownReports ?? 0), 0);
+  const known = wells.flatMap((w) => (w.waterM3 === null ? [] : [w.waterM3]));
+  if (unknown > 0) {
+    const reports = wells.reduce((n, w) => n + w.fracs, 0);
+    return `Water unknown: ${String(unknown)} of ${String(reports)} reports give no volume`;
+  }
+  if (known.length < wells.length) return 'Water not known';
+  return `Water ${cubic(addTonnes(known))}`;
+}
 
 export function WellFrac({
   organizationId,
@@ -97,7 +124,7 @@ export function WellFrac({
   const proppant = addTonnes(frac.wells.map((w) => w.proppantT));
   const hinted = addTonnes(frac.wells.map((w) => w.upgradeHintT));
   const refrac = addTonnes(frac.wells.map((w) => w.refracProppantT));
-  const water = addTonnes(frac.wells.map((w) => w.waterM3));
+  const water = waterText(frac.wells);
   const suspect = frac.wells.some((w) => w.suspect);
   return (
     <div>
@@ -109,11 +136,11 @@ export function WellFrac({
             title: last !== first ? `Last frac ${last}` : undefined,
           },
           { label: 'Stages', value: stages === null ? '—' : String(stages) },
-          { label: 'Proppant', value: tonnes(proppant), title: `Water ${cubic(water)}` },
+          { label: 'Proppant', value: tonnes(proppant), title: water },
         ]}
       />
       <p className="mt-2 text-xs">
-        Water {cubic(water)}
+        {water}
         {refrac !== '0' ? ` · re-fractured later with ${tonnes(refrac)}` : ''}
         {frac.wells.length > 1 ? ` · ${String(frac.wells.length)} legs reported` : ''}.
       </p>

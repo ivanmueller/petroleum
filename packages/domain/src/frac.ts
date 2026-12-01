@@ -16,6 +16,21 @@ const UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/
 const DAY = /^(\d{4}-\d{2}-\d{2})[ T]/;
 const AMOUNT = /^\d{1,9}(?:\.\d{1,6})?$/;
 
+/**
+ * True when YYYY-MM-DD is a real day of the calendar (F-333): 2024-02-29 is, 2025-02-29,
+ * 2025-04-31 and 2025-13-01 are not, nor is year 0000, which PostgreSQL has not. Four-digit years
+ * are kept as written (Date.UTC would read 0096 as 1996).
+ */
+export function isRealDay(day: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return false;
+  const [year, month, date] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (year < 1 || month < 1 || month > 12 || date < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
+  return date <= days;
+}
+
 /** The columns read, by their names in the file's header line. */
 const COLUMNS = [
   'Well_Licence_Number',
@@ -62,8 +77,13 @@ export interface FracWell {
   fracs: number;
   /** Stages of the first completion. */
   stages: number | null;
-  /** Water of every frac, m3. */
-  waterM3: string;
+  /**
+   * Water of every frac, m3; null when a report gave no volume (F-333): a missing volume is never
+   * counted as 0, and no partial sum stands for the whole.
+   */
+  waterM3: string | null;
+  /** Reports (of `fracs`) that gave no readable water volume; waterM3 is null when it is not 0. */
+  waterUnknownReports: number;
   /** Proppant of the first completion (within FIRST_COMPLETION_DAYS), tonnes. */
   proppantT: string;
   /** Of it, tonnes whose name or ingredients suggest coated or ceramic proppant. */
@@ -109,7 +129,8 @@ interface Submission {
   fluidStart: string;
   fluidEnd: string;
   stages: number | null;
-  water: number;
+  /** Thousandths of m3; null while none of the report's lines gave a readable volume. */
+  water: number | null;
   /** Proppant by component, so a component's tonnes count once however many ingredients it lists. */
   components: Map<string, { start: string; tonnes: number; hint: boolean }>;
 }
@@ -136,7 +157,9 @@ export function fracWells(lines: Iterable<string>): FracRead {
   let skipped = 0;
   let otherUnits = 0;
   const wells = new Map<string, WellParts>();
+  let lineNumber = 0;
   for (const raw of lines) {
+    lineNumber += 1;
     // The file starts with a byte order mark (U+FEFF), dropped.
     const fields = (raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw).split('|');
     if (index === null) {
@@ -160,6 +183,16 @@ export function fracWells(lines: Iterable<string>): FracRead {
     const uwi = get('UWI');
     const start = DAY.exec(get('Start_Date'))?.[1];
     const end = DAY.exec(get('End_Date'))?.[1];
+    // A frac line (the file's width) with a date in the form but not a real day refuses the file
+    // (F-333; the owner, 2026-11-30): named by its line number only, never its contents.
+    if (
+      fields.length === width &&
+      ((start !== undefined && !isRealDay(start)) || (end !== undefined && !isRealDay(end)))
+    ) {
+      throw new Error(
+        `The frac file's line ${String(lineNumber)} has a date that is not a real day.`,
+      );
+    }
     if (fields.length !== width || !UWI.test(uwi) || !start || !end) {
       skipped += 1;
       continue;
@@ -180,7 +213,7 @@ export function fracWells(lines: Iterable<string>): FracRead {
         fluidStart: start,
         fluidEnd: end,
         stages: null,
-        water: 0,
+        water: null,
         components: new Map(),
       };
       well.submissions.set(key, sub);
@@ -195,7 +228,9 @@ export function fracWells(lines: Iterable<string>): FracRead {
     ) {
       sub.stages = stages;
     }
-    sub.water = Math.max(sub.water, thousandths(get('Total_Water_Volume')) ?? 0);
+    // A blank, "NULL" or unreadable volume is unknown, never 0 (F-333).
+    const water = thousandths(get('Total_Water_Volume'));
+    if (water !== null && (sub.water === null || water > sub.water)) sub.water = water;
     const type = get('Component_Type');
     if (type !== 'Carrier Fluid') {
       if (sub.start === null || start < sub.start) sub.start = start;
@@ -231,10 +266,12 @@ export function fracWells(lines: Iterable<string>): FracRead {
     let hinted = 0;
     let refrac = 0;
     let water = 0;
+    let waterUnknown = 0;
     let stages: number | null = null;
     let last = first.end;
     for (const sub of subs) {
-      water += sub.water;
+      if (sub.water === null) waterUnknown += 1;
+      else water += sub.water;
       if (sub.end > last) last = sub.end;
       if (sub.start <= cutoff && sub.stages !== null) stages = (stages ?? 0) + sub.stages;
       // Each proppant by its own date: a report can hold a later frac's lines.
@@ -252,7 +289,8 @@ export function fracWells(lines: Iterable<string>): FracRead {
       lastFracDate: last,
       fracs: subs.length,
       stages,
-      waterM3: fromThousandths(water),
+      waterM3: waterUnknown === 0 ? fromThousandths(water) : null,
+      waterUnknownReports: waterUnknown,
       proppantT: fromThousandths(proppant),
       upgradeHintT: fromThousandths(hinted),
       refracProppantT: fromThousandths(refrac),

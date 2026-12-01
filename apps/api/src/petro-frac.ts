@@ -1,7 +1,7 @@
 import type { FracDbRow, FracLoad } from './petro-frac-db';
 
-/** The Worker's frac route needs this oil and gas schema (20261207010000). */
-export const FRAC_SCHEMA_VERSION = 20;
+/** The Worker's frac route needs this oil and gas schema (20261222010000, F-333). */
+export const FRAC_SCHEMA_VERSION = 33;
 
 /** The AER's page the file is linked from, named with the data. */
 export const FRAC_SOURCE_PAGE =
@@ -21,7 +21,13 @@ export interface FracWellAnswer {
   lastFracDate: string;
   fracs: number;
   stages: number | null;
-  waterM3: string;
+  /** Null when a report gave no volume, or when the row was loaded before F-333 (below). */
+  waterM3: string | null;
+  /**
+   * Reports that gave no water volume (F-333); null for a row loaded before F-333, whose water is
+   * then not known either, whatever was stored.
+   */
+  waterUnknownReports: number | null;
   proppantT: string;
   upgradeHintT: string;
   refracProppantT: string;
@@ -48,7 +54,8 @@ export function fracAnswer(load: FracLoad | null, rows: FracDbRow[]): FracAnswer
       lastFracDate: r.last_frac_date,
       fracs: r.fracs,
       stages: r.stages,
-      waterM3: r.water_m3,
+      waterM3: r.water_unknown_reports === null ? null : r.water_m3,
+      waterUnknownReports: r.water_unknown_reports,
       proppantT: r.proppant_t,
       upgradeHintT: r.upgrade_hint_t,
       refracProppantT: r.refrac_proppant_t,

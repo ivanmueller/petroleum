@@ -35,20 +35,23 @@ describe('frac data as petro_api', () => {
       await clean();
       await admin`
         insert into petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs,
-          stages, water_m3, proppant_t, upgrade_hint_t, refrac_proppant_t, max_tvd_m, suspect)
+          stages, water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t,
+          max_tvd_m, suspect)
         values
-          ('00/16-36-099-27W6/2', ${LICENCE}, '2013-01-02', '2014-02-03', 2, 20, 1000.5, 2000.25,
-           100, 50, 2500.5, false),
-          ('00/16-36-099-27W6/0', ${LICENCE}, '2013-01-02', '2013-01-02', 1, null, 0, 0, 0, 0,
-           null, false)`;
+          ('00/16-36-099-27W6/2', ${LICENCE}, '2013-01-02', '2014-02-03', 2, 20, 1000.5, 0,
+           2000.25, 100, 50, 2500.5, false),
+          ('00/16-36-099-27W6/0', ${LICENCE}, '2013-01-02', '2013-01-02', 1, null, 0, null, 0, 0,
+           0, null, false),
+          ('00/16-36-099-27W6/3', ${LICENCE}, '2013-01-02', '2013-01-05', 3, 9, null, 2, 10, 0,
+           0, null, false)`;
       const [row] = await admin<{ id: string }[]>`
         insert into petro.frac_loads (source_url, source_date, wells, skipped)
-        values ('https://static.aer.ca/prd/x.csv', '2013-02-01', 2, 0)
+        values ('https://static.aer.ca/prd/x.csv', '2013-02-01', 3, 0)
         returning id::text as id`;
       load = row?.id;
 
       const { load: latest, rows } = await db.fracOfLicence(member(), LICENCE);
-      expect(latest).toMatchObject({ sourceDate: '2013-02-01', wells: 2 });
+      expect(latest).toMatchObject({ sourceDate: '2013-02-01', wells: 3 });
       expect(rows).toEqual([
         {
           uwi: '00/16-36-099-27W6/0',
@@ -56,7 +59,9 @@ describe('frac data as petro_api', () => {
           last_frac_date: '2013-01-02',
           fracs: 1,
           stages: null,
+          // Loaded before F-333: no count.
           water_m3: '0.000',
+          water_unknown_reports: null,
           proppant_t: '0.000',
           upgrade_hint_t: '0.000',
           refrac_proppant_t: '0.000',
@@ -70,10 +75,25 @@ describe('frac data as petro_api', () => {
           fracs: 2,
           stages: 20,
           water_m3: '1000.500',
+          water_unknown_reports: 0,
           proppant_t: '2000.250',
           upgrade_hint_t: '100.000',
           refrac_proppant_t: '50.000',
           max_tvd_m: '2500.50',
+          suspect: false,
+        },
+        {
+          uwi: '00/16-36-099-27W6/3',
+          first_frac_date: '2013-01-02',
+          last_frac_date: '2013-01-05',
+          fracs: 3,
+          stages: 9,
+          water_m3: null,
+          water_unknown_reports: 2,
+          proppant_t: '10.000',
+          upgrade_hint_t: '0.000',
+          refrac_proppant_t: '0.000',
+          max_tvd_m: null,
           suspect: false,
         },
       ]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fracWells, fromThousandths, thousandths } from './frac';
+import { fracWells, fromThousandths, isRealDay, thousandths } from './frac';
 
 // The AER's frac file read into one line per well event (F-288). Made-up wells; the layout is
 // the AER's own (SummaryChemical-WaterUse.csv, pipe-delimited, disclaimer lines first).
@@ -90,6 +90,7 @@ describe('the frac file', () => {
         fracs: 1,
         stages: 20,
         waterM3: '1000',
+        waterUnknownReports: 0,
         proppantT: '159.6',
         upgradeHintT: '59.1',
         refracProppantT: '0',
@@ -149,5 +150,78 @@ describe('the frac file', () => {
     expect(read.otherUnits).toBe(1);
     expect(() => fracWells(['Disclaimer', 'Well_Licence_Number|UWI'])).toThrow(/has changed/);
     expect(() => fracWells(['Disclaimer'])).toThrow(/no header/);
+  });
+});
+
+describe('a water volume not given (F-333)', () => {
+  const second = { submitted: '2031-01-01 00:00:00.000', start: '2030-06-01', end: '2030-06-02' };
+
+  it("takes a report's volume from any of its lines that gives one", () => {
+    const { wells } = fracWells(file(line({ water: 'NULL' }), line({ water: '120.500' })));
+    expect(wells[0]).toMatchObject({ waterM3: '120.5', waterUnknownReports: 0 });
+  });
+
+  it('leaves the water unknown, never 0, when a report gives none', () => {
+    for (const water of ['', 'NULL', ' ', '-5', '1e3', 'n/a']) {
+      const { wells } = fracWells(file(line({ water })));
+      expect(wells[0]).toMatchObject({ waterM3: null, waterUnknownReports: 1 });
+    }
+  });
+
+  it('gives no partial sum when one report of several has no volume', () => {
+    const { wells } = fracWells(
+      file(line({ water: '1000.000' }), line({ ...second, water: 'NULL' })),
+    );
+    expect(wells[0]).toMatchObject({ fracs: 2, waterM3: null, waterUnknownReports: 1 });
+  });
+
+  it('keeps a written 0 as a known 0, and reads a volume with a thousands comma', () => {
+    const { wells } = fracWells(
+      file(line({ water: '0.000' }), line({ ...second, water: '12,345.6' })),
+    );
+    expect(wells[0]).toMatchObject({ waterM3: '12345.6', waterUnknownReports: 0 });
+    expect(fracWells(file(line({ water: '0' }))).wells[0]).toMatchObject({
+      waterM3: '0',
+      waterUnknownReports: 0,
+    });
+  });
+});
+
+describe('a date that is not a real day (F-333)', () => {
+  it('knows the calendar, four-digit years kept', () => {
+    for (const day of ['2024-02-29', '2000-02-29', '2030-12-31', '0096-02-29', '0001-01-01'])
+      expect(isRealDay(day), day).toBe(true);
+    for (const day of [
+      '2025-02-29',
+      '1900-02-29',
+      '2025-04-31',
+      '2025-13-01',
+      '2025-00-10',
+      '2025-01-00',
+      '0000-01-01',
+      '2025-1-01',
+    ])
+      expect(isRealDay(day), day).toBe(false);
+  });
+
+  it('refuses the file, naming only the line number', () => {
+    // Line 1 is the AER's title, 2 the disclaimer, 3 the header, 4 the first frac line.
+    const bad = () => fracWells(file(line({}), line({ end: '2030-02-30' })));
+    expect(bad).toThrow("The frac file's line 5 has a date that is not a real day.");
+    expect(() => fracWells(file(line({ start: '2031-02-29' })))).toThrow(/line 4 /);
+  });
+
+  it('refuses it whatever else is wrong with the line, if it has the file’s width', () => {
+    expect(() => fracWells(file(line({ uwi: 'not a well', start: '2025-04-31' })))).toThrow(
+      /line 4 /,
+    );
+  });
+
+  it('still skips a line whose date is not in the form, or that has the wrong width', () => {
+    const { skipped, wells } = fracWells(
+      file(line({}), line({ start: 'NULL' }), `${line({ start: '2025-04-31' })}|extra`),
+    );
+    expect(skipped).toBe(2);
+    expect(wells).toHaveLength(1);
   });
 });

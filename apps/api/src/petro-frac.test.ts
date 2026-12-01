@@ -22,7 +22,7 @@ const WITH_PETROLEUM = {
   PETROLEUM_DATABASE_URL: 'postgresql://petro_api.ref:secret@db.example.test:5432/postgres',
 };
 const AUTH = { Authorization: `Bearer ${VALID_TOKEN}` };
-const PATH = '/api/v1/petroleum/frac/licence?licence=0999999';
+const PATH = '/api/v1/petroleum/frac/v2/licence?licence=0999999';
 
 const ROW: FracDbRow = {
   uwi: '00/11-23-030-27W4/0',
@@ -31,6 +31,7 @@ const ROW: FracDbRow = {
   fracs: 1,
   stages: 30,
   water_m3: '40000.500',
+  water_unknown_reports: 0,
   proppant_t: '4784.900',
   upgrade_hint_t: '0.000',
   refrac_proppant_t: '0.000',
@@ -68,6 +69,7 @@ describe('fracAnswer', () => {
         fracs: 1,
         stages: 30,
         waterM3: '40000.500',
+        waterUnknownReports: 0,
         proppantT: '4784.900',
         upgradeHintT: '0.000',
         refracProppantT: '0.000',
@@ -76,6 +78,20 @@ describe('fracAnswer', () => {
       },
     ]);
     expect(fracAnswer(null, []).source.loadedAt).toBeNull();
+  });
+
+  it('sends a water not given as null, with its count (F-333)', () => {
+    const [unknown] = fracAnswer(LOAD, [
+      { ...ROW, fracs: 3, water_m3: null, water_unknown_reports: 2 },
+    ]).wells;
+    expect(unknown).toMatchObject({ waterM3: null, waterUnknownReports: 2 });
+  });
+
+  it('never sends the water of a row loaded before F-333, which counted a missing volume as 0', () => {
+    const [old] = fracAnswer(LOAD, [
+      { ...ROW, water_m3: '0.000', water_unknown_reports: null },
+    ]).wells;
+    expect(old).toMatchObject({ waterM3: null, waterUnknownReports: null });
   });
 
   it('takes only a licence number', () => {
@@ -105,7 +121,7 @@ describe('GET /api/v1/petroleum/frac/licence', () => {
 
   it('refuses a malformed licence, and a person who is not a member', async () => {
     const bad = await app.request(
-      '/api/v1/petroleum/frac/licence?licence=x%27',
+      '/api/v1/petroleum/frac/v2/licence?licence=x%27',
       { headers: AUTH },
       WITH_PETROLEUM,
     );
@@ -118,10 +134,29 @@ describe('GET /api/v1/petroleum/frac/licence', () => {
   });
 
   it('waits for the migration it needs', async () => {
-    petroleum.schemaVersion.mockResolvedValue(19);
+    petroleum.schemaVersion.mockResolvedValue(FRAC_SCHEMA_VERSION - 1);
     const res = await app.request(PATH, { headers: AUTH }, WITH_PETROLEUM);
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ error: { code: 'PETROLEUM_NOT_READY' } });
     expect(petroleum.fracOfLicence).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/v1/petroleum/frac/licence, the address before F-333', () => {
+  it('tells an app loaded before F-333 to reload, and reads nothing', async () => {
+    petroleum.fracOfLicence.mockResolvedValue({ load: LOAD, rows: [ROW] });
+    const res = await app.request(
+      '/api/v1/petroleum/frac/licence?licence=0999999',
+      { headers: AUTH },
+      WITH_PETROLEUM,
+    );
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({ error: { code: 'APP_OUTDATED' } });
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(petroleum.fracOfLicence).not.toHaveBeenCalled();
+    expect(
+      (await app.request('/api/v1/petroleum/frac/licence?licence=0999999', {}, WITH_PETROLEUM))
+        .status,
+    ).toBe(401);
   });
 });

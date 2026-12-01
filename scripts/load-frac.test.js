@@ -37,6 +37,7 @@ const WELL = {
   fracs: 1,
   stages: 30,
   waterM3: '40000.5',
+  waterUnknownReports: 0,
   proppantT: '4784.9',
   upgradeHintT: '0',
   refracProppantT: '0',
@@ -47,7 +48,12 @@ const WELL = {
 describe('load-frac.js sql', () => {
   test('writes one transaction: the copy replaced, the load recorded, the size guard', () => {
     const path = file('ok.json', {
-      wells: [WELL, { ...WELL, uwi: '00/11-23-030-27W4/2', stages: null, maxTvdM: null }],
+      wells: [
+        WELL,
+        { ...WELL, uwi: '00/11-23-030-27W4/2', stages: null, maxTvdM: null },
+        // Water unknown (F-333): an empty field, with the count of reports that gave none.
+        { ...WELL, uwi: '00/11-23-030-27W4/3', fracs: 3, waterM3: null, waterUnknownReports: 2 },
+      ],
       skipped: 2,
       sourceDate: '2030-01-28',
     });
@@ -60,16 +66,21 @@ describe('load-frac.js sql', () => {
     );
     assert.match(
       sql,
-      /"00\/11-23-030-27W4\/0","0999999","2030-01-02","2030-01-20","1","30","40000\.5","4784\.9","0","0","2233\.5","false"/,
+      /"00\/11-23-030-27W4\/0","0999999","2030-01-02","2030-01-20","1","30","40000\.5","0","4784\.9","0","0","2233\.5","false"/,
     );
     // Nulls as empty fields.
     assert.match(
       sql,
-      /"00\/11-23-030-27W4\/2","0999999","2030-01-02","2030-01-20","1",,"40000\.5"/,
+      /"00\/11-23-030-27W4\/2","0999999","2030-01-02","2030-01-20","1",,"40000\.5","0"/,
     );
     assert.match(
       sql,
-      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 2, 2\);/,
+      /"00\/11-23-030-27W4\/3","0999999","2030-01-02","2030-01-20","3","30",,"2","4784\.9"/,
+    );
+    assert.match(sql, /stages, water_m3, water_unknown_reports, proppant_t,/);
+    assert.match(
+      sql,
+      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 3, 2\);/,
     );
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     assert.match(sql, /commit;/);
@@ -81,6 +92,17 @@ describe('load-frac.js sql', () => {
       { ...WELL, proppantT: '1e9' },
       { ...WELL, lastFracDate: '2029-12-31' },
       { ...WELL, suspect: 'no' },
+      // Water and its count disagree, or the count is impossible (F-333).
+      { ...WELL, waterM3: null, waterUnknownReports: 0 },
+      { ...WELL, waterM3: '0', waterUnknownReports: 1 },
+      { ...WELL, waterM3: null, waterUnknownReports: 2 },
+      { ...WELL, waterM3: null, waterUnknownReports: -1 },
+      { ...WELL, waterM3: null, waterUnknownReports: 1.5 },
+      { ...WELL, waterUnknownReports: undefined },
+      { ...WELL, waterM3: '1e3' },
+      // Not a real day (F-333).
+      { ...WELL, firstFracDate: '2030-02-30', lastFracDate: '2030-03-01' },
+      { ...WELL, lastFracDate: '2030-04-31' },
     ]) {
       const out = run('sql', file('bad.json', { wells: [bad], skipped: 0, sourceDate: null }), '0');
       assert.equal(out.status, 1);
