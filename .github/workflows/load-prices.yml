@@ -41,8 +41,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: staging
+    # Every connection to the database verifies its server against Supabase's root certificate,
+    # by name and by chain, so no other server can take the login (F-361). psql and the supabase
+    # command both read these; the database address holds no parameters of its own.
+    env:
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-root-2021.crt
     steps:
       - uses: actions/checkout@v7
+      # The trust file is exactly the one pinned, whole: one certificate, Supabase Root 2021 CA,
+      # before anything connects (F-361, F-361-D1-01).
+      - name: Check the database's certificate
+        run: |
+          if [ "$(grep -c -- '-----BEGIN CERTIFICATE-----' "$PGSSLROOTCERT")" != 1 ] ||
+            [ "$(sha256sum < "$PGSSLROOTCERT" | cut -d' ' -f1)" != 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7 ]; then
+            echo "::error::The database's certificate file is not the one pinned; nothing was connected."
+            exit 1
+          fi
       - uses: actions/setup-node@v7
         with:
           node-version: 22

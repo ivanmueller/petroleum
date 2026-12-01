@@ -2,6 +2,12 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/FEATURES.md`, moved with F-361 (word for word): the tracker's row of F-360 (its status brought to Done)
+
+| ID | What | Status |
+|---|---|---|
+| F-360 | **A frac proppant total that is not complete** (named in F-333-4's plan): a Proppant line in a unit other than Metric Tonnes (counted, logged) or whose tonnes are not a number is left out, and the well's proppant is shown, and used by the royalty's C*, as complete. The owner (2026-12-01): mark the well's proppant unknown, like water, with the count of what was left out; the royalty's C* then waits for a known proppant. High, section F | Done: pull request #63, `33defad`, 2026-12-01 (`docs/reviews/F-360.md`); Deploy run 63 passed, applying its migration |
+
 ## 2026-12-01 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-360 (word for word): the status's oldest sub-line (Petrinex, checked on 2026-11-30); the tracker's row of F-333-4 (its status brought to Done)
 
 - **Petrinex is on since F-331-2** (pull request #34), the line it stood under:
