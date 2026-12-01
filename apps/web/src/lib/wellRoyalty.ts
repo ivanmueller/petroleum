@@ -29,14 +29,17 @@ export interface RoyaltyWell {
   trueVerticalDepthM: number | null;
 }
 
-/** One well event's fracs, as GET /petroleum/frac/licence sends them (F-288). */
+/** One well event's fracs, as GET /petroleum/frac/v2/licence sends them (F-288, F-333). */
 export interface FracLeg {
   uwi: string;
   firstFracDate: string;
   lastFracDate: string;
   fracs: number;
   stages: number | null;
-  waterM3: string;
+  /** Null when a report gave no volume, or the row was loaded before F-333 (count null). */
+  waterM3: string | null;
+  /** Reports that gave no water volume; null for a row loaded before F-333. */
+  waterUnknownReports: number | null;
   proppantT: string;
   upgradeHintT: string;
   refracProppantT: string;

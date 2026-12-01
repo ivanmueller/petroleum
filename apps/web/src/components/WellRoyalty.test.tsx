@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 const props = { uwis: [UWI], organizationId: 'org-a', token: 't', licence: '0999999' };
-const FRAC_PATH = 'GET /petroleum/frac/licence?organization_id=org-a&licence=0999999';
+const FRAC_PATH = 'GET /petroleum/frac/v2/licence?organization_id=org-a&licence=0999999';
 const FRAC = {
   source: {
     name: 'Alberta Energy Regulator',
@@ -58,6 +58,7 @@ const FRAC = {
       fracs: 1,
       stages: 30,
       waterM3: '40000',
+      waterUnknownReports: 0,
       proppantT: '4000',
       upgradeHintT: '0',
       refracProppantT: '0',

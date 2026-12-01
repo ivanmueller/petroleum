@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { fracWells } from '../packages/domain/src/frac.ts';
+import { fracWells, isRealDay } from '../packages/domain/src/frac.ts';
 import { beginLoad } from './review-migration-lock.js';
 
 export const SOURCE_URL =
@@ -77,8 +77,9 @@ async function fetchAll(dir) {
     fail(`Only ${String(read.wells.length)} wells in the frac file: nothing was loaded.`, 3);
   }
   const suspect = read.wells.filter((w) => w.suspect).length;
+  const waterUnknown = read.wells.filter((w) => w.waterM3 === null).length;
   console.error(
-    `${String(read.wells.length)} wells fractured; ${String(read.skipped)} lines unreadable, ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors. File of ${got.sourceDate ?? 'an unknown date'}.`,
+    `${String(read.wells.length)} wells fractured; ${String(read.skipped)} lines unreadable, ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown. File of ${got.sourceDate ?? 'an unknown date'}.`,
   );
   writeFileSync(
     join(dir, 'frac.json'),
@@ -101,12 +102,21 @@ export function checkedRow(w) {
     /^[0-9A-Z]{0,9}$/.test(w.licenceNumber) &&
     DAY.test(w.firstFracDate) &&
     DAY.test(w.lastFracDate) &&
+    isRealDay(w.firstFracDate) &&
+    isRealDay(w.lastFracDate) &&
     w.lastFracDate >= w.firstFracDate &&
     Number.isSafeInteger(w.fracs) &&
     w.fracs >= 1 &&
     w.fracs <= 32767 &&
     (w.stages === null || (Number.isSafeInteger(w.stages) && w.stages >= 0)) &&
-    [w.waterM3, w.proppantT, w.upgradeHintT, w.refracProppantT].every((a) => AMOUNT.test(a)) &&
+    [w.proppantT, w.upgradeHintT, w.refracProppantT].every((a) => AMOUNT.test(a)) &&
+    // The water is unknown exactly when a report gave none (F-333).
+    Number.isSafeInteger(w.waterUnknownReports) &&
+    w.waterUnknownReports >= 0 &&
+    w.waterUnknownReports <= w.fracs &&
+    (w.waterM3 === null
+      ? w.waterUnknownReports > 0
+      : w.waterUnknownReports === 0 && AMOUNT.test(w.waterM3)) &&
     (w.maxTvdM === null || /^\d{1,6}(\.\d{1,2})?$/.test(w.maxTvdM)) &&
     typeof w.suspect === 'boolean';
   if (!ok) return null;
@@ -118,6 +128,7 @@ export function checkedRow(w) {
     w.fracs,
     w.stages,
     w.waterM3,
+    w.waterUnknownReports,
     w.proppantT,
     w.upgradeHintT,
     w.refracProppantT,
@@ -142,7 +153,7 @@ export function sqlFor({ wells, skipped, sourceDate }, grainBytes) {
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
     'truncate petro.frac_wells;',
-    'copy petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs, stages, water_m3, proppant_t, upgrade_hint_t, refrac_proppant_t, max_tvd_m, suspect) from stdin with (format csv);',
+    'copy petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs, stages, water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t, max_tvd_m, suspect) from stdin with (format csv);',
     ...lines,
     '\\.',
     `insert into petro.frac_loads (source_url, source_date, wells, skipped) values ('${SOURCE_URL}', ${date}, ${String(lines.length)}, ${String(Number.isSafeInteger(skipped) ? skipped : 0)});`,

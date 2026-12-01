@@ -858,10 +858,18 @@ export function petroleumRoutes(
     });
   });
 
-  // /petroleum/frac/licence?licence=: the AER's frac data (F-288) of one licence's well events,
-  // for a well's panel and its royalty's C*. Membership first. The AER's data on the owner's
-  // decision (docs/DECISIONS.md, 2026-11-19): members only, the AER named.
-  routes.get('/frac/licence', (c) => {
+  // /petroleum/frac/licence: the frac answer before F-333, whose water was always a number. An
+  // app loaded before F-333 still asks here; it is told to reload, which it shows as "could not be
+  // loaded", rather than sent a water it cannot read (F-333-D1-01).
+  routes.get('/frac/licence', (c) =>
+    apiError(c, 410, 'APP_OUTDATED', 'This page is out of date. Reload it to see the frac data.'),
+  );
+
+  // /petroleum/frac/v2/licence?licence=: the AER's frac data (F-288) of one licence's well events,
+  // for a well's panel and its royalty's C*; a water not given is null, with the count of reports
+  // that gave none (F-333). Membership first. The AER's data on the owner's decision
+  // (docs/DECISIONS.md, 2026-11-19): members only, the AER named.
+  routes.get('/frac/v2/licence', (c) => {
     c.header('Cache-Control', 'no-store');
     const asked = parseLicence(c.req.query('licence'));
     if (typeof asked === 'string') return apiError(c, 400, 'VALIDATION_FAILED', asked);
