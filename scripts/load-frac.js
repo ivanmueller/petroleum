@@ -213,7 +213,7 @@ export function sqlFor({ wells, skipped, sourceDate }, grainBytes) {
     '\\.',
     // The load's number before the commit, so a run that fails after it can be checked against
     // petro.frac_loads, read only, before any retry (F-333-2-D1-03).
-    `insert into petro.frac_loads (source_url, source_date, wells, skipped) values ('${SOURCE_URL}', ${date}, ${String(lines.length)}, 0) returning 'Load ' || id || ' written; it is in place only if this run ends without an error.' as load;`,
+    `insert into petro.frac_loads (source_url, source_date, wells, skipped) values ('${SOURCE_URL}', ${date}, ${String(lines.length)}, 0) returning 'Load ' || id || ' awaiting commit; if this run fails, check whether petro.frac_loads has load ' || id || ' before any retry.' as load;`,
     'do $$',
     'begin',
     `  if pg_database_size(current_database()) + ${String(grainBytes)} > ${String(BUDGET_BYTES)} then`,

@@ -92,7 +92,7 @@ describe('a frac load and the load before it (F-333-2)', () => {
     assert.match(first.stdout, /^Wells in this file: 200; in the last load: (none|\d+)$/m);
     assert.match(
       first.stdout,
-      /^Load \d+ written; it is in place only if this run ends without an error\.$/m,
+      /^Load (\d+) awaiting commit; if this run fails, check whether petro\.frac_loads has load \1 before any retry\.$/m,
     );
     assert.equal(ours(), '200');
     assert.equal(lastLoad(), '200');

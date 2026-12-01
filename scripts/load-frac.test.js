@@ -99,7 +99,7 @@ describe('load-frac.js sql', () => {
     );
     assert.match(
       sql,
-      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 4, 0\) returning 'Load ' \|\| id \|\| ' written; [^']+' as load;/,
+      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 4, 0\) returning 'Load ' \|\| id \|\| ' awaiting commit; [^']+' \|\| id \|\| ' before any retry\.' as load;/,
     );
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     assert.match(sql, /commit;/);

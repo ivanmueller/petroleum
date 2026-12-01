@@ -382,6 +382,16 @@ describe('a proppant left out makes its total unknown (F-360)', () => {
     ).toMatchObject({ waterM3: '1000', waterUnknownReports: 0 });
   });
 
+  it('never lets a readable shallower depth stand for a deeper one it cannot read (F-333-2-R2-01)', () => {
+    expect(
+      fracWells(file(line({ tvd: '2900.00' }), line({ tvd: '3000.1234' }))).wells[0]?.maxTvdM,
+    ).toBeNull();
+    expect(
+      fracWells(file(line({ tvd: '2900.00' }), line({ tvd: 'NULL' }), line({ tvd: '' }))).wells[0]
+        ?.maxTvdM,
+    ).toBe('2900');
+  });
+
   it('reads a water volume not written cleanly as unknown', () => {
     const { wells } = fracWells(file(line({ water: '1,00.5' })));
     expect(wells[0]).toMatchObject({ waterM3: null, waterUnknownReports: 1 });
