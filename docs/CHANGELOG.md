@@ -2,6 +2,11 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-333-3 (word for word): the oldest line of "Latest merges"; the tracker's row of F-333-5 (its status brought to Done)
+
+- `6619b60` (2026-12-01), pull request #64, **F-361**: the deploy and every loader verify the database's server against Supabase's root certificate (verify-full), after checking the trust file is exactly the one pinned; tried before merge against a local TLS fixture (both psql and the supabase command refuse a rogue or misnamed server); Deploy run 64 passed, connecting with it. One design review (44,056 tokens), the full review (68,032) and one verification (35,398), round 2 of 3 (`docs/reviews/F-361.md`).
+| F-333-5 | **The frac file's closing lines** (the first run of F-333-2): the AER's file of 2026-11-16 ends, after its data, with the closing lines of the database tool that exported it, blank lines around "(N rows affected)" and "Completion time: …"; they are not data (the old loader skipped them as its 2 unreadable lines). The reader recognises exactly that footer at the end, and refuses the load unless the data rows it read equal N. Seen by Claude in the owner's copy (2026-12-01), the shape only, no row read: N matches the data rows. High, section F | Done: pull request #66, `2c6a5fc` |
+
 ## 2026-12-01 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-333-5 (word for word): the two oldest lines of "Latest merges"; the tracker's rows of F-361 and F-333-2 (their status brought to Done)
 
 - `33defad` (2026-12-01), pull request #63, **F-360**: a proppant left out (another unit, or an amount that cannot be read) makes its total unknown, counted for the first completion and the later fracs; an amount not written cleanly is unreadable, water too; the royalty says why C* waits; the answer at v3; Deploy run 63 passed, applying its migration (schema 34). One design review (55,000 tokens), the full review (93,548) and one verification (30,848), round 2 of 3 (`docs/reviews/F-360.md`). The owner's standing rule recorded in `docs/DECISIONS.md`.
