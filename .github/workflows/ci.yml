@@ -135,6 +135,12 @@ jobs:
         run: node --test scripts/prices-loader.db-test.js
         env:
           PRICES_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
+      # The frac loader's SQL run against this database (F-333-2): a shorter file (more than 1
+      # percent fewer wells than the last load) is refused and the last load stays.
+      - name: Frac loader database tests
+        run: node --test scripts/frac-loader.db-test.js
+        env:
+          FRAC_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
       # The API's database roles get logins for this throwaway database only.
       - name: Enable the app_api and petro_api logins (local database only)
         run: >-

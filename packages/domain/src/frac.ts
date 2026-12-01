@@ -166,6 +166,8 @@ interface Submission {
 interface WellParts {
   licence: string;
   tvd: number | null;
+  /** A depth was written but cannot be read: it may be the deepest, so the maximum is unknown. */
+  tvdUnreadable: boolean;
   submissions: Map<string, Submission>;
 }
 
@@ -248,11 +250,21 @@ export function fracWells(
     }
     let well = wells.get(uwi);
     if (!well) {
-      well = { licence: get('Well_Licence_Number'), tvd: null, submissions: new Map() };
+      well = {
+        licence: get('Well_Licence_Number'),
+        tvd: null,
+        tvdUnreadable: false,
+        submissions: new Map(),
+      };
       wells.set(uwi, well);
     }
-    const tvd = thousandths(get('Max_True_Vertical_Depth'));
+    const tvdWritten = get('Max_True_Vertical_Depth');
+    const tvd = thousandths(tvdWritten);
     if (tvd !== null && (well.tvd === null || tvd > well.tvd)) well.tvd = tvd;
+    // A depth written but unreadable may be the deepest: the maximum is then unknown (F-333-2-R2-01).
+    if (tvd === null && tvdWritten !== '' && tvdWritten.toUpperCase() !== 'NULL') {
+      well.tvdUnreadable = true;
+    }
     const key = get('Last_Submission_Date');
     let sub = well.submissions.get(key);
     if (!sub) {
@@ -368,7 +380,7 @@ export function fracWells(
       refracProppantT: refracUnknown === 0 ? fromThousandths(refrac) : null,
       proppantUnknownComponents: proppantUnknown,
       refracUnknownComponents: refracUnknown,
-      maxTvdM: well.tvd === null ? null : fromThousandths(well.tvd),
+      maxTvdM: well.tvd === null || well.tvdUnreadable ? null : fromThousandths(well.tvd),
       // Judged only from a known total: an unknown one gives nothing to judge.
       suspect:
         proppantKnown && proppant > SUSPECT_TONNES_PER_STAGE * 1000 * Math.max(stages ?? 1, 1),

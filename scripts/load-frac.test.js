@@ -74,7 +74,7 @@ describe('load-frac.js sql', () => {
     const sql = out.stdout;
     assert.match(
       sql,
-      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nset local lock_timeout = '10min';\nselect pg_advisory_xact_lock\(732303230325\);\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\ntruncate petro\.frac_wells;/,
+      /^\\set ON_ERROR_STOP on\nbegin isolation level read committed;\nset local lock_timeout = '10min';\nselect pg_advisory_xact_lock\(732303230325\);\nselect pg_advisory_xact_lock_shared\(732303230323\);\ndo \$\$ begin if [^\n]+ is distinct from 'a{32}' then raise exception [^\n]+ end \$\$;\nselect 'Wells in this file: 4; in the last load: ' [^\n]+;\ndo \$\$\nbegin\n {2}if 4::bigint \* 100 < 99 \* coalesce\(\(select wells from petro\.frac_loads order by id desc limit 1\), 0\)::bigint then\n {4}raise exception '[^']+' using errcode = 'PF001';\n {2}end if;\nend\n\$\$;\ntruncate petro\.frac_wells;/,
     );
     assert.match(
       sql,
@@ -99,7 +99,7 @@ describe('load-frac.js sql', () => {
     );
     assert.match(
       sql,
-      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 4, 0\);/,
+      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 4, 0\) returning 'Load ' \|\| id \|\| ' awaiting commit; [^']+' \|\| id \|\| ' before any retry\.' as load;/,
     );
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     assert.match(sql, /commit;/);
