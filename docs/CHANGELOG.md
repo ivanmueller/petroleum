@@ -2,10 +2,11 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
-## 2026-12-01 — From `docs/FEATURES.md`, moved with F-368 to F-370 (word for word): the tracker's rows of F-314, F-319, F-333-3, F-334-2 and F-363, all done
+## 2026-12-01 — From `docs/FEATURES.md`, moved with F-368 to F-370 (word for word): the tracker's rows of F-314, F-319, F-332 to F-332-5 (with F-349 to F-355), F-333-3, F-334-2 and F-363, all done
 
 | F-314 | Supabase's default access to new objects in `public` closed; browser tests up to the map | Done: pull request #2, `d344123`. Full row: `docs/CHANGELOG.md` |
 | F-319 | The rules brought in line with 2026-11-26. Governance | Done as F-319-2: pull request #11, `8075c71`. Full row: `docs/CHANGELOG.md` |
+| F-332 to F-332-5, F-349, F-350, F-352 to F-355 | The price loader fixed and its workflow on, by hand only: every version kept, a kept price marked, each price read exactly, on the tested setup, names in any case, six misfiled prices withdrawn, a price with anything inside refused. Governance; high, section F | Done: pull requests #41 to #50, #52, #53 and #55, 2026-11-30. Price run 3 passed and was reconciled; run 4 passed and was reconciled. The rows: `docs/CHANGELOG.md` |
 | F-333-3 | The frac workflow's monthly schedule, the 20th at 06:10 UTC. Governance | Done: pull request #67, `0a294b8`. The row: `docs/CHANGELOG.md` |
 | F-334-2 | The land sales workflow switched on, by hand only; a load never loses a sale, parcel or result on show. Governance | Done: pull request #70, `8552386`. Land sales run 1 passed and was reconciled (`docs/HANDOFF.md`) |
 | F-363 | A township section not read is kept as not read; a parcel on one refuses the land sales load. High, section C | Done: pull request #72, `8ee0639`. The row: `docs/CHANGELOG.md` |
