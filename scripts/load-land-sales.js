@@ -213,6 +213,11 @@ function answerKind(text) {
  * The site is reached only through `site.get` (and waits through `site.sleep`), for the tests.
  */
 export async function fetchSaleFiles(dir, first, thisYear, site) {
+  // A fresh directory each time: files of an earlier fetch beside a failed one could pass for
+  // a whole set (F-334-R1-03).
+  if (readdirSync(dir).length > 0) {
+    throw new Error('The directory for the sale files is not empty; nothing was fetched.');
+  }
   const files = new Map();
   const documents = {};
   const read = async (year, init) => {
@@ -253,6 +258,19 @@ export async function fetchSaleFiles(dir, first, thisYear, site) {
   for (let year = first; year <= thisYear; year += 1) {
     if (!years.has(year))
       throw new Error(`No sale file is listed for ${String(year)}; nothing was loaded.`);
+  }
+  // The page links each sale's notice and results as PDF and as XML alike (so on every page,
+  // 2026-12-01): a PDF linked with no XML beside it is an XML link lost (F-334-R1-01).
+  for (const [date, links] of Object.entries(documents)) {
+    for (const [kind, key] of [
+      ['PON', 'notice'],
+      ['PSR', 'results'],
+    ]) {
+      const name = `${date.replaceAll('-', '')}${kind}`;
+      if (links[key] && !files.has(name)) {
+        throw new Error(`The page links ${name} as PDF but not as XML; nothing was loaded.`);
+      }
+    }
   }
   const names = [...files.keys()].sort();
   for (const name of names) {
@@ -564,6 +582,10 @@ function mainSql(argv) {
     // commit and are counted by pg_database_size until then: its size, taken first, is left
     // out of the guard below (F-310), or a load that makes the table smaller could be refused.
     "select set_config('petro.load_freed', pg_total_relation_size('petro.land_sale_parcels')::text, true);",
+    // Every result on show, kept aside: the new copy must still hold each one (F-334-R1-01,
+    // R1-02). A results file lost from the list, or a result that no longer joins its contract,
+    // would otherwise load the parcel as unsold.
+    'create temporary table land_sale_results_before on commit drop as select sale_date, contract_no from petro.land_sale_parcels where status is not null;',
     'truncate petro.land_sale_parcels;',
     `copy petro.land_sale_parcels (${columns}) from stdin with (format csv);`,
   ];
@@ -581,6 +603,25 @@ function mainSql(argv) {
     'insert into petro.land_sale_loads (source_url, first_sale, last_sale, west, south, east, north, sales, parcels, documents)',
     // Only dates and paths of the department's own form are in it: no quote can be.
     `values ('${PAGE_URL}', '${sales[0]}', '${sales[sales.length - 1]}', ${String(area.west)}, ${String(area.south)}, ${String(area.east)}, ${String(area.north)}, ${String(sales.length)}, ${String(rows.length)}, '${JSON.stringify(documents).replaceAll("'", "''")}'::jsonb);`,
+    // A result on show before that the new copy loses (its parcel gone, or with no result)
+    // refuses the load: the last good load stays. A correction by the department that takes a
+    // result away is for the owner to see first. Named by count and the earliest sale only.
+    'do $$',
+    'declare',
+    '  lost bigint;',
+    '  earliest date;',
+    'begin',
+    '  select count(*), min(b.sale_date) into lost, earliest from land_sale_results_before b',
+    '    left join petro.land_sale_parcels p on p.sale_date = b.sale_date and p.contract_no = b.contract_no',
+    '    where p.status is null;',
+    '  if lost > 0 then',
+    "    raise exception 'Results: % result(s) on show, the earliest of the sale of %, would be lost by this load; nothing was loaded.', lost, earliest;",
+    '  end if;',
+    'end',
+    '$$;',
+    // Its files, freed at the commit, are left out of the guard like the old copy's.
+    "select set_config('petro.load_freed', (current_setting('petro.load_freed')::bigint + pg_total_relation_size('land_sale_results_before'))::text, true);",
+    'drop table land_sale_results_before;',
     // Measured inside the transaction, with the new rows written and the old copy's files, freed
     // at the commit, left out: over the guard, nothing stays.
     'do $$',

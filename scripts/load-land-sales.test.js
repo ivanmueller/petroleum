@@ -176,7 +176,7 @@ describe('load-land-sales.js', () => {
     // are freed only at the commit (F-310).
     assert.match(
       sql,
-      /set_config\('petro\.load_freed', pg_total_relation_size\('petro\.land_sale_parcels'\)::text, true\);\ntruncate petro\.land_sale_parcels;/,
+      /set_config\('petro\.load_freed', pg_total_relation_size\('petro\.land_sale_parcels'\)::text, true\);\ncreate temporary table land_sale_results_before [^\n]+\ntruncate petro\.land_sale_parcels;/,
     );
     assert.match(
       sql,
@@ -510,5 +510,46 @@ describe('load-land-sales.js', () => {
     );
     assert.match(out.stdout, /"2026-11-04","A0001",[^\n]*"ACCEPTED"/);
     assert.doesNotMatch(out.stdout, /B0009|2026-01-07/);
+  });
+
+  test('fetch: an earlier fetch in the directory, or a PDF linked with no XML, writes no list (F-334)', async () => {
+    const used = join(dir, 'used');
+    mkdirSync(used);
+    writeFileSync(join(used, 'listed.json'), '[]');
+    await assert.rejects(fetchSaleFiles(used, 2025, 2026, site(goodSite())), /not empty/);
+    // The results linked as PDF, their XML link gone from a page otherwise whole.
+    const lost = join(dir, 'lost-link');
+    mkdirSync(lost);
+    const answers = goodSite();
+    answers.current = page(
+      null,
+      link('20261104PON') + "<a href='/download/?s=png&amp;id=20261104PSR&amp;ft=.pdf'>x</a>",
+    );
+    await assert.rejects(
+      fetchSaleFiles(lost, 2025, 2026, site(answers)),
+      /links 20261104PSR as PDF but not as XML/,
+    );
+    assert.equal(existsSync(join(lost, 'listed.json')), false);
+  });
+
+  test('sql: a result on show that the new copy loses refuses the load, in its transaction (F-334)', () => {
+    setUp(files);
+    const sql = run('sql', files, sections, '-117', '53', '-115', '55', '0').stdout;
+    const at = (text) => {
+      const i = sql.indexOf(text);
+      assert.notEqual(i, -1, text);
+      return i;
+    };
+    const kept = at(
+      'create temporary table land_sale_results_before on commit drop as select sale_date, contract_no from petro.land_sale_parcels where status is not null;',
+    );
+    const check = at('where p.status is null;');
+    assert.ok(at('select pg_advisory_xact_lock(732303230325);') < kept);
+    assert.ok(kept < at('truncate petro.land_sale_parcels;'));
+    assert.ok(at('\\.') < check);
+    assert.match(sql, /if lost > 0 then\n\s+raise exception 'Results: % result\(s\) on show/);
+    assert.ok(check < at('drop table land_sale_results_before;'));
+    assert.ok(at('drop table land_sale_results_before;') < at('Size guard'));
+    assert.ok(at('Size guard') < at('commit;'));
   });
 });
