@@ -141,6 +141,12 @@ jobs:
         run: node --test scripts/frac-loader.db-test.js
         env:
           FRAC_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
+      # The land sales loader's SQL run against this database (F-334, F-334-2): a load that would
+      # lose a sale or a result on show is refused and the last load stays.
+      - name: Land sales loader database tests
+        run: node --test scripts/land-sales-loader.db-test.js
+        env:
+          LAND_SALES_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
       # The API's database roles get logins for this throwaway database only.
       - name: Enable the app_api and petro_api logins (local database only)
         run: >-

@@ -586,6 +586,10 @@ function mainSql(argv) {
     // R1-02). A results file lost from the list, or a result that no longer joins its contract,
     // would otherwise load the parcel as unsold.
     'create temporary table land_sale_results_before on commit drop as select sale_date, contract_no from petro.land_sale_parcels where status is not null;',
+    // And every sale on show: the new copy must still hold a parcel of each (F-334-2-D1-01). A
+    // run from a later first year, or a list that lost a sale's notice, would otherwise drop the
+    // sale, results or none.
+    'create temporary table land_sale_sales_before on commit drop as select distinct sale_date from petro.land_sale_parcels;',
     'truncate petro.land_sale_parcels;',
     `copy petro.land_sale_parcels (${columns}) from stdin with (format csv);`,
   ];
@@ -602,10 +606,31 @@ function mainSql(argv) {
     '\\.',
     'insert into petro.land_sale_loads (source_url, first_sale, last_sale, west, south, east, north, sales, parcels, documents)',
     // Only dates and paths of the department's own form are in it: no quote can be.
-    `values ('${PAGE_URL}', '${sales[0]}', '${sales[sales.length - 1]}', ${String(area.west)}, ${String(area.south)}, ${String(area.east)}, ${String(area.north)}, ${String(sales.length)}, ${String(rows.length)}, '${JSON.stringify(documents).replaceAll("'", "''")}'::jsonb);`,
+    `values ('${PAGE_URL}', '${sales[0]}', '${sales[sales.length - 1]}', ${String(area.west)}, ${String(area.south)}, ${String(area.east)}, ${String(area.north)}, ${String(sales.length)}, ${String(rows.length)}, '${JSON.stringify(documents).replaceAll("'", "''")}'::jsonb)`,
+    // Its number, printed before the commit: a run can fail after it (the connection lost), so
+    // the owner checks for it before any retry (as frac, F-333-2-D1-03).
+    "returning 'Load ' || id || ' awaiting commit; if this run fails, check whether petro.land_sale_loads has load ' || id || ' before any retry.' as load;",
+    // What the load keeps and loses, counts only, so the run's log says why a refusal below
+    // came (the log shows a refusal's code alone).
+    "select format('Sales on show before this load: %s; lost by it: %s. Results on show before it: %s; lost by it: %s.', (select count(*) from land_sale_sales_before), (select count(*) from land_sale_sales_before b where not exists (select 1 from petro.land_sale_parcels p where p.sale_date = b.sale_date)), (select count(*) from land_sale_results_before), (select count(*) from land_sale_results_before b left join petro.land_sale_parcels p on p.sale_date = b.sale_date and p.contract_no = b.contract_no where p.status is null)) as kept;",
+    // A sale on show before of which the new copy holds no parcel refuses the load (PL002):
+    // the last good load stays. A narrower reload is never made by accident (the owner,
+    // 2026-12-01; F-362).
+    'do $$',
+    'declare',
+    '  lost bigint;',
+    '  earliest date;',
+    'begin',
+    '  select count(*), min(b.sale_date) into lost, earliest from land_sale_sales_before b',
+    '    where not exists (select 1 from petro.land_sale_parcels p where p.sale_date = b.sale_date);',
+    '  if lost > 0 then',
+    "    raise exception 'Sales: % sale(s) on show, the earliest of %, would be lost by this load; nothing was loaded.', lost, earliest using errcode = 'PL002';",
+    '  end if;',
+    'end',
+    '$$;',
     // A result on show before that the new copy loses (its parcel gone, or with no result)
-    // refuses the load: the last good load stays. A correction by the department that takes a
-    // result away is for the owner to see first. Named by count and the earliest sale only.
+    // refuses the load (PL001): the last good load stays. A correction by the department that
+    // takes a result away is for the owner to see first. Named by count and the earliest sale.
     'do $$',
     'declare',
     '  lost bigint;',
@@ -615,19 +640,20 @@ function mainSql(argv) {
     '    left join petro.land_sale_parcels p on p.sale_date = b.sale_date and p.contract_no = b.contract_no',
     '    where p.status is null;',
     '  if lost > 0 then',
-    "    raise exception 'Results: % result(s) on show, the earliest of the sale of %, would be lost by this load; nothing was loaded.', lost, earliest;",
+    "    raise exception 'Results: % result(s) on show, the earliest of the sale of %, would be lost by this load; nothing was loaded.', lost, earliest using errcode = 'PL001';",
     '  end if;',
     'end',
     '$$;',
     // Its files, freed at the commit, are left out of the guard like the old copy's.
-    "select set_config('petro.load_freed', (current_setting('petro.load_freed')::bigint + pg_total_relation_size('land_sale_results_before'))::text, true);",
-    'drop table land_sale_results_before;',
+    "select set_config('petro.load_freed', (current_setting('petro.load_freed')::bigint + pg_total_relation_size('land_sale_results_before') + pg_total_relation_size('land_sale_sales_before'))::text, true);",
+    'drop table land_sale_results_before, land_sale_sales_before;',
     // Measured inside the transaction, with the new rows written and the old copy's files, freed
     // at the commit, left out: over the guard, nothing stays.
     'do $$',
     'begin',
     `  if pg_database_size(current_database()) - current_setting('petro.load_freed')::bigint + ${String(bytes)} > ${String(BUDGET_BYTES)} then`,
-    "    raise exception 'Size guard: grain''s and the oil and gas databases together would pass 450 MB; nothing was loaded.';",
+    // Its own code (PL003), so the log tells it from the migration check's (F-334-2-D1-02).
+    "    raise exception 'Size guard: grain''s and the oil and gas databases together would pass 450 MB; nothing was loaded.' using errcode = 'PL003';",
     '  end if;',
     'end',
     '$$;',
