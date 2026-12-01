@@ -473,6 +473,16 @@ describe('gasReferenceTable', () => {
         ['in a styled block', html.replace(table, `<section style="display:none">${table}`)],
         ['in a template', html.replace(table, `<template>${table}`)],
         ['in closed details', html.replace(table, `<details><summary>x</summary>${table}`)],
+        // An end tag inside a template does not close what is around it (F-359-R2-01).
+        [
+          'in a template past a stray end tag',
+          html.replace(table, `<div><template></div>${table}`),
+        ],
+        [
+          'in a hidden block past a stray end tag',
+          html.replace(table, `<p><span hidden></p>${table}`),
+        ],
+        ['in a select', html.replace(table, `<select>${table}`)],
       ] as const) {
         expect(refusal(page), name).toBe(NOT_PLAIN);
       }

@@ -367,7 +367,16 @@ function lastIndex<T>(items: readonly T[], match: (item: T) => boolean): number 
 }
 
 /** Elements whose content a browser does not show as it stands (F-359-R1-02). */
-const HIDING = new Set(['template', 'details', 'dialog']);
+const HIDING = new Set([
+  'template',
+  'details',
+  'dialog',
+  'select',
+  'datalist',
+  'object',
+  'svg',
+  'math',
+]);
 
 /**
  * The rows of the gas archive's table, from its whole tags (F-359): the table its caption is in,
@@ -378,9 +387,11 @@ const HIDING = new Set(['template', 'details', 'dialog']);
 function archiveRows(html: string): Cell[][] | null {
   const tokens: HtmlToken[] = [];
   const open: number[] = [];
-  // The elements open before the archive, each with its token, as far as end tags say (no tag a
-  // browser would close by itself is closed here, so this errs toward refusing; F-359-R1-02).
-  const elements: { name: string; at: number }[] = [];
+  // The elements open before the archive, each with its token and whether it hides what it
+  // holds, as far as end tags say. Nothing a browser would close by itself is closed here, and an
+  // end tag never closes past an element that hides unless it names that element, so this errs
+  // toward refusing (F-359-R1-02, R2-01).
+  const elements: { name: string; at: number; hides: boolean }[] = [];
   let archive: number | undefined;
   let ancestors = 0;
   let depth = 0;
@@ -404,7 +415,7 @@ function archiveRows(html: string): Cell[][] | null {
     if (archive === undefined) {
       if (token.kind === 'end') {
         const at = lastIndex(elements, (e) => e.name === token.name);
-        if (at >= 0) elements.length = at;
+        if (at >= 0 && !elements.slice(at + 1).some((e) => e.hides)) elements.length = at;
       }
       if (token.name === 'table' && token.kind === 'start' && caption) {
         archive = tokens.length - 1;
@@ -413,7 +424,12 @@ function archiveRows(html: string): Cell[][] | null {
         continue;
       }
       if (token.kind === 'start' && !VOID.has(token.name)) {
-        elements.push({ name: token.name, at: tokens.length - 1 });
+        elements.push({
+          name: token.name,
+          at: tokens.length - 1,
+          hides:
+            HIDING.has(token.name) || token.attributes.some((a) => a === 'hidden' || a === 'style'),
+        });
       }
       if (token.name === 'table') {
         if (token.kind === 'start') open.push(tokens.length - 1);
@@ -438,14 +454,7 @@ function archiveRows(html: string): Cell[][] | null {
     !own ||
     /[<>]/.test(html.slice(own.start + 1, own.end - 1)) ||
     !own.attributes.every((a) => PART_ATTRIBUTES.has(a)) ||
-    elements.slice(0, ancestors).some(({ at }) => {
-      const around = tag(at);
-      return (
-        !around ||
-        HIDING.has(around.name) ||
-        around.attributes.some((a) => a === 'hidden' || a === 'style')
-      );
-    })
+    elements.slice(0, ancestors).some((e) => e.hides)
   ) {
     throw new PriceSheetError(NOT_PLAIN);
   }
