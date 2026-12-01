@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/HANDOFF.md`, moved with F-333-2 (word for word): the oldest line of "Latest merges"
+
+- `a6f9120` (2026-11-30), pull request #59, **F-356**: a gas archive year is read only when written plainly (four digits, inside at most a link or a bare inline tag), or the archive is refused, naming the row; today's page reads the same 393 prices; Deploy run 59 passed. One design review (30,816 tokens), the full review (44,109) and one verification (29,492), round 2 of 3; D1-02 deferred to F-359 (`docs/reviews/F-356.md`).
+
 ## 2026-11-30 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-356 (word for word): the two oldest lines of "Latest merges"; the tracker's rows of F-351-2 and F-356 (their status brought to Done)
 
 - `09d251c` (2026-11-30), pull request #58, **F-351-2**: after its load is written, a price run fails on GitHub, so GitHub mails the owner, when a file was not fetched or is unread for the first time, naming each; a load is reported again by its number (`load-prices.js report <load id>`); the workflow's schema check raised to 32; Deploy run 58 passed. One design review (71,770 tokens), the full review (58,603) and two verifications (30,418 and 28,211), round 3 of 3; nothing deferred (`docs/reviews/F-351-2.md`). Not yet seen in a real run: the first is the scheduled one of 2026-12-01.
