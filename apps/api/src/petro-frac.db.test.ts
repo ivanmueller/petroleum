@@ -122,6 +122,13 @@ describe('frac data as petro_api', () => {
     const loader = await admin.reserve();
     try {
       await admin`delete from petro.frac_wells where licence_number = ${LICENCE}`;
+      // The load below empties the whole table, as the loader does: only on a database with no
+      // other frac rows, such as CI's fresh one (F-333-R2-02).
+      const [others] = await admin<{ n: number }[]>`
+        select count(*)::int as n from petro.frac_wells where licence_number <> ${LICENCE}`;
+      if ((others?.n ?? 0) > 0) {
+        throw new Error('petro.frac_wells holds other rows: run this test on a fresh database.');
+      }
       await well(100);
       await recordLoad(admin, '2013-02-01');
 
@@ -138,12 +145,20 @@ describe('frac data as petro_api', () => {
 
       // The read starts while the load is open, and waits for it.
       const reading = db.fracOfLicence(member(), LICENCE);
-      for (let i = 0; i < 100; i++) {
+      // Only once the read is seen waiting for the load's lock on the wells is the load
+      // committed; if it is never seen, the test fails rather than test nothing (F-333-R2-01).
+      let overlapped = false;
+      for (let i = 0; i < 250 && !overlapped; i++) {
         const [waiting] = await admin<{ n: number }[]>`
-          select count(*)::int as n from pg_stat_activity
-          where usename = 'petro_api' and wait_event_type = 'Lock'`;
-        if ((waiting?.n ?? 0) > 0) break;
-        await new Promise((resolve) => setTimeout(resolve, 20));
+          select count(*)::int as n from pg_locks l join pg_stat_activity a using (pid)
+          where not l.granted and l.relation = 'petro.frac_wells'::regclass
+            and a.usename = 'petro_api'`;
+        overlapped = (waiting?.n ?? 0) > 0;
+        if (!overlapped) await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      if (!overlapped) {
+        await loader`rollback`;
+        throw new Error('The read never waited for the load: the overlap was not tested.');
       }
       await loader`commit`;
       const { load, rows } = await reading;
