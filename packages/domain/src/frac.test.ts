@@ -64,6 +64,12 @@ describe('amounts', () => {
     expect(thousandths('1,376.5')).toBe(1376500);
     expect(thousandths('NULL')).toBeNull();
     expect(thousandths('-1')).toBeNull();
+    // Written cleanly or unreadable, never guessed (F-360-D1-01).
+    expect(thousandths('1,234,567.5')).toBe(1234567500);
+    expect(thousandths('0.000900')).toBeNull();
+    expect(thousandths('1.123000')).toBe(1123);
+    for (const t of ['2,50', '1,23', '0.0009', '1.1234', '1e3', '.5', '12,34.5', ''])
+      expect(thousandths(t), t).toBeNull();
     expect(fromThousandths(1376520)).toBe('1376.52');
     expect(fromThousandths(5)).toBe('0.005');
     expect(fromThousandths(0)).toBe('0');
@@ -93,6 +99,8 @@ describe('the frac file', () => {
         proppantT: '159.6',
         upgradeHintT: '59.1',
         refracProppantT: '0',
+        proppantUnknownComponents: 0,
+        refracUnknownComponents: 0,
         maxTvdM: '2233',
         suspect: false,
       },
@@ -292,5 +300,80 @@ describe('a line that cannot be read refuses the file (F-333-4)', () => {
       '   ',
     ]);
     expect(wells[0]).toMatchObject({ firstFracDate: '2030-01-02', fracs: 1 });
+  });
+});
+
+describe('a proppant left out makes its total unknown (F-360)', () => {
+  const later = { submitted: '2033-01-01 00:00:00.000', start: '2032-06-01', end: '2032-06-01' };
+
+  it('leaves out a component in another unit, or with an amount that cannot be read', () => {
+    for (const l of [
+      { unit: 'Kilograms', amount: '20000' },
+      { amount: 'NULL' },
+      { amount: '' },
+      { amount: '2,50' },
+      { amount: '0.0009' },
+    ]) {
+      const read = fracWells(file(line({ amount: '10.000' }), line({ name: 'Other', ...l })));
+      expect(read.wells[0], JSON.stringify(l)).toMatchObject({
+        proppantT: null,
+        upgradeHintT: null,
+        refracProppantT: '0',
+        proppantUnknownComponents: 1,
+        refracUnknownComponents: 0,
+        suspect: false,
+      });
+    }
+  });
+
+  it('counts a component left out once however many ingredient lines repeat it', () => {
+    const { wells, otherUnits } = fracWells(
+      file(
+        line({ unit: 'Kilograms', amount: '500', ingredient: 'silica' }),
+        line({ unit: 'Kilograms', amount: '500', ingredient: 'alumina' }),
+        line({ unit: 'Kilograms', amount: '500', ingredient: 'quartz' }),
+      ),
+    );
+    expect(otherUnits).toBe(3);
+    expect(wells[0]).toMatchObject({ proppantT: null, proppantUnknownComponents: 1 });
+  });
+
+  it('makes only the later fracs unknown when the component left out is a re-frac', () => {
+    const { wells } = fracWells(
+      file(line({ amount: '129.400' }), line({ ...later, amount: 'NULL' })),
+    );
+    expect(wells[0]).toMatchObject({
+      proppantT: '129.4',
+      upgradeHintT: '0',
+      refracProppantT: null,
+      proppantUnknownComponents: 0,
+      refracUnknownComponents: 1,
+    });
+  });
+
+  it('keeps both counts apart when both are left out', () => {
+    const { wells } = fracWells(
+      file(
+        line({ amount: 'NULL' }),
+        line({ ...later, amount: 'x' }),
+        line({ ...later, name: 'Other', amount: 'y' }),
+      ),
+    );
+    expect(wells[0]).toMatchObject({
+      proppantT: null,
+      refracProppantT: null,
+      proppantUnknownComponents: 1,
+      refracUnknownComponents: 2,
+    });
+  });
+
+  it('a water-only frac still has a known 0 t', () => {
+    const { wells } = fracWells(file(line({ type: 'Carrier Fluid', name: 'Water', unit: 'm3' })));
+    expect(wells[0]).toMatchObject({ proppantT: '0', proppantUnknownComponents: 0 });
+  });
+
+  it('reads a water volume not written cleanly as unknown', () => {
+    const { wells } = fracWells(file(line({ water: '1,00.5' })));
+    expect(wells[0]).toMatchObject({ waterM3: null, waterUnknownReports: 1 });
   });
 });

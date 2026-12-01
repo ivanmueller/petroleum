@@ -98,8 +98,11 @@ function readText(text, sourceDate, dir) {
   }
   const suspect = read.wells.filter((w) => w.suspect).length;
   const waterUnknown = read.wells.filter((w) => w.waterM3 === null).length;
+  const proppantUnknown = read.wells.filter(
+    (w) => w.proppantT === null || w.refracProppantT === null,
+  ).length;
   console.error(
-    `${String(read.wells.length)} wells fractured; ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown. File of ${sourceDate ?? 'an unknown date'}.`,
+    `${String(read.wells.length)} wells fractured; ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown, ${String(proppantUnknown)} with their proppant unknown. File of ${sourceDate ?? 'an unknown date'}.`,
   );
   writeFileSync(join(dir, 'frac.json'), JSON.stringify({ wells: read.wells, sourceDate }));
 }
@@ -111,6 +114,9 @@ const csv = (value) =>
     : `"${String(value)
         .replace(/[\r\n]+/g, ' ')
         .replaceAll('"', '""')}"`;
+
+/** A count of components left out: a whole number a smallint holds. */
+const count = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 32767;
 
 /** Refuses a well the reader would never write, before any SQL is made of it. */
 export function checkedRow(w) {
@@ -126,7 +132,19 @@ export function checkedRow(w) {
     w.fracs >= 1 &&
     w.fracs <= 32767 &&
     (w.stages === null || (Number.isSafeInteger(w.stages) && w.stages >= 0)) &&
-    [w.proppantT, w.upgradeHintT, w.refracProppantT].every((a) => AMOUNT.test(a)) &&
+    // A proppant total is unknown exactly when a component of it was left out (F-360); the
+    // coated or ceramic hint is known exactly when the first completion's total is.
+    count(w.proppantUnknownComponents) &&
+    count(w.refracUnknownComponents) &&
+    (w.proppantT === null
+      ? w.proppantUnknownComponents > 0 && w.upgradeHintT === null
+      : w.proppantUnknownComponents === 0 &&
+        AMOUNT.test(w.proppantT) &&
+        typeof w.upgradeHintT === 'string' &&
+        AMOUNT.test(w.upgradeHintT)) &&
+    (w.refracProppantT === null
+      ? w.refracUnknownComponents > 0
+      : w.refracUnknownComponents === 0 && AMOUNT.test(w.refracProppantT)) &&
     // The water is unknown exactly when a report gave none (F-333).
     Number.isSafeInteger(w.waterUnknownReports) &&
     w.waterUnknownReports >= 0 &&
@@ -149,6 +167,8 @@ export function checkedRow(w) {
     w.proppantT,
     w.upgradeHintT,
     w.refracProppantT,
+    w.proppantUnknownComponents,
+    w.refracUnknownComponents,
     w.maxTvdM,
     w.suspect,
   ]
@@ -177,7 +197,7 @@ export function sqlFor({ wells, skipped, sourceDate }, grainBytes) {
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
     'truncate petro.frac_wells;',
-    'copy petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs, stages, water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t, max_tvd_m, suspect) from stdin with (format csv);',
+    'copy petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs, stages, water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t, proppant_unknown_components, refrac_unknown_components, max_tvd_m, suspect) from stdin with (format csv);',
     ...lines,
     '\\.',
     `insert into petro.frac_loads (source_url, source_date, wells, skipped) values ('${SOURCE_URL}', ${date}, ${String(lines.length)}, 0);`,

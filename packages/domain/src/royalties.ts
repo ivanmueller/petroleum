@@ -253,12 +253,24 @@ export interface CStarInput {
   proppant: readonly ProppantPlaced[] | null;
   /** True when the well's frac report reads as a reporting error (F-288): its proppant is not used. */
   proppantSuspect?: boolean;
+  /**
+   * Why the proppant is not known though the frac data is loaded (F-360): a component of its first
+   * completion was left out (another unit, or an amount that cannot be read), or the row was loaded
+   * before such components were recorded. Its total is not used.
+   */
+  proppantUnknown?: 'left_out' | 'not_recorded';
   /** The year whose ACCI applies. */
   acciYear: number;
 }
 
 export type CStarMissing =
-  'true_vertical_depth' | 'measured_depth' | 'proppant' | 'proppant_suspect' | 'acci';
+  | 'true_vertical_depth'
+  | 'measured_depth'
+  | 'proppant'
+  | 'proppant_suspect'
+  | 'proppant_left_out'
+  | 'proppant_not_recorded'
+  | 'acci';
 
 export type CStarResult =
   | { status: 'calculated'; cStar: string; lateralLengthM: string; y: string; tppe: string }
@@ -275,6 +287,8 @@ export function cStar(input: CStarInput): CStarResult {
   if (input.tvdMaxM === null) missing.push('true_vertical_depth');
   if (input.tmdM === null) missing.push('measured_depth');
   if (input.proppantSuspect === true) missing.push('proppant_suspect');
+  else if (input.proppantUnknown === 'left_out') missing.push('proppant_left_out');
+  else if (input.proppantUnknown === 'not_recorded') missing.push('proppant_not_recorded');
   else if (input.proppant === null) missing.push('proppant');
   const acci = ACCI[input.acciYear];
   if (acci === undefined) missing.push('acci');
@@ -557,6 +571,8 @@ export type RoyaltyBlock =
   | 'early_opt_in_unknown'
   | 'waiting_on_frac_data'
   | 'frac_data_suspect'
+  | 'frac_proppant_left_out'
+  | 'frac_proppant_not_recorded'
   | 'c_star_inputs_missing'
   | 'production_history_incomplete'
   | 'production_month_not_read'
@@ -684,13 +700,21 @@ function estimateMonth(
   if (which.framework === 'mrf') {
     if (input.cStar === null || input.cStar.status === 'waiting') {
       const missing = input.cStar?.status === 'waiting' ? input.cStar.missing : [];
-      blocks.push(
-        missing.length === 1 && missing[0] === 'proppant'
-          ? 'waiting_on_frac_data'
-          : missing.length === 1 && missing[0] === 'proppant_suspect'
-            ? 'frac_data_suspect'
-            : 'c_star_inputs_missing',
-      );
+      // Each reason the frac data gives, and the other inputs together, side by side: supplying
+      // one never hides that another still blocks (F-360-D1-04).
+      const FRAC_BLOCK: Partial<Record<CStarMissing, RoyaltyBlock>> = {
+        proppant: 'waiting_on_frac_data',
+        proppant_suspect: 'frac_data_suspect',
+        proppant_left_out: 'frac_proppant_left_out',
+        proppant_not_recorded: 'frac_proppant_not_recorded',
+      };
+      for (const reason of missing) {
+        const block = FRAC_BLOCK[reason];
+        if (block !== undefined) blocks.push(block);
+      }
+      if (missing.length === 0 || missing.some((reason) => FRAC_BLOCK[reason] === undefined)) {
+        blocks.push('c_star_inputs_missing');
+      }
     }
     if (!input.fromFirstProduction) blocks.push('production_history_incomplete');
     if ((input.notRead ?? []).some((month) => month < m.month))

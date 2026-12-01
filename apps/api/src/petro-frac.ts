@@ -1,7 +1,7 @@
 import type { FracDbRow, FracLoad } from './petro-frac-db';
 
-/** The Worker's frac route needs this oil and gas schema (20261222010000, F-333). */
-export const FRAC_SCHEMA_VERSION = 33;
+/** The Worker's frac route needs this oil and gas schema (20261223010000, F-360). */
+export const FRAC_SCHEMA_VERSION = 34;
 
 /** The AER's page the file is linked from, named with the data. */
 export const FRAC_SOURCE_PAGE =
@@ -28,9 +28,16 @@ export interface FracWellAnswer {
    * then not known either, whatever was stored.
    */
   waterUnknownReports: number | null;
-  proppantT: string;
-  upgradeHintT: string;
-  refracProppantT: string;
+  /**
+   * Null when a component was left out (F-360), or for a row loaded before F-360 (counts null),
+   * whose totals the old reader could have made from part of its lines.
+   */
+  proppantT: string | null;
+  upgradeHintT: string | null;
+  refracProppantT: string | null;
+  /** Components left out; null for a row loaded before F-360. */
+  proppantUnknownComponents: number | null;
+  refracUnknownComponents: number | null;
   maxTvdM: string | null;
   suspect: boolean;
 }
@@ -56,9 +63,11 @@ export function fracAnswer(load: FracLoad | null, rows: FracDbRow[]): FracAnswer
       stages: r.stages,
       waterM3: r.water_unknown_reports === null ? null : r.water_m3,
       waterUnknownReports: r.water_unknown_reports,
-      proppantT: r.proppant_t,
-      upgradeHintT: r.upgrade_hint_t,
-      refracProppantT: r.refrac_proppant_t,
+      proppantT: r.proppant_unknown_components === null ? null : r.proppant_t,
+      upgradeHintT: r.proppant_unknown_components === null ? null : r.upgrade_hint_t,
+      refracProppantT: r.proppant_unknown_components === null ? null : r.refrac_proppant_t,
+      proppantUnknownComponents: r.proppant_unknown_components,
+      refracUnknownComponents: r.refrac_unknown_components,
       maxTvdM: r.max_tvd_m,
       suspect: r.suspect,
     })),
