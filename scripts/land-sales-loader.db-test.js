@@ -127,7 +127,7 @@ describe('a land sales load and what is on show (F-334, F-334-2)', () => {
     assert.equal(first.status, 0, first.stderr);
     assert.match(
       first.stdout,
-      /^Sales on show before this load: 0; lost by it: 0\. Results on show before it: 0; lost by it: 0\.$/m,
+      /^Sales on show before this load: 0; lost by it: 0\. Parcels on show before it: 0; lost by it: 0\. Results on show before it: 0; lost by it: 0\.$/m,
     );
     assert.match(
       first.stdout,
@@ -148,6 +148,21 @@ describe('a land sales load and what is on show (F-334, F-334-2)', () => {
     assert.match(coming.stderr, /PL002/);
     assert.match(coming.stdout, /^Sales on show before this load: 2; lost by it: 1\./m);
     assert.doesNotMatch(coming.stderr, /A000\d/, 'no contract is named');
+    assert.equal(shown(), BOTH);
+    assert.equal(loads(), '1');
+  });
+
+  test('a parcel lost, its sale and notice otherwise unchanged, is refused (PL004)', () => {
+    // A sale not yet held, one of its parcels gone (a section of the grid not read, or its
+    // contract gone from the notice): no result is lost, and the sale is still there.
+    const parcel = load({ '2099-01-07': HELD, '2099-02-04': { contracts: ['A0002'] } });
+    assert.notEqual(parcel.status, 0);
+    assert.match(parcel.stderr, /PL004/);
+    assert.match(
+      parcel.stdout,
+      /Parcels on show before it: 3; lost by it: 1\. Results on show before it: 2; lost by it: 0\.$/m,
+    );
+    assert.doesNotMatch(parcel.stderr, /A000\d/, 'no contract is named');
     assert.equal(shown(), BOTH);
     assert.equal(loads(), '1');
   });

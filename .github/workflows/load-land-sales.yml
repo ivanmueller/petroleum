@@ -14,10 +14,12 @@ name: Load land sales
 # that year's, or a year from the first has no file; a sale is linked as PDF but not as XML; a
 # listed file is not a whole sale file after three downloads (each named by its file, never its
 # contents); or, in the load's transaction, the new copy would lose a sale on show (PL002: a
-# later first year than the last load, or a notice lost) or a result on show (PL001: a results
+# later first year than the last load, or a notice lost), a parcel on show (PL004: a section of
+# the grid not read, or a contract gone from its notice) or a result on show (PL001: a results
 # file lost, or a result that no longer joins its contract). PL003 is the size guard; P0001,
 # the database's migrations changed during the run (run again). The log shows each refusal's
-# code only, and before them a line of counts (sales and results on show, and lost). A narrower
+# code only, and before them a line of counts (sales, parcels and results on show, and lost).
+# A withdrawal by the department is for the owner to see before any load replaces it. A narrower
 # reload is never made by accident (the owner, 2026-12-01; F-362). The replacement is one
 # transaction; a run that fails after it began writing may still have committed (the
 # connection lost after the commit): before any retry, check read-only whether

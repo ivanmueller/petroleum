@@ -582,14 +582,11 @@ function mainSql(argv) {
     // commit and are counted by pg_database_size until then: its size, taken first, is left
     // out of the guard below (F-310), or a load that makes the table smaller could be refused.
     "select set_config('petro.load_freed', pg_total_relation_size('petro.land_sale_parcels')::text, true);",
-    // Every result on show, kept aside: the new copy must still hold each one (F-334-R1-01,
-    // R1-02). A results file lost from the list, or a result that no longer joins its contract,
-    // would otherwise load the parcel as unsold.
-    'create temporary table land_sale_results_before on commit drop as select sale_date, contract_no from petro.land_sale_parcels where status is not null;',
-    // And every sale on show: the new copy must still hold a parcel of each (F-334-2-D1-01). A
-    // run from a later first year, or a list that lost a sale's notice, would otherwise drop the
-    // sale, results or none.
-    'create temporary table land_sale_sales_before on commit drop as select distinct sale_date from petro.land_sale_parcels;',
+    // Every parcel on show, with whether it has a result, kept aside: the new copy must still
+    // hold each sale (F-334-2-D1-01), each parcel (F-334-2-R1-01) and each result (F-334-R1-01,
+    // R1-02). A run from a later first year, a notice lost, a section of the grid not read, a
+    // results file lost or a result that no longer joins its contract would otherwise drop it.
+    'create temporary table land_sale_parcels_before on commit drop as select sale_date, contract_no, status is not null as had_result from petro.land_sale_parcels;',
     'truncate petro.land_sale_parcels;',
     `copy petro.land_sale_parcels (${columns}) from stdin with (format csv);`,
   ];
@@ -612,41 +609,47 @@ function mainSql(argv) {
     "returning 'Load ' || id || ' awaiting commit; if this run fails, check whether petro.land_sale_loads has load ' || id || ' before any retry.' as load;",
     // What the load keeps and loses, counts only, so the run's log says why a refusal below
     // came (the log shows a refusal's code alone).
-    "select format('Sales on show before this load: %s; lost by it: %s. Results on show before it: %s; lost by it: %s.', (select count(*) from land_sale_sales_before), (select count(*) from land_sale_sales_before b where not exists (select 1 from petro.land_sale_parcels p where p.sale_date = b.sale_date)), (select count(*) from land_sale_results_before), (select count(*) from land_sale_results_before b left join petro.land_sale_parcels p on p.sale_date = b.sale_date and p.contract_no = b.contract_no where p.status is null)) as kept;",
-    // A sale on show before of which the new copy holds no parcel refuses the load (PL002):
-    // the last good load stays. A narrower reload is never made by accident (the owner,
-    // 2026-12-01; F-362).
-    'do $$',
-    'declare',
-    '  lost bigint;',
-    '  earliest date;',
-    'begin',
-    '  select count(*), min(b.sale_date) into lost, earliest from land_sale_sales_before b',
-    '    where not exists (select 1 from petro.land_sale_parcels p where p.sale_date = b.sale_date);',
-    '  if lost > 0 then',
-    "    raise exception 'Sales: % sale(s) on show, the earliest of %, would be lost by this load; nothing was loaded.', lost, earliest using errcode = 'PL002';",
-    '  end if;',
-    'end',
-    '$$;',
-    // A result on show before that the new copy loses (its parcel gone, or with no result)
-    // refuses the load (PL001): the last good load stays. A correction by the department that
-    // takes a result away is for the owner to see first. Named by count and the earliest sale.
-    'do $$',
-    'declare',
-    '  lost bigint;',
-    '  earliest date;',
-    'begin',
-    '  select count(*), min(b.sale_date) into lost, earliest from land_sale_results_before b',
-    '    left join petro.land_sale_parcels p on p.sale_date = b.sale_date and p.contract_no = b.contract_no',
-    '    where p.status is null;',
-    '  if lost > 0 then',
-    "    raise exception 'Results: % result(s) on show, the earliest of the sale of %, would be lost by this load; nothing was loaded.', lost, earliest using errcode = 'PL001';",
-    '  end if;',
-    'end',
-    '$$;',
+    'create temporary table land_sale_lost on commit drop as select b.sale_date, b.contract_no, b.had_result, p.contract_no is null as parcel_lost, b.had_result and p.status is null as result_lost, not exists (select 1 from petro.land_sale_parcels s where s.sale_date = b.sale_date) as sale_lost from land_sale_parcels_before b left join petro.land_sale_parcels p on p.sale_date = b.sale_date and p.contract_no = b.contract_no;',
+    "select format('Sales on show before this load: %s; lost by it: %s. Parcels on show before it: %s; lost by it: %s. Results on show before it: %s; lost by it: %s.', (select count(distinct sale_date) from land_sale_lost), (select count(distinct sale_date) from land_sale_lost where sale_lost), (select count(*) from land_sale_lost), (select count(*) from land_sale_lost where parcel_lost), (select count(*) from land_sale_lost where had_result), (select count(*) from land_sale_lost where result_lost)) as kept;",
+    // Each refuses the load with its own code, the last good load staying: a sale on show of
+    // which the new copy holds no parcel (PL002: a later first year, a notice lost; a narrower
+    // reload is never made by accident, the owner, 2026-12-01, F-362); a parcel on show the new
+    // copy lacks (PL004: a section not read, a contract gone from a notice; a withdrawal by the
+    // department is for the owner to see first); a result on show the new copy lacks (PL001: a
+    // results file lost, a result no longer joining its contract). Named by count and the
+    // earliest sale only.
+    ...[
+      [
+        'sale_lost',
+        'Sales: % parcel(s) of sales on show, the earliest of the sale of %, would be lost by this load',
+        'PL002',
+      ],
+      [
+        'parcel_lost',
+        'Parcels: % parcel(s) on show, the earliest of the sale of %, would be lost by this load',
+        'PL004',
+      ],
+      [
+        'result_lost',
+        'Results: % result(s) on show, the earliest of the sale of %, would be lost by this load',
+        'PL001',
+      ],
+    ].flatMap(([column, message, code]) => [
+      'do $$',
+      'declare',
+      '  lost bigint;',
+      '  earliest date;',
+      'begin',
+      `  select count(*), min(sale_date) into lost, earliest from land_sale_lost where ${column};`,
+      '  if lost > 0 then',
+      `    raise exception '${message}; nothing was loaded.', lost, earliest using errcode = '${code}';`,
+      '  end if;',
+      'end',
+      '$$;',
+    ]),
     // Its files, freed at the commit, are left out of the guard like the old copy's.
-    "select set_config('petro.load_freed', (current_setting('petro.load_freed')::bigint + pg_total_relation_size('land_sale_results_before') + pg_total_relation_size('land_sale_sales_before'))::text, true);",
-    'drop table land_sale_results_before, land_sale_sales_before;',
+    "select set_config('petro.load_freed', (current_setting('petro.load_freed')::bigint + pg_total_relation_size('land_sale_parcels_before') + pg_total_relation_size('land_sale_lost'))::text, true);",
+    'drop table land_sale_parcels_before, land_sale_lost;',
     // Measured inside the transaction, with the new rows written and the old copy's files, freed
     // at the commit, left out: over the guard, nothing stays.
     'do $$',

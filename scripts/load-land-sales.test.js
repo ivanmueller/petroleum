@@ -176,7 +176,7 @@ describe('load-land-sales.js', () => {
     // are freed only at the commit (F-310).
     assert.match(
       sql,
-      /set_config\('petro\.load_freed', pg_total_relation_size\('petro\.land_sale_parcels'\)::text, true\);\ncreate temporary table land_sale_results_before [^\n]+\ncreate temporary table land_sale_sales_before [^\n]+\ntruncate petro\.land_sale_parcels;/,
+      /set_config\('petro\.load_freed', pg_total_relation_size\('petro\.land_sale_parcels'\)::text, true\);\ncreate temporary table land_sale_parcels_before [^\n]+\ntruncate petro\.land_sale_parcels;/,
     );
     assert.match(
       sql,
@@ -541,25 +541,28 @@ describe('load-land-sales.js', () => {
       return i;
     };
     const kept = at(
-      'create temporary table land_sale_results_before on commit drop as select sale_date, contract_no from petro.land_sale_parcels where status is not null;',
+      'create temporary table land_sale_parcels_before on commit drop as select sale_date, contract_no, status is not null as had_result from petro.land_sale_parcels;',
     );
-    const check = at('where p.status is null;');
+    const check = at('create temporary table land_sale_lost on commit drop');
     assert.ok(at('select pg_advisory_xact_lock(732303230325);') < kept);
     assert.ok(kept < at('truncate petro.land_sale_parcels;'));
     assert.ok(at('\\.') < check);
-    assert.match(sql, /if lost > 0 then\n\s+raise exception 'Results: % result\(s\) on show/);
-    assert.ok(check < at('drop table land_sale_results_before, land_sale_sales_before;'));
-    assert.ok(
-      at('drop table land_sale_results_before, land_sale_sales_before;') < at('Size guard'),
-    );
-    assert.ok(at('Size guard') < at('\ncommit;\n'));
-    // A sale lost, a result lost and the size guard each refuse with a code of its own, so the
-    // run's log, which shows codes only, tells them apart (F-334-2).
-    assert.match(sql, /'Sales: % sale\(s\) on show[^\n]+using errcode = 'PL002';/);
+    assert.ok(check < at("select format('Sales on show before this load"));
+    // A sale, a parcel and a result lost, and the size guard, each refuse with a code of its
+    // own, so the run's log, which shows codes only, tells them apart (F-334-2).
+    assert.match(sql, /'Sales: % parcel\(s\) of sales on show[^\n]+using errcode = 'PL002';/);
+    assert.match(sql, /'Parcels: % parcel\(s\) on show[^\n]+using errcode = 'PL004';/);
     assert.match(sql, /'Results: % result\(s\) on show[^\n]+using errcode = 'PL001';/);
     assert.match(sql, /'Size guard: [^\n]+using errcode = 'PL003';/);
-    assert.ok(at("errcode = 'PL002'") < at("errcode = 'PL001'"));
-    assert.ok(at('create temporary table land_sale_sales_before') < at('truncate petro.'));
+    assert.match(sql, /where sale_lost;\n {2}if lost > 0 then/);
+    assert.match(sql, /where parcel_lost;\n {2}if lost > 0 then/);
+    assert.match(sql, /where result_lost;\n {2}if lost > 0 then/);
     assert.ok(at("select format('Sales on show before this load") < at("errcode = 'PL002'"));
+    assert.ok(at("errcode = 'PL002'") < at("errcode = 'PL004'"));
+    assert.ok(at("errcode = 'PL004'") < at("errcode = 'PL001'"));
+    const dropped = at('drop table land_sale_parcels_before, land_sale_lost;');
+    assert.ok(at("errcode = 'PL001'") < dropped);
+    assert.ok(dropped < at('Size guard'));
+    assert.ok(at('Size guard') < at('\ncommit;\n'));
   });
 });
