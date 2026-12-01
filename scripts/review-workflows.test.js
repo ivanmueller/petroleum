@@ -642,6 +642,12 @@ describe('every workflow given the database login verifies the server', () => {
     assert.ok(new Date(x509.validTo) > new Date(), 'the certificate has not expired');
   });
 
+  test('the trust file keeps LF line endings in every checkout (F-361-R1-01)', () => {
+    const attributes = readFileSync(new URL('../.gitattributes', import.meta.url), 'utf8');
+    assert.match(attributes, /^\.github\/certs\/\*\.crt text eol=lf$/m);
+    assert.ok(!cert.includes('\r'), 'no carriage return in the file');
+  });
+
   test('a second certificate appended to the file would fail the pin', () => {
     const doubled = Buffer.concat([cert, cert]);
     assert.notEqual(createHash('sha256').update(doubled).digest('hex'), CERT_SHA256);
