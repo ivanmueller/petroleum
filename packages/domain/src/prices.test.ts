@@ -450,6 +450,46 @@ describe('gasReferenceTable', () => {
       expect(gasReferenceTable(html.replace('1.11', '<b><i>1.11</i></b>'))[0]?.price).toBe('1.11');
     });
 
+    // F-359-R1-01: a visible `<` in a cell stays in its text, so the cell is not read short.
+    it('refuses a cell whose text holds a visible "<"', () => {
+      expect(refusal(html.replace('1.11', '<span>1.11 < 2.50</span>'))).toBe(
+        '2026-01: the gas reference price is not in a form the reader takes',
+      );
+      expect(refusal(html.replace('1.11', '1.11 < 2.50 >'))).toBe(
+        '2026-01: the gas reference price is not in a form the reader takes',
+      );
+      expect(refusal(html.replace('<th>January</th>', '<th><b>January < 2020</b></th>'))).toBe(
+        HEADER,
+      );
+    });
+
+    // F-359-R1-02: a table hidden, or inside anything that hides it, is refused, never read.
+    it('refuses an archive that is hidden, or inside what hides it', () => {
+      const table = '<table class="table">';
+      for (const [name, page] of [
+        ['a hidden table', html.replace(table, '<table class="table" hidden>')],
+        ['a styled table', html.replace(table, '<table style="display:none">')],
+        ['in a hidden block', html.replace(table, `<div hidden><div class="x">${table}`)],
+        ['in a styled block', html.replace(table, `<section style="display:none">${table}`)],
+        ['in a template', html.replace(table, `<template>${table}`)],
+        ['in closed details', html.replace(table, `<details><summary>x</summary>${table}`)],
+      ] as const) {
+        expect(refusal(page), name).toBe(NOT_PLAIN);
+      }
+      // A hidden draft before the table shown is refused, not read in its place.
+      const draft = html.replace(
+        table,
+        `<table hidden><thead>${HEAD}</thead><tbody></tbody></table>${table}`,
+      );
+      expect(refusal(draft)).toBe(NOT_PLAIN);
+      // Hidden things closed before the archive are no part of it.
+      expect(
+        gasReferenceTable(
+          before('<div hidden><p>x</p></div><template>y</template><br><img src=z>'),
+        ),
+      ).toHaveLength(14);
+    });
+
     it('refuses a year given twice or missing, naming the year only', () => {
       expect(refusal(html.replace('>1995</a>', '>1996</a>'))).toBe(
         'the gas price archive has two rows for 1996',
