@@ -9,6 +9,22 @@ name: Load land sales
 # copy in one transaction (F-242, docs/FEATURES_OIL_GAS.md). Run again after a sale to bring in
 # its results and new notices.
 #
+# Switched on by F-334-2, by hand only, after F-334. A run fails, so GitHub mails the owner, and
+# loads nothing, the last load staying, when: a year's list on the department's page is not
+# that year's, or a year from the first has no file; a sale is linked as PDF but not as XML; a
+# listed file is not a whole sale file after three downloads (each named by its file, never its
+# contents); or, in the load's transaction, the new copy would lose a sale on show (PL002: a
+# later first year than the last load, or a notice lost), a parcel on show (PL004: a section of
+# the grid not read, or a contract gone from its notice) or a result on show (PL001: a results
+# file lost, or a result that no longer joins its contract). PL003 is the size guard; P0001,
+# the database's migrations changed during the run (run again). The log shows each refusal's
+# code only, and before them a line of counts (sales, parcels and results on show, and lost).
+# A withdrawal by the department is for the owner to see before any load replaces it. A narrower
+# reload is never made by accident (the owner, 2026-12-01; F-362). The replacement is one
+# transaction; a run that fails after it began writing may still have committed (the
+# connection lost after the commit): before any retry, check read-only whether
+# petro.land_sale_loads has the load number the run printed.
+#
 # The notices and accepted offers are published by the province under the Open Government
 # Licence - Alberta (docs/DECISIONS.md, 2026-11-21). The files stay on the runner and in that
 # database, never in the repository or the run's logs or artifacts. The load is refused if
@@ -39,8 +55,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: staging
+    # Every connection to the database verifies its server against Supabase's root certificate,
+    # by name and by chain, so no other server can take the login (F-361). psql reads these; the
+    # database address holds no parameters of its own.
+    env:
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-root-2021.crt
     steps:
       - uses: actions/checkout@v7
+      # The trust file is exactly the one pinned, whole: one certificate, Supabase Root 2021 CA,
+      # before anything connects (F-361, F-361-D1-01).
+      - name: Check the database's certificate
+        run: |
+          if [ "$(grep -c -- '-----BEGIN CERTIFICATE-----' "$PGSSLROOTCERT")" != 1 ] ||
+            [ "$(sha256sum < "$PGSSLROOTCERT" | cut -d' ' -f1)" != 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7 ]; then
+            echo "::error::The database's certificate file is not the one pinned; nothing was connected."
+            exit 1
+          fi
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -72,8 +103,9 @@ jobs:
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
           version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
-          if [ "$version" -lt 14 ]; then
-            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 14)."
+          # 23: a parcel's shape as whole numbers, the columns the loader writes (F-310).
+          if [ "$version" -lt 23 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 23)."
             exit 1
           fi
           [[ "$FORMATION" =~ ^[a-z][a-z_]{1,39}$ ]] || { echo "::error::Unexpected formation name."; exit 1; }
