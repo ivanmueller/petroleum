@@ -2,6 +2,12 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/FEATURES.md`, moved with F-333-4 (word for word): the tracker's row of F-333 (its status brought to Done)
+
+| ID | What | Status |
+|---|---|---|
+| F-333 | **A missing frac water volume stays unknown,** through the reader, the table and the well panel, instead of 0 (`packages/domain/src/frac.ts`; `AGENTS.md` rule 6). With it, from F-329-3-D1-04: the reader takes a day outside its month, which only the database refuses. High (the domain package, a loader), section F; then its workflow switched on (governance) | Done: pull request #61, `316d96c`, 2026-12-01 (`docs/reviews/F-333.md`); Deploy run 61 passed, applying its migration. The owner's choices (2026-11-30): a well whose reports do not all give a volume shows its water as unknown, with the count of reports that gave none; an impossible date refuses the whole load, naming only the line's number. Its workflow and schedule stay off until F-333-2 (governance) |
+
 ## 2026-12-01 — From `docs/HANDOFF.md`, moved with F-333-2 (word for word): the oldest line of "Latest merges"
 
 - `a6f9120` (2026-11-30), pull request #59, **F-356**: a gas archive year is read only when written plainly (four digits, inside at most a link or a bare inline tag), or the archive is refused, naming the row; today's page reads the same 393 prices; Deploy run 59 passed. One design review (30,816 tokens), the full review (44,109) and one verification (29,492), round 2 of 3; D1-02 deferred to F-359 (`docs/reviews/F-356.md`).
