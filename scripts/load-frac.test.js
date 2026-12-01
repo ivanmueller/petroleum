@@ -54,7 +54,6 @@ describe('load-frac.js sql', () => {
         // Water unknown (F-333): an empty field, with the count of reports that gave none.
         { ...WELL, uwi: '00/11-23-030-27W4/3', fracs: 3, waterM3: null, waterUnknownReports: 2 },
       ],
-      skipped: 2,
       sourceDate: '2030-01-28',
     });
     const out = run('sql', path, '1000');
@@ -80,7 +79,7 @@ describe('load-frac.js sql', () => {
     assert.match(sql, /stages, water_m3, water_unknown_reports, proppant_t,/);
     assert.match(
       sql,
-      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 3, 2\);/,
+      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 3, 0\);/,
     );
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     assert.match(sql, /commit;/);
@@ -109,6 +108,21 @@ describe('load-frac.js sql', () => {
       assert.equal(out.stdout, '');
       assert.doesNotMatch(out.stderr, /drop table/);
     }
+  });
+
+  test('refuses a reading with lines skipped, from the reader before F-333-4', () => {
+    const out = run(
+      'sql',
+      file('skipped.json', { wells: [WELL], skipped: 2, sourceDate: null }),
+      '0',
+    );
+    assert.equal(out.status, 1);
+    assert.equal(out.stdout, '');
+    assert.match(out.stderr, /lines skipped/);
+    assert.equal(
+      run('sql', file('zero.json', { wells: [WELL], skipped: 0, sourceDate: null }), '0').status,
+      0,
+    );
   });
 
   test('refuses no wells, and a missing size', () => {

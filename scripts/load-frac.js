@@ -69,7 +69,10 @@ async function fetchAll(dir) {
   writeFileSync(join(dir, 'SummaryChemical-WaterUse.csv'), got.text);
   let read;
   try {
-    read = fracWells(got.text.split(/\r?\n/));
+    // Each unreadable line is logged as found, by number and column only (F-333-4-D1-03).
+    read = fracWells(got.text.split(/\r?\n/), (line, reasons) => {
+      console.error(`Line ${String(line)} cannot be read: ${reasons.join(', ')}.`);
+    });
   } catch (error) {
     fail(`${error instanceof Error ? error.message : String(error)} Nothing was loaded.`, 3);
   }
@@ -79,11 +82,11 @@ async function fetchAll(dir) {
   const suspect = read.wells.filter((w) => w.suspect).length;
   const waterUnknown = read.wells.filter((w) => w.waterM3 === null).length;
   console.error(
-    `${String(read.wells.length)} wells fractured; ${String(read.skipped)} lines unreadable, ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown. File of ${got.sourceDate ?? 'an unknown date'}.`,
+    `${String(read.wells.length)} wells fractured; ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown. File of ${got.sourceDate ?? 'an unknown date'}.`,
   );
   writeFileSync(
     join(dir, 'frac.json'),
-    JSON.stringify({ wells: read.wells, skipped: read.skipped, sourceDate: got.sourceDate }),
+    JSON.stringify({ wells: read.wells, sourceDate: got.sourceDate }),
   );
 }
 
@@ -140,6 +143,13 @@ export function checkedRow(w) {
 }
 
 export function sqlFor({ wells, skipped, sourceDate }, grainBytes) {
+  // Since F-333-4 a file with an unreadable line is refused whole, so a load skips none: an input
+  // from the reader before it, with lines skipped, is refused (F-333-4-D1-02).
+  if (skipped !== undefined && skipped !== 0) {
+    fail(
+      'The frac data was read with lines skipped (a reader before F-333-4); nothing was loaded.',
+    );
+  }
   const lines = [];
   for (const w of wells) {
     const row = checkedRow(w);
@@ -156,7 +166,7 @@ export function sqlFor({ wells, skipped, sourceDate }, grainBytes) {
     'copy petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs, stages, water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t, max_tvd_m, suspect) from stdin with (format csv);',
     ...lines,
     '\\.',
-    `insert into petro.frac_loads (source_url, source_date, wells, skipped) values ('${SOURCE_URL}', ${date}, ${String(lines.length)}, ${String(Number.isSafeInteger(skipped) ? skipped : 0)});`,
+    `insert into petro.frac_loads (source_url, source_date, wells, skipped) values ('${SOURCE_URL}', ${date}, ${String(lines.length)}, 0);`,
     'do $$',
     'begin',
     `  if pg_database_size(current_database()) + ${String(grainBytes)} > ${String(BUDGET_BYTES)} then`,
