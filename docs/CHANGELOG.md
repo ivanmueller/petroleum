@@ -2,6 +2,13 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/FEATURES.md`, moved with F-363 (word for word): the tracker's rows of F-333-5, F-334, F-362 and F-358 (F-358's status brought to Done)
+
+| F-333-5 | The frac file's closing lines read, and its own row count checked. High, section F | Done: pull request #66, `2c6a5fc`. Frac run 2 passed and was reconciled (`docs/HANDOFF.md`). The row: `docs/CHANGELOG.md` |
+| F-334 | A land sales load refused when a listed sale file cannot be read whole; a load that would lose a result on show refuses itself. High, section C | Done: pull request #69, `583c545`. The row: `docs/CHANGELOG.md` |
+| F-362 | **A land sales reload over a narrower scope** (F-334-R2-01): since F-334 a load that would lose a result on show refuses itself, so a run with a later first year (or a play's smaller area) than the last load is refused. Open for the owner: is such a reload ever wanted (then an explicit way to narrow, recorded in the load), or is refusing it right? High, section C The owner, 2026-12-01: refuse it (F-334-2's extra safeguard); a narrower reload, if ever wanted, is its own deliberate step | Answered; built by F-334-2 |
+| F-358 | **The loads before F-351: their unread months labelled** (F-351-R1-02): their files not read are only addresses, so until the next price run those months say "none published". After that run, if any month known unread is still unlabelled, take its month from the address (a sheet's name, a `#for-` mark) with the reason unknown. High (a migration), section F | Done, nothing to build: after price run 5 (load 7), every file the loads before F-351 left unread is either labelled by load 7 (6) or read since (5); none is left saying "none published" (Claude, 2026-12-01, read only) |
+
 ## 2026-12-01 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved after F-334-2 (word for word): the two oldest lines of "Latest merges"
 
 - `583c545` (2026-12-01), pull request #69, **F-334**: a land sales load refused when a listed sale file cannot be read whole (each year's list, each file checked whole, a PDF with no XML), and a load that would lose a result on show refuses itself in its transaction; the results reader takes a hyphenated sale date (the sale of 2019-08-28's file, passed over before). All 1,101 files listed since 2003 read whole in a session. One design review (42,855 tokens), the full review (66,974) and one verification (36,314), round 2 of 3 (`docs/reviews/F-334.md`). Deploy run 69 passed.
