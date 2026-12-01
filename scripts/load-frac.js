@@ -102,7 +102,7 @@ function readText(text, sourceDate, dir) {
     (w) => w.proppantT === null || w.refracProppantT === null,
   ).length;
   console.error(
-    `${String(read.wells.length)} wells fractured; ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown, ${String(proppantUnknown)} with their proppant unknown. File of ${sourceDate ?? 'an unknown date'}.`,
+    `${String(read.rows)} rows read, as many as the file says; ${String(read.wells.length)} wells fractured; ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown, ${String(proppantUnknown)} with their proppant unknown. File of ${sourceDate ?? 'an unknown date'}.`,
   );
   writeFileSync(join(dir, 'frac.json'), JSON.stringify({ wells: read.wells, sourceDate }));
 }

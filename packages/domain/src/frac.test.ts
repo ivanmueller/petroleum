@@ -50,12 +50,21 @@ const line = (l: Line) =>
     '10',
   ].join('|');
 
+/** The closing lines of the AER's export, in the form of the file of 2026-11-16 (F-333-5). */
+const footer = (rows: number) => [
+  '',
+  `(${String(rows)} rows affected)`,
+  '',
+  '',
+  'Completion time: 2030-01-02T13:39:11.4122615-06:00',
+  '',
+];
 const file = (...lines: string[]) => [
   `${String.fromCharCode(0xfeff)}AER||Hydraulic Fracturing Summary Chemical and Water Use Data|||`,
   'Disclaimer|||',
   HEADER,
   ...lines,
-  '',
+  ...footer(lines.filter((l) => l.trim() !== '').length),
 ];
 
 describe('amounts', () => {
@@ -298,6 +307,7 @@ describe('a line that cannot be read refuses the file (F-333-4)', () => {
       '',
       line({}).replace('|2030-01-02 00:00:00.000|', '|2030-01-02|'),
       '   ',
+      ...footer(1),
     ]);
     expect(wells[0]).toMatchObject({ firstFracDate: '2030-01-02', fracs: 1 });
   });
@@ -395,5 +405,66 @@ describe('a proppant left out makes its total unknown (F-360)', () => {
   it('reads a water volume not written cleanly as unknown', () => {
     const { wells } = fracWells(file(line({ water: '1,00.5' })));
     expect(wells[0]).toMatchObject({ waterM3: null, waterUnknownReports: 1 });
+  });
+});
+
+describe("the AER's closing lines and its own row count (F-333-5)", () => {
+  const head = (...lines: string[]) => ['Disclaimer|||', HEADER, ...lines];
+  const refusal = (lines: string[]) => {
+    try {
+      fracWells(lines);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return 'read';
+  };
+
+  it('reads the closing lines as the file of 2026-11-16 has them, and counts its rows', () => {
+    const read = fracWells(head(line({}), line({ water: '5' }), ...footer(2)));
+    expect(read.rows).toBe(2);
+    expect(read.wells).toHaveLength(1);
+    expect(
+      refusal(head(line({}), '(1 row affected)', '', 'Completion time: 2030-01-02T00:00:00+00:00')),
+    ).toBe('read');
+  });
+
+  it('refuses a file whose rows do not match its count, counts only', () => {
+    expect(refusal(head(line({}), line({}), ...footer(3)))).toBe(
+      'The frac file says it has 3 rows but 2 were read.',
+    );
+  });
+
+  it('refuses a file with no count at its end: one cut short (F-333-5-D1-01)', () => {
+    expect(refusal(head(line({}), line({})))).toMatch(/does not end with its row count/);
+    expect(refusal(head(line({}), 'Completion time: 2030-01-02T00:00:00+00:00'))).toMatch(
+      /line 4 \(field count\)/,
+    );
+  });
+
+  it('refuses anything after the count but one completion time and blank lines', () => {
+    for (const after of [
+      line({}),
+      '(1 rows affected)',
+      'Completion time: 2030-01-02T00:00:00+00:00',
+      'Done.',
+    ]) {
+      expect(
+        refusal(
+          head(line({}), '(1 rows affected)', 'Completion time: 2030-01-02T00:00:00+00:00', after),
+        ),
+        after.slice(0, 20),
+      ).toMatch(/line 6 \(after the closing lines\)/);
+    }
+    // A count in the middle of the data: the rows after it refuse.
+    expect(refusal(head(line({}), '(1 rows affected)', line({})))).toMatch(
+      /line 5 \(after the closing lines\)/,
+    );
+  });
+
+  it('refuses a completion time without its clock, or a count written otherwise (F-333-5-D1-02)', () => {
+    expect(
+      refusal(head(line({}), '(1 rows affected)', 'Completion time: 2030-01-01T:+00:00')),
+    ).toMatch(/after the closing lines/);
+    expect(refusal(head(line({}), '(1,000 rows affected)'))).toMatch(/line 4 \(field count\)/);
   });
 });
