@@ -267,6 +267,27 @@ describe('load-land-sales.js', () => {
     );
   });
 
+  test('sql: a parcel a part of which, placed and rounded, encloses no area refuses the load (F-363)', () => {
+    setUp(files);
+    // A section 0.000012 of a degree across: whole, rounded to five decimals, it still encloses
+    // an area; a legal subdivision of it, a quarter as wide, rounds to a line.
+    const tiny = [
+      [-116, 54],
+      [-115.999988, 54],
+      [-115.999988, 54.000012],
+      [-116, 54.000012],
+    ];
+    const file = join(dir, 'tiny.ndjson');
+    writeFileSync(file, `${JSON.stringify(['5-18-60-24', tiny])}\n`);
+    const refused = run('sql', files, file, '-117', '53', '-115', '55', '0');
+    assert.equal(refused.status, 2);
+    assert.equal(refused.stdout, '');
+    assert.match(
+      refused.stderr,
+      /^\d+ parcel\(s\) of \d+ sale\(s\) would be drawn with a part enclosing no area \(F-363\)/m,
+    );
+  });
+
   test('sql: a section twice, or a line in another form, loads nothing (F-363)', () => {
     setUp(files);
     for (const lines of [
@@ -325,6 +346,11 @@ describe('load-land-sales.js', () => {
           ],
         }),
         feature(21, null),
+        feature(20, { type: 'Polygon', coordinates: [ring, piece(0.01)] }),
+        {
+          ...feature(19, { type: 'Polygon', coordinates: [ring] }),
+          properties: { M: 6, RGE: 34, TWP: 126, SEC: 36 },
+        },
       ],
       0,
       seen,
@@ -334,8 +360,11 @@ describe('load-land-sales.js', () => {
       JSON.stringify(['5-18-60-23', null]),
       JSON.stringify(['5-18-60-22', null]),
       JSON.stringify(['5-18-60-21', null]),
+      JSON.stringify(['5-18-60-20', null]),
+      // The bounds of the shared grid code (F-363-R1-03).
+      JSON.stringify(['6-34-126-36', square]),
     ]);
-    assert.deepEqual(page.unread, { pieces: 1, 'no-area': 1, 'not-readable': 1 });
+    assert.deepEqual(page.unread, { pieces: 1, holes: 1, 'no-area': 1, 'not-readable': 1 });
     assert.deepEqual(page.refused, []);
     // A key cannot be made, or comes twice: refused by page and position, never by its numbers.
     const bad = readSectionFeatures(
@@ -343,6 +372,7 @@ describe('load-land-sales.js', () => {
         { properties: { M: 5, RGE: 18, TWP: 60, SEC: 0 } },
         { properties: { M: 5, RGE: 18, TWP: 60, SEC: '24' } },
         { properties: { M: 7, RGE: 18, TWP: 60, SEC: 1 } },
+        { properties: { M: 5, RGE: 35, TWP: 60, SEC: 1 } },
         { properties: { M: 5, RGE: 18.5, TWP: 60, SEC: 1 } },
         {},
         feature(24, { type: 'Polygon', coordinates: [ring] }),
@@ -357,7 +387,8 @@ describe('load-land-sales.js', () => {
       'page 3, feature 3 (numbers not readable)',
       'page 3, feature 4 (numbers not readable)',
       'page 3, feature 5 (numbers not readable)',
-      'page 3, feature 6 (a section answered twice)',
+      'page 3, feature 6 (numbers not readable)',
+      'page 3, feature 7 (a section answered twice)',
     ]);
   });
 
@@ -389,7 +420,7 @@ describe('load-land-sales.js', () => {
     const read = await fetchSections(area, two);
     assert.equal(read.lines.length, 1001);
     assert.deepEqual(two.asked, [0, 1000]);
-    assert.deepEqual(read.unread, { pieces: 0, 'no-area': 0, 'not-readable': 0 });
+    assert.deepEqual(read.unread, { pieces: 0, holes: 0, 'no-area': 0, 'not-readable': 0 });
     // A section on the second page already on the first.
     await assert.rejects(
       fetchSections(area, site([{ features: full }, { features: [feature(1, 1)] }])),

@@ -174,16 +174,43 @@ export function sectionCorners(ring: unknown): SectionCorners | null {
 /** Half the smallest twice-area a ring of five-decimal points can enclose (F-363-D1-02). */
 const MIN_TWICE_AREA = 0.5e-10;
 
+/**
+ * Twice the area a closed ring encloses (shoelace), signed: positive when it runs
+ * counter-clockwise (east, then north). Measured from the first point so the sums stay small.
+ */
+export function ringTwiceArea(points: readonly (readonly [number, number])[]): number {
+  const first = points.at(0);
+  if (first === undefined) return 0;
+  let twiceArea = 0;
+  let [x0, y0] = first;
+  for (const [x1, y1] of points.slice(1)) {
+    twiceArea += (x0 - first[0]) * (y1 - first[1]) - (x1 - first[0]) * (y0 - first[1]);
+    [x0, y0] = [x1, y1];
+  }
+  return twiceArea;
+}
+
+/**
+ * Whether a ring encloses an area at the grid's precision (F-363-D1-02, R1-02). The grid is asked
+ * for five decimals, so the smallest area a ring of its points can enclose is half a step of
+ * 0.00001 squared, 5e-11 (twice: 1e-10); less is no area, whatever rounding left.
+ */
+export function ringHasArea(points: readonly (readonly [number, number])[]): boolean {
+  return Math.abs(ringTwiceArea(points)) >= MIN_TWICE_AREA;
+}
+
 /** Why a section's outline from the grid is not read (F-363). */
-export type SectionUnreadable = 'pieces' | 'no-area' | 'not-readable';
+export type SectionUnreadable = 'pieces' | 'holes' | 'no-area' | 'not-readable';
 
 /**
  * A section's four corners from the grid's GeoJSON geometry (F-363), or why it is not read:
  * `pieces` for a section answered in several separate pieces (their corners together would
- * enclose land between the pieces that is not in the section, F-363-D1-01); `no-area` for an
- * outer ring that is not closed, has fewer than three distinct points or encloses no area
- * (F-363-D1-02); `not-readable` for anything else. A multipolygon of one piece is that piece;
- * holes are not used, as the corners are those of the outer ring.
+ * enclose land between the pieces that is not in the section, F-363-D1-01); `holes` for an
+ * outline with land cut out of it (a part of the section placed by its corners could lie in the
+ * hole, F-363-R1-01); `no-area` for an outer ring that is not closed, has fewer than three
+ * distinct points or encloses no area, or whose four corners enclose none, counter-clockwise
+ * (F-363-D1-02, R1-02); `not-readable` for anything else. A multipolygon of one piece is that
+ * piece.
  */
 export function readSectionGeometry(geometry: unknown): SectionCorners | SectionUnreadable {
   if (typeof geometry !== 'object' || geometry === null) return 'not-readable';
@@ -196,6 +223,7 @@ export function readSectionGeometry(geometry: unknown): SectionCorners | Section
     polygon = coordinates[0];
   } else return 'not-readable';
   if (!Array.isArray(polygon) || !Array.isArray(polygon[0])) return 'not-readable';
+  if (polygon.length > 1) return 'holes';
   const ring: unknown[] = polygon[0];
   const points: [number, number][] = [];
   for (const point of ring) {
@@ -210,17 +238,13 @@ export function readSectionGeometry(geometry: unknown): SectionCorners | Section
   if (first === undefined || last === undefined) return 'no-area';
   if (first[0] !== last[0] || first[1] !== last[1]) return 'no-area';
   if (new Set(points.map(([x, y]) => `${String(x)},${String(y)}`)).size < 3) return 'no-area';
-  // Twice the area (shoelace), measured from the first point so the sums stay small. The grid
-  // is asked for five decimals, so the smallest area a ring of its points can enclose is half a
-  // step of 0.00001 squared, 5e-11 (twice: 1e-10); less is no area, whatever rounding left.
-  let twiceArea = 0;
-  let [x0, y0] = first;
-  for (const [x1, y1] of points.slice(1)) {
-    twiceArea += (x0 - first[0]) * (y1 - first[1]) - (x1 - first[0]) * (y0 - first[1]);
-    [x0, y0] = [x1, y1];
-  }
-  if (Math.abs(twiceArea) < MIN_TWICE_AREA) return 'no-area';
-  return sectionCorners(points) ?? 'not-readable';
+  if (!ringHasArea(points)) return 'no-area';
+  const corners = sectionCorners(points);
+  if (!corners) return 'not-readable';
+  // The four corners, south-west, south-east, north-east, north-west, run counter-clockwise
+  // around an area: a narrow diagonal outline can give two corners twice (R1-02).
+  if (ringTwiceArea([...corners, corners[0]]) < MIN_TWICE_AREA) return 'no-area';
+  return corners;
 }
 
 /** The outline of a part of a section, as a closed ring to five decimals (about a metre). */

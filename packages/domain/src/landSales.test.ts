@@ -103,10 +103,28 @@ describe('readSectionGeometry (F-363)', () => {
     [-115.99, 54.005],
   ];
 
-  it('reads a polygon by its outer ring, holes not used, and a multipolygon of one piece', () => {
+  it('reads a polygon, and a multipolygon of one piece, by its ring', () => {
     expect(readSectionGeometry({ type: 'Polygon', coordinates: [ring] })).toEqual(SQUARE);
-    expect(readSectionGeometry({ type: 'Polygon', coordinates: [ring, hole] })).toEqual(SQUARE);
     expect(readSectionGeometry({ type: 'MultiPolygon', coordinates: [[ring]] })).toEqual(SQUARE);
+  });
+
+  it('does not read an outline with land cut out of it (F-363-R1-01)', () => {
+    expect(readSectionGeometry({ type: 'Polygon', coordinates: [ring, hole] })).toBe('holes');
+    expect(readSectionGeometry({ type: 'MultiPolygon', coordinates: [[ring, hole]] })).toBe(
+      'holes',
+    );
+  });
+
+  it('does not read an outline whose four corners enclose no area (F-363-R1-02)', () => {
+    // A narrow diagonal outline: its south-west and south-east corners are one point, and its
+    // north-east and north-west another, though the outline itself encloses some area.
+    const narrow = [
+      [-116, 54],
+      [-115.9, 54.1],
+      [-115.9505, 54.0505],
+      [-116, 54],
+    ];
+    expect(readSectionGeometry({ type: 'Polygon', coordinates: [narrow] })).toBe('no-area');
   });
 
   it('does not read a section in several pieces (F-363-D1-01)', () => {
