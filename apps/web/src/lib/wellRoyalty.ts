@@ -80,12 +80,14 @@ export function cStarProppant(
   unknown?: 'left_out' | 'not_recorded';
 } {
   if (!frac?.source.loadedAt) return { proppant: null, suspect: false };
-  if (frac.wells.some((w) => w.suspect)) return { proppant: null, suspect: true };
-  // A first completion with a component left out, or a row loaded before that was recorded: no
-  // partial total is used (F-360). Later fracs do not enter C*.
+  // A row loaded before F-360 first: its total, and so its suspect flag, may come from part of its
+  // lines, so the reason is the load, not the flag (F-360-R1-02).
   if (frac.wells.some((w) => w.proppantUnknownComponents === null)) {
     return { proppant: null, suspect: false, unknown: 'not_recorded' };
   }
+  if (frac.wells.some((w) => w.suspect)) return { proppant: null, suspect: true };
+  // A first completion with a component left out: no partial total is used (F-360). Later fracs
+  // do not enter C*.
   const known = frac.wells.flatMap((w) => (w.proppantT === null ? [] : [w.proppantT]));
   if (known.length < frac.wells.length) {
     return { proppant: null, suspect: false, unknown: 'left_out' };

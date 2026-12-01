@@ -148,6 +148,11 @@ interface Submission {
   stages: number | null;
   /** Thousandths of m3; null while none of the report's lines gave a readable volume. */
   water: number | null;
+  /**
+   * A line gave a volume that cannot be read (not blank, not NULL): it might have been the highest,
+   * so the report's water is unknown whatever the others say (F-360-R1-01).
+   */
+  waterUnreadable: boolean;
   /** Proppant by component, so a component's tonnes count once however many ingredients it lists. */
   components: Map<string, { start: string; tonnes: number; hint: boolean }>;
   /**
@@ -258,6 +263,7 @@ export function fracWells(
         fluidEnd: end,
         stages: null,
         water: null,
+        waterUnreadable: false,
         components: new Map(),
         leftOut: new Map(),
       };
@@ -274,8 +280,12 @@ export function fracWells(
       sub.stages = stages;
     }
     // A blank, "NULL" or unreadable volume is unknown, never 0 (F-333).
-    const water = thousandths(get('Total_Water_Volume'));
+    const written = get('Total_Water_Volume');
+    const water = thousandths(written);
     if (water !== null && (sub.water === null || water > sub.water)) sub.water = water;
+    if (water === null && written !== '' && written.toUpperCase() !== 'NULL') {
+      sub.waterUnreadable = true;
+    }
     const type = get('Component_Type');
     if (type !== 'Carrier Fluid') {
       if (sub.start === null || start < sub.start) sub.start = start;
@@ -327,7 +337,7 @@ export function fracWells(
     let stages: number | null = null;
     let last = first.end;
     for (const sub of subs) {
-      if (sub.water === null) waterUnknown += 1;
+      if (sub.water === null || sub.waterUnreadable) waterUnknown += 1;
       else water += sub.water;
       if (sub.end > last) last = sub.end;
       if (sub.start <= cutoff && sub.stages !== null) stages = (stages ?? 0) + sub.stages;

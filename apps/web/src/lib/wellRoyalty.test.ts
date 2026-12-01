@@ -305,6 +305,24 @@ describe('the proppant C* counts', () => {
         '2026-11-23',
       ),
     ).toEqual({ proppant: null, suspect: false, unknown: 'not_recorded' });
+    // A row loaded before F-360 with a suspect flag: the load is the reason (F-360-R1-02).
+    expect(
+      cStarProppant(
+        {
+          source,
+          wells: [
+            {
+              ...leg,
+              suspect: true,
+              proppantUnknownComponents: null,
+              refracUnknownComponents: null,
+            },
+          ],
+        },
+        '2023-09-03',
+        '2026-11-23',
+      ),
+    ).toEqual({ proppant: null, suspect: false, unknown: 'not_recorded' });
     // A re-frac left out does not touch C*, which counts the first completion only.
     expect(
       cStarProppant(

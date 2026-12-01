@@ -372,6 +372,16 @@ describe('a proppant left out makes its total unknown (F-360)', () => {
     expect(wells[0]).toMatchObject({ proppantT: '0', proppantUnknownComponents: 0 });
   });
 
+  it('never lets a readable lower volume stand for a higher one it cannot read (F-360-R1-01)', () => {
+    const { wells } = fracWells(file(line({ water: '1000.000' }), line({ water: '1200.0009' })));
+    expect(wells[0]).toMatchObject({ waterM3: null, waterUnknownReports: 1 });
+    // A blank or NULL line beside a volume still leaves it known, as before.
+    expect(
+      fracWells(file(line({ water: '1000.000' }), line({ water: 'NULL' }), line({ water: '' })))
+        .wells[0],
+    ).toMatchObject({ waterM3: '1000', waterUnknownReports: 0 });
+  });
+
   it('reads a water volume not written cleanly as unknown', () => {
     const { wells } = fracWells(file(line({ water: '1,00.5' })));
     expect(wells[0]).toMatchObject({ waterM3: null, waterUnknownReports: 1 });
