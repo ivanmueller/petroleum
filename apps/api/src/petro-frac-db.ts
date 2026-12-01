@@ -50,6 +50,11 @@ export function fracQueries(sql: postgres.Sql): FracDatabase {
   return {
     fracOfLicence(ctx, licence) {
       return sql.begin(SNAPSHOT, async (tx) => {
+        // The load replaces the wells with TRUNCATE, which an older snapshot would see as an
+        // empty table: so the wells' lock is taken before the snapshot (LOCK and SET take none),
+        // waiting for a load in progress to commit (F-333-R1-01). A load never takes as long.
+        await tx`set local lock_timeout = '10s'`;
+        await tx`lock table petro.frac_wells in access share mode`;
         await tx`select set_config('statement_timeout', '15s', true),
                         set_config('petro.user_id', ${ctx.userId}, true),
                         set_config('petro.organization_id', ${ctx.organizationId}, true),

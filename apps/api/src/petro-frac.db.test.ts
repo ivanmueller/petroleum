@@ -103,4 +103,59 @@ describe('frac data as petro_api', () => {
       await db.close();
     }
   });
+
+  it('never pairs a load with the rows of another, when a load commits during a read (F-333-D1-02)', async () => {
+    const admin = postgres(ADMIN, { max: 2 });
+    const db = postgresPetroleum(PETRO_URL);
+    const loads: string[] = [];
+    const well = (water: number) => admin`
+      insert into petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs,
+        water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t, suspect)
+      values ('00/16-36-099-27W6/0', ${LICENCE}, '2013-01-02', '2013-01-02', 1, ${water}, 0, 5,
+        0, 0, false)`;
+    const recordLoad = async (q: postgres.Sql | postgres.ReservedSql, date: string) => {
+      const [row] = await q<{ id: string }[]>`
+        insert into petro.frac_loads (source_url, source_date, wells, skipped)
+        values ('https://static.aer.ca/prd/x.csv', ${date}, 1, 0) returning id::text as id`;
+      if (row) loads.push(row.id);
+    };
+    const loader = await admin.reserve();
+    try {
+      await admin`delete from petro.frac_wells where licence_number = ${LICENCE}`;
+      await well(100);
+      await recordLoad(admin, '2013-02-01');
+
+      // A load as the loader writes it: the table replaced whole, then the load recorded.
+      await loader`begin`;
+      await loader`truncate petro.frac_wells`;
+      await loader`
+        insert into petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date,
+          fracs, water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t,
+          suspect)
+        values ('00/16-36-099-27W6/0', ${LICENCE}, '2013-01-02', '2013-01-02', 1, 200, 0, 5, 0,
+          0, false)`;
+      await recordLoad(loader, '2013-03-01');
+
+      // The read starts while the load is open, and waits for it.
+      const reading = db.fracOfLicence(member(), LICENCE);
+      for (let i = 0; i < 100; i++) {
+        const [waiting] = await admin<{ n: number }[]>`
+          select count(*)::int as n from pg_stat_activity
+          where usename = 'petro_api' and wait_event_type = 'Lock'`;
+        if ((waiting?.n ?? 0) > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await loader`commit`;
+      const { load, rows } = await reading;
+      // The new load and its rows, together: never the old load with no rows.
+      expect(load?.sourceDate).toBe('2013-03-01');
+      expect(rows.map((r) => r.water_m3)).toEqual(['200.000']);
+    } finally {
+      loader.release();
+      await admin`delete from petro.frac_wells where licence_number = ${LICENCE}`;
+      for (const id of loads) await admin`delete from petro.frac_loads where id = ${id}`;
+      await admin.end();
+      await db.close();
+    }
+  });
 });
