@@ -39,6 +39,8 @@ const WELL = {
   stages: 30,
   waterM3: '40000.5',
   waterUnknownReports: 0,
+  proppantUnknownComponents: 0,
+  refracUnknownComponents: 0,
   proppantT: '4784.9',
   upgradeHintT: '0',
   refracProppantT: '0',
@@ -54,6 +56,16 @@ describe('load-frac.js sql', () => {
         { ...WELL, uwi: '00/11-23-030-27W4/2', stages: null, maxTvdM: null },
         // Water unknown (F-333): an empty field, with the count of reports that gave none.
         { ...WELL, uwi: '00/11-23-030-27W4/3', fracs: 3, waterM3: null, waterUnknownReports: 2 },
+        // Proppant left out (F-360): empty fields, with both counts.
+        {
+          ...WELL,
+          uwi: '00/11-23-030-27W4/4',
+          proppantT: null,
+          upgradeHintT: null,
+          refracProppantT: null,
+          proppantUnknownComponents: 1,
+          refracUnknownComponents: 2,
+        },
       ],
       sourceDate: '2030-01-28',
     });
@@ -66,7 +78,7 @@ describe('load-frac.js sql', () => {
     );
     assert.match(
       sql,
-      /"00\/11-23-030-27W4\/0","0999999","2030-01-02","2030-01-20","1","30","40000\.5","0","4784\.9","0","0","2233\.5","false"/,
+      /"00\/11-23-030-27W4\/0","0999999","2030-01-02","2030-01-20","1","30","40000\.5","0","4784\.9","0","0","0","0","2233\.5","false"/,
     );
     // Nulls as empty fields.
     assert.match(
@@ -77,10 +89,17 @@ describe('load-frac.js sql', () => {
       sql,
       /"00\/11-23-030-27W4\/3","0999999","2030-01-02","2030-01-20","3","30",,"2","4784\.9"/,
     );
-    assert.match(sql, /stages, water_m3, water_unknown_reports, proppant_t,/);
     assert.match(
       sql,
-      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 3, 0\);/,
+      /stages, water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t, proppant_unknown_components, refrac_unknown_components, max_tvd_m,/,
+    );
+    assert.match(
+      sql,
+      /"00\/11-23-030-27W4\/4","0999999","2030-01-02","2030-01-20","1","30","40000\.5","0",,,,"1","2",/,
+    );
+    assert.match(
+      sql,
+      /insert into petro\.frac_loads \(source_url, source_date, wells, skipped\) values \('https:\/\/static\.aer\.ca\/[^']+', '2030-01-28', 4, 0\);/,
     );
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     assert.match(sql, /commit;/);
@@ -100,6 +119,15 @@ describe('load-frac.js sql', () => {
       { ...WELL, waterM3: null, waterUnknownReports: 1.5 },
       { ...WELL, waterUnknownReports: undefined },
       { ...WELL, waterM3: '1e3' },
+      // Proppant and its counts disagree (F-360).
+      { ...WELL, proppantT: null, upgradeHintT: null },
+      { ...WELL, proppantUnknownComponents: 1 },
+      { ...WELL, proppantT: null, proppantUnknownComponents: 1 },
+      { ...WELL, upgradeHintT: null },
+      { ...WELL, refracProppantT: null },
+      { ...WELL, refracUnknownComponents: 1 },
+      { ...WELL, proppantUnknownComponents: -1 },
+      { ...WELL, refracUnknownComponents: undefined },
       // Not a real day (F-333).
       { ...WELL, firstFracDate: '2030-02-30', lastFracDate: '2030-03-01' },
       { ...WELL, lastFracDate: '2030-04-31' },

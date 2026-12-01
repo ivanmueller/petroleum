@@ -235,6 +235,8 @@ describe('the well and its months', () => {
       /^Royalty estimate waiting on frac data/,
     );
     expect(blockText('production_history_incomplete', 'Jan 2022')).toContain('before Jan 2022');
+    expect(blockText('frac_proppant_left_out', null)).toMatch(/leaves some proppant out/);
+    expect(blockText('frac_proppant_not_recorded', null)).toMatch(/waits for the next frac load/);
   });
 
   it('a 2016 well spud in the early opt-in window is not estimated', () => {
@@ -266,6 +268,8 @@ describe('the proppant C* counts', () => {
     stages: 30,
     waterM3: '1',
     waterUnknownReports: 0,
+    proppantUnknownComponents: 0,
+    refracUnknownComponents: 0,
     proppantT: '4000.125',
     upgradeHintT: '1000',
     refracProppantT: '99',
@@ -281,6 +285,52 @@ describe('the proppant C* counts', () => {
         '2026-11-23',
       ),
     ).toEqual({ proppant: [{ kind: 'sand', tonnes: '4001' }], suspect: false });
+  });
+
+  it('uses no partial proppant: a component left out, or a row loaded before F-360', () => {
+    expect(
+      cStarProppant(
+        { source, wells: [leg, { ...leg, proppantT: null, proppantUnknownComponents: 1 }] },
+        '2023-09-03',
+        '2026-11-23',
+      ),
+    ).toEqual({ proppant: null, suspect: false, unknown: 'left_out' });
+    expect(
+      cStarProppant(
+        {
+          source,
+          wells: [{ ...leg, proppantUnknownComponents: null, refracUnknownComponents: null }],
+        },
+        '2023-09-03',
+        '2026-11-23',
+      ),
+    ).toEqual({ proppant: null, suspect: false, unknown: 'not_recorded' });
+    // A row loaded before F-360 with a suspect flag: the load is the reason (F-360-R1-02).
+    expect(
+      cStarProppant(
+        {
+          source,
+          wells: [
+            {
+              ...leg,
+              suspect: true,
+              proppantUnknownComponents: null,
+              refracUnknownComponents: null,
+            },
+          ],
+        },
+        '2023-09-03',
+        '2026-11-23',
+      ),
+    ).toEqual({ proppant: null, suspect: false, unknown: 'not_recorded' });
+    // A re-frac left out does not touch C*, which counts the first completion only.
+    expect(
+      cStarProppant(
+        { source, wells: [{ ...leg, refracProppantT: null, refracUnknownComponents: 2 }] },
+        '2023-09-03',
+        '2026-11-23',
+      ).proppant,
+    ).toEqual([{ kind: 'sand', tonnes: '4000.125' }]);
   });
 
   it('waits until the data is loaded, and for a report a recent well may not have filed yet', () => {
@@ -401,6 +451,8 @@ describe('kept prices', () => {
         stages: 30,
         waterM3: '1',
         waterUnknownReports: 0,
+        proppantUnknownComponents: 0,
+        refracUnknownComponents: 0,
         proppantT: '4000',
         upgradeHintT: '0',
         refracProppantT: '0',

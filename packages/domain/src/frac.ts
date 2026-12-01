@@ -19,7 +19,11 @@ const DAY = /^(\d{4}-\d{2}-\d{2})(?:[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1
 
 /** Unreadable lines listed by line number in the error; every one is reported as found. */
 export const LISTED_PROBLEMS = 20;
-const AMOUNT = /^\d{1,9}(?:\.\d{1,6})?$/;
+// An amount written cleanly (F-360-D1-01; the owner, 2026-12-01): commas only between groups of
+// three digits, at most nine digits before the point, at most six after it, and nothing past the
+// third decimal but zeros (the amounts are kept in thousandths). Anything else is unreadable.
+const AMOUNT =
+  /^(\d{1,3}(?:,\d{3}){0,2}|\d{1,9})(?:\.(\d{3})(0{0,3}))?$|^(\d{1,3}(?:,\d{3}){0,2}|\d{1,9})\.(\d{1,2})$/;
 
 /**
  * True when YYYY-MM-DD is a real day of the calendar (F-333): 2024-02-29 is, 2025-02-29,
@@ -89,12 +93,19 @@ export interface FracWell {
   waterM3: string | null;
   /** Reports (of `fracs`) that gave no readable water volume; waterM3 is null when it is not 0. */
   waterUnknownReports: number;
-  /** Proppant of the first completion (within FIRST_COMPLETION_DAYS), tonnes. */
-  proppantT: string;
-  /** Of it, tonnes whose name or ingredients suggest coated or ceramic proppant. */
-  upgradeHintT: string;
-  /** Proppant of later fracs (re-fracs), tonnes. */
-  refracProppantT: string;
+  /**
+   * Proppant of the first completion (within FIRST_COMPLETION_DAYS), tonnes; null when a component
+   * of it was left out (F-360): another unit, or an amount that cannot be read.
+   */
+  proppantT: string | null;
+  /** Of it, tonnes whose name or ingredients suggest coated or ceramic proppant; null with it. */
+  upgradeHintT: string | null;
+  /** Proppant of later fracs (re-fracs), tonnes; null when a component of them was left out. */
+  refracProppantT: string | null;
+  /** First-completion proppant components left out; proppantT is null when it is not 0. */
+  proppantUnknownComponents: number;
+  /** Later proppant components left out; refracProppantT is null when it is not 0. */
+  refracUnknownComponents: number;
   /** The deepest true vertical depth reported, m. */
   maxTvdM: string | null;
   /** True when the first completion's proppant passes SUSPECT_TONNES_PER_STAGE a stage. */
@@ -103,15 +114,18 @@ export interface FracWell {
 
 export interface FracRead {
   wells: FracWell[];
-  /** Proppant lines in a unit other than metric tonnes, left out. */
+  /** Proppant lines in a unit other than metric tonnes, left out (their well's proppant unknown). */
   otherUnits: number;
 }
 
-/** "1,376.520" or "1376.520" → 1376520 thousandths; null for NULL, empty or not a number. */
+/**
+ * "1,376.520" or "1376.520" → 1376520 thousandths, exactly; null for NULL, empty, or an amount not
+ * written cleanly ("2,50", "0.0009", "1e3"), which is unknown, never guessed (F-360-D1-01).
+ */
 export function thousandths(text: string): number | null {
-  const t = text.trim().replaceAll(',', '');
+  const t = text.trim();
   if (!AMOUNT.test(t)) return null;
-  const [whole = '0', fraction = ''] = t.split('.');
+  const [whole = '0', fraction = ''] = t.replaceAll(',', '').split('.');
   return Number(whole) * 1000 + Number(fraction.padEnd(3, '0').slice(0, 3));
 }
 
@@ -134,8 +148,19 @@ interface Submission {
   stages: number | null;
   /** Thousandths of m3; null while none of the report's lines gave a readable volume. */
   water: number | null;
+  /**
+   * A line gave a volume that cannot be read (not blank, not NULL): it might have been the highest,
+   * so the report's water is unknown whatever the others say (F-360-R1-01).
+   */
+  waterUnreadable: boolean;
   /** Proppant by component, so a component's tonnes count once however many ingredients it lists. */
   components: Map<string, { start: string; tonnes: number; hint: boolean }>;
+  /**
+   * Proppant components left out (F-360): another unit, or tonnes that cannot be read; keyed like
+   * a read component, with the unit and the amount as written, so one counts once however many
+   * ingredient lines repeat it.
+   */
+  leftOut: Map<string, string>;
 }
 
 interface WellParts {
@@ -238,7 +263,9 @@ export function fracWells(
         fluidEnd: end,
         stages: null,
         water: null,
+        waterUnreadable: false,
         components: new Map(),
+        leftOut: new Map(),
       };
       well.submissions.set(key, sub);
     }
@@ -253,8 +280,12 @@ export function fracWells(
       sub.stages = stages;
     }
     // A blank, "NULL" or unreadable volume is unknown, never 0 (F-333).
-    const water = thousandths(get('Total_Water_Volume'));
+    const written = get('Total_Water_Volume');
+    const water = thousandths(written);
     if (water !== null && (sub.water === null || water > sub.water)) sub.water = water;
+    if (water === null && written !== '' && written.toUpperCase() !== 'NULL') {
+      sub.waterUnreadable = true;
+    }
     const type = get('Component_Type');
     if (type !== 'Carrier Fluid') {
       if (sub.start === null || start < sub.start) sub.start = start;
@@ -264,13 +295,17 @@ export function fracWells(
       if (end > sub.fluidEnd) sub.fluidEnd = end;
     }
     if (type !== 'Proppant') continue;
-    if (get('Component_Quantity_UOM') !== 'Metric Tonnes') {
-      otherUnits += 1;
+    const name = get('Component_Trade_Name');
+    const unit = get('Component_Quantity_UOM');
+    const amount = get('Total_Component_Volume_or_Weight');
+    const tonnes = unit === 'Metric Tonnes' ? thousandths(amount) : null;
+    if (tonnes === null) {
+      // Left out, so the total it belongs to is unknown, never a partial sum (F-360).
+      if (unit !== 'Metric Tonnes') otherUnits += 1;
+      const key = [name, get('Component_Supplier_Name'), start, end, unit, amount].join('|');
+      sub.leftOut.set(key, start);
       continue;
     }
-    const tonnes = thousandths(get('Total_Component_Volume_or_Weight'));
-    if (tonnes === null) continue;
-    const name = get('Component_Trade_Name');
     const component = [name, get('Component_Supplier_Name'), start, end, String(tonnes)].join('|');
     const hint = UPGRADE_HINT.test(name) || UPGRADE_HINT.test(get('Ingredient_Name'));
     const before = sub.components.get(component);
@@ -295,12 +330,14 @@ export function fracWells(
     let proppant = 0;
     let hinted = 0;
     let refrac = 0;
+    let proppantUnknown = 0;
+    let refracUnknown = 0;
     let water = 0;
     let waterUnknown = 0;
     let stages: number | null = null;
     let last = first.end;
     for (const sub of subs) {
-      if (sub.water === null) waterUnknown += 1;
+      if (sub.water === null || sub.waterUnreadable) waterUnknown += 1;
       else water += sub.water;
       if (sub.end > last) last = sub.end;
       if (sub.start <= cutoff && sub.stages !== null) stages = (stages ?? 0) + sub.stages;
@@ -311,7 +348,12 @@ export function fracWells(
           if (component.hint) hinted += component.tonnes;
         } else refrac += component.tonnes;
       }
+      for (const componentStart of sub.leftOut.values()) {
+        if (componentStart <= cutoff) proppantUnknown += 1;
+        else refracUnknown += 1;
+      }
     }
+    const proppantKnown = proppantUnknown === 0;
     out.push({
       uwi,
       licenceNumber: well.licence,
@@ -321,11 +363,15 @@ export function fracWells(
       stages,
       waterM3: waterUnknown === 0 ? fromThousandths(water) : null,
       waterUnknownReports: waterUnknown,
-      proppantT: fromThousandths(proppant),
-      upgradeHintT: fromThousandths(hinted),
-      refracProppantT: fromThousandths(refrac),
+      proppantT: proppantKnown ? fromThousandths(proppant) : null,
+      upgradeHintT: proppantKnown ? fromThousandths(hinted) : null,
+      refracProppantT: refracUnknown === 0 ? fromThousandths(refrac) : null,
+      proppantUnknownComponents: proppantUnknown,
+      refracUnknownComponents: refracUnknown,
       maxTvdM: well.tvd === null ? null : fromThousandths(well.tvd),
-      suspect: proppant > SUSPECT_TONNES_PER_STAGE * 1000 * Math.max(stages ?? 1, 1),
+      // Judged only from a known total: an unknown one gives nothing to judge.
+      suspect:
+        proppantKnown && proppant > SUSPECT_TONNES_PER_STAGE * 1000 * Math.max(stages ?? 1, 1),
     });
   }
   out.sort((a, b) => a.uwi.localeCompare(b.uwi));

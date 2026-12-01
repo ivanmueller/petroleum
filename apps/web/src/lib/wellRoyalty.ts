@@ -40,9 +40,13 @@ export interface FracLeg {
   waterM3: string | null;
   /** Reports that gave no water volume; null for a row loaded before F-333. */
   waterUnknownReports: number | null;
-  proppantT: string;
-  upgradeHintT: string;
-  refracProppantT: string;
+  /** Null when a component was left out, or the row was loaded before F-360 (counts null). */
+  proppantT: string | null;
+  upgradeHintT: string | null;
+  refracProppantT: string | null;
+  /** Components left out (F-360); null for a row loaded before F-360. */
+  proppantUnknownComponents: number | null;
+  refracUnknownComponents: number | null;
   maxTvdM: string | null;
   suspect: boolean;
 }
@@ -70,9 +74,24 @@ export function cStarProppant(
   frac: FracAnswer | null,
   spudDate: string | null,
   today: string,
-): { proppant: ProppantPlaced[] | null; suspect: boolean } {
+): {
+  proppant: ProppantPlaced[] | null;
+  suspect: boolean;
+  unknown?: 'left_out' | 'not_recorded';
+} {
   if (!frac?.source.loadedAt) return { proppant: null, suspect: false };
+  // A row loaded before F-360 first: its total, and so its suspect flag, may come from part of its
+  // lines, so the reason is the load, not the flag (F-360-R1-02).
+  if (frac.wells.some((w) => w.proppantUnknownComponents === null)) {
+    return { proppant: null, suspect: false, unknown: 'not_recorded' };
+  }
   if (frac.wells.some((w) => w.suspect)) return { proppant: null, suspect: true };
+  // A first completion with a component left out: no partial total is used (F-360). Later fracs
+  // do not enter C*.
+  const known = frac.wells.flatMap((w) => (w.proppantT === null ? [] : [w.proppantT]));
+  if (known.length < frac.wells.length) {
+    return { proppant: null, suspect: false, unknown: 'left_out' };
+  }
   if (frac.wells.length === 0) {
     const recent =
       spudDate === null ||
@@ -81,7 +100,7 @@ export function cStarProppant(
     return { proppant: recent ? null : [], suspect: false };
   }
   return {
-    proppant: [{ kind: 'sand', tonnes: addTonnes(frac.wells.map((w) => w.proppantT)) }],
+    proppant: [{ kind: 'sand', tonnes: addTonnes(known) }],
     suspect: false,
   };
 }
@@ -340,6 +359,7 @@ export function wellRoyalty(
           tmdM: tds.length === 0 ? null : Math.max(...tds).toFixed(2),
           proppant: fracked.proppant,
           proppantSuspect: fracked.suspect,
+          ...(fracked.unknown ? { proppantUnknown: fracked.unknown } : {}),
           acciYear: Number(spud.slice(0, 4)),
         })
       : null,
@@ -384,6 +404,10 @@ export function blockText(reason: RoyaltyBlock, firstLoaded: string | null): str
       return 'Royalty estimate waiting on frac data: the well’s drilling and completion cost allowance (C*) needs the proppant placed, and the AER has no frac report for it yet.';
     case 'frac_data_suspect':
       return 'Its frac report gives more than 1,000 t of proppant a stage, which reads as a reporting error, so its drilling and completion cost allowance (C*) is not worked out.';
+    case 'frac_proppant_left_out':
+      return 'Its frac report leaves some proppant out (another unit, or an amount that cannot be read), so its drilling and completion cost allowance (C*) is not worked out.';
+    case 'frac_proppant_not_recorded':
+      return 'Its frac data was loaded before proppant left out was recorded, so its drilling and completion cost allowance (C*) waits for the next frac load.';
     case 'c_star_inputs_missing':
       return 'Its drilling and completion cost allowance (C*) needs its depths, which are not known.';
     case 'production_history_incomplete':

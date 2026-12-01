@@ -22,7 +22,7 @@ const WITH_PETROLEUM = {
   PETROLEUM_DATABASE_URL: 'postgresql://petro_api.ref:secret@db.example.test:5432/postgres',
 };
 const AUTH = { Authorization: `Bearer ${VALID_TOKEN}` };
-const PATH = '/api/v1/petroleum/frac/v2/licence?licence=0999999';
+const PATH = '/api/v1/petroleum/frac/v3/licence?licence=0999999';
 
 const ROW: FracDbRow = {
   uwi: '00/11-23-030-27W4/0',
@@ -35,6 +35,8 @@ const ROW: FracDbRow = {
   proppant_t: '4784.900',
   upgrade_hint_t: '0.000',
   refrac_proppant_t: '0.000',
+  proppant_unknown_components: 0,
+  refrac_unknown_components: 0,
   max_tvd_m: '2233.00',
   suspect: false,
 };
@@ -73,6 +75,8 @@ describe('fracAnswer', () => {
         proppantT: '4784.900',
         upgradeHintT: '0.000',
         refracProppantT: '0.000',
+        proppantUnknownComponents: 0,
+        refracUnknownComponents: 0,
         maxTvdM: '2233.00',
         suspect: false,
       },
@@ -85,6 +89,32 @@ describe('fracAnswer', () => {
       { ...ROW, fracs: 3, water_m3: null, water_unknown_reports: 2 },
     ]).wells;
     expect(unknown).toMatchObject({ waterM3: null, waterUnknownReports: 2 });
+  });
+
+  it('sends a proppant total with a component left out as null, with both counts (F-360)', () => {
+    const [left] = fracAnswer(LOAD, [
+      { ...ROW, proppant_t: null, upgrade_hint_t: null, proppant_unknown_components: 2 },
+    ]).wells;
+    expect(left).toMatchObject({
+      proppantT: null,
+      upgradeHintT: null,
+      refracProppantT: '0.000',
+      proppantUnknownComponents: 2,
+      refracUnknownComponents: 0,
+    });
+  });
+
+  it('never sends the proppant of a row loaded before F-360, whose totals could be partial', () => {
+    const [old] = fracAnswer(LOAD, [
+      { ...ROW, proppant_unknown_components: null, refrac_unknown_components: null },
+    ]).wells;
+    expect(old).toMatchObject({
+      proppantT: null,
+      upgradeHintT: null,
+      refracProppantT: null,
+      proppantUnknownComponents: null,
+      refracUnknownComponents: null,
+    });
   });
 
   it('never sends the water of a row loaded before F-333, which counted a missing volume as 0', () => {
@@ -121,7 +151,7 @@ describe('GET /api/v1/petroleum/frac/licence', () => {
 
   it('refuses a malformed licence, and a person who is not a member', async () => {
     const bad = await app.request(
-      '/api/v1/petroleum/frac/v2/licence?licence=x%27',
+      '/api/v1/petroleum/frac/v3/licence?licence=x%27',
       { headers: AUTH },
       WITH_PETROLEUM,
     );
@@ -143,8 +173,14 @@ describe('GET /api/v1/petroleum/frac/licence', () => {
 });
 
 describe('GET /api/v1/petroleum/frac/licence, the address before F-333', () => {
-  it('tells an app loaded before F-333 to reload, and reads nothing', async () => {
+  it('tells an app loaded before F-333 or F-360 to reload, and reads nothing', async () => {
     petroleum.fracOfLicence.mockResolvedValue({ load: LOAD, rows: [ROW] });
+    const v2 = await app.request(
+      '/api/v1/petroleum/frac/v2/licence?licence=0999999',
+      { headers: AUTH },
+      WITH_PETROLEUM,
+    );
+    expect(v2.status).toBe(410);
     const res = await app.request(
       '/api/v1/petroleum/frac/licence?licence=0999999',
       { headers: AUTH },

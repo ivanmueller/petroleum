@@ -449,3 +449,46 @@ describe('a frac report that reads as a reporting error', () => {
     });
   });
 });
+
+describe('a proppant not known (F-360)', () => {
+  const base = { tvdMaxM: '3000', tmdM: '5000', proppant: null, acciYear: 2020 } as const;
+  const blocked = (input: Parameters<typeof cStar>[0]) =>
+    estimateWellRoyalties({
+      spudDate: '2020-02-01',
+      measuredDepthM: null,
+      cStar: cStar(input),
+      fromFirstProduction: true,
+      months: [monthOf('2023-01')],
+    }).months[0];
+
+  it('leaves C* unworked, saying whether a component was left out or never recorded', () => {
+    expect(cStar({ ...base, proppantUnknown: 'left_out' })).toEqual({
+      status: 'waiting',
+      missing: ['proppant_left_out'],
+    });
+    expect(blocked({ ...base, proppantUnknown: 'left_out' })).toEqual({
+      month: '2023-01',
+      status: 'blocked',
+      blockedBy: ['frac_proppant_left_out'],
+    });
+    expect(blocked({ ...base, proppantUnknown: 'not_recorded' })).toMatchObject({
+      blockedBy: ['frac_proppant_not_recorded'],
+    });
+  });
+
+  it('keeps the proppant reason beside a missing depth (F-360-D1-04)', () => {
+    expect(blocked({ ...base, tvdMaxM: null, proppantUnknown: 'left_out' })).toMatchObject({
+      blockedBy: ['frac_proppant_left_out', 'c_star_inputs_missing'],
+    });
+    expect(blocked({ ...base, tvdMaxM: null })).toMatchObject({
+      blockedBy: ['waiting_on_frac_data', 'c_star_inputs_missing'],
+    });
+  });
+
+  it('a suspect report still wins', () => {
+    expect(cStar({ ...base, proppantSuspect: true, proppantUnknown: 'left_out' })).toEqual({
+      status: 'waiting',
+      missing: ['proppant_suspect'],
+    });
+  });
+});

@@ -7,7 +7,7 @@ import { clearFrac, WellFrac } from './WellFrac';
 
 // A well's fracs on its panel (F-288). Made-up wells only.
 
-const PATH = 'GET /petroleum/frac/v2/licence?organization_id=org-a&licence=0999999';
+const PATH = 'GET /petroleum/frac/v3/licence?organization_id=org-a&licence=0999999';
 const SOURCE = {
   name: 'Alberta Energy Regulator',
   page: 'https://www.aer.ca/',
@@ -22,6 +22,8 @@ const LEG = {
   stages: 30,
   waterM3: '40000.5',
   waterUnknownReports: 0,
+  proppantUnknownComponents: 0,
+  refracUnknownComponents: 0,
   proppantT: '4000.25',
   upgradeHintT: '1000',
   refracProppantT: '0',
@@ -162,5 +164,76 @@ describe('the frac section', () => {
     );
     expect(await screen.findAllByText('Water 40,001 m³.')).toHaveLength(2);
     expect(asked).toBe(1);
+  });
+
+  it('shows a proppant left out as unknown, each count beside its own total (F-360)', async () => {
+    mockApi({
+      [PATH]: () =>
+        Response.json({
+          source: SOURCE,
+          wells: [
+            {
+              ...LEG,
+              proppantT: null,
+              upgradeHintT: null,
+              refracProppantT: null,
+              proppantUnknownComponents: 1,
+              refracUnknownComponents: 3,
+            },
+          ],
+        }),
+    });
+    render(<WellFrac {...props} />);
+    expect(await screen.findByText('Unknown')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Proppant unknown: 1 component of the first completion left out (another unit, or an amount that cannot be read).',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/re-fractured later, its proppant unknown \(3 components left out\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/coated or ceramic/)).not.toBeInTheDocument();
+  });
+
+  it('shows later fracs unknown alone, the first completion known', async () => {
+    mockApi({
+      [PATH]: () =>
+        Response.json({
+          source: SOURCE,
+          wells: [{ ...LEG, refracProppantT: null, refracUnknownComponents: 1 }],
+        }),
+    });
+    render(<WellFrac {...props} />);
+    expect(await screen.findByText('4,000 t')).toBeInTheDocument();
+    expect(
+      screen.getByText(/re-fractured later, its proppant unknown \(1 component left out\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Proppant unknown/)).not.toBeInTheDocument();
+  });
+
+  it('says a row loaded before F-360 is not known, and never that it was re-fractured', async () => {
+    mockApi({
+      [PATH]: () =>
+        Response.json({
+          source: SOURCE,
+          wells: [
+            {
+              ...LEG,
+              proppantT: null,
+              upgradeHintT: null,
+              refracProppantT: null,
+              proppantUnknownComponents: null,
+              refracUnknownComponents: null,
+            },
+          ],
+        }),
+    });
+    render(<WellFrac {...props} />);
+    expect(await screen.findByText('Not known')).toBeInTheDocument();
+    expect(
+      screen.getByText('Proppant not known: loaded before left-out proppant was recorded.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/re-fractured/)).not.toBeInTheDocument();
   });
 });

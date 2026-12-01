@@ -17,9 +17,13 @@ export interface FracDbRow {
   water_m3: string | null;
   /** Reports that gave no water volume; null for a row loaded before F-333. */
   water_unknown_reports: number | null;
-  proppant_t: string;
-  upgrade_hint_t: string;
-  refrac_proppant_t: string;
+  /** Null when a component was left out (F-360). */
+  proppant_t: string | null;
+  upgrade_hint_t: string | null;
+  refrac_proppant_t: string | null;
+  /** Components left out; null for a row loaded before F-360. */
+  proppant_unknown_components: number | null;
+  refrac_unknown_components: number | null;
   max_tvd_m: string | null;
   suspect: boolean;
 }
@@ -68,7 +72,8 @@ export function fracQueries(sql: postgres.Sql): FracDatabase {
                  to_char(last_frac_date, 'YYYY-MM-DD') as last_frac_date, fracs, stages,
                  water_m3::text as water_m3, water_unknown_reports, proppant_t::text as proppant_t,
                  upgrade_hint_t::text as upgrade_hint_t,
-                 refrac_proppant_t::text as refrac_proppant_t, max_tvd_m::text as max_tvd_m,
+                 refrac_proppant_t::text as refrac_proppant_t, proppant_unknown_components,
+                 refrac_unknown_components, max_tvd_m::text as max_tvd_m,
                  suspect
           from petro.frac_wells where licence_number = ${licence}
           order by uwi`;

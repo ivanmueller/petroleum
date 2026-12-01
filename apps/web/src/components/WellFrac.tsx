@@ -35,7 +35,7 @@ export function useFrac(
     let read = fracRead.get(key);
     if (!read) {
       read = apiJson<FracAnswer>(
-        `/petroleum/frac/v2/licence?${new URLSearchParams({ organization_id: organizationId, licence }).toString()}`,
+        `/petroleum/frac/v3/licence?${new URLSearchParams({ organization_id: organizationId, licence }).toString()}`,
         token,
       );
       fracRead.set(key, read);
@@ -63,6 +63,41 @@ const tonnes = (t: string) =>
   `${Number(t).toLocaleString('en-CA', { maximumFractionDigits: 0 })} t`;
 const cubic = (m3: string) =>
   `${Number(m3).toLocaleString('en-CA', { maximumFractionDigits: 0 })} m³`;
+
+const components = (n: number) => `${String(n)} component${n === 1 ? '' : 's'}`;
+
+/**
+ * The licence's proppant (F-360): each total only when nothing of it was left out (another unit,
+ * or an amount that cannot be read), and only for rows loaded since that was recorded; otherwise
+ * unknown, saying why, with the count beside the total it concerns. A row loaded before F-360 says
+ * nothing of later fracs it may not have had.
+ */
+export function proppantOf(wells: FracAnswer['wells']) {
+  const notRecorded = wells.some((w) => w.proppantUnknownComponents === null);
+  const firstUnknown = wells.reduce((n, w) => n + (w.proppantUnknownComponents ?? 0), 0);
+  const laterUnknown = wells.reduce((n, w) => n + (w.refracUnknownComponents ?? 0), 0);
+  const all = (values: (string | null)[]) =>
+    values.every((v): v is string => v !== null) ? addTonnes(values) : null;
+  const first = notRecorded || firstUnknown > 0 ? null : all(wells.map((w) => w.proppantT));
+  const hinted = first === null ? null : all(wells.map((w) => w.upgradeHintT));
+  const later = notRecorded || laterUnknown > 0 ? null : all(wells.map((w) => w.refracProppantT));
+  return {
+    tile: notRecorded ? 'Not known' : first === null ? 'Unknown' : tonnes(first),
+    hinted,
+    note: notRecorded
+      ? 'Proppant not known: loaded before left-out proppant was recorded.'
+      : firstUnknown > 0
+        ? `Proppant unknown: ${components(firstUnknown)} of the first completion left out (another unit, or an amount that cannot be read).`
+        : null,
+    refrac: notRecorded
+      ? ''
+      : laterUnknown > 0
+        ? ` · re-fractured later, its proppant unknown (${components(laterUnknown)} left out)`
+        : later !== null && later !== '0'
+          ? ` · re-fractured later with ${tonnes(later)}`
+          : '',
+  };
+}
 
 /**
  * The licence's water, in words (F-333): the total only when every report of every leg gave a
@@ -121,9 +156,8 @@ export function WellFrac({
     (sum, w) => (w.stages === null ? sum : (sum ?? 0) + w.stages),
     null,
   );
-  const proppant = addTonnes(frac.wells.map((w) => w.proppantT));
-  const hinted = addTonnes(frac.wells.map((w) => w.upgradeHintT));
-  const refrac = addTonnes(frac.wells.map((w) => w.refracProppantT));
+  const proppant = proppantOf(frac.wells);
+  const hinted = proppant.hinted;
   const water = waterText(frac.wells);
   const suspect = frac.wells.some((w) => w.suspect);
   return (
@@ -136,20 +170,21 @@ export function WellFrac({
             title: last !== first ? `Last frac ${last}` : undefined,
           },
           { label: 'Stages', value: stages === null ? '—' : String(stages) },
-          { label: 'Proppant', value: tonnes(proppant), title: water },
+          { label: 'Proppant', value: proppant.tile, title: water },
         ]}
       />
       <p className="mt-2 text-xs">
         {water}
-        {refrac !== '0' ? ` · re-fractured later with ${tonnes(refrac)}` : ''}
+        {proppant.refrac}
         {frac.wells.length > 1 ? ` · ${String(frac.wells.length)} legs reported` : ''}.
       </p>
+      {proppant.note !== null && <p className="mt-1 text-xs">{proppant.note}</p>}
       {suspect && (
         <p className="mt-1 text-xs">
           The proppant reported is more than 1,000 t a stage, which reads as a reporting error.
         </p>
       )}
-      {hinted !== '0' && (
+      {hinted !== null && hinted !== '0' && (
         <p className="mt-1 text-xs text-muted-foreground">
           {tonnes(hinted)} of it is named as coated or ceramic, which the royalty may count at more
           than sand (×1.5 or ×2.5) if the province accepted it; here every tonne counts as sand.
