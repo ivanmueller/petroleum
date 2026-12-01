@@ -2,12 +2,14 @@
 // one transaction that replaces the copy under the size guard. Made-up parcels, buyers and
 // prices only; the downloads ask the province's sites and are tried by hand.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import { fetchSaleFiles, listingProblem, saleFileProblem } from './load-land-sales.js';
 
 // What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
 process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
@@ -33,6 +35,11 @@ const notice = (date, contracts) =>
   `<Schedule><ContractType>LEASE</ContractType><Region><Name>PLAINS</Name>${contracts}</Region></Schedule><AddendaAndContacts></AddendaAndContacts></PublicOfferingNotice>`;
 
 const files = join(dir, 'files');
+const LISTED = ['20261104PON', '20261104PSR', '20261202PON'];
+const result = (no, status = 'NO OFFERS') =>
+  `<Parcel><ParcelNumber>${no.slice(1)}</ParcelNumber><ContractFlag>${no[0]}</ContractFlag><Status>${status}</Status><Clients /></Parcel>`;
+const results = (date, parcels) =>
+  `<ROOT><MineralType>PETROLEUM AND NATURAL GAS<SaleDate>${date.replaceAll('-', '/')}${parcels}</SaleDate></MineralType></ROOT>`;
 const sections = join(dir, 'sections.ndjson');
 const square = [
   [-116, 54],
@@ -70,6 +77,7 @@ function setUp(into, sold = 'EXAMPLE "LAND" LTD.\'); drop table x; --') {
     notice('2026-12-02', contract('A0001', land('5180602401'))),
   );
   writeFileSync(join(into, 'notes.txt'), 'not a sale file');
+  writeFileSync(join(into, 'listed.json'), JSON.stringify(LISTED));
   writeFileSync(sections, `${JSON.stringify(['5-18-60-24', square])}\n`);
 }
 
@@ -234,5 +242,273 @@ describe('load-land-sales.js', () => {
     assert.equal(run('fetch', dir, '1999').status, 2);
     assert.equal(run('fetch', dir, 'all').status, 2);
     assert.equal(run('sections', 'west', '53', '-115', '55', join(dir, 'x')).status, 2);
+  });
+
+  test('a sale file is read whole, or named as not loadable (F-334)', () => {
+    const pon = notice(
+      '2026-11-04',
+      contract('A0001', land('51806024')) + contract('A0002', land('51806024')),
+    );
+    assert.equal(saleFileProblem('20261104PON', pon), null);
+    assert.equal(saleFileProblem('20261104PON', `\uFEFF${pon}\r\n`), null);
+    // A notice cut after its header: no closing tag.
+    assert.match(
+      String(saleFileProblem('20261104PON', pon.slice(0, pon.indexOf('<Schedule>')))),
+      /not a whole notice/,
+    );
+    // A contract the reader passes over (its number not of the form) refuses the file.
+    const odd = notice(
+      '2026-11-04',
+      contract('A0001', land('51806024')) + contract('X12', land('51806024')),
+    );
+    assert.match(
+      String(saleFileProblem('20261104PON', odd)),
+      /1 of its 2 contracts cannot be read/,
+    );
+    assert.match(String(saleFileProblem('20261104PON', notice('2026-11-04', ''))), /no contract/);
+    assert.match(String(saleFileProblem('20261118PON', pon)), /sale date is not that of its name/);
+    const psr = results('2026-11-04', result('A0001', 'ACCEPTED') + result('A0002'));
+    assert.equal(saleFileProblem('20261104PSR', psr), null);
+    // Results cut after one parcel, part way through the next.
+    const cut = psr.slice(0, psr.indexOf('<ParcelNumber>0002'));
+    assert.match(String(saleFileProblem('20261104PSR', cut)), /not a whole results file/);
+    // A parcel the reader passes over (no status), with the file whole around it.
+    const noStatus = results(
+      '2026-11-04',
+      result('A0001') +
+        '<Parcel><ParcelNumber>0002</ParcelNumber><ContractFlag>A</ContractFlag></Parcel>',
+    );
+    assert.match(
+      String(saleFileProblem('20261104PSR', noStatus)),
+      /1 of its 2 parcels cannot be read/,
+    );
+    assert.match(
+      String(
+        saleFileProblem(
+          '20261104PSR',
+          results('2026-11-04', result('A0001') + result('A0001', 'ACCEPTED')),
+        ),
+      ),
+      /a contract twice/,
+    );
+    assert.match(String(saleFileProblem('20261104PSR', results('2026-11-04', ''))), /no parcel/);
+    // The site's answer for a file it does not have, and each kind offered as the other.
+    assert.match(
+      String(saleFileProblem('20261104PSR', '<p>No file</p>')),
+      /not a whole results file/,
+    );
+    assert.notEqual(saleFileProblem('20261104PON', psr), null);
+    assert.notEqual(saleFileProblem('20261104PSR', pon), null);
+    assert.match(String(saleFileProblem('2026110PON', pon)), /name/);
+  });
+
+  const link = (id, year) =>
+    `<a href='/download/?s=png&amp;id=${id}&amp;ft=.xml${year ? `&amp;y=${year}` : ''}'>x</a>`;
+  const page = (chosen, links) =>
+    `<html><body><form method="post"><select id='ddlYear' name="ddlYear"><option value="">Current<option value='2025' ${chosen === 2025 ? 'selected' : ''}>2025</select></form>${links}</body></html>\n`;
+
+  test('a page of the list is the one asked for, whole, or it is named (F-334)', () => {
+    const current = page(null, link('20261104PON') + link('20261104PSR'));
+    assert.equal(listingProblem(current, null), null);
+    const y2025 = page(2025, link('20251105PON', 2025) + link('20251105PSR', 2025));
+    assert.equal(listingProblem(y2025, 2025), null);
+    // A short page answered with status 200, a page cut short, no year chosen, another year.
+    assert.match(String(listingProblem('<p>Try again later</p>', 2025)), /not whole/);
+    assert.match(String(listingProblem(y2025.slice(0, -20), 2025)), /not whole/);
+    assert.match(String(listingProblem(page(null, ''), null)), /no sale file/);
+    assert.match(String(listingProblem(current, 2025)), /not the list of 2025/);
+    assert.match(String(listingProblem(y2025, null)), /a year is chosen/);
+    assert.match(
+      String(listingProblem(page(2025, link('20241105PON', 2024)), 2025)),
+      /other than 2025/,
+    );
+    assert.match(String(listingProblem('<html></html>', null)), /no list of years/);
+  });
+
+  /** A stand-in for the department's site: answers by request, never the network. */
+  function site(answers) {
+    const asked = [];
+    return {
+      asked,
+      sleep: () => Promise.resolve(),
+      get: async (url, init) => {
+        const key = init?.body
+          ? `year ${String(init.body.get('ddlYear'))}`
+          : url.includes('/download/')
+            ? new URL(url).searchParams.get('id')
+            : 'current';
+        asked.push(key);
+        const answer = answers[key];
+        const next = Array.isArray(answer) ? answer.shift() : answer;
+        if (next instanceof Error) throw next;
+        if (next === undefined) throw new Error('no stand-in answer');
+        return { text: async () => next };
+      },
+    };
+  }
+
+  const goodSite = () => ({
+    current: page(null, link('20261104PON') + link('20261104PSR')),
+    'year 2025': page(2025, link('20251105PON', 2025)),
+    '20261104PON': notice('2026-11-04', contract('A0001', land('51806024'))),
+    '20261104PSR': results('2026-11-04', result('A0001')),
+    '20251105PON': notice('2025-11-05', contract('A0001', land('51806024'))),
+  });
+
+  test('fetch: every listed file saved, then the list of names last (F-334)', async () => {
+    const into = join(dir, 'fetched');
+    mkdirSync(into);
+    const answers = goodSite();
+    // A short page first, then the file: fetched again.
+    answers['20261104PSR'] = ['<p>busy</p>', answers['20261104PSR']];
+    const stand = site(answers);
+    const done = await fetchSaleFiles(into, 2025, 2026, stand);
+    assert.deepEqual(done, { listed: 3, documents: 0 });
+    assert.deepEqual(JSON.parse(readFileSync(join(into, 'listed.json'), 'utf8')), [
+      '20251105PON',
+      '20261104PON',
+      '20261104PSR',
+    ]);
+    assert.equal(stand.asked.filter((k) => k === '20261104PSR').length, 2);
+  });
+
+  test("fetch: a year's list that fails, a missing year or a file never read writes no list (F-334)", async () => {
+    const cases = [
+      // A year's list answered with a short page and status 200.
+      [{ 'year 2025': '<p>Try again later</p>' }, /The list of 2025: the page is not whole/],
+      // The form offers no 2025: that year has no file.
+      [
+        {
+          current: page(null, link('20261104PON') + link('20261104PSR')).replace(
+            /<option value='2025'[^<]*/,
+            '',
+          ),
+        },
+        /No sale file is listed for 2025/,
+      ],
+      // A file the site has removed: each download refused (after get's own attempts), then named.
+      [
+        { '20261104PSR': new Error('content2.energy.alberta.ca answered 404') },
+        /The sale file 20261104PSR could not be read \(content2\.energy\.alberta\.ca answered 404\)/,
+      ],
+      // A short page each time.
+      [
+        { '20261104PSR': '<p>No file</p>' },
+        /The sale file 20261104PSR could not be read \(a short page\)/,
+      ],
+      // Results cut part way.
+      [
+        { '20261104PSR': results('2026-11-04', result('A0001')).slice(0, 60) },
+        /20261104PSR could not be read/,
+      ],
+    ];
+    for (const [i, [change, message]] of cases.entries()) {
+      const into = join(dir, `refused-${String(i)}`);
+      mkdirSync(into);
+      await assert.rejects(
+        fetchSaleFiles(into, 2025, 2026, site({ ...goodSite(), ...change })),
+        message,
+      );
+      assert.equal(existsSync(join(into, 'listed.json')), false);
+      assert.equal(existsSync(join(into, 'documents.json')), false);
+    }
+  });
+
+  test('sql: a file missing, unlisted, unreadable or a list not in its form loads nothing (F-334)', () => {
+    const refused = (name, change, message) => {
+      const into = join(dir, `sql-${name}`);
+      setUp(into);
+      change(into);
+      const out = run('sql', into, sections, '-117', '53', '-115', '55', '0');
+      assert.equal(out.status, 2, name);
+      assert.equal(out.stdout, '', name);
+      assert.match(out.stderr, message, name);
+    };
+    refused(
+      'no-list',
+      (into) => rmSync(join(into, 'listed.json')),
+      /list of sale files is missing/,
+    );
+    refused(
+      'not-a-list',
+      (into) => writeFileSync(join(into, 'listed.json'), '{"a":1}'),
+      /not in the form/,
+    );
+    refused(
+      'bad-name',
+      (into) => writeFileSync(join(into, 'listed.json'), JSON.stringify([...LISTED, '../x'])),
+      /not in the form/,
+    );
+    refused(
+      'twice',
+      (into) => writeFileSync(join(into, 'listed.json'), JSON.stringify([...LISTED, LISTED[0]])),
+      /not in the form/,
+    );
+    refused(
+      'missing',
+      (into) => rmSync(join(into, '20261104PSR.xml')),
+      /listed sale file 20261104PSR is missing/,
+    );
+    refused(
+      'unlisted',
+      (into) =>
+        writeFileSync(join(into, '20261118PSR.xml'), results('2026-11-18', result('A0001'))),
+      /not on the list[^\n]*20261118PSR/,
+    );
+    refused(
+      'cut',
+      (into) =>
+        writeFileSync(
+          join(into, '20261104PSR.xml'),
+          results('2026-11-04', result('A0001')).slice(0, 80),
+        ),
+      /20261104PSR cannot be loaded: it is not a whole results file/,
+    );
+    // Results of a later year than the first with no notice: a notice lost.
+    refused(
+      'no-notice',
+      (into) => {
+        writeFileSync(join(into, '20271103PSR.xml'), results('2027-11-03', result('A0001')));
+        writeFileSync(join(into, 'listed.json'), JSON.stringify([...LISTED, '20271103PSR']));
+      },
+      /results 20271103PSR have no notice on the list/,
+    );
+    refused(
+      'dated',
+      (into) =>
+        writeFileSync(
+          join(into, '20261202PON.xml'),
+          notice('2026-12-03', contract('A0001', land('5180602401'))),
+        ),
+      /20261202PON cannot be loaded: its sale date/,
+    );
+  });
+
+  test('sql: results with no notice, or matching none of its contracts, are counted by file (F-334)', () => {
+    const into = join(dir, 'sql-counted');
+    setUp(into);
+    // Results of a sale whose notice came before the first year loaded.
+    writeFileSync(
+      join(into, '20260107PSR.xml'),
+      results('2026-01-07', result('A0001', 'ACCEPTED')),
+    );
+    // The held sale's results: one contract not in its notice, and A0002 and A0003 without one.
+    writeFileSync(
+      join(into, '20261104PSR.xml'),
+      results('2026-11-04', result('A0001', 'ACCEPTED') + result('B0009')),
+    );
+    writeFileSync(join(into, 'listed.json'), JSON.stringify([...LISTED, '20260107PSR']));
+    const out = run('sql', into, sections, '-117', '53', '-115', '55', '0');
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(
+      out.stderr,
+      /4 files listed and read; 2 sales from 2026-11-04 to 2026-12-02, 1 results files;/,
+    );
+    assert.match(
+      out.stderr,
+      /Results of the first year with no notice on the list: 20260107PSR\. Results matching no contract of their notice: 20261104PSR 1\. Contracts of a held sale with no result: 20261104PON 2\./,
+    );
+    assert.match(out.stdout, /"2026-11-04","A0001",[^\n]*"ACCEPTED"/);
+    assert.doesNotMatch(out.stdout, /B0009|2026-01-07/);
   });
 });
