@@ -44,7 +44,7 @@ async function download() {
     try {
       const response = await fetch(SOURCE_URL, {
         redirect: 'manual',
-        headers: { 'user-agent': 'petroleum frac loader' },
+        headers: { 'user-agent': 'grain-trading-platform frac loader' },
         signal: globalThis.AbortSignal.timeout(600_000),
       });
       if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);

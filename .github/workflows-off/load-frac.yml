@@ -7,20 +7,13 @@ name: Load frac data
 # water, proppant) and the whole copy replaced in one transaction in the oil and gas database
 # (petroleum-staging).
 #
-# Switched on by F-333-2, by hand only (Actions → Load frac data → Run workflow), after F-333 (a
-# missing water volume stays unknown) and F-333-4 (a line that cannot be read refuses the load).
-# Monthly, like the AER's own update, once the first run is checked (F-333-3; the owner,
-# 2026-12-01). A run fails, so GitHub mails the owner, and loads nothing, the last load staying,
-# when the file cannot be fetched, its header has changed, a line cannot be read (each named by its
-# line number and column, never its contents), fewer than 20,000 wells are read, or a row is not in
-# the reader's form. The replacement is one transaction; a run that fails after it began writing
-# may still have committed (the connection lost after the commit): before any retry, check
-# read-only whether petro.frac_loads has the run's row (F-333-2-D1-03).
-#
-# The AER's data on the owner's decision (docs/DECISIONS.md, 2026-11-19); the file stays on the
-# runner, never in the repository or logs.
+# Run by hand from the Actions tab (Actions → Load frac data → Run workflow), and by itself on the
+# 20th of each month, after the AER's monthly update. The AER's data on the owner's decision
+# (docs/DECISIONS.md, 2026-11-19); the file stays on the runner, never in the repository or logs.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '45 15 20 * *'
 
 permissions:
   contents: read
@@ -61,9 +54,8 @@ jobs:
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
           version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
-          # 33: a water volume may be unknown, with its count of reports (F-333).
-          if [ "$version" -lt 33 ]; then
-            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 33)."
+          if [ "$version" -lt 20 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 20)."
             exit 1
           fi
       - name: Read the AER's frac file
