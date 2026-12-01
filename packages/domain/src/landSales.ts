@@ -171,6 +171,58 @@ export function sectionCorners(ring: unknown): SectionCorners | null {
   return sw && se && ne && nw ? [sw, se, ne, nw] : null;
 }
 
+/** Half the smallest twice-area a ring of five-decimal points can enclose (F-363-D1-02). */
+const MIN_TWICE_AREA = 0.5e-10;
+
+/** Why a section's outline from the grid is not read (F-363). */
+export type SectionUnreadable = 'pieces' | 'no-area' | 'not-readable';
+
+/**
+ * A section's four corners from the grid's GeoJSON geometry (F-363), or why it is not read:
+ * `pieces` for a section answered in several separate pieces (their corners together would
+ * enclose land between the pieces that is not in the section, F-363-D1-01); `no-area` for an
+ * outer ring that is not closed, has fewer than three distinct points or encloses no area
+ * (F-363-D1-02); `not-readable` for anything else. A multipolygon of one piece is that piece;
+ * holes are not used, as the corners are those of the outer ring.
+ */
+export function readSectionGeometry(geometry: unknown): SectionCorners | SectionUnreadable {
+  if (typeof geometry !== 'object' || geometry === null) return 'not-readable';
+  const { type, coordinates } = geometry as { type?: unknown; coordinates?: unknown };
+  if (!Array.isArray(coordinates)) return 'not-readable';
+  let polygon: unknown;
+  if (type === 'Polygon') polygon = coordinates;
+  else if (type === 'MultiPolygon') {
+    if (coordinates.length > 1) return 'pieces';
+    polygon = coordinates[0];
+  } else return 'not-readable';
+  if (!Array.isArray(polygon) || !Array.isArray(polygon[0])) return 'not-readable';
+  const ring: unknown[] = polygon[0];
+  const points: [number, number][] = [];
+  for (const point of ring) {
+    if (!Array.isArray(point) || point.length < 2) return 'not-readable';
+    const [x, y] = point as unknown[];
+    if (typeof x !== 'number' || typeof y !== 'number') return 'not-readable';
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return 'not-readable';
+    points.push([x, y]);
+  }
+  const first = points.at(0);
+  const last = points.at(-1);
+  if (first === undefined || last === undefined) return 'no-area';
+  if (first[0] !== last[0] || first[1] !== last[1]) return 'no-area';
+  if (new Set(points.map(([x, y]) => `${String(x)},${String(y)}`)).size < 3) return 'no-area';
+  // Twice the area (shoelace), measured from the first point so the sums stay small. The grid
+  // is asked for five decimals, so the smallest area a ring of its points can enclose is half a
+  // step of 0.00001 squared, 5e-11 (twice: 1e-10); less is no area, whatever rounding left.
+  let twiceArea = 0;
+  let [x0, y0] = first;
+  for (const [x1, y1] of points.slice(1)) {
+    twiceArea += (x0 - first[0]) * (y1 - first[1]) - (x1 - first[0]) * (y0 - first[1]);
+    [x0, y0] = [x1, y1];
+  }
+  if (Math.abs(twiceArea) < MIN_TWICE_AREA) return 'no-area';
+  return sectionCorners(points) ?? 'not-readable';
+}
+
 /** The outline of a part of a section, as a closed ring to five decimals (about a metre). */
 export function sectionPartRing(corners: SectionCorners, rect: Rect): [number, number][] {
   const [sw, se, ne, nw] = corners;

@@ -7,9 +7,15 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { URLSearchParams, fileURLToPath } from 'node:url';
 
-import { fetchSaleFiles, listingProblem, saleFileProblem } from './load-land-sales.js';
+import {
+  fetchSaleFiles,
+  fetchSections,
+  listingProblem,
+  readSectionFeatures,
+  saleFileProblem,
+} from './load-land-sales.js';
 
 // What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
 process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
@@ -231,6 +237,190 @@ describe('load-land-sales.js', () => {
     const refused = run('sql', files, bad, '-117', '53', '-115', '55', '0');
     assert.equal(refused.status, 2);
     assert.equal(refused.stdout, '');
+  });
+
+  test('sql: a parcel on a section whose outline was not read refuses the load (F-363)', () => {
+    setUp(files);
+    // A0002 and A0003 of the sale of 2026-11-04 have land on 4-12-34-24.
+    const onIt = join(dir, 'unread-used.ndjson');
+    writeFileSync(
+      onIt,
+      `${JSON.stringify(['5-18-60-24', square])}\n${JSON.stringify(['4-12-34-24', null])}\n`,
+    );
+    const refused = run('sql', files, onIt, '-117', '53', '-115', '55', '0');
+    assert.equal(refused.status, 2);
+    assert.equal(refused.stdout, '');
+    assert.match(refused.stderr, /^2 parcel\(s\) of 1 sale\(s\) lie on a section .*F-363/m);
+    // Counts only: no land key, section or contract in the message (F-363-D1-03).
+    assert.doesNotMatch(refused.stderr, /4-12-34-24|41203424|A000/);
+    // A section not read that no parcel lies on changes nothing.
+    const unused = join(dir, 'unread-unused.ndjson');
+    writeFileSync(
+      unused,
+      `${JSON.stringify(['5-18-60-24', square])}\n${JSON.stringify(['4-1-1-1', null])}\n`,
+    );
+    const loaded = run('sql', files, unused, '-117', '53', '-115', '55', '0');
+    assert.equal(loaded.status, 0, loaded.stderr);
+    assert.equal(
+      loaded.stdout,
+      run('sql', files, sections, '-117', '53', '-115', '55', '0').stdout,
+    );
+  });
+
+  test('sql: a section twice, or a line in another form, loads nothing (F-363)', () => {
+    setUp(files);
+    for (const lines of [
+      [
+        ['5-18-60-24', square],
+        ['5-18-60-24', square],
+      ],
+      [
+        ['5-18-60-24', square],
+        ['5-18-60-24', null],
+      ],
+      [
+        ['5-18-60-24', null],
+        ['5-18-60-24', square],
+      ],
+      [['5-18-60-24', square, 'x']],
+      [['5-18-60-24']],
+      [['5-18-60-24', 'pieces']],
+    ]) {
+      const file = join(dir, 'twice.ndjson');
+      writeFileSync(file, `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+      const refused = run('sql', files, file, '-117', '53', '-115', '55', '0');
+      assert.equal(refused.status, 2, JSON.stringify(lines));
+      assert.equal(refused.stdout, '');
+    }
+  });
+
+  test('sections: each read, in pieces or enclosing no area kept unread, counted (F-363)', () => {
+    const ring = [...square, square[0]];
+    const piece = (dx) => [
+      [-116 + dx, 54],
+      [-115.998 + dx, 54],
+      [-115.998 + dx, 54.0145],
+      [-116 + dx, 54.0145],
+      [-116 + dx, 54],
+    ];
+    const feature = (sec, geometry) => ({
+      type: 'Feature',
+      properties: { M: 5, RGE: 18, TWP: 60, SEC: sec },
+      geometry,
+    });
+    const seen = new Set();
+    const page = readSectionFeatures(
+      [
+        feature(24, { type: 'Polygon', coordinates: [ring] }),
+        feature(23, { type: 'MultiPolygon', coordinates: [[piece(0)], [piece(0.023)]] }),
+        feature(22, {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [-116, 54],
+              [-116, 54],
+              [-116, 54],
+              [-116, 54],
+            ],
+          ],
+        }),
+        feature(21, null),
+      ],
+      0,
+      seen,
+    );
+    assert.deepEqual(page.lines, [
+      JSON.stringify(['5-18-60-24', square]),
+      JSON.stringify(['5-18-60-23', null]),
+      JSON.stringify(['5-18-60-22', null]),
+      JSON.stringify(['5-18-60-21', null]),
+    ]);
+    assert.deepEqual(page.unread, { pieces: 1, 'no-area': 1, 'not-readable': 1 });
+    assert.deepEqual(page.refused, []);
+    // A key cannot be made, or comes twice: refused by page and position, never by its numbers.
+    const bad = readSectionFeatures(
+      [
+        { properties: { M: 5, RGE: 18, TWP: 60, SEC: 0 } },
+        { properties: { M: 5, RGE: 18, TWP: 60, SEC: '24' } },
+        { properties: { M: 7, RGE: 18, TWP: 60, SEC: 1 } },
+        { properties: { M: 5, RGE: 18.5, TWP: 60, SEC: 1 } },
+        {},
+        feature(24, { type: 'Polygon', coordinates: [ring] }),
+      ],
+      2,
+      seen,
+    );
+    assert.deepEqual(bad.lines, []);
+    assert.deepEqual(bad.refused, [
+      'page 3, feature 1 (numbers not readable)',
+      'page 3, feature 2 (numbers not readable)',
+      'page 3, feature 3 (numbers not readable)',
+      'page 3, feature 4 (numbers not readable)',
+      'page 3, feature 5 (numbers not readable)',
+      'page 3, feature 6 (a section answered twice)',
+    ]);
+  });
+
+  test('sections: an error, a page cut short or a feature refused writes nothing (F-363)', async () => {
+    const ring = [...square, square[0]];
+    const feature = (twp, sec) => ({
+      type: 'Feature',
+      properties: { M: 5, RGE: 18, TWP: twp, SEC: sec },
+      geometry: { type: 'Polygon', coordinates: [ring] },
+    });
+    const full = Array.from({ length: 1000 }, (_, i) =>
+      feature(1 + Math.floor(i / 36), 1 + (i % 36)),
+    );
+    const site = (pages) => {
+      const asked = [];
+      return {
+        asked,
+        get: async (_url, init) => {
+          const offset = Number(new URLSearchParams(init.body).get('resultOffset'));
+          asked.push(offset);
+          const answer = pages[offset / 1000];
+          return { json: async () => answer };
+        },
+        sleep: () => Promise.resolve(),
+      };
+    };
+    const area = { west: -117, south: 53, east: -115, north: 55 };
+    const two = site([{ features: full }, { features: [feature(100, 1)] }]);
+    const read = await fetchSections(area, two);
+    assert.equal(read.lines.length, 1001);
+    assert.deepEqual(two.asked, [0, 1000]);
+    assert.deepEqual(read.unread, { pieces: 0, 'no-area': 0, 'not-readable': 0 });
+    // A section on the second page already on the first.
+    await assert.rejects(
+      fetchSections(area, site([{ features: full }, { features: [feature(1, 1)] }])),
+      /^Error: 1 feature\(s\) .*page 2, feature 1 \(a section answered twice\); nothing was written\.$/,
+    );
+    // More than twenty refused: twenty named, the rest counted.
+    const many = Array.from({ length: 25 }, () => ({ properties: {} }));
+    await assert.rejects(
+      fetchSections(area, site([{ features: many }])),
+      (error) =>
+        /^25 feature\(s\)/.test(error.message) &&
+        error.message.includes('page 1, feature 20 (numbers not readable), and 5 more;') &&
+        !error.message.includes('feature 21'),
+    );
+    await assert.rejects(
+      fetchSections(area, site([{ error: { code: 400, message: 'Example' } }])),
+      /answered an error \(400\)/,
+    );
+    await assert.rejects(
+      fetchSections(area, site([{ features: [feature(1, 1)], exceededTransferLimit: true }])),
+      /cut page 1 short/,
+    );
+    await assert.rejects(
+      fetchSections(
+        area,
+        site([{ features: [feature(1, 1)], properties: { exceededTransferLimit: true } }]),
+      ),
+      /cut page 1 short/,
+    );
+    await assert.rejects(fetchSections(area, site([{}])), /no list of sections/);
+    await assert.rejects(fetchSections(area, site([{ features: [] }])), /No sections in the area/);
   });
 
   test('sql: an area outside Alberta or a size that is no number loads nothing', () => {
