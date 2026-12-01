@@ -1,7 +1,9 @@
 // Structure of the merge workflows (F-150): node --test 'scripts/*.test.js'
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash, X509Certificate } from 'node:crypto';
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { Buffer } from 'node:buffer';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -615,4 +617,80 @@ describe('the loader workflows reach this database only', () => {
         );
     }
   });
+});
+
+// F-361 (from F-333-2-R1-04): every workflow given the database's login verifies the server it
+// reaches against Supabase's root certificate, by chain and by name, before anything connects; the
+// trust file is exactly the one pinned, whole (F-361-D1-01). That both psql and the pinned supabase
+// command refuse an untrusted or misnamed server under these two settings was tried before merging,
+// against a local PostgreSQL with made-up certificates (docs/reviews/F-361.md).
+describe('every workflow given the database login verifies the server', () => {
+  const CERT_PATH = '.github/certs/supabase-root-2021.crt';
+  const CERT_SHA256 = '700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7';
+  const cert = readFileSync(new URL(`../${CERT_PATH}`, import.meta.url));
+  const given = Object.entries(workflows).filter(([, text]) =>
+    text.includes('secrets.PETROLEUM_STAGING_DB_URL'),
+  );
+
+  test('the trust file is one certificate, Supabase Root 2021 CA, as pinned', () => {
+    assert.equal(createHash('sha256').update(cert).digest('hex'), CERT_SHA256);
+    assert.equal(cert.toString('utf8').split('-----BEGIN CERTIFICATE-----').length - 1, 1);
+    const x509 = new X509Certificate(cert);
+    assert.equal(x509.ca, true);
+    assert.match(x509.subject, /CN=Supabase Root 2021 CA/);
+    assert.equal(x509.subject, x509.issuer);
+    assert.ok(new Date(x509.validTo) > new Date(), 'the certificate has not expired');
+  });
+
+  test('a second certificate appended to the file would fail the pin', () => {
+    const doubled = Buffer.concat([cert, cert]);
+    assert.notEqual(createHash('sha256').update(doubled).digest('hex'), CERT_SHA256);
+  });
+
+  test('the deploy and every loader on are covered', () => {
+    assert.deepEqual(
+      given.map(([name]) => name).sort(),
+      Object.keys(workflows)
+        .filter((name) => name === 'deploy.yml' || name.startsWith('load-'))
+        .sort(),
+    );
+    assert.ok(given.length >= 10);
+  });
+
+  for (const [name, text] of given) {
+    test(`${name}: verify-full with the pinned file, set for the whole job, never lowered`, () => {
+      const code = text
+        .split('\n')
+        .filter((line) => !/^\s*#/.test(line))
+        .join('\n');
+      assert.equal(code.split(/^jobs:\n {2}[a-z_-]+:$/m).length - 1, 1, 'one job');
+      assert.match(
+        code,
+        new RegExp(
+          `^ {4}env:\\n {6}PGSSLMODE: verify-full\\n {6}PGSSLROOTCERT: \\$\\{\\{ github\\.workspace \\}\\}/${CERT_PATH.replaceAll('.', '\\.').replaceAll('/', '\\/')}\\n {4}steps:\\n`,
+          'm',
+        ),
+      );
+      assert.equal(code.split(/PGSSLMODE/).length - 1, 1, 'PGSSLMODE set once');
+      assert.equal(code.split(/PGSSLROOTCERT:/).length - 1, 1, 'PGSSLROOTCERT set once');
+      // No other way to set or lower it: a connection parameter, another variable, a flag.
+      assert.doesNotMatch(code, /[?&\s]sslmode|PGSSLCERT|PGSSLKEY|PGSSLNEGOTIATION|PGREQUIRESSL/i);
+      assert.equal(code.split(/sslmode/i).length - 1, 1, 'only the one PGSSLMODE');
+      // The certificate is checked right after checkout, before any step that connects.
+      assert.match(
+        code,
+        new RegExp(
+          `^ {6}- uses: actions/checkout@v7\\n {6}- name: Check the database's certificate\\n {8}run: \\|\\n {10}if \\[ "\\$\\(grep -c -- '-----BEGIN CERTIFICATE-----' "\\$PGSSLROOTCERT"\\)" != 1 \\] \\|\\|\\n {12}\\[ "\\$\\(sha256sum < "\\$PGSSLROOTCERT" \\| cut -d' ' -f1\\)" != ${CERT_SHA256} \\]; then\\n {12}echo "[^"\\n]+"\\n {12}exit 1\\n {10}fi\\n`,
+          'm',
+        ),
+      );
+      const before = code.slice(0, code.indexOf("- name: Check the database's certificate"));
+      assert.doesNotMatch(before, /psql|db push|PETROLEUM_STAGING_DB_URL \}\}\n[^\n]*\n[^\n]*psql/);
+      // The address may carry no parameter that could lower the setting: each check ends at
+      // /postgres$ (a URL with ?sslmode=disable is refused there).
+      for (const pattern of code.matchAll(/^ {10}(?:pooler|direct)="(\^[^"]+\$)"$/gm)) {
+        assert.ok(pattern[1].endsWith('/postgres$'), pattern[1]);
+      }
+    });
+  }
 });
