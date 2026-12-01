@@ -13,8 +13,9 @@
  */
 
 const UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/;
-// A day, then a time after a space or a T, or nothing (a bare date is unambiguous; F-333-4).
-const DAY = /^(\d{4}-\d{2}-\d{2})(?:[ T]|$)/;
+// The whole field: a day, alone or with a time of day as the AER writes it (2030-02-01 10:00:00.000).
+// Nothing else may follow: the submission's is the report's key (F-333-4-R1-01).
+const DAY = /^(\d{4}-\d{2}-\d{2})(?:[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?)?$/;
 
 /** Unreadable lines listed by line number in the error; every one is reported as found. */
 export const LISTED_PROBLEMS = 20;

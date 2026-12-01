@@ -2,11 +2,12 @@
 // copy under the size guard. Made-up wells only; the reading itself is tested in
 // packages/domain/src/frac.test.ts.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 // What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
@@ -128,5 +129,43 @@ describe('load-frac.js sql', () => {
   test('refuses no wells, and a missing size', () => {
     assert.equal(run('sql', file('none.json', { wells: [], skipped: 0 }), '0').status, 2);
     assert.equal(run('sql', file('ok2.json', { wells: [WELL] })).status, 1);
+  });
+});
+
+describe('load-frac.js read', () => {
+  const HEADER =
+    'Well_Licence_Number|Last_Submission_Date|UWI|Number_Of_Stages|Max_True_Vertical_Depth|Total_Water_Volume|Start_Date|End_Date|Component_Type|Component_Trade_Name|Component_Quantity_UOM|Total_Component_Volume_or_Weight|Component_Supplier_Name|Ingredient_Name';
+
+  test('logs every unreadable line before it exits, even into a slow pipe (F-333-4-R1-02)', async () => {
+    const lines = 10_000;
+    const source = join(dir, 'many-bad.csv');
+    writeFileSync(
+      source,
+      ['Disclaimer', HEADER, ...Array.from({ length: lines }, () => 'a|b')].join('\n'),
+    );
+    const out = join(dir, 'many-bad');
+    const child = spawn(
+      process.execPath,
+      ['--experimental-strip-types', SCRIPT, 'read', source, out],
+      { stdio: ['ignore', 'ignore', 'pipe'] },
+    );
+    // Nothing is read from the pipe for a while: the writes queue behind it.
+    child.stderr.pause();
+    await sleep(500);
+    let text = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => {
+      text += chunk;
+    });
+    child.stderr.resume();
+    const code = await new Promise((resolve) => child.on('close', resolve));
+    assert.equal(code, 3);
+    assert.equal(text.match(/^Line \d+ cannot be read: field count\.$/gm)?.length, lines);
+    assert.match(text, /^Line 10002 cannot be read: field count\.$/m);
+    assert.match(
+      text,
+      /10000 lines that cannot be read: .*, and 9980 more\. Nothing was loaded\.$/m,
+    );
+    assert.equal(existsSync(join(out, 'frac.json')), false);
   });
 });

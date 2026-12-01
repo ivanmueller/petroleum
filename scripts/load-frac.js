@@ -8,6 +8,9 @@
 //     event (packages/domain/src/frac.ts) and writes <dir>/frac.json. The file itself stays in
 //     <dir> on the runner.
 //
+//   node --experimental-strip-types scripts/load-frac.js read <file> <dir>
+//     reads a copy of that file already on disk the same way, into <dir>/frac.json.
+//
 //   node --experimental-strip-types scripts/load-frac.js sql <frac.json> <grain-bytes> > load.sql
 //     writes the SQL that replaces the whole copy in one transaction, refused if grain's and the
 //     oil and gas databases together would pass 450 MB.
@@ -67,27 +70,38 @@ async function fetchAll(dir) {
     fail(`The AER's frac file could not be fetched (${String(error)}): nothing was loaded.`, 2);
   }
   writeFileSync(join(dir, 'SummaryChemical-WaterUse.csv'), got.text);
+  readText(got.text, got.sourceDate, dir);
+}
+
+/**
+ * Reads the file's text into <dir>/frac.json, or refuses it. A refusal sets the exit code and
+ * returns, so the log (every unreadable line) drains before the process ends, even into a slow
+ * pipe (F-333-4-R1-02); no frac.json is written then.
+ */
+function readText(text, sourceDate, dir) {
+  mkdirSync(dir, { recursive: true });
   let read;
   try {
     // Each unreadable line is logged as found, by number and column only (F-333-4-D1-03).
-    read = fracWells(got.text.split(/\r?\n/), (line, reasons) => {
+    read = fracWells(text.split(/\r?\n/), (line, reasons) => {
       console.error(`Line ${String(line)} cannot be read: ${reasons.join(', ')}.`);
     });
   } catch (error) {
-    fail(`${error instanceof Error ? error.message : String(error)} Nothing was loaded.`, 3);
+    console.error(`${error instanceof Error ? error.message : String(error)} Nothing was loaded.`);
+    process.exitCode = 3;
+    return;
   }
   if (read.wells.length < FEWEST_WELLS) {
-    fail(`Only ${String(read.wells.length)} wells in the frac file: nothing was loaded.`, 3);
+    console.error(`Only ${String(read.wells.length)} wells in the frac file: nothing was loaded.`);
+    process.exitCode = 3;
+    return;
   }
   const suspect = read.wells.filter((w) => w.suspect).length;
   const waterUnknown = read.wells.filter((w) => w.waterM3 === null).length;
   console.error(
-    `${String(read.wells.length)} wells fractured; ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown. File of ${got.sourceDate ?? 'an unknown date'}.`,
+    `${String(read.wells.length)} wells fractured; ${String(read.otherUnits)} proppant lines not in tonnes, ${String(suspect)} wells marked as likely reporting errors, ${String(waterUnknown)} with their water unknown. File of ${sourceDate ?? 'an unknown date'}.`,
   );
-  writeFileSync(
-    join(dir, 'frac.json'),
-    JSON.stringify({ wells: read.wells, sourceDate: got.sourceDate }),
-  );
+  writeFileSync(join(dir, 'frac.json'), JSON.stringify({ wells: read.wells, sourceDate }));
 }
 
 /** A value for COPY's CSV format: quoted, always on one line; null as an empty field. */
@@ -189,6 +203,10 @@ function sql(file, grainArg) {
 if (import.meta.url.endsWith(process.argv[1]?.replaceAll('\\', '/').split('/').pop() ?? '\0')) {
   const [command, ...rest] = process.argv.slice(2);
   if (command === 'fetch' && rest[0]) await fetchAll(rest[0]);
-  else if (command === 'sql') sql(rest[0], rest[1]);
-  else fail('usage: load-frac.js fetch <dir> | sql <frac.json> <grain-bytes>');
+  else if (command === 'read' && rest[0] && rest[1]) {
+    // A copy of the AER's file already on disk, read as fetch reads it: for checking a run
+    // against the same file (its date unknown here), and for the tests.
+    readText(readFileSync(rest[0], 'utf8'), null, rest[1]);
+  } else if (command === 'sql') sql(rest[0], rest[1]);
+  else fail('usage: load-frac.js fetch <dir> | read <file> <dir> | sql <frac.json> <grain-bytes>');
 }

@@ -247,6 +247,29 @@ describe('a line that cannot be read refuses the file (F-333-4)', () => {
     ).toMatch(/2 lines that cannot be read: line 4 \(Last_Submission_Date\), line 5/);
   });
 
+  it('refuses a submission date with anything after its time, so two reports never share a key (F-333-4-R1-01)', () => {
+    expect(
+      refusal(
+        line({ submitted: '2030-02-01 TBA', water: '100.000' }),
+        line({
+          submitted: '2030-02-01 TBA',
+          start: '2030-06-01',
+          end: '2030-06-02',
+          water: 'NULL',
+        }),
+      ),
+    ).toMatch(/2 lines that cannot be read: line 4 \(Last_Submission_Date\), line 5/);
+    expect(refusal(line({ submitted: '2030-02-01 25:00:00.000' }))).toMatch(
+      /\(Last_Submission_Date\)/,
+    );
+    expect(refusal(line({ submitted: '2030-02-01 10:00:00.000 x' }))).toMatch(
+      /\(Last_Submission_Date\)/,
+    );
+    expect(refusal(line({ start: '2030-01-02 later' }))).toMatch(/\(Start_Date\)/);
+    expect(refusal(line({ submitted: '2030-02-01T10:00:00' }))).toBe('read');
+    expect(refusal(line({ submitted: '2030-02-01' }))).toBe('read');
+  });
+
   it('lists the first lines in the error, and reports every one as found', () => {
     const bad = Array.from({ length: LISTED_PROBLEMS + 3 }, () => line({ uwi: 'x' }));
     const heard: number[] = [];
