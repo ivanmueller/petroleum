@@ -394,7 +394,7 @@ describe('the Deploy workflow applies migrations only through the lock check', (
     assert.doesNotMatch(step, /^\s*(- )?if:|continue-on-error/m);
     assert.doesNotMatch(script, /\$\{\{/, 'values reach the script through env only');
     // Every workflow here is listed: the four of the process, the seven loaders switched on at
-    // the switch-over (F-329-3), Petrinex (F-331-2) and prices (F-332-2), each of which takes the lock
+    // the switch-over (F-329-3), Petrinex (F-331-2), prices (F-332-2) and frac (F-333-2), each of which takes the lock
     // (scripts/review-migration-lock.test.js holds that for every load-*.yml in this folder).
     assert.deepEqual(
       Object.keys(workflows).sort(),
@@ -403,6 +403,7 @@ describe('the Deploy workflow applies migrations only through the lock check', (
         'deploy.yml',
         'load-facilities.yml',
         'load-formation-layers.yml',
+        'load-frac.yml',
         'load-geology.yml',
         'load-land.yml',
         'load-licences.yml',
@@ -508,13 +509,13 @@ describe('the loader workflows reach this database only', () => {
     }
   });
 
-  // F-329-3, F-331-2, F-332-2: nine loaders are switched on. What starts each loader is held
+  // F-329-3, F-331-2, F-332-2, F-333-2: ten loaders are switched on. What starts each loader is held
   // here: a person, from the Actions tab, and for four of them a schedule; never a push or a pull
-  // request. Of the four with a schedule the licence lists, Petrinex and prices are on; prices since
-  // F-332-6, after their runs 3 and 4 were reconciled (F-332-2-D1-01).
-  test('each is started by hand, four also on a schedule, and by nothing else', () => {
+  // request. Of the three with a schedule: prices since F-332-6, after their runs 3 and 4 were
+  // reconciled (F-332-2-D1-01). Frac is on since F-333-2 by hand only; its schedule waits for its
+  // first run to be checked (F-333-3).
+  test('each is started by hand, three also on a schedule, and by nothing else', () => {
     const SCHEDULES = {
-      'load-frac.yml': ['45 15 20 * *'],
       'load-licences.yml': ['30 13 * * *'],
       'load-petrinex.yml': ['20 16 10 * *'],
       'load-prices.yml': ['30 15 1,16 * *'],
@@ -559,15 +560,16 @@ describe('the loader workflows reach this database only', () => {
   // the year turns, a price load can replace a complete set with a partial one, and a frac load
   // stores missing water as zero. Its full review (R1-01): a land sales load takes a results file
   // the site no longer has as a sale with no results. Those four stayed off until F-331, F-332,
-  // F-333 and F-334 fix them; Petrinex is on since F-331-2, prices since F-332-2.
-  test('nine are in the folder GitHub runs; two with a known fault are held off', () => {
+  // F-333 and F-334 fix them; Petrinex is on since F-331-2, prices since F-332-2, frac since F-333-2
+  // (after F-333 and F-333-4), by hand only.
+  test('ten are in the folder GitHub runs; land sales, with a known fault, is held off', () => {
     assert.deepEqual(
       read('workflows-off')
         .map(([name]) => name)
         .sort(),
-      ['load-frac.yml', 'load-land-sales.yml'],
+      ['load-land-sales.yml'],
     );
-    assert.equal(read('workflows').length, 9);
+    assert.equal(read('workflows').length, 10);
     // So the only loaders GitHub starts by itself are the licence lists, Petrinex and prices.
     const scheduled = read('workflows')
       .filter(([, text]) => /^ {2}schedule:/m.test(text))
