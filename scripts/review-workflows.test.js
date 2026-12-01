@@ -514,14 +514,14 @@ describe('the loader workflows reach this database only', () => {
 
   // F-329-3, F-331-2, F-332-2, F-333-2: ten loaders are switched on. What starts each loader is held
   // here: a person, from the Actions tab, and for four of them a schedule; never a push or a pull
-  // request. Of the three with a schedule: prices since F-332-6, after their runs 3 and 4 were
-  // reconciled (F-332-2-D1-01). Frac is on since F-333-2 by hand only; its schedule waits for its
-  // first run to be checked (F-333-3).
-  test('each is started by hand, three also on a schedule, and by nothing else', () => {
+  // request. Of the four with a schedule: prices since F-332-6, after their runs 3 and 4 were
+  // reconciled (F-332-2-D1-01); frac since F-333-3, after its run 2 was checked and reconciled.
+  test('each is started by hand, four also on a schedule, and by nothing else', () => {
     const SCHEDULES = {
       'load-licences.yml': ['30 13 * * *'],
       'load-petrinex.yml': ['20 16 10 * *'],
       'load-prices.yml': ['30 15 1,16 * *'],
+      'load-frac.yml': ['10 6 20 * *'],
     };
     for (const [name, text] of loaders) {
       const code = text
@@ -564,7 +564,7 @@ describe('the loader workflows reach this database only', () => {
   // stores missing water as zero. Its full review (R1-01): a land sales load takes a results file
   // the site no longer has as a sale with no results. Those four stayed off until F-331, F-332,
   // F-333 and F-334 fix them; Petrinex is on since F-331-2, prices since F-332-2, frac since F-333-2
-  // (after F-333 and F-333-4), by hand only.
+  // (after F-333 and F-333-4), on a schedule since F-333-3.
   test('ten are in the folder GitHub runs; land sales, with a known fault, is held off', () => {
     assert.deepEqual(
       read('workflows-off')
@@ -573,11 +573,16 @@ describe('the loader workflows reach this database only', () => {
       ['load-land-sales.yml'],
     );
     assert.equal(read('workflows').length, 10);
-    // So the only loaders GitHub starts by itself are the licence lists, Petrinex and prices.
+    // So the only loaders GitHub starts by itself are the licence lists, Petrinex, prices and frac.
     const scheduled = read('workflows')
       .filter(([, text]) => /^ {2}schedule:/m.test(text))
       .map(([name]) => name);
-    assert.deepEqual(scheduled, ['load-licences.yml', 'load-petrinex.yml', 'load-prices.yml']);
+    assert.deepEqual(scheduled, [
+      'load-frac.yml',
+      'load-licences.yml',
+      'load-petrinex.yml',
+      'load-prices.yml',
+    ]);
   });
 
   test('nothing of the other platform is named', () => {

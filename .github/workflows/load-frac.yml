@@ -9,8 +9,15 @@ name: Load frac data
 #
 # Switched on by F-333-2, by hand only (Actions → Load frac data → Run workflow), after F-333 (a
 # missing water volume stays unknown) and F-333-4 (a line that cannot be read refuses the load).
-# Monthly, like the AER's own update, once the first run is checked (F-333-3; the owner,
-# 2026-12-01). A run fails, so GitHub mails the owner, and loads nothing, the last load staying,
+# On a schedule since F-333-3, monthly like the AER's own update (the owner, 2026-12-01), after run
+# 2 (F-333-5) was checked by the owner and reconciled against the AER's file: the 20th of every
+# month, 06:10 UTC, clear of every other scheduled job. The file is cumulative and each load
+# replaces the whole copy, so a month the AER posts late, or GitHub skips, is taken by the next run;
+# the same edition loaded again changes nothing but adds its row to petro.frac_loads. Also by hand,
+# from the Actions tab. Claude reads each scheduled run's result at the next /start, and records a
+# due run that GitHub never started as well as one that failed (F-333-3-D1-01). The fetch's three
+# attempts are bounded by the job's 30 minutes: a stalled download can end the job first, which
+# fails it like any refusal, before anything is written (F-333-3-D1-02). A run fails, so GitHub mails the owner, and loads nothing, the last load staying,
 # when the file cannot be fetched, its header has changed, a line cannot be read (each named by its
 # line number and column, never its contents), fewer than 20,000 wells are read, or a row is not in
 # the reader's form. The replacement is one transaction; a run that fails after it began writing
@@ -21,6 +28,9 @@ name: Load frac data
 # runner, never in the repository or logs.
 on:
   workflow_dispatch:
+  schedule:
+    # The 20th of every month, 06:10 UTC (00:10 in Alberta, fixed at UTC−6), after the AER's update.
+    - cron: '10 6 20 * *'
 
 permissions:
   contents: read
