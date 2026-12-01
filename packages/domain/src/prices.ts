@@ -122,9 +122,11 @@ export const samePrice = (a: string, b: string): boolean => canonical(a) === can
  * a price cell (`tag` a space) it is a break instead: "1<br>2.34" is two pieces, never 12.34
  * (F-349-D1-03, R1-01).
  */
-const cellText = (html: string, tag = '') =>
-  html
-    .replace(/<[^>]*>/g, tag)
+const cellText = (html: string, tag = '') => cellWords(html.replace(/<[^>]*>/g, tag));
+
+/** A cell's words, its tags already taken out: its references read, its outer spaces trimmed. */
+const cellWords = (text: string) =>
+  text
     .replace(/&nbsp;/g, ' ')
     // A minus written as HTML is read as one (F-332-5-D1-03).
     .replace(/&minus;|&#8722;|&#x2212;/gi, '\u2212')
@@ -178,56 +180,389 @@ function yearOf(html: string): { year: number } | 'none' | 'refused' {
   return !other && /^\d{4}$/.test(text) ? { year: Number(text) } : 'refused';
 }
 
+/** A piece of a page, as the HTML standard's tokenizer splits it (F-359). */
+type HtmlToken =
+  | { kind: 'text'; start: number; end: number }
+  | { kind: 'comment'; start: number; end: number }
+  | { kind: 'raw'; start: number; end: number }
+  | {
+      kind: 'start' | 'end';
+      name: string;
+      attributes: string[];
+      start: number;
+      end: number;
+    };
+
+/** Elements whose content is text up to their own end tag, never markup (F-359). */
+const RAW_TEXT = new Set([
+  'script',
+  'style',
+  'textarea',
+  'title',
+  'xmp',
+  'iframe',
+  'noembed',
+  'noframes',
+  'noscript',
+]);
+const isSpace = (c: string | undefined) =>
+  c === ' ' || c === '\t' || c === '\n' || c === '\f' || c === '\r';
+const isLetter = (c: string | undefined) =>
+  c !== undefined && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'));
+const asciiLower = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+const NOT_WHOLE = 'the gas price archive is not written as whole tags';
+const NOT_PLAIN = 'the gas price archive is not written as a plain table';
+const HEADER = 'the gas price archive’s header is not the year and the twelve months in order';
+const TABLE_IN_TABLE = 'the gas price archive holds a table inside its table';
+const MARKUP = 'the gas price archive holds markup inside an attribute';
+
+/**
+ * The tag starting at `at` (its `<`), read by the HTML standard's tag and attribute states: a
+ * quote opens a value only after `=`, and `>` inside a quoted value does not end the tag. Its end
+ * (after its `>`), its name and its attributes' names, in lower case (ASCII only). A tag left
+ * open refuses the page (F-359).
+ */
+function readTag(html: string, at: number): { end: number; name: string; attributes: string[] } {
+  let i = html[at + 1] === '/' ? at + 2 : at + 1;
+  const nameStart = i;
+  while (i < html.length && !isSpace(html[i]) && html[i] !== '/' && html[i] !== '>') i++;
+  const name = asciiLower(html.slice(nameStart, i));
+  const attributes: string[] = [];
+  for (;;) {
+    while (i < html.length && (isSpace(html[i]) || html[i] === '/')) i++;
+    if (i >= html.length) throw new PriceSheetError(NOT_WHOLE);
+    if (html[i] === '>') return { end: i + 1, name, attributes };
+    // An attribute's name: its first character may be anything but a space, `/` or `>`.
+    const attributeStart = i++;
+    while (i < html.length && !isSpace(html[i]) && !['/', '>', '='].includes(html[i] ?? '')) i++;
+    attributes.push(asciiLower(html.slice(attributeStart, i)));
+    while (i < html.length && isSpace(html[i])) i++;
+    if (html[i] !== '=') continue;
+    i++;
+    while (i < html.length && isSpace(html[i])) i++;
+    const quote = html[i];
+    if (quote === '"' || quote === "'") {
+      const close = html.indexOf(quote, i + 1);
+      if (close < 0) throw new PriceSheetError(NOT_WHOLE);
+      i = close + 1;
+    } else {
+      while (i < html.length && !isSpace(html[i]) && html[i] !== '>') i++;
+    }
+  }
+}
+
+/**
+ * A page as text, whole tags, comments and raw text elements, left to right in one pass (F-359):
+ * a subset of the HTML standard's tokenizer. Anything left open refuses the page, and so do a raw
+ * text element holding `<!--` (the standard's escaped script states could move its end) and a
+ * `plaintext` (it takes the rest of the page as text). Lazy: nothing after what the caller reads
+ * is looked at.
+ */
+function* htmlTokens(html: string): Generator<HtmlToken> {
+  let i = 0;
+  let text = 0;
+  for (;;) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) break;
+    const next = html[lt + 1];
+    const tag = isLetter(next) || (next === '/' && isLetter(html[lt + 2]));
+    const other = next === '!' || next === '?' || (next === '/' && lt + 2 < html.length);
+    if (!tag && !other) {
+      // A `<` that starts nothing is text.
+      i = lt + 1;
+      continue;
+    }
+    if (lt > text) yield { kind: 'text', start: text, end: lt };
+    let end: number;
+    if (html.startsWith('<!--', lt)) {
+      // `<!-->` and `<!--->` are empty comments, as in the standard.
+      if (html[lt + 4] === '>') end = lt + 5;
+      else if (html.startsWith('->', lt + 4)) end = lt + 6;
+      else {
+        // It ends at `-->` or at `--!>`, whichever comes first, as in the standard.
+        const ending = /--!?>/g;
+        ending.lastIndex = lt + 4;
+        const close = ending.exec(html);
+        if (!close) throw new PriceSheetError(NOT_WHOLE);
+        end = close.index + close[0].length;
+      }
+      yield { kind: 'comment', start: lt, end };
+    } else if (!tag) {
+      // A declaration, a bogus comment or `</>`: to the first `>`.
+      const close = html.indexOf('>', lt + 2);
+      if (close < 0) throw new PriceSheetError(NOT_WHOLE);
+      end = close + 1;
+      yield { kind: 'comment', start: lt, end };
+    } else {
+      const closing = next === '/';
+      const read = readTag(html, lt);
+      end = read.end;
+      if (!closing && read.name === 'plaintext') throw new PriceSheetError(NOT_WHOLE);
+      if (!closing && RAW_TEXT.has(read.name)) {
+        const ending = new RegExp(`</${read.name}(?=[\\t\\n\\f\\r />])`, 'gi');
+        ending.lastIndex = end;
+        const found = ending.exec(html);
+        if (!found || html.slice(end, found.index).includes('<!--')) {
+          throw new PriceSheetError(NOT_WHOLE);
+        }
+        end = readTag(html, found.index).end;
+        yield { kind: 'raw', start: lt, end };
+      } else {
+        yield { ...read, kind: closing ? 'end' : 'start', start: lt, end };
+      }
+    }
+    i = text = end;
+  }
+  if (html.length > text) yield { kind: 'text', start: text, end: html.length };
+}
+
+/** The tags of the table itself, and the attributes they may carry (F-359-D1-01, D1-02). */
+const TABLE_PARTS = new Set([
+  'table',
+  'caption',
+  'colgroup',
+  'col',
+  'thead',
+  'tbody',
+  'tfoot',
+  'tr',
+  'td',
+  'th',
+]);
+const PART_ATTRIBUTES = new Set(['class', 'id', 'scope']);
+/** The tags a header or price cell may hold, bare: they show their content as it is (D1-02). */
+const PLAIN_TAGS = new Set(['span', 'strong', 'b', 'em', 'i', 'br']);
+const HEADINGS = ['year', ...MONTHS];
+
+/** A cell of the archive: the page's text inside it, and whether it holds only plain tags. */
+interface Cell {
+  html: string;
+  /** Its text as the tokenizer read it, a space for each tag (F-359-R1-01). */
+  text: string;
+  plain: boolean;
+}
+
+/** Elements with no end tag, never open around anything (F-359-R1-02). */
+const VOID = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+]);
+/** The index of the last item that matches, or -1. */
+function lastIndex<T>(items: readonly T[], match: (item: T) => boolean): number {
+  for (let i = items.length - 1; i >= 0; i--) if (match(items[i] as T)) return i;
+  return -1;
+}
+
+/** Elements whose content a browser does not show as it stands (F-359-R1-02). */
+const HIDING = new Set([
+  'template',
+  'details',
+  'dialog',
+  'select',
+  'datalist',
+  'object',
+  'svg',
+  'math',
+]);
+
+/**
+ * The rows of the gas archive's table, from its whole tags (F-359): the table its caption is in,
+ * or the first after its heading ("Table 1."), found in the page's text only, never in an
+ * attribute, a comment or a script. Every row and cell closed, nothing but the table's own tags
+ * outside its cells, no comment, script or table inside it, or the archive is refused.
+ */
+function archiveRows(html: string): Cell[][] | null {
+  const tokens: HtmlToken[] = [];
+  const open: number[] = [];
+  // The elements open before the archive, each with its token and whether it hides what it
+  // holds, as far as end tags say. Nothing a browser would close by itself is closed here, and an
+  // end tag never closes past an element that hides unless it names that element, so this errs
+  // toward refusing (F-359-R1-02, R2-01).
+  const elements: { name: string; at: number; hides: boolean }[] = [];
+  let archive: number | undefined;
+  let ancestors = 0;
+  let depth = 0;
+  let caption = false;
+  for (const token of htmlTokens(html)) {
+    tokens.push(token);
+    if (
+      !caption &&
+      token.kind === 'text' &&
+      html.slice(token.start, token.end).includes('Table 1.')
+    ) {
+      caption = true;
+      archive = open.at(-1);
+      if (archive !== undefined) {
+        depth = 1;
+        ancestors = lastIndex(elements, (e) => e.at === archive);
+      }
+      continue;
+    }
+    if (token.kind !== 'start' && token.kind !== 'end') continue;
+    if (archive === undefined) {
+      if (token.kind === 'end') {
+        const at = lastIndex(elements, (e) => e.name === token.name);
+        if (at >= 0 && !elements.slice(at + 1).some((e) => e.hides)) elements.length = at;
+      }
+      if (token.name === 'table' && token.kind === 'start' && caption) {
+        archive = tokens.length - 1;
+        ancestors = elements.length;
+        depth = 1;
+        continue;
+      }
+      if (token.kind === 'start' && !VOID.has(token.name)) {
+        elements.push({
+          name: token.name,
+          at: tokens.length - 1,
+          hides:
+            HIDING.has(token.name) || token.attributes.some((a) => a === 'hidden' || a === 'style'),
+        });
+      }
+      if (token.name === 'table') {
+        if (token.kind === 'start') open.push(tokens.length - 1);
+        else open.pop();
+      }
+      continue;
+    }
+    if (token.name !== 'table') continue;
+    depth += token.kind === 'start' ? 1 : -1;
+    if (depth === 0) break;
+  }
+  if (archive === undefined) return null;
+  if (depth !== 0) throw new PriceSheetError('the gas price archive’s table does not end');
+  // Nothing around the archive, nor its own tag, may hide it: a hidden draft before the table
+  // shown is refused, never read (F-359-R1-02).
+  const tag = (at: number) => {
+    const token = tokens[at];
+    return token?.kind === 'start' ? token : null;
+  };
+  const own = tag(archive);
+  if (
+    !own ||
+    /[<>]/.test(html.slice(own.start + 1, own.end - 1)) ||
+    !own.attributes.every((a) => PART_ATTRIBUTES.has(a)) ||
+    elements.slice(0, ancestors).some((e) => e.hides)
+  ) {
+    throw new PriceSheetError(NOT_PLAIN);
+  }
+
+  const rows: Cell[][] = [];
+  let row: Cell[] | null = null;
+  let cell: { name: string; from: number; text: string; plain: boolean } | null = null;
+  let inCaption = false;
+  for (const token of tokens.slice(archive + 1, -1)) {
+    if (token.kind === 'comment' || token.kind === 'raw') throw new PriceSheetError(NOT_PLAIN);
+    if (token.kind === 'text') {
+      if (cell) cell.text += html.slice(token.start, token.end);
+      if (cell || inCaption || /^[\t\n\f\r ]*$/.test(html.slice(token.start, token.end))) continue;
+      throw new PriceSheetError(NOT_PLAIN);
+    }
+    // A tag with markup in its quoted attributes: the cells' text is read with tags removed
+    // (F-356-R1-02).
+    if (/[<>]/.test(html.slice(token.start + 1, token.end - 1))) {
+      throw new PriceSheetError(MARKUP);
+    }
+    if (token.name === 'table') throw new PriceSheetError(TABLE_IN_TABLE);
+    const part = TABLE_PARTS.has(token.name);
+    if (part && !token.attributes.every((a) => PART_ATTRIBUTES.has(a))) {
+      throw new PriceSheetError(NOT_PLAIN);
+    }
+    if (cell) {
+      if (!part) {
+        cell.plain &&= PLAIN_TAGS.has(token.name) && token.attributes.length === 0;
+        cell.text += ' ';
+        continue;
+      }
+      if (token.kind !== 'end' || token.name !== cell.name) throw new PriceSheetError(NOT_PLAIN);
+      row?.push({ html: html.slice(cell.from, token.start), text: cell.text, plain: cell.plain });
+      cell = null;
+      continue;
+    }
+    if (inCaption) {
+      if (token.name === 'caption' && token.kind === 'end') inCaption = false;
+      else if (part) throw new PriceSheetError(NOT_PLAIN);
+      continue;
+    }
+    const opening = token.kind === 'start';
+    if (token.name === 'tr') {
+      if (opening === (row !== null)) throw new PriceSheetError(NOT_PLAIN);
+      if (row) rows.push(row);
+      row = opening ? [] : null;
+    } else if (token.name === 'td' || token.name === 'th') {
+      if (!opening || !row) throw new PriceSheetError(NOT_PLAIN);
+      cell = { name: token.name, from: token.end, text: '', plain: true };
+    } else if (token.name === 'caption' && opening && !row) {
+      inCaption = true;
+    } else if (!part || token.name === 'caption' || row) {
+      throw new PriceSheetError(NOT_PLAIN);
+    }
+  }
+  if (row || cell || inCaption) throw new PriceSheetError(NOT_PLAIN);
+  return rows;
+}
+
+/** A header cell's words: its tags removed, its spaces made one, in lower case. */
+const heading = (cell: Cell) =>
+  decodeReferences(cell.text).replace(/\s+/g, ' ').trim().toLowerCase();
+
 /**
  * The gas reference prices of the province's price archive (Table 1 of
  * https://www.alberta.ca/alberta-natural-gas-reference-price): one row a year, twelve months.
- * Months not yet published are blank and left out. A row whose first cell holds a digit is a
- * year row: its year written plainly and twelve months, or the archive is refused, naming the
- * row (F-356); a table inside the table refuses it too, as its rows cannot be told apart (D1-04).
+ * The table is read from whole tags (F-359). Its first row reads Year, then January to December,
+ * in order, or the archive is refused (F-359-D1-01; the owner, 2026-12-01); every row after it is
+ * a year row: its year written plainly and twelve months, or the archive is refused, naming the
+ * row (F-356); a table inside the table refuses it too (D1-04). A header or price cell holds the
+ * text and bare inline tags only (F-359-D1-02; the owner, 2026-12-01). Months not yet published
+ * are blank and left out. Every year from 1994 to the last is there once, or the archive is
+ * refused.
  */
 export function gasReferenceTable(html: string): PriceRow[] {
-  const start = html.indexOf('Table 1.');
-  if (start < 0) return [];
-  // The archive's own table: the one its caption is in, or the first after its heading
-  // (F-356-R1-03); from its opening tag to the first closing one.
-  const opens = [...html.matchAll(/<table\b/gi)].map((m) => m.index);
-  const closes = [...html.matchAll(/<\/table\s*>/gi)].map((m) => m.index);
-  const before = opens.filter((i) => i < start).at(-1);
-  const inside = before !== undefined && !closes.some((i) => i > before && i < start);
-  const open = inside ? before : opens.find((i) => i > start);
-  if (open === undefined) return [];
-  const end = closes.find((i) => i > open);
-  const table = html.slice(open, end);
-  if ((table.match(/<table\b/gi) ?? []).length > 1) {
-    throw new PriceSheetError('the gas price archive holds a table inside its table');
-  }
-  // A tag with markup in its quoted attributes would end a row or a cell early (F-356-R1-02).
-  if ((table.match(WHOLE_TAG) ?? []).some((tag) => /[<>]/.test(tag.slice(1, -1)))) {
-    throw new PriceSheetError('the gas price archive holds markup inside an attribute');
+  const table = archiveRows(html);
+  if (table === null) return [];
+  const [header, ...yearRows] = table;
+  if (
+    header?.length !== 13 ||
+    !header.every((cell, i) => cell.plain && heading(cell) === HEADINGS[i])
+  ) {
+    throw new PriceSheetError(HEADER);
   }
   const rows: PriceRow[] = [];
-  let position = 0;
-  for (const row of table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-    position++;
-    const raw = [...(row[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1] ?? '');
-    const first = raw[0];
-    if (first === undefined) continue;
-    const found = yearOf(first);
-    if (found === 'none') continue;
-    if (found === 'refused' || raw.length !== 13) {
+  const years = new Set<number>();
+  yearRows.forEach((raw, index) => {
+    const position = index + 2;
+    const found = raw[0] === undefined ? 'refused' : yearOf(raw[0].html);
+    if (typeof found !== 'object' || raw.length !== 13) {
       throw new PriceSheetError(
         `row ${String(position)} of the gas price archive: its year is not written plainly, or it has not twelve months`,
       );
     }
     const year = found.year;
-    if (year < 1994 || year > 2100) continue;
-    const cells = raw.map((c) => cellText(c, ' '));
-    cells.slice(1).forEach((cell, i) => {
+    if (year < 1994 || year > 2100) return;
+    if (years.has(year)) {
+      throw new PriceSheetError(`the gas price archive has two rows for ${String(year)}`);
+    }
+    years.add(year);
+    raw.slice(1).forEach((cell, i) => {
       const month = monthKey(year, i + 1);
+      // Its text as the tokenizer read it: a visible `<` stays in it (F-359-R1-01).
+      const text = cellWords(cell.text);
       // A blank cell is a month not yet published; anything else is a price read exactly, or the
       // archive is refused, naming the month only (F-332-5-R1-02).
-      if (cell === '') return;
-      const price = priceOf(cell);
+      if (cell.plain && text === '') return;
+      const price = cell.plain ? priceOf(text) : null;
       if (price === null) {
         throw new PriceSheetError(
           `${month}: the gas reference price is not in a form the reader takes`,
@@ -235,6 +570,12 @@ export function gasReferenceTable(html: string): PriceRow[] {
       }
       rows.push({ series: 'gas_reference', month, price });
     });
+  });
+  const last = Math.max(...years);
+  for (let year = 1994; year < last; year++) {
+    if (!years.has(year)) {
+      throw new PriceSheetError(`the gas price archive has no row for ${String(year)}`);
+    }
   }
   return rows;
 }
