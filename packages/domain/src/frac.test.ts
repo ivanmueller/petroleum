@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fracWells, fromThousandths, isRealDay, thousandths } from './frac';
+import { fracWells, fromThousandths, isRealDay, LISTED_PROBLEMS, thousandths } from './frac';
 
 // The AER's frac file read into one line per well event (F-288). Made-up wells; the layout is
 // the AER's own (SummaryChemical-WaterUse.csv, pipe-delimited, disclaimer lines first).
@@ -72,7 +72,7 @@ describe('amounts', () => {
 
 describe('the frac file', () => {
   it("counts a component's tonnes once however many ingredients it lists", () => {
-    const { wells, skipped } = fracWells(
+    const { wells } = fracWells(
       file(
         line({ name: 'RCS 20/40', amount: '59.100', ingredient: 'aluminum oxide' }),
         line({ name: 'RCS 20/40', amount: '59.100', ingredient: 'silica crystalline' }),
@@ -80,7 +80,6 @@ describe('the frac file', () => {
         line({ type: 'Carrier Fluid', name: 'Water', unit: 'm3', amount: '1000.000' }),
       ),
     );
-    expect(skipped).toBe(0);
     expect(wells).toEqual([
       {
         uwi: '00/11-23-030-27W4/0',
@@ -142,11 +141,8 @@ describe('the frac file', () => {
     expect(wells[0]?.suspect).toBe(true);
   });
 
-  it('skips unreadable lines, counts other units, and stops on a changed file', () => {
-    const read = fracWells(
-      file(line({ uwi: 'not a uwi' }), line({ unit: 'Kilograms' }), line({ start: 'NULL' })),
-    );
-    expect(read.skipped).toBe(2);
+  it('counts other units, and stops on a changed file', () => {
+    const read = fracWells(file(line({}), line({ unit: 'Kilograms' })));
     expect(read.otherUnits).toBe(1);
     expect(() => fracWells(['Disclaimer', 'Well_Licence_Number|UWI'])).toThrow(/has changed/);
     expect(() => fracWells(['Disclaimer'])).toThrow(/no header/);
@@ -204,24 +200,97 @@ describe('a date that is not a real day (F-333)', () => {
       expect(isRealDay(day), day).toBe(false);
   });
 
-  it('refuses the file, naming only the line number', () => {
+  it('refuses the file, naming the line and the column only', () => {
     // Line 1 is the AER's title, 2 the disclaimer, 3 the header, 4 the first frac line.
-    const bad = () => fracWells(file(line({}), line({ end: '2030-02-30' })));
-    expect(bad).toThrow("The frac file's line 5 has a date that is not a real day.");
-    expect(() => fracWells(file(line({ start: '2031-02-29' })))).toThrow(/line 4 /);
-  });
-
-  it('refuses it whatever else is wrong with the line, if it has the file’s width', () => {
-    expect(() => fracWells(file(line({ uwi: 'not a well', start: '2025-04-31' })))).toThrow(
-      /line 4 /,
+    expect(() => fracWells(file(line({}), line({ end: '2030-02-30' })))).toThrow(
+      'The frac file has 1 line that cannot be read: line 5 (End_Date not a real day).',
+    );
+    expect(() => fracWells(file(line({ start: '2031-02-29' })))).toThrow(
+      /line 4 \(Start_Date not a real day\)/,
     );
   });
+});
 
-  it('still skips a line whose date is not in the form, or that has the wrong width', () => {
-    const { skipped, wells } = fracWells(
-      file(line({}), line({ start: 'NULL' }), `${line({ start: '2025-04-31' })}|extra`),
+describe('a line that cannot be read refuses the file (F-333-4)', () => {
+  const refusal = (...lines: string[]) => {
+    try {
+      fracWells(file(...lines));
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return 'read';
+  };
+
+  it('names each column at fault, never its value', () => {
+    expect(refusal(line({ uwi: 'XYZZY-WELL' }))).toBe(
+      'The frac file has 1 line that cannot be read: line 4 (UWI).',
     );
-    expect(skipped).toBe(2);
-    expect(wells).toHaveLength(1);
+    expect(refusal(line({ start: 'NULL' }))).toMatch(/line 4 \(Start_Date\)/);
+    expect(refusal(line({ end: '' }))).toMatch(/line 4 \(End_Date\)/);
+    expect(refusal(line({ submitted: 'XYZZY' }))).toMatch(/line 4 \(Last_Submission_Date\)/);
+    expect(refusal(line({ submitted: '2030-02-30 10:00:00.000' }))).toMatch(
+      /line 4 \(Last_Submission_Date not a real day\)/,
+    );
+    expect(refusal(line({ uwi: 'XYZZY-WELL', start: 'NULL' }))).toMatch(
+      /line 4 \(UWI, Start_Date\)/,
+    );
+    expect(refusal(`${line({ uwi: 'XYZZY-WELL' })}|extra`)).toMatch(/line 4 \(field count\)/);
+    expect(refusal(line({ uwi: 'XYZZY-WELL' }), line({ submitted: 'XYZZY' }))).not.toMatch(/XYZZY/);
+  });
+
+  it('never merges two reports whose submission dates cannot be read (F-333-4-D1-01)', () => {
+    expect(
+      refusal(
+        line({ submitted: '', water: '100.000' }),
+        line({ submitted: '', start: '2030-06-01', end: '2030-06-02', water: 'NULL' }),
+      ),
+    ).toMatch(/2 lines that cannot be read: line 4 \(Last_Submission_Date\), line 5/);
+  });
+
+  it('refuses a submission date with anything after its time, so two reports never share a key (F-333-4-R1-01)', () => {
+    expect(
+      refusal(
+        line({ submitted: '2030-02-01 TBA', water: '100.000' }),
+        line({
+          submitted: '2030-02-01 TBA',
+          start: '2030-06-01',
+          end: '2030-06-02',
+          water: 'NULL',
+        }),
+      ),
+    ).toMatch(/2 lines that cannot be read: line 4 \(Last_Submission_Date\), line 5/);
+    expect(refusal(line({ submitted: '2030-02-01 25:00:00.000' }))).toMatch(
+      /\(Last_Submission_Date\)/,
+    );
+    expect(refusal(line({ submitted: '2030-02-01 10:00:00.000 x' }))).toMatch(
+      /\(Last_Submission_Date\)/,
+    );
+    expect(refusal(line({ start: '2030-01-02 later' }))).toMatch(/\(Start_Date\)/);
+    expect(refusal(line({ submitted: '2030-02-01T10:00:00' }))).toBe('read');
+    expect(refusal(line({ submitted: '2030-02-01' }))).toBe('read');
+  });
+
+  it('lists the first lines in the error, and reports every one as found', () => {
+    const bad = Array.from({ length: LISTED_PROBLEMS + 3 }, () => line({ uwi: 'x' }));
+    const heard: number[] = [];
+    expect(() =>
+      fracWells(file(line({}), ...bad), (n, reasons) => {
+        expect(reasons).toEqual(['UWI']);
+        heard.push(n);
+      }),
+    ).toThrow(/23 lines that cannot be read: line 5 \(UWI\), .*line 24 \(UWI\), and 3 more\.$/);
+    expect(heard).toHaveLength(LISTED_PROBLEMS + 3);
+    expect(heard.at(-1)).toBe(27);
+  });
+
+  it('reads a bare date, and still ignores blank lines and the lines before the header', () => {
+    const { wells } = fracWells([
+      'Some title|with|bars',
+      HEADER,
+      '',
+      line({}).replace('|2030-01-02 00:00:00.000|', '|2030-01-02|'),
+      '   ',
+    ]);
+    expect(wells[0]).toMatchObject({ firstFracDate: '2030-01-02', fracs: 1 });
   });
 });

@@ -13,7 +13,12 @@
  */
 
 const UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/;
-const DAY = /^(\d{4}-\d{2}-\d{2})[ T]/;
+// The whole field: a day, alone or with a time of day as the AER writes it (2030-02-01 10:00:00.000).
+// Nothing else may follow: the submission's is the report's key (F-333-4-R1-01).
+const DAY = /^(\d{4}-\d{2}-\d{2})(?:[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?)?$/;
+
+/** Unreadable lines listed by line number in the error; every one is reported as found. */
+export const LISTED_PROBLEMS = 20;
 const AMOUNT = /^\d{1,9}(?:\.\d{1,6})?$/;
 
 /**
@@ -98,8 +103,6 @@ export interface FracWell {
 
 export interface FracRead {
   wells: FracWell[];
-  /** Lines that could not be read (a wrong number of fields, a malformed UWI or date). */
-  skipped: number;
   /** Proppant lines in a unit other than metric tonnes, left out. */
   otherUnits: number;
 }
@@ -151,10 +154,20 @@ function addDays(day: string, days: number): string {
  * Reads the file's lines (the AER's disclaimer lines first, then a header) into one line per
  * well event. A component's tonnes are written on each of its ingredient lines: counted once.
  */
-export function fracWells(lines: Iterable<string>): FracRead {
+/**
+ * A frac line that cannot be read refuses the whole file (F-333-4; the owner, 2026-12-01): a line
+ * skipped could drop a report, and the well's water or proppant would then look complete.
+ * `report` hears of each unreadable line as it is found (its number and the columns at fault,
+ * never a value), so every one can be logged; the error names the first LISTED_PROBLEMS.
+ */
+export function fracWells(
+  lines: Iterable<string>,
+  report: (line: number, reasons: string[]) => void = () => undefined,
+): FracRead {
   let index: Record<Column, number> | null = null;
   let width = 0;
-  let skipped = 0;
+  let unreadable = 0;
+  const listed: string[] = [];
   let otherUnits = 0;
   const wells = new Map<string, WellParts>();
   let lineNumber = 0;
@@ -183,18 +196,29 @@ export function fracWells(lines: Iterable<string>): FracRead {
     const uwi = get('UWI');
     const start = DAY.exec(get('Start_Date'))?.[1];
     const end = DAY.exec(get('End_Date'))?.[1];
-    // A frac line (the file's width) with a date in the form but not a real day refuses the file
-    // (F-333; the owner, 2026-11-30): named by its line number only, never its contents.
-    if (
-      fields.length === width &&
-      ((start !== undefined && !isRealDay(start)) || (end !== undefined && !isRealDay(end)))
-    ) {
-      throw new Error(
-        `The frac file's line ${String(lineNumber)} has a date that is not a real day.`,
-      );
+    const submitted = DAY.exec(get('Last_Submission_Date'))?.[1];
+    // Each reason names a column, never its value. A line of the wrong width has only that reason:
+    // its other fields cannot be located.
+    const reasons: string[] = [];
+    if (fields.length !== width) reasons.push('field count');
+    else {
+      if (!UWI.test(uwi)) reasons.push('UWI');
+      for (const [column, day] of [
+        ['Start_Date', start],
+        ['End_Date', end],
+        // The report's key: two reports with an unreadable one would merge (F-333-4-D1-01).
+        ['Last_Submission_Date', submitted],
+      ] as const) {
+        if (day === undefined) reasons.push(column);
+        else if (!isRealDay(day)) reasons.push(`${column} not a real day`);
+      }
     }
-    if (fields.length !== width || !UWI.test(uwi) || !start || !end) {
-      skipped += 1;
+    if (reasons.length > 0 || !start || !end) {
+      unreadable += 1;
+      report(lineNumber, reasons);
+      if (listed.length < LISTED_PROBLEMS) {
+        listed.push(`line ${String(lineNumber)} (${reasons.join(', ')})`);
+      }
       continue;
     }
     let well = wells.get(uwi);
@@ -253,6 +277,12 @@ export function fracWells(lines: Iterable<string>): FracRead {
     sub.components.set(component, { start, tonnes, hint: hint || (before?.hint ?? false) });
   }
   if (index === null) throw new Error('The frac file has no header line.');
+  if (unreadable > 0) {
+    const more = unreadable - listed.length;
+    throw new Error(
+      `The frac file has ${String(unreadable)} line${unreadable === 1 ? '' : 's'} that cannot be read: ${listed.join(', ')}${more > 0 ? `, and ${String(more)} more` : ''}.`,
+    );
+  }
 
   const out: FracWell[] = [];
   for (const [uwi, well] of wells) {
@@ -299,5 +329,5 @@ export function fracWells(lines: Iterable<string>): FracRead {
     });
   }
   out.sort((a, b) => a.uwi.localeCompare(b.uwi));
-  return { wells: out, skipped, otherUnits };
+  return { wells: out, otherUnits };
 }
