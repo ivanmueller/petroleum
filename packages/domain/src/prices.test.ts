@@ -102,9 +102,31 @@ describe('gasReferenceTable', () => {
     `<tr><td><a href="https://open.alberta.ca/publications/x-${year}">${year}</a></td>${cells
       .map((c) => `<td class="goa-table-number">${c}</td>`)
       .join('')}</tr>`;
+  // The header, as the province writes it (F-359-D1-01), and the years between 1994 and 2026,
+  // blank (D1-04).
+  const HEAD = `<tr><th>Year</th>${[
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ]
+    .map((m) => `<th>${m}</th>`)
+    .join('')}</tr>`;
+  const blankYears = Array.from({ length: 31 }, (_, i) =>
+    row(String(2025 - i), Array<string>(12).fill('&nbsp;')),
+  ).join('\n');
   const html = `<p>Chart</p><table><tr><td>January</td><td>9.99</td></tr></table>
-    <p><strong>Table 1.</strong>&nbsp;Monthly prices</p><table class="table"><thead><tr><th>Year</th></tr></thead><tbody>
+    <p><strong>Table 1.</strong>&nbsp;Monthly prices</p><table class="table"><thead>${HEAD}</thead><tbody>
     ${row('2026', ['1.11', '2.22', ...Array<string>(10).fill('&nbsp;')])}
+    ${blankYears}
     ${row('1994', ['3.33', '4.44', '5.55', '6.66', '7.77', '8.88', '1.01', '1.02', '1.03', '1.04', '1.05', '1.06'])}
     </tbody></table><p><strong>Table 2.</strong></p><table><tr><td>1993</td></tr></table>`;
 
@@ -188,7 +210,6 @@ describe('gasReferenceTable', () => {
         // Any block, not only the ones a list would name (F-356-D1-01).
         '20<section>26</section>',
         '20<pre>26</pre>',
-        '20<!-- -->26',
         '20 26',
         '20&nbsp;26',
         '20\n26',
@@ -263,13 +284,188 @@ describe('gasReferenceTable', () => {
       );
     });
 
-    it('skips a heading or note with no digit, and names no price in a refusal', () => {
-      const note = html.replace(
-        '<tbody>',
-        '<tbody><tr><td><em>Year</em></td><td>Jan</td></tr><tr><td><div>Note</div></td></tr>',
-      );
-      expect(gasReferenceTable(note)).toHaveLength(14);
+    // F-359-D1-01: after the header every row is a year row; a heading or a note is not read past.
+    it('refuses a heading or note row after the header, and names no price in a refusal', () => {
+      for (const extra of [
+        '<tr><td><em>Year</em></td><td>Jan</td></tr>',
+        '<tr><td><div>Note</div></td></tr>',
+      ]) {
+        expect(refusal(html.replace('<tbody>', `<tbody>${extra}`)), extra).toBe(ROW);
+      }
       expect(refusal(year('20<br>26'))).not.toMatch(/1\.11|2\.22|2026/);
+    });
+  });
+
+  // F-359: the table, its rows and cells are read from whole tags; what cannot be placed refuses.
+  describe('read from whole tags (F-359)', () => {
+    const refusal = (page: string) => {
+      try {
+        gasReferenceTable(page);
+      } catch (error) {
+        expect(error).toBeInstanceOf(PriceSheetError);
+        return (error as Error).message;
+      }
+      return 'read';
+    };
+    const NOT_PLAIN = 'the gas price archive is not written as a plain table';
+    const NOT_WHOLE = 'the gas price archive is not written as whole tags';
+    const HEADER = 'the gas price archive’s header is not the year and the twelve months in order';
+    const before = (markup: string) =>
+      html.replace('<p><strong>Table 1.', `${markup}<p><strong>Table 1.`);
+
+    it('refuses an end of table inside an attribute in the archive, never reads it short', () => {
+      // Before F-359 the table ended inside this title: 1994 was dropped with no word.
+      const cut = html.replace('>1995</a>', ' title="</table>">1995</a>');
+      expect(refusal(cut)).toBe('the gas price archive holds markup inside an attribute');
+      for (const quoted of ["title='</tr><tr>'", 'data-x="<td>"']) {
+        expect(refusal(html.replace('>1995</a>', ` ${quoted}>1995</a>`)), quoted).toBe(
+          'the gas price archive holds markup inside an attribute',
+        );
+      }
+    });
+
+    it('reads the archive whole past markup in an attribute, a comment or a script before it', () => {
+      for (const markup of [
+        '<p title="Table 1. </table><table><tr><td>1999</td>">x</p>',
+        "<div data-x='</table>' class=a/b=c>y</div>",
+        '<p x"y="</table>">z</p>',
+        '<!-- Table 1. <table><tr><td>1999</td></tr> -->',
+        // `<!-->` and `<!--->` are whole, empty comments.
+        '<!--> <!---> <!-- Table 1. <table> -->',
+        '<script>var s = "</table> Table 1. <table>";</script>',
+        '<style>p::after { content: "</table>"; }</style>',
+        '<?xml version="1.0"?><!DOCTYPE html></>',
+        '<p>1 < 2</p>',
+      ]) {
+        expect(gasReferenceTable(before(markup)), markup).toHaveLength(14);
+      }
+    });
+
+    it('reads tags in any case, and a year in a row heading', () => {
+      const shouting = html
+        .replaceAll('<td class="goa-table-number">', '<TD class="goa-table-number">')
+        .replaceAll('</td>', '</TD >')
+        .replaceAll('<tr>', '<Tr>')
+        .replace('</tbody></table>', '</tbody></TABLE >');
+      expect(gasReferenceTable(shouting)).toEqual(gasReferenceTable(html));
+      const heading = html.replace(/<td>(<a [^>]*>2026<\/a>)<\/td>/, '<th scope="row">$1</th>');
+      expect(gasReferenceTable(heading)).toEqual(gasReferenceTable(html));
+    });
+
+    it('refuses a table that is not written plainly', () => {
+      for (const [name, page] of [
+        ['a comment in a cell', html.replace('>2026</a>', '>20<!-- -->26</a>')],
+        ['a comment between rows', html.replace('<tbody>', '<tbody><!-- note -->')],
+        ['a script in a cell', html.replace('1.11', '1.11<script>x</script>')],
+        ['a style', html.replace('<tbody>', '<tbody><style>td {}</style>')],
+        ['a row left open', html.replace('1.11</td>', '1.11</td><tr>')],
+        ['a cell left open', html.replace('1.11</td>', '1.11')],
+        ['a cell outside a row', html.replace('<tbody>', '<tbody><td>x</td>')],
+        ['an end of row with none open', html.replace('<tbody>', '<tbody></tr>')],
+        ['a cell closed by another name', html.replace('<th>May</th>', '<th>May</td>')],
+        ['text outside the cells', html.replace('<tbody>', '<tbody>x')],
+        ['a block outside the cells', html.replace('<tbody>', '<tbody><div></div>')],
+        ['a hidden row', html.replace('<tr><td><a', '<tr hidden><td><a')],
+        [
+          'a styled cell',
+          html.replace('<td class="goa-table-number">1.11', '<td style="color:red">1.11'),
+        ],
+        [
+          'a cell spanning two rows',
+          html.replace('<td class="goa-table-number">1.11', '<td rowspan="2">1.11'),
+        ],
+        ['a caption in a row', html.replace('1.11</td>', '1.11</td><caption>x</caption>')],
+      ] as const) {
+        expect(refusal(page), name).toBe(NOT_PLAIN);
+      }
+    });
+
+    it('refuses a page left open before the archive ends, or the archive with no end', () => {
+      for (const [name, page] of [
+        // No other single quote on the page: the value never ends.
+        ['a tag', before("<p title='x>y")],
+        ['a comment', before('<!-- x')],
+        ['a script', before('<script>x')],
+        ['a script with a comment in it', before('<script><!-- x</script>')],
+        ['plain text to the end', before('<plaintext>')],
+      ] as const) {
+        expect(refusal(page.replace(/<\/tbody>[\s\S]*$/, '</tbody>' + '</table>')), name).toBe(
+          NOT_WHOLE,
+        );
+      }
+      expect(refusal(html.replace(/<\/tbody><\/table>[\s\S]*$/, '</tbody>'))).toBe(
+        'the gas price archive’s table does not end',
+      );
+      // A comment ends at `--!>` too, as in a browser: the table after it is open at the caption.
+      expect(refusal(before('<!-- x --!><table> -->'))).toBe(
+        'the gas price archive’s table does not end',
+      );
+      // Anything left open after the archive is not read.
+      expect(gasReferenceTable(`${html}<p title="x`)).toHaveLength(14);
+    });
+
+    // F-359-D1-01: months are placed by the header the province writes, or the archive refused.
+    it('refuses a header that is not Year, then January to December in order', () => {
+      for (const [name, page] of [
+        [
+          'two months swapped',
+          html.replace('<th>January</th><th>February</th>', '<th>February</th><th>January</th>'),
+        ],
+        ['a month short', html.replace('<th>December</th>', '')],
+        ['a month abbreviated', html.replace('<th>March</th>', '<th>Mar</th>')],
+        ['a month hidden', html.replace('<th>April</th>', '<th><span hidden>April</span></th>')],
+        [
+          'a header below the years',
+          html.replace(
+            '<thead><tr><th>Year</th>',
+            '<thead><tr><th>Note</th></tr><tr><th>Year</th>',
+          ),
+        ],
+      ] as const) {
+        expect(refusal(page), name).toBe(HEADER);
+      }
+      expect(refusal(html.replace('<th>June</th>', '<th colspan="2">June</th>'))).toBe(NOT_PLAIN);
+      const written = html
+        .replace('<th>January</th>', '<th> <strong>JANUARY</strong>&nbsp;</th>')
+        .replace('<th>Year</th>', '<td class="h">year</td>');
+      expect(gasReferenceTable(written)).toEqual(gasReferenceTable(html));
+    });
+
+    // F-359-D1-02: a price cell holds the number and bare inline tags only.
+    it('refuses a price cell holding markup the page does not show as it is', () => {
+      const blank = '<td class="goa-table-number">&nbsp;</td>';
+      for (const cell of [
+        '<template>7.25</template>',
+        '<span hidden>7.25</span>',
+        '<span class="x">7.25</span>',
+        '<sup>7.25</sup>',
+        '<div>7.25</div>',
+        '<template></template>',
+      ]) {
+        expect(
+          refusal(html.replace(blank, `<td class="goa-table-number">${cell}</td>`)),
+          cell,
+        ).toBe('2026-03: the gas reference price is not in a form the reader takes');
+      }
+      expect(gasReferenceTable(html.replace('1.11', '<b><i>1.11</i></b>'))[0]?.price).toBe('1.11');
+    });
+
+    it('refuses a year given twice or missing, naming the year only', () => {
+      expect(refusal(html.replace('>1995</a>', '>1996</a>'))).toBe(
+        'the gas price archive has two rows for 1996',
+      );
+      expect(refusal(html.replace(/<tr><td><a [^>]*>2003<\/a><\/td>.*?<\/tr>/, ''))).toBe(
+        'the gas price archive has no row for 2003',
+      );
+    });
+
+    it('reads a large page in one pass', () => {
+      const started = Date.now();
+      expect(refusal(before(`<p title='${'<'.repeat(2_000_000)}`))).toBe(NOT_WHOLE);
+      // A quote not after `=` is part of a name, never the start of a value.
+      expect(gasReferenceTable(before(`<p ${'"a '.repeat(500_000)}>x</p>`))).toHaveLength(14);
+      expect(gasReferenceTable(before(`<p ${'a=b '.repeat(100_000)}>x</p>`))).toHaveLength(14);
+      expect(Date.now() - started).toBeLessThan(2000);
     });
   });
 });
