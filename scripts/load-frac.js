@@ -44,7 +44,7 @@ async function download() {
     try {
       const response = await fetch(SOURCE_URL, {
         redirect: 'manual',
-        headers: { 'user-agent': 'grain-trading-platform frac loader' },
+        headers: { 'user-agent': 'petroleum frac loader' },
         signal: globalThis.AbortSignal.timeout(600_000),
       });
       if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
@@ -196,11 +196,24 @@ export function sqlFor({ wells, skipped, sourceDate }, grainBytes) {
   return [
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
+    // A shorter file never replaces a fuller one (F-333-2-R1-02; the owner, 2026-12-01): more than
+    // 1% fewer wells than the last load is refused, before anything is written, under the lock.
+    // The two counts are printed first (counts only), then the refusal's code.
+    `select 'Wells in this file: ${String(lines.length)}; in the last load: ' || coalesce((select wells::text from petro.frac_loads order by id desc limit 1), 'none') as wells;`,
+    'do $$',
+    'begin',
+    `  if ${String(lines.length)}::bigint * 100 < 99 * coalesce((select wells from petro.frac_loads order by id desc limit 1), 0)::bigint then`,
+    "    raise exception 'More than 1 percent fewer wells than the last load; nothing was loaded.' using errcode = 'PF001';",
+    '  end if;',
+    'end',
+    '$$;',
     'truncate petro.frac_wells;',
     'copy petro.frac_wells (uwi, licence_number, first_frac_date, last_frac_date, fracs, stages, water_m3, water_unknown_reports, proppant_t, upgrade_hint_t, refrac_proppant_t, proppant_unknown_components, refrac_unknown_components, max_tvd_m, suspect) from stdin with (format csv);',
     ...lines,
     '\\.',
-    `insert into petro.frac_loads (source_url, source_date, wells, skipped) values ('${SOURCE_URL}', ${date}, ${String(lines.length)}, 0);`,
+    // The load's number before the commit, so a run that fails after it can be checked against
+    // petro.frac_loads, read only, before any retry (F-333-2-D1-03).
+    `insert into petro.frac_loads (source_url, source_date, wells, skipped) values ('${SOURCE_URL}', ${date}, ${String(lines.length)}, 0) returning 'Load ' || id || ' written; it is in place only if this run ends without an error.' as load;`,
     'do $$',
     'begin',
     `  if pg_database_size(current_database()) + ${String(grainBytes)} > ${String(BUDGET_BYTES)} then`,
@@ -208,8 +221,9 @@ export function sqlFor({ wells, skipped, sourceDate }, grainBytes) {
     '  end if;',
     'end',
     '$$;',
-    'commit;',
+    // The summary inside the transaction: an error in it undoes the load (F-333-2-D1-03).
     "select count(*) as wells, count(*) filter (where suspect) as suspect, min(first_frac_date) as first, max(last_frac_date) as last, pg_size_pretty(pg_total_relation_size('petro.frac_wells')) as size from petro.frac_wells;",
+    'commit;',
     '',
   ].join('\n');
 }
