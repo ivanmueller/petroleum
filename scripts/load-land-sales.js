@@ -7,7 +7,10 @@
 //
 // reads the department's page of notices and results, year by year from <first-year>, and saves
 // each sale's notice and results (their XML files) in <dir>, one request at a time, with the
-// page's links to the same documents as PDF files (documents.json; F-265).
+// page's links to the same documents as PDF files (documents.json; F-265), then the list of
+// every file the page listed (listed.json), written last. Any listed file the site does not
+// answer with a whole sale file, or any year's list that is not that year's, fails the step
+// and nothing more is written (F-334: the owner, 2026-12-01, the last good load stays).
 //
 //   node --experimental-strip-types scripts/load-land-sales.js sections <west> <south> <east> \
 //     <north> <out.ndjson>
@@ -20,6 +23,7 @@
 //
 // places each parcel's land on those sections, joins the results, and writes the SQL that
 // replaces the whole copy in one transaction. Parcels with no land in the area are left out.
+// Every file fetch listed must be in <dir> and read whole, or nothing is printed (F-334).
 // <grain-bytes> is the size of grain's database: the load is refused, and nothing changes, if
 // both databases together would pass 450 MB (docs/DECISIONS.md, 2026-11-19).
 //
@@ -34,7 +38,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { URLSearchParams } from 'node:url';
+import { URLSearchParams, pathToFileURL } from 'node:url';
 
 import { packLandShape } from '../packages/domain/src/land.ts';
 import {
@@ -60,6 +64,12 @@ const MAX_PAGES = 400;
 const FIRST_YEAR = 2003;
 /** Where `fetch` keeps the page's links to each sale's PDF files, for `sql`. */
 const DOCUMENTS_FILE = 'documents.json';
+/** Where `fetch` keeps the name of every sale file the page listed, once all are saved. */
+const LISTED_FILE = 'listed.json';
+/** A sale file's name: its sale date and its kind, a notice (PON) or results (PSR). */
+const SALE_NAME = /^(\d{4})(\d{2})(\d{2})(PON|PSR)$/;
+/** Downloads of one sale file that may come back as something else before the load is refused. */
+const FILE_ATTEMPTS = 3;
 
 function usage() {
   return [
@@ -126,47 +136,182 @@ export function saleYears(html) {
   return [...html.matchAll(/<option value=['"](\d{4})['"]/g)].map((m) => Number(m[1])).sort();
 }
 
-async function mainFetch(argv) {
-  const [dir, firstYear] = argv;
-  const first = /^\d{4}$/.test(firstYear ?? '') ? Number(firstYear) : Number.NaN;
-  const thisYear = new Date().getUTCFullYear();
-  if (!dir || !(first >= FIRST_YEAR && first <= thisYear)) fail(usage(), 2);
+/**
+ * Why a page of the department's list is not the one asked for, or null when it is: the whole
+ * page (its closing tag), its form's list of years, and either the current sales (no year
+ * chosen, no link to an earlier year's file) or the year asked for (chosen in the form, and
+ * every file linked of that year). A page with no sale file is never a year's list (F-334-D1-02).
+ */
+export function listingProblem(html, year) {
+  if (!/<\/html>\s*$/i.test(html)) return 'the page is not whole';
+  if (!/<select id=['"]ddlYear['"]/.test(html)) return 'the page has no list of years';
+  const files = saleFiles(html);
+  if (files.length === 0) return 'the page lists no sale file';
+  if (year === null) {
+    if (/<option value=['"]\d{4}['"] selected/.test(html)) return 'a year is chosen on the page';
+    if (files.some((f) => f.year !== null)) return 'the page links an earlier year';
+    return null;
+  }
+  if (!new RegExp(`<option value=['"]${String(year)}['"] selected`).test(html)) {
+    return `the page is not the list of ${String(year)}`;
+  }
+  if (files.some((f) => f.year !== String(year)))
+    return `the page links a year other than ${String(year)}`;
+  return null;
+}
+
+/**
+ * Why a body is not a whole sale file of its kind, or null (F-334-D1-01). Each reader finds
+ * whole records and passes over anything else, so the file is checked around it: its closing
+ * tag at the end, its sale date that of its name, and as many records read as the file opens.
+ * A notice's records are its contracts before the addenda (the addenda repeat them); results'
+ * are its parcels, each contract once. Exported for its tests.
+ */
+export function saleFileProblem(name, text) {
+  const m = SALE_NAME.exec(name);
+  if (!m) return 'its name is not a sale file';
+  const date = `${m[1]}-${m[2]}-${m[3]}`;
+  const body = text.trimEnd();
+  if (m[4] === 'PON') {
+    if (!body.endsWith('</PublicOfferingNotice>')) return 'it is not a whole notice';
+    const notice = parseSaleNotice(text);
+    if (!notice) return 'it cannot be read as a notice of petroleum and natural gas rights';
+    if (notice.saleDate !== date) return 'its sale date is not that of its name';
+    const head = text.split('<AddendaAndContacts>')[0] ?? '';
+    const opened = (head.match(/<Contract[\s/>]/g) ?? []).length;
+    if (opened === 0) return 'it lists no contract';
+    if (opened !== notice.parcels.length) {
+      return `${String(opened - notice.parcels.length)} of its ${String(opened)} contracts cannot be read`;
+    }
+    return null;
+  }
+  if (!body.endsWith('</ROOT>')) return 'it is not a whole results file';
+  const results = parseSaleResults(text);
+  if (!results) return 'it cannot be read as results of petroleum and natural gas rights';
+  if (results.saleDate !== date) return 'its sale date is not that of its name';
+  const opened = (text.match(/<Parcel[\s/>]/g) ?? []).length;
+  if (opened === 0) return 'it lists no parcel';
+  if (opened !== results.parcels.length) {
+    return `${String(opened - results.parcels.length)} of its ${String(opened)} parcels cannot be read`;
+  }
+  if (new Set(results.parcels.map((p) => p.contractNo)).size !== results.parcels.length) {
+    return 'it gives a contract twice';
+  }
+  return null;
+}
+
+/** The kind of answer a sale file's download gave, with no word of its content. */
+function answerKind(text) {
+  return text.length < 1000 ? 'a short page' : 'another file';
+}
+
+/**
+ * Every sale file the department's page lists from <first>, saved in <dir>; then the PDF links,
+ * then the list of names, last. Any list that is not the year asked for, a year from <first> to
+ * this one with no file, or a listed file the site does not answer with a whole sale file after
+ * FILE_ATTEMPTS downloads, throws, naming the year or the file, and nothing more is written.
+ * The site is reached only through `site.get` (and waits through `site.sleep`), for the tests.
+ */
+export async function fetchSaleFiles(dir, first, thisYear, site) {
+  // A fresh directory each time: files of an earlier fetch beside a failed one could pass for
+  // a whole set (F-334-R1-03).
+  if (readdirSync(dir).length > 0) {
+    throw new Error('The directory for the sale files is not empty; nothing was fetched.');
+  }
   const files = new Map();
   const documents = {};
-  const keep = (html) => {
+  const read = async (year, init) => {
+    let html;
+    try {
+      html = await (await site.get(PAGE_URL, init)).text();
+    } catch (error) {
+      throw new Error(
+        `The list of ${year === null ? 'current sales' : String(year)} could not be read (${error instanceof Error ? error.message : 'no answer'}); nothing was loaded.`,
+        { cause: error },
+      );
+    }
+    const problem = listingProblem(html, year);
+    if (problem)
+      throw new Error(
+        `The list of ${year === null ? 'current sales' : String(year)}: ${problem}; nothing was loaded.`,
+      );
     for (const file of saleFiles(html)) {
       if (Number(file.date.slice(0, 4)) >= first) files.set(`${file.date}${file.kind}`, file);
     }
     for (const [date, links] of Object.entries(saleDocumentLinks(html))) {
       if (Number(date.slice(0, 4)) >= first) documents[date] = { ...documents[date], ...links };
     }
+    return html;
   };
   // The page as it opens holds the current sales, and lists the earlier years it can be asked
   // for by its form.
-  const current = await (await get(PAGE_URL)).text();
-  keep(current);
+  const current = await read(null);
   for (const year of saleYears(current).filter((y) => y >= first)) {
-    await sleep(300);
-    const body = new URLSearchParams({ ddlYear: String(year), btnApply: '1' });
-    keep(await (await get(PAGE_URL, { method: 'POST', body })).text());
+    await site.sleep(300);
+    await read(year, {
+      method: 'POST',
+      body: new URLSearchParams({ ddlYear: String(year), btnApply: '1' }),
+    });
   }
-  if (files.size === 0) fail('The page listed no sale files; nothing was saved.');
-  let saved = 0;
-  for (const [name, file] of [...files.entries()].sort()) {
+  // Every year from the first has its sales: a year missing from the lists is a list lost.
+  const years = new Set([...files.keys()].map((name) => Number(name.slice(0, 4))));
+  for (let year = first; year <= thisYear; year += 1) {
+    if (!years.has(year))
+      throw new Error(`No sale file is listed for ${String(year)}; nothing was loaded.`);
+  }
+  // The page links each sale's notice and results as PDF and as XML alike (so on every page,
+  // 2026-12-01): a PDF linked with no XML beside it is an XML link lost (F-334-R1-01).
+  for (const [date, links] of Object.entries(documents)) {
+    for (const [kind, key] of [
+      ['PON', 'notice'],
+      ['PSR', 'results'],
+    ]) {
+      const name = `${date.replaceAll('-', '')}${kind}`;
+      if (links[key] && !files.has(name)) {
+        throw new Error(`The page links ${name} as PDF but not as XML; nothing was loaded.`);
+      }
+    }
+  }
+  const names = [...files.keys()].sort();
+  for (const name of names) {
+    const file = files.get(name);
     const query = new URLSearchParams({ s: 'png', id: name, ft: '.xml' });
     if (file.year) query.set('y', file.year);
-    const res = await get(`${SITE}/download/?${query.toString()}`);
-    const text = await res.text();
-    // A file the page links to but the site no longer has answers with a short page.
-    if (text.includes('<Parcel>') || text.includes('<Contract>')) {
-      writeFileSync(join(dir, `${name}.xml`), text);
-      saved += 1;
+    let reason = 'no answer';
+    let saved = false;
+    for (let attempt = 0; attempt < FILE_ATTEMPTS && !saved; attempt += 1) {
+      if (attempt > 0) await site.sleep(5000);
+      try {
+        const text = await (await site.get(`${SITE}/download/?${query.toString()}`)).text();
+        const problem = saleFileProblem(name, text);
+        if (problem === null) {
+          writeFileSync(join(dir, `${name}.xml`), text);
+          saved = true;
+        } else {
+          // A short page is what the site answers for a file it does not have.
+          reason = /^it (is not a whole|cannot be read)/.test(problem) ? answerKind(text) : problem;
+        }
+      } catch (error) {
+        reason = error instanceof Error ? error.message : 'no answer';
+      }
     }
-    await sleep(250);
+    if (!saved)
+      throw new Error(`The sale file ${name} could not be read (${reason}); nothing was loaded.`);
+    await site.sleep(250);
   }
   writeFileSync(join(dir, DOCUMENTS_FILE), JSON.stringify(documents));
+  writeFileSync(join(dir, LISTED_FILE), JSON.stringify(names));
+  return { listed: names.length, documents: Object.keys(documents).length };
+}
+
+async function mainFetch(argv) {
+  const [dir, firstYear] = argv;
+  const first = /^\d{4}$/.test(firstYear ?? '') ? Number(firstYear) : Number.NaN;
+  const thisYear = new Date().getUTCFullYear();
+  if (!dir || !(first >= FIRST_YEAR && first <= thisYear)) fail(usage(), 2);
+  const done = await fetchSaleFiles(dir, first, thisYear, { get, sleep });
   console.error(
-    `Sale files: ${String(files.size)} listed since ${String(first)}, ${String(saved)} saved; PDF links for ${String(Object.keys(documents).length)} sales.`,
+    `Sale files: ${String(done.listed)} listed since ${String(first)}, all saved; PDF links for ${String(done.documents)} sales.`,
   );
 }
 
@@ -282,25 +427,97 @@ function readDocuments(dir, sales) {
   return documents;
 }
 
+/**
+ * The sale files fetch listed, each read whole: the list must be fetch's, every file on it in
+ * <dir>, no other sale file beside them, and each one a whole sale file (F-334). Anything else
+ * refuses the load before any SQL is written.
+ */
+function readSaleFiles(dir) {
+  let listed;
+  try {
+    listed = JSON.parse(readFileSync(join(dir, LISTED_FILE), 'utf8'));
+  } catch {
+    fail(
+      'The list of sale files is missing or not in the form "fetch" writes; nothing was loaded.',
+      2,
+    );
+  }
+  if (
+    !Array.isArray(listed) ||
+    listed.length === 0 ||
+    !listed.every((name) => typeof name === 'string' && SALE_NAME.test(name)) ||
+    new Set(listed).size !== listed.length
+  ) {
+    fail('The list of sale files is not in the form "fetch" writes; nothing was loaded.', 2);
+  }
+  const names = new Set(listed);
+  for (const file of readdirSync(dir)) {
+    const name = file.replace(/\.xml$/, '');
+    if (file.endsWith('.xml') && !names.has(name)) {
+      fail(
+        `A sale file not on the list is among the files (${SALE_NAME.test(name) ? name : 'unnamed'}); nothing was loaded.`,
+        2,
+      );
+    }
+  }
+  const notices = new Map();
+  const results = new Map();
+  for (const name of [...names].sort()) {
+    const path = join(dir, `${name}.xml`);
+    if (!existsSync(path)) fail(`The listed sale file ${name} is missing; nothing was loaded.`, 2);
+    const text = readFileSync(path, 'utf8');
+    const problem = saleFileProblem(name, text);
+    if (problem) fail(`The sale file ${name} cannot be loaded: ${problem}; nothing was loaded.`, 2);
+    if (name.endsWith('PON')) notices.set(name.slice(0, 8), parseSaleNotice(text));
+    else results.set(name.slice(0, 8), parseSaleResults(text));
+  }
+  return { listed: names.size, notices, results };
+}
+
 function mainSql(argv) {
   const [dir, sectionsFile, west, south, east, north, grainBytes] = argv;
   const area = areaOf(west, south, east, north);
   const bytes = /^\d{1,15}$/.test(grainBytes ?? '') ? Number(grainBytes) : Number.NaN;
   if (!dir || !sectionsFile || !area || !Number.isSafeInteger(bytes)) fail(usage(), 2);
   const sections = readSections(sectionsFile);
+  const files = readSaleFiles(dir);
 
-  const names = readdirSync(dir).filter((name) => /^\d{8}(PON|PSR)\.xml$/.test(name));
+  // Joined by contract within a sale. Three things the department's own files hold (seen in
+  // them, 2026-12-01) are counted and named by file, not refused (F-334-D1-03): results in the
+  // first year loaded whose notice was listed the year before; results matching no contract of
+  // their notice; a held sale's contracts with no result. Results of a later year with no
+  // notice on the list are a notice lost, and refuse the load.
+  const firstYear = Math.min(
+    ...[...files.notices.keys(), ...files.results.keys()].map((d) => Number(d.slice(0, 4))),
+  );
   const results = new Map();
-  for (const name of names.filter((n) => n.includes('PSR'))) {
-    const read = parseSaleResults(readFileSync(join(dir, name), 'utf8'));
-    if (read) results.set(read.saleDate, new Map(read.parcels.map((p) => [p.contractNo, p])));
+  const unjoined = [];
+  const unmatched = [];
+  const noResult = [];
+  for (const [day, sale] of files.results) {
+    const notice = files.notices.get(day);
+    if (!notice && Number(day.slice(0, 4)) !== firstYear) {
+      fail(`The results ${day}PSR have no notice on the list; nothing was loaded.`, 2);
+    }
+    if (!notice) {
+      unjoined.push(`${day}PSR`);
+      continue;
+    }
+    const contracts = new Set(notice.parcels.map((p) => p.contractNo));
+    const other = sale.parcels.filter((p) => !contracts.has(p.contractNo)).length;
+    if (other > 0) unmatched.push(`${day}PSR ${String(other)}`);
+    const sold = new Map(sale.parcels.map((p) => [p.contractNo, p]));
+    const missing = notice.parcels.filter(
+      (p) => p.lands.length > 0 && !sold.has(p.contractNo),
+    ).length;
+    if (missing > 0) noResult.push(`${day}PON ${String(missing)}`);
+    results.set(sale.saleDate, sold);
   }
   const rows = [];
   const sales = [];
   let outside = 0;
-  for (const name of names.filter((n) => n.includes('PON')).sort()) {
-    const notice = parseSaleNotice(readFileSync(join(dir, name), 'utf8'));
-    if (!notice) continue;
+  for (const day of [...files.notices.keys()].sort()) {
+    const notice = files.notices.get(day);
     sales.push(notice.saleDate);
     const sold = results.get(notice.saleDate);
     const seen = new Set();
@@ -342,11 +559,15 @@ function mainSql(argv) {
       );
     }
   }
-  if (sales.length === 0) fail('No sale notice could be read; nothing was loaded.', 2);
+  if (sales.length === 0) fail('No sale notice is on the list; nothing was loaded.', 2);
   if (rows.length === 0) fail('No parcel of any sale lies in the area; nothing was loaded.', 2);
   sales.sort();
   console.error(
-    `Land sales: ${String(sales.length)} sales from ${sales[0]} to ${sales[sales.length - 1]}, ${String(results.size)} results files; ${String(rows.length)} parcels in the area, ${String(outside)} outside it.`,
+    `Land sales: ${String(files.listed)} files listed and read; ${String(sales.length)} sales from ${sales[0]} to ${sales[sales.length - 1]}, ${String(results.size)} results files; ${String(rows.length)} parcels in the area, ${String(outside)} outside it.`,
+  );
+  const named = (list) => (list.length > 0 ? list.join(', ') : 'none');
+  console.error(
+    `Results of the first year with no notice on the list: ${named(unjoined)}. Results matching no contract of their notice: ${named(unmatched)}. Contracts of a held sale with no result: ${named(noResult)}.`,
   );
 
   const columns =
@@ -361,6 +582,10 @@ function mainSql(argv) {
     // commit and are counted by pg_database_size until then: its size, taken first, is left
     // out of the guard below (F-310), or a load that makes the table smaller could be refused.
     "select set_config('petro.load_freed', pg_total_relation_size('petro.land_sale_parcels')::text, true);",
+    // Every result on show, kept aside: the new copy must still hold each one (F-334-R1-01,
+    // R1-02). A results file lost from the list, or a result that no longer joins its contract,
+    // would otherwise load the parcel as unsold.
+    'create temporary table land_sale_results_before on commit drop as select sale_date, contract_no from petro.land_sale_parcels where status is not null;',
     'truncate petro.land_sale_parcels;',
     `copy petro.land_sale_parcels (${columns}) from stdin with (format csv);`,
   ];
@@ -378,6 +603,25 @@ function mainSql(argv) {
     'insert into petro.land_sale_loads (source_url, first_sale, last_sale, west, south, east, north, sales, parcels, documents)',
     // Only dates and paths of the department's own form are in it: no quote can be.
     `values ('${PAGE_URL}', '${sales[0]}', '${sales[sales.length - 1]}', ${String(area.west)}, ${String(area.south)}, ${String(area.east)}, ${String(area.north)}, ${String(sales.length)}, ${String(rows.length)}, '${JSON.stringify(documents).replaceAll("'", "''")}'::jsonb);`,
+    // A result on show before that the new copy loses (its parcel gone, or with no result)
+    // refuses the load: the last good load stays. A correction by the department that takes a
+    // result away is for the owner to see first. Named by count and the earliest sale only.
+    'do $$',
+    'declare',
+    '  lost bigint;',
+    '  earliest date;',
+    'begin',
+    '  select count(*), min(b.sale_date) into lost, earliest from land_sale_results_before b',
+    '    left join petro.land_sale_parcels p on p.sale_date = b.sale_date and p.contract_no = b.contract_no',
+    '    where p.status is null;',
+    '  if lost > 0 then',
+    "    raise exception 'Results: % result(s) on show, the earliest of the sale of %, would be lost by this load; nothing was loaded.', lost, earliest;",
+    '  end if;',
+    'end',
+    '$$;',
+    // Its files, freed at the commit, are left out of the guard like the old copy's.
+    "select set_config('petro.load_freed', (current_setting('petro.load_freed')::bigint + pg_total_relation_size('land_sale_results_before'))::text, true);",
+    'drop table land_sale_results_before;',
     // Measured inside the transaction, with the new rows written and the old copy's files, freed
     // at the commit, left out: over the guard, nothing stays.
     'do $$',
@@ -446,7 +690,10 @@ async function main(argv) {
   else fail(usage(), 2);
 }
 
-main(process.argv.slice(2)).catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+// Run as a command; imported by its tests, it runs nothing.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}
