@@ -2,6 +2,14 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-01 — From `docs/FEATURES.md`, moved with F-368 to F-370 (word for word): the tracker's rows of F-314, F-319, F-333-3, F-334-2 and F-363, all done
+
+| F-314 | Supabase's default access to new objects in `public` closed; browser tests up to the map | Done: pull request #2, `d344123`. Full row: `docs/CHANGELOG.md` |
+| F-319 | The rules brought in line with 2026-11-26. Governance | Done as F-319-2: pull request #11, `8075c71`. Full row: `docs/CHANGELOG.md` |
+| F-333-3 | The frac workflow's monthly schedule, the 20th at 06:10 UTC. Governance | Done: pull request #67, `0a294b8`. The row: `docs/CHANGELOG.md` |
+| F-334-2 | The land sales workflow switched on, by hand only; a load never loses a sale, parcel or result on show. Governance | Done: pull request #70, `8552386`. Land sales run 1 passed and was reconciled (`docs/HANDOFF.md`) |
+| F-363 | A township section not read is kept as not read; a parcel on one refuses the land sales load. High, section C | Done: pull request #72, `8ee0639`. The row: `docs/CHANGELOG.md` |
+
 ## 2026-12-01 — From `docs/FEATURES.md`, moved after F-359 (word for word): the tracker's row of F-359 (its status brought to Done)
 
 | F-359 | **The gas archive's table read from whole tags** (F-356-D1-02, R2-01): its edges, rows and cells are found by searching for `</table>`, `<tr>` and `<td>` in the text, so the same words inside a quoted attribute (a link's title holding "</TABLE>") cut the table, and the years after it are dropped with no word; the loader still loads if 360 months remain. A reader that walks whole tags, quoted attributes included. None on the province's page today (2026-11-30). High, section F | Done: pull request #74, `90a446d` |
