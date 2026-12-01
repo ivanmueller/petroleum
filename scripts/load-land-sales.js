@@ -16,7 +16,10 @@
 //     <north> <out.ndjson>
 //
 // asks the province's township grid for every section touching the area and writes each one's
-// four corners, a line a section.
+// four corners, a line a section; a section whose outline is not read (in several pieces, with
+// land cut out, or enclosing no area) is written with none, and a parcel on it refuses the load in sql. A feature
+// the grid answers that cannot be keyed, a section answered twice, an error or a page cut short
+// fails the step, and nothing is written (F-363).
 //
 //   node --experimental-strip-types scripts/load-land-sales.js sql <dir> <sections.ndjson> \
 //     <west> <south> <east> <north> <grain-bytes> > load.sql
@@ -44,10 +47,13 @@ import { packLandShape } from '../packages/domain/src/land.ts';
 import {
   parseSaleNotice,
   parseSaleResults,
+  landKeyPart,
   placeParcel,
+  readSectionGeometry,
+  ringHasArea,
+  sectionKey,
   saleDocumentLinks,
   saleDocumentPath,
-  sectionCorners,
 } from '../packages/domain/src/landSales.ts';
 import { beginLoad } from './review-migration-lock.js';
 
@@ -315,15 +321,66 @@ async function mainFetch(argv) {
   );
 }
 
-async function mainSections(argv) {
-  const [west, south, east, north, out] = argv;
-  const area = areaOf(west, south, east, north);
-  if (!area || !out) fail(usage(), 2);
+/** How many refused features a message names, by page and position (F-363-D1-03). */
+const NAMED = 20;
+
+/**
+ * The grid's numbers of a section, or null: as `readSections` keys them, a meridian of the land
+ * keys (4 to 6), the other bounds those of `packages/domain/src/townshipGrid.ts` (F-363).
+ */
+function sectionNumbers(p) {
+  const numbers = [p.M, p.RGE, p.TWP, p.SEC];
+  if (!numbers.every((v) => Number.isInteger(v))) return null;
+  const [m, rge, twp, sec] = numbers;
+  if (m < 4 || m > 6 || rge < 1 || rge > 34 || twp < 1 || twp > 126 || sec < 1 || sec > 36)
+    return null;
+  return numbers;
+}
+
+/**
+ * One page of the grid's sections read (F-363): each section's line for the file, its four
+ * corners, or null when its outline is not read (in pieces, enclosing no area, or not in a
+ * form read; `readSectionGeometry`), counted by reason. A feature whose numbers cannot be read,
+ * or a section answered twice (`seen` holds the keys of the pages before), is refused: named by
+ * its page and position, never by its numbers or the grid's ID (F-363-D1-03).
+ */
+export function readSectionFeatures(features, page, seen) {
   const lines = [];
-  let skipped = 0;
+  const unread = { pieces: 0, holes: 0, 'no-area': 0, 'not-readable': 0 };
+  const refused = [];
+  features.forEach((feature, i) => {
+    const where = `page ${String(page + 1)}, feature ${String(i + 1)}`;
+    const numbers = sectionNumbers(feature?.properties ?? {});
+    if (!numbers) {
+      refused.push(`${where} (numbers not readable)`);
+      return;
+    }
+    const key = numbers.join('-');
+    if (seen.has(key)) {
+      refused.push(`${where} (a section answered twice)`);
+      return;
+    }
+    seen.add(key);
+    const read = readSectionGeometry(feature?.geometry);
+    if (typeof read === 'string') unread[read] += 1;
+    lines.push(JSON.stringify([key, typeof read === 'string' ? null : read]));
+  });
+  return { lines, unread, refused };
+}
+
+/**
+ * Every section touching the area, page by page (F-363): the lines of the file and the count of
+ * sections not read, by reason. Throws, so nothing is written, when the grid answers an error, a
+ * page it says it cut short, a feature that cannot be keyed or a section twice.
+ */
+export async function fetchSections(area, site) {
+  const lines = [];
+  const unread = { pieces: 0, holes: 0, 'no-area': 0, 'not-readable': 0 };
+  const refused = [];
+  const seen = new Set();
   for (let n = 0; ; n += 1) {
     if (n >= MAX_PAGES)
-      fail(`More than ${String(MAX_PAGES)} pages of sections; nothing was written.`);
+      throw new Error(`More than ${String(MAX_PAGES)} pages of sections; nothing was written.`);
     const body = new URLSearchParams({
       // A section itself, not the road allowances beside it.
       where: "RA = ' '",
@@ -340,27 +397,46 @@ async function mainSections(argv) {
       resultRecordCount: String(PAGE),
       f: 'geojson',
     });
-    const answer = await (await get(SECTIONS_URL, { method: 'POST', body })).json();
-    if (!Array.isArray(answer.features)) fail('The township grid sent no list of sections.');
-    for (const feature of answer.features) {
-      const p = feature.properties ?? {};
-      const ring =
-        feature.geometry?.type === 'Polygon' ? feature.geometry.coordinates?.[0] : undefined;
-      const corners = sectionCorners(ring);
-      const numbers = [p.M, p.RGE, p.TWP, p.SEC];
-      if (!corners || !numbers.every((v) => Number.isInteger(v) && v > 0)) {
-        skipped += 1;
-        continue;
-      }
-      lines.push(JSON.stringify([numbers.join('-'), corners]));
+    const answer = await (await site.get(SECTIONS_URL, { method: 'POST', body })).json();
+    // ArcGIS answers an error with status 200 and an error object.
+    if (answer?.error !== undefined) {
+      const code = Number.isInteger(answer.error?.code) ? String(answer.error.code) : 'no code';
+      throw new Error(`The township grid answered an error (${code}); nothing was written.`);
     }
+    if (!Array.isArray(answer?.features)) {
+      throw new Error('The township grid sent no list of sections; nothing was written.');
+    }
+    const cut =
+      answer.exceededTransferLimit === true || answer.properties?.exceededTransferLimit === true;
+    if (cut && answer.features.length < PAGE) {
+      throw new Error(`The township grid cut page ${String(n + 1)} short; nothing was written.`);
+    }
+    const page = readSectionFeatures(answer.features, n, seen);
+    lines.push(...page.lines);
+    refused.push(...page.refused);
+    for (const reason of Object.keys(unread)) unread[reason] += page.unread[reason];
     if (answer.features.length < PAGE) break;
-    await sleep(300);
+    await site.sleep(300);
   }
-  if (lines.length === 0) fail('No sections in the area; nothing was written.');
+  if (refused.length > 0) {
+    const more = refused.length > NAMED ? `, and ${String(refused.length - NAMED)} more` : '';
+    throw new Error(
+      `${String(refused.length)} feature(s) of the township grid cannot be read: ${refused.slice(0, NAMED).join('; ')}${more}; nothing was written.`,
+    );
+  }
+  if (lines.length === 0) throw new Error('No sections in the area; nothing was written.');
+  return { lines, unread };
+}
+
+async function mainSections(argv) {
+  const [west, south, east, north, out] = argv;
+  const area = areaOf(west, south, east, north);
+  if (!area || !out) fail(usage(), 2);
+  const { lines, unread } = await fetchSections(area, { get, sleep });
   writeFileSync(out, `${lines.join('\n')}\n`);
+  const notRead = unread.pieces + unread.holes + unread['no-area'] + unread['not-readable'];
   console.error(
-    `Sections: ${String(lines.length)} in the area, ${String(skipped)} skipped as unreadable.`,
+    `Sections: ${String(lines.length)} in the area, ${String(notRead)} of them not read (${String(unread.pieces)} in several pieces, ${String(unread.holes)} with land cut out, ${String(unread['no-area'])} enclosing no area, ${String(unread['not-readable'])} in another form); a parcel on one refuses the load.`,
   );
 }
 
@@ -372,8 +448,13 @@ function csv(value) {
     .replaceAll('"', '""')}"`;
 }
 
+/**
+ * The sections `sections` wrote: each key's four corners, and the keys whose outline was not
+ * read (F-363), each key once.
+ */
 function readSections(file) {
   const sections = new Map();
+  const unread = new Set();
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (line === '') continue;
     let row;
@@ -384,23 +465,29 @@ function readSections(file) {
     }
     const [key, corners] = Array.isArray(row) ? row : [];
     const ok =
+      Array.isArray(row) &&
+      row.length === 2 &&
       typeof key === 'string' &&
       /^[4-6]-\d{1,2}-\d{1,3}-\d{1,2}$/.test(key) &&
-      Array.isArray(corners) &&
-      corners.length === 4 &&
-      corners.every(
-        (c) =>
-          Array.isArray(c) &&
-          c.length === 2 &&
-          c[0] >= ALBERTA.west &&
-          c[0] <= ALBERTA.east &&
-          c[1] >= ALBERTA.south &&
-          c[1] <= ALBERTA.north,
-      );
+      !sections.has(key) &&
+      !unread.has(key) &&
+      (corners === null ||
+        (Array.isArray(corners) &&
+          corners.length === 4 &&
+          corners.every(
+            (c) =>
+              Array.isArray(c) &&
+              c.length === 2 &&
+              c[0] >= ALBERTA.west &&
+              c[0] <= ALBERTA.east &&
+              c[1] >= ALBERTA.south &&
+              c[1] <= ALBERTA.north,
+          )));
     if (!ok) fail('A section is not in the form "sections" writes; nothing was loaded.', 2);
-    sections.set(key, corners);
+    if (corners === null) unread.add(key);
+    else sections.set(key, corners);
   }
-  return sections;
+  return { sections, unread };
 }
 
 /**
@@ -479,7 +566,7 @@ function mainSql(argv) {
   const area = areaOf(west, south, east, north);
   const bytes = /^\d{1,15}$/.test(grainBytes ?? '') ? Number(grainBytes) : Number.NaN;
   if (!dir || !sectionsFile || !area || !Number.isSafeInteger(bytes)) fail(usage(), 2);
-  const sections = readSections(sectionsFile);
+  const { sections, unread } = readSections(sectionsFile);
   const files = readSaleFiles(dir);
 
   // Joined by contract within a sale. Three things the department's own files hold (seen in
@@ -516,6 +603,13 @@ function mainSql(argv) {
   const rows = [];
   const sales = [];
   let outside = 0;
+  // A parcel with land on a section whose outline was not read refuses the load (F-363; the
+  // owner, 2026-12-01): its shape would be wrong, or it would be counted outside the area.
+  let onUnread = 0;
+  const salesOnUnread = new Set();
+  // So does a parcel any part of which, placed and rounded, encloses no area (F-363-R1-02).
+  let noArea = 0;
+  const salesNoArea = new Set();
   for (const day of [...files.notices.keys()].sort()) {
     const notice = files.notices.get(day);
     sales.push(notice.saleDate);
@@ -524,7 +618,21 @@ function mainSql(argv) {
     for (const parcel of notice.parcels) {
       if (seen.has(parcel.contractNo) || parcel.lands.length === 0) continue;
       seen.add(parcel.contractNo);
+      const onSectionUnread = parcel.lands.some((key) => {
+        const part = landKeyPart(key);
+        return part !== null && unread.has(sectionKey(part));
+      });
+      if (onSectionUnread) {
+        onUnread += 1;
+        salesOnUnread.add(day);
+        continue;
+      }
       const placed = placeParcel(parcel.lands, sections);
+      if (placed && placed.shape.some(([ring]) => !ringHasArea(ring))) {
+        noArea += 1;
+        salesNoArea.add(day);
+        continue;
+      }
       // The shape as whole numbers (F-310).
       const packed = placed ? packLandShape(placed.shape) : null;
       if (!placed || !packed) {
@@ -558,6 +666,18 @@ function mainSql(argv) {
           .join(','),
       );
     }
+  }
+  if (onUnread > 0) {
+    fail(
+      `${String(onUnread)} parcel(s) of ${String(salesOnUnread.size)} sale(s) lie on a section whose outline the township grid answers in a form not read (F-363); nothing was loaded.`,
+      2,
+    );
+  }
+  if (noArea > 0) {
+    fail(
+      `${String(noArea)} parcel(s) of ${String(salesNoArea.size)} sale(s) would be drawn with a part enclosing no area (F-363); nothing was loaded.`,
+      2,
+    );
   }
   if (sales.length === 0) fail('No sale notice is on the list; nothing was loaded.', 2);
   if (rows.length === 0) fail('No parcel of any sale lies in the area; nothing was loaded.', 2);

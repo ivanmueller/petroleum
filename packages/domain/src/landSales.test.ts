@@ -8,6 +8,7 @@ import {
   parseSaleNotice,
   parseSaleResults,
   placeParcel,
+  readSectionGeometry,
   saleDocumentLinks,
   saleDocumentPath,
   sectionCorners,
@@ -84,6 +85,114 @@ describe('sectionCorners and sectionPartRing', () => {
       [-116, 54.00725],
       [-116, 54],
     ]);
+  });
+});
+
+describe('readSectionGeometry (F-363)', () => {
+  const ring = [
+    [-115.975, 54.0145],
+    [-116, 54.0145],
+    [-116, 54],
+    [-115.975, 54],
+    [-115.975, 54.0145],
+  ];
+  const hole = [
+    [-115.99, 54.005],
+    [-115.98, 54.005],
+    [-115.98, 54.01],
+    [-115.99, 54.005],
+  ];
+
+  it('reads a polygon, and a multipolygon of one piece, by its ring', () => {
+    expect(readSectionGeometry({ type: 'Polygon', coordinates: [ring] })).toEqual(SQUARE);
+    expect(readSectionGeometry({ type: 'MultiPolygon', coordinates: [[ring]] })).toEqual(SQUARE);
+  });
+
+  it('does not read an outline with land cut out of it (F-363-R1-01)', () => {
+    expect(readSectionGeometry({ type: 'Polygon', coordinates: [ring, hole] })).toBe('holes');
+    expect(readSectionGeometry({ type: 'MultiPolygon', coordinates: [[ring, hole]] })).toBe(
+      'holes',
+    );
+  });
+
+  it('does not read an outline whose four corners enclose no area (F-363-R1-02)', () => {
+    // A narrow diagonal outline: its south-west and south-east corners are one point, and its
+    // north-east and north-west another, though the outline itself encloses some area.
+    const narrow = [
+      [-116, 54],
+      [-115.9, 54.1],
+      [-115.9505, 54.0505],
+      [-116, 54],
+    ];
+    expect(readSectionGeometry({ type: 'Polygon', coordinates: [narrow] })).toBe('no-area');
+  });
+
+  it('does not read a section in several pieces (F-363-D1-01)', () => {
+    const west: [number, number][] = [
+      [-116, 54],
+      [-115.998, 54],
+      [-115.998, 54.0145],
+      [-116, 54.0145],
+      [-116, 54],
+    ];
+    const east = west.map(([x, y]) => [x + 0.023, y]);
+    expect(readSectionGeometry({ type: 'MultiPolygon', coordinates: [[west], [east]] })).toBe(
+      'pieces',
+    );
+  });
+
+  it('does not read a ring enclosing no area: open, one point, a line (F-363-D1-02)', () => {
+    const point = [-116, 54];
+    expect(
+      readSectionGeometry({ type: 'Polygon', coordinates: [[point, point, point, point]] }),
+    ).toBe('no-area');
+    expect(readSectionGeometry({ type: 'Polygon', coordinates: [ring.slice(0, 4)] })).toBe(
+      'no-area',
+    );
+    const line = [
+      [-116, 54],
+      [-115.99, 54.00001],
+      [-115.98, 54.00002],
+      [-116, 54],
+    ];
+    expect(readSectionGeometry({ type: 'Polygon', coordinates: [line] })).toBe('no-area');
+  });
+
+  it('reads nothing else', () => {
+    for (const geometry of [
+      null,
+      'x',
+      {},
+      { type: 'Point', coordinates: [-116, 54] },
+      { type: 'Polygon' },
+      { type: 'Polygon', coordinates: [] },
+      { type: 'MultiPolygon', coordinates: [] },
+      {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [-116, 54],
+            [-115.975, '54'],
+            [-115.975, 54.0145],
+            [-116, 54],
+          ],
+        ],
+      },
+      {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [-116, 54],
+            [Number.NaN, 54],
+            [-115.975, 54.0145],
+            [-116, 54],
+          ],
+        ],
+      },
+      { type: 'Polygon', coordinates: [[[-116, 54], [-115.975], [-115.975, 54.0145], [-116, 54]]] },
+    ]) {
+      expect(readSectionGeometry(geometry)).toBe('not-readable');
+    }
   });
 });
 
