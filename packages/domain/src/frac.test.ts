@@ -436,6 +436,11 @@ describe("the AER's closing lines and its own row count (F-333-5)", () => {
 
   it('refuses a file with no count at its end: one cut short (F-333-5-D1-01)', () => {
     expect(refusal(head(line({}), line({})))).toMatch(/does not end with its row count/);
+    // Cut after the count, before the completion time (F-333-5-R1-01).
+    expect(refusal(head(line({}), '(1 row affected)'))).toMatch(/does not end with its row count/);
+    expect(refusal(head(line({}), '(1 row affected)', ''))).toMatch(
+      /does not end with its row count/,
+    );
     expect(refusal(head(line({}), 'Completion time: 2030-01-02T00:00:00+00:00'))).toMatch(
       /line 4 \(field count\)/,
     );

@@ -358,9 +358,11 @@ export function fracWells(
   if (index === null) throw new Error('The frac file has no header line.');
   // The file must say how many rows it has, and have them all: a file cut short refuses
   // (F-333-5-D1-01), counts only.
-  if (unreadable === 0 && declared === null) {
+  if (unreadable === 0 && (declared === null || !completed)) {
+    // Both closing lines, the count and the completion time: a file cut after the count refuses
+    // too (F-333-5-R1-01).
     throw new Error(
-      'The frac file does not end with its row count (its closing lines are missing or changed).',
+      'The frac file does not end with its row count and completion time (its closing lines are missing or changed).',
     );
   }
   if (unreadable === 0 && declared !== rows) {
