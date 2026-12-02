@@ -16,6 +16,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `50fdbfe` (2026-12-01), pull request #77, **F-368**: the project way of working recorded (`docs/PROJECT_SETUP.md`: a coordinator and two lanes of cloud threads, the owner's steps, the project instructions) and the next task. Documents only.
 - `5b1146e` (2026-12-01), pull request #76: the tracker's F-368 to F-371 (parallel work in a project, database reads without a prompt, the front end started, the three cuts). Documents only.
 - `c80bb66` (2026-12-01), pull request #75: the handoff and tracker after #74. Documents only.
 - `90a446d` (2026-12-01), pull request #74, **F-359**: the gas archive's table is read from whole tags, so a tag's name inside a quoted attribute no longer cuts it; the archive is refused unless its header is exact (the owner, 2026-12-01), a cell holds anything but plain text, a year appears twice, or the archive is hidden or inside what hides it; the province's page reads as before (393 months). One design review (22,127 tokens), the full review (76,208) and two verifications (33,650 and 34,103), round 3 of 3; R3-01 deferred to F-367, D1-03 to F-366 (`docs/reviews/F-359.md`). Deploy run 74 passed.

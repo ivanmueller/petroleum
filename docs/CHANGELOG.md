@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/FEATURES.md`, moved with F-364 (word for word): the tracker's row of F-364 (its status brought to Done)
+
+| F-364 | **Parcels on a fragment of a section drawn stretched** (found with F-363, 2026-12-01): the grid answers some sections as a fragment (746 of 116,045 in the Duvernay area are under 1.5 km², a full section about 2.6), and the loader places a parcel's legal subdivisions by stretching them over the fragment's four extreme points, so its shape is wrong. 185 parcels on show touch one; 184 of them are already marked inexact. Read the grid's own quarter-section and legal subdivision outlines (its layers 19 and 20) instead of working them out from four corners, or mark every parcel on a fragment inexact. High (a loader), section C | Done |
+
 ## 2026-12-01 — From `docs/HANDOFF.md`, moved with F-368 (word for word): the second paragraph of "Next exact task"; the oldest line of "Latest merges"
 
 - `8ee0639` (2026-12-01), pull request #72, **F-363**: a township section the grid answers in pieces, with land cut out or enclosing no area is kept as not read, never drawn; a land sales load with a parcel on one, or a parcel any part of which encloses no area once placed and rounded, refuses itself (exit 2) and the last good load stays; anything else the grid answers that cannot be keyed refuses the grid step. Checked against the real grid in the session (nothing in Git): 22 sections in pieces and 2 enclosing no area kept as not read; the 1,101 sale files run through the new step locally give the same 68,290 parcels, no refusal. One design review (37,194 tokens), the full review (68,302) and one verification (41,546), round 2 of 3 (`docs/reviews/F-363.md`). Deploy run 72 passed.
