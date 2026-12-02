@@ -2,6 +2,16 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with the records after F-369 (word for word): the three oldest lines of "Latest merges"; the tracker's row of F-369 (done); a line of "Not verified yet" on the approval by comment and label, replaced by F-337
+
+- **Seen on pull request #14:** the `Merge policy` passing under F-324's rules for a pull request with a register, after the owner's approval by comment and label. **Not yet seen:** automatic merging switched on from a cloud session for a governance pull request (GitHub's tool there refuses while `Merge policy` is red, and again once everything is green; F-320).
+
+- `c823c94` (2026-12-02), pull request #80, **F-364**: a land sale parcel on an uneven township section is drawn from the grid's own legal subdivisions, counted first; a section whose subdivisions do not match the count refuses a parcel on it; a section of sixteen even subdivisions stays placed by its corners, exact to 25 m (the owner, 2026-12-02).
+- `ffd08a5` (2026-12-02), pull request #81, **F-370**: the product specification from the owner's answers of 2026-12-01 (`docs/SPECIFICATION.md`); its section 9 adds that remote layers wait for their own governance change.
+- `502da0c` (2026-12-02), pull request #82, **F-365-1**: the AER's ST103 field and pool list refuses a line it cannot read (cells differing from the header, no field, half a pool, a name over 60 characters, a name given two ways), named by line number; any refused line loads nothing; a marked UTF-8 file read as UTF-8. Today's file: 0 refused.
+
+| F-369 | **Database reads without a prompt** (the owner, 2026-12-01): Claude reads the hosted database through a way the database itself keeps read-only, so it can be allowed without asking; writes stay migrations and loads (rule 13). Open for the design: the Supabase connector's read-only mode or a read-only role, and where its secret is kept. Governance; high (the database) | Under way: the plan and Codex's design review |
+
 ## 2026-12-02 — From `docs/HANDOFF.md`, moved with the records after F-337 (word for word): the first line of "Not verified yet" (the ruleset, switched back on the same day)
 
 - **The ruleset on `main` was found off** (2026-12-02, F-320's plan): from a cloud session GitHub said `main` was not protected; the owner confirmed it was not Active and switched it back on the same day. Since then this session reads its rules: no deletion, no force push, a pull request, `check` and `Merge policy` from GitHub Actions, up to date. Every merged pull request #13 to #77 had both checks passed on its head. When it went off is not known.
