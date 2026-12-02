@@ -2,6 +2,11 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/HANDOFF.md`, moved with F-365-1 (word for word): the two oldest lines of "Latest merges"
+
+- `5b1146e` (2026-12-01), pull request #76: the tracker's F-368 to F-371 (parallel work in a project, database reads without a prompt, the front end started, the three cuts). Documents only.
+- `c80bb66` (2026-12-01), pull request #75: the handoff and tracker after #74. Documents only.
+
 ## 2026-12-02 — From `docs/FEATURES.md`, moved with F-365-1 (word for word): the tracker's row of F-320 (its status brought to Done)
 
 | F-320 | How Claude asks for a merge, made one operation that can only switch automatic merging on and never merges at once, in a terminal and in a cloud session alike; the merge guard taught to refuse anything else. Governance (a rules file), with tests. The full row: `docs/CHANGELOG.md` | Done: pull request #79, `a6bf57f` |
