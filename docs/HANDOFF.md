@@ -16,14 +16,14 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `66202fe` (2026-12-02), pull request #83, **F-337**: the owner approves a governance pull request with the `owner-approved-merge` label alone, added after its last commit; no `approve-merge` comment. Governance.
+- `502da0c` (2026-12-02), pull request #82, **F-365-1**: the AER's ST103 field and pool list refuses a line it cannot read (cells differing from the header, no field, half a pool, a name over 60 characters, a name given two ways), named by line number; any refused line loads nothing; a marked UTF-8 file read as UTF-8. Today's file: 0 refused.
 - `ffd08a5` (2026-12-02), pull request #81, **F-370**: the product specification from the owner's answers of 2026-12-01 (`docs/SPECIFICATION.md`); its section 9 adds that remote layers wait for their own governance change.
 - `c823c94` (2026-12-02), pull request #80, **F-364**: a land sale parcel on an uneven township section is drawn from the grid's own legal subdivisions, counted first; a section whose subdivisions do not match the count refuses a parcel on it; a section of sixteen even subdivisions stays placed by its corners, exact to 25 m (the owner, 2026-12-02).
-- `a6bf57f` (2026-12-02), pull request #79, **F-320**: one way for Claude to ask for a merge, `scripts/review-auto-merge.js`, which only switches automatic merging on, never merges at once, and in a cloud session checks everything and stops so the owner merges; the merge guard refuses anything else. Governance.
-- `50fdbfe` (2026-12-01), pull request #77, **F-368**: the project way of working recorded (`docs/PROJECT_SETUP.md`, the project instructions); the handoff's next task; #75 and #76 recorded. Documents only.
 
 ## Not verified yet
 
-- **The ruleset on `main` was found off** (2026-12-02, F-320's plan): from a cloud session GitHub said `main` was not protected; the owner confirmed it was not Active and switched it back on the same day. Since then this session reads its rules: no deletion, no force push, a pull request, `check` and `Merge policy` from GitHub Actions, up to date. Every merged pull request #13 to #77 had both checks passed on its head. When it went off is not known.
+- **F-337's label rule** (the trial of F-337-D1-02, 2026-12-02, with the owner's leave): a label a project thread added through GitHub's REST API (`trial-label` on the closed pull request #78) is recorded as the owner's login made through an app (`performed_via_github_app: claude`), so the Merge policy refuses it as an approval. Not yet seen: an approval by the label alone passing, and a GitHub Mobile label unmarked. A session on the owner's computer is not marked; only `.claude/settings.json` stops it there.
 - **Codex has not re-reviewed the fixes of F-313's first review** (step 1.2, round 2); they wait for the in-depth review.
 - **The `Merge policy` check** has been seen refusing (pull request #5) and passing (pull requests #6 to #9, all documents only). Not yet seen in this repository: the withdrawal of automatic merging when the rules change, the check of the registers on `main`, and `main` refusing a merge with a check red or missing.
 - **The runner's audit mode** has only been exercised against a throwaway repository with a stand-in for Codex.

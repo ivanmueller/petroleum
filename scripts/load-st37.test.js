@@ -126,3 +126,124 @@ describe('codes: the field and pool list (F-365-1)', () => {
     assert.doesNotMatch(counted.stderr, /line 22 /);
   });
 });
+
+// F-365-2: a well record that cannot be read refuses the load before any SQL, named by layer,
+// position and reason only; made-up wells.
+describe('the wells: a record not read loads nothing (F-365-2)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'load-st37-wells-'));
+  after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const SCRIPT = fileURLToPath(new URL('./load-st37.js', import.meta.url));
+  const UWI = '00/06-12-053-13W4/0';
+  const collection = (features) => JSON.stringify({ type: 'FeatureCollection', features });
+  const bottomHole = (uwi, licence) => ({
+    type: 'Feature',
+    properties: {
+      Well_UWI: uwi,
+      Well_Licence_Number: licence,
+      Well_Name: 'MADEUP SECRETNAME 6-12',
+      BH_Longitude: -114.5,
+      BH_Latitude: 53.5,
+    },
+    geometry: { type: 'Point', coordinates: [-114.5, 53.5] },
+  });
+  const layers = (bottom, extra = {}) => {
+    const files = {
+      'surface.geojson': collection([]),
+      'bottom.geojson': collection(bottom),
+      'strings.geojson': collection([]),
+      'paths.geojson': collection([]),
+      ...extra,
+    };
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
+  };
+  const wells = () =>
+    spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        SCRIPT,
+        dir,
+        '-115',
+        '53',
+        '-114',
+        '54',
+        'https://static.aer.ca/x',
+        '2026-01-01',
+        '0',
+      ],
+      { encoding: 'utf8', env: { ...process.env, PETRO_MIGRATIONS_APPLIED: APPLIED } },
+    );
+
+  test('a bottom hole without a licence: exit 1, no SQL, named by position only', () => {
+    layers([
+      bottomHole(UWI, '0900001'),
+      bottomHole('00/07-12-053-13W4/0', ''),
+      bottomHole(UWI, '0900001'),
+    ]);
+    const out = wells();
+    assert.equal(out.status, 1);
+    assert.equal(out.stdout, '');
+    assert.match(
+      out.stderr,
+      /2 ST37 record\(s\) cannot be read \(bottom licence: 1, bottom repeated: 1\): bottom record 2 \(licence\); bottom record 3 \(repeated\);.* Nothing was loaded\./,
+    );
+    assert.doesNotMatch(out.stderr, /SECRETNAME|06-12-053|07-12-053/);
+  });
+
+  test('a layer that is not a list of features refuses the load', () => {
+    for (const content of [
+      '{"type":"FeatureCollection","features":null}',
+      '{"type":"FeatureCollection"}',
+      'not json',
+    ]) {
+      layers([bottomHole(UWI, '0900001')], { 'paths.geojson': content });
+      const out = wells();
+      assert.equal(out.status, 1, content);
+      assert.equal(out.stdout, '');
+      assert.match(out.stderr, /paths\.geojson is not a list of features; nothing was loaded\./);
+    }
+  });
+
+  test('a record that is not a feature refuses the load, named by file and position (R1-03)', () => {
+    for (const bad of ['null', '7', '[]']) {
+      layers([bottomHole(UWI, '0900001')], {
+        'strings.geojson': `{"type":"FeatureCollection","features":[{"properties":{}},${bad}]}`,
+      });
+      const out = wells();
+      assert.equal(out.status, 1, bad);
+      assert.equal(out.stdout, '');
+      assert.match(out.stderr, /strings\.geojson: record 2 is not a feature; nothing was loaded\./);
+    }
+  });
+
+  test('pick: a string in the pools without a readable licence refuses the load', () => {
+    const string = (licence, pool) => ({
+      type: 'Feature',
+      properties: { Well_Licence_Number: licence, Pool_Code: pool },
+      geometry: null,
+    });
+    const poolFile = join(dir, 'pool.geojson');
+    writeFileSync(
+      poolFile,
+      collection([string('0900001', 728001), string('09-01', 728002), string('', 100001)]),
+    );
+    const csv = join(dir, 'licences.csv');
+    writeFileSync(
+      csv,
+      'LicenceType,LicenceNumber,LicenceIssueDate,LicenceStatus,DrillingOperationType,ProjectedFormation,ProjectedTotalDepth\n',
+    );
+    const out = spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', SCRIPT, 'pick', 'duvernay', poolFile, csv, dir],
+      { encoding: 'utf8' },
+    );
+    assert.equal(out.status, 1);
+    assert.match(
+      out.stderr,
+      /1 production string\(s\) in the .* pools have no licence that can be read: record 2 of the pool file; nothing was loaded\./,
+    );
+    assert.doesNotMatch(out.stderr, /09-01/);
+  });
+});
