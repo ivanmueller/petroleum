@@ -2,7 +2,7 @@
 // node --test 'scripts/*.test.js'
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -211,5 +211,24 @@ test('the command prints yes or no from its input file', () => {
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// F-337-R1-02: the label alone approves, so every way of adding it is refused to Claude Code in
+// both shells (a guardrail on the owner's computer, where GitHub cannot tell Claude from the owner).
+test('both shells refuse every label command', () => {
+  const deny = JSON.parse(
+    readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'),
+  ).permissions.deny;
+  for (const rule of [
+    'gh pr edit * --add-label*',
+    'gh issue edit * --add-label*',
+    'gh pr create *--label*',
+    'gh pr create * -l *',
+    'gh label:*',
+    'gh api *labels*',
+  ]) {
+    for (const shell of ['Bash', 'PowerShell'])
+      assert.ok(deny.includes(`${shell}(${rule})`), `${shell}(${rule})`);
   }
 });
