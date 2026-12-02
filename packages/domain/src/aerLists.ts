@@ -136,6 +136,37 @@ export interface St1Licence {
   location: AtsLsd;
 }
 
+/** Why a record of a daily list cannot be read (F-379-3). */
+export type AerRefusal = 'short' | 'licence' | 'location' | 'time';
+
+/** A record that cannot be read: its first line in the file, from 1, and why; nothing of it. */
+export interface AerRefused {
+  line: number;
+  reason: AerRefusal;
+}
+
+/** Refused records named in a log: up to this many, the rest counted. */
+export const AER_REFUSED_NAMED = 20;
+
+/**
+ * The records that cannot be read, as a log names them: how many, each reason's count, then
+ * each by line and reason, up to `AER_REFUSED_NAMED` and "and N more". Nothing of a record.
+ */
+export function aerRefusedText(refused: readonly AerRefused[]): string {
+  const reasons = [...new Set(refused.map((r) => r.reason))]
+    .map((why) => `${why}: ${String(refused.filter((r) => r.reason === why).length)}`)
+    .join(', ');
+  const named = refused
+    .slice(0, AER_REFUSED_NAMED)
+    .map((r) => `line ${String(r.line)} (${r.reason})`)
+    .join('; ');
+  const more =
+    refused.length > AER_REFUSED_NAMED
+      ? `, and ${String(refused.length - AER_REFUSED_NAMED)} more`
+      : '';
+  return `${String(refused.length)} record(s) cannot be read (${reasons}): ${named}${more}`;
+}
+
 export interface AerListRead<Row> {
   /** The list's date from its contents; null when it cannot be read. */
   listDate: string | null;
@@ -147,6 +178,11 @@ export interface AerListRead<Row> {
   structure: boolean;
   rows: Row[];
   skipped: number;
+  /**
+   * Each record that cannot be read, by line and reason (F-379-3), kept when the structure then
+   * fails too, so a record cut off at the file's end is still named (F-379-3-D1-02).
+   */
+  refused: AerRefused[];
 }
 
 /** Whether the text is an ST1 list at all (an error page is never kept). */
@@ -207,7 +243,9 @@ export function parseSt1(text: string): AerListRead<St1Licence> {
   }
   const rows: St1Licence[] = [];
   let skipped = 0;
-  if (start < 0 || listDate === null) return { listDate, structure: false, rows, skipped };
+  const refused: AerRefused[] = [];
+  const unreadable = () => ({ listDate, structure: false, rows: [], skipped: 0, refused });
+  if (start < 0 || listDate === null) return unreadable();
 
   let i = start;
   while (i < lines.length) {
@@ -224,13 +262,14 @@ export function parseSt1(text: string): AerListRead<St1Licence> {
       DASHES.test(lines[i + 1] ?? '') ||
       (first.includes('WELL NAME') && first.includes('LICENCE NUMBER'))
     ) {
-      return { listDate, structure: false, rows: [], skipped: 0 };
+      return unreadable();
     }
     const begin = i;
     const block = lines.slice(begin, begin + 5);
     const blank = block.findIndex((line) => line.trim() === '');
     if (block.length < 5 || blank >= 0) {
       skipped += 1;
+      refused.push({ line: begin + 1, reason: 'short' });
       // Realign on the blank line that cut the record short.
       i = blank >= 0 ? begin + blank : lines.length;
       continue;
@@ -243,6 +282,10 @@ export function parseSt1(text: string): AerListRead<St1Licence> {
     const offsets = l2.slice(OFFSETS_START, C.c).trim().replace(/\s+/g, ' ');
     if (!SEVEN_DIGITS.test(licenceNumber) || !location) {
       skipped += 1;
+      refused.push({
+        line: begin + 1,
+        reason: SEVEN_DIGITS.test(licenceNumber) ? 'location' : 'licence',
+      });
       continue;
     }
     rows.push({
@@ -268,10 +311,8 @@ export function parseSt1(text: string): AerListRead<St1Licence> {
     });
   }
   // A copy cut short, even between two records, has no end line (F-243-1-R1-01).
-  if (!lines.some((line) => line.includes(ST1_END))) {
-    return { listDate, structure: false, rows: [], skipped: 0 };
-  }
-  return { listDate, structure: true, rows, skipped };
+  if (!lines.some((line) => line.includes(ST1_END))) return unreadable();
+  return { listDate, structure: true, rows, skipped, refused };
 }
 
 /** One row of an ST49 daily list, every field as published. */
@@ -350,9 +391,10 @@ export function parseSt49(text: string): AerListRead<St49Activity> {
   let sawPage = false;
   // A page header was seen and its separator not yet (F-243-1-R2-01).
   let awaitingRule = false;
-  const unreadable = { listDate, structure: false, rows: [], skipped: 0 };
   const rows: St49Activity[] = [];
   let skipped = 0;
+  const refused: AerRefused[] = [];
+  const unreadable = () => ({ listDate, structure: false, rows: [], skipped: 0, refused });
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? '';
     if (listDate === null) {
@@ -363,14 +405,14 @@ export function parseSt49(text: string): AerListRead<St49Activity> {
     // makes the whole file unreadable instead of being left out (F-243-1-R2-01).
     if (isRule(line)) {
       columns = [...line.matchAll(/-+/g)].map((run) => [run.index, run.index + run[0].length]);
-      if (columns.length !== ST49_COLUMNS) return { ...unreadable, listDate };
+      if (columns.length !== ST49_COLUMNS) return unreadable();
       sawPage = true;
       awaitingRule = false;
       continue;
     }
     if (line.startsWith(ST49_PAGE)) {
       // A page without a separator before the next page header: its rows cannot be read.
-      if (awaitingRule) return { ...unreadable, listDate };
+      if (awaitingRule) return unreadable();
       awaitingRule = true;
       columns = null;
       continue;
@@ -386,6 +428,10 @@ export function parseSt49(text: string): AerListRead<St49Activity> {
     const wallTime = st49WallTime(when);
     if (!bottomHole || !wallTime || !SEVEN_DIGITS.test(licenceNumber)) {
       skipped += 1;
+      refused.push({
+        line: i + 1,
+        reason: !SEVEN_DIGITS.test(licenceNumber) ? 'licence' : !bottomHole ? 'location' : 'time',
+      });
       continue;
     }
     rows.push({
@@ -412,8 +458,6 @@ export function parseSt49(text: string): AerListRead<St49Activity> {
   // whole list (F-243-1-R5-02).
   const total = lines.map((line) => ST49_TOTAL.exec(line)).find((match) => match !== null);
   const counted = total ? Number(total[1]) === rows.length + skipped : false;
-  if (!sawPage || awaitingRule || listDate === null || !ended || !counted) {
-    return { listDate, structure: false, rows: [], skipped: 0 };
-  }
-  return { listDate, structure: true, rows, skipped };
+  if (!sawPage || awaitingRule || listDate === null || !ended || !counted) return unreadable();
+  return { listDate, structure: true, rows, skipped, refused };
 }

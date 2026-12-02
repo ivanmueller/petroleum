@@ -11,6 +11,7 @@ import {
   periodStart,
   pointsFromGrid,
   readAerFile,
+  readingLog,
   refreshAerLists,
   RIG_TARGETS_SCHEMA_VERSION,
   rigsAnswer,
@@ -161,8 +162,39 @@ describe('readAerFile', () => {
   });
 
   it('is unreadable without the list structure', () => {
-    expect(readAerFile('st1', 'ALBERTA ENERGY REGULATOR')).toEqual({ status: 'unreadable' });
-    expect(readAerFile('st49', 'Report Number: ST-49')).toEqual({ status: 'unreadable' });
+    expect(readAerFile('st1', 'ALBERTA ENERGY REGULATOR')).toEqual({
+      status: 'unreadable',
+      refused: [],
+    });
+    expect(readAerFile('st49', 'Report Number: ST-49')).toEqual({
+      status: 'unreadable',
+      refused: [],
+    });
+  });
+
+  // F-379-3: a file that is not read whole is not served, and its log names each record it
+  // cannot read by line and reason, never by what it holds.
+  it('names the records it cannot read, in the log, by line and reason only', () => {
+    const lines = ST1.split('\n');
+    const bad = lines.map((line) => line.replace('0526001', '05X6001'));
+    const partial = readAerFile(
+      'st1',
+      [...bad.slice(0, -1), ...lines.slice(7, 13), lines.at(-1)].join('\n'),
+    );
+    expect(partial).toMatchObject({ status: 'partial', skipped: 1 });
+    const log = readingLog('st1', partial);
+    expect(log).toBe(
+      'AER ST1 read: 2026-11-17, partial, 1 rows: 1 record(s) cannot be read (licence: 1): line 8 (licence); not served',
+    );
+    expect(log).not.toMatch(/EXAMPLE|05X6001|TESTVILLE/);
+    // A record cut off at the file's end: unreadable, and still named.
+    const cut = readAerFile('st1', lines.slice(0, 10).join('\n'));
+    expect(readingLog('st1', cut)).toBe(
+      'AER ST1 read: unreadable: 1 record(s) cannot be read (short: 1): line 8 (short); not served',
+    );
+    expect(readingLog('st1', readAerFile('st1', ST1))).toBe(
+      'AER ST1 read: 2026-11-17, read, 1 rows',
+    );
   });
 });
 
