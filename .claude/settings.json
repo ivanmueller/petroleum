@@ -11,8 +11,7 @@
       "mcp__SupabaseRead__list_tables",
       "mcp__SupabaseRead__list_migrations",
       "mcp__SupabaseRead__list_extensions",
-      "mcp__SupabaseRead__search_docs",
-      "mcp__SupabaseRead__get_project_url"
+      "mcp__SupabaseRead__search_docs"
     ],
     "deny": [
       "Bash(gh pr merge *--admin*)",

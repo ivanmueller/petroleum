@@ -7,14 +7,7 @@ import { test } from 'node:test';
 const { permissions } = JSON.parse(
   readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'),
 );
-const READS = [
-  'execute_sql',
-  'list_tables',
-  'list_migrations',
-  'list_extensions',
-  'search_docs',
-  'get_project_url',
-];
+const READS = ['execute_sql', 'list_tables', 'list_migrations', 'list_extensions', 'search_docs'];
 const WRITES = [
   'apply_migration',
   'deploy_edge_function',
