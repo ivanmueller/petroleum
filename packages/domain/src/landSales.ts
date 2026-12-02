@@ -302,6 +302,12 @@ function within(a: number, b: number): boolean {
  * area of its four corners' quadrilateral (an L shape, a cut corner). Every other section is
  * placed from the grid's own legal subdivisions. `area` is the section's area as the grid gives
  * it, square metres; `inventory` undefined when the grid's count is not known.
+ *
+ * The tolerance (the owner, 2026-12-02, F-364-R1-01): counts and areas cannot show where a
+ * section's inner lines run, so a section placed by its corners is exact to within 25 metres of
+ * the grid's own subdivision outlines, not to the metre. Measured on 1,800 sections so placed, in
+ * three areas of the province: half within 1 to 8 m, the farthest 22 m. A parcel on one is not
+ * marked inexact for that.
  */
 export function placedByCorners(
   outline: SectionOutline,
