@@ -559,22 +559,38 @@ export function buildSt37Wells(
   return { wells, skipped };
 }
 
+/** Why a line of ST103's field and pool list is not read (F-365-1). */
+export type FieldPoolRefusal = 'cells' | 'field' | 'pool' | 'long' | 'differs';
+
 /** The AER's fields and pools by their codes (ST103's field and pool list). */
 export interface St37FieldPools {
   fields: Map<number, string>;
   /** Each pool once, the first line of the list that names it. */
   pools: { fieldCode: number; poolCode: number; name: string }[];
-  /** Lines without a field code or a field name: counted, never guessed. */
-  skipped: number;
+  /**
+   * Lines not read, by their line number in the file (the header is line 1) and why, in file
+   * order (F-365-1): never their contents. Any refuses the load.
+   */
+  refused: { line: number; reason: FieldPoolRefusal }[];
 }
+
+/** The longest field or pool name kept (the columns' limit); a longer one is refused, never cut. */
+const FIELD_POOL_NAME_MAX = 60;
 
 /**
  * Reads ST103's `FieldPoolList.txt` (F-256): tab-separated, a header line naming "Field Name",
  * "Production Pool Name", "Field Code" and "Production Pool Code". A pool is a field code and a
  * pool code together: the same pool code is used in many fields.
+ *
+ * Every line is read or refused (F-365-1; the owner, 2026-12-01 and 2026-12-02): `cells`, a line
+ * with more or fewer cells than the header (an extra tab would shift its codes); `field`, a field
+ * code that is not 1 to 9 digits, or no field name; `pool`, a pool code without a pool name or
+ * the reverse, or a pool code that is not 1 to 9 digits (a line with neither is a field with no
+ * pool); `long`, a name over 60 characters; `differs`, a field, or a field's pool, named
+ * otherwise than on an earlier line. Only an empty line is passed over (the file ends with one).
  */
 export function st37FieldPools(file: string): St37FieldPools {
-  const lines = file.split(/\r?\n/);
+  const lines = file.split('\n').map((line) => line.replace(/\r$/, ''));
   const header = (lines.shift() ?? '').replace(/^\uFEFF/, '').split('\t');
   const at = (name: string) => header.findIndex((h) => h.trim() === name);
   const columns = {
@@ -589,29 +605,56 @@ export function st37FieldPools(file: string): St37FieldPools {
     const t = (value ?? '').trim();
     return /^\d{1,9}$/.test(t) ? Number(t) : null;
   };
+  /** A name as kept: trimmed, inner white space one space; '' for none. */
+  const name = (value: string | undefined) => {
+    const t = (value ?? '').trim().replace(/\s+/g, ' ');
+    return t.toLowerCase() === 'not applicable' ? '' : t;
+  };
   const fields = new Map<number, string>();
   const pools: St37FieldPools['pools'] = [];
-  const seen = new Set<string>();
-  let skipped = 0;
-  for (const line of lines) {
-    if (line.trim() === '') continue;
+  const poolNames = new Map<string, string>();
+  const refused: St37FieldPools['refused'] = [];
+  for (const [i, line] of lines.entries()) {
+    if (line === '') continue;
+    const refuse = (reason: FieldPoolRefusal) => refused.push({ line: i + 2, reason });
     const cells = line.split('\t');
-    const fieldCode = code(cells[columns.fieldCode]);
-    const fieldName = text(cells[columns.field], 60);
-    if (fieldCode === null || fieldName === null) {
-      skipped += 1;
+    if (cells.length !== header.length) {
+      refuse('cells');
       continue;
     }
-    if (!fields.has(fieldCode)) fields.set(fieldCode, fieldName);
-    const poolCode = code(cells[columns.poolCode]);
-    const poolName = text(cells[columns.pool], 60);
-    if (poolCode === null || poolName === null) continue;
+    const fieldCode = code(cells[columns.fieldCode]);
+    const fieldName = name(cells[columns.field]);
+    if (fieldCode === null || fieldName === '') {
+      refuse('field');
+      continue;
+    }
+    const rawPoolCode = (cells[columns.poolCode] ?? '').trim();
+    const poolCode = code(rawPoolCode);
+    const poolName = name(cells[columns.pool]);
+    if ((rawPoolCode === '') !== (poolName === '') || (rawPoolCode !== '' && poolCode === null)) {
+      refuse('pool');
+      continue;
+    }
+    if (fieldName.length > FIELD_POOL_NAME_MAX || poolName.length > FIELD_POOL_NAME_MAX) {
+      refuse('long');
+      continue;
+    }
+    const known = fields.get(fieldCode);
     const key = `${String(fieldCode)}:${String(poolCode)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const knownPool = poolNames.get(key);
+    if (
+      (known !== undefined && known !== fieldName) ||
+      (poolCode !== null && knownPool !== undefined && knownPool !== poolName)
+    ) {
+      refuse('differs');
+      continue;
+    }
+    if (known === undefined) fields.set(fieldCode, fieldName);
+    if (poolCode === null || knownPool !== undefined) continue;
+    poolNames.set(key, poolName);
     pools.push({ fieldCode, poolCode, name: poolName });
   }
-  return { fields, pools, skipped };
+  return { fields, pools, refused };
 }
 
 /**

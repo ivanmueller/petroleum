@@ -1,7 +1,13 @@
 // Tests of the ST37 loader's two write paths (F-323-2-D1-02): node --test 'scripts/*.test.js'
 // Made-up input only.
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { Buffer } from 'node:buffer';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { codesSql, sqlFor } from './load-st37.js';
 import { beginLoad } from './review-migration-lock.js';
@@ -37,4 +43,65 @@ describe('the ST37 loader writes under the load lock', () => {
       assert.throws(build, /nothing was written/);
     });
   }
+});
+
+// F-365-1: the field and pool list refuses a line it cannot read; made-up names and codes.
+describe('codes: the field and pool list (F-365-1)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'load-st37-'));
+  after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const SCRIPT = fileURLToPath(new URL('./load-st37.js', import.meta.url));
+  const HEADER =
+    'Field Name\tProduction Pool Name\tField Code\tProduction Pool Code\tGeological Pool Code\tGeological Pool Name\tConfidential';
+  const good = 'EXAMPLE NORTH\tEXAMPLE A\t990001\t728001\t728001\tEXAMPLE A\t';
+  const codes = (content) => {
+    const file = join(dir, 'FieldPoolList.txt');
+    writeFileSync(file, content);
+    return spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        SCRIPT,
+        'codes',
+        file,
+        'https://static.aer.ca/x',
+        '2026-01-01',
+      ],
+      { encoding: 'utf8', env: { ...process.env, PETRO_MIGRATIONS_APPLIED: APPLIED } },
+    );
+  };
+
+  test('a whole list loads, with a UTF-8 byte order mark too (D1-03)', () => {
+    const plain = codes(`${HEADER}\r\n${good}\r\n`);
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.match(plain.stdout, /^990001,"EXAMPLE NORTH"$/m);
+    assert.match(plain.stderr, /ST103: 1 fields, 1 pools, 0 lines not read/);
+    const marked = codes(
+      Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(`${HEADER}\n${good}\n`)]),
+    );
+    assert.equal(marked.status, 0, marked.stderr);
+    assert.equal(marked.stdout, plain.stdout);
+  });
+
+  test('a line not read loads nothing, named by line number only', () => {
+    const shifted = 'EXAMPLE SOUTH\tEXAMPLE\t123\t456\t789\t728001\tEXAMPLE A\t';
+    const out = codes(`${HEADER}\n${good}\n${shifted}\n`);
+    assert.equal(out.status, 1);
+    assert.equal(out.stdout, '');
+    assert.match(
+      out.stderr,
+      /1 line\(s\) of the field and pool list cannot be read: line 3 \(cells\); nothing was loaded\./,
+    );
+    assert.doesNotMatch(out.stderr, /EXAMPLE SOUTH|123|456/);
+    // Twenty named, the rest counted.
+    const many = Array.from({ length: 25 }, () => '\t\t\t\t\t\t').join('\n');
+    const counted = codes(`${HEADER}\n${many}\n`);
+    assert.equal(counted.status, 1);
+    assert.match(
+      counted.stderr,
+      /25 line\(s\) .*line 21 \(field\), and 5 more; nothing was loaded\./,
+    );
+    assert.doesNotMatch(counted.stderr, /line 22 /);
+  });
 });
