@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { dbaseRecords, facilityGroupOf, facilityRow, shapefilePoints, utf8 } from './facilities';
+import {
+  dbaseRecords,
+  facilityGroupOf,
+  facilityRefusal,
+  facilityRow,
+  shapefilePoints,
+  utf8,
+  utf8Strict,
+} from './facilities';
 
 // The AER's facility list (F-278): made-up facilities in files of the AER's form.
 
@@ -142,6 +150,24 @@ describe('facilityRow', () => {
     expect(facilityRow(RECORD, [Number.NaN, 54.2])).toBeNull();
   });
 
+  it('says why it leaves a record out (F-379-1)', () => {
+    expect(facilityRefusal(RECORD, [-116.5, 54.2])).toBeNull();
+    expect(facilityRefusal({ ...RECORD, FAC_ID: 'BT0000001' }, [-116.5, 54.2])).toBe('id');
+    expect(facilityRefusal(RECORD, null)).toBe('point');
+    expect(facilityRefusal(RECORD, [-100, 54.2])).toBe('point');
+    expect(facilityRefusal(RECORD, [-116.5, Number.NaN])).toBe('point');
+  });
+
+  it('makes a text longer than its column unknown, never cut (F-379-1)', () => {
+    expect(facilityRow({ ...RECORD, FAC_NAME: 'N'.repeat(61) }, [-116.5, 54.2])?.name).toBeNull();
+    expect(facilityRow({ ...RECORD, FAC_NAME: 'N'.repeat(60) }, [-116.5, 54.2])?.name).toBe(
+      'N'.repeat(60),
+    );
+    expect(
+      facilityRow({ ...RECORD, FAC_STATUS: 'S'.repeat(21) }, [-116.5, 54.2])?.status,
+    ).toBeNull();
+  });
+
   it('empties a code that is not in the AER form, and an unknown point source', () => {
     const row = facilityRow(
       { ...RECORD, OP_BA_ID: "x'; --", SUB_CODE: '', LIC_TYPE: 'Q', LOC_SOURCE: 'Guess' },
@@ -169,6 +195,39 @@ describe('the shapefile reader', () => {
     new DataView(lines.buffer).setInt32(32, 3, true);
     expect(() => shapefilePoints(lines)).toThrow(/points/);
     expect(() => shapefilePoints(shapefile([[-116.5, 54.2]]).subarray(0, 120))).toThrow(/cut/);
+  });
+
+  // F-379-1-D1-01: each shape belongs to the table's row of its own number.
+  it('refuses a shape out of its place', () => {
+    const swapped = shapefile([
+      [-116.5, 54.2],
+      [-115.25, 53.125],
+    ]);
+    const view = new DataView(swapped.buffer);
+    view.setInt32(100, 2, false);
+    view.setInt32(128, 1, false);
+    expect(() => shapefilePoints(swapped)).toThrow(/out of order/);
+  });
+
+  // F-379-1-D1-02: a field past its record would read the next record's bytes.
+  it('refuses a table whose fields run past its record', () => {
+    const table = dbase([['FAC_ID', 11]], [{ values: { FAC_ID: 'ABBT0000001' } }]);
+    new DataView(table.buffer).setUint16(10, 6, true);
+    expect(() => dbaseRecords(table)).toThrow(/past its record/);
+  });
+
+  // F-379-1-D1-03: a value the file does not hold as UTF-8 is unknown, never altered.
+  it('reads a field that is not UTF-8 as empty', () => {
+    const table = dbase(
+      [
+        ['FAC_ID', 11],
+        ['FAC_NAME', 20],
+      ],
+      [{ values: { FAC_ID: 'ABBT0000001', FAC_NAME: 'É BATTERY' } }],
+    );
+    // Cut the É in two: its first byte stays, its second becomes a space.
+    table[32 + 2 * 32 + 1 + 1 + 11 + 1] = 0x20;
+    expect(dbaseRecords(table)).toEqual([{ FAC_ID: 'ABBT0000001', FAC_NAME: '' }]);
   });
 
   it('reads a table, keeping a deleted record in its place', () => {
@@ -199,5 +258,18 @@ describe('utf8', () => {
     expect(utf8(Uint8Array.from([0x41, 0xff, 0x42]))).toBe('A�B');
     // Past U+10FFFF: the first byte and each one after it replaced, as the standard does.
     expect(utf8(Uint8Array.from([0xf4, 0x90, 0x80, 0x80]))).toBe('�'.repeat(4));
+  });
+});
+
+describe('utf8Strict', () => {
+  it('reads UTF-8 whole, and nothing that is not', () => {
+    expect(utf8Strict(bytesOf('Rivière, Ål, €, 𝄞'))).toBe('Rivière, Ål, €, 𝄞');
+    expect(utf8Strict(bytesOf('é').subarray(0, 1))).toBeNull();
+    expect(utf8Strict(Uint8Array.from([0x41, 0xff, 0x42]))).toBeNull();
+    // Too long a form, and a surrogate: not UTF-8.
+    expect(utf8Strict(Uint8Array.from([0xc0, 0xaf]))).toBeNull();
+    expect(utf8Strict(Uint8Array.from([0xed, 0xa0, 0x80]))).toBeNull();
+    // A replacement character the file encodes, and a byte order mark, are kept.
+    expect(utf8Strict(bytesOf('\uFEFFA\uFFFD'))).toBe('\uFEFFA\uFFFD');
   });
 });

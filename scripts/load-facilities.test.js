@@ -1,7 +1,7 @@
 // Tests of scripts/load-facilities.js (F-278): the AER's facility file becomes one transaction
 // that replaces the copy under the size guard. Made-up facilities only.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -71,7 +71,8 @@ function dbase(rows) {
   bytes[headerLength - 1] = 0x0d;
   rows.forEach((row, n) => {
     let at = headerLength + n * recordLength;
-    bytes[at] = 0x20;
+    // A record the file marks deleted begins with an asterisk.
+    bytes[at] = row.deleted ? 0x2a : 0x20;
     at += 1;
     for (const [name, length] of FIELDS) {
       bytes.set(new TextEncoder().encode((row[name] ?? '').padEnd(length, ' ')), at);
@@ -106,7 +107,7 @@ describe('load-facilities.js', () => {
   test("sql: one transaction that replaces the copy with the area's facilities", () => {
     const [shp, dbf] = files(
       dir,
-      [battery, { ...battery, FAC_ID: 'ABGP0000002' }, { ...battery, FAC_ID: 'ABBT0000001' }],
+      [battery, { ...battery, FAC_ID: 'ABGP0000002' }, { ...battery, deleted: true }],
       [
         [-116.5, 54.2],
         [-112, 50],
@@ -127,7 +128,7 @@ describe('load-facilities.js', () => {
         '"ABBT0000001","EXAMPLE ""14-29"" BATTERY","A0X1","Example Energy Ltd.\'); drop table x; --","311"',
       ),
     );
-    // The one outside the area and the repeated ID are left out.
+    // The one outside the area and the record marked deleted are left out.
     assert.doesNotMatch(sql, /ABGP0000002/);
     assert.equal(sql.split('"ABBT0000001"').length - 1, 1);
     assert.match(
@@ -136,7 +137,10 @@ describe('load-facilities.js', () => {
     );
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     assert.ok(sql.indexOf('Size guard') < sql.indexOf('commit;'));
-    assert.match(out.stderr, /1 facilities in the area, 1 outside it, 1 left out/);
+    assert.match(
+      out.stderr,
+      /1 facilities in the area, 1 outside it; every record read \(1 marked deleted in the file\)\./,
+    );
   });
 
   test('sql: no file date is written as none', () => {
@@ -169,5 +173,96 @@ describe('load-facilities.js', () => {
       run('sql', join(dir, 'bad.shp'), farDbf, '-117', '53', '-115', '55', '0', '-').status,
       2,
     );
+  });
+
+  // F-379-1: a record that cannot be read refuses the load, named by its number only.
+  test('sql: a bad ID, a missing point or an ID given twice, anywhere in the file, loads nothing', () => {
+    const cases = [
+      [
+        [battery, { ...battery, FAC_ID: 'SECRET-ID' }],
+        [
+          [-116.5, 54.2],
+          [-116.4, 54.1],
+        ],
+        'record 2 \\(id\\)',
+      ],
+      [
+        [battery, { ...battery, FAC_ID: 'ABGP0000002' }],
+        [
+          [-116.5, 54.2],
+          [-100, 54.1],
+        ],
+        'record 2 \\(point\\)',
+      ],
+      // The second is outside the area: still refused.
+      [
+        [battery, battery],
+        [
+          [-116.5, 54.2],
+          [-112, 50],
+        ],
+        'record 2 \\(repeated\\)',
+      ],
+    ];
+    for (const [rows, points, named] of cases) {
+      const [shp, dbf] = files(dir, rows, points);
+      const out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+      assert.equal(out.status, 2, named);
+      assert.equal(out.stdout, '');
+      assert.match(
+        out.stderr,
+        new RegExp(`cannot be read \\([a-z]+: 1\\): ${named}; nothing was loaded\\.`),
+      );
+      assert.doesNotMatch(out.stderr, /SECRET|Example|EXAMPLE/);
+    }
+    const many = Array.from({ length: 23 }, () => ({ ...battery, FAC_ID: '' }));
+    const [shp, dbf] = files(
+      dir,
+      many,
+      many.map(() => [-116.5, 54.2]),
+    );
+    const out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.match(out.stderr, /23 record\(s\) .*record 20 \(id\), and 3 more; nothing was loaded\./);
+  });
+
+  // F-379-1-D1: the file's own form is checked before any record is read.
+  test('sql: a shape out of its place or a field past its record loads nothing', () => {
+    const [shp, dbf] = files(
+      dir,
+      [battery, { ...battery, FAC_ID: 'ABGP0000002' }],
+      [
+        [-116.5, 54.2],
+        [-116.4, 54.1],
+      ],
+    );
+    const shapes = readFileSync(shp);
+    const view = new DataView(shapes.buffer, shapes.byteOffset, shapes.byteLength);
+    view.setInt32(100, 2, false);
+    view.setInt32(128, 1, false);
+    writeFileSync(shp, shapes);
+    let out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, '');
+    assert.match(out.stderr, /a shape is out of order; nothing was loaded\./);
+
+    const [shp2, dbf2] = files(dir, [battery], [[-116.5, 54.2]]);
+    const table = readFileSync(dbf2);
+    table.writeUInt16LE(100, 10);
+    writeFileSync(dbf2, table);
+    out = run('sql', shp2, dbf2, '-117', '53', '-115', '55', '0', '-');
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, '');
+    assert.match(out.stderr, /a field runs past its record; nothing was loaded\./);
+  });
+
+  test('sql: a name that is not UTF-8 is unknown, and the facility loads', () => {
+    const [shp, dbf] = files(dir, [{ ...battery, FAC_NAME: 'É BATTERY' }], [[-116.5, 54.2]]);
+    const table = readFileSync(dbf);
+    // The record's first byte, the ID's 20, then the É's second byte: made a space.
+    table[table.readUInt16LE(8) + 1 + 20 + 1] = 0x20;
+    writeFileSync(dbf, table);
+    const out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.equal(out.status, 0, out.stderr);
+    assert.ok(out.stdout.includes('"ABBT0000001",,"A0X1"'));
   });
 });
