@@ -2,14 +2,14 @@
 // replaces the copy under the size guard. Made-up land only; the fetch itself asks the
 // province's services and is tried by hand.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { readLayer, refusalOf } from './load-land.js';
+import { MALFORMED, readLayer, refusalOf, writeLayer } from './load-land.js';
 
 // What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
 process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
@@ -194,46 +194,77 @@ describe('fetch: a shape not read, or an answer cut short, loads nothing (F-365-
     [-116.1, 54],
   ];
   const shape = { geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} };
-  const service = (total, pages, sent = []) => ({
-    count: () => Promise.resolve(total),
+  // A made-up service: `counts` are what it counts, asked in turn; each page is the next
+  // `size` of `items` from the offset asked.
+  const service = ({ counts, items, size = 1000, sent = [] }) => ({
+    count: () => Promise.resolve(counts.length > 1 ? counts.shift() : counts[0]),
     page: (offset) => {
       sent.push(offset);
-      return Promise.resolve(pages.shift() ?? []);
+      return Promise.resolve(items.slice(offset, offset + size));
     },
   });
   const none = () => Promise.resolve();
   const many = (n) => Array.from({ length: n }, () => shape);
 
-  test('a whole answer is read from where each page ended', async () => {
+  test('a whole answer is read from where each page ended, to an empty page', async () => {
     const sent = [];
     // A service that sends 500 a page, fewer than asked: read on, not taken for the last page.
     const result = await readLayer(
       'freehold',
-      service(1200, [many(500), many(500), many(200)], sent),
+      service({ counts: [1200], items: many(1200), size: 500, sent }),
       none,
     );
     assert.equal(result.rows.length, 1200);
-    assert.deepEqual(sent, [0, 500, 1000]);
+    assert.deepEqual(sent, [0, 500, 1000, 1200]);
     assert.equal(refusalOf('freehold', result), null);
-    const empty = await readLayer('freehold', service(0, []), none);
+    const empty = await readLayer('freehold', service({ counts: [0], items: [] }), none);
     assert.equal(refusalOf('freehold', empty), null);
   });
 
   test('an answer shorter or longer than the count is refused (D1-01)', async () => {
-    const short = await readLayer('freehold', service(1500, [many(1000), many(400)]), none);
+    const short = await readLayer('freehold', service({ counts: [1500], items: many(1400) }), none);
     assert.match(
       refusalOf('freehold', short) ?? '',
       /^freehold: the service counted 1500 shapes and sent 1400\. Nothing was written\.$/,
     );
-    const long = await readLayer('freehold', service(999, [many(1000)]), none);
+    const long = await readLayer('freehold', service({ counts: [999], items: many(1000) }), none);
     assert.match(refusalOf('freehold', long) ?? '', /counted 999 shapes and sent 1000/);
+  });
+
+  test('a shape added after the count, on a page boundary, is not lost (R1-01)', async () => {
+    // Counted 2,000; 2,001 by the time pages are read; the last page holds the one more.
+    const sent = [];
+    const result = await readLayer(
+      'freehold',
+      service({ counts: [2000, 2001], items: many(2001), sent }),
+      none,
+    );
+    assert.deepEqual(sent, [0, 1000, 2000, 2001]);
+    assert.match(
+      refusalOf('freehold', result) ?? '',
+      /counted 2000 shapes \(then 2001\) and sent 2001/,
+    );
+  });
+
+  test('an answer that is neither an error nor what was asked is refused (R1-02)', async () => {
+    const bad = (count, page) => ({
+      count: () => Promise.resolve(count),
+      page: () => Promise.resolve(page),
+    });
+    for (const s of [bad(MALFORMED, []), bad(2, MALFORMED)]) {
+      const result = await readLayer('offset_notices', s, none);
+      assert.match(
+        refusalOf('offset_notices', result) ?? '',
+        /^offset_notices: the service sent an answer that is neither an error nor what was asked\. Nothing was written\.$/,
+      );
+    }
   });
 
   test('a shape not read is named by its position in the whole answer and why', async () => {
     const secret = { geometry: null, properties: { LandKey: 424242, IndianReserveName: 'SECRET' } };
     const result = await readLayer(
       'freehold',
-      service(1003, [many(1000), [shape, secret, null]]),
+      service({ counts: [1003], items: [...many(1001), secret, null] }),
       none,
     );
     const words = refusalOf('freehold', result) ?? '';
@@ -244,10 +275,28 @@ describe('fetch: a shape not read, or an answer cut short, loads nothing (F-365-
     assert.doesNotMatch(words, /424242|SECRET/);
     const lots = await readLayer(
       'freehold',
-      service(25, [Array.from({ length: 25 }, () => null)]),
+      service({ counts: [25], items: Array.from({ length: 25 }, () => null) }),
       none,
     );
     assert.match(refusalOf('freehold', lots) ?? '', /record 20 \(shape\), and 5 more\./);
+  });
+
+  test('a refused offset answer leaves its mark and no file, so the sql step loads nothing (R1-02)', async () => {
+    const marked = mkdtempSync(join(dir, 'marked-'));
+    files(marked, {});
+    const out = join(marked, 'offset_notices.ndjson');
+    rmSync(out);
+    const result = await readLayer(
+      'offset_notices',
+      { count: () => Promise.resolve(MALFORMED), page: () => Promise.resolve([]) },
+      none,
+    );
+    assert.equal(writeLayer('offset_notices', result, out), false);
+    assert.ok(!existsSync(out));
+    assert.match(readFileSync(`${out}.refused`, 'utf8'), /neither an error nor what was asked/);
+    const sql = run('sql', marked, '-117', '53', '-115', '55', '0');
+    assert.equal(sql.status, 2);
+    assert.equal(sql.stdout, '');
   });
 
   test('sql: a layer whose fetch refused its answer loads nothing, offset notices too (D1-02)', () => {

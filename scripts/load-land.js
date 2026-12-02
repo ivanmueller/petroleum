@@ -77,11 +77,25 @@ function areaOf(west, south, east, north) {
   return inside && area.west < area.east && area.south < area.north ? area : null;
 }
 
-/** Asks a layer's service, retrying; the answer as JSON, or an error after four tries. */
-async function ask(layer, body) {
+/**
+ * What a service sent that answered, yet is neither an error nor what was asked: refused as
+ * the publisher's answer, never taken for a service that is down (F-365-3-R1-02).
+ */
+export const MALFORMED = Symbol('malformed');
+
+/**
+ * Asks a layer's service, retrying; the answer when `valid` takes it. A service that cannot be
+ * reached, answers with an HTTP error, or reports its own error (an ArcGIS service does so
+ * inside an answer of 200) did not answer: an error after four tries, which for offset notices
+ * keeps the stored copy (the workflow). An answer of 200 that is none of these and not valid,
+ * at the fourth try, is MALFORMED.
+ */
+async function ask(layer, body, valid) {
   let last;
+  let malformed = false;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     if (attempt > 0) await sleep(5000 * attempt);
+    malformed = false;
     try {
       const res = await fetch(`${layer.url}/query`, {
         method: 'POST',
@@ -89,11 +103,18 @@ async function ask(layer, body) {
         signal: globalThis.AbortSignal.timeout(120_000),
       });
       if (!res.ok) throw new Error(`the service answered ${String(res.status)}`);
-      return await res.json();
+      const answer = await res.json();
+      if (answer !== null && typeof answer === 'object' && 'error' in answer) {
+        throw new Error('the service reported an error');
+      }
+      if (valid(answer)) return answer;
+      malformed = true;
+      last = new Error('the service sent an answer that is not what was asked');
     } catch (error) {
       last = error;
     }
   }
+  if (malformed) return MALFORMED;
   throw last;
 }
 
@@ -113,11 +134,9 @@ async function count(layer, area) {
       returnCountOnly: 'true',
       f: 'json',
     }),
+    (a) => Number.isSafeInteger(a?.count) && a.count >= 0,
   );
-  if (!Number.isSafeInteger(answer?.count) || answer.count < 0) {
-    throw new Error('the service sent no count of shapes');
-  }
-  return answer.count;
+  return answer === MALFORMED ? MALFORMED : answer.count;
 }
 
 async function page(layer, area, offset) {
@@ -136,34 +155,38 @@ async function page(layer, area, offset) {
     resultRecordCount: String(PAGE),
     f: 'geojson',
   });
-  const answer = await ask(layer, body);
-  // An ArcGIS service reports its own errors inside an answer of 200.
-  if (!Array.isArray(answer?.features)) throw new Error('the service sent no list of shapes');
-  return answer.features;
+  const answer = await ask(layer, body, (a) => Array.isArray(a?.features));
+  return answer === MALFORMED ? MALFORMED : answer.features;
 }
 
 /**
- * Every shape of a layer in the area, read page by page from where the last page ended, and
- * each one that cannot be read (F-365-3). The service's own count is asked first: an answer
- * with more or fewer shapes than it counted is refused as `short`, so a page cut short by the
- * service never passes for the last one (F-365-3-D1-01). `service` is { count, page }.
+ * Every shape of a layer in the area, read page by page from where the last page ended until a
+ * page comes back empty, and each one that cannot be read (F-365-3). The service's count is
+ * asked before and after: the read is `short` unless both counts and the shapes read agree, so
+ * neither a page cut short nor a shape added while reading passes (F-365-3-D1-01, R1-01).
+ * `service` is { count, page }; either may give MALFORMED.
  */
 export async function readLayer(key, service, pause = () => sleep(300)) {
-  const expected = await service.count();
   const rows = [];
   const refused = [];
+  const result = (fields) => ({ rows, refused, malformed: false, short: false, ...fields });
+  const expected = await service.count();
+  if (expected === MALFORMED) return result({ malformed: true, expected: null, read: 0 });
   let read = 0;
-  for (let n = 0; read < expected; n += 1) {
-    if (n >= MAX_PAGES) return { rows, refused, short: true, expected, read };
+  for (let n = 0; ; n += 1) {
+    if (n > MAX_PAGES) return result({ short: true, expected, read });
     const features = await service.page(read);
+    if (features === MALFORMED) return result({ malformed: true, expected, read });
     if (features.length === 0) break;
     const page = landRows(key, features, read + 1);
     rows.push(...page.rows);
     refused.push(...page.refused);
     read += features.length;
-    if (read < expected) await pause();
+    await pause();
   }
-  return { rows, refused, short: read !== expected, expected, read };
+  const again = await service.count();
+  if (again === MALFORMED) return result({ malformed: true, expected, read });
+  return result({ short: read !== expected || again !== expected, expected, again, read });
 }
 
 /**
@@ -172,9 +195,16 @@ export async function readLayer(key, service, pause = () => sleep(300)) {
  */
 export function refusalOf(key, result) {
   const parts = [];
+  if (result.malformed) {
+    parts.push('the service sent an answer that is neither an error nor what was asked');
+  }
   if (result.short) {
+    const again =
+      result.again !== undefined && result.again !== result.expected
+        ? ` (then ${String(result.again)})`
+        : '';
     parts.push(
-      `the service counted ${String(result.expected)} shapes and sent ${String(result.read)}`,
+      `the service counted ${String(result.expected)} shapes${again} and sent ${String(result.read)}`,
     );
   }
   if (result.refused.length > 0) {
@@ -205,18 +235,27 @@ async function mainFetch(argv) {
     count: () => count(layer, area),
     page: (offset) => page(layer, area, offset),
   });
+  if (!writeLayer(key, result, out)) process.exit(1);
+}
+
+/**
+ * Writes what fetch read: the rows, one a line, and true; or, when the answer is refused, a mark
+ * beside the file the workflow expects and false. The workflow does not remove the mark, and
+ * the sql step refuses the whole load when one is there: for offset notices too, whose failed
+ * fetch the workflow otherwise takes for a service that did not answer (F-365-3-D1-02). The
+ * mark holds counts and positions only, never a shape.
+ */
+export function writeLayer(key, result, out) {
   const refusal = refusalOf(key, result);
   if (refusal !== null) {
-    // The service answered, but not with what can be loaded. A mark beside the file the
-    // workflow expects, which it does not remove, makes the sql step refuse the whole load:
-    // for offset notices too, whose failed fetch the workflow otherwise takes for a service
-    // that did not answer (F-365-3-D1-02). Counts only, never a shape.
     writeFileSync(`${out}.refused`, `${refusal}\n`);
-    fail(refusal);
+    console.error(refusal);
+    return false;
   }
   const lines = result.rows.map((row) => JSON.stringify(row));
   writeFileSync(out, lines.length > 0 ? `${lines.join('\n')}\n` : '');
   console.error(`${key}: ${String(lines.length)} shapes, every one read.`);
+  return true;
 }
 
 /** A value for COPY's CSV format: empty for null, quoted otherwise, always on one line. */
