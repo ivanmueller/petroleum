@@ -16,15 +16,15 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
-- `bc00ec6` (2026-12-02), pull request #87, **F-369**: Claude reads the hosted database only through the read-only connector `SupabaseRead` (no prompt for its read tools; every write tool refused; a check before the first query of a session). The old full-access connector removed by the owner. Five rounds. **The first approval by the label alone.** Deploy passed.
+- `ca21bbc` (2026-12-02), pull request #88, **F-365-3**: the land holdings loader refuses a shape it cannot read, and a short read. High (a loader), from a project thread.
+- `bc00ec6` (2026-12-02), pull request #87, **F-369**: Claude reads the hosted database only through the read-only connector `SupabaseRead`. The old full-access connector removed by the owner. Five rounds. **The first approval by the label alone.** Deploy passed.
 - `8394d93` (2026-12-02), pull request #86: the records after #82 to #84. Documents only.
-- `f9649a9` (2026-12-02), pull request #85, **F-365-2**: the ST37 wells loader refuses a record it cannot read. High (a loader), from a project thread.
-- `2a1764b` (2026-12-02), pull request #84, **F-370**: the owner's answers in the specification. Documents only.
-- `66202fe` (2026-12-02), pull request #83, **F-337**: the owner approves a governance pull request with the `owner-approved-merge` label alone, added after its last commit; no `approve-merge` comment. Governance.
+- `f9649a9` (2026-12-02), pull request #85, **F-365-2**: the AER's ST37 wells refuse a record they cannot read (bottom holes, surface holes, paths, strings), named by layer, position and reason; any refusal loads nothing; the Duvernay picker refuses a string in its pools without a readable licence (the owner, 2026-12-02). Today's file: 0 refused.
+- `2a1764b` (2026-12-02), pull request #84, **F-370**: the owner's answers written into the specification (`docs/SPECIFICATION.md`).
 
 ## Not verified yet
 
-- **F-369's switch-over** (`docs/AI_WORKFLOW.md`, "Reading the hosted database"), seen 2026-12-02 in a standalone session: `SupabaseRead` offers none of Supabase's account tools and no tool that writes; the owner's Supabase authorization reaches one organization, whose one project is `petroleum-staging`; `current_user` is `supabase_read_only_user`, `transaction_read_only` is `on`; the 42 applied migrations match the repository's. **Not yet seen:** a new project thread doing the same; until then threads ask the owner before SQL. The owner retires today's threads.
+- **F-369's switch-over** (`docs/AI_WORKFLOW.md`, "Reading the hosted database"), seen 2026-12-02 in a standalone session: `SupabaseRead` offers none of Supabase's account tools and no tool that writes; the owner's Supabase authorization reaches one organization, whose one project is `petroleum-staging`; `current_user` is `supabase_read_only_user`, `transaction_read_only` is `on`; the 42 applied migrations match the repository's. **Not yet seen:** a new project thread doing the same; until then threads ask the owner before SQL.
 - **F-337's label rule** (the trial of F-337-D1-02, 2026-12-02, with the owner's leave): a label a project thread added through GitHub's REST API (`trial-label` on the closed pull request #78) is recorded as the owner's login made through an app (`performed_via_github_app: claude`), so the Merge policy refuses it as an approval. Not yet seen: an approval by the label alone passing, and a GitHub Mobile label unmarked. A session on the owner's computer is not marked; only `.claude/settings.json` stops it there.
 - **Codex has not re-reviewed the fixes of F-313's first review** (step 1.2, round 2); they wait for the in-depth review.
 - **The `Merge policy` check** has been seen refusing (pull request #5) and passing (pull requests #6 to #9, all documents only). Not yet seen in this repository: the withdrawal of automatic merging when the rules change, the check of the registers on `main`, and `main` refusing a merge with a check red or missing.
