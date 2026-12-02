@@ -13,7 +13,9 @@ name: Merge policy
 # in person (not through any app) after that commit last became the head of the pull request's branch
 # (F-337). Both times come from GitHub's own records (the pull request's timeline and this
 # workflow's own runs on that branch), never from the event's payload or anything a workflow can
-# write, so a push always needs a new approval (F-150-R1-02, F-337-D1-01).
+# write, so a push always needs a new approval (F-150-R1-02, F-337-D1-01). The label that allows a
+# review round beyond the limit, owner-approved-extra-review-round, is read from the same records, by
+# the same rule about who added it, without the time: a push does not withdraw it (F-376).
 on:
   pull_request_target:
     # edited: also when the pull request is pointed at another base branch (F-151-D1-01).
@@ -85,6 +87,7 @@ jobs:
         id: approval
         run: |
           approved=no
+          extra=no
           # A branch of this repository only: the runs are measured by branch name (F-337-D1-01).
           if [ "$HEAD_REPO" = "$REPO" ]; then
             # This workflow's own runs on the head branch: when this commit last became its head.
@@ -93,19 +96,25 @@ jobs:
               --jq '.workflow_runs[] | {head_sha, head_branch, created_at}' | jq -s '.' > "$RUNNER_TEMP/runs.json"
             present=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[] | select(.name == "owner-approved-merge")] | length')
             gh api --paginate "repos/$REPO/issues/$PR/timeline?per_page=100" | jq -s 'add // []' > "$RUNNER_TEMP/timeline.json"
+            # The owner's leave for a round beyond the limit, read the same way (F-376).
+            extra_present=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[] | select(.name == "owner-approved-extra-review-round")] | length')
             jq -n --arg owner "$OWNER" --arg head "$HEAD_SHA" --arg ref "$HEAD_REF" --argjson present "${present:-0}" \
+              --argjson extra "${extra_present:-0}" \
               --slurpfile timeline "$RUNNER_TEMP/timeline.json" --slurpfile runs "$RUNNER_TEMP/runs.json" \
-              '{owner: $owner, headSha: $head, headRef: $ref, labelPresent: ($present > 0), timeline: $timeline[0], runs: $runs[0]}' \
+              '{owner: $owner, headSha: $head, headRef: $ref, labelPresent: ($present > 0), extraRoundLabelPresent: ($extra > 0), timeline: $timeline[0], runs: $runs[0]}' \
               > "$RUNNER_TEMP/approval.json"
             approved=$(node gate/scripts/review-approval.js "$RUNNER_TEMP/approval.json")
+            extra=$(node gate/scripts/review-approval.js "$RUNNER_TEMP/approval.json" extra-round)
           fi
           echo "Approval label present: ${present:-0}; owner approved this commit: $approved"
+          echo "Extra-round label present: ${extra_present:-0}; the owner allowed a round beyond the limit: $extra"
           echo "approved=$approved" >> "$GITHUB_OUTPUT"
+          echo "extra_round=$extra" >> "$GITHUB_OUTPUT"
       - name: Decide whether this pull request may merge
         working-directory: pr
         env:
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           APPROVED: ${{ steps.approval.outputs.approved }}
+          EXTRA_ROUND: ${{ steps.approval.outputs.extra_round }}
           ACTION: ${{ github.event.action }}
         run: |
           # The base branch's tip, as data; the gate measures from its merge base with the head. It is
@@ -120,7 +129,9 @@ jobs:
           echo "Rules: main at $(git -C ../gate rev-parse --short HEAD); measured from $BASE_REF at ${base:0:7}"
           approval=()
           if [ "$APPROVED" = yes ]; then approval=(--owner-approved-head); fi
-          gate=(node ../gate/scripts/review-gate.js --base "$base" --head "$HEAD_SHA" --labels "$LABELS" "${approval[@]}")
+          # No label of the event is read (F-376): only what the step above found in GitHub's records.
+          if [ "$EXTRA_ROUND" = yes ]; then approval+=(--owner-approved-extra-round); fi
+          gate=(node ../gate/scripts/review-gate.js --base "$base" --head "$HEAD_SHA" "${approval[@]}")
           report=$("${gate[@]}" --json || true)
           tier=$(jq -r '.tier' <<< "$report")
           # A governance change waiting for the owner: say exactly how to approve this commit.
