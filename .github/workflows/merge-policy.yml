@@ -10,9 +10,10 @@ name: Merge policy
 # Cosmetic, normal and high risk pass once the review evidence is complete (high risk's evidence includes its
 # stronger requirements). Governance (the rules and machinery of merging) also needs the owner's
 # approval of the exact head commit: the label owner-approved-merge, added by the repository owner
-# after GitHub first saw that commit. Both times come from GitHub's own records (the pull request's
-# timeline and the workflow runs for that commit), never from the event's payload or anything a
-# workflow can write, so a push always needs a new approval (F-150-R1-02).
+# in person (not through any app) after that commit last became the head of the pull request's branch
+# (F-337). Both times come from GitHub's own records (the pull request's timeline and this
+# workflow's own runs on that branch), never from the event's payload or anything a workflow can
+# write, so a push always needs a new approval (F-150-R1-02, F-337-D1-01).
 on:
   pull_request_target:
     # edited: also when the pull request is pointed at another base branch (F-151-D1-01).
@@ -49,10 +50,19 @@ jobs:
       # The base branch, used as data: the point the pull request is measured from.
       BASE_REF: ${{ github.event.pull_request.base.ref }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # The head branch and its repository: the approval is measured from this branch's own runs.
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
     steps:
+      # Fails the check when the label is on and cannot be taken off (F-337-D1-01). The approval does
+      # not rest on it: a label from before the push is refused by its time.
       - name: A push withdraws the owner's approval label
         if: github.event.action == 'synchronize'
-        run: gh pr edit "$PR" --repo "$REPO" --remove-label owner-approved-merge || true
+        run: |
+          present=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[] | select(.name == "owner-approved-merge")] | length')
+          if [ "$present" != 0 ]; then
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/owner-approved-merge" > /dev/null
+          fi
       # The check itself: always protected main's current copy, never the pull request's fork point or
       # base branch, which may be unprotected (F-151, F-151-D1-01).
       - uses: actions/checkout@v7
@@ -74,18 +84,22 @@ jobs:
       - name: Did the owner approve this exact commit?
         id: approval
         run: |
-          # When GitHub first saw this commit on the pull request (its first workflow run).
-          seen=$(gh api --paginate "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request_target&per_page=100" \
-            --jq '.workflow_runs[].created_at' | sort | head -n 1)
-          present=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[] | select(.name == "owner-approved-merge")] | length')
-          gh api --paginate "repos/$REPO/issues/$PR/timeline?per_page=100" | jq -s 'add // []' > "$RUNNER_TEMP/timeline.json"
-          gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" | jq -s 'add // []' > "$RUNNER_TEMP/comments.json"
-          jq -n --arg owner "$OWNER" --arg head "$HEAD_SHA" --arg seen "$seen" --argjson present "${present:-0}" \
-            --slurpfile timeline "$RUNNER_TEMP/timeline.json" --slurpfile comments "$RUNNER_TEMP/comments.json" \
-            '{owner: $owner, headSha: $head, firstSeen: $seen, labelPresent: ($present > 0), timeline: $timeline[0], comments: $comments[0]}' \
-            > "$RUNNER_TEMP/approval.json"
-          approved=$(node gate/scripts/review-approval.js "$RUNNER_TEMP/approval.json")
-          echo "Commit first seen: ${seen:-unknown}; approval label present: ${present:-0}; owner approved this commit: $approved"
+          approved=no
+          # A branch of this repository only: the runs are measured by branch name (F-337-D1-01).
+          if [ "$HEAD_REPO" = "$REPO" ]; then
+            # This workflow's own runs on the head branch: when this commit last became its head.
+            gh api -X GET --paginate "repos/$REPO/actions/workflows/merge-policy.yml/runs" \
+              -f event=pull_request_target -f branch="$HEAD_REF" -f per_page=100 \
+              --jq '.workflow_runs[] | {head_sha, head_branch, created_at}' | jq -s '.' > "$RUNNER_TEMP/runs.json"
+            present=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[] | select(.name == "owner-approved-merge")] | length')
+            gh api --paginate "repos/$REPO/issues/$PR/timeline?per_page=100" | jq -s 'add // []' > "$RUNNER_TEMP/timeline.json"
+            jq -n --arg owner "$OWNER" --arg head "$HEAD_SHA" --arg ref "$HEAD_REF" --argjson present "${present:-0}" \
+              --slurpfile timeline "$RUNNER_TEMP/timeline.json" --slurpfile runs "$RUNNER_TEMP/runs.json" \
+              '{owner: $owner, headSha: $head, headRef: $ref, labelPresent: ($present > 0), timeline: $timeline[0], runs: $runs[0]}' \
+              > "$RUNNER_TEMP/approval.json"
+            approved=$(node gate/scripts/review-approval.js "$RUNNER_TEMP/approval.json")
+          fi
+          echo "Approval label present: ${present:-0}; owner approved this commit: $approved"
           echo "approved=$approved" >> "$GITHUB_OUTPUT"
       - name: Decide whether this pull request may merge
         working-directory: pr
@@ -111,20 +125,13 @@ jobs:
           tier=$(jq -r '.tier' <<< "$report")
           # A governance change waiting for the owner: say exactly how to approve this commit.
           if [ "$tier" = governance ] && [ "$APPROVED" != yes ] && [[ "$ACTION" =~ ^(opened|synchronize|reopened|ready_for_review)$ ]]; then
-            line=$(node -e "import('../gate/scripts/review-approval.js').then(m => console.log(m.approvalLine(process.argv[1])))" "$HEAD_SHA")
-            # The exact command too (F-156): GitHub may save a line typed on the page as a review, which
-            # does not count; this command always posts an ordinary comment.
-            gh pr comment "$PR" --repo "$REPO" --body "This pull request changes the rules or machinery of merging (governance), so it waits for the owner. To approve exactly this commit:
+            # The label alone approves (F-337): the message names the commit it approves.
+            gh pr comment "$PR" --repo "$REPO" --body "This pull request changes the rules or machinery of merging (governance), so it waits for the owner. To approve exactly commit \`${HEAD_SHA:0:12}\`:
 
-          1. In a terminal (VS Code → Terminal → New Terminal), paste this and press Enter:
+          1. Check that this commit is still the pull request's latest (the Commits tab).
+          2. Add the label **owner-approved-merge** yourself, on github.com or in GitHub Mobile.
 
-          \`\`\`
-          gh pr comment $PR --repo $REPO --body \"$line\"
-          \`\`\`
-
-          2. Then add the label **owner-approved-merge**.
-
-          The command posts this line as an ordinary comment: \`$line\`. A line that GitHub shows as \"reviewed\" (a review, not a comment) does not count. A later push needs a new approval." || true
+          A label added through an app (Claude included) or by anyone else does not count. A later push takes the label off and needs a new one." || true
           fi
           # A rules change about to pass (rulesChanged): automatic merging is withdrawn from the other
           # open pull requests first, so none can merge on a pass under the old rules (F-151-R1-01).
