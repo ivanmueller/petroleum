@@ -2,6 +2,14 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-320 (word for word): the oldest line of "Latest merges"; the tracker's "Next", item 1 (done); the last sentence of "Waiting for the owner", item 1 (settled: the owner found the ruleset off on 2026-12-02 and switched it on)
+
+- `90a446d` (2026-12-01), pull request #74, **F-359**: the gas archive's table is read from whole tags, so a tag's name inside a quoted attribute no longer cuts it; the archive is refused unless its header is exact (the owner, 2026-12-01), a cell holds anything but plain text, a year appears twice, or the archive is hidden or inside what hides it; the province's page reads as before (393 months). One design review (22,127 tokens), the full review (76,208) and two verifications (33,650 and 34,103), round 3 of 3; R3-01 deferred to F-367, D1-03 to F-366 (`docs/reviews/F-359.md`). Deploy run 74 passed.
+
+1. **Items 1 and 2 (F-314; the merge procedure, as F-319-2): done.** Their lines: `docs/CHANGELOG.md`.
+
+**The ruleset on `main`:** the owner's word that it is Active again after the merge of #12 (Claude cannot see it).
+
 ## 2026-12-01 — From `docs/HANDOFF.md`, moved with F-368 (word for word): the second paragraph of "Next exact task"; the oldest line of "Latest merges"
 
 - `8ee0639` (2026-12-01), pull request #72, **F-363**: a township section the grid answers in pieces, with land cut out or enclosing no area is kept as not read, never drawn; a land sales load with a parcel on one, or a parcel any part of which encloses no area once placed and rounded, refuses itself (exit 2) and the last good load stays; anything else the grid answers that cannot be keyed refuses the grid step. Checked against the real grid in the session (nothing in Git): 22 sections in pieces and 2 enclosing no area kept as not read; the 1,101 sale files run through the new step locally give the same 68,290 parcels, no refusal. One design review (37,194 tokens), the full review (68,302) and one verification (41,546), round 2 of 3 (`docs/reviews/F-363.md`). Deploy run 72 passed.
