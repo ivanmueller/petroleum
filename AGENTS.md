@@ -69,7 +69,7 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 
 - The owner is not a developer. Explain in plain language, give exact click paths, keep the owner's steps few and numbered.
 - Never ask for secrets in chat (passwords, connection strings, keys, tokens); ask for the non-secret part, such as a host name.
-- Claude opens pull requests and, once the evidence check passes locally, enables merging with `gh pr merge <n> --auto --squash`; GitHub merges when `check` and `Merge policy` pass. Never `--admin`, never labels, never an approval comment: approving a governance change is the owner's act alone.
+- Claude opens pull requests and, once the evidence check passes locally, asks for the merge with `node scripts/review-auto-merge.js <n>` (F-320), which only switches automatic merging on, never merges, and refuses when GitHub could merge at once; in a cloud session it checks everything and stops, and the owner merges; GitHub merges when `check` and `Merge policy` pass. Never `--admin`, never labels, never an approval comment: approving a governance change is the owner's act alone.
 - Interrupt the owner only for: a governance change waiting for approval, an escalated or failed review, an unresolved serious finding, a failed check, a business decision, or one of the owner's own steps in the plan.
 - Every new request from the owner goes into `docs/FEATURES.md` (with its open questions) before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
 
