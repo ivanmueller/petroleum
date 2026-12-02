@@ -13,7 +13,7 @@ Git is the source of code truth; the plan and the decision records are the sourc
 ## 11.2 Roles
 
 - **The owner:** decides what the platform is for, who may use it and what the data's terms allow; approves every governance change at its exact commit; signs off each review section; does the few setup steps only an account holder can do.
-- **Claude Code (the implementer):** plans, builds, tests and debugs each change on its own branch, runs the review loop and the audits, and keeps the records.
+- **Claude Code (the implementer):** plans, builds, tests and debugs each change on its own branch, runs the review loop and the audits, and keeps the records. In a project it works as a coordinator and lanes of threads (§11.10).
 - **Codex (the independent reviewer),** called by Claude through the Codex CLI, read-only: reviews plans before high-risk work, committed checkpoints, whole pull requests, and each review section as it stands. It never writes to the branch under review and is never the sole approver of anything it wrote.
 
 The model that builds a high-risk change is never its only reviewer.
@@ -161,6 +161,44 @@ Claude cannot do these: they are settings of the repository. They are step 1.3 o
 8. **Only now, allow automatic merging.** Settings → General → Pull Requests → tick **Allow auto-merge**.
 
 Then two test pull requests show the gate refusing: one with its review evidence missing, one that deletes a migration (step 1.4).
+
+## 11.10 Working in a project: a coordinator and lanes
+
+The owner's decision of 2026-12-01, made a rule by F-368: the work may run in a Claude Code project, a coordinator and lanes of cloud threads, so that two items move at once. Nothing here is lighter than the rest of this document: every thread's change goes through the same tiers, the same Codex loop and the same checks (§11.5, §11.6). How the project is set up, and the text pasted into it: `docs/PROJECT_SETUP.md`. A session that is not in a project (a standalone session) works as before, one change at a time, and takes its own item numbers (§11.4).
+
+**Why this section exists.** A project's cloud threads load `CLAUDE.md`, `AGENTS.md` and the skills, but apply neither the deny rules nor the hook of `.claude/settings.json`. So in a thread nothing local refuses a command: what is refused is refused by GitHub and by the database, and the rest is held only by the rules below.
+
+**Roles.**
+
+- **The coordinator** plans, starts the threads and tracks them. It alone edits `docs/HANDOFF.md`, `docs/FEATURES.md` and `docs/CHANGELOG.md`, and it alone gives item numbers (§11.4). Its edits of the three are carried by a pull request that does an item, never by one opened only for the records (§11.4). It writes no feature code.
+- **A lane** is one long-running thread, reused for item after item, so that Codex is signed in once for it: "backend" (loaders, the database, the Worker, calculations) and "frontend" (the specification, then the frame, tokens and screens). A new thread is started for a lane only when its thread has failed or the owner asks.
+- **A thread does one tracker item at a time,** on its own branch from `origin/main`, named `claude/F-<n>-<short-name>`. It writes its own item's file and its own register, and a file for each item it leaves behind, under a number the coordinator gave. It never edits the three records: it tells the coordinator what they should say.
+
+**Limits.** At most two threads work at once, until the owner says otherwise. No two threads work on the same loader, the same review section or the same files. At most one pull request with a migration is open at a time. No script checks these: they save rework, and what keeps a wrong merge out is still the Merge policy and the rules on `main`.
+
+**Asking for a merge.** A thread asks as every session does, with `node scripts/review-auto-merge.js <n>` (§11.6), which in a cloud session checks everything and stops (exit 2). The thread then says which commit is ready, and **the owner merges**. A thread never merges, and never switches automatic merging on, by any other command or tool, GitHub's own included, whatever the script answered.
+
+**What a thread never does,** though nothing local stops it there. Each is already forbidden to every agent (§11.3, §11.6); what holds it in a thread is named:
+
+| Never | Held by |
+|---|---|
+| A push to `main`, a force push to it, a merge past the checks | GitHub's rules on `main` (§11.9) |
+| A merge without review evidence | `check` and the Merge policy |
+| An approval: the label `owner-approved-merge` or `owner-approved-extra-review-round`, or a GitHub review | The Merge policy refuses a label made through any app (F-337; a thread's label was seen so marked, 2026-12-02) |
+| A write to the hosted database, or a migration applied by hand | The connector `SupabaseRead` runs as a read-only user (F-369) |
+| Merging, or switching automatic merging on, itself (above) | This rule only, for a change that is not governance |
+| Writing, editing, resolving or reacting to a comment or review on GitHub (reading is fine) | This rule only; no check counts a comment |
+| Starting a workflow by hand (a load writes data): the owner is asked | This rule; a load takes the lock and checks itself |
+| Changing secrets, variables, rulesets, environments or repository settings | This rule; whether GitHub would refuse a thread is not verified (F-385) |
+| Real records in Git, logs, prompts or anything given to Codex | This rule (`AGENTS.md`, rule 2) |
+
+**Governance items in a thread.** Allowed since F-337 is on `main` and a thread's label has been seen refused: the owner's approval of the exact commit is needed as everywhere, and GitHub holds it. One exception: a change to `.claude/settings.json` or `.claude/hooks/` is made in a standalone session, where those files apply and the change can be tried.
+
+**SQL in a thread.** Read only, through `SupabaseRead`, after the checks of "Reading the hosted database" (§11.6), and only once `docs/HANDOFF.md` says F-369's switch-over has been seen in a thread; until then a thread asks the owner before any SQL.
+
+**When blocked.** If a repository, a secret, a network host, a connector or a tool is missing, the thread says exactly what and stops. It does not mock, guess or work around it.
+
+**The project instructions and project memory hold no rule.** The instructions are the text of `docs/PROJECT_SETUP.md`, changed there first by a pull request and then pasted again by the owner; project memory keeps notes and decisions. Where either differs from `AGENTS.md` or this document, these hold.
 
 # 12. Repository structure and engineering standards
 
