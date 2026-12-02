@@ -71,12 +71,13 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 - Never ask for secrets in chat (passwords, connection strings, keys, tokens); ask for the non-secret part, such as a host name.
 - Claude opens pull requests and, once the evidence check passes locally, asks for the merge with `node scripts/review-auto-merge.js <n>` (F-320), which only switches automatic merging on, never merges, and refuses when GitHub could merge at once; in a cloud session it checks everything and stops, and the owner merges; GitHub merges when `check` and `Merge policy` pass. Never `--admin`, never labels, never an approval comment: approving a governance change is the owner's act alone.
 - Interrupt the owner only for: a governance change waiting for approval, an escalated or failed review, an unresolved serious finding, a failed check, a business decision, or one of the owner's own steps in the plan.
-- Every new request from the owner becomes an item, a file `docs/items/F-<n>.md` (with its open questions; `node scripts/guard-items.js --next` gives the number), before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
+- Every new request from the owner becomes an item, a file `docs/items/F-<n>.md` (with its open questions; `node scripts/guard-items.js --next` gives the number; in a project, the coordinator does), before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
 
 ## Sessions, models and tokens
 
 - Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are short and read at the start, with the list of open items (`node scripts/guard-items.js`); an item's file is read when the task is that item. Everything under "History" below is searched for the part needed, never read whole.
 - One change per session; the owner starts the next with `/clear` or `/start`.
+- **In a Claude Code project** (`docs/AI_WORKFLOW.md` §11.10): one item per thread at a time, on its own branch, under the same process; only the coordinator edits `docs/HANDOFF.md`, `docs/FEATURES.md` and `docs/CHANGELOG.md` and gives item numbers. A thread applies none of `.claude/settings.json`, so §11.10's list of what a thread never does holds there by the rule alone; a thread never merges, and the owner merges.
 - `/start` ends by recommending a model: **Sonnet** for documents, tests, styles and screens on a reviewed contract; **Opus** for the database, sign-in, loaders, calculations, the gate and planning. Only the owner switches the model.
 - Hand routine work to a helper agent on a cheaper model: searches across many files, watching checks. Keep design, database and gate code in the main session.
 
