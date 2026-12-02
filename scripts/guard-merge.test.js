@@ -32,31 +32,53 @@ describe('merge guard hook', () => {
       "gh api graphql -f query='{ viewer { login } }'",
       'gh api repos/o/r/pulls -f title=x -f body="see pulls/12/merge and auto_merge"',
       'node scripts/review-auto-merge.js 194',
-      'git commit -m "gh pr merge 12 --squash was the old way (gh pr merge 3)"',
+      'echo ok # gh pr merge 12',
+      'echo "$(echo a#b)" done',
+      'git commit -m "the merge command changed"',
     ])
       allowed(command);
   });
 
-  test('text written through a heredoc or quoted is not a command (F-320-D1-03)', () => {
+  test('the body of a quoted heredoc is text (F-320-D1-03), when nothing before it could change that', () => {
     for (const command of [
       "cat > notes.md <<'EOF'\nClaude runs only `gh pr merge <n> --auto --squash`.\nEOF",
       // Seen on 2026-12-02: prose in a heredoc, split at a parenthesis.
       "cat > plan.md <<'EOF'\n1. A line (gh pr merge 123 --squash) of prose.\nEOF\necho done",
-      'cat > plan.md <<EOF\nExample (gh pr merge 123 --squash)\nEOF',
-      'cat <<-EOF > x\n\tExample; gh pr merge 1\n\tEOF',
       "python3 - <<'PY'\ns='Example (gh pr merge 12 --squash)'\nPY",
-      "echo 'a (gh pr merge 12) b; gh pr merge 13'",
-      // A # inside a word is not a comment: the substitution still ends at its parenthesis.
-      'echo "$(echo a#b)" done',
-      'printf "%s\\n" "x | gh pr merge 12"',
-      'echo ok # gh pr merge 12',
-      // The same text with the delimiter quoted, or the substitution escaped, is only text.
+      "cd /x && git commit -q -F - <<'EOF'\nF-320: no more (gh pr merge 1)\nEOF",
       "cat > x <<'EOF'\nnote $(gh pr merge 194)\nEOF",
       'cat > x <<"EOF"\nnote `gh pr merge 194`\nEOF',
       'cat > x <<\\EOF\nnote $(gh pr merge 194)\nEOF',
-      'cat > x <<EOF\nnote \\$(gh pr merge 194)\nEOF',
+      "cat <<-'EOF' > x\n\tExample; gh pr merge 1\n\tEOF",
+      // Two in a row.
+      "cat > a <<'EOF'\n(gh pr merge 1)\nEOF\ncat > b <<'EOF'\n(gh pr merge 2)\nEOF",
     ])
       allowed(command);
+  });
+
+  test('errs toward refusing: a merge command written anywhere else is refused, even in quotes', () => {
+    for (const command of [
+      // Mentions outside a quoted heredoc are refused too (reword them).
+      'git commit -m "gh pr merge 12 --squash was the old way (gh pr merge 3)"',
+      "echo 'a (gh pr merge 12) b; gh pr merge 13'",
+      'printf "%s\\n" "x | gh pr merge 12"',
+      // An unquoted heredoc's body is expanded by the shell, so it is read.
+      'cat > plan.md <<EOF\nExample (gh pr merge 123 --squash)\nEOF',
+      'cat <<-EOF > x\n\tExample; gh pr merge 1\n\tEOF',
+      'cat > x <<EOF\nnote \\$(gh pr merge 194)\nEOF',
+      // A quoted heredoc after anything that could change how the shell reads it.
+      'echo "<<\'EOF\'"\ngh pr merge 194\nEOF',
+      "echo x # <<'EOF'\ngh pr merge 194\nEOF",
+      "echo \\\ncat <<'EOF'\ngh pr merge 194\nEOF",
+      "echo $(true) <<'EOF'\ngh pr merge 194\nEOF",
+      'echo "\ncat <<\'EOF\'\n"\ngh pr merge 194\nEOF',
+      // A quoted heredoc a shell reads, or one never closed.
+      "cat <<'EOF' | sh\ngh pr merge 194\nEOF",
+      'eval "$(cat <<\'EOF\'\ngh pr merge 194\nEOF\n)"',
+      "cat <<'EOF'\ngh pr merge 194",
+      "cat <<'EOF' <<'END'\nx\nEOF\ngh pr merge 194\nEND",
+    ])
+      refused(command, /only with `node scripts\/review-auto-merge\.js <n>`/);
   });
 
   test('never lets --admin through', () => {
@@ -103,6 +125,8 @@ describe('merge guard hook', () => {
       'cat > x <<EOF\nnote $(gh pr merge 194)\nEOF',
       'cat > x <<-EOF\n\tnote `gh pr merge 194`\n\tEOF',
       'cat > x <<EOF\nnote "$(cd y && gh pr merge 194 --squash)"\nEOF',
+      // F-320-R4-01: an escaped space before a literal # hides nothing.
+      'echo "$(echo a\\ #b)"; gh pr merge 194',
       // F-320-R3-01: a quote in a comment inside a substitution opens nothing; the command after
       // the substitution stays visible.
       'echo "$(true # it\'s\n)"; gh pr merge 194',
