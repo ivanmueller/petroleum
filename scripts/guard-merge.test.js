@@ -208,9 +208,8 @@ describe('merge guard hook', () => {
       'gh api repos/o/r/issues/1/comments',
       'gh api repos/o/r/pulls/1/comments --paginate --jq ".[].body"',
       "gh api 'repos/o/r/issues/1/comments?per_page=100&page=2'",
-      // F-371-2-R1-01: a comment read beside an unrelated write, each call read on its own.
-      'gh api repos/o/r/issues/1/comments && gh api -X POST repos/o/r/issues -f title=x',
       'gh api repos/o/r/issues/1/comments > out.json',
+      'gh api repos/o/r/issues/1/comments && gh api repos/o/r/pulls/1/reviews',
       'gh api --method=get repos/o/r/issues/comments/9',
       'gh api -X HEAD repos/o/r/pulls/1/reviews',
       // F-371-2-D1-03: a review's own comments.
@@ -274,6 +273,11 @@ describe('merge guard hook', () => {
       'gh api -X GET repos/o/r/issues/1 && gh api repos/o/r/issues/1/comments -f body=example',
       'gh api -X GET repos/o/r/pulls/1/comments -f per_page=100',
       'gh api -f body=x repos/o/r/issues/1/comments; echo -X GET',
+      // F-371-2-R2-01: quoted text holding `gh api` before the endpoint does not cut the call, and
+      // so (erring toward refusing) a read beside an unrelated write in one command is refused.
+      'gh api -f body="see gh api docs" repos/o/r/issues/1/comments',
+      "gh api -X POST -f 'body=a; gh api b' repos/o/r/pulls/1/reviews",
+      'gh api repos/o/r/issues/1/comments && gh api -X POST repos/o/r/issues -f title=x',
       // F-371-2-R1-02: a redirection attached to the endpoint.
       'gh api -f body=example repos/o/r/issues/1/comments>/dev/null',
       'gh api -f event=APPROVE repos/o/r/pulls/1/reviews>>log 2>&1',

@@ -20,9 +20,9 @@
 // It also holds the owner's rule on comments (F-371-2): Claude reads comments and reviews on GitHub,
 // never writes one. Refused: `gh pr comment`, `gh issue comment`, closing or reopening with a comment,
 // a GraphQL comment, reaction or review mutation, and `gh api` writing to an endpoint with a
-// `comments` or `reviews` segment. That last check reads each `gh api` call from its name to the next
-// one, quotes dropped, not the pieces (F-371-2-D1-01: a quoted endpoint is cut at `&` there): a method
-// other than GET or HEAD, or any body flag, in a call naming such an endpoint refuses it.
+// `comments` or `reviews` segment. That last check reads the command from the first `gh api` to its
+// end, quotes dropped, never cut (F-371-2-D1-01, R2-01: quoted text cuts the pieces): a method other
+// than GET or HEAD, or any body flag, anywhere in a command naming such an endpoint refuses it.
 import { readFileSync } from 'node:fs';
 
 const SCRIPT = 'node scripts/review-auto-merge.js <n>';
@@ -153,14 +153,14 @@ const COMMENT_MUTATION = new RegExp(
     String.raw`updatePullRequestReview|deletePullRequestReview|dismissPullRequestReview)\b`,
   'i',
 );
-const GH_API = /(?:^|[^\w.-])gh(?:\.exe)?\s+api\b/gi;
+const GH_API = /(?:^|[^\w.-])gh(?:\.exe)?\s+api\b/i;
 // The segment ends at anything but a letter, digit or underscore (`comments>/dev/null`, F-371-2-R1-02).
 const COMMENT_ENDPOINT = /\/(?:comments|reviews)(?![A-Za-z0-9_])/i;
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
-/** Whether one `gh api` call's words (and whatever follows it) ask for anything but a read. */
-function writes(call) {
-  const words = call.split(/[\s;&|<>()]+/).filter(Boolean);
+/** Whether the words from the first `gh api` on ask for anything but a read. */
+function writes(rest) {
+  const words = rest.split(/[\s;&|<>()]+/).filter(Boolean);
   const methods = [];
   let body = false;
   for (let k = 0; k < words.length; k += 1) {
@@ -192,14 +192,13 @@ function writes(call) {
 function commentProblem(text) {
   const flat = text.replace(/\\\n/g, '').replace(/["'\\`]/g, '');
   if (/graphql/i.test(flat) && COMMENT_MUTATION.test(flat)) return COMMENT_RULE;
-  // Each `gh api` call is read from its name to the next one (F-371-2-R1-01), with no quote-aware
-  // cut, so nothing inside quotes can end it early; what follows it in the command only adds words.
-  const starts = [...flat.matchAll(GH_API)].map((match) => match.index);
-  for (let k = 0; k < starts.length; k += 1) {
-    const call = flat.slice(starts[k], starts[k + 1] ?? flat.length);
-    if (COMMENT_ENDPOINT.test(call) && writes(call)) return COMMENT_RULE;
-  }
-  return null;
+  // Read from the first `gh api` to the end of the command, never cut (F-371-2-R2-01: quoted text
+  // holding the words `gh api` would cut one call in two). Errs toward refusing: a read of comments
+  // beside an unrelated write in the same command is refused too; run them as two commands.
+  const first = flat.search(GH_API);
+  if (first === -1) return null;
+  const rest = flat.slice(first);
+  return COMMENT_ENDPOINT.test(rest) && writes(rest) ? COMMENT_RULE : null;
 }
 
 /** Why this command may not run, or null. */
