@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
+  chmodSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -23,6 +24,7 @@ import {
   PROCESS,
   touchesChange,
   unlockBlockers,
+  ownChangesBetween,
 } from './review-gate.js';
 import { MIGRATION_HEADER } from './review-migration-lock.js';
 import {
@@ -303,6 +305,155 @@ describe('review evidence check', () => {
     assert.ok(
       outcome.blockers.some((b) => /Changed after the last review.*apps\/web\/src\/b\.ts/.test(b)),
     );
+  });
+
+  // F-373: a branch that takes the base branch in (to be up to date) keeps its review. Only the
+  // pull request's own change after the last review needs a round.
+  describe('the base branch taken in after the last review (F-373)', () => {
+    let n = 0;
+    /**
+     * A pull request reviewed at its one code commit (it changes apps/web/src/a.ts and adds own.ts),
+     * then the base branch moves on with `onMain`, the branch takes it in, `after` runs, and the
+     * register is committed. Returns the outcome against the moved base branch.
+     */
+    function takenIn({ onMain, after = null, conflict = null }) {
+      n += 1;
+      const [moving, name] = [`f373main${n}`, `f373pr${n}`];
+      git('switch', '-q', '-c', moving, main);
+      commit(
+        { 'apps/web/src/x.ts': 'export const x = 1;\n', 'tool.sh': '#!/bin/sh\n' },
+        'main: files the pull request will not touch',
+      );
+      const fork = git('rev-parse', 'HEAD');
+      git('switch', '-q', '-c', name, fork);
+      const c1 = commit(
+        { 'apps/web/src/a.ts': 'export const a = 73;\n', 'apps/web/src/own.ts': 'export {};\n' },
+        'code',
+      );
+      git('switch', '-q', moving);
+      onMain();
+      const newMain = git('rev-parse', 'HEAD');
+      git('switch', '-q', name);
+      if (conflict === null) git('merge', '-q', '--no-edit', moving);
+      else {
+        assert.throws(() => git('merge', '-q', '--no-edit', moving));
+        commit(conflict, 'merge, resolved by hand');
+      }
+      if (after) after();
+      const head = commit(
+        {
+          'docs/reviews/F-900.md': register({
+            reviews: [
+              { round: '1', mode: 'checkpoint', base: fork, reviewed: c1, result: 'approve' },
+            ],
+          }),
+        },
+        'register',
+      );
+      return { outcome: evaluate({ base: newMain, head }), c1, head, newMain };
+    }
+    const lateBlocker = (outcome) =>
+      outcome.blockers.find((b) => /Changed after the last review/.test(b)) ?? '';
+
+    test('files that only arrived from the base branch need no round', () => {
+      const { outcome, c1, head, newMain } = takenIn({
+        onMain: () => {
+          commit(
+            { 'apps/web/src/x.ts': 'export const x = 2;\n', 'apps/api/src/new.ts': 'export {};\n' },
+            'main: one file changed, one added',
+          );
+          git('rm', '-q', 'tool.sh');
+          git('commit', '-q', '-m', 'main: one file deleted');
+        },
+      });
+      assert.deepEqual(outcome.blockers, []);
+      assert.equal(outcome.evidence, 'complete');
+      // The tier is the pull request's own diff: the Worker file from the base branch does not raise it.
+      assert.equal(outcome.tier, 'normal');
+      assert.deepEqual(ownChangesBetween(newMain, c1, head), ['docs/reviews/F-900.md']);
+    });
+
+    test('a file the pull request changes after taking the base branch in needs a round', () => {
+      const { outcome } = takenIn({
+        onMain: () => commit({ 'apps/web/src/x.ts': 'export const x = 2;\n' }, 'main'),
+        after: () => commit({ 'apps/web/src/own.ts': 'export const late = 1;\n' }, 'more code'),
+      });
+      assert.match(lateBlocker(outcome), /apps\/web\/src\/own\.ts/);
+      assert.doesNotMatch(lateBlocker(outcome), /x\.ts/);
+    });
+
+    test('a file from the base branch that the pull request then edits needs a round', () => {
+      const { outcome } = takenIn({
+        onMain: () => commit({ 'apps/web/src/x.ts': 'export const x = 2;\n' }, 'main'),
+        after: () => commit({ 'apps/web/src/x.ts': 'export const x = 3;\n' }, 'edits it'),
+      });
+      assert.match(lateBlocker(outcome), /apps\/web\/src\/x\.ts/);
+    });
+
+    test('a file both sides changed needs a round', () => {
+      const { outcome } = takenIn({
+        onMain: () =>
+          commit(
+            {
+              'apps/web/src/own.ts': 'export {};\n',
+              'apps/web/src/a.ts': 'export const a = 1;\n\n\n\n// main\n',
+            },
+            'main',
+          ),
+        conflict: {
+          'apps/web/src/a.ts': 'export const a = 73;\n\n\n\n// main\n',
+          'apps/web/src/own.ts': 'export {};\n',
+        },
+      });
+      assert.match(lateBlocker(outcome), /apps\/web\/src\/a\.ts/);
+    });
+
+    test('an edit made inside the merge commit needs a round', () => {
+      const { outcome } = takenIn({
+        onMain: () => commit({ 'apps/web/src/a.ts': 'export const a = 2;\n' }, 'main'),
+        conflict: { 'apps/web/src/a.ts': 'export const a = 73;\n', 'README.md': 'smuggled\n' },
+      });
+      assert.match(lateBlocker(outcome), /README\.md/);
+      assert.match(lateBlocker(outcome), /apps\/web\/src\/a\.ts/);
+    });
+
+    test('a reviewed change put back to the base branch contents needs a round', () => {
+      const { outcome } = takenIn({
+        onMain: () => commit({ 'apps/web/src/x.ts': 'export const x = 2;\n' }, 'main'),
+        after: () => commit({ 'apps/web/src/a.ts': 'export const a = 1;\n' }, 'reverted'),
+      });
+      assert.match(lateBlocker(outcome), /apps\/web\/src\/a\.ts/);
+    });
+
+    test('a mode changed after taking the base branch in needs a round', () => {
+      const { outcome } = takenIn({
+        onMain: () => commit({ 'apps/web/src/x.ts': 'export const x = 2;\n' }, 'main'),
+        after: () => {
+          chmodSync(join(repo, 'apps/web/src/x.ts'), 0o755);
+          git('commit', '-q', '-a', '-m', 'made executable');
+        },
+      });
+      assert.match(lateBlocker(outcome), /apps\/web\/src\/x\.ts/);
+    });
+
+    // F-373-D1-01: the reviewed version kept byte for byte, so nothing differs between the reviewed
+    // commit and the head in that file, yet merging would remove what the base branch gained there.
+    test('a conflict resolved by keeping the reviewed version needs a round', () => {
+      const { outcome, c1, head, newMain } = takenIn({
+        onMain: () => commit({ 'apps/web/src/a.ts': 'export const a = 2; // a fix\n' }, 'main'),
+        conflict: { 'apps/web/src/a.ts': 'export const a = 73;\n' },
+      });
+      assert.equal(git('diff', '--name-only', c1, head, '--', 'apps/web/src/a.ts'), '');
+      assert.match(lateBlocker(outcome), /apps\/web\/src\/a\.ts/);
+      assert.ok(ownChangesBetween(newMain, c1, head).includes('apps/web/src/a.ts'));
+    });
+
+    test('with nothing taken in, every path that differs counts', () => {
+      branch('f373plain');
+      const c1 = commit({ 'apps/web/src/a.ts': 'export const a = 74;\n' }, 'code');
+      const head = commit({ 'README.md': 'more\n' }, 'later');
+      assert.deepEqual(ownChangesBetween(main, c1, head), ['README.md']);
+    });
   });
 
   test('a design review alone does not count', () => {
