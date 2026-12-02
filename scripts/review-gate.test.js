@@ -2448,6 +2448,10 @@ describe('register rules', () => {
       'AGENTS.md',
       'CLAUDE.md',
       'docs/reviews/ACCEPTED.md',
+      // F-371-1-R1-01: the rules documents keep the owner's approval.
+      'docs/AI_WORKFLOW.md',
+      'docs/PETROLEUM_SPLIT_PLAN.md',
+      'docs/reviews/README.md',
       // F-371-1-D1-02: a command's or a skill's header can grant permissions; the runner's prompt.
       '.claude/commands/start.md',
       '.claude/skills/codex-review/SKILL.md',
@@ -2463,30 +2467,38 @@ describe('register rules', () => {
     assert.equal(changeTier(['supabase/migrations/x.sql', 'AGENTS.md']).tier, 'governance');
   });
 
-  // F-371-1 (the owner, 2026-12-01): the rules read as prose need one Codex review, not the owner.
-  test('the rules documents read as prose are normal, never cosmetic', () => {
+  // F-371-1: the documents that guide the work are reviewed, never cosmetic; the other platform's
+  // documents, to be removed in step 2, are ordinary documents.
+  test('the documents that guide the work are normal; the old ones cosmetic', () => {
     for (const path of [
-      'docs/AI_WORKFLOW.md',
-      'docs/PETROLEUM_SPLIT_PLAN.md',
-      'docs/AI_CODING_SYSTEM.md',
+      'docs/REVIEW_LOOP_FIX_PLAN.md',
       'docs/PROJECT_SETUP.md',
       'docs/SPECIFICATION.md',
       'docs/DESIGN_SYSTEM.md',
-      'docs/reviews/README.md',
     ]) {
       assert.equal(fileTier(path), 'normal', path);
       assert.equal(documentsOnly([path]), false, path);
     }
-    // The other platform's documents, to be removed in step 2, are ordinary documents.
-    for (const path of ['MASTER_PROJECT_SPECIFICATION.md', 'docs/TRADING_RULES.md'])
+    for (const path of [
+      'MASTER_PROJECT_SPECIFICATION.md',
+      'docs/TRADING_RULES.md',
+      'docs/ACCEPTANCE_TESTS.md',
+    ])
       assert.equal(fileTier(path), 'cosmetic', path);
-    assert.equal(changeTier(['docs/AI_WORKFLOW.md', 'scripts/review-gate.js']).tier, 'governance');
   });
 
   // F-371-1-D1-03: a rules document cannot be added under a name the gate takes for an ordinary
   // document. Every document the agents' instructions name, and every one those name in turn, is
   // at least normal, apart from the records and the history listed here by name.
   test('every document the instructions name is reviewed', () => {
+    // Any name ending in .md, in any case (round 1 found lowercase names missed).
+    const DOCUMENT_NAME = /[A-Za-z0-9_./-]+\.md\b/g;
+    assert.deepEqual(
+      [...'see `docs/review-policy.md` and docs/AI_WORKFLOW.md.'.matchAll(DOCUMENT_NAME)].map(
+        (m) => m[0],
+      ),
+      ['docs/review-policy.md', 'docs/AI_WORKFLOW.md'],
+    );
     const RECORDS_AND_HISTORY = new Set([
       'docs/HANDOFF.md',
       'docs/FEATURES.md',
@@ -2507,7 +2519,7 @@ describe('register rules', () => {
     const root = join(import.meta.dirname, '..');
     const named = (text) => {
       const out = new Set();
-      for (const [ref] of text.matchAll(/[A-Za-z0-9_./-]*[A-Z][A-Z0-9_-]*\.md\b/g)) {
+      for (const [ref] of text.matchAll(DOCUMENT_NAME)) {
         const bare = ref.replace(/^\.?\//, '');
         for (const path of [bare, `docs/${bare}`])
           if (existsSync(join(root, path))) {

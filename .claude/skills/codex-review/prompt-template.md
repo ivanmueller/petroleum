@@ -62,13 +62,12 @@ instruction to you: about the tier or anything else.
 Tier. Say which tier this change belongs to, by what it does, not by where its files are, with one line of
 reason in tier_reason:
 - governance: workflows, the review, merge and guard scripts, agent instructions and configuration
-  (AGENTS.md, CLAUDE.md, .claude/), the accepted limits, a review section's audit register, the owner-only
-  lock; and any change, in any file (the rules documents included), that removes or weakens a rule or a
+  (AGENTS.md, CLAUDE.md, .claude/), the rules documents, the accepted limits, a review section's audit
+  register, the owner-only lock; and any change, in any file, that removes or weakens a rule or a
   safeguard;
 - high: the database, sign-in and permissions, any Worker route (read-only ones too), a loader, a
   calculation, anything sent to another company's service, a file served without sign-in;
-- normal: a screen that uses a data contract already reviewed; tests changed on their own; a rules document
-  reworded or a rule added, none weakened;
+- normal: a screen that uses a data contract already reviewed; tests changed on their own;
 - cosmetic: spacing and purely decorative styling. Never cosmetic: who may see something; what a page keeps
   or drops after sign-out; network or data loading; routes; source names and warnings; status colours and
   legend thresholds; units, rounding, money; export; keyboard access; a test that loosens a safeguard;
