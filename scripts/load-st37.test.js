@@ -84,6 +84,27 @@ describe('codes: the field and pool list (F-365-1)', () => {
     assert.equal(marked.stdout, plain.stdout);
   });
 
+  test('an accented name is read as written: Latin-1, or UTF-8 after its mark (R1-01)', () => {
+    const accented = 'ÉXAMPLE NORTH\tEXAMPLE A\t990001\t728001\t728001\tEXAMPLE A\t';
+    const latin1 = codes(Buffer.from(`${HEADER}\n${accented}\n`, 'latin1'));
+    assert.equal(latin1.status, 0, latin1.stderr);
+    assert.match(latin1.stdout, /^990001,"ÉXAMPLE NORTH"$/m);
+    const utf8 = codes(
+      Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(`${HEADER}\n${accented}\n`)]),
+    );
+    assert.equal(utf8.status, 0, utf8.stderr);
+    assert.equal(utf8.stdout, latin1.stdout);
+    // Marked UTF-8 that is not UTF-8: nothing loaded.
+    const broken = codes(
+      Buffer.concat([
+        Buffer.from([0xef, 0xbb, 0xbf]),
+        Buffer.from(`${HEADER}\n${accented}\n`, 'latin1'),
+      ]),
+    );
+    assert.equal(broken.status, 1);
+    assert.equal(broken.stdout, '');
+  });
+
   test('a line not read loads nothing, named by line number only', () => {
     const shifted = 'EXAMPLE SOUTH\tEXAMPLE\t123\t456\t789\t728001\tEXAMPLE A\t';
     const out = codes(`${HEADER}\n${good}\n${shifted}\n`);

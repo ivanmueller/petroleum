@@ -2,6 +2,11 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/FEATURES.md`, moved with F-365-1 (word for word): the done rows of F-320 and F-364, each already a pointer
+
+| F-320 | How Claude asks for a merge, made one operation that can only switch automatic merging on. Governance | Done: pull request #79, `a6bf57f`. The row: `docs/CHANGELOG.md` |
+| F-364 | Parcels on an uneven section placed from the grid's own legal subdivisions, counted first. High, section C | Done: pull request #80. The row: `docs/CHANGELOG.md` |
+
 ## 2026-12-02 — From `docs/HANDOFF.md`, moved with F-365-1 (word for word): the two oldest lines of "Latest merges"
 
 - `5b1146e` (2026-12-01), pull request #76: the tracker's F-368 to F-371 (parallel work in a project, database reads without a prompt, the front end started, the three cuts). Documents only.

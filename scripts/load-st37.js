@@ -215,13 +215,15 @@ export function codesSql(list, sourceUrl, sourceDate) {
 const NAMED = 20;
 
 /**
- * ST103's file as text: Latin-1, the AER's encoding, after a UTF-8 byte order mark at its start
- * is removed (F-365-1-D1-03), so the header is still found.
+ * ST103's file as text: Latin-1, the AER's encoding; a file that starts with a UTF-8 byte order
+ * mark is UTF-8, read strictly after the mark (F-365-1-D1-03, R1-01): a byte that is not UTF-8
+ * throws, so nothing is loaded and no name is changed.
  */
 export function readFieldPoolFile(file) {
   const bytes = readFileSync(file);
   const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
-  return (bom ? bytes.subarray(3) : bytes).toString('latin1');
+  if (!bom) return bytes.toString('latin1');
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(3));
 }
 
 function mainCodes(argv) {
