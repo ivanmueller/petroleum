@@ -2,6 +2,15 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/FEATURES.md`, moved with F-365-3 (word for word): the row of F-365, done
+
+| F-365 | **Other loaders that pass over a line they cannot read with only a count** (seen with F-363, 2026-12-01): the ST103 fields and pools list, the ST37 wells and the land holdings shapes each print "skipped as unreadable" and load the rest (`scripts/load-st37.js`, `scripts/load-land.js`). Under the standing rule of 2026-12-01 a line that cannot be read refuses the load, or, where the owner has chosen it (as for F-363), refuses only when what it holds is used. Find what each skips today, then bring each under the rule, one pull request each. High (loaders), sections B and C | ST103 done (#82, `502da0c`); ST37 wells in F-365-2; land holdings to do |
+
+## 2026-12-02 — From `docs/HANDOFF.md`, moved with F-365-3 (word for word): the two oldest lines of "Latest merges"
+
+- `ffd08a5` (2026-12-02), pull request #81, **F-370**: the product specification from the owner's answers of 2026-12-01 (`docs/SPECIFICATION.md`); its section 9 adds that remote layers wait for their own governance change.
+- `c823c94` (2026-12-02), pull request #80, **F-364**: a land sale parcel on an uneven township section is drawn from the grid's own legal subdivisions, counted first; a section whose subdivisions do not match the count refuses a parcel on it; a section of sixteen even subdivisions stays placed by its corners, exact to 25 m (the owner, 2026-12-02).
+
 ## 2026-12-02 — From `docs/HANDOFF.md`, moved with the records after F-337 (word for word): the first line of "Not verified yet" (the ruleset, switched back on the same day)
 
 - **The ruleset on `main` was found off** (2026-12-02, F-320's plan): from a cloud session GitHub said `main` was not protected; the owner confirmed it was not Active and switched it back on the same day. Since then this session reads its rules: no deletion, no force push, a pull request, `check` and `Merge policy` from GitHub Actions, up to date. Every merged pull request #13 to #77 had both checks passed on its head. When it went off is not known.
