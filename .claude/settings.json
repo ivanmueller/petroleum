@@ -5,11 +5,12 @@
       "Bash(node .claude/skills/codex-review/run-review.js:*)",
       "Bash(node scripts/review-gate.js:*)",
       "Bash(node --test scripts/:*)",
-      "Bash(gh pr merge * --auto --squash)",
+      "Bash(node scripts/review-auto-merge.js:*)",
       "Bash(gh pr ready:*)"
     ],
     "deny": [
       "Bash(gh pr merge *--admin*)",
+      "Bash(gh pr merge * --auto*)",
       "Bash(gh pr merge * -A*)",
       "Bash(gh pr review:*)",
       "Bash(gh pr edit * --add-label*)",
@@ -43,6 +44,7 @@
       "Bash(supabase db reset --linked:*)",
       "Bash(codex *--dangerously-bypass-approvals-and-sandbox*)",
       "PowerShell(gh pr merge *--admin*)",
+      "PowerShell(gh pr merge * --auto*)",
       "PowerShell(gh api *labels*)",
       "PowerShell(gh pr review:*)",
       "PowerShell(gh pr comment *approve-merge*)",

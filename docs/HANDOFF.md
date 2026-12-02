@@ -16,12 +16,13 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `50fdbfe` (2026-12-01), pull request #77, **F-368**: the project way of working recorded (`docs/PROJECT_SETUP.md`, the project instructions); the handoff's next task; #75 and #76 recorded. Documents only.
 - `5b1146e` (2026-12-01), pull request #76: the tracker's F-368 to F-371 (parallel work in a project, database reads without a prompt, the front end started, the three cuts). Documents only.
 - `c80bb66` (2026-12-01), pull request #75: the handoff and tracker after #74. Documents only.
-- `90a446d` (2026-12-01), pull request #74, **F-359**: the gas archive's table is read from whole tags, so a tag's name inside a quoted attribute no longer cuts it; the archive is refused unless its header is exact (the owner, 2026-12-01), a cell holds anything but plain text, a year appears twice, or the archive is hidden or inside what hides it; the province's page reads as before (393 months). One design review (22,127 tokens), the full review (76,208) and two verifications (33,650 and 34,103), round 3 of 3; R3-01 deferred to F-367, D1-03 to F-366 (`docs/reviews/F-359.md`). Deploy run 74 passed.
 
 ## Not verified yet
 
+- **The ruleset on `main` was found off** (2026-12-02, F-320's plan): from a cloud session GitHub said `main` was not protected; the owner confirmed it was not Active and switched it back on the same day. Since then this session reads its rules: no deletion, no force push, a pull request, `check` and `Merge policy` from GitHub Actions, up to date. Every merged pull request #13 to #77 had both checks passed on its head. When it went off is not known.
 - **Codex has not re-reviewed the fixes of F-313's first review** (step 1.2, round 2); they wait for the in-depth review.
 - **The `Merge policy` check** has been seen refusing (pull request #5) and passing (pull requests #6 to #9, all documents only). Not yet seen in this repository: the withdrawal of automatic merging when the rules change, the check of the registers on `main`, and `main` refusing a merge with a check red or missing.
 - **The runner's audit mode** has only been exercised against a throwaway repository with a stand-in for Codex.
