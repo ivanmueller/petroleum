@@ -16,11 +16,11 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `9664302` (2026-12-02), pull request #90, **F-378**: an ST37 kelly bushing or ground elevation of 0 is stored as not given. High (a loader). Each ST37 set takes it when next loaded. R1-01 carried under section F.
+- `10d1164` (2026-12-02), pull request #89: the records after #84 to #87. Documents only.
 - `ca21bbc` (2026-12-02), pull request #88, **F-365-3**: the land holdings loader refuses a shape it cannot read, and a short read. High (a loader).
 - `bc00ec6` (2026-12-02), pull request #87, **F-369**: Claude reads the hosted database only through the read-only connector `SupabaseRead`. The old full-access connector removed by the owner. Five rounds. **The first approval by the label alone.** Deploy passed.
 - `8394d93` (2026-12-02), pull request #86: the records after #82 to #84. Documents only.
-- `f9649a9` (2026-12-02), pull request #85, **F-365-2**: the AER's ST37 wells refuse a record they cannot read (bottom holes, surface holes, paths, strings), named by layer, position and reason; any refusal loads nothing; the Duvernay picker refuses a string in its pools without a readable licence (the owner, 2026-12-02). Today's file: 0 refused.
-- `2a1764b` (2026-12-02), pull request #84, **F-370**: the owner's answers written into the specification (`docs/SPECIFICATION.md`).
 
 ## Not verified yet
 

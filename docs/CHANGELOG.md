@@ -2,6 +2,11 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/HANDOFF.md`, moved with F-371 (word for word): the two oldest lines of "Latest merges"
+
+- `2a1764b` (2026-12-02), pull request #84, **F-370**: the owner's answers written into the specification (`docs/SPECIFICATION.md`).
+- `f9649a9` (2026-12-02), pull request #85, **F-365-2**: the AER's ST37 wells refuse a record they cannot read (bottom holes, surface holes, paths, strings), named by layer, position and reason; any refusal loads nothing; the Duvernay picker refuses a string in its pools without a readable licence (the owner, 2026-12-02). Today's file: 0 refused.
+
 ## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with the records after F-369 (word for word): the two oldest lines of "Latest merges"; a line of "Not verified yet" on the approval by comment and label, replaced by F-337; the tracker's row of F-369 (done)
 
 - `502da0c` (2026-12-02), pull request #82, **F-365-1**: the AER's ST103 field and pool list refuses a line it cannot read (cells differing from the header, no field, half a pool, a name over 60 characters, a name given two ways), named by line number; any refused line loads nothing; a marked UTF-8 file read as UTF-8. Today's file: 0 refused.
