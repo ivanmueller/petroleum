@@ -184,7 +184,8 @@ The owner's decision of 2026-12-01, made a rule by F-368: the work may run in a 
 |---|---|
 | A push to `main`, a force push to it, a merge past the checks | GitHub's rules on `main` (§11.9) |
 | A merge without review evidence | `check` and the Merge policy |
-| An approval: the label `owner-approved-merge` or `owner-approved-extra-review-round`, or a GitHub review | The Merge policy refuses a label made through any app (F-337; a thread's label was seen so marked, 2026-12-02) |
+| An approval of a governance change: the label `owner-approved-merge`, or a GitHub review | The Merge policy refuses that label made through any app (F-337; a thread's label was seen so marked, 2026-12-02), and counts no review |
+| The label `owner-approved-extra-review-round` (a fourth round is the owner's to allow, §11.5) | This rule only: the gate takes that label's presence and does not yet read who added it (F-376) |
 | A write to the hosted database, or a migration applied by hand | The connector `SupabaseRead` runs as a read-only user (F-369) |
 | Merging, or switching automatic merging on, itself (above) | This rule only, for a change that is not governance |
 | Writing, editing, resolving or reacting to a comment or review on GitHub (reading is fine) | This rule only; no check counts a comment |
