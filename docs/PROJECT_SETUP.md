@@ -51,14 +51,14 @@ HOW A THREAD WORKS
 - Tier and process: AGENTS.md, "The process: strict", and the codex-review skill. High risk: the plan and Codex's design review before any code.
 - Before a Codex round: codex --version and codex login status. If not signed in, run codex login --device-auth, give the owner the code and link in the thread, and wait.
 - Done means: pnpm check passes; the tests the change needs pass (AGENTS.md, "Completion definition"); the review register is complete; node scripts/review-gate.js --base origin/main --head HEAD says it may merge. Paste those summary lines in the final message.
-- Only then open the pull request: title starting with its F-number, body ending with the attribution lines. Then run node scripts/review-auto-merge.js <number>: in a thread it checks everything and stops (exit 2). Say which commit is ready, and the owner merges. Never merge, and never switch automatic merging on, with any other command or tool, GitHub's own included, whatever the script answered.
+- Only then open the pull request: title starting with its F-number, body ending with the attribution lines. Then run node scripts/review-auto-merge.js <number>, the only way a thread merges: it merges the checked commit when GitHub could merge it, switches automatic merging on while a check is pending or the owner's label is missing, and refuses a pull request that is behind main. Subscribe to the pull request's activity; when it falls behind, bring origin/main into the branch (git merge, never a rebase), run the evidence check, push, and run the script again (the codex-review skill, section 8). Never merge, and never switch automatic merging on, with any other command or tool, GitHub's own included, whatever the script answered. For a governance change or a migration, tell the owner which commit to approve: the label is the owner's only step.
 - Auto-fix: before the final Codex review, fixing CI is fine. After it, push nothing on your own for CI or review comments: every commit after the final review needs a verification round, and there are three rounds in all. Report to the coordinator instead.
 - Report to the coordinator when an item merges, fails, or needs the owner.
 
 NEVER
 - Write an approval: no approval label, no GitHub review. Approving is the owner's act alone.
 - Write, edit, resolve or react to a comment or review on GitHub (F-371-2). Reading them is fine.
-- Merge, or switch automatic merging on: the owner merges. Never --admin, never force-push, never push to main.
+- Merge, or switch automatic merging on, by anything but node scripts/review-auto-merge.js <number>. Never --admin, never force-push, never push to main.
 - Start a workflow by hand (loads write data): ask the owner.
 - Change secrets, variables, rulesets, environments or repository settings.
 - Change the hosted database: no SQL that writes, no migration applied by hand. Read SQL only through the connector `SupabaseRead`, after the checks of `docs/AI_WORKFLOW.md` ("Reading the hosted database"), and only once `docs/HANDOFF.md` says F-369's switch-over has been seen in a thread; until then, ask the owner in the thread before running any SQL at all.
