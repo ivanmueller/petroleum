@@ -232,3 +232,15 @@ test('both shells refuse every label command', () => {
       assert.ok(deny.includes(`${shell}(${rule})`), `${shell}(${rule})`);
   }
 });
+
+// F-371-2: comments and reviews are read freely; writing one is refused by the deny list for the two
+// commands that only write, and by the hook (.claude/hooks/guard-merge.js) for `gh api`.
+test('both shells refuse writing a comment, and nothing refuses reading one', () => {
+  const deny = JSON.parse(
+    readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'),
+  ).permissions.deny;
+  for (const rule of ['gh pr comment:*', 'gh issue comment:*', 'gh pr review:*'])
+    for (const shell of ['Bash', 'PowerShell'])
+      assert.ok(deny.includes(`${shell}(${rule})`), `${shell}(${rule})`);
+  for (const rule of deny) assert.doesNotMatch(rule, /^\w+\(gh api [^)]*(comments|reviews)/, rule);
+});
