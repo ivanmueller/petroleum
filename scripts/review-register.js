@@ -71,6 +71,30 @@ export const FEATURES_PATH = 'docs/FEATURES.md';
  * document), and a finding of the last round could not be set aside otherwise.
  */
 export const TRACKER_FILES = [CARRIED_PATH, FEATURES_PATH];
+/**
+ * A tracker item's own file (F-371-3): one file per item, so that two pull requests never edit the
+ * same lines of the tracker. Exactly `docs/items/F-<n>.md`; any other path under docs/items/ is an
+ * ordinary file of its kind. An item file is a record and holds no rule.
+ */
+export const ITEM_PATH = /^docs\/items\/F-[0-9]+\.md$/;
+export const isItemPath = (path) => ITEM_PATH.test(path);
+/** A file a finding may be set aside in after the last review: TRACKER_FILES, or an item's file. */
+export const isTrackerFile = (path) => TRACKER_FILES.includes(path) || isItemPath(path);
+/**
+ * Whether the tracker at one commit holds the item `id` (`F-<n>` or `F-<n>-<m>`): the tracker
+ * document mentions it, or the item's own file is there, headed by its number, and, for an ID
+ * with a suffix, mentions that ID. `fileAt(path)` gives a file's text at that commit, or null.
+ */
+export function trackerHolds(id, fileAt) {
+  const mentions = (text) => new RegExp(`\\b${id}(?![\\w-])`).test(text ?? '');
+  if (mentions(fileAt(FEATURES_PATH))) return true;
+  const item = /^F-\d+/.exec(id)?.[0];
+  if (!item) return false;
+  const text = fileAt(`docs/items/${item}.md`);
+  if (text === null || text === undefined) return false;
+  if (!text.startsWith(`# ${item}:`)) return false;
+  return item === id || mentions(text);
+}
 
 /**
  * A finding's Where cell as a place in a file: `path:line` or `path:start-end` (backticks allowed).
@@ -288,7 +312,9 @@ const NORMAL = [
   // the history, listed by name in DOCUMENTS_CAN_BE_COSMETIC, stay ordinary documents.
   (path) =>
     (/^docs\/.*\.md$/.test(path) || /^[^/]+\.md$/.test(path)) &&
-    !DOCUMENTS_CAN_BE_COSMETIC.has(path),
+    !DOCUMENTS_CAN_BE_COSMETIC.has(path) &&
+    // A tracker item's own file is a record, as the tracker is (F-371-3).
+    !isItemPath(path),
   /^docs\/reviews\//,
   /\.css$/,
 ];

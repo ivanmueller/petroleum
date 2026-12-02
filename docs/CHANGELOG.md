@@ -2,6 +2,13 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/HANDOFF.md`, moved with F-371-3 (word for word): the last four lines of "Latest merges", a list the handoff no longer keeps. The 32 rows of the tracker's table "Changes (strict review)" became the files of `docs/items/`, each row's two cells word for word
+
+- `ac6f479` (2026-12-02), pull request #91, **F-371-1**: the owner's approval only for what enforces; every other document under `docs/` or at the top is normal, but the records and the history; the rules documents, `AGENTS.md` and `.claude/` stay the owner's (narrowed by Codex). Governance, three rounds. Deferred: F-381 to F-383.
+- `9664302` (2026-12-02), pull request #90, **F-378**: an ST37 kelly bushing or ground elevation of 0 is stored as not given. High (a loader). Each ST37 set takes it when next loaded. R1-01 carried under section F.
+- `10d1164` (2026-12-02), pull request #89: the records after #84 to #87. Documents only.
+- `ca21bbc` (2026-12-02), pull request #88, **F-365-3**: the land holdings loader refuses a shape it cannot read, and a short read. High (a loader).
+
 ## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-371-2 (word for word): the two oldest lines of "Latest merges"; the tracker's row of step 1.1b (done)
 
 - `bc00ec6` (2026-12-02), pull request #87, **F-369**: Claude reads the hosted database only through the read-only connector `SupabaseRead`. The old full-access connector removed by the owner. Five rounds. **The first approval by the label alone.** Deploy passed.

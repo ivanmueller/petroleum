@@ -769,11 +769,99 @@ describe('review evidence check', () => {
         }).blockers;
         assert.ok(
           missing.some((b) =>
-            /F-900-R1-02 is deferred to F-951?, which docs\/FEATURES.md does not have/.test(b),
+            /F-900-R1-02 is deferred to F-951?, which neither docs\/FEATURES.md nor docs\/items\/ has/.test(
+              b,
+            ),
           ),
           missing.join('\n'),
         );
       }
+    });
+
+    // F-371-3: a tracker item is a file of its own, which may be added after the last review.
+    test('a deferred finding may name an item that is a file of its own', () => {
+      start('finalitems');
+      const p2 = (evidence) => ({ id: 'F-900-R1-01', sev: 'P2', status: 'deferred', evidence });
+      const item = (id, more = '') =>
+        `# ${id}: a follow-up\n\n- Status: To do\n- Tier: High\n${more}`;
+      const blockersOf = (evidence, extra) =>
+        outcomeOf({ result: 'needs-attention', findings: [p2(evidence)], extra }).blockers;
+      const refused =
+        /is deferred to F-95\d(-2)?, which neither docs\/FEATURES.md nor docs\/items\/ has/;
+      // A file headed by another number is not that item; nor is a file elsewhere or misnamed.
+      for (const extra of [
+        { 'docs/items/F-950.md': item('F-951') },
+        { 'docs/items/F-950.md': 'F-950 is mentioned, not headed\n' },
+      ]) {
+        const blockers = blockersOf('F-950 fixes it', extra);
+        assert.ok(
+          blockers.some((b) => refused.test(b)),
+          blockers.join('\n'),
+        );
+      }
+      // The item's file, written after the last review: nothing more is asked.
+      assert.deepEqual(blockersOf('F-950 fixes it', { 'docs/items/F-950.md': item('F-950') }), []);
+      // A part of an item (F-950-2) is held only when the item's file names it.
+      const part = blockersOf('F-950-2 fixes it');
+      assert.ok(
+        part.some((b) => refused.test(b)),
+        part.join('\n'),
+      );
+      assert.deepEqual(
+        blockersOf('F-950-2 fixes it', {
+          'docs/items/F-950.md': item('F-950', '\nF-950-2: the second part.\n'),
+        }),
+        [],
+      );
+      // Any other file of that folder is not a record: after the last review it needs a round.
+      for (const path of [
+        'docs/items/README.md',
+        'docs/items/more/F-952.md',
+        'docs/items/F-9x.md',
+      ]) {
+        const blockers = blockersOf('F-950 fixes it', { [path]: item('F-952') });
+        assert.ok(
+          blockers.some((b) => b.includes('Changed after the last review') && b.includes(path)),
+          `${path}: ${blockers.join('\n')}`,
+        );
+        git('rm', '-q', path);
+        git('commit', '-q', '-m', 'taken out again');
+      }
+    });
+
+    // F-371-3-D1-03: a number is never given out twice, so an item's file stays.
+    test("an item's file on the base branch is never removed or renamed", () => {
+      start('itemkept');
+      const kept = commit(
+        { 'docs/items/F-950.md': '# F-950: kept\n\n- Status: Done\n- Tier: High\n' },
+        'an item',
+      );
+      const refused = /docs\/items\/F-950\.md is on the base branch and removed/;
+      git('mv', 'docs/items/F-950.md', 'docs/items/F-960.md');
+      git('commit', '-q', '-m', 'renamed');
+      const renamed = evaluate({ base: kept, head: git('rev-parse', 'HEAD') });
+      assert.ok(
+        renamed.blockers.some((b) => refused.test(b)),
+        renamed.blockers.join('\n'),
+      );
+      git('rm', '-q', 'docs/items/F-960.md');
+      git('commit', '-q', '-m', 'removed');
+      const removed = evaluate({ base: kept, head: git('rev-parse', 'HEAD') });
+      assert.ok(
+        removed.blockers.some((b) => refused.test(b)),
+        removed.blockers.join('\n'),
+      );
+      // Edited, it passes: documents only.
+      git('switch', '-q', '--detach', kept);
+      const edited = evaluate({
+        base: kept,
+        head: commit(
+          { 'docs/items/F-950.md': '# F-950: kept\n\n- Status: Done\n- Tier: High\n\nMore.\n' },
+          'edited',
+        ),
+      });
+      assert.deepEqual(edited.blockers, []);
+      assert.equal(edited.tier, 'cosmetic');
     });
 
     // F-324-D1-04 (it replaces F-318-D1-01's rule): the count is checked whatever the verdict.
@@ -2377,6 +2465,23 @@ describe('register rules', () => {
     assert.equal(fileTier('apps/web/src/components/MapLayers.tsx'), 'normal');
     assert.equal(fileTier('docs/FEATURES.md'), 'cosmetic');
     assert.deepEqual(changeTier(['docs/FEATURES.md', 'apps/web/src/x.tsx']).tier, 'normal');
+    // F-371-3: a tracker item's own file is a record; nothing else under docs/items/ is.
+    assert.equal(fileTier('docs/items/F-400.md'), 'cosmetic');
+    assert.equal(cosmeticOnly(['docs/items/F-400.md', 'docs/HANDOFF.md']), true);
+    assert.equal(changeTier(['docs/items/F-400.md', 'scripts/load-st37.js']).tier, 'high');
+    for (const path of [
+      'docs/items/README.md',
+      'docs/items/more/F-1.md',
+      'docs/items/F-1.md.md',
+      'docs/items/F-1a.md',
+      'docs/items/F-.md',
+      'docs/items/f-1.md',
+      'docs/items/RULES.md',
+      'docs/itemsF-1.md',
+    ])
+      assert.equal(fileTier(path), 'normal', path);
+    assert.equal(fileTier('docs/items/AGENTS.md'), 'governance');
+    assert.equal(fileTier('docs/items/F-1.css'), 'normal');
   });
 
   // docs/PETROLEUM_SPLIT_PLAN.md §3.2: what the gate itself treats as high risk, and as at least
@@ -3019,6 +3124,8 @@ describe('audit registers and the unlock check', () => {
           findings: [{ id: 'AUDIT-B-R1-01', sev: 'P2', status: 'confirmed' }],
         }),
         'docs/FEATURES.md': 'section B: under way\n',
+        // An item's own file may ride along, as the tracker may (F-371-3).
+        'docs/items/F-950.md': '# F-950: a fix\n\n- Status: To do\n- Tier: High\n',
       },
       'audit round 1',
     );
