@@ -46,6 +46,8 @@ describe('merge guard hook', () => {
       'cat <<-EOF > x\n\tExample; gh pr merge 1\n\tEOF',
       "python3 - <<'PY'\ns='Example (gh pr merge 12 --squash)'\nPY",
       "echo 'a (gh pr merge 12) b; gh pr merge 13'",
+      // A # inside a word is not a comment: the substitution still ends at its parenthesis.
+      'echo "$(echo a#b)" done',
       'printf "%s\\n" "x | gh pr merge 12"',
       'echo ok # gh pr merge 12',
       // The same text with the delimiter quoted, or the substitution escaped, is only text.
@@ -101,6 +103,12 @@ describe('merge guard hook', () => {
       'cat > x <<EOF\nnote $(gh pr merge 194)\nEOF',
       'cat > x <<-EOF\n\tnote `gh pr merge 194`\n\tEOF',
       'cat > x <<EOF\nnote "$(cd y && gh pr merge 194 --squash)"\nEOF',
+      // F-320-R3-01: a quote in a comment inside a substitution opens nothing; the command after
+      // the substitution stays visible.
+      'echo "$(true # it\'s\n)"; gh pr merge 194',
+      'x="$(true # a "\n)"; gh pr merge 194',
+      "cat > x <<EOF\n$(true # it's\n)\nEOF\ngh pr merge 194",
+      'echo "$(true # it\'s\ngh pr merge 194)"',
       // Round 2: a parenthesis in quotes inside the substitution does not end it.
       'cat > x <<EOF\nnote $(echo ")"; gh pr merge 194)\nEOF',
       "cat > x <<EOF\nnote $(echo ')'; gh pr merge 194)\nEOF",

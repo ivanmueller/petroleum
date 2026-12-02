@@ -29,14 +29,19 @@ const PREFIXES = new Set(['env', 'command', 'sudo', 'time', 'exec', 'nohup', 'bu
 /**
  * Where a `$( … )` that starts at `start` (just after its parenthesis) ends. A parenthesis inside
  * quotes, a backtick substitution or after a backslash does not count, as in the shell
- * (F-320-R1-01, round 2). Unclosed: the end of the text, so everything after is read.
+ * (F-320-R1-01, round 2); nor does anything in a comment, which runs from a `#` that starts a word
+ * to the end of its line (F-320-R3-01). Unclosed: the end of the text, so everything after is read.
  */
 function substitutionEnd(text, start) {
   let depth = 1;
   for (let i = start; i < text.length; i += 1) {
     const c = text[i];
     if (c === '\\') i += 1;
-    else if (c === "'" || c === '`') {
+    else if (c === '#' && (i === start || /[\s;&|()]/.test(text[i - 1]))) {
+      const end = text.indexOf('\n', i);
+      if (end === -1) return text.length;
+      i = end;
+    } else if (c === "'" || c === '`') {
       const end = text.indexOf(c, i + 1);
       if (end === -1) return text.length;
       i = end;
