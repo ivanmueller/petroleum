@@ -4,11 +4,11 @@
 //   node scripts/review-auto-merge.js <pull request number>
 //
 // The one operation Claude uses for a merge, in every kind of session (the owner's decision of
-// 2026-12-02, F-387: a ready pull request merges with no step from the owner). What lets a merge
-// through is GitHub alone: `check` and `Merge policy`, required on `main` from GitHub Actions, up to
-// date, for whoever asks; a governance change or a migration also waits there for the owner's label.
-// This operation can merge nothing the owner could not merge with one click. Before it asks, it
-// checks, itself, so that it fails early and says why:
+// 2026-12-02, F-387: a ready pull request merges with no step from the owner). It never merges: it
+// switches GitHub's automatic merging on, and GitHub merges once `check` and `Merge policy`, required
+// on `main` from GitHub Actions, up to date, have passed; a governance change or a migration also
+// waits there for the owner's label. Before it asks, it checks, itself, so that it fails early and
+// says why:
 //   1. the pull request is open, not a draft, into `main`, from this repository;
 //   2. its head is the commit checked out here, with nothing uncommitted;
 //   3. the evidence check passes for that commit (scripts/review-gate.js);
@@ -18,22 +18,23 @@
 //   6. the pull request's state, read last, which decides what is asked:
 //      - behind `main`: nothing is asked. Bring `origin/main` into the branch, push, run this again
 //        (also when automatic merging is already on: it cannot merge a branch that is behind);
-//      - GitHub could merge it now: it is merged, by GitHub's REST merge naming the checked commit
-//        (squash), which GitHub refuses for any other head and whenever a rule of `main` is not met;
-//      - waiting (a check pending or failing, or the owner's label missing): GitHub's automatic
-//        merging is switched on, and GitHub merges once every required check passes. Outside a cloud
-//        session by GitHub's GraphQL request naming the checked commit (expectedHeadOid); in a cloud
-//        session, which has no GraphQL, by the session's own route, which names no commit, so the
-//        answer is read back and automatic merging is kept only when it is on for the checked commit,
-//        by squash. A later push cannot merge unread code by it: each new head gets its own
-//        `Merge policy` run.
+//      - waiting (a check pending or failing, or the owner's label missing): automatic merging is
+//        switched on. Outside a cloud session by GitHub's GraphQL request naming the checked commit
+//        (expectedHeadOid); in a cloud session, which has no GraphQL, by the session's own route,
+//        which names no commit, so the answer is read back and automatic merging is kept only when
+//        it is on for the checked commit, by squash, into `main`. A later push cannot merge unread
+//        code by it: each new head gets its own `Merge policy` run;
+//      - GitHub could merge it now: nothing is asked (exit 2), and the owner merges with one click.
+//        GitHub refuses automatic merging for such a pull request, and a merge request cannot name
+//        the branch it merges into, so the script does not merge (F-387-R1-01; F-393). Run right
+//        after the push, while the checks are pending, this case does not arise.
 // Never `gh pr merge`, never `--admin`.
 //
-// Exit codes: 0 automatic merging is on (or already was), or the pull request is merged at the checked
-// commit; 1 refused before asking, nothing changed; 3 GitHub refused the request, nothing changed;
-// 4 the request was sent but its result could not be confirmed, so the pull request may be merged or
-// automatic merging may be on: look; 5 the pull request is merged at another commit than the one
-// checked: tell the owner at once.
+// Exit codes: 0 automatic merging is on (or already was), or it has already merged the checked
+// commit; 1 refused before asking, nothing changed; 2 everything checked and GitHub could merge it
+// now: ready, the owner merges; 3 GitHub refused the request, nothing changed; 4 the request was sent
+// but its result could not be confirmed, so automatic merging may be on: look; 5 the pull request is
+// merged, but not the checked commit into `main`: tell the owner at once.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -165,18 +166,6 @@ export const cloudEnableRequest = (pr) => [
   'merge_method=squash',
 ];
 export const cloudDisableRequest = (pr) => ['api', '-X', 'DELETE', cloudRoute(pr)];
-
-/** GitHub's REST merge of the checked commit and no other, by squash (gh's arguments). */
-export const mergeRequest = ({ repo, number, sha }) => [
-  'api',
-  '-X',
-  'PUT',
-  `repos/${repo}/pulls/${number}/merge`,
-  '-f',
-  'merge_method=squash',
-  '-f',
-  `sha=${sha}`,
-];
 
 /**
  * GitHub's own answer refusing the request (an HTTP 4xx other than a timeout or rate limit, or a
@@ -319,17 +308,20 @@ async function ask(args, io) {
       `GitHub has not worked out whether it can merge yet ("${last.mergeable_state}"); try again in a minute.`,
     );
 
+  // GitHub could merge it now. It refuses automatic merging for such a pull request, and no merge
+  // request can name the branch it merges into, so nothing is asked (F-387-R1-01).
+  if (step === 'merge')
+    throw new Refusal(
+      `everything is checked and GitHub could merge #${number} at ${sha.slice(0, 7)} now, so automatic merging cannot be switched on for it: it is ready, and the owner merges it with one click (Squash and merge).`,
+      2,
+    );
+
   const cloud = isCloud(io.env);
   const target = { repo, number, sha, nodeId: last.node_id };
-  const request =
-    step === 'merge'
-      ? mergeRequest(target)
-      : cloud
-        ? cloudEnableRequest(target)
-        : enableRequest(target);
+  const request = cloud ? cloudEnableRequest(target) : enableRequest(target);
   const switchOff = () => io.gh(cloud ? cloudDisableRequest(target) : disableRequest(target));
 
-  // The request. From here on, a failure may have merged it or left automatic merging on
+  // The request. From here on, a failure may have left automatic merging on
   // (F-320-D1-04, F-387-D1-04).
   let refused = null;
   let definite = false;
@@ -347,11 +339,10 @@ async function ask(args, io) {
       if (attempt < READ_BACK_TRIES) await io.sleep(READ_BACK_PAUSE_MS);
       continue;
     }
-    // Merged: by this request, or by automatic merging once its checks passed. Only the checked
-    // commit may have merged; anything else is told to the owner.
-    // Still into main, of this repository: the request names the pull request and its head, not
-    // where it merges, so a base changed between the last read and the request is caught here
-    // (F-387-R1-01).
+    // Merged while being confirmed: by automatic merging once its checks passed. Only the checked
+    // commit, into main, may have merged; anything else is told to the owner.
+    // Still into main, of this repository: the cloud route names no commit and no branch, so a
+    // base changed between the last read and the request is caught here.
     const moved = after.base?.ref !== 'main' || after.base?.repo?.full_name !== repo;
     if (after.merged) {
       if (after.head?.sha === sha && !moved) {
@@ -363,24 +354,6 @@ async function ask(args, io) {
           ? `#${number} is merged, but into "${after.base?.ref}", not into main: its base was changed while this ran. Tell the owner at once.`
           : `#${number} is merged, but at ${String(after.head?.sha).slice(0, 7)}, not at the commit checked here (${sha.slice(0, 7)}). Tell the owner at once.`,
         5,
-      );
-    }
-    if (step === 'merge') {
-      if (refused !== null && definite)
-        throw new Refusal(
-          `GitHub refused the merge: ${refused}. Nothing changed; look at the pull request's checks, then run this again.`,
-          3,
-        );
-      // Sent, and not merged yet as far as this read shows: GitHub may still be merging it.
-      if (attempt < READ_BACK_TRIES) {
-        await io.sleep(READ_BACK_PAUSE_MS);
-        continue;
-      }
-      throw new Refusal(
-        refused === null
-          ? `GitHub accepted the merge but #${number} does not show as merged. Look at the pull request before anything else.`
-          : `the merge's answer was lost (${refused}) and #${number} does not show as merged: it MAY still merge. Look at the pull request again in a minute.`,
-        4,
       );
     }
     if (
@@ -418,7 +391,7 @@ async function ask(args, io) {
     }
     if (refused !== null && definite)
       throw new Refusal(
-        `GitHub refused: ${refused}. Nothing changed. Watch the two required checks on ${sha.slice(0, 7)}, and run this again once they have passed: it then merges.`,
+        `GitHub refused: ${refused}. Nothing changed. Watch the two required checks on ${sha.slice(0, 7)}, and run this again once they have passed: it then says the pull request is ready.`,
         3,
       );
     throw new Refusal(
@@ -429,7 +402,7 @@ async function ask(args, io) {
     );
   }
   throw new Refusal(
-    `the request was sent${refused === null ? '' : ` (answer: ${refused})`} but #${number} could not be read back: ${step === 'merge' ? 'it MAY be merged' : `automatic merging MAY be on; to turn it off: ${disableHint(number)}`}. Look at the pull request.`,
+    `the request was sent${refused === null ? '' : ` (answer: ${refused})`} but #${number} could not be read back: automatic merging MAY be on. Look at the pull request; to turn it off: ${disableHint(number)}`,
     4,
   );
 }
