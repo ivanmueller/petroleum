@@ -11,7 +11,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 ## 2. Who uses it
 
 - **People across the whole oil and gas chain,** upstream, midstream and downstream: "Analysts, executives, banks, etc." So a screen cannot assume a geologist or a land agent. Each one explains its terms or links to the explanation, and the defaults suit someone who does not know every field.
-- **Several companies, each with its own saved work.** People from different companies use the same platform and the same public data. Each company's saved areas, lists, notes and alerts are seen only by its own people. The accounts' schema already has organizations; this makes "each company its own organization" the intended use. Open: whether a person can belong to more than one, and whether a company manages its own people (plan, section 4.4).
+- **Several companies, each with its own saved work.** People from different companies use the same platform and the same public data. Each company's saved areas, lists, notes and alerts are seen only by its own people. The accounts' schema already has organizations; this makes "each company its own organization" the intended use. **The owner, 2026-12-01:** "Usually you have the company and seats for the individual employees." So a person belongs to one company, holding one of its seats; at first the owner adds the people, and a company managing its own people comes later (plan, section 4.4).
 - **Until owner-only mode ends, only the owner** (`AGENTS.md`, "Owner-only mode"). This specification describes the product for when it opens; it does not open it.
 
 ## 3. What they come to answer
@@ -61,11 +61,11 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 - **Saved areas** (and lists and notes) belong to the person's company and are seen only by its people.
 - **Alerts** on a saved area: something new in it, such as a licence, a land sale parcel or a transfer. **In the app and by email,** the owner's answer.
-- **What it needs:** stored per company, so new tables under the database rules (row level security, denials tested); email sent from the Worker through an outside sending service, which is a new outside service: a recorded decision, its own key, and a high-risk review (rules 13 and 9). Open: which changes can raise an alert, and how often an email goes out (each change, or a daily digest).
+- **What it needs:** stored per company, so new tables under the database rules (row level security, denials tested); email sent from the Worker through an outside sending service, which is a new outside service: a recorded decision, its own key, and a high-risk review (rules 13 and 9). **The owner, 2026-12-01:** a new licence, a licence transfer or a land sale parcel in a saved area raises an alert; each shows in the app at once, and email goes out as one daily digest. **Later:** a new drilling licence for a new well, so a person knows when a company starts drilling somewhere new.
 
 ## 8. Exports
 
-**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **Proposed** first kinds: a table as a spreadsheet, the map as an image, a selection's details as a PDF report, each carrying its sources' lines and dates.
+**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its sources' lines and dates.
 
 ## 9. The data in version 1
 
@@ -75,7 +75,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 - **References the owner named:** oil and gas tools (Enverus, GeoLogic, Novi Labs), financial terminals (Bloomberg Terminal), and well-made products outside the industry (Stripe, Figma). They are inspiration for density, clarity and polish: no name, logo, layout or artwork of theirs is copied.
 - **What that suggests (proposed):** dense but calm data screens; numbers in tabular figures with units shown; status never by colour alone; fast keyboard use on desktop; a quiet frame that lets the map and the data lead.
-- **Light and night themes:** the tokens already carry both (`docs/DESIGN_SYSTEM.md`). Open: which is the default.
+- **Light and night themes:** the tokens already carry both (`docs/DESIGN_SYSTEM.md`). **The owner, 2026-12-01:** light is the default; night is one switch away.
 - Kept through the redesign (plan, section 4.6): which thing a click picks first, what each colour means, each source line. Map colours become named roles as each map section is rebuilt.
 
 ## 11. AI assistance
@@ -84,12 +84,10 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 ## 12. Open, for the owner
 
-1. The home page's look (section 5), decided on a drawn frame.
-2. Light or night as the default theme.
-3. Speed targets in seconds, set with the frame.
-4. Which changes raise an alert, and email per change or as a digest.
-5. A person in more than one company; companies managing their own people.
-6. The first kinds of export.
+Answered by the owner on 2026-12-01: the default theme (section 10), alerts and their email (section 7), one company per person with seats (section 2), the first exports (section 8). Still open, both settled on the drawn frame:
+
+1. The home page's look (section 5).
+2. Speed targets in seconds (section 6); proposed to start from: the map shown within 2 seconds on a laptop and 4 on a phone.
 
 ## 13. What comes next
 
