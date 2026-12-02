@@ -8,13 +8,18 @@ import {
   parseSaleNotice,
   parseSaleResults,
   placeParcel,
+  placedByCorners,
   readSectionGeometry,
+  readSectionOutline,
   saleDocumentLinks,
   saleDocumentPath,
   sectionCorners,
   sectionKey,
   sectionPartRing,
   type SectionCorners,
+  type SectionInventory,
+  type SectionOutline,
+  type SectionSubdivided,
 } from './landSales';
 
 // Crown land sales (F-242). Made-up parcels, buyers and prices only.
@@ -27,7 +32,11 @@ describe('landKeyPart', () => {
       township: 34,
       section: 24,
       rect: [0, 0, 1, 1],
+      lsd: null,
+      part: '',
     });
+    expect(landKeyPart('4140133301SW')).toMatchObject({ lsd: 1, part: 'SW' });
+    expect(landKeyPart('41203424NE')).toMatchObject({ lsd: null, part: 'NE' });
     expect(landKeyPart('40303921SW')?.rect).toEqual([0, 0, 0.5, 0.5]);
     expect(landKeyPart('40303921NE')?.rect).toEqual([0.5, 0.5, 1, 1]);
     expect(landKeyPart('41400717S')?.rect).toEqual([0, 0, 1, 0.5]);
@@ -466,6 +475,7 @@ describe('placeParcel', () => {
     expect(placed?.shape).toHaveLength(2);
     expect(placed?.shape[0]?.[0]?.[0]).toEqual([-116, 54]);
     expect(placed?.bounds).toEqual([-116, 54, -115.975, 54.0145]);
+    expect(placed?.approximate).toBe(false);
   });
 
   it('gives nothing for a parcel with no land on the grid', () => {
@@ -495,5 +505,158 @@ describe('land keys for reading (F-265)', () => {
     expect(landKeysTownship(['50103718NE', 'not a key', '41203424'])).toBe('4-12-034');
     expect(landKeysTownship(['not a key'])).toBeNull();
     expect(landKeysTownship([])).toBeNull();
+  });
+});
+
+// F-364: a made-up section, a quarter of a degree's tenth across, and its legal subdivisions.
+const W = 0.025;
+const H = 0.0145;
+const r5 = (v: number): number => Math.round(v * 1e5) / 1e5;
+const box = (w: number, s: number, e: number, n: number): [number, number][] => [
+  [w, s],
+  [e, s],
+  [e, n],
+  [w, n],
+  [w, s],
+];
+/** Legal subdivision n's outline on the made-up section, from its place (numbered as the grid). */
+function lsdRing(n: number): [number, number][] {
+  const row = Math.floor((n - 1) / 4);
+  const along = (n - 1) % 4;
+  const column = row % 2 === 0 ? 3 - along : along;
+  return box(
+    r5(-116 + (column / 4) * W),
+    r5(54 + (row / 4) * H),
+    r5(-116 + ((column + 1) / 4) * W),
+    r5(54 + ((row + 1) / 4) * H),
+  );
+}
+
+describe('placedByCorners (F-364)', () => {
+  const ring = box(-116, 54, -115.975, 54.0145);
+  const outline = readSectionOutline({ type: 'Polygon', coordinates: [ring] }) as SectionOutline;
+  const even: SectionInventory = {
+    count: 16,
+    lowest: 1,
+    highest: 16,
+    numberSum: 136,
+    smallest: 160_000,
+    largest: 162_000,
+    area: 2_590_000,
+  };
+  const area = 2_590_000;
+
+  it('places by corners a section of sixteen even subdivisions, as large as itself', () => {
+    expect(placedByCorners(outline, area, even)).toBe(true);
+  });
+
+  it('places from its subdivisions a section with fewer, other or uneven ones', () => {
+    expect(placedByCorners(outline, area, undefined)).toBe(false);
+    expect(placedByCorners(outline, area, { ...even, count: 15 })).toBe(false);
+    expect(placedByCorners(outline, area, { ...even, lowest: 2 })).toBe(false);
+    expect(placedByCorners(outline, area, { ...even, highest: 15 })).toBe(false);
+    // Sixteen numbered 1 to 16, one twice and one missing (5 and 5 for 4 and 6).
+    expect(placedByCorners(outline, area, { ...even, numberSum: 137 })).toBe(false);
+    expect(placedByCorners(outline, area, { ...even, smallest: Number.NaN })).toBe(false);
+    expect(placedByCorners(outline, Number.NaN, even)).toBe(false);
+  });
+
+  it('holds its edges: the smallest subdivision at 95% of the largest, areas within 1%', () => {
+    // F-364-D1-01: a rectangle clipped through its east column, 95% of a section.
+    expect(placedByCorners(outline, area, { ...even, smallest: 0.95 * 162_000 })).toBe(true);
+    expect(placedByCorners(outline, area, { ...even, smallest: 0.949 * 162_000 })).toBe(false);
+    expect(placedByCorners(outline, area, { ...even, area: area * 1.01 })).toBe(true);
+    expect(placedByCorners(outline, area, { ...even, area: area * 1.011 })).toBe(false);
+    expect(placedByCorners(outline, area, { ...even, area: area * 0.989 })).toBe(false);
+    // A section under 90% of a square mile (2,589,988 m²).
+    const least = 0.9 * 2_589_988;
+    expect(placedByCorners(outline, least, { ...even, area: least })).toBe(true);
+    expect(placedByCorners(outline, least - 1, { ...even, area: least - 1 })).toBe(false);
+  });
+
+  it('places from its subdivisions an outline that is not its four corners: a corner cut', () => {
+    // The north-east corner cut by a hundredth of each side: within 1% of its corners'
+    // quadrilateral; by a twentieth, 2.4% more than it.
+    const cut = (f: number): SectionOutline =>
+      readSectionOutline({
+        type: 'Polygon',
+        coordinates: [
+          [
+            [-116, 54],
+            [-115.975, 54],
+            [-115.975, r5(54.0145 - f * H)],
+            [r5(-115.975 - f * W), 54.0145],
+            [-116, 54.0145],
+            [-116, 54],
+          ],
+        ],
+      }) as SectionOutline;
+    expect(placedByCorners(cut(0.01), area, even)).toBe(true);
+    expect(placedByCorners(cut(0.05), area, even)).toBe(false);
+  });
+});
+
+describe('placeParcel on a section placed from its subdivisions (F-364)', () => {
+  // The east half of a section: legal subdivisions 1, 2, 7, 8, 9, 10, 15 and 16.
+  const half: SectionSubdivided = {
+    outline: box(-115.9875, 54, -115.975, 54.0145),
+    lsds: new Map([1, 2, 7, 8, 9, 10, 15, 16].map((n) => [n, lsdRing(n)])),
+  };
+  const sections = new Map([
+    [sectionKey({ meridian: 4, range: 12, township: 34, section: 24 }), half],
+  ]);
+
+  it('draws a quarter as the grid draws each of its subdivisions', () => {
+    const placed = placeParcel(['41203424NE'], sections);
+    expect(placed?.shape).toEqual([9, 10, 15, 16].map((n) => [lsdRing(n)]));
+    expect(placed?.placed).toBe(1);
+    expect(placed?.of).toBe(1);
+    expect(placed?.approximate).toBe(false);
+    expect(placed?.bounds).toEqual([-115.9875, 54.00725, -115.975, 54.0145]);
+  });
+
+  it('places nothing of a quarter the grid has none of: the parcel is not wholly placed', () => {
+    const placed = placeParcel(['41203424NW', '4120342401'], sections);
+    expect(placed?.shape).toEqual([[lsdRing(1)]]);
+    expect(placed?.placed).toBe(1);
+    expect(placed?.of).toBe(2);
+    expect(placeParcel(['41203424NW'], sections)).toBeNull();
+    expect(placeParcel(['4120342404'], sections)).toBeNull();
+  });
+
+  it('draws the whole section as its own outline, and a half as its subdivisions', () => {
+    expect(placeParcel(['41203424'], sections)?.shape).toEqual([[half.outline]]);
+    expect(placeParcel(['41203424E'], sections)?.shape).toEqual(
+      [1, 2, 7, 8, 9, 10, 15, 16].map((n) => [lsdRing(n)]),
+    );
+    expect(placeParcel(['41203424S'], sections)?.shape).toEqual(
+      [1, 2, 7, 8].map((n) => [lsdRing(n)]),
+    );
+  });
+
+  it('works out a part of a subdivision on its corners, and says so', () => {
+    const placed = placeParcel(['4120342401SW'], sections);
+    expect(placed?.approximate).toBe(true);
+    // The south-west quarter of the subdivision, on its own four corners.
+    const lsd1 = readSectionOutline({
+      type: 'Polygon',
+      coordinates: [lsdRing(1)],
+    }) as SectionOutline;
+    expect(lsd1.corners).toEqual(lsdRing(1).slice(0, 4));
+    expect(placed?.shape).toEqual([[sectionPartRing(lsd1.corners, [0, 0, 0.5, 0.5])]]);
+    // On a subdivision the grid does not have: not placed.
+    expect(placeParcel(['4120342404SW'], sections)).toBeNull();
+  });
+
+  it('places a section given by its corners as before, beside one from its subdivisions', () => {
+    const both = new Map<string, SectionCorners | SectionSubdivided>([
+      ...sections,
+      [sectionKey({ meridian: 4, range: 12, township: 34, section: 23 }), SQUARE],
+    ]);
+    const placed = placeParcel(['41203423SW', '4120342301'], both);
+    expect(placed?.shape).toEqual(
+      placeParcel(['41203423SW', '4120342301'], new Map([['4-12-34-23', SQUARE]]))?.shape,
+    );
+    expect(placed?.shape[0]?.[0]).toEqual(sectionPartRing(SQUARE, [0, 0, 0.5, 0.5]));
   });
 });

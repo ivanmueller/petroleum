@@ -10,9 +10,13 @@ import { after, describe, test } from 'node:test';
 import { URLSearchParams, fileURLToPath } from 'node:url';
 
 import {
+  fetchGrid,
+  fetchInventory,
   fetchSaleFiles,
   fetchSections,
   listingProblem,
+  readInventoryFeatures,
+  readLsdFeatures,
   readSectionFeatures,
   saleFileProblem,
 } from './load-land-sales.js';
@@ -355,15 +359,21 @@ describe('load-land-sales.js', () => {
       0,
       seen,
     );
-    assert.deepEqual(page.lines, [
-      JSON.stringify(['5-18-60-24', square]),
-      JSON.stringify(['5-18-60-23', null]),
-      JSON.stringify(['5-18-60-22', null]),
-      JSON.stringify(['5-18-60-21', null]),
-      JSON.stringify(['5-18-60-20', null]),
-      // The bounds of the shared grid code (F-363-R1-03).
-      JSON.stringify(['6-34-126-36', square]),
-    ]);
+    assert.deepEqual(
+      page.sections.map((s) => [s.key, s.outline?.corners ?? null]),
+      [
+        ['5-18-60-24', square],
+        ['5-18-60-23', null],
+        ['5-18-60-22', null],
+        ['5-18-60-21', null],
+        ['5-18-60-20', null],
+        // The bounds of the shared grid code (F-363-R1-03).
+        ['6-34-126-36', square],
+      ],
+    );
+    // The outline is kept as the grid gave it, and its area when the grid gives one (F-364).
+    assert.deepEqual(page.sections[0].outline.ring, ring);
+    assert.ok(Number.isNaN(page.sections[0].area));
     assert.deepEqual(page.unread, { pieces: 1, holes: 1, 'no-area': 1, 'not-readable': 1 });
     assert.deepEqual(page.refused, []);
     // A key cannot be made, or comes twice: refused by page and position, never by its numbers.
@@ -380,7 +390,7 @@ describe('load-land-sales.js', () => {
       2,
       seen,
     );
-    assert.deepEqual(bad.lines, []);
+    assert.deepEqual(bad.sections, []);
     assert.deepEqual(bad.refused, [
       'page 3, feature 1 (numbers not readable)',
       'page 3, feature 2 (numbers not readable)',
@@ -418,7 +428,7 @@ describe('load-land-sales.js', () => {
     const area = { west: -117, south: 53, east: -115, north: 55 };
     const two = site([{ features: full }, { features: [feature(100, 1)] }]);
     const read = await fetchSections(area, two);
-    assert.equal(read.lines.length, 1001);
+    assert.equal(read.sections.length, 1001);
     assert.deepEqual(two.asked, [0, 1000]);
     assert.deepEqual(read.unread, { pieces: 0, holes: 0, 'no-area': 0, 'not-readable': 0 });
     // A section on the second page already on the first.
@@ -452,6 +462,364 @@ describe('load-land-sales.js', () => {
     );
     await assert.rejects(fetchSections(area, site([{}])), /no list of sections/);
     await assert.rejects(fetchSections(area, site([{ features: [] }])), /No sections in the area/);
+  });
+
+  // F-364: a made-up grid of four sections side by side, west of -116 at 54 N.
+  const WIDTH = 0.025;
+  const HEIGHT = 0.0145;
+  const box = (w, s, e, n) => [
+    [w, s],
+    [e, s],
+    [e, n],
+    [w, n],
+    [w, s],
+  ];
+  /** The fractions of a section a legal subdivision covers (as the domain numbers them). */
+  const cell = (n) => {
+    const row = Math.floor((n - 1) / 4);
+    const along = (n - 1) % 4;
+    const column = row % 2 === 0 ? 3 - along : along;
+    return [column / 4, row / 4, (column + 1) / 4, (row + 1) / 4];
+  };
+  const r5 = (v) => Math.round(v * 1e5) / 1e5;
+  /** A made-up section: its numbers, outline, area and legal subdivisions with their areas. */
+  const madeUp = (sec, { lsds = 16, east = 1, area = 2_590_000, lsdArea } = {}) => {
+    const w = r5(-116 - sec * WIDTH);
+    // A fragment keeps the east part of its section.
+    const outlineWest = r5(w + WIDTH * (1 - east));
+    const numbers = lsds === 16 ? [...Array(16).keys()].map((i) => i + 1) : lsds;
+    const sub = new Map(
+      numbers.map((n) => {
+        const [u0, v0, u1, v1] = cell(n);
+        return [
+          n,
+          {
+            ring: box(
+              r5(w + u0 * WIDTH),
+              r5(54 + v0 * HEIGHT),
+              r5(w + u1 * WIDTH),
+              r5(54 + v1 * HEIGHT),
+            ),
+            area: lsdArea ? lsdArea(n) : area / numbers.length,
+          },
+        ];
+      }),
+    );
+    return {
+      key: `5-18-60-${String(sec)}`,
+      numbers: [5, 18, 60, sec],
+      ring: box(outlineWest, 54, r5(w + WIDTH), r5(54 + HEIGHT)),
+      area,
+      lsds: sub,
+    };
+  };
+  const countsOf = (section) => {
+    const ns = [...section.lsds.keys()];
+    const areas = [...section.lsds.values()].map((l) => l.area);
+    return {
+      attributes: {
+        M: section.numbers[0],
+        RGE: section.numbers[1],
+        TWP: section.numbers[2],
+        SEC: section.numbers[3],
+        N: ns.length,
+        LO: Math.min(...ns),
+        HI: Math.max(...ns),
+        LSUM: ns.reduce((a, b) => a + b, 0),
+        AMIN: Math.min(...areas),
+        AMAX: Math.max(...areas),
+        ASUM: areas.reduce((a, b) => a + b, 0),
+      },
+    };
+  };
+  const props = (section) => ({
+    M: section.numbers[0],
+    RGE: section.numbers[1],
+    TWP: section.numbers[2],
+    SEC: section.numbers[3],
+  });
+  /**
+   * The grid as a site: the sections (layer 18), the counts by square or by numbers and the
+   * legal subdivisions by numbers (layer 20). `leave` names subdivisions left out of the
+   * outlines answered, as `key:n`, with no sign the answer was cut.
+   */
+  const gridSite = (grid, { leave = [], square } = {}) => {
+    const asked = [];
+    const named = (where) =>
+      grid.filter((g) =>
+        where.includes(
+          `(M=${String(g.numbers[0])} AND RGE=${String(g.numbers[1])} AND TWP=${String(g.numbers[2])} AND SEC=${String(g.numbers[3])})`,
+        ),
+      );
+    return {
+      asked,
+      get: async (url, init) => {
+        const body = new URLSearchParams(init.body);
+        let answer;
+        if (url.includes('/MapServer/18/')) {
+          asked.push('sections');
+          answer = {
+            features: grid.map((g) => ({
+              properties: { ...props(g), 'SHAPE.STArea()': g.area },
+              geometry: { type: 'Polygon', coordinates: [g.ring] },
+            })),
+          };
+        } else if (body.has('outStatistics') && body.has('geometry')) {
+          asked.push('square');
+          answer = square ? square(body.get('geometry')) : { features: grid.map(countsOf) };
+        } else if (body.has('outStatistics')) {
+          asked.push('counts');
+          answer = { features: named(body.get('where')).map(countsOf) };
+        } else {
+          asked.push('subdivisions');
+          answer = {
+            features: named(body.get('where')).flatMap((g) =>
+              [...g.lsds]
+                .filter(([n]) => !leave.includes(`${g.key}:${String(n)}`))
+                .map(([n, l]) => ({
+                  properties: { ...props(g), LS: n },
+                  geometry: { type: 'Polygon', coordinates: [l.ring] },
+                })),
+            ),
+          };
+        }
+        return { json: async () => answer };
+      },
+      sleep: () => Promise.resolve(),
+    };
+  };
+  const small = { west: -116.2, south: 53.9, east: -115.9, north: 54.1 };
+
+  test('sections: placed by corners only when the grid counts sixteen even subdivisions (F-364)', async () => {
+    const full = madeUp(1);
+    // The east half of a section along a boundary: eight legal subdivisions.
+    const fragment = madeUp(2, { lsds: [1, 2, 7, 8, 9, 10, 15, 16], east: 0.5, area: 1_295_000 });
+    // A rectangle clipped through its east column: still 95% of a section and its own
+    // quadrilateral, but the east column's subdivisions are smaller (F-364-D1-01).
+    const clipped = madeUp(3, {
+      area: 2_460_500,
+      lsdArea: (n) => ([1, 8, 9, 16].includes(n) ? 129_500 : 161_875),
+    });
+    // A section the grid answers one subdivision short, with no sign it cut its answer
+    // (F-364-D1-02): not read, never drawn from the rest.
+    const short = madeUp(4, { lsds: [1, 2, 7, 8, 9, 10, 15, 16], east: 0.5, area: 1_295_000 });
+    const site = gridSite([full, fragment, clipped, short], { leave: ['5-18-60-4:9'] });
+    const grid = await fetchGrid(small, site);
+    assert.deepEqual(site.asked, ['sections', 'square', 'counts', 'subdivisions']);
+    const lines = grid.lines.map((l) => JSON.parse(l));
+    assert.deepEqual(lines[0], ['5-18-60-1', full.ring.slice(0, 4)]);
+    assert.deepEqual(lines[1], [
+      '5-18-60-2',
+      { outline: fragment.ring, lsds: [...fragment.lsds].map(([n, l]) => [n, l.ring]) },
+    ]);
+    assert.equal(lines[2][1].lsds.length, 16);
+    assert.deepEqual(lines[3], ['5-18-60-4', null]);
+    assert.deepEqual(
+      { corners: grid.byCorners, subdivisions: grid.bySubdivisions, notMatching: grid.notMatching },
+      { corners: 1, subdivisions: 2, notMatching: 1 },
+    );
+    // Every line is in the form sql reads (with the section the made-up sales lie on).
+    const file = join(dir, 'grid.ndjson');
+    writeFileSync(file, `${[...grid.lines, JSON.stringify(['5-18-60-24', square])].join('\n')}\n`);
+    setUp(files);
+    const loaded = run('sql', files, file, '-117', '53', '-115', '55', '0');
+    assert.equal(loaded.status, 0, loaded.stderr);
+  });
+
+  test('sections: a section in two squares or in none is counted by its numbers (F-364)', async () => {
+    const full = madeUp(1);
+    const other = madeUp(2);
+    const twice = { features: [countsOf(full), countsOf(other)] };
+    // The area spans two squares; the first section is counted in both, the second in none.
+    const area = { west: -116.6, south: 53.9, east: -115.9, north: 54.1 };
+    const site = gridSite([full, other], { square: () => ({ features: [countsOf(full)] }) });
+    const inventory = await fetchInventory(
+      area,
+      [full, other].map((g) => ({ key: g.key, numbers: g.numbers })),
+      site,
+    );
+    assert.deepEqual(site.asked, ['square', 'square', 'counts']);
+    assert.equal(inventory.get('5-18-60-1').count, 16);
+    assert.equal(inventory.get('5-18-60-2').count, 16);
+    // A square cut short is halved, and its quarters halved, three times over; the first
+    // quarter still cut short at the third halving fails the step.
+    let cut = 0;
+    const cutting = gridSite([full], {
+      square: () => {
+        cut += 1;
+        return { ...twice, exceededTransferLimit: true };
+      },
+    });
+    await assert.rejects(
+      fetchInventory(small, [{ key: full.key, numbers: full.numbers }], cutting),
+      /cut a count of subdivisions short; nothing was written/,
+    );
+    assert.equal(cut, 1 + 4 + 16 + 1);
+    // A thousand groups is a full page: halved as well.
+    let pages = 0;
+    const thousand = gridSite([full], {
+      square: () => {
+        pages += 1;
+        return pages === 1
+          ? { features: Array.from({ length: 1000 }, () => countsOf(full)) }
+          : { features: [] };
+      },
+    });
+    await fetchInventory(small, [{ key: full.key, numbers: full.numbers }], thousand);
+    assert.deepEqual(thousand.asked, ['square', 'square', 'square', 'square', 'square', 'counts']);
+    // An error writes nothing.
+    await assert.rejects(
+      fetchInventory(small, [], gridSite([], { square: () => ({ error: { code: 500 } }) })),
+      /answered an error \(500\)/,
+    );
+  });
+
+  test('sections: counts and subdivisions not in the form expected (F-364)', () => {
+    const full = madeUp(1);
+    const counts = countsOf(full);
+    const read = readInventoryFeatures(
+      [
+        counts,
+        { attributes: { ...counts.attributes, SEC: 2, N: '16' } },
+        { attributes: { ...counts.attributes, SEC: 3, AMIN: -1 } },
+        { attributes: { ...counts.attributes, SEC: 0 } },
+        counts,
+        { attributes: { ...counts.attributes, SEC: 9 } },
+      ],
+      'count 1',
+      new Set(['5-18-60-1', '5-18-60-2', '5-18-60-3']),
+    );
+    assert.equal(read.inventory.get('5-18-60-1').numberSum, 136);
+    assert.equal(read.inventory.get('5-18-60-2'), null);
+    assert.equal(read.inventory.get('5-18-60-3'), null);
+    assert.deepEqual(read.refused, [
+      'count 1, group 4 (numbers not readable)',
+      'count 1, group 5 (a section counted twice)',
+      'count 1, group 6 (a section not asked)',
+    ]);
+    const lsd = (n, extra = {}) => ({
+      properties: { ...props(full), LS: n, ...extra },
+      geometry: { type: 'Polygon', coordinates: [full.lsds.get(1).ring] },
+    });
+    const lsds = readLsdFeatures(
+      [
+        lsd(1),
+        lsd(2, { SEC: 5 }),
+        lsd(0),
+        lsd(17),
+        lsd('3'),
+        lsd(1),
+        { ...lsd(4), geometry: null },
+      ],
+      'batch 1',
+      new Set(['5-18-60-1']),
+    );
+    assert.deepEqual(lsds.refused, [
+      'batch 1, feature 2 (a section not asked)',
+      'batch 1, feature 3 (numbers not readable)',
+      'batch 1, feature 4 (numbers not readable)',
+      'batch 1, feature 5 (numbers not readable)',
+      'batch 1, feature 6 (a subdivision answered twice)',
+    ]);
+    assert.deepEqual([...lsds.unreadable], ['5-18-60-1']);
+  });
+
+  test('sections: an answer of subdivisions refused or cut short writes nothing (F-364)', async () => {
+    const fragment = madeUp(2, { lsds: [1, 2, 7, 8], east: 0.5, area: 647_500 });
+    const site = gridSite([fragment]);
+    const answers = site.get;
+    const with_ = (change) => ({
+      ...site,
+      get: async (url, init) => {
+        const res = await answers(url, init);
+        const body = new URLSearchParams(init.body);
+        if (url.includes('/MapServer/20/') && !body.has('outStatistics')) {
+          const answer = await res.json();
+          return { json: async () => change(answer) };
+        }
+        return res;
+      },
+    });
+    await assert.rejects(
+      fetchGrid(
+        small,
+        with_((a) => ({ ...a, exceededTransferLimit: true })),
+      ),
+      /cut batch 1 of subdivisions short/,
+    );
+    await assert.rejects(
+      fetchGrid(
+        small,
+        with_(() => ({})),
+      ),
+      /no list of subdivisions/,
+    );
+    await assert.rejects(
+      fetchGrid(
+        small,
+        with_((a) => ({ features: [...a.features, a.features[0]] })),
+      ),
+      /^Error: 1 feature\(s\) .*batch 1, feature 5 \(a subdivision answered twice\); nothing was written\.$/,
+    );
+  });
+
+  test('sql: sections placed from their subdivisions load, in the file form only (F-364)', () => {
+    setUp(files);
+    // 5-18-60-24 is the east half of a section: legal subdivisions 1, 2, 7, 8, 9, 10, 15, 16.
+    const w = -116;
+    const ring = (n) => {
+      const [u0, v0, u1, v1] = cell(n);
+      return box(
+        r5(w + u0 * WIDTH),
+        r5(54 + v0 * HEIGHT),
+        r5(w + u1 * WIDTH),
+        r5(54 + v1 * HEIGHT),
+      );
+    };
+    const half = {
+      outline: box(r5(w + WIDTH / 2), 54, r5(w + WIDTH), r5(54 + HEIGHT)),
+      lsds: [1, 2, 7, 8, 9, 10, 15, 16].map((n) => [n, ring(n)]),
+    };
+    const file = join(dir, 'subdivided.ndjson');
+    writeFileSync(file, `${JSON.stringify(['5-18-60-24', half])}\n`);
+    const out = run('sql', files, file, '-117', '53', '-115', '55', '0');
+    assert.equal(out.status, 0, out.stderr);
+    // The whole section: its own outline, exact.
+    assert.match(
+      out.stdout,
+      /"2026-11-04","A0001",[^\n]*"51806024","f",[^\n]*"\(-115\.975,54\.0145\),\(-115\.9875,54\)","\{-11598750,5400000,-11597500,5400000,-11597500,5401450,-11598750,5401450\}","\{\}"/,
+    );
+    // Legal subdivision 1: the grid's own outline of it.
+    assert.match(
+      out.stdout,
+      /"2026-12-02","A0001",[^\n]*"5180602401","f",[^\n]*"\{-11598125,5400000,-11597500,5400000,-11597500,5400363,-11598125,5400363\}","\{\}"/,
+    );
+    // Malformed: not loaded.
+    for (const value of [
+      { ...half, lsds: [] },
+      { ...half, lsds: [[0, ring(1)]] },
+      { ...half, lsds: [[17, ring(1)]] },
+      { ...half, lsds: [[1.5, ring(1)]] },
+      {
+        ...half,
+        lsds: [
+          [1, ring(1)],
+          [1, ring(1)],
+        ],
+      },
+      { ...half, lsds: [[1, ring(1).slice(0, 4)]] },
+      { ...half, lsds: [[1, box(-130, 54, -129.99, 54.01)]] },
+      { ...half, outline: half.outline.slice(0, 4) },
+      { ...half, extra: 1 },
+      { lsds: half.lsds },
+      'corners',
+    ]) {
+      const bad = join(dir, 'subdivided-bad.ndjson');
+      writeFileSync(bad, `${JSON.stringify(['5-18-60-24', value])}\n`);
+      const refused = run('sql', files, bad, '-117', '53', '-115', '55', '0');
+      assert.equal(refused.status, 2, JSON.stringify(value));
+      assert.equal(refused.stdout, '');
+    }
   });
 
   test('sql: an area outside Alberta or a size that is no number loads nothing', () => {
