@@ -150,6 +150,14 @@ describe('pipelineSquareAnswer', () => {
     ]);
   });
 
+  // F-379-2-R1-01: a line under a metre, stored as one point twice, is sent at every level.
+  it('sends a line stored as one point twice, close in and far out', () => {
+    const path = [-11650000, 5410000, -11650000, 5410000];
+    for (const level of ['near', 'all'] as const) {
+      expect(pipelineSquareAnswer(level, LOAD, [line({ path })]).lines[0]?.[6]).toEqual(path);
+    }
+  });
+
   it('says when a square holds more lines than it sends', () => {
     const rows = [line({ id: '1' }), line({ id: '2' }), line({ id: '3' })];
     const answer = pipelineSquareAnswer('all', LOAD, rows, 2);

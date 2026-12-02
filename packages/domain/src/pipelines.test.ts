@@ -331,6 +331,42 @@ describe('thinning and the database’s form', () => {
     ]);
   });
 
+  // F-379-2-R1-01, R1-02: a part under a metre stays, wherever it is and whatever the level.
+  it('keeps each part that rounding leaves as one point, as that point twice', () => {
+    const parts: PipelineParts = [
+      [
+        [-116.5, 54.1],
+        [-116.500001, 54.100001],
+      ],
+      [
+        [-115.5, 53.1],
+        [-115.500001, 53.100001],
+      ],
+    ];
+    const once = thinParts(parts, 3);
+    expect(once).toEqual([
+      [
+        [-116.5, 54.1],
+        [-116.5, 54.1],
+      ],
+      [
+        [-115.5, 53.1],
+        [-115.5, 53.1],
+      ],
+    ]);
+    // As the map asks for it again, from the stored form, at any thinning.
+    const stored = encodeParts(once);
+    expect(stored.breaks).toEqual([2]);
+    expect(thinParts(decodeParts(stored.path, stored.breaks), 10)).toEqual(once);
+    expect(thinParts(decodeParts(stored.path, stored.breaks), 0)).toEqual(once);
+    expect(pipelineRow(RECORD, parts)?.bounds).toEqual({
+      west: -116.5,
+      south: 53.1,
+      east: -115.5,
+      north: 54.1,
+    });
+  });
+
   it('keeps a line of several parts as whole numbers and gives it back', () => {
     const parts: PipelineParts = [
       [

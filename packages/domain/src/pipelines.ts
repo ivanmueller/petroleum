@@ -222,7 +222,10 @@ export function thinLine(line: [number, number][], metres: number): [number, num
 
 /**
  * The parts thinned to `metres` and rounded to five decimals (about a metre), with points that
- * fall together after rounding kept once; a part left with fewer than two points is dropped.
+ * fall together after rounding kept once. A part of two points or more that rounding leaves as
+ * one point (a line under a metre) is kept as that point twice, so neither the segment nor one
+ * of its parts is lost, on loading or on the map (F-379-2-R1-01, R1-02); a part of one point is
+ * dropped.
  */
 export function thinParts(parts: PipelineParts, metres: number): PipelineParts {
   const out: PipelineParts = [];
@@ -234,7 +237,9 @@ export function thinParts(parts: PipelineParts, metres: number): PipelineParts {
       const last = kept.at(-1);
       if (last?.[0] !== point[0] || last[1] !== point[1]) kept.push(point);
     }
+    const [only] = kept;
     if (kept.length >= 2) out.push(kept);
+    else if (only && part.length >= 2) out.push([only, only]);
   }
   return out;
 }
@@ -293,9 +298,7 @@ export function pipelineRefusal(
 
 /**
  * One segment from a record of the file and its line; null when `pipelineRefusal` names a reason.
- * Text past a column's length, and a code, number or date not in the AER's form, is unknown. A
- * line that thinning and rounding leave as one point (less than a metre long) is kept as that
- * point twice, so the segment is not lost.
+ * Text past a column's length, and a code, number or date not in the AER's form, is unknown.
  */
 export function pipelineRow(
   record: Readonly<Record<string, string>>,
@@ -303,13 +306,9 @@ export function pipelineRow(
 ): PipelineRow | null {
   if (parts === null || pipelineRefusal(record, parts) !== null) return null;
   const licenceNumber = (record.LICENCE_NO ?? '').trim();
-  let thin = thinParts(parts, PIPELINE_SIMPLIFY_M);
-  if (thin.length === 0) {
-    const [lon, lat] = parts[0]?.[0] ?? [0, 0];
-    const point: [number, number] = [round5(lon), round5(lat)];
-    thin = [[point, point]];
-  }
-  const bounds = partsBounds(thin) ?? { west: 0, south: 0, east: 0, north: 0 };
+  const thin = thinParts(parts, PIPELINE_SIMPLIFY_M);
+  const bounds = partsBounds(thin);
+  if (bounds === null) return null;
   const line = (record.LINE_NO ?? '').trim();
   const segment = (record.PLLICSEGID ?? '').trim();
   const code = (record.BA_CODE ?? '').trim();
