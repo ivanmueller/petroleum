@@ -28,6 +28,7 @@
 // runner.
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { TextDecoder } from 'node:util';
 import { join } from 'node:path';
 import { URLSearchParams, pathToFileURL } from 'node:url';
 
