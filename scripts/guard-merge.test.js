@@ -208,7 +208,9 @@ describe('merge guard hook', () => {
       'gh api repos/o/r/issues/1/comments',
       'gh api repos/o/r/pulls/1/comments --paginate --jq ".[].body"',
       "gh api 'repos/o/r/issues/1/comments?per_page=100&page=2'",
-      'gh api -X GET repos/o/r/pulls/1/comments -f per_page=100',
+      // F-371-2-R1-01: a comment read beside an unrelated write, each call read on its own.
+      'gh api repos/o/r/issues/1/comments && gh api -X POST repos/o/r/issues -f title=x',
+      'gh api repos/o/r/issues/1/comments > out.json',
       'gh api --method=get repos/o/r/issues/comments/9',
       'gh api -X HEAD repos/o/r/pulls/1/reviews',
       // F-371-2-D1-03: a review's own comments.
@@ -238,6 +240,10 @@ describe('merge guard hook', () => {
       'gh issue close 1 --comment=done',
       'gh issue reopen 1 -c again',
       'gh pr reopen 1 --comment again',
+      // F-371-2-R1-03: `-c` with its value attached.
+      'gh issue close 1 -cDone.',
+      'gh pr close 1 -dcDone.',
+      'gh issue reopen 1 -c=again',
       'gh api repos/o/r/issues/1/comments -f body=hi',
       'gh api repos/o/r/issues/1/comments -F body=@notes.md',
       'gh api repos/o/r/issues/1/comments --field body=hi',
@@ -263,6 +269,15 @@ describe('merge guard hook', () => {
       "gh api 'repos/o/r/issues/1/comments?per_page=1&page=1' -f body=example",
       'gh api repos/o/r/issues/1/comments -if body=example',
       'gh api -iXPOST repos/o/r/issues/1/comments',
+      // F-371-2-R1-01: a GET in one call does not make the next call's implied POST a read, and a
+      // body flag stays a write beside -X GET (text after the call could hold the GET).
+      'gh api -X GET repos/o/r/issues/1 && gh api repos/o/r/issues/1/comments -f body=example',
+      'gh api -X GET repos/o/r/pulls/1/comments -f per_page=100',
+      'gh api -f body=x repos/o/r/issues/1/comments; echo -X GET',
+      // F-371-2-R1-02: a redirection attached to the endpoint.
+      'gh api -f body=example repos/o/r/issues/1/comments>/dev/null',
+      'gh api -f event=APPROVE repos/o/r/pulls/1/reviews>>log 2>&1',
+      'gh api -X POST repos/o/r/issues/1/comments<body.json',
       'gh api -X GET repos/o/r/issues/1/comments && gh api -X POST repos/o/r/issues/2/comments',
       // Reviews: a review approves or comments (F-371-2-D1-03).
       'gh api -X POST repos/o/r/pulls/1/reviews -f event=APPROVE',
