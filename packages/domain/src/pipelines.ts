@@ -139,17 +139,26 @@ const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
 /** A segment's line keeps its shape to within this many metres. */
 export const PIPELINE_SIMPLIFY_M = 3;
 
+/** Text trimmed; null when empty or longer than its column: unknown, never cut (F-379-2). */
 function text(value: string | undefined, max: number): string | null {
   const v = (value ?? '').trim();
-  return v === '' ? null : v.slice(0, max);
+  return v === '' || v.length > max ? null : v;
 }
 
-/** A non-negative number as the file writes it, below `max`; null otherwise. */
-function amount(value: string | undefined, max: number): number | null {
+/**
+ * A non-negative number as the file writes it, when its column (`numeric(precision, scale)`)
+ * keeps it exactly; null otherwise, so the database never rounds the AER's value
+ * (F-379-2-D1-02). Zeros past the scale change nothing and are fine.
+ */
+function amount(value: string | undefined, precision: number, scale: number): number | null {
   const v = (value ?? '').trim();
-  if (!/^\d{1,9}(\.\d+)?$/.test(v)) return null;
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(v);
+  if (!m) return null;
+  const whole = (m[1] ?? '').replace(/^0+/, '');
+  const decimals = (m[2] ?? '').replace(/0+$/, '');
+  if (whole.length > precision - scale || decimals.length > scale) return null;
   const n = Number(v);
-  return Number.isFinite(n) && n < max ? n : null;
+  return Number.isFinite(n) ? n : null;
 }
 
 /** A dBASE date (YYYYMMDD) as YYYY-MM-DD, or null. */
@@ -213,7 +222,10 @@ export function thinLine(line: [number, number][], metres: number): [number, num
 
 /**
  * The parts thinned to `metres` and rounded to five decimals (about a metre), with points that
- * fall together after rounding kept once; a part left with fewer than two points is dropped.
+ * fall together after rounding kept once. A part of two points or more that rounding leaves as
+ * one point (a line under a metre) is kept as that point twice, so neither the segment nor one
+ * of its parts is lost, on loading or on the map (F-379-2-R1-01, R1-02); a part of one point is
+ * dropped.
  */
 export function thinParts(parts: PipelineParts, metres: number): PipelineParts {
   const out: PipelineParts = [];
@@ -225,7 +237,9 @@ export function thinParts(parts: PipelineParts, metres: number): PipelineParts {
       const last = kept.at(-1);
       if (last?.[0] !== point[0] || last[1] !== point[1]) kept.push(point);
     }
+    const [only] = kept;
     if (kept.length >= 2) out.push(kept);
+    else if (only && part.length >= 2) out.push([only, only]);
   }
   return out;
 }
@@ -247,19 +261,25 @@ export function partsBounds(parts: PipelineParts): Bbox | null {
   return Number.isFinite(west) ? { west, south, east, north } : null;
 }
 
+/** Why a record of the pipeline file cannot be read (F-379-2). */
+export type PipelineRefusal = 'licence' | 'line' | 'federal' | 'substances';
+
+/** The substances' ranks as the file writes them, an unreadable one empty. */
+const ranks = (record: Readonly<Record<string, string>>) =>
+  [record.SUBSTANCE1, record.SUBSTANCE2, record.SUBSTANCE3].map((s) => text(s, 30));
+
 /**
- * One segment from a record of the file and its line; null when the record is not one the
- * database would take (no licence number, no line in Alberta). Text past a column's length is
- * cut; a code or number not in the AER's form is left empty.
+ * Why `pipelineRow` would leave a record out, or null when it reads it: no licence number in the
+ * AER's form (the table's key); no line that could be read whole, or one outside Alberta; a
+ * federal mark neither Y nor N (the column cannot say unknown); a substance unknown above one
+ * known (the map colours a line by its first, so a rank cannot be guessed).
  */
-export function pipelineRow(
+export function pipelineRefusal(
   record: Readonly<Record<string, string>>,
   parts: PipelineParts | null,
-): PipelineRow | null {
-  const licenceNumber = (record.LICENCE_NO ?? '').trim();
-  if (!/^[0-9A-Z]{1,9}$/.test(licenceNumber) || parts === null) return null;
-  const thin = thinParts(parts, PIPELINE_SIMPLIFY_M);
-  const bounds = partsBounds(thin);
+): PipelineRefusal | null {
+  if (!/^[0-9A-Z]{1,9}$/.test((record.LICENCE_NO ?? '').trim())) return 'licence';
+  const bounds = parts === null ? null : partsBounds(parts);
   if (
     bounds === null ||
     bounds.west < ALBERTA.west ||
@@ -267,15 +287,35 @@ export function pipelineRow(
     bounds.south < ALBERTA.south ||
     bounds.north > ALBERTA.north
   ) {
-    return null;
+    return 'line';
   }
+  const federal = (record.IS_NEB ?? '').trim().toUpperCase();
+  if (federal !== 'Y' && federal !== 'N') return 'federal';
+  const known = ranks(record).map((s) => s !== null);
+  if (known.some((k, i) => k && known.slice(0, i).includes(false))) return 'substances';
+  return null;
+}
+
+/**
+ * One segment from a record of the file and its line; null when `pipelineRefusal` names a reason.
+ * Text past a column's length, and a code, number or date not in the AER's form, is unknown.
+ */
+export function pipelineRow(
+  record: Readonly<Record<string, string>>,
+  parts: PipelineParts | null,
+): PipelineRow | null {
+  if (parts === null || pipelineRefusal(record, parts) !== null) return null;
+  const licenceNumber = (record.LICENCE_NO ?? '').trim();
+  const thin = thinParts(parts, PIPELINE_SIMPLIFY_M);
+  const bounds = partsBounds(thin);
+  if (bounds === null) return null;
   const line = (record.LINE_NO ?? '').trim();
   const segment = (record.PLLICSEGID ?? '').trim();
   const code = (record.BA_CODE ?? '').trim();
   const year = (record.LAST_OCCYR ?? '').trim();
-  const substances = [record.SUBSTANCE1, record.SUBSTANCE2, record.SUBSTANCE3]
-    .map((s) => text(s, 30))
-    .filter((s): s is string => s !== null);
+  // Ranks kept: `pipelineRefusal` leaves no unknown above a known one, so only trailing
+  // empty ranks are dropped (F-379-1-R1-01).
+  const substances = ranks(record).filter((s): s is string => s !== null);
   return {
     segmentId: /^\d{1,12}$/.test(segment) ? segment : null,
     licenceNumber,
@@ -289,14 +329,14 @@ export function pipelineRow(
     fromLocation: text(record.FROM_LOC, 25),
     toFacility: text(record.TO_FAC, 30),
     toLocation: text(record.TO_LOC, 25),
-    lengthKm: amount(record.SEG_LENGTH, 10_000),
-    diameterMm: amount(record.OUT_DIAMET, 10_000),
-    wallMm: amount(record.WALL_THICK, 1_000),
+    lengthKm: amount(record.SEG_LENGTH, 10, 3),
+    diameterMm: amount(record.OUT_DIAMET, 8, 2),
+    wallMm: amount(record.WALL_THICK, 7, 3),
     material: text(record.PIP_MATERL, 40),
     pipeType: text(record.PIPE_TYPE, 30),
     pipeGrade: text(record.PIPE_GRADE, 40),
-    maxPressure: amount(record.PIPE_MAOP, 1_000_000),
-    h2s: amount(record.H2S_CONT, 1_000_000),
+    maxPressure: amount(record.PIPE_MAOP, 12, 2),
+    h2s: amount(record.H2S_CONT, 12, 3),
     fieldCentre: text(record.FLD_CTR_NM, 40),
     licenceApproved: day(record.LICAPPDATE),
     lastOccurrenceYear: /^\d{4}$/.test(year) ? Number(year) : null,
@@ -343,9 +383,12 @@ export function decodeParts(path: readonly number[], breaks: readonly number[]):
 /** A shapefile of lines (type 3) read a record at a time. */
 export interface ShapefileLines {
   count: number;
-  /** Record `n`'s box (west, south, east, north); null for an empty shape. */
+  /** Record `n`'s box (west, south, east, north) as the file states it; null for an empty shape. */
   bounds(n: number): Bbox | null;
-  /** Record `n`'s parts; null for an empty shape. */
+  /**
+   * Record `n`'s parts; null for an empty shape, or for a line that cannot be read whole within
+   * its record (F-379-2-D1-01).
+   */
   parts(n: number): PipelineParts | null;
 }
 
@@ -356,12 +399,17 @@ export function shapefileLines(bytes: Uint8Array): ShapefileLines {
   }
   if (view.getInt32(32, true) !== 3) throw new Error('not a shapefile of lines');
   const starts: number[] = [];
+  const lengths: number[] = [];
   let at = 100;
   while (at + 8 <= bytes.byteLength) {
+    // Each shape is paired with the table's row of the same number: a shape out of its place
+    // would draw a segment on another's line (F-379-2).
+    if (view.getInt32(at, false) !== starts.length + 1) throw new Error('a shape is out of order');
     const length = view.getInt32(at + 4, false) * 2;
     const start = at + 8;
     if (start + length > bytes.byteLength || length < 4) throw new Error('a record is cut short');
     starts.push(start);
+    lengths.push(length);
     at = start + length;
   }
   const isLine = (n: number) => {
@@ -371,7 +419,7 @@ export function shapefileLines(bytes: Uint8Array): ShapefileLines {
   return {
     count: starts.length,
     bounds(n) {
-      if (!isLine(n)) return null;
+      if (!isLine(n) || (lengths[n] ?? 0) < 44) return null;
       const s = starts[n] ?? 0;
       return {
         west: view.getFloat64(s + 4, true),
@@ -383,21 +431,26 @@ export function shapefileLines(bytes: Uint8Array): ShapefileLines {
     parts(n) {
       if (!isLine(n)) return null;
       const s = starts[n] ?? 0;
+      const length = lengths[n] ?? 0;
+      if (length < 44) return null;
       const count = view.getInt32(s + 36, true);
       const points = view.getInt32(s + 40, true);
+      // The record holds exactly its parts and points: nothing read from the next record, and
+      // nothing of its own left unread.
+      if (count < 1 || points < 2 || length !== 44 + 4 * count + 16 * points) return null;
       const first = s + 44 + 4 * count;
-      if (count < 1 || points < 2 || first + 16 * points > bytes.byteLength) return null;
       const parts: PipelineParts = [];
       for (let p = 0; p < count; p += 1) {
         const from = view.getInt32(s + 44 + 4 * p, true);
         const to = p + 1 < count ? view.getInt32(s + 48 + 4 * p, true) : points;
-        if (from < 0 || to > points || from >= to) return null;
+        // The first part starts at the first point, and each part has two points or more.
+        if ((p === 0 && from !== 0) || from < 0 || to > points || to - from < 2) return null;
         const part: [number, number][] = [];
         for (let i = from; i < to; i += 1) {
-          part.push([
-            view.getFloat64(first + 16 * i, true),
-            view.getFloat64(first + 16 * i + 8, true),
-          ]);
+          const lon = view.getFloat64(first + 16 * i, true);
+          const lat = view.getFloat64(first + 16 * i + 8, true);
+          if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+          part.push([lon, lat]);
         }
         parts.push(part);
       }
