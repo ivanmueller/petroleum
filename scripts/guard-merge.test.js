@@ -48,6 +48,11 @@ describe('merge guard hook', () => {
       "echo 'a (gh pr merge 12) b; gh pr merge 13'",
       'printf "%s\\n" "x | gh pr merge 12"',
       'echo ok # gh pr merge 12',
+      // The same text with the delimiter quoted, or the substitution escaped, is only text.
+      "cat > x <<'EOF'\nnote $(gh pr merge 194)\nEOF",
+      'cat > x <<"EOF"\nnote `gh pr merge 194`\nEOF',
+      'cat > x <<\\EOF\nnote $(gh pr merge 194)\nEOF',
+      'cat > x <<EOF\nnote \\$(gh pr merge 194)\nEOF',
     ])
       allowed(command);
   });
@@ -92,6 +97,10 @@ describe('merge guard hook', () => {
       'bash -c "gh pr merge 194"',
       "sh -c 'cd x && gh pr merge 194'",
       "cat <<'EOF' | bash\ngh pr merge 194\nEOF",
+      // F-320-R1-01: the shell runs $( ) and backticks in a heredoc whose delimiter is not quoted.
+      'cat > x <<EOF\nnote $(gh pr merge 194)\nEOF',
+      'cat > x <<-EOF\n\tnote `gh pr merge 194`\n\tEOF',
+      'cat > x <<EOF\nnote "$(cd y && gh pr merge 194 --squash)"\nEOF',
       "cat <<'EOF' | sh -s\ngh pr merge 194\nEOF",
       'eval gh pr merge 194',
     ])

@@ -6,7 +6,9 @@ import { describe, test } from 'node:test';
 import {
   ACTIONS_APP,
   FILE_LIST_LIMIT,
+  disableRequest,
   enableRequest,
+  isDefiniteRefusal,
   isCloud,
   mergeStateProblem,
   parseRepo,
@@ -58,14 +60,17 @@ function world(options = {}) {
     enabled: null,
     merged: false,
     requests: [],
+    disables: [],
     readBackFails: options.readBackFails ?? 0,
     out: [],
     err: [],
     slept: 0,
   };
   const currentPull = () => {
-    const base = state.pulls[Math.min(state.reads, state.pulls.length - 1)];
+    let base = state.pulls[Math.min(state.reads, state.pulls.length - 1)];
     state.reads += 1;
+    if (state.requests.length && options.pushDuring)
+      base = { ...base, head: { sha: OTHER_SHA, repo: { full_name: REPO } } };
     return {
       ...base,
       merged: base.merged || state.merged,
@@ -100,11 +105,21 @@ function world(options = {}) {
         return Object.keys(options.open ?? { 12: [] }).join('\n');
       const files = /^api --paginate repos\/owner\/repo\/pulls\/(\d+)\/files/.exec(key);
       if (files) return (options.open?.[files[1]] ?? []).join('\n');
+      if (key.includes('-X DELETE') || key.includes('disablePullRequestAutoMerge')) {
+        state.disables.push(args);
+        if (options.disableFails) throw new Error('gh: connection reset');
+        state.enabled = null;
+        return '{}';
+      }
       if (key.includes('auto_merge') || key.startsWith('api graphql')) {
         state.requests.push(args);
         const enable = options.enable ?? 'ok';
         if (enable === 'refuse')
           throw new Error('gh: Pull request Pull request is in clean status (HTTP 422)');
+        if (enable === 'refuse-graphql')
+          throw new Error('GraphQL: Pull request is in clean status (enablePullRequestAutoMerge)');
+        if (enable === 'lost-nothing') throw new Error('gh: connection reset');
+        if (enable === 'server-error') throw new Error('gh: Server Error (HTTP 502)');
         if (enable === 'merge') {
           state.merged = true;
           return '{}';
@@ -332,11 +347,61 @@ describe('merge request: the operation', () => {
   });
 
   test('GitHub refusing the request: nothing changed, the owner merges', async () => {
+    const graphql = await ask({ enable: 'refuse-graphql' });
+    assert.equal(graphql.code, 3);
+    assert.match(graphql.err, /GitHub refused: GraphQL: Pull request is in clean status/);
     const result = await ask({ enable: 'refuse' });
     assert.equal(result.code, 3);
     assert.match(
       result.err,
       /GitHub refused: gh: Pull request Pull request is in clean status \(HTTP 422\)\. Nothing changed/,
+    );
+  });
+
+  test("only GitHub's own refusal counts as nothing changed (F-320-D1-04)", async () => {
+    assert.equal(isDefiniteRefusal('gh: Pull request is in clean status (HTTP 422)'), true);
+    assert.equal(isDefiniteRefusal('gh: Forbidden (HTTP 403)'), true);
+    assert.equal(isDefiniteRefusal('GraphQL: Pull request is in clean status (x)'), true);
+    for (const message of [
+      'gh: connection reset',
+      'gh: Server Error (HTTP 502)',
+      'gh: timeout (HTTP 408)',
+      'gh: rate limited (HTTP 429)',
+      'Post "https://api.github.com/graphql": EOF',
+    ])
+      assert.equal(isDefiniteRefusal(message), false, message);
+    for (const enable of ['lost-nothing', 'server-error']) {
+      const result = await ask({ enable });
+      assert.equal(result.code, 4, enable);
+      assert.match(result.err, /answer was lost .* MAY still come on/);
+    }
+  });
+
+  test('on for a commit pushed meanwhile, or another method: switched off again at once', async () => {
+    for (const [options, what] of [
+      [{ pushDuring: true }, /head bbbbbbb, checked aaaaaaa/],
+      [{ method: 'merge' }, /method merge/],
+      [{ pushDuring: true, env: { CLAUDE_CODE_REMOTE: 'true' } }, /head bbbbbbb/],
+    ]) {
+      const result = await ask(options);
+      assert.equal(result.code, 4);
+      assert.match(result.err, what);
+      assert.match(result.err, /switched off again/);
+      assert.equal(result.state.disables.length, 1);
+    }
+    const failed = await ask({ pushDuring: true, disableFails: true });
+    assert.equal(failed.code, 4);
+    assert.match(failed.err, /Switching it off failed: gh pr merge 12 --disable-auto/);
+    const where = { repo: REPO, number: 12, nodeId: 'PR_node12' };
+    assert.deepEqual(disableRequest({ ...where, cloud: true }), [
+      'api',
+      '-X',
+      'DELETE',
+      `repos/${REPO}/pulls/12/ccr/auto_merge`,
+    ]);
+    assert.match(
+      disableRequest({ ...where, cloud: false }).join(' '),
+      /disablePullRequestAutoMerge/,
     );
   });
 
@@ -379,11 +444,13 @@ describe('merge request: the operation', () => {
     const wrongMethod = await ask({ method: 'merge' });
     assert.equal(wrongMethod.code, 4);
     assert.match(wrongMethod.err, /not as asked \(method merge/);
+    assert.equal(wrongMethod.state.disables.length, 1);
   });
 
   test('a merge at once is reported loudly, with its own exit', async () => {
     const result = await ask({ enable: 'merge' });
     assert.equal(result.code, 5);
-    assert.match(result.err, /is MERGED\. This operation must never merge/);
+    assert.match(result.err, /was merged while the request was being confirmed/);
+    assert.match(result.err, /Tell the owner/);
   });
 });

@@ -102,7 +102,13 @@ function parseCommands(text) {
       while (text[j] === ' ' || text[j] === '\t') j += 1;
       const match = /^(?:'([^']*)'|"([^"]*)"|\\?([A-Za-z0-9_.-]+))/.exec(text.slice(j));
       if (match) {
-        heredocs.push({ delimiter: match[1] ?? match[2] ?? match[3], stripTabs, owner: words });
+        heredocs.push({
+          delimiter: match[1] ?? match[2] ?? match[3],
+          stripTabs,
+          owner: words,
+          // With an unquoted delimiter the shell runs $( ) and backticks in the body (F-320-R1-01).
+          quoted: match[3] === undefined || match[0].startsWith('\\'),
+        });
         j += match[0].length;
       }
       i = j;
@@ -123,7 +129,7 @@ function parseCommands(text) {
           body.push(line);
         }
         const owner = commands.find((command) => command.words === heredoc.owner);
-        if (owner) owner.bodies.push(body.join('\n'));
+        if (owner) owner.bodies.push({ text: body.join('\n'), quoted: heredoc.quoted });
       }
     } else if (c === ' ' || c === '\t') {
       endWord();
@@ -216,9 +222,35 @@ function apiProblem(args) {
   return null;
 }
 
+/** The commands the shell runs inside text it expands: each $( ) and backtick substitution. */
+function substitutions(text) {
+  const found = [];
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '\\') i += 1;
+    else if (text[i] === '$' && text[i + 1] === '(') {
+      const end = substitutionEnd(text, i + 2);
+      found.push(text.slice(i + 2, end));
+      i = end;
+    } else if (text[i] === '`') {
+      const end = text.indexOf('`', i + 1);
+      const stop = end === -1 ? text.length : end;
+      found.push(text.slice(i + 1, stop));
+      i = stop;
+    }
+  }
+  return found;
+}
+
 /** Why this command may not run, or null. */
 function problem(command) {
   const commands = parseCommands(command);
+  for (const { bodies } of commands)
+    for (const body of bodies)
+      if (!body.quoted)
+        for (const inner of substitutions(body.text)) {
+          const found = problem(inner);
+          if (found) return found;
+        }
   // A shell reading its standard input (`cat <<EOF | bash`) runs whatever heredoc reaches it, so then
   // every heredoc body in the command is read as commands.
   const shellReadsInput = commands.some(({ words }) => {
@@ -233,7 +265,7 @@ function problem(command) {
   if (shellReadsInput)
     for (const { bodies } of commands)
       for (const body of bodies) {
-        const inner = problem(body);
+        const inner = problem(body.text);
         if (inner) return inner;
       }
   for (const { words, bodies } of commands) {
@@ -242,7 +274,7 @@ function problem(command) {
     const name = base(run[0]);
     if (SHELLS.has(name)) {
       for (const body of bodies) {
-        const inner = problem(body);
+        const inner = problem(body.text);
         if (inner) return inner;
       }
       const c = run.indexOf('-c');
