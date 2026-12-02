@@ -6,7 +6,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { becameHead, ownerApprovedHead } from './review-approval.js';
+import {
+  becameHead,
+  EXTRA_ROUND_LABEL,
+  ownerAllowedExtraRound,
+  ownerApprovedHead,
+} from './review-approval.js';
+import { OWNER_APPROVAL_LABEL } from './review-register.js';
 
 const OWNER = 'owner';
 const HEAD = 'b'.repeat(40);
@@ -194,20 +200,129 @@ describe('when the head commit became the head of its branch (F-337-D1-01)', () 
   });
 });
 
+// F-376: the label that allows a round beyond the limit is read as the approval is (who added it,
+// in person, from the timeline), without the time: it allows rounds on the pull request.
+describe("the owner's leave for an extra review round (F-376)", () => {
+  const extra = (at, more = {}) => label(at, { label: { name: EXTRA_ROUND_LABEL }, ...more });
+  const allowed = (changes) =>
+    ownerAllowedExtraRound({
+      owner: OWNER,
+      extraRoundLabelPresent: true,
+      timeline: [extra('2026-11-09T18:00:00Z')],
+      ...changes,
+    });
+
+  test('the label has the name the register rules use', () => {
+    assert.equal(EXTRA_ROUND_LABEL, OWNER_APPROVAL_LABEL);
+  });
+
+  test("allowed: the owner's own label, still on, whenever it was added (a push does not withdraw it)", () => {
+    assert.equal(allowed({}), true);
+    // Before the head commit arrived: no time condition, and the runs are not read.
+    assert.equal(allowed({ headSha: HEAD, headRef: REF, runs: base.runs }), true);
+  });
+
+  test('refused: added by anyone else, by a bot, or through any GitHub App, a missing mark included', () => {
+    const at = '2026-11-09T18:00:00Z';
+    for (const more of [
+      { actor: { login: 'someone-else', type: 'User' } },
+      { actor: { login: OWNER, type: 'Bot' } },
+      { actor: null },
+      { performed_via_github_app: { slug: 'claude' } },
+      { performed_via_github_app: {} },
+      { performed_via_github_app: false },
+    ])
+      assert.equal(allowed({ timeline: [extra(at, more)] }), false, JSON.stringify(more));
+    const missing = extra(at);
+    delete missing.performed_via_github_app;
+    assert.equal(allowed({ timeline: [missing] }), false);
+  });
+
+  test('refused: the label is not on the pull request, or the records are missing or unclear', () => {
+    assert.equal(allowed({ extraRoundLabelPresent: false }), false);
+    assert.equal(allowed({ extraRoundLabelPresent: undefined }), false);
+    assert.equal(allowed({ extraRoundLabelPresent: 1 }), false);
+    assert.equal(allowed({ timeline: [] }), false);
+    assert.equal(allowed({ timeline: undefined }), false);
+    assert.equal(allowed({ owner: '' }), false);
+    assert.equal(allowed({ timeline: [extra('yesterday')] }), false);
+    // One malformed change of this label refuses, wherever it stands.
+    assert.equal(allowed({ timeline: [extra(undefined), extra('2026-11-09T18:00:00Z')] }), false);
+  });
+
+  test('only the latest change counts, and changes in the same second must all be the owner adding it', () => {
+    const app = { performed_via_github_app: { slug: 'claude' } };
+    const off = (at) => ({ ...unlabel(at), label: { name: EXTRA_ROUND_LABEL } });
+    // The owner took it off; someone put it back through an app.
+    assert.equal(
+      allowed({
+        timeline: [
+          extra('2026-11-09T18:00:00Z'),
+          off('2026-11-09T18:05:00Z'),
+          extra('2026-11-09T18:06:00Z', app),
+        ],
+      }),
+      false,
+    );
+    // An app's label first, then the owner's own: the latest decides.
+    assert.equal(
+      allowed({ timeline: [extra('2026-11-09T18:00:00Z', app), extra('2026-11-09T18:06:00Z')] }),
+      true,
+    );
+    assert.equal(
+      allowed({ timeline: [extra('2026-11-09T18:06:00Z'), extra('2026-11-09T18:06:00Z', app)] }),
+      false,
+    );
+    assert.equal(
+      allowed({ timeline: [extra('2026-11-09T18:06:00Z'), off('2026-11-09T18:06:00Z')] }),
+      false,
+    );
+  });
+
+  test('each label is read for itself: the merge approval is no leave for a round, nor the reverse', () => {
+    assert.equal(allowed({ timeline: [label('2026-11-09T20:10:00Z')] }), false);
+    assert.equal(
+      approved({ timeline: [extra('2026-11-09T20:10:00Z')], extraRoundLabelPresent: true }),
+      false,
+    );
+    assert.equal(ownerAllowedExtraRound({ ...base, labelPresent: true }), false);
+  });
+});
+
 test('the command prints yes or no from its input file', () => {
   const dir = mkdtempSync(join(tmpdir(), 'approval-'));
   try {
-    for (const [input, expected] of [
-      [base, 'yes'],
-      [{ ...base, timeline: [] }, 'no'],
+    const extraRound = {
+      event: 'labeled',
+      label: { name: EXTRA_ROUND_LABEL },
+      actor: { login: OWNER, type: 'User' },
+      performed_via_github_app: null,
+      created_at: '2026-11-09T18:00:00Z',
+    };
+    const both = {
+      ...base,
+      extraRoundLabelPresent: true,
+      timeline: [...base.timeline, extraRound],
+    };
+    for (const [input, what, expected, status] of [
+      [base, [], 'yes', 0],
+      [{ ...base, timeline: [] }, [], 'no', 0],
+      // F-376: the extra-round label, asked for by name; the approval's answer is not its answer.
+      [base, ['extra-round'], 'no', 0],
+      [both, ['extra-round'], 'yes', 0],
+      [{ ...both, labelPresent: false }, ['extra-round'], 'yes', 0],
+      [{ ...both, labelPresent: false }, [], 'no', 0],
+      [both, ['something-else'], 'no', 2],
     ]) {
       const file = join(dir, 'input.json');
       writeFileSync(file, JSON.stringify(input));
       const out = spawnSync(process.execPath, [
         new URL('review-approval.js', import.meta.url).pathname,
         file,
+        ...what,
       ]);
-      assert.equal(out.stdout.toString().trim(), expected);
+      assert.equal(out.stdout.toString().trim(), expected, what.join(' '));
+      assert.equal(out.status, status, what.join(' '));
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

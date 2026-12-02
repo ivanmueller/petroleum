@@ -1,7 +1,7 @@
 // Tests of the review evidence check: node --test scripts/
 // Each test builds a throwaway git repository in the system's temporary folder.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -1051,10 +1051,25 @@ describe('review evidence check', () => {
         /Review 4 should not have run: 3 rounds ran/.test(b),
       ),
     );
-    assert.deepEqual(
-      evaluate({ base: main, head, labels: ['owner-approved-extra-review-round'] }).blockers,
-      [],
+    // F-376: a label named by a caller or an event allows nothing; only what the Merge policy read
+    // from GitHub's own records does (scripts/review-approval.js).
+    assert.ok(
+      evaluate({ base: main, head, labels: ['owner-approved-extra-review-round'] }).blockers.some(
+        (b) => /Review 4 should not have run/.test(b),
+      ),
     );
+    assert.deepEqual(evaluate({ base: main, head, ownerApprovedExtraRound: true }).blockers, []);
+  });
+
+  // F-376: an old caller that still hands the gate labels fails, rather than being ignored.
+  test('the command refuses --labels', () => {
+    const out = spawnSync(process.execPath, [
+      new URL('review-gate.js', import.meta.url).pathname,
+      ...['--base', 'HEAD', '--head', 'HEAD', '--labels', 'owner-approved-extra-review-round'],
+    ]);
+    assert.equal(out.status, 2);
+    assert.match(out.stderr.toString(), /no longer takes --labels/);
+    assert.equal(out.stdout.toString(), '');
   });
 
   // F-251: problems Codex finds in code the pull request did not change go to the tracker.

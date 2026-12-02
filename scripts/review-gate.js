@@ -15,7 +15,7 @@
 //     the exit code: the Merge policy check, which GitHub requires before any merge.
 // It reads git data only and never runs code from the pull request.
 //
-//   node scripts/review-gate.js --base <base sha or ref> --head <head sha> [--labels a,b] [--json]
+//   node scripts/review-gate.js --base <base sha or ref> --head <head sha> [--owner-approved-extra-round] [--json]
 //   node scripts/review-gate.js --unlock-check [--head <sha>] [--main <ref>]
 //       what stands between that commit and leaving owner-only mode, its audits checked against
 //       protected main (origin/main, else main); exit code 1 while anything does
@@ -49,7 +49,6 @@ import {
   isRegisterPath,
   LOCK_PATH,
   lockState,
-  OWNER_APPROVAL_LABEL,
   OWNER_MERGE_LABEL,
   parseAuditRegister,
   parseCarried,
@@ -440,7 +439,7 @@ const AUDIT_COMPANIONS = ['docs/FEATURES.md', 'docs/HANDOFF.md', 'docs/CHANGELOG
  */
 export const PROCESS = 'strict';
 
-export function evaluate({ base, head, labels = [], process = 'strict' }) {
+export function evaluate({ base, head, ownerApprovedExtraRound = false, process = 'strict' }) {
   const mergeBase = git(['merge-base', base, head]);
   const baseTip = git(['rev-parse', `${base}^{commit}`]);
   const files = changedFiles(mergeBase, head);
@@ -609,8 +608,10 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
     result.tier = register.tier;
     result.because = [`${registers[0]} states ${register.tier}`];
   }
-  const ownerApproved = labels.includes(OWNER_APPROVAL_LABEL);
-  result.blockers.push(...registerBlockers(register, { ownerApproved }));
+  // The owner's leave for a round beyond the limit (the label owner-approved-extra-review-round) is the
+  // policy's to establish from GitHub's own records (scripts/review-approval.js, F-376), never a
+  // label named by an event or a caller.
+  result.blockers.push(...registerBlockers(register, { ownerApproved: ownerApprovedExtraRound }));
 
   // A fix counts only if the review that verified it saw the fix commit (F-149-D1-02). A fix that
   // is not serious needs no verdict of its own (F-324), but a round must still have read it: its
@@ -877,19 +878,25 @@ function main(argv) {
   const head = option('head');
   if (!base || !head) {
     console.error(
-      'Usage: node scripts/review-gate.js --base <ref> --head <sha> [--labels a,b] [--policy] [--owner-approved-head] [--json]\n' +
+      'Usage: node scripts/review-gate.js --base <ref> --head <sha> [--policy] [--owner-approved-head] [--owner-approved-extra-round] [--json]\n' +
         '       node scripts/review-gate.js --unlock-check [--head <sha>] [--main <ref>]',
     );
     return 2;
   }
-  const labels = (option('labels') ?? '').split(',').filter(Boolean);
+  // --labels is gone (F-376): a caller that still names labels is refused, not ignored.
+  if (argv.includes('--labels')) {
+    console.error(
+      'review-gate.js no longer takes --labels: the extra-round label is read from GitHub by the Merge policy (--owner-approved-extra-round).',
+    );
+    return 2;
+  }
   const options = { ownerApprovedHead: argv.includes('--owner-approved-head'), process: PROCESS };
   let outcome;
   try {
     outcome = evaluate({
       base,
       head: git(['rev-parse', `${head}^{commit}`]),
-      labels,
+      ownerApprovedExtraRound: argv.includes('--owner-approved-extra-round'),
       process: PROCESS,
     });
   } catch (error) {
