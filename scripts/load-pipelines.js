@@ -18,7 +18,9 @@ import { readFileSync, writeSync } from 'node:fs';
 import { dbaseTable } from '../packages/domain/src/facilities.ts';
 import {
   encodeParts,
+  partsBounds,
   PIPELINE_FIELDS,
+  pipelineRefusal,
   pipelineRow,
   shapefileLines,
 } from '../packages/domain/src/pipelines.ts';
@@ -27,6 +29,8 @@ import { beginLoad } from './review-migration-lock.js';
 const BUDGET_BYTES = 450 * 1024 * 1024;
 const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
 const SOURCE_URL = 'https://static.aer.ca/prd/data/pipeline/Pipelines_SHP.zip';
+/** Refused records named in the log; the rest are counted. */
+const NAMED = 20;
 
 function usage() {
   return 'usage: load-pipelines.js sql <pipelines.shp> <pipelines.dbf> <west> <south> <east> <north> <grain-bytes> <file-date|->';
@@ -146,26 +150,52 @@ function main(argv) {
     fail("The pipeline file's lines and its table do not match; nothing was loaded.", 2);
   }
 
-  const rows = [];
-  let skipped = 0;
-  let outside = 0;
+  // F-379-2: every record of the file is read, inside the area or not, or the load is refused,
+  // named by its record number and why, never by what it holds. A record the file marks
+  // deleted is the file saying it is not one, and is passed over.
+  const refused = [];
+  const kept = [];
+  let deleted = 0;
   for (let i = 0; i < lines.count; i += 1) {
-    const bounds = lines.bounds(i);
-    if (bounds && !touches(bounds, area)) {
-      outside += 1;
+    const record = table.record(i, PIPELINE_FIELDS);
+    if (!record) {
+      deleted += 1;
       continue;
     }
-    const record = table.record(i, PIPELINE_FIELDS);
-    const row = record && bounds ? pipelineRow(record, lines.parts(i)) : null;
-    if (!row) {
-      if (record) skipped += 1;
+    const parts = lines.parts(i);
+    const reason = pipelineRefusal(record, parts);
+    const row = reason === null ? pipelineRow(record, parts) : null;
+    if (!row || !parts) {
+      refused.push({ record: i + 1, reason: reason ?? 'line' });
+      continue;
+    }
+    // The area is taken from the line as the file draws it, before thinning (F-379-2-D1-03).
+    kept.push({ row, bounds: partsBounds(parts) });
+  }
+  if (refused.length > 0) {
+    const reasons = [...new Set(refused.map((r) => r.reason))]
+      .map((why) => `${why}: ${String(refused.filter((r) => r.reason === why).length)}`)
+      .join(', ');
+    const named = refused.slice(0, NAMED).map((r) => `record ${String(r.record)} (${r.reason})`);
+    const more = refused.length > NAMED ? `, and ${String(refused.length - NAMED)} more` : '';
+    fail(
+      `${String(refused.length)} record(s) of the pipeline file cannot be read (${reasons}): ${named.join('; ')}${more}; nothing was loaded.`,
+      2,
+    );
+  }
+
+  const rows = [];
+  let outside = 0;
+  for (const { row, bounds } of kept) {
+    if (!bounds || !touches(bounds, area)) {
+      outside += 1;
       continue;
     }
     rows.push(copyLine(row));
   }
   if (rows.length === 0) fail('No pipelines in the area: nothing was loaded.', 2);
   console.error(
-    `${String(rows.length)} segments in the area, ${String(outside)} outside it, ${String(skipped)} left out as unreadable.`,
+    `${String(rows.length)} segments in the area, ${String(outside)} outside it; every record read${deleted > 0 ? ` (${String(deleted)} marked deleted in the file)` : ''}.`,
   );
 
   const out = [];
