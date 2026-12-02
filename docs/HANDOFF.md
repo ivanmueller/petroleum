@@ -16,6 +16,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `c823c94` (2026-12-02), pull request #80, **F-364**: a land sale parcel on an uneven township section is drawn from the grid's own legal subdivisions, counted first; a section whose subdivisions do not match the count refuses a parcel on it; a section of sixteen even subdivisions stays placed by its corners, exact to 25 m (the owner, 2026-12-02).
 - `50fdbfe` (2026-12-01), pull request #77, **F-368**: the project way of working recorded (`docs/PROJECT_SETUP.md`, the project instructions); the handoff's next task; #75 and #76 recorded. Documents only.
 - `5b1146e` (2026-12-01), pull request #76: the tracker's F-368 to F-371 (parallel work in a project, database reads without a prompt, the front end started, the three cuts). Documents only.
 - `c80bb66` (2026-12-01), pull request #75: the handoff and tracker after #74. Documents only.

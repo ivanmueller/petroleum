@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/FEATURES.md`, moved with F-365-1 (word for word): the tracker's row of F-320 (its status brought to Done)
+
+| F-320 | How Claude asks for a merge, made one operation that can only switch automatic merging on and never merges at once, in a terminal and in a cloud session alike; the merge guard taught to refuse anything else. Governance (a rules file), with tests. The full row: `docs/CHANGELOG.md` | Done: pull request #79, `a6bf57f` |
+
 ## 2026-12-02 — From `docs/FEATURES.md`, moved with F-364 (word for word): the tracker's row of F-364 (its status brought to Done)
 
 | F-364 | **Parcels on a fragment of a section drawn stretched** (found with F-363, 2026-12-01): the grid answers some sections as a fragment (746 of 116,045 in the Duvernay area are under 1.5 km², a full section about 2.6), and the loader places a parcel's legal subdivisions by stretching them over the fragment's four extreme points, so its shape is wrong. 185 parcels on show touch one; 184 of them are already marked inexact. Read the grid's own quarter-section and legal subdivision outlines (its layers 19 and 20) instead of working them out from four corners, or mark every parcel on a fragment inexact. High (a loader), section C | Done |
