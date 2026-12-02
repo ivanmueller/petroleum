@@ -154,13 +154,47 @@ describe('landOffset and landFreehold', () => {
 });
 
 describe('landRows', () => {
-  it('counts the shapes it could not read', () => {
-    const read = landRows('freehold', [
-      { geometry: polygon, properties: {} },
-      { geometry: null, properties: {} },
+  // F-365-3: a shape not read refuses the load, named by its position and why.
+  it('lists each shape it could not read, by position in the whole answer and why', () => {
+    const read = landRows(
+      'freehold',
+      [{ geometry: polygon, properties: {} }, { geometry: null, properties: {} }, null, 7],
+      1001,
+    );
+    expect(read.rows).toHaveLength(1);
+    expect(read.refused).toEqual([
+      { record: 1002, reason: 'shape' },
+      { record: 1003, reason: 'shape' },
+      { record: 1004, reason: 'shape' },
+    ]);
+  });
+
+  it('refuses an agreement without a readable type or number, an offset without a number', () => {
+    const agreement = (type: unknown, number: unknown) => ({
+      geometry: polygon,
+      properties: { AgreementType: type, AgreementNumber: number },
+    });
+    const read = landRows('png_agreements', [
+      agreement('5', '0400000001'),
+      agreement(null, '0400000002'),
+      agreement('5X5X', '0400000003'),
+      agreement('5', 'no-dash'),
+      agreement('5', '04000000011'),
     ]);
     expect(read.rows).toHaveLength(1);
-    expect(read.skipped).toBe(1);
+    expect(read.refused).toEqual([
+      { record: 2, reason: 'type' },
+      { record: 3, reason: 'type' },
+      { record: 4, reason: 'number' },
+      { record: 5, reason: 'number' },
+    ]);
+    expect(
+      landRows('offset_notices', [
+        { geometry: polygon, properties: { OffsetNo: 'A123' } },
+        { geometry: polygon, properties: {} },
+      ]).refused,
+    ).toEqual([{ record: 2, reason: 'number' }]);
+    expect(landRows('oil_sands_agreements', [agreement('7', '7400000001')]).refused).toEqual([]);
   });
 });
 

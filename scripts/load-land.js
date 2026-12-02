@@ -28,7 +28,7 @@
 import { existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { URLSearchParams } from 'node:url';
+import { URLSearchParams, pathToFileURL } from 'node:url';
 
 import {
   LAND_LAYER_KEYS,
@@ -43,6 +43,8 @@ const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
 const PAGE = 1000;
 /** No layer of one area is expected to hold more; a service that never ends is stopped here. */
 const MAX_PAGES = 400;
+/** Refused shapes named in the log; the rest are counted. */
+const NAMED = 20;
 
 function usage() {
   return [
@@ -75,10 +77,78 @@ function areaOf(west, south, east, north) {
   return inside && area.west < area.east && area.south < area.north ? area : null;
 }
 
+/**
+ * What a service sent that answered, yet is neither an error nor what was asked: refused as
+ * the publisher's answer, never taken for a service that is down (F-365-3-R1-02).
+ */
+export const MALFORMED = Symbol('malformed');
+
+/**
+ * Asks a layer's service, retrying; the answer when `valid` takes it. A service that cannot be
+ * reached, answers with an HTTP error, or reports its own error (an ArcGIS service does so
+ * inside an answer of 200) did not answer: an error after four tries, which for offset notices
+ * keeps the stored copy (the workflow). An answer of 200 that is none of these and not valid
+ * is MALFORMED, unless a later try gives a valid one: once seen, a later failure does not hide
+ * it (F-365-3-R2-01).
+ */
+export async function ask(layer, body, valid, wait = sleep) {
+  let last;
+  let malformed = false;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (attempt > 0) await wait(5000 * attempt);
+    try {
+      const res = await fetch(`${layer.url}/query`, {
+        method: 'POST',
+        body,
+        signal: globalThis.AbortSignal.timeout(120_000),
+      });
+      if (!res.ok) throw new Error(`the service answered ${String(res.status)}`);
+      let answer;
+      try {
+        answer = await res.json();
+      } catch {
+        // An answer of 200 that is not JSON was sent, not missed (F-365-3-R2 observation).
+        answer = undefined;
+      }
+      if (answer !== null && typeof answer === 'object' && 'error' in answer) {
+        throw new Error('the service reported an error');
+      }
+      if (valid(answer)) return answer;
+      malformed = true;
+      last = new Error('the service sent an answer that is not what was asked');
+    } catch (error) {
+      last = error;
+    }
+  }
+  if (malformed) return MALFORMED;
+  throw last;
+}
+
+const envelope = (area) =>
+  `${String(area.west)},${String(area.south)},${String(area.east)},${String(area.north)}`;
+
+/** How many shapes the layer holds in the area, as its service counts them (F-365-3-D1-01). */
+async function count(layer, area) {
+  const answer = await ask(
+    layer,
+    new URLSearchParams({
+      where: '1=1',
+      geometry: envelope(area),
+      geometryType: 'esriGeometryEnvelope',
+      inSR: '4326',
+      spatialRel: 'esriSpatialRelIntersects',
+      returnCountOnly: 'true',
+      f: 'json',
+    }),
+    (a) => Number.isSafeInteger(a?.count) && a.count >= 0,
+  );
+  return answer === MALFORMED ? MALFORMED : answer.count;
+}
+
 async function page(layer, area, offset) {
   const body = new URLSearchParams({
     where: '1=1',
-    geometry: `${String(area.west)},${String(area.south)},${String(area.east)},${String(area.north)}`,
+    geometry: envelope(area),
     geometryType: 'esriGeometryEnvelope',
     inSR: '4326',
     spatialRel: 'esriSpatialRelIntersects',
@@ -91,25 +161,88 @@ async function page(layer, area, offset) {
     resultRecordCount: String(PAGE),
     f: 'geojson',
   });
-  let last;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    if (attempt > 0) await sleep(5000 * attempt);
+  const answer = await ask(layer, body, (a) => Array.isArray(a?.features));
+  return answer === MALFORMED ? MALFORMED : answer.features;
+}
+
+/**
+ * Every shape of a layer in the area, read page by page from where the last page ended until a
+ * page comes back empty, and each one that cannot be read (F-365-3). The service's count is
+ * asked before and after: the read is `short` unless both counts and the shapes read agree, so
+ * neither a page cut short nor a shape added while reading passes (F-365-3-D1-01, R1-01).
+ * `service` is { count, page }; either may give MALFORMED.
+ */
+export async function readLayer(key, service, pause = () => sleep(300)) {
+  const rows = [];
+  const refused = [];
+  const result = (fields) => ({ rows, refused, malformed: false, short: false, ...fields });
+  const expected = await service.count();
+  if (expected === MALFORMED) return result({ malformed: true, expected: null, read: 0 });
+  let read = 0;
+  for (let n = 0; ; n += 1) {
+    if (n > MAX_PAGES) return result({ short: true, expected, read });
+    let features;
     try {
-      const res = await fetch(`${layer.url}/query`, {
-        method: 'POST',
-        body,
-        signal: globalThis.AbortSignal.timeout(120_000),
-      });
-      if (!res.ok) throw new Error(`the service answered ${String(res.status)}`);
-      const answer = await res.json();
-      // An ArcGIS service reports its own errors inside an answer of 200.
-      if (!Array.isArray(answer.features)) throw new Error('the service sent no list of shapes');
-      return answer.features;
+      features = await service.page(read);
     } catch (error) {
-      last = error;
+      // A service that stops answering after a shape was refused: the refusal stands (R2-02).
+      if (refused.length > 0) return result({ expected, read });
+      throw error;
     }
+    if (features === MALFORMED) return result({ malformed: true, expected, read });
+    if (features.length === 0) break;
+    const page = landRows(key, features, read + 1);
+    rows.push(...page.rows);
+    refused.push(...page.refused);
+    read += features.length;
+    await pause();
   }
-  throw last;
+  // A refusal already made is final; the count is asked again only of an answer that could
+  // load (F-365-3-R2-02).
+  if (refused.length > 0) return result({ expected, read });
+  // A read already short of the first count is refused as it stands, whatever the closing
+  // count does (the Codex bot on #88).
+  if (read !== expected) return result({ short: true, expected, read });
+  const again = await service.count();
+  if (again === MALFORMED) return result({ malformed: true, expected, read });
+  return result({ short: read !== expected || again !== expected, expected, again, read });
+}
+
+/**
+ * Why a layer's answer is refused, in words that name positions and reasons only, never what a
+ * shape holds; null when it was read whole.
+ */
+export function refusalOf(key, result) {
+  const parts = [];
+  if (result.malformed) {
+    parts.push('the service sent an answer that is neither an error nor what was asked');
+  }
+  if (result.short) {
+    const again =
+      result.again !== undefined && result.again !== result.expected
+        ? ` (then ${String(result.again)})`
+        : '';
+    parts.push(
+      `the service counted ${String(result.expected)} shapes${again} and sent ${String(result.read)}`,
+    );
+  }
+  if (result.refused.length > 0) {
+    const reasons = [...new Set(result.refused.map((r) => r.reason))]
+      .map(
+        (reason) =>
+          `${reason}: ${String(result.refused.filter((r) => r.reason === reason).length)}`,
+      )
+      .join(', ');
+    const named = result.refused
+      .slice(0, NAMED)
+      .map((r) => `record ${String(r.record)} (${r.reason})`);
+    const more =
+      result.refused.length > NAMED ? `, and ${String(result.refused.length - NAMED)} more` : '';
+    parts.push(
+      `${String(result.refused.length)} shape(s) cannot be read (${reasons}): ${named.join('; ')}${more}`,
+    );
+  }
+  return parts.length > 0 ? `${key}: ${parts.join('; ')}. Nothing was written.` : null;
 }
 
 async function mainFetch(argv) {
@@ -117,21 +250,31 @@ async function mainFetch(argv) {
   const layer = LAND_LAYERS[key ?? ''];
   const area = areaOf(west, south, east, north);
   if (!layer || !area || !out) fail(usage(), 2);
-  const lines = [];
-  let skipped = 0;
-  for (let n = 0; ; n += 1) {
-    if (n >= MAX_PAGES) fail(`${key}: more than ${String(MAX_PAGES)} pages; nothing was written.`);
-    const features = await page(layer, area, n * PAGE);
-    const read = landRows(layer.key, features);
-    skipped += read.skipped;
-    for (const row of read.rows) lines.push(JSON.stringify(row));
-    if (features.length < PAGE) break;
-    await sleep(300);
+  const result = await readLayer(layer.key, {
+    count: () => count(layer, area),
+    page: (offset) => page(layer, area, offset),
+  });
+  if (!writeLayer(key, result, out)) process.exit(1);
+}
+
+/**
+ * Writes what fetch read: the rows, one a line, and true; or, when the answer is refused, a mark
+ * beside the file the workflow expects and false. The workflow does not remove the mark, and
+ * the sql step refuses the whole load when one is there: for offset notices too, whose failed
+ * fetch the workflow otherwise takes for a service that did not answer (F-365-3-D1-02). The
+ * mark holds counts and positions only, never a shape.
+ */
+export function writeLayer(key, result, out) {
+  const refusal = refusalOf(key, result);
+  if (refusal !== null) {
+    writeFileSync(`${out}.refused`, `${refusal}\n`);
+    console.error(refusal);
+    return false;
   }
+  const lines = result.rows.map((row) => JSON.stringify(row));
   writeFileSync(out, lines.length > 0 ? `${lines.join('\n')}\n` : '');
-  console.error(
-    `${key}: ${String(lines.length)} shapes, ${String(skipped)} skipped as unreadable.`,
-  );
+  console.error(`${key}: ${String(lines.length)} shapes, every one read.`);
+  return true;
 }
 
 /** A value for COPY's CSV format: empty for null, quoted otherwise, always on one line. */
@@ -263,6 +406,12 @@ function mainSql(argv) {
   const lines = { agreements: [], offsets: [], freehold: [] };
   const counts = {};
   const kept = new Set();
+  // A layer whose answer fetch refused loads nothing, whatever else was read (F-365-3).
+  for (const key of LAND_LAYER_KEYS) {
+    if (existsSync(join(dir, `${key}.ndjson.refused`))) {
+      fail(`${key}: its fetch refused the province's answer; nothing was loaded.`, 2);
+    }
+  }
   for (const key of LAND_LAYER_KEYS) {
     const kind = TABLE_OF[key];
     const file = join(dir, `${key}.ndjson`);
@@ -352,7 +501,10 @@ async function main(argv) {
   else fail(usage(), 2);
 }
 
-main(process.argv.slice(2)).catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+// Run as a script, not when a test imports it.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}
