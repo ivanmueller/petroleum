@@ -625,3 +625,90 @@ describe('buildSt37Wells: records it cannot read', () => {
     expect(buildSt37Wells(layers, AREA).wells[0]?.wellName).toBe('X'.repeat(60));
   });
 });
+
+// F-378: a kelly bushing or ground elevation of 0 is the AER's "not given" (the owner,
+// 2026-12-02); made-up wells.
+describe('buildSt37Wells: an elevation of 0 is not given (F-378)', () => {
+  const W = '00/06-12-053-13W4/0';
+  const surfaceAt = (ground?: unknown): St37Feature => ({
+    ...surface('0900001', -113.5, 53.5),
+    properties: {
+      ...surface('0900001', -113.5, 53.5).properties,
+      ...(ground === undefined ? {} : { Ground_Elevation: ground }),
+    },
+  });
+  const pathOf = (kb: unknown, z = 0): St37Feature => ({
+    properties: { UWI_Label: W, Kelly_Bushing_Elevation: kb },
+    geometry: {
+      type: 'MultiLineString',
+      coordinates: [
+        [
+          [-113.5, 53.5, 820],
+          [-113.5, 53.505, z],
+          [-113.5, 53.51, -300],
+        ],
+      ],
+    },
+  });
+  const well = (layers: {
+    surface?: St37Feature[];
+    paths?: St37Feature[];
+    bottom?: Record<string, unknown>;
+  }) => {
+    const { wells, refused } = buildSt37Wells(
+      {
+        surface: layers.surface ?? [surfaceAt()],
+        bottom: [bottom(W, '0900001', -113.5, 53.51, layers.bottom ?? {})],
+        strings: [],
+        paths: layers.paths ?? [],
+      },
+      AREA,
+    );
+    expect(refused).toEqual([]);
+    const w = wells[0];
+    if (!w) throw new Error('no well');
+    return w;
+  };
+
+  it('stores 0, or what rounds to 0, as unknown when nothing else gives one', () => {
+    for (const zero of [0, 0.04, -0.04]) {
+      const w = well({ bottom: { Kelly_Bushing_Elevation: zero, Ground_Elevation: zero } });
+      expect(w.kbElevationM).toBeNull();
+      expect(w.groundElevationM).toBeNull();
+    }
+    const kept = well({ bottom: { Kelly_Bushing_Elevation: 0.05, Ground_Elevation: 812.34 } });
+    expect(kept.kbElevationM).toBe(0.1);
+    expect(kept.groundElevationM).toBe(812.3);
+  });
+
+  it("falls back to the surface hole's ground and the path's KB, never to 0", () => {
+    const w = well({
+      bottom: { Kelly_Bushing_Elevation: 0, Ground_Elevation: 0 },
+      surface: [surfaceAt(812.3)],
+      paths: [pathOf(820.1)],
+    });
+    expect(w.groundElevationM).toBe(812.3);
+    expect(w.kbElevationM).toBe(820.1);
+    const none = well({
+      bottom: { Kelly_Bushing_Elevation: 0, Ground_Elevation: 0 },
+      surface: [surfaceAt(0)],
+      paths: [pathOf(0)],
+    });
+    expect(none.groundElevationM).toBeNull();
+    expect(none.kbElevationM).toBeNull();
+  });
+
+  it('reads a surface record of 0 beside one of 812.3 as 812.3, in either order', () => {
+    for (const records of [
+      [surfaceAt(0), surfaceAt(812.3)],
+      [surfaceAt(812.3), surfaceAt(0)],
+    ]) {
+      expect(well({ surface: records }).groundElevationM).toBe(812.3);
+    }
+  });
+
+  it('keeps a point of the drilled path at sea level', () => {
+    const w = well({ paths: [pathOf(820.1, 0)] });
+    expect(w.path3d?.some((p) => p[2] === 0)).toBe(true);
+  });
+});
