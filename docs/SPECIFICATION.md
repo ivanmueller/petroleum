@@ -69,7 +69,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 ## 9. The data in version 1
 
-"Everything on the map for all of Alberta will be version 1 of our data and then we will expand into Sask." Nothing comes first or waits: every layer on the map today, for the whole province, once each section is reviewed and step 5 has widened its area. Each screen names its source and date in the publisher's own wording (rule 4; the feeds and their lines: plan, section 3.1). **Saskatchewan** is a later release: its sources and their terms are recorded first, then loaded and reviewed as Alberta's were.
+"Everything on the map for all of Alberta will be version 1 of our data and then we will expand into Sask." Nothing comes first or waits: every layer on the map today, for the whole province, once each section is reviewed and step 5 has widened its area. A layer fetched from a remote map service is shown only after its own governance change has switched that fetching on (rule 10). Each screen names its source and date in the publisher's own wording (rule 4; the feeds and their lines: plan, section 3.1). **Saskatchewan** is a later release: its sources and their terms are recorded first, then loaded and reviewed as Alberta's were.
 
 ## 10. The look
 
