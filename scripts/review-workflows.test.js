@@ -124,6 +124,34 @@ describe('merge workflows', () => {
     );
   });
 
+  // F-376: the label that allows a round beyond the limit is read from GitHub's records by main's
+  // copy of the approval script, never from the event; the gate is told only on a yes.
+  test("the extra-round label is read from GitHub's records, and no label of the event is read", () => {
+    const text = workflows['merge-policy.yml'];
+    const code = text
+      .split('\n')
+      .filter((line) => !/^\s*#/.test(line))
+      .join('\n');
+    assert.doesNotMatch(code, /github\.event\.pull_request\.labels|--labels|\bLABELS\b/);
+    assert.match(
+      code,
+      /gh api "repos\/\$REPO\/issues\/\$PR\/labels" --jq '\[\.\[\] \| select\(\.name == "owner-approved-extra-review-round"\)\] \| length'/,
+    );
+    assert.match(code, /extraRoundLabelPresent: \(\$extra > 0\)/);
+    assert.match(
+      code,
+      /extra=\$\(node gate\/scripts\/review-approval\.js "\$RUNNER_TEMP\/approval\.json" extra-round\)/,
+    );
+    assert.match(code, /^ {10}extra=no$/m);
+    assert.match(code, /EXTRA_ROUND: \$\{\{ steps\.approval\.outputs\.extra_round \}\}/);
+    assert.match(
+      code,
+      /if \[ "\$EXTRA_ROUND" = yes \]; then approval\+=\(--owner-approved-extra-round\); fi/,
+    );
+    // A push takes off the merge approval only: the leave for a round stays until the owner removes it.
+    assert.doesNotMatch(code, /DELETE[^\n]*owner-approved-extra-review-round/);
+  });
+
   // F-151-R1-02: every open pull request, not only the first page of 30.
   test('the withdrawal reads every page of open pull requests', () => {
     const script = readFileSync(new URL('review-withdraw-auto.sh', import.meta.url), 'utf8');

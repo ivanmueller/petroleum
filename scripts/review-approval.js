@@ -14,12 +14,19 @@
 //     (F-337-D1-01). A commit seen earlier, on another branch or before another head, does not
 //     count, so a label that survived a push approves nothing. Anything unclear refuses.
 //
-//   node scripts/review-approval.js <input.json>   prints "yes" or "no"
-//   input: { owner, headSha, headRef, labelPresent, timeline: [...], runs: [...] }
+// The label owner-approved-extra-review-round (a round beyond the limit, F-376) is read the same
+// way, without the time: it allows rounds on the pull request, not one commit.
+//
+//   node scripts/review-approval.js <input.json>               prints "yes" or "no" (the approval)
+//   node scripts/review-approval.js <input.json> extra-round   the same for the extra-round label
+//   input: { owner, headSha, headRef, labelPresent, extraRoundLabelPresent, timeline: [...], runs: [...] }
 //   runs: the Merge policy's pull_request_target runs, each { head_sha, head_branch, created_at }
 import { readFileSync } from 'node:fs';
 
 export const APPROVAL_LABEL = 'owner-approved-merge';
+// The label by which the owner allows review rounds beyond the limit (F-376; the same name as
+// OWNER_APPROVAL_LABEL in review-register.js, which a test holds).
+export const EXTRA_ROUND_LABEL = 'owner-approved-extra-review-round';
 
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 const SHA = /^[0-9a-f]{40}$/;
@@ -44,14 +51,16 @@ export function becameHead({ headSha, headRef, runs }) {
   return clash ? null : sorted[start].created_at;
 }
 
-export function ownerApprovedHead({ owner, headSha, headRef, labelPresent, timeline, runs }) {
-  if (!owner || labelPresent !== true || !Array.isArray(timeline)) return false;
-  const since = becameHead({ headSha, headRef, runs });
-  if (!since) return false;
+/**
+ * Whether the latest change of `label` in the timeline is the owner's own `labeled` event, made in
+ * person: by a person (not a bot), not through any GitHub App (`performed_via_github_app` present
+ * and null), and, when `since` is given, later than it. Anything unclear refuses.
+ */
+function ownerLabelled({ owner, label, timeline, since = null }) {
+  if (!owner || !Array.isArray(timeline)) return false;
   const changes = timeline.filter(
     (event) =>
-      (event?.event === 'labeled' || event?.event === 'unlabeled') &&
-      event.label?.name === APPROVAL_LABEL,
+      (event?.event === 'labeled' || event?.event === 'unlabeled') && event.label?.name === label,
   );
   if (changes.length === 0 || changes.some((event) => !isTime(event.created_at))) return false;
   // Only the latest change counts (F-150-R2-01): an approval the owner withdrew cannot be restored
@@ -70,11 +79,35 @@ export function ownerApprovedHead({ owner, headSha, headRef, labelPresent, timel
         event.actor?.type === 'User' &&
         Object.hasOwn(event, 'performed_via_github_app') &&
         event.performed_via_github_app === null &&
-        event.created_at > since,
+        (since === null || event.created_at > since),
     );
+}
+
+export function ownerApprovedHead({ owner, headSha, headRef, labelPresent, timeline, runs }) {
+  if (labelPresent !== true) return false;
+  const since = becameHead({ headSha, headRef, runs });
+  if (!since) return false;
+  return ownerLabelled({ owner, label: APPROVAL_LABEL, timeline, since });
+}
+
+/**
+ * The owner's leave for review rounds beyond the limit (F-376, docs/AI_WORKFLOW.md §11.5): the
+ * label owner-approved-extra-review-round, on the pull request and added by the owner in person, as
+ * the approval above is read. It allows rounds on the pull request, not one commit, so it has no
+ * time condition and a push does not withdraw it: the owner takes it off.
+ */
+export function ownerAllowedExtraRound({ owner, extraRoundLabelPresent, timeline }) {
+  if (extraRoundLabelPresent !== true) return false;
+  return ownerLabelled({ owner, label: EXTRA_ROUND_LABEL, timeline });
 }
 
 if (process.argv[1]?.endsWith('review-approval.js')) {
   const input = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-  console.log(ownerApprovedHead(input) ? 'yes' : 'no');
+  const what = process.argv[3];
+  if (what !== undefined && what !== 'extra-round') {
+    console.log('no');
+    process.exit(2);
+  }
+  const yes = what === 'extra-round' ? ownerAllowedExtraRound(input) : ownerApprovedHead(input);
+  console.log(yes ? 'yes' : 'no');
 }
