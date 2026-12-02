@@ -237,11 +237,9 @@ async function ask(args, io) {
     new Refusal(
       `#${number} is behind main${state.auto_merge ? ' (automatic merging is on, and cannot merge it so)' : ''}: bring origin/main into the branch (git fetch origin main, git merge origin/main; never a rebase), run the evidence check, push, and run this again.`,
     );
-  if (pr.auto_merge && nextStep(pr.mergeable_state) === 'behind') throw behind(pr);
-  if (pr.auto_merge) {
-    io.out(`Automatic merging is already on for #${number}; nothing changed.`);
-    return 0;
-  }
+  // Automatic merging already on is answered only at the end, after every check and after main was
+  // fetched: GitHub may not say "behind" yet, or may say "blocked" for a pending check as well
+  // (F-387-R1-02).
   const sha = pr.head.sha;
 
   // 2. Its head is the commit checked out here, with nothing uncommitted.
@@ -351,13 +349,19 @@ async function ask(args, io) {
     }
     // Merged: by this request, or by automatic merging once its checks passed. Only the checked
     // commit may have merged; anything else is told to the owner.
+    // Still into main, of this repository: the request names the pull request and its head, not
+    // where it merges, so a base changed between the last read and the request is caught here
+    // (F-387-R1-01).
+    const moved = after.base?.ref !== 'main' || after.base?.repo?.full_name !== repo;
     if (after.merged) {
-      if (after.head?.sha === sha) {
+      if (after.head?.sha === sha && !moved) {
         io.out(`#${number} is merged at ${sha.slice(0, 7)} (squash).`);
         return 0;
       }
       throw new Refusal(
-        `#${number} is merged, but at ${String(after.head?.sha).slice(0, 7)}, not at the commit checked here (${sha.slice(0, 7)}). Tell the owner at once.`,
+        moved
+          ? `#${number} is merged, but into "${after.base?.ref}", not into main: its base was changed while this ran. Tell the owner at once.`
+          : `#${number} is merged, but at ${String(after.head?.sha).slice(0, 7)}, not at the commit checked here (${sha.slice(0, 7)}). Tell the owner at once.`,
         5,
       );
     }
@@ -379,7 +383,12 @@ async function ask(args, io) {
         4,
       );
     }
-    if (after.auto_merge && after.auto_merge.merge_method === 'squash' && after.head?.sha === sha) {
+    if (
+      after.auto_merge &&
+      after.auto_merge.merge_method === 'squash' &&
+      after.head?.sha === sha &&
+      !moved
+    ) {
       io.out(
         `Automatic merging is on for #${number} at ${sha.slice(0, 7)} (squash). GitHub merges once every required check passes.`,
       );
@@ -403,7 +412,7 @@ async function ask(args, io) {
         // Not known to be off; the message says how to switch it off.
       }
       throw new Refusal(
-        `automatic merging came on for #${number}, but not as asked (method ${after.auto_merge.merge_method}, head ${String(after.head?.sha).slice(0, 7)}, checked ${sha.slice(0, 7)}). ${off ? 'It was switched off again; look at the pull request, then run this again.' : `Switching it off could not be confirmed: ${disableHint(number)}`}`,
+        `automatic merging came on for #${number}, but not as asked (method ${after.auto_merge.merge_method}, head ${String(after.head?.sha).slice(0, 7)}, checked ${sha.slice(0, 7)}, into "${after.base?.ref}"). ${off ? 'It was switched off again; look at the pull request, then run this again.' : `Switching it off could not be confirmed: ${disableHint(number)}`}`,
         4,
       );
     }

@@ -79,6 +79,9 @@ function world(options = {}) {
     return {
       ...base,
       ...(state.mergedHead ? { head: { sha: state.mergedHead, repo: { full_name: REPO } } } : {}),
+      ...((state.requests.length || state.merges.length) && options.baseMovedDuring
+        ? { base: { ref: 'side', repo: { full_name: REPO } } }
+        : {}),
       merged: base.merged || state.merged,
       auto_merge: state.enabled ?? base.auto_merge,
     };
@@ -422,6 +425,32 @@ describe('merge request: the operation', () => {
       pulls: [pullRequest({ mergeable_state: 'behind', auto_merge: on })],
     });
     assert.match(result.err, /automatic merging is on, and cannot merge it so/);
+    // F-387-R1-02: already on at the first read, and GitHub does not say "behind" (not worked out
+    // yet, or a pending check blocks as well), but main's tip is not in the head.
+    for (const mergeable_state of ['unknown', 'blocked', 'clean']) {
+      const stale = await ask({
+        missesMain: true,
+        pulls: [pullRequest({ mergeable_state, auto_merge: on })],
+      });
+      assert.equal(stale.code, 1, mergeable_state);
+      assert.match(stale.err, /is behind main/);
+    }
+  });
+
+  // F-387-R1-01: the request names the pull request and its head, not where it merges.
+  test('a base changed while the request was made is never reported as done', async () => {
+    const merged = await ask({
+      baseMovedDuring: true,
+      pulls: [pullRequest({ mergeable_state: 'clean' })],
+    });
+    assert.equal(merged.code, 5);
+    assert.match(merged.err, /merged, but into "side", not into main.*Tell the owner at once/);
+    for (const env of [{ CLAUDE_CODE_REMOTE: 'true' }, {}]) {
+      const on = await ask({ baseMovedDuring: true, env });
+      assert.equal(on.code, 4);
+      assert.match(on.err, /not as asked .*into "side"/);
+      assert.equal(on.state.disables.length, 1);
+    }
   });
 
   test('refuses before asking, changing nothing', async () => {
