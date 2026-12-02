@@ -151,7 +151,6 @@ describe('buildSt37Wells', () => {
       bottom(H1, '0509395', -113.6, 53.32),
       bottom(H2, '0509395', -113.62, 53.3),
       bottom(V, '0340721', -113.5, 53.2, { Licence_Status: 'Abandoned' }),
-      bottom('bad', '1', -113.5, 53.2),
       bottom('00/01-01-001-01W4/0', '0000001', -110.5, 49.1),
     ],
     strings: [string(H1, '11'), string(H1, '2', 'GAS'), string(H2, '1')],
@@ -171,7 +170,7 @@ describe('buildSt37Wells', () => {
       ]),
     ],
   };
-  const { wells, skipped } = buildSt37Wells(layers, AREA);
+  const { wells, refused } = buildSt37Wells(layers, AREA);
   const at = (i: number) => {
     const w = wells[i];
     if (!w) throw new Error(`no well ${String(i)}`);
@@ -180,7 +179,7 @@ describe('buildSt37Wells', () => {
 
   it('keeps one well per UWI in the area, each leg its own', () => {
     expect(wells.map((w) => w.uwi)).toEqual([H1, H2, V]);
-    expect(skipped).toBe(1);
+    expect(refused).toEqual([]);
   });
 
   it('places a well at its licence surface hole and its bottom hole', () => {
@@ -438,5 +437,191 @@ describe('planned bottom holes', () => {
     for (const w of wells) w.plannedBottom = null;
     expect(st37PlanBottoms(wells, new Map())).toBe(0);
     expect(st37PlanBottoms(wells, new Map([['4-26-49-29-1', [-113.6, 53.3005]]]))).toBe(0);
+  });
+});
+
+// F-365-2: a record that cannot be read refuses the load, named by layer, position and reason.
+describe('buildSt37Wells: records it cannot read', () => {
+  const A = '00/06-12-053-13W4/0';
+  const B = '00/07-12-053-13W4/0';
+  const clean = () => ({
+    surface: [surface('0900001', -113.5, 53.5), surface('0900002', -113.4, 53.5)],
+    bottom: [bottom(A, '0900001', -113.5, 53.51), bottom(B, '0900002', -113.4, 53.51)],
+    strings: [string(A, '11'), string(A, '2'), string(B, '1')],
+    paths: [
+      path(A, [
+        [-113.5, 53.5],
+        [-113.5, 53.51],
+      ]),
+      // A vertical well: one point, readable.
+      path(B, [
+        [-113.4, 53.5],
+        [-113.4, 53.5],
+      ]),
+    ],
+  });
+  const refusedFor = (change: (l: ReturnType<typeof clean>) => void) => {
+    const layers = clean();
+    change(layers);
+    return buildSt37Wells(layers, AREA).refused;
+  };
+
+  it('reads a clean set, a vertical path and the same surface point twice included', () => {
+    const layers = clean();
+    layers.surface.push(surface('0900001', -113.5, 53.5));
+    const { wells, refused } = buildSt37Wells(layers, AREA);
+    expect(refused).toEqual([]);
+    expect(wells.map((w) => w.uwi)).toEqual([A, B]);
+    expect(wells[1]?.path).toBeNull();
+  });
+
+  it('refuses a bottom hole without a UWI in the form, a licence or a point', () => {
+    expect(refusedFor((l) => l.bottom.push(bottom('bad', '0900003', -113.5, 53.5)))).toEqual([
+      { layer: 'bottom', record: 3, reason: 'uwi' },
+    ]);
+    const C = '00/08-12-053-13W4/0';
+    expect(refusedFor((l) => l.bottom.push(bottom(C, '', -113.5, 53.5)))).toEqual([
+      { layer: 'bottom', record: 3, reason: 'licence' },
+    ]);
+    expect(refusedFor((l) => l.bottom.push(bottom(C, '09-0001', -113.5, 53.5)))).toEqual([
+      { layer: 'bottom', record: 3, reason: 'licence' },
+    ]);
+    expect(
+      refusedFor((l) => l.bottom.unshift({ ...bottom(C, '0900003', -100, 40), geometry: null })),
+    ).toEqual([{ layer: 'bottom', record: 1, reason: 'point' }]);
+  });
+
+  it('refuses a UWI given twice, even outside the area', () => {
+    const far = '00/01-01-001-01W4/0';
+    expect(
+      refusedFor((l) => {
+        l.bottom.push(bottom(far, '0900009', -110.5, 49.1));
+        l.bottom.push(bottom(far, '0900009', -110.5, 49.1));
+      }),
+    ).toEqual([{ layer: 'bottom', record: 4, reason: 'repeated' }]);
+    expect(refusedFor((l) => l.bottom.push(bottom(A, '0900001', -113.5, 53.51)))).toEqual([
+      { layer: 'bottom', record: 3, reason: 'repeated' },
+    ]);
+  });
+
+  it('refuses a surface hole without a licence or a point, or with a second point', () => {
+    expect(refusedFor((l) => l.surface.push(surface(' ', -113.5, 53.5)))).toEqual([
+      { layer: 'surface', record: 3, reason: 'licence' },
+    ]);
+    expect(
+      refusedFor((l) => l.surface.push({ ...surface('0900003', -130, 53.5), geometry: null })),
+    ).toEqual([{ layer: 'surface', record: 3, reason: 'point' }]);
+    expect(refusedFor((l) => l.surface.push(surface('0900001', -113.51, 53.5)))).toEqual([
+      { layer: 'surface', record: 3, reason: 'differs' },
+    ]);
+  });
+
+  it('refuses a path without a UWI, a readable line, or given twice', () => {
+    const line = [
+      [-113.5, 53.5],
+      [-113.5, 53.51],
+    ];
+    for (const uwi of ['', '00/08-12-053-13W4/0X', '0081205313W40']) {
+      expect(
+        refusedFor((l) => l.paths.push(path(uwi, line))),
+        uwi,
+      ).toEqual([{ layer: 'path', record: 3, reason: 'uwi' }]);
+    }
+    const C = '00/08-12-053-13W4/0';
+    for (const geometry of [
+      null,
+      { type: 'Point', coordinates: [-113.5, 53.5] },
+      { type: 'MultiLineString', coordinates: [] },
+      { type: 'LineString', coordinates: [] },
+      { type: 'LineString', coordinates: [[-113.5, 53.5]] },
+      {
+        type: 'MultiLineString',
+        coordinates: [
+          [
+            [-113.5, 53.5],
+            [-113.5, 53.6],
+          ],
+          [[-113.5, 53.6]],
+        ],
+      },
+      { type: 'MultiLineString', coordinates: [[[-113.5, 'x']]] },
+      {
+        type: 'LineString',
+        coordinates: [
+          [-113.5, 53.5],
+          [-100, 53.5],
+        ],
+      },
+    ]) {
+      expect(
+        refusedFor((l) => l.paths.push({ properties: { UWI_Label: C }, geometry })),
+        JSON.stringify(geometry),
+      ).toEqual([{ layer: 'path', record: 3, reason: 'line' }]);
+    }
+    expect(
+      refusedFor((l) =>
+        l.paths.push(
+          path(A, [
+            [-113.5, 53.5],
+            [-113.5, 53.52],
+          ]),
+        ),
+      ),
+    ).toEqual([{ layer: 'path', record: 3, reason: 'repeated' }]);
+  });
+
+  it('refuses a production string without a UWI', () => {
+    for (const uwi of ['  ', `${A}X`, '0061205313W40']) {
+      expect(
+        refusedFor((l) => l.strings.unshift(string(uwi, '11'))),
+        uwi,
+      ).toEqual([{ layer: 'string', record: 1, reason: 'uwi' }]);
+    }
+  });
+
+  it('lists every refusal, from each layer', () => {
+    expect(
+      refusedFor((l) => {
+        l.strings.push(string('', '11'));
+        l.bottom.push(bottom('bad', '0900003', -113.5, 53.5));
+        l.surface.push(surface('', -113.5, 53.5));
+      }).map((r) => r.layer),
+    ).toEqual(['surface', 'string', 'bottom']);
+  });
+
+  it('makes a ground elevation given two ways unknown, in either order (R1-01)', () => {
+    const at = (ground: number | null) => ({
+      ...surface('0900001', -113.5, 53.5),
+      properties: {
+        ...surface('0900001', -113.5, 53.5).properties,
+        ...(ground === null ? {} : { Ground_Elevation: ground }),
+      },
+    });
+    const groundOf = (records: St37Feature[]) => {
+      const layers = clean();
+      layers.surface.splice(0, 1, ...records);
+      const { wells, refused } = buildSt37Wells(layers, AREA);
+      expect(refused).toEqual([]);
+      return wells[0]?.groundElevationM;
+    };
+    expect(groundOf([at(800), at(900)])).toBeNull();
+    expect(groundOf([at(900), at(800)])).toBeNull();
+    expect(groundOf([at(800), at(null)])).toBe(800);
+    expect(groundOf([at(null), at(800)])).toBe(800);
+    expect(groundOf([at(800), at(800)])).toBe(800);
+  });
+
+  it('makes a value longer than its column unknown, never cut', () => {
+    const layers = clean();
+    layers.bottom[0] = bottom(A, '0900001', -113.5, 53.51, {
+      Well_Name: 'X'.repeat(61),
+      Licensee: 'Y'.repeat(101),
+    });
+    const { wells, refused } = buildSt37Wells(layers, AREA);
+    expect(refused).toEqual([]);
+    expect(wells[0]?.wellName).toBeNull();
+    expect(wells[0]?.licensee).toBeNull();
+    layers.bottom[0] = bottom(A, '0900001', -113.5, 53.51, { Well_Name: 'X'.repeat(60) });
+    expect(buildSt37Wells(layers, AREA).wells[0]?.wellName).toBe('X'.repeat(60));
   });
 });
