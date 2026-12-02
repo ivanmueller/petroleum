@@ -2,6 +2,13 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-371-2 (word for word): the two oldest lines of "Latest merges"; the tracker's row of step 1.1b (done)
+
+- `bc00ec6` (2026-12-02), pull request #87, **F-369**: Claude reads the hosted database only through the read-only connector `SupabaseRead`. The old full-access connector removed by the owner. Five rounds. **The first approval by the label alone.** Deploy passed.
+- `8394d93` (2026-12-02), pull request #86: the records after #82 to #84. Documents only.
+
+| 1.1b | Second commit: the rules and the review (`AGENTS.md`, `/start`, the strict process and its four tiers, the audit mode and registers, the unlock check, these fresh documents, the decisions cut to oil and gas) | Done (`342c0cd`) |
+
 ## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-371-1 (word for word): the two oldest lines of "Latest merges"; the tracker's rows of F-365, F-337 and F-369 (done)
 
 - `2a1764b` (2026-12-02), pull request #84, **F-370**: the owner's answers written into the specification (`docs/SPECIFICATION.md`).
