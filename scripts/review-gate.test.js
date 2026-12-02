@@ -2,7 +2,15 @@
 // Each test builds a throwaway git repository in the system's temporary folder.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -26,6 +34,7 @@ import {
   documentsOnly,
   isRegisterPath,
   lockState,
+  DOCUMENTS_CAN_BE_COSMETIC,
   fileTier,
   nextReviewBase,
   parseAuditRegister,
@@ -137,7 +146,7 @@ describe('review evidence check', () => {
 
   test('documents only need no review', () => {
     branch('docs');
-    const head = commit({ 'docs/NOTES.md': 'x\n' }, 'docs');
+    const head = commit({ 'notes/NOTES.md': 'x\n' }, 'docs');
     const outcome = evaluate({ base: main, head });
     assert.equal(outcome.evidence, 'not-needed');
     assert.equal(outcome.tier, 'cosmetic');
@@ -149,7 +158,7 @@ describe('review evidence check', () => {
   // sheet skips review by its path; and a file's kind, not only its name, decides an exemption.
   test('only ordinary documents need no review; style sheets, odd file kinds and tests do', () => {
     branch('cosmetic');
-    const head = commit({ 'docs/NOTES.md': 'x\n' }, 'notes');
+    const head = commit({ 'notes/NOTES.md': 'x\n' }, 'notes');
     const outcome = evaluate({ base: main, head });
     assert.equal(outcome.evidence, 'not-needed');
     assert.equal(outcome.tier, 'cosmetic');
@@ -163,17 +172,17 @@ describe('review evidence check', () => {
     assert.match(styles.blockers[0], /No review register/);
     branch('linkdoc');
     git('switch', '-q', 'linkdoc');
-    mkdirSync(join(repo, 'docs'), { recursive: true });
-    execFileSync('ln', ['-s', '../apps/web/src/a.ts', join(repo, 'docs/LINK.md')]);
+    mkdirSync(join(repo, 'notes'), { recursive: true });
+    execFileSync('ln', ['-s', '../apps/web/src/a.ts', join(repo, 'notes/LINK.md')]);
     git('add', '-A');
     git('commit', '-q', '-m', 'a link that looks like a document');
     const link = evaluate({ base: main, head: git('rev-parse', 'HEAD') });
     assert.equal(link.tier, 'normal');
-    assert.deepEqual(link.because, ['docs/LINK.md']);
+    assert.deepEqual(link.because, ['notes/LINK.md']);
     assert.match(link.blockers[0], /No review register/);
     branch('execdoc');
-    commit({ 'docs/RUN.md': '#!/bin/sh\n' }, 'a document');
-    execFileSync('chmod', ['+x', join(repo, 'docs/RUN.md')]);
+    commit({ 'notes/RUN.md': '#!/bin/sh\n' }, 'a document');
+    execFileSync('chmod', ['+x', join(repo, 'notes/RUN.md')]);
     git('add', '-A');
     git('commit', '-q', '-m', 'made executable');
     assert.equal(evaluate({ base: main, head: git('rev-parse', 'HEAD') }).tier, 'normal');
@@ -361,7 +370,7 @@ describe('review evidence check', () => {
     );
 
     branch('highstrong');
-    const d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+    const d1 = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
     const c2 = commit(
       {
         'supabase/migrations/1_x.sql': `${LOCKED}select 1;\n`,
@@ -392,7 +401,7 @@ describe('review evidence check', () => {
 
     // High risk without a migration still merges by itself once its evidence is complete.
     branch('highnomigration');
-    const d2 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+    const d2 = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
     const c3 = commit({ 'supabase/tests/database/x.test.sql': 'select 1;\n' }, 'a test only');
     const plain = commit(
       {
@@ -653,7 +662,7 @@ describe('review evidence check', () => {
     let c1;
     const start = (name, path = 'apps/api/src/telnyx.ts') => {
       branch(name);
-      d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+      d1 = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
       c1 = commit({ [path]: 'export const t = 1;\n' }, 'code');
     };
     const outcomeOf = ({ result, count, findings, extra = {} }) =>
@@ -876,7 +885,7 @@ describe('review evidence check', () => {
 
   test('a serious finding cannot be left as an accepted limitation in high risk', () => {
     branch('highaccepted');
-    const d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+    const d1 = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
     const c1 = commit({ 'apps/api/src/telnyx.ts': 'export {};\n' }, 'code');
     const head = commit(
       {
@@ -1384,7 +1393,7 @@ describe('review evidence check', () => {
     test('a full review that raised only pre-existing findings passes; every finding has its row', () => {
       const { onBase } = setup('pre-final');
       git('switch', '-q', '-c', 'pre-final-plan-first', onBase);
-      const plan = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+      const plan = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
       const code = commit(
         {
           'supabase/tests/database/x.test.sql': 'select 1;\n',
@@ -2438,12 +2447,18 @@ describe('register rules', () => {
       'scripts/review-gate.js',
       'scripts/guard-merge.test.js',
       'AGENTS.md',
-      'docs/AI_WORKFLOW.md',
-      'docs/TRADING_RULES.md',
+      'CLAUDE.md',
       'docs/reviews/ACCEPTED.md',
-      // The plan that sets the locks, a section's audit register, the owner-only lock, a loader's
-      // workflow (switched on or off) and the documents' size check.
+      // F-371-1-R1-01: the rules documents keep the owner's approval.
+      'docs/AI_WORKFLOW.md',
       'docs/PETROLEUM_SPLIT_PLAN.md',
+      'docs/reviews/README.md',
+      // F-371-1-D1-02: a command's or a skill's header can grant permissions; the runner's prompt.
+      '.claude/commands/start.md',
+      '.claude/skills/codex-review/SKILL.md',
+      '.claude/skills/codex-review/prompt-template.md',
+      // A section's audit register, the owner-only lock, a loader's workflow (switched on or off)
+      // and the documents' size check.
       'docs/reviews/AUDIT-B.md',
       'scripts/review-lock.json',
       '.github/workflows-off/load-st37.yml',
@@ -2451,6 +2466,90 @@ describe('register rules', () => {
     ])
       assert.equal(fileTier(path), 'governance', path);
     assert.equal(changeTier(['supabase/migrations/x.sql', 'AGENTS.md']).tier, 'governance');
+  });
+
+  // F-371-1: the documents that guide the work are reviewed, never cosmetic; the other platform's
+  // documents, to be removed in step 2, are ordinary documents.
+  test('the documents that guide the work are normal; the old ones cosmetic', () => {
+    for (const path of [
+      'docs/REVIEW_LOOP_FIX_PLAN.md',
+      'docs/PROJECT_SETUP.md',
+      'docs/SPECIFICATION.md',
+      'docs/DESIGN_SYSTEM.md',
+    ]) {
+      assert.equal(fileTier(path), 'normal', path);
+      assert.equal(documentsOnly([path]), false, path);
+    }
+    for (const path of [
+      'MASTER_PROJECT_SPECIFICATION.md',
+      'docs/TRADING_RULES.md',
+      'docs/ACCEPTANCE_TESTS.md',
+    ])
+      assert.equal(fileTier(path), 'cosmetic', path);
+  });
+
+  // F-371-1-D1-03 (the owner chose the fix, 2026-12-02): a document under docs/ or at the top is
+  // reviewed whatever its name; only the records and the history are ordinary documents.
+  test('a document added under docs/ under any name is reviewed', () => {
+    for (const path of [
+      'docs/review-policy.md',
+      'docs/rules/merging.md',
+      'RULES.md',
+      'docs/SETUP.md',
+    ])
+      assert.equal(fileTier(path), 'normal', path);
+    for (const path of ['docs/HANDOFF.md', 'docs/FEATURES.md', 'docs/CHANGELOG.md', 'README.md'])
+      assert.equal(fileTier(path), 'cosmetic', path);
+    assert.equal(fileTier('apps/web/README.md'), 'cosmetic');
+    assert.equal(documentsOnly(['docs/review-policy.md']), false);
+  });
+
+  // F-371-1-D1-03: a rules document cannot be added under a name the gate takes for an ordinary
+  // document. Every document the agents' instructions name, and every one those name in turn, is
+  // at least normal, apart from the records and the history listed here by name.
+  test('every document the instructions name is reviewed', () => {
+    // Any name ending in .md, in any case (round 1 found lowercase names missed).
+    const DOCUMENT_NAME = /[A-Za-z0-9_./-]+\.md\b/g;
+    assert.deepEqual(
+      [...'see `docs/review-policy.md` and docs/AI_WORKFLOW.md.'.matchAll(DOCUMENT_NAME)].map(
+        (m) => m[0],
+      ),
+      ['docs/review-policy.md', 'docs/AI_WORKFLOW.md'],
+    );
+    const RECORDS_AND_HISTORY = new Set([...DOCUMENTS_CAN_BE_COSMETIC, 'docs/reviews/CARRIED.md']);
+    const root = join(import.meta.dirname, '..');
+    const named = (text) => {
+      const out = new Set();
+      for (const [ref] of text.matchAll(DOCUMENT_NAME)) {
+        const bare = ref.replace(/^\.?\//, '');
+        for (const path of [bare, `docs/${bare}`])
+          if (existsSync(join(root, path))) {
+            out.add(path);
+            break;
+          }
+      }
+      return out;
+    };
+    const start = ['AGENTS.md', 'CLAUDE.md', '.claude/commands/start.md'];
+    for (const dir of readdirSync(join(root, '.claude/skills')))
+      if (existsSync(join(root, '.claude/skills', dir, 'SKILL.md')))
+        start.push(`.claude/skills/${dir}/SKILL.md`);
+    const seen = new Set(start);
+    const queue = [...start];
+    while (queue.length) {
+      const file = queue.shift();
+      for (const path of named(readFileSync(join(root, file), 'utf8'))) {
+        if (seen.has(path) || RECORDS_AND_HISTORY.has(path)) continue;
+        seen.add(path);
+        assert.notEqual(
+          fileTier(path),
+          'cosmetic',
+          `${path}, named by ${file}, is a rules document`,
+        );
+        queue.push(path);
+      }
+    }
+    assert.ok(seen.has('docs/AI_WORKFLOW.md'));
   });
 
   // F-150-R1-03: existing authentication, routing and FX entry points are high risk.

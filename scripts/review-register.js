@@ -190,9 +190,12 @@ export const DATABASE_ROOTS = ['supabase', 'petroleum/supabase'];
 // the least a change to it can be; Codex's review names the tier it found, and a register that
 // states a higher one is held to it (review-gate.js).
 //
-// Governance: the rules and machinery that decide merging, and the documents that set the project's
-// rules. Held for the owner's approval of the exact commit, so the process can never loosen its own
-// safeguards unattended; also meets every high-risk requirement.
+// Governance: what enforces the process and the rules it holds (the owner, 2026-12-01, F-371-1): the
+// machinery that decides merging, the agents' instructions and configuration (Codex and Claude load
+// them as instructions, and a skill's or command's header can grant permissions: F-371-1-D1-01, D1-02),
+// the rules documents, the accepted limits and the audit registers. Held for the owner's approval of
+// the exact commit, so the process can never loosen its own safeguards unattended; also meets every
+// high-risk requirement.
 const GOVERNANCE = [
   // Every workflow, switched on or off (.github/workflows-off/), loader workflows included.
   /^\.github\//,
@@ -203,15 +206,15 @@ const GOVERNANCE = [
   // The gate's scripts and tests, the owner-only lock (scripts/review-lock.json), the merge guard
   // and the documents' size check.
   /^scripts\/(review-|guard-)/,
-  // The plan that sets the steps, the locks and the review sections.
-  /^docs\/PETROLEUM_SPLIT_PLAN\.md$/,
-  /^docs\/(AI_WORKFLOW|AI_CODING_SYSTEM)\.md$/,
-  /^docs\/reviews\/(README|ACCEPTED)\.md$/,
+  // The rules documents that set the steps, the locks and the review sections. They keep the owner's
+  // approval: the gate learns a higher tier only from the pull request's own register, which its
+  // author writes, so a weakening recorded as normal would merge without the owner (F-371-1-R1-01).
+  /^docs\/(PETROLEUM_SPLIT_PLAN|AI_WORKFLOW|AI_CODING_SYSTEM)\.md$/,
+  /^docs\/reviews\/README\.md$/,
+  // The accepted limits: the runner gives each to Codex as not to be raised again.
+  /^docs\/reviews\/ACCEPTED\.md$/,
   // A section's audit register carries the owner's sign-off: it changes only with his approval.
   /^docs\/reviews\/AUDIT-[A-Z]\.md$/,
-  // Came with the copy and describe the other platform; they stay governance until they are removed.
-  /^MASTER_PROJECT_SPECIFICATION\.md$/,
-  /^docs\/(TRADING_RULES|ACCEPTANCE_TESTS)\.md$/,
 ];
 // High risk: a design review before the code and a final review of the whole pull request (§11.6).
 const HIGH = [
@@ -258,8 +261,34 @@ const HIGH = [
 // spacing from a focus outline, a status colour or a source line's visibility, so no style sheet
 // skips review by its path (Codex's review of 342c0cd). Tests changed on their own, and everything
 // not named here, are normal too (fileTier's last line).
+/** The records and the history: the only documents under docs/ or at the top that stay cosmetic. */
+export const DOCUMENTS_CAN_BE_COSMETIC = new Set([
+  // The records, edited by every pull request (docs/reviews/CARRIED.md is held by its own rule).
+  'docs/HANDOFF.md',
+  'docs/FEATURES.md',
+  'docs/CHANGELOG.md',
+  // The history, searched only.
+  'docs/FEATURES_OIL_GAS.md',
+  'docs/HANDOFF_HISTORY.md',
+  'docs/FEATURES_DONE.md',
+  // The other platform's, removed or rewritten in step 2 (AGENTS.md, "Read by task").
+  'README.md',
+  'MASTER_PROJECT_SPECIFICATION.md',
+  'docs/PRODUCT.md',
+  'docs/TRADING_RULES.md',
+  'docs/ACCEPTANCE_TESTS.md',
+  'docs/BUILD_PLAN.md',
+  'docs/REFERENCES.md',
+]);
 const NORMAL = [
   /^docs\/(DECISIONS|DATA_MODEL|API|ARCHITECTURE)\.md$/,
+  // Every document under docs/ and at the top of the repository, whatever its name, so a rules
+  // document added under a new name is never cosmetic (F-371-1-D1-03): the review loop's plan, the
+  // project's setup, the specification, the design system and any added later. Only the records and
+  // the history, listed by name in DOCUMENTS_CAN_BE_COSMETIC, stay ordinary documents.
+  (path) =>
+    (/^docs\/.*\.md$/.test(path) || /^[^/]+\.md$/.test(path)) &&
+    !DOCUMENTS_CAN_BE_COSMETIC.has(path),
   /^docs\/reviews\//,
   /\.css$/,
 ];
@@ -272,7 +301,8 @@ export function fileTier(path) {
   // row only adds an obligation: adding one needs no review of its own.
   if (path === CARRIED_PATH) return 'cosmetic';
   if (HIGH.some((re) => re.test(path))) return 'high';
-  if (NORMAL.some((re) => re.test(path))) return 'normal';
+  if (NORMAL.some((rule) => (typeof rule === 'function' ? rule(path) : rule.test(path))))
+    return 'normal';
   if (COSMETIC.some((re) => re.test(path))) return 'cosmetic';
   return 'normal';
 }
