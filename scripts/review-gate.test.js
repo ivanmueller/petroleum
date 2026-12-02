@@ -34,6 +34,7 @@ import {
   documentsOnly,
   isRegisterPath,
   lockState,
+  DOCUMENTS_CAN_BE_COSMETIC,
   fileTier,
   nextReviewBase,
   parseAuditRegister,
@@ -145,7 +146,7 @@ describe('review evidence check', () => {
 
   test('documents only need no review', () => {
     branch('docs');
-    const head = commit({ 'docs/NOTES.md': 'x\n' }, 'docs');
+    const head = commit({ 'notes/NOTES.md': 'x\n' }, 'docs');
     const outcome = evaluate({ base: main, head });
     assert.equal(outcome.evidence, 'not-needed');
     assert.equal(outcome.tier, 'cosmetic');
@@ -157,7 +158,7 @@ describe('review evidence check', () => {
   // sheet skips review by its path; and a file's kind, not only its name, decides an exemption.
   test('only ordinary documents need no review; style sheets, odd file kinds and tests do', () => {
     branch('cosmetic');
-    const head = commit({ 'docs/NOTES.md': 'x\n' }, 'notes');
+    const head = commit({ 'notes/NOTES.md': 'x\n' }, 'notes');
     const outcome = evaluate({ base: main, head });
     assert.equal(outcome.evidence, 'not-needed');
     assert.equal(outcome.tier, 'cosmetic');
@@ -171,17 +172,17 @@ describe('review evidence check', () => {
     assert.match(styles.blockers[0], /No review register/);
     branch('linkdoc');
     git('switch', '-q', 'linkdoc');
-    mkdirSync(join(repo, 'docs'), { recursive: true });
-    execFileSync('ln', ['-s', '../apps/web/src/a.ts', join(repo, 'docs/LINK.md')]);
+    mkdirSync(join(repo, 'notes'), { recursive: true });
+    execFileSync('ln', ['-s', '../apps/web/src/a.ts', join(repo, 'notes/LINK.md')]);
     git('add', '-A');
     git('commit', '-q', '-m', 'a link that looks like a document');
     const link = evaluate({ base: main, head: git('rev-parse', 'HEAD') });
     assert.equal(link.tier, 'normal');
-    assert.deepEqual(link.because, ['docs/LINK.md']);
+    assert.deepEqual(link.because, ['notes/LINK.md']);
     assert.match(link.blockers[0], /No review register/);
     branch('execdoc');
-    commit({ 'docs/RUN.md': '#!/bin/sh\n' }, 'a document');
-    execFileSync('chmod', ['+x', join(repo, 'docs/RUN.md')]);
+    commit({ 'notes/RUN.md': '#!/bin/sh\n' }, 'a document');
+    execFileSync('chmod', ['+x', join(repo, 'notes/RUN.md')]);
     git('add', '-A');
     git('commit', '-q', '-m', 'made executable');
     assert.equal(evaluate({ base: main, head: git('rev-parse', 'HEAD') }).tier, 'normal');
@@ -369,7 +370,7 @@ describe('review evidence check', () => {
     );
 
     branch('highstrong');
-    const d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+    const d1 = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
     const c2 = commit(
       {
         'supabase/migrations/1_x.sql': `${LOCKED}select 1;\n`,
@@ -400,7 +401,7 @@ describe('review evidence check', () => {
 
     // High risk without a migration still merges by itself once its evidence is complete.
     branch('highnomigration');
-    const d2 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+    const d2 = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
     const c3 = commit({ 'supabase/tests/database/x.test.sql': 'select 1;\n' }, 'a test only');
     const plain = commit(
       {
@@ -661,7 +662,7 @@ describe('review evidence check', () => {
     let c1;
     const start = (name, path = 'apps/api/src/telnyx.ts') => {
       branch(name);
-      d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+      d1 = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
       c1 = commit({ [path]: 'export const t = 1;\n' }, 'code');
     };
     const outcomeOf = ({ result, count, findings, extra = {} }) =>
@@ -884,7 +885,7 @@ describe('review evidence check', () => {
 
   test('a serious finding cannot be left as an accepted limitation in high risk', () => {
     branch('highaccepted');
-    const d1 = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+    const d1 = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
     const c1 = commit({ 'apps/api/src/telnyx.ts': 'export {};\n' }, 'code');
     const head = commit(
       {
@@ -1392,7 +1393,7 @@ describe('review evidence check', () => {
     test('a full review that raised only pre-existing findings passes; every finding has its row', () => {
       const { onBase } = setup('pre-final');
       git('switch', '-q', '-c', 'pre-final-plan-first', onBase);
-      const plan = commit({ 'docs/plan.md': 'plan\n' }, 'plan');
+      const plan = commit({ 'notes/plan.md': 'plan\n' }, 'plan');
       const code = commit(
         {
           'supabase/tests/database/x.test.sql': 'select 1;\n',
@@ -2487,6 +2488,22 @@ describe('register rules', () => {
       assert.equal(fileTier(path), 'cosmetic', path);
   });
 
+  // F-371-1-D1-03 (the owner chose the fix, 2026-12-02): a document under docs/ or at the top is
+  // reviewed whatever its name; only the records and the history are ordinary documents.
+  test('a document added under docs/ under any name is reviewed', () => {
+    for (const path of [
+      'docs/review-policy.md',
+      'docs/rules/merging.md',
+      'RULES.md',
+      'docs/SETUP.md',
+    ])
+      assert.equal(fileTier(path), 'normal', path);
+    for (const path of ['docs/HANDOFF.md', 'docs/FEATURES.md', 'docs/CHANGELOG.md', 'README.md'])
+      assert.equal(fileTier(path), 'cosmetic', path);
+    assert.equal(fileTier('apps/web/README.md'), 'cosmetic');
+    assert.equal(documentsOnly(['docs/review-policy.md']), false);
+  });
+
   // F-371-1-D1-03: a rules document cannot be added under a name the gate takes for an ordinary
   // document. Every document the agents' instructions name, and every one those name in turn, is
   // at least normal, apart from the records and the history listed here by name.
@@ -2499,23 +2516,7 @@ describe('register rules', () => {
       ),
       ['docs/review-policy.md', 'docs/AI_WORKFLOW.md'],
     );
-    const RECORDS_AND_HISTORY = new Set([
-      'docs/HANDOFF.md',
-      'docs/FEATURES.md',
-      'docs/CHANGELOG.md',
-      'docs/reviews/CARRIED.md',
-      'docs/FEATURES_OIL_GAS.md',
-      'docs/HANDOFF_HISTORY.md',
-      'docs/FEATURES_DONE.md',
-      // The other platform's, removed or rewritten in step 2 (AGENTS.md, "Read by task").
-      'README.md',
-      'MASTER_PROJECT_SPECIFICATION.md',
-      'docs/PRODUCT.md',
-      'docs/TRADING_RULES.md',
-      'docs/ACCEPTANCE_TESTS.md',
-      'docs/BUILD_PLAN.md',
-      'docs/REFERENCES.md',
-    ]);
+    const RECORDS_AND_HISTORY = new Set([...DOCUMENTS_CAN_BE_COSMETIC, 'docs/reviews/CARRIED.md']);
     const root = join(import.meta.dirname, '..');
     const named = (text) => {
       const out = new Set();
