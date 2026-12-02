@@ -169,6 +169,55 @@ function treeAt(commit) {
   }
   return entries;
 }
+/** Every entry of the tree at `commit`, submodules and links included, as { path → "mode type id" }. */
+function entriesAt(commit) {
+  const entries = new Map();
+  for (const entry of git(['ls-tree', '-r', '-z', '--full-tree', commit]).split('\0')) {
+    const m = /^(\d+ \w+ [0-9a-f]+)\t(.+)$/s.exec(entry);
+    if (m) entries.set(m[2], m[1]);
+  }
+  return entries;
+}
+/**
+ * The pull request's own changes from `reviewed` to `head` (F-373), when the branch may have taken
+ * the base branch in between: every path that differs between the two, or that the base branch
+ * changed between the two merge bases, less those that only arrived from the base branch. A path
+ * only arrived when the pull request had not touched it as of `reviewed` (its entry there is the
+ * one at `reviewed`'s merge base with `base`) and does not differ from the base branch at `head`
+ * (its entry there is the one at `head`'s merge base), a path absent on both sides counting as the
+ * same: it adds nothing to what would merge, and its own pull request reviewed it. Everything else
+ * counts: a file both sides changed, even merged cleanly (no round has read the two together), and
+ * a file the base branch changed whose reviewed version the merge kept, the same at `reviewed` and
+ * `head`, which would undo the base branch's change (F-373-D1-01). With one merge base for both
+ * commits nothing was taken in, and the answer is the plain list of what differs.
+ */
+export function ownChangesBetween(base, reviewed, head) {
+  const differing = changedFiles(reviewed, head);
+  const forkThen = git(['merge-base', base, reviewed]);
+  const forkNow = git(['merge-base', base, head]);
+  if (forkThen === forkNow) return differing;
+  const [then, baseThen, now, baseNow] = [reviewed, forkThen, head, forkNow].map(entriesAt);
+  return [...new Set([...differing, ...changedFiles(forkThen, forkNow)])]
+    .filter((path) => now.get(path) !== baseNow.get(path) || then.get(path) !== baseThen.get(path))
+    .sort();
+}
+/**
+ * The base branch's changes that a merge threw away between `earlier` and `later`, two commits of
+ * the pull request (F-373-R1-01): the paths the base branch changed between their two merge bases
+ * whose entry is the same at both commits and is not the base branch's at `later`. The branch took
+ * the base branch in and kept its own version of the file, byte for byte (or kept a file the base
+ * branch deleted). Nothing differs between the two commits there, so no round's diff can show what
+ * was thrown away: a verification cannot clear it.
+ */
+export function baseChangesUndone(base, earlier, later) {
+  const forkThen = git(['merge-base', base, earlier]);
+  const forkNow = git(['merge-base', base, later]);
+  if (forkThen === forkNow) return [];
+  const [then, now, baseNow] = [earlier, later, forkNow].map(entriesAt);
+  return changedFiles(forkThen, forkNow).filter(
+    (path) => then.get(path) === now.get(path) && now.get(path) !== baseNow.get(path),
+  );
+}
 /** A regular file (not a symbolic link, a submodule or a folder). */
 const regular = (entry) => entry?.mode === '100644' || entry?.mode === '100755';
 /** The lock's state at `commit` (lockState: on, off or invalid). */
@@ -688,12 +737,35 @@ export function evaluate({ base, head, ownerApprovedExtraRound = false, process 
     // Every other file under docs/reviews/ (the
     // guide, the accepted limits, an audit register) is reviewed like any file, so a change to
     // one after the last review needs a review too (F-318-D1-04).
-    const after = changedFiles(last.reviewed, head).filter(
+    // Files that only arrived from the base branch, when the branch took it in, are not this pull
+    // request's change (F-373, ownChangesBetween).
+    const after = ownChangesBetween(base, last.reviewed, head).filter(
       (path) => path !== result.register && !isTrackerFile(path),
     );
     if (after.length)
       result.blockers.push(
         `Changed after the last review (${last.reviewed}), other than this pull request's register, the carried record and the tracker: ${after.join(', ')}. A verification must cover them.`,
+      );
+  }
+
+  // A change of the base branch that a merge threw away (F-373-R1-01), between one reviewed commit
+  // and the next, or the last and the head, and still thrown away at the head. A round reads what
+  // differs between two commits, and here nothing does, so recording another round does not clear
+  // it: the branch takes the base branch's change in (the file then differs, and a round reads it).
+  if (start >= 0) {
+    const steps = [...chain.slice(start).map((review) => review.reviewed), head].filter(
+      (commit) => known(commit) && isAncestor(commit, head),
+    );
+    const atHead = entriesAt(head);
+    const undone = new Set();
+    for (let i = 1; i < steps.length; i += 1) {
+      const kept = entriesAt(steps[i]);
+      for (const path of baseChangesUndone(base, steps[i - 1], steps[i]))
+        if (atHead.get(path) === kept.get(path)) undone.add(path);
+    }
+    if (undone.size)
+      result.blockers.push(
+        `A merge of the base branch kept this pull request's version over the base branch's change, which no review round can be shown: ${[...undone].sort().join(', ')}. Take the base branch's change into the file (a verification then reads the result).`,
       );
   }
 
