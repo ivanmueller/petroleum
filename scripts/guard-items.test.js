@@ -27,6 +27,17 @@ describe("an item's file is read strictly", () => {
       });
   });
 
+  // F-371-3-R1-02: a checkout on Windows may end its lines with CRLF.
+  test('a file with CRLF line endings reads the same', () => {
+    const text = item({ status: 'Under way', rest: '\nWhat it is.\n' }).replace(/\n/g, '\r\n');
+    assert.deepEqual(parseItem('F-900.md', text), {
+      id: 'F-900',
+      title: 'a thing',
+      status: 'Under way',
+      problems: [],
+    });
+  });
+
   test('each fault is a problem, never interpreted', () => {
     const faults = {
       'a name that is not an item': ['F-900a.md', item()],

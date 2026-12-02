@@ -41,7 +41,8 @@ export function parseItem(name, text) {
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes > ITEM_LIMITS.bytes)
     problems.push(`${bytes} bytes; the limit is ${ITEM_LIMITS.bytes}.`);
-  const lines = text.split('\n');
+  // A checkout on Windows may hold CRLF line endings (F-371-3-R1-02); the bytes counted are the file's own.
+  const lines = text.split(/\r?\n/);
   const longest = Math.max(...lines.map((line) => line.length));
   if (longest > ITEM_LIMITS.line)
     problems.push(`a line of ${longest} characters; the limit is ${ITEM_LIMITS.line}.`);
