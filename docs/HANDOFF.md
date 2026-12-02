@@ -16,7 +16,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
-- `ca21bbc` (2026-12-02), pull request #88, **F-365-3**: the land holdings loader refuses a shape it cannot read, and a short read. High (a loader), from a project thread.
+- `ca21bbc` (2026-12-02), pull request #88, **F-365-3**: the land holdings loader refuses a shape it cannot read, and a short read. High (a loader).
 - `bc00ec6` (2026-12-02), pull request #87, **F-369**: Claude reads the hosted database only through the read-only connector `SupabaseRead`. The old full-access connector removed by the owner. Five rounds. **The first approval by the label alone.** Deploy passed.
 - `8394d93` (2026-12-02), pull request #86: the records after #82 to #84. Documents only.
 - `f9649a9` (2026-12-02), pull request #85, **F-365-2**: the AER's ST37 wells refuse a record they cannot read (bottom holes, surface holes, paths, strings), named by layer, position and reason; any refusal loads nothing; the Duvernay picker refuses a string in its pools without a readable licence (the owner, 2026-12-02). Today's file: 0 refused.
