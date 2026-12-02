@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { MALFORMED, readLayer, refusalOf, writeLayer } from './load-land.js';
+import { MALFORMED, ask, readLayer, refusalOf, writeLayer } from './load-land.js';
 
 // What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
 process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
@@ -258,6 +258,78 @@ describe('fetch: a shape not read, or an answer cut short, loads nothing (F-365-
         /^offset_notices: the service sent an answer that is neither an error nor what was asked\. Nothing was written\.$/,
       );
     }
+  });
+
+  test('a malformed answer is not hidden by a later failure; a valid retry recovers (R2-01)', async () => {
+    const real = globalThis.fetch;
+    const answers = (list) => {
+      globalThis.fetch = () => {
+        const next = list.shift();
+        return next instanceof Error
+          ? Promise.reject(next)
+          : Promise.resolve(new globalThis.Response(next.body, { status: next.status }));
+      };
+    };
+    const layer = { url: 'https://example.test/MapServer/1' };
+    const valid = (a) => Array.isArray(a?.features);
+    const wait = () => Promise.resolve();
+    try {
+      answers([
+        { status: 200, body: '{}' },
+        { status: 500, body: '' },
+        new Error('down'),
+        new Error('down'),
+      ]);
+      assert.equal(await ask(layer, '', valid, wait), MALFORMED);
+      answers([
+        { status: 200, body: 'not json' },
+        new Error('down'),
+        new Error('down'),
+        new Error('down'),
+      ]);
+      assert.equal(await ask(layer, '', valid, wait), MALFORMED);
+      answers([
+        { status: 200, body: '{}' },
+        { status: 200, body: '{"features":[]}' },
+      ]);
+      assert.deepEqual(await ask(layer, '', valid, wait), { features: [] });
+      // A service that reports its own error, or is down every time, did not answer.
+      answers([
+        { status: 200, body: '{"error":{"code":500}}' },
+        new Error('down'),
+        { status: 502, body: '' },
+        new Error('down'),
+      ]);
+      await assert.rejects(ask(layer, '', valid, wait), /down/);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
+  test('a refused shape stands when the service then stops answering (R2-02)', async () => {
+    let counts = 0;
+    const result = await readLayer(
+      'offset_notices',
+      {
+        count: () => {
+          counts += 1;
+          return counts === 1 ? Promise.resolve(1) : Promise.reject(new Error('down'));
+        },
+        page: (offset) => Promise.resolve(offset === 0 ? [null] : []),
+      },
+      none,
+    );
+    assert.match(refusalOf('offset_notices', result) ?? '', /record 1 \(shape\)/);
+    const stopped = await readLayer(
+      'offset_notices',
+      {
+        count: () => Promise.resolve(1001),
+        page: (offset) =>
+          offset === 0 ? Promise.resolve([null, ...many(999)]) : Promise.reject(new Error('down')),
+      },
+      none,
+    );
+    assert.match(refusalOf('offset_notices', stopped) ?? '', /record 1 \(shape\)/);
   });
 
   test('a shape not read is named by its position in the whole answer and why', async () => {

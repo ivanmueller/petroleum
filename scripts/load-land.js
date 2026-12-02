@@ -87,15 +87,15 @@ export const MALFORMED = Symbol('malformed');
  * Asks a layer's service, retrying; the answer when `valid` takes it. A service that cannot be
  * reached, answers with an HTTP error, or reports its own error (an ArcGIS service does so
  * inside an answer of 200) did not answer: an error after four tries, which for offset notices
- * keeps the stored copy (the workflow). An answer of 200 that is none of these and not valid,
- * at the fourth try, is MALFORMED.
+ * keeps the stored copy (the workflow). An answer of 200 that is none of these and not valid
+ * is MALFORMED, unless a later try gives a valid one: once seen, a later failure does not hide
+ * it (F-365-3-R2-01).
  */
-async function ask(layer, body, valid) {
+export async function ask(layer, body, valid, wait = sleep) {
   let last;
   let malformed = false;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    if (attempt > 0) await sleep(5000 * attempt);
-    malformed = false;
+    if (attempt > 0) await wait(5000 * attempt);
     try {
       const res = await fetch(`${layer.url}/query`, {
         method: 'POST',
@@ -103,7 +103,13 @@ async function ask(layer, body, valid) {
         signal: globalThis.AbortSignal.timeout(120_000),
       });
       if (!res.ok) throw new Error(`the service answered ${String(res.status)}`);
-      const answer = await res.json();
+      let answer;
+      try {
+        answer = await res.json();
+      } catch {
+        // An answer of 200 that is not JSON was sent, not missed (F-365-3-R2 observation).
+        answer = undefined;
+      }
       if (answer !== null && typeof answer === 'object' && 'error' in answer) {
         throw new Error('the service reported an error');
       }
@@ -175,7 +181,14 @@ export async function readLayer(key, service, pause = () => sleep(300)) {
   let read = 0;
   for (let n = 0; ; n += 1) {
     if (n > MAX_PAGES) return result({ short: true, expected, read });
-    const features = await service.page(read);
+    let features;
+    try {
+      features = await service.page(read);
+    } catch (error) {
+      // A service that stops answering after a shape was refused: the refusal stands (R2-02).
+      if (refused.length > 0) return result({ expected, read });
+      throw error;
+    }
     if (features === MALFORMED) return result({ malformed: true, expected, read });
     if (features.length === 0) break;
     const page = landRows(key, features, read + 1);
@@ -184,6 +197,9 @@ export async function readLayer(key, service, pause = () => sleep(300)) {
     read += features.length;
     await pause();
   }
+  // A refusal already made is final; the count is asked again only of an answer that could
+  // load (F-365-3-R2-02).
+  if (refused.length > 0) return result({ expected, read });
   const again = await service.count();
   if (again === MALFORMED) return result({ malformed: true, expected, read });
   return result({ short: read !== expected || again !== expected, expected, again, read });
