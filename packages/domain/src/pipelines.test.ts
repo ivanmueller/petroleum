@@ -7,6 +7,7 @@ import {
   partsBounds,
   pipelineLevelAt,
   pipelineLevelOfSquare,
+  pipelineRefusal,
   pipelineRow,
   pipelineSubstanceOf,
   shapefileLines,
@@ -217,15 +218,80 @@ describe('pipelineRow', () => {
         ],
       ]),
     ).toBeNull();
-    // A line of one point, twice.
+  });
+
+  // F-379-2: a line under a metre, which rounding makes one point, is kept, not lost.
+  it('keeps a line that thinning leaves as one point, as that point twice', () => {
+    const row = pipelineRow(RECORD, [
+      [
+        [-116.5, 54.1],
+        [-116.500001, 54.100001],
+      ],
+    ]);
+    expect(row?.parts).toEqual([
+      [
+        [-116.5, 54.1],
+        [-116.5, 54.1],
+      ],
+    ]);
+    expect(row?.bounds).toEqual({ west: -116.5, south: 54.1, east: -116.5, north: 54.1 });
+  });
+
+  it('gives null for text past its column and a measurement its column would round', () => {
+    const row = pipelineRow(
+      {
+        ...RECORD,
+        COMP_NAME: 'N'.repeat(61),
+        SEG_STATUS: 'Operating',
+        SEG_LENGTH: '1.2345',
+        OUT_DIAMET: '60.300',
+        WALL_THICK: '12345.1',
+        PIPE_MAOP: '0003100.00',
+        H2S_CONT: '1.5',
+      },
+      LINE,
+    );
+    expect(row).toMatchObject({
+      licensee: null,
+      lengthKm: null,
+      diameterMm: 60.3,
+      wallMm: null,
+      maxPressure: 3100,
+      h2s: 1.5,
+    });
+    expect(pipelineRow({ ...RECORD, COMP_NAME: 'N'.repeat(60) }, LINE)?.licensee).toBe(
+      'N'.repeat(60),
+    );
+  });
+});
+
+describe('pipelineRefusal', () => {
+  it('names why a record cannot be read, or null', () => {
+    expect(pipelineRefusal(RECORD, LINE)).toBeNull();
+    expect(pipelineRefusal({ ...RECORD, LICENCE_NO: '' }, LINE)).toBe('licence');
+    expect(pipelineRefusal(RECORD, null)).toBe('line');
     expect(
-      pipelineRow(RECORD, [
+      pipelineRefusal(RECORD, [
         [
-          [-116.5, 54.1],
-          [-116.5, 54.1],
+          [-79.4, 43.7],
+          [-79.3, 43.8],
         ],
       ]),
-    ).toBeNull();
+    ).toBe('line');
+    expect(pipelineRefusal({ ...RECORD, IS_NEB: '' }, LINE)).toBe('federal');
+    expect(pipelineRefusal({ ...RECORD, IS_NEB: 'yes' }, LINE)).toBe('federal');
+    expect(pipelineRefusal({ ...RECORD, IS_NEB: 'y' }, LINE)).toBeNull();
+    // A substance unknown above one known: the rank cannot be guessed (F-379-1-R1-01).
+    expect(pipelineRefusal({ ...RECORD, SUBSTANCE1: '', SUBSTANCE2: 'Fuel Gas' }, LINE)).toBe(
+      'substances',
+    );
+    expect(pipelineRefusal({ ...RECORD, SUBSTANCE2: '', SUBSTANCE3: 'Fuel Gas' }, LINE)).toBe(
+      'substances',
+    );
+    expect(
+      pipelineRefusal({ ...RECORD, SUBSTANCE1: 'N'.repeat(31), SUBSTANCE2: 'Fuel Gas' }, LINE),
+    ).toBe('substances');
+    expect(pipelineRefusal({ ...RECORD, SUBSTANCE1: '' }, LINE)).toBeNull();
   });
 });
 
@@ -300,6 +366,46 @@ describe('shapefileLines and dbaseTable', () => {
     expect(file.bounds(1)).toBeNull();
     expect(file.parts(1)).toBeNull();
     expect(file.parts(2)).toBeNull();
+  });
+
+  // F-379-2-D1-01: each line is read whole within its own record, or not at all.
+  it('reads no line it cannot read whole within its record', () => {
+    const three: PipelineParts = [
+      [
+        [-116.5, 54.1],
+        [-116.45, 54.15],
+        [-116.4, 54.2],
+      ],
+    ];
+    const at = (bytes: Uint8Array) => new DataView(bytes.buffer);
+    // The first part said to start at the second point.
+    let bytes = lineShapefile([three]);
+    at(bytes).setInt32(100 + 8 + 44, 1, true);
+    expect(shapefileLines(bytes).parts(0)).toBeNull();
+    // More points than the record holds, with a record after it.
+    bytes = lineShapefile([LINE, LINE]);
+    at(bytes).setInt32(100 + 8 + 40, 4, true);
+    expect(shapefileLines(bytes).parts(0)).toBeNull();
+    expect(shapefileLines(bytes).parts(1)).toEqual(LINE);
+    // A part of one point.
+    bytes = lineShapefile([
+      [
+        [
+          [-116.5, 54.1],
+          [-116.4, 54.2],
+        ],
+        [[-116.3, 54.3]],
+      ],
+    ]);
+    expect(shapefileLines(bytes).parts(0)).toBeNull();
+    // A point that is not a number.
+    bytes = lineShapefile([LINE]);
+    at(bytes).setFloat64(100 + 8 + 48, Number.NaN, true);
+    expect(shapefileLines(bytes).parts(0)).toBeNull();
+    // A shape out of its place refuses the file.
+    bytes = lineShapefile([LINE, LINE]);
+    at(bytes).setInt32(100, 2, false);
+    expect(() => shapefileLines(bytes)).toThrow('a shape is out of order');
   });
 
   it('refuses a file that is not a shapefile of lines', () => {

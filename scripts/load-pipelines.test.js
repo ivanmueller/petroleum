@@ -1,7 +1,7 @@
 // Tests of scripts/load-pipelines.js (F-249): the AER's pipeline file becomes one transaction
 // that replaces the copy under the size guard. Made-up segments only.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -95,7 +95,8 @@ function dbase(rows) {
   bytes[headerLength - 1] = 0x0d;
   rows.forEach((row, n) => {
     let at = headerLength + n * recordLength;
-    bytes[at] = 0x20;
+    // A record the file marks deleted begins with an asterisk.
+    bytes[at] = row.deleted ? 0x2a : 0x20;
     at += 1;
     for (const [name, length] of FIELDS) {
       bytes.set(new TextEncoder().encode((row[name] ?? '').padEnd(length, ' ')), at);
@@ -139,7 +140,7 @@ describe('load-pipelines.js', () => {
       [
         segment,
         { ...segment, LICENCE_NO: '99999' },
-        { ...segment, LICENCE_NO: '' },
+        { ...segment, LICENCE_NO: '', deleted: true },
         { ...segment, LICENCE_NO: '3115', LINE_NO: '52' },
       ],
       [
@@ -192,7 +193,7 @@ describe('load-pipelines.js', () => {
       ),
     );
     assert.ok(sql.includes('"2002-09-20"'));
-    // The one outside the area and the one with no licence are left out.
+    // The one outside the area and the record marked deleted are left out.
     assert.doesNotMatch(sql, /"99999"/);
     assert.match(
       sql,
@@ -200,7 +201,10 @@ describe('load-pipelines.js', () => {
     );
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
     assert.ok(sql.indexOf('Size guard') < sql.indexOf('commit;'));
-    assert.match(out.stderr, /2 segments in the area, 1 outside it, 1 left out/);
+    assert.match(
+      out.stderr,
+      /2 segments in the area, 1 outside it; every record read \(1 marked deleted in the file\)\./,
+    );
   });
 
   test('sql: no file date is written as none', () => {
@@ -232,5 +236,137 @@ describe('load-pipelines.js', () => {
       run('sql', join(dir, 'bad.shp'), farDbf, '-117', '53', '-115', '55', '0', '-').status,
       2,
     );
+  });
+
+  // F-379-2: a record that cannot be read refuses the load, named by its number only.
+  test('sql: a record that cannot be read, anywhere in the file, loads nothing', () => {
+    const far = [
+      [
+        [-112, 50],
+        [-112.1, 50.1],
+      ],
+    ];
+    const cases = [
+      [{ ...segment, LICENCE_NO: 'SECRET-1' }, far, 'licence'],
+      [segment, null, 'line'],
+      [
+        segment,
+        [
+          [
+            [-100, 50],
+            [-100.1, 50.1],
+          ],
+        ],
+        'line',
+      ],
+      [{ ...segment, IS_NEB: '' }, far, 'federal'],
+      [{ ...segment, IS_NEB: 'X' }, far, 'federal'],
+      [{ ...segment, SUBSTANCE1: '' }, far, 'substances'],
+    ];
+    for (const [second, line, reason] of cases) {
+      const [shp, dbf] = files(dir, [segment, second], [LINE, line]);
+      const out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+      assert.equal(out.status, 2, reason);
+      assert.equal(out.stdout, '');
+      assert.match(
+        out.stderr,
+        new RegExp(
+          `cannot be read \\(${reason}: 1\\): record 2 \\(${reason}\\); nothing was loaded\\.`,
+        ),
+      );
+      assert.doesNotMatch(out.stderr, /SECRET|Example|Natural/);
+    }
+    const many = Array.from({ length: 23 }, () => ({ ...segment, LICENCE_NO: '' }));
+    const [shp, dbf] = files(
+      dir,
+      many,
+      many.map(() => LINE),
+    );
+    const out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.match(
+      out.stderr,
+      /23 record\(s\) .*record 20 \(licence\), and 3 more; nothing was loaded\./,
+    );
+  });
+
+  // F-379-2-D1-01: a line is read whole within its record, or refused.
+  test('sql: a line that cannot be read whole within its record loads nothing', () => {
+    const three = [
+      [
+        [-116.5, 54.1],
+        [-116.45, 54.15],
+        [-116.4, 54.2],
+      ],
+    ];
+    // The second record's first part said to start at its second point.
+    let [shp, dbf] = files(dir, [segment, segment], [LINE, three]);
+    let bytes = readFileSync(shp);
+    const second = 100 + 8 + 44 + 4 + 32;
+    bytes.writeInt32LE(1, second + 8 + 44);
+    writeFileSync(shp, bytes);
+    let out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, '');
+    assert.match(out.stderr, /record 2 \(line\); nothing was loaded\./);
+    // The first record's points said to be more than it holds, with records after it.
+    [shp, dbf] = files(dir, [segment, segment, segment], [LINE, LINE, LINE]);
+    bytes = readFileSync(shp);
+    bytes.writeInt32LE(3, 100 + 8 + 40);
+    writeFileSync(shp, bytes);
+    out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.equal(out.status, 2);
+    assert.equal(out.stdout, '');
+    assert.match(out.stderr, /cannot be read \(line: 1\): record 1 \(line\); nothing was loaded\./);
+    // A shape out of its place refuses the file.
+    [shp, dbf] = files(dir, [segment, segment], [LINE, LINE]);
+    bytes = readFileSync(shp);
+    bytes.writeInt32BE(2, 100);
+    bytes.writeInt32BE(1, second);
+    writeFileSync(shp, bytes);
+    out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.equal(out.status, 2);
+    assert.match(out.stderr, /a shape is out of order; nothing was loaded\./);
+  });
+
+  // F-379-2-D1-02: a measurement is stored as the file writes it, or not at all.
+  test('sql: a measurement the database would round is unknown; a line under a metre loads', () => {
+    const tiny = [
+      [
+        [-116.5, 54.1],
+        [-116.500001, 54.100001],
+      ],
+    ];
+    const [shp, dbf] = files(
+      dir,
+      [
+        { ...segment, SEG_LENGTH: '1.2345', OUT_DIAMET: '323.900' },
+        { ...segment, PLLICSEGID: '51823' },
+      ],
+      [LINE, tiny],
+    );
+    const out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.equal(out.status, 0, out.stderr);
+    const first = out.stdout.split('\n').find((l) => l.startsWith('"51822"')) ?? '';
+    // The length left unknown, the diameter kept: its zeros change nothing.
+    assert.ok(first.includes(',,"323.9",'), first);
+    const tinyLine = out.stdout.split('\n').find((l) => l.startsWith('"51823"')) ?? '';
+    assert.ok(tinyLine.includes('"{-11650000,5410000,-11650000,5410000}","{}"'), tinyLine);
+  });
+
+  // F-379-2-D1-03: the area is taken from the line as drawn, before thinning.
+  test('sql: a line whose only point in the area thinning would drop still loads', () => {
+    // Its ends about a metre west of the area, its bend about a metre inside: within the 3 m
+    // that thinning drops.
+    const bend = [
+      [
+        [-117.00002, 54],
+        [-116.99999, 54.005],
+        [-117.00002, 54.01],
+      ],
+    ];
+    const [shp, dbf] = files(dir, [segment], [bend]);
+    const out = run('sql', shp, dbf, '-117', '53', '-115', '55', '0', '-');
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stderr, /1 segments in the area, 0 outside it/);
   });
 });
