@@ -228,36 +228,57 @@ describe('merge request: the pieces', () => {
       assert.match(mergeStateProblem(state), /try again/, String(state));
   });
 
-  test("the cloud route in a cloud session, GitHub's own request naming the commit elsewhere", () => {
+  test("a cloud session is recognised; the request is GitHub's own, naming the commit", () => {
     assert.equal(isCloud({ CLAUDE_CODE_REMOTE: 'true' }), true);
     for (const value of [undefined, '', '0', 'false', 'FALSE'])
       assert.equal(isCloud({ CLAUDE_CODE_REMOTE: value }), false, String(value));
-    const where = { repo: REPO, number: 12, nodeId: 'PR_node12', sha: SHA };
-    assert.deepEqual(enableRequest({ ...where, cloud: true }), [
-      'api',
-      '-X',
-      'PUT',
-      `repos/${REPO}/pulls/12/ccr/auto_merge`,
-      '-f',
-      'merge_method=squash',
-    ]);
-    const terminal = enableRequest({ ...where, cloud: false }).join(' ');
+    const terminal = enableRequest({ nodeId: 'PR_node12', sha: SHA }).join(' ');
     assert.match(terminal, /^api graphql /);
     assert.match(terminal, /enablePullRequestAutoMerge/);
     assert.match(terminal, /expectedHeadOid: \$sha/);
     assert.match(terminal, new RegExp(`sha=${SHA}`));
-    assert.doesNotMatch(terminal, /mergePullRequest|pr merge/);
+    assert.doesNotMatch(terminal, /mergePullRequest|pr merge|auto_merge/);
+    assert.match(disableRequest({ nodeId: 'PR_node12' }).join(' '), /disablePullRequestAutoMerge/);
   });
 });
 
 describe('merge request: the operation', () => {
   test('switches automatic merging on for a waiting pull request', async () => {
-    for (const env of [{}, { CLAUDE_CODE_REMOTE: 'true' }]) {
-      const result = await ask({ env });
-      assert.equal(result.code, 0, result.err);
-      assert.match(result.out, /Automatic merging is on for #12 at aaaaaaa/);
-      assert.equal(result.state.requests.length, 1);
-      assert.equal(result.state.requests[0].includes('graphql'), !env.CLAUDE_CODE_REMOTE);
+    const result = await ask({});
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.out, /Automatic merging is on for #12 at aaaaaaa/);
+    assert.equal(result.state.requests.length, 1);
+    assert.equal(result.state.requests[0][1], 'graphql');
+  });
+
+  test('a cloud session checks everything, then stops without asking: the owner merges (F-320-D1-01)', async () => {
+    const env = { CLAUDE_CODE_REMOTE: 'true' };
+    for (const mergeable_state of ['blocked', 'behind', 'clean', 'unstable', 'unknown']) {
+      const result = await ask({ env, pulls: [pullRequest({ mergeable_state })] });
+      assert.equal(result.code, 2, mergeable_state);
+      assert.match(result.err, /does not switch automatic merging on .* #12 at aaaaaaa is ready/);
+      assert.equal(result.state.requests.length, 0);
+      assert.equal(result.state.disables.length, 0);
+    }
+    // Every check still runs first: a refusal comes before the stop.
+    for (const [options, message] of [
+      [{ gate: 1 }, /evidence check/],
+      [{ rules: [] }, /ruleset may be off/],
+      [{ open: { 12: [], 13: ['scripts/review-gate.js'] } }, /#13/],
+      [
+        {
+          pulls: [
+            pullRequest(),
+            pullRequest({ head: { sha: OTHER_SHA, repo: { full_name: REPO } } }),
+          ],
+        },
+        /gained a commit/,
+      ],
+      [{ pulls: [pullRequest({ mergeable_state: 'dirty' })] }, /conflicts/],
+    ]) {
+      const result = await ask({ ...options, env });
+      assert.equal(result.code, 1, String(message));
+      assert.match(result.err, message);
     }
   });
 
@@ -385,7 +406,6 @@ describe('merge request: the operation', () => {
     for (const [options, what] of [
       [{ pushDuring: true }, /head bbbbbbb, checked aaaaaaa/],
       [{ method: 'merge' }, /method merge/],
-      [{ pushDuring: true, env: { CLAUDE_CODE_REMOTE: 'true' } }, /head bbbbbbb/],
     ]) {
       const result = await ask(options);
       assert.equal(result.code, 4);
@@ -401,17 +421,6 @@ describe('merge request: the operation', () => {
     const failed = await ask({ pushDuring: true, disableFails: true });
     assert.equal(failed.code, 4);
     assert.match(failed.err, /Switching it off failed: gh pr merge 12 --disable-auto/);
-    const where = { repo: REPO, number: 12, nodeId: 'PR_node12' };
-    assert.deepEqual(disableRequest({ ...where, cloud: true }), [
-      'api',
-      '-X',
-      'DELETE',
-      `repos/${REPO}/pulls/12/ccr/auto_merge`,
-    ]);
-    assert.match(
-      disableRequest({ ...where, cloud: false }).join(' '),
-      /disablePullRequestAutoMerge/,
-    );
   });
 
   test('a lost answer is read back, and found on', async () => {
@@ -427,13 +436,7 @@ describe('merge request: the operation', () => {
   });
 
   test('a read-back that never succeeds says automatic merging may be on, and how to turn it off', async () => {
-    for (const [env, hint] of [
-      [{}, /gh pr merge 12 --disable-auto/],
-      [
-        { CLAUDE_CODE_REMOTE: 'true' },
-        /gh api -X DELETE repos\/owner\/repo\/pulls\/12\/ccr\/auto_merge/,
-      ],
-    ]) {
+    for (const [env, hint] of [[{}, /gh pr merge 12 --disable-auto/]]) {
       const result = await ask({ readBackFails: 99, env });
       assert.equal(result.code, 4);
       assert.match(result.err, /MAY be on/);

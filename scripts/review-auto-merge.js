@@ -3,9 +3,9 @@
 //
 //   node scripts/review-auto-merge.js <pull request number>
 //
-// The one operation Claude uses to ask for a merge, the same in a terminal and in a cloud session. It
-// can only switch GitHub's automatic merging on; it never merges. GitHub then merges once every
-// required check passes. Before it asks, it checks, itself, each thing the rules require:
+// The one operation Claude uses to ask for a merge. It can only switch GitHub's automatic merging on;
+// it never merges. GitHub then merges once every required check passes. Before it asks, it checks,
+// itself, each thing the rules require:
 //   1. the pull request is open, not a draft, into `main`, from this repository;
 //   2. its head is the commit checked out here, with nothing uncommitted;
 //   3. the evidence check passes for that commit (scripts/review-gate.js);
@@ -13,11 +13,18 @@
 //      time: the ruleset was once found switched off, 2026-12-02);
 //   5. no other open pull request changes the merge rules (F-151-R2-01);
 //   6. GitHub could not merge it now (a check pending or failing, or not up to date), read last.
-// The request itself is GitHub's own "enable auto-merge", which GitHub refuses when the pull request
-// could merge at the moment of the call (seen in a cloud session on 2026-12-02, F-320-D1-01), so it
-// never merges at once. Never `gh pr merge --auto`: when GitHub could merge, it merges at once.
+// The request itself is GitHub's own GraphQL "enable auto-merge", naming the checked commit
+// (expectedHeadOid), which GitHub refuses when the pull request could merge at the moment of the call,
+// so it never merges at once. Never `gh pr merge --auto`: when GitHub could merge, it merges at once.
+//
+// In a cloud session it checks all of the above and then stops (exit 2): the pull request is ready,
+// and the owner merges. A cloud session cannot reach GitHub's GraphQL, and its own route to automatic
+// merging names no commit and cannot be shown to refuse at the moment a pull request becomes
+// mergeable (F-320-D1-01, D1-02; the owner, 2026-12-02); GitHub also refuses it for a draft, so a draft
+// cannot hold the pull request while it is asked (tried 2026-12-02).
 //
 // Exit codes: 0 automatic merging is on (or already was); 1 refused before asking, nothing changed;
+// 2 a cloud session: everything checked, nothing asked, the owner merges;
 // 3 GitHub refused the request, nothing changed; 4 the request was sent but its result could not be
 // confirmed, so automatic merging may be on; 5 the pull request was merged, which this operation must
 // never do (F-320's assumption is broken: tell the owner at once).
@@ -107,7 +114,7 @@ export function mergeStateProblem(state) {
   }
 }
 
-/** A cloud session (Claude Code on the web) uses the session's own route; a terminal uses GitHub's. */
+/** A cloud session (Claude Code on the web), which stops before asking. */
 export const isCloud = (env) =>
   Boolean(env.CLAUDE_CODE_REMOTE) && !/^(0|false)$/i.test(env.CLAUDE_CODE_REMOTE);
 
@@ -115,36 +122,25 @@ const ENABLE_MUTATION =
   'mutation($id: ID!, $sha: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH, expectedHeadOid: $sha}) { clientMutationId } }';
 
 /** The command that asks GitHub to switch automatic merging on (gh's arguments). */
-export function enableRequest({ cloud, repo, number, nodeId, sha }) {
-  return cloud
-    ? [
-        'api',
-        '-X',
-        'PUT',
-        `repos/${repo}/pulls/${number}/ccr/auto_merge`,
-        '-f',
-        'merge_method=squash',
-      ]
-    : [
-        'api',
-        'graphql',
-        '-f',
-        `query=${ENABLE_MUTATION}`,
-        '-f',
-        `id=${nodeId}`,
-        '-f',
-        `sha=${sha}`,
-      ];
+export function enableRequest({ nodeId, sha }) {
+  return [
+    'api',
+    'graphql',
+    '-f',
+    `query=${ENABLE_MUTATION}`,
+    '-f',
+    `id=${nodeId}`,
+    '-f',
+    `sha=${sha}`,
+  ];
 }
 
 const DISABLE_MUTATION =
   'mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }';
 
 /** The command that switches it off again (gh's arguments). */
-export function disableRequest({ cloud, repo, number, nodeId }) {
-  return cloud
-    ? ['api', '-X', 'DELETE', `repos/${repo}/pulls/${number}/ccr/auto_merge`]
-    : ['api', 'graphql', '-f', `query=${DISABLE_MUTATION}`, '-f', `id=${nodeId}`];
+export function disableRequest({ nodeId }) {
+  return ['api', 'graphql', '-f', `query=${DISABLE_MUTATION}`, '-f', `id=${nodeId}`];
 }
 
 /**
@@ -156,10 +152,7 @@ export const isDefiniteRefusal = (message) =>
   /\(HTTP 4(?!08|29)\d\d\)/.test(message) || /^GraphQL: /m.test(message);
 
 /** The command that switches it off again, for the message after an unconfirmed request. */
-const disableHint = (cloud, repo, number) =>
-  cloud
-    ? `gh api -X DELETE repos/${repo}/pulls/${number}/ccr/auto_merge`
-    : `gh pr merge ${number} --disable-auto`;
+const disableHint = (number) => `gh pr merge ${number} --disable-auto`;
 
 /**
  * Everything the operation does, with git, gh, the gate and the clock given as `io` so the tests run
@@ -271,15 +264,20 @@ async function ask(args, io) {
     io.out(`Automatic merging is already on for #${number}; nothing changed.`);
     return 0;
   }
+  if (last.mergeable_state === 'dirty') throw new Refusal(mergeStateProblem('dirty'));
+  if (isCloud(io.env))
+    throw new Refusal(
+      `a cloud session does not switch automatic merging on (F-320). Everything else is checked: #${number} at ${sha.slice(0, 7)} is ready; say so, and the owner merges once \`check\` and \`Merge policy\` pass.`,
+      2,
+    );
   const stateWrong = mergeStateProblem(last.mergeable_state);
   if (stateWrong) throw new Refusal(stateWrong);
 
   // The request. From here on, a failure may have left automatic merging on (F-320-D1-04).
-  const cloud = isCloud(io.env);
   let refused = null;
   let definite = false;
   try {
-    io.gh(enableRequest({ cloud, repo, number, nodeId: last.node_id, sha }));
+    io.gh(enableRequest({ nodeId: last.node_id, sha }));
   } catch (error) {
     refused = String(error.message).trim().split('\n')[0];
     definite = isDefiniteRefusal(String(error.message));
@@ -306,8 +304,8 @@ async function ask(args, io) {
       );
       return 0;
     }
-    // On, but for another commit (a push arrived between the last read and the request: the cloud
-    // route cannot name the commit, F-320-D1-02) or another method: switched off again at once.
+    // On, but for another commit or another method (GitHub's expectedHeadOid should make this
+    // impossible): switched off again at once.
     // GitHub refused this request, so whatever is on was not switched on by it (the owner, perhaps):
     // left as it is, for the owner to look at (F-320-R2-01).
     if (after.auto_merge && refused !== null && definite)
@@ -318,13 +316,13 @@ async function ask(args, io) {
     if (after.auto_merge) {
       let off = false;
       try {
-        io.gh(disableRequest({ cloud, repo, number, nodeId: last.node_id }));
+        io.gh(disableRequest({ nodeId: last.node_id }));
         off = true;
       } catch {
         // Left on; the message says how to switch it off.
       }
       throw new Refusal(
-        `automatic merging came on for #${number}, but not as asked (method ${after.auto_merge.merge_method}, head ${String(after.head?.sha).slice(0, 7)}, checked ${sha.slice(0, 7)}). ${off ? 'It was switched off again; look at the pull request, then run this again.' : `Switching it off failed: ${disableHint(cloud, repo, number)}`}`,
+        `automatic merging came on for #${number}, but not as asked (method ${after.auto_merge.merge_method}, head ${String(after.head?.sha).slice(0, 7)}, checked ${sha.slice(0, 7)}). ${off ? 'It was switched off again; look at the pull request, then run this again.' : `Switching it off failed: ${disableHint(number)}`}`,
         4,
       );
     }
@@ -336,12 +334,12 @@ async function ask(args, io) {
     throw new Refusal(
       refused === null
         ? `GitHub accepted the request but #${number} shows no automatic merging. Look at the pull request before anything else.`
-        : `the request's answer was lost (${refused}) and #${number} shows no automatic merging yet: it MAY still come on. Look at the pull request again in a minute; to turn it off: ${disableHint(cloud, repo, number)}`,
+        : `the request's answer was lost (${refused}) and #${number} shows no automatic merging yet: it MAY still come on. Look at the pull request again in a minute; to turn it off: ${disableHint(number)}`,
       4,
     );
   }
   throw new Refusal(
-    `the request was sent${refused === null ? '' : ` (answer: ${refused})`} but #${number} could not be read back: automatic merging MAY be on. Look at the pull request; to turn it off: ${disableHint(cloud, repo, number)}`,
+    `the request was sent${refused === null ? '' : ` (answer: ${refused})`} but #${number} could not be read back: automatic merging MAY be on. Look at the pull request; to turn it off: ${disableHint(number)}`,
     4,
   );
 }
