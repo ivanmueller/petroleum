@@ -13,7 +13,7 @@ A project's cloud threads load `CLAUDE.md`, `AGENTS.md` and the repository's ski
 | Push to `main`, force push to it, merge with `--admin` | Yes: the rules on `main` (no force push, nobody bypassing, checks required) | Nothing needed |
 | Merge without review evidence | Yes: the `check` and `Merge policy` checks | Nothing needed |
 | An approval written by a session (the label) | Once F-337 merges, if GitHub marks a session's label | **F-337:** the label alone approves, and the Merge policy refuses one made through any GitHub app. GitHub marks what a session does as done through the Claude app (`performed_via_github_app`, seen on pull requests #14, #70 and #74 to #76); the owner's own labels are unmarked. Not yet seen: a label added by a session marked |
-| A write to the hosted database through the Supabase connector | No | **F-369:** the connector made read-only; until then, no SQL in threads without the owner's word |
+| A write to the hosted database through the Supabase connector | Once the owner's F-369 steps are done: the connector `SupabaseRead` runs every query as Supabase's read-only user | **F-369:** until the old `Supabase` connector is removed, existing threads are retired or seen without it, and a new standalone session and a new thread both read through `SupabaseRead`, no SQL in threads without the owner's word |
 | A loader started by hand | Partly: loads take the lock and check themselves | The project instructions |
 | Secrets, variables, the rules on `main` | Probably (the Claude app's rights); not verified | To check, with F-368 (F-337 did not check it) |
 
@@ -59,7 +59,7 @@ NEVER
 - Merge any way but automatic merging; never --admin, never force-push, never push to main.
 - Start a workflow by hand (loads write data): ask the owner.
 - Change secrets, variables, rulesets, environments or repository settings.
-- Change the hosted database: no SQL that writes, no migration applied by hand. Until F-369 makes the Supabase connector read-only, ask the owner in the thread before running any SQL at all.
+- Change the hosted database: no SQL that writes, no migration applied by hand. Read SQL only through the connector `SupabaseRead`, after the checks of `docs/AI_WORKFLOW.md` ("Reading the hosted database"), and only once `docs/HANDOFF.md` says F-369's switch-over has been seen in a thread; until then, ask the owner in the thread before running any SQL at all.
 - Put real records (rows from the publishers' files or the database) in Git, logs, prompts or anything given to Codex. Tests use made-up records.
 
 WHEN BLOCKED
