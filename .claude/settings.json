@@ -75,6 +75,18 @@
       "PowerShell(npx wrangler deploy:*)",
       "PowerShell(pnpm --filter @grain/api exec wrangler deploy:*)",
       "PowerShell(supabase db push:*)",
+      "mcp__Supabase__apply_migration",
+      "mcp__Supabase__deploy_edge_function",
+      "mcp__Supabase__create_edge_function_secret",
+      "mcp__Supabase__create_project",
+      "mcp__Supabase__pause_project",
+      "mcp__Supabase__restore_project",
+      "mcp__Supabase__create_branch",
+      "mcp__Supabase__delete_branch",
+      "mcp__Supabase__merge_branch",
+      "mcp__Supabase__reset_branch",
+      "mcp__Supabase__rebase_branch",
+      "mcp__Supabase__update_storage_config",
       "mcp__SupabaseRead__apply_migration",
       "mcp__SupabaseRead__deploy_edge_function",
       "mcp__SupabaseRead__create_edge_function_secret",
@@ -86,22 +98,8 @@
       "mcp__SupabaseRead__merge_branch",
       "mcp__SupabaseRead__reset_branch",
       "mcp__SupabaseRead__rebase_branch",
-      "mcp__SupabaseRead__update_storage_config"
-    ],
-    "ask": [
-      "mcp__Supabase__apply_migration",
-      "mcp__Supabase__create_branch",
-      "mcp__Supabase__create_edge_function_secret",
-      "mcp__Supabase__create_project",
-      "mcp__Supabase__delete_branch",
-      "mcp__Supabase__deploy_edge_function",
-      "mcp__Supabase__execute_sql",
-      "mcp__Supabase__merge_branch",
-      "mcp__Supabase__pause_project",
-      "mcp__Supabase__rebase_branch",
-      "mcp__Supabase__reset_branch",
-      "mcp__Supabase__restore_project",
-      "mcp__Supabase__update_storage_config"
+      "mcp__SupabaseRead__update_storage_config",
+      "mcp__Supabase__execute_sql"
     ]
   },
   "hooks": {

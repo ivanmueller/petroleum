@@ -30,20 +30,13 @@ const WRITES = [
   'update_storage_config',
 ];
 
-test('every tool that writes is refused on the read-only connector', () => {
-  for (const tool of WRITES)
-    assert.ok(permissions.deny.includes(`mcp__SupabaseRead__${tool}`), tool);
-});
-
-// The owner keeps the full-access connector (2026-12-02): each of its calls that can write asks the
-// owner first, its SQL too (it reads and writes alike); none is allowed or refused outright.
-test('every call of the full-access connector that can write asks the owner first', () => {
-  for (const tool of [...WRITES, 'execute_sql']) {
-    const rule = `mcp__Supabase__${tool}`;
-    assert.ok(permissions.ask.includes(rule), rule);
-    assert.ok(!permissions.allow.includes(rule) && !permissions.deny.includes(rule), rule);
+test('every tool that writes is refused on both Supabase connectors, and the old one runs no SQL', () => {
+  for (const server of ['Supabase', 'SupabaseRead']) {
+    for (const tool of WRITES) {
+      assert.ok(permissions.deny.includes(`mcp__${server}__${tool}`), `${server} ${tool}`);
+    }
   }
-  assert.ok(!permissions.allow.some((rule) => rule.startsWith('mcp__Supabase__')));
+  assert.ok(permissions.deny.includes('mcp__Supabase__execute_sql'));
 });
 
 // F-369-R1-01: no log or advisor tool (sign-in logs hold account identifiers and addresses).
