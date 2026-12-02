@@ -200,6 +200,9 @@ export async function readLayer(key, service, pause = () => sleep(300)) {
   // A refusal already made is final; the count is asked again only of an answer that could
   // load (F-365-3-R2-02).
   if (refused.length > 0) return result({ expected, read });
+  // A read already short of the first count is refused as it stands, whatever the closing
+  // count does (the Codex bot on #88).
+  if (read !== expected) return result({ short: true, expected, read });
   const again = await service.count();
   if (again === MALFORMED) return result({ malformed: true, expected, read });
   return result({ short: read !== expected || again !== expected, expected, again, read });

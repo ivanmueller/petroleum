@@ -240,9 +240,16 @@ describe('fetch: a shape not read, or an answer cut short, loads nothing (F-365-
       none,
     );
     assert.deepEqual(sent, [0, 1000, 2000, 2001]);
+    assert.match(refusalOf('freehold', result) ?? '', /counted 2000 shapes and sent 2001/);
+    // Read as counted, yet counted differently after: refused too.
+    const changed = await readLayer(
+      'freehold',
+      service({ counts: [1000, 1001], items: many(1000) }),
+      none,
+    );
     assert.match(
-      refusalOf('freehold', result) ?? '',
-      /counted 2000 shapes \(then 2001\) and sent 2001/,
+      refusalOf('freehold', changed) ?? '',
+      /counted 1000 shapes \(then 1001\) and sent 1000/,
     );
   });
 
@@ -330,6 +337,23 @@ describe('fetch: a shape not read, or an answer cut short, loads nothing (F-365-
       none,
     );
     assert.match(refusalOf('offset_notices', stopped) ?? '', /record 1 \(shape\)/);
+  });
+
+  test('a short read stands when the closing count then fails (the Codex bot on #88)', async () => {
+    let counts = 0;
+    const result = await readLayer(
+      'freehold',
+      {
+        count: () => {
+          counts += 1;
+          return counts === 1 ? Promise.resolve(2) : Promise.reject(new Error('down'));
+        },
+        page: (offset) => Promise.resolve(offset === 0 ? many(1) : []),
+      },
+      none,
+    );
+    assert.equal(counts, 1);
+    assert.match(refusalOf('freehold', result) ?? '', /counted 2 shapes and sent 1/);
   });
 
   test('a shape not read is named by its position in the whole answer and why', async () => {
