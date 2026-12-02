@@ -61,7 +61,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 - **Saved areas** (and lists and notes) belong to the person's company and are seen only by its people.
 - **Alerts** on a saved area: something new in it, such as a licence, a land sale parcel or a transfer. **In the app and by email,** the owner's answer.
-- **What it needs:** stored per company, so new tables under the database rules (row level security, denials tested); email sent from the Worker through an outside sending service, which is a new outside service: a recorded decision, its own key, and a high-risk review (rules 13 and 9). **The owner, 2026-12-01:** a new licence, a licence transfer or a land sale parcel in a saved area raises an alert; each shows in the app at once, and email goes out as one daily digest. **Later:** a new drilling licence for a new well, so a person knows when a company starts drilling somewhere new.
+- **What it needs:** stored per company, so new tables under the database rules (row level security, denials tested); email sent from the Worker through an outside sending service, which is a new outside service: a recorded decision, its own key, and a high-risk review (rules 13 and 9). **The owner, 2026-12-01:** a new licence, a licence transfer or a land sale parcel in a saved area raises an alert; each shows in the app at once, and email goes out as one daily digest. **Later:** a separate alert when a new well licence goes to a company that held none in that area before, so a person knows when a company starts drilling somewhere new (the owner: "new drill license for new well"; this reading to be confirmed with the owner). Any new well licence in the area already raises the first kind.
 
 ## 8. Exports
 
