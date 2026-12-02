@@ -19,6 +19,10 @@ export interface SectionPart {
   section: number;
   /** [u0, v0, u1, v1], each from 0 to 1. */
   rect: [number, number, number, number];
+  /** The legal subdivision named, 1 to 16; null for a whole, half or quarter section. */
+  lsd: number | null;
+  /** The half or quarter named (of the section, or of the legal subdivision); '' for none. */
+  part: string;
 }
 
 type Rect = [number, number, number, number];
@@ -85,6 +89,8 @@ export function landKeyPart(key: string): SectionPart | null {
     township: Number(township),
     section: sec,
     rect,
+    lsd: lsd === undefined ? null : Number(lsd),
+    part: part ?? '',
   };
 }
 
@@ -202,17 +208,24 @@ export function ringHasArea(points: readonly (readonly [number, number])[]): boo
 /** Why a section's outline from the grid is not read (F-363). */
 export type SectionUnreadable = 'pieces' | 'holes' | 'no-area' | 'not-readable';
 
+/** A section's outline as the grid answers it, and its four corners (F-364). */
+export interface SectionOutline {
+  corners: SectionCorners;
+  /** The outer ring, closed, as the grid gave it. */
+  ring: [number, number][];
+}
+
 /**
- * A section's four corners from the grid's GeoJSON geometry (F-363), or why it is not read:
+ * A section's outline from the grid's GeoJSON geometry (F-363, F-364), or why it is not read:
  * `pieces` for a section answered in several separate pieces (their corners together would
  * enclose land between the pieces that is not in the section, F-363-D1-01); `holes` for an
  * outline with land cut out of it (a part of the section placed by its corners could lie in the
  * hole, F-363-R1-01); `no-area` for an outer ring that is not closed, has fewer than three
  * distinct points or encloses no area, or whose four corners enclose none, counter-clockwise
  * (F-363-D1-02, R1-02); `not-readable` for anything else. A multipolygon of one piece is that
- * piece.
+ * piece. A legal subdivision's outline is read by the same rules.
  */
-export function readSectionGeometry(geometry: unknown): SectionCorners | SectionUnreadable {
+export function readSectionOutline(geometry: unknown): SectionOutline | SectionUnreadable {
   if (typeof geometry !== 'object' || geometry === null) return 'not-readable';
   const { type, coordinates } = geometry as { type?: unknown; coordinates?: unknown };
   if (!Array.isArray(coordinates)) return 'not-readable';
@@ -244,8 +257,80 @@ export function readSectionGeometry(geometry: unknown): SectionCorners | Section
   // The four corners, south-west, south-east, north-east, north-west, run counter-clockwise
   // around an area: a narrow diagonal outline can give two corners twice (R1-02).
   if (ringTwiceArea([...corners, corners[0]]) < MIN_TWICE_AREA) return 'no-area';
-  return corners;
+  return { corners, ring: points };
 }
+
+/** A section's four corners from the grid's GeoJSON geometry, or why it is not read (F-363). */
+export function readSectionGeometry(geometry: unknown): SectionCorners | SectionUnreadable {
+  const read = readSectionOutline(geometry);
+  return typeof read === 'string' ? read : read.corners;
+}
+
+/** One square mile in square metres: a section as surveyed, before road allowances (F-364). */
+export const SECTION_NOMINAL_AREA = 2_589_988;
+/** A section smaller than this share of a nominal one is placed from its subdivisions. */
+export const SECTION_LEAST_SHARE = 0.9;
+/** The smallest legal subdivision at least this share of the largest, or the section is uneven. */
+export const LSD_LEAST_SHARE = 0.95;
+/** How far an area may differ from the one it is compared with (1%). */
+export const AREA_TOLERANCE = 0.01;
+
+/**
+ * What the grid counts of one section's legal subdivisions (F-364), from its statistics: how
+ * many, the lowest and highest number and their sum, the smallest and largest one's area and
+ * their summed area (the grid's own area, square metres).
+ */
+export interface SectionInventory {
+  count: number;
+  lowest: number;
+  highest: number;
+  numberSum: number;
+  smallest: number;
+  largest: number;
+  area: number;
+}
+
+function within(a: number, b: number): boolean {
+  return Math.abs(a - b) <= AREA_TOLERANCE * Math.abs(b);
+}
+
+/**
+ * Whether a section may be placed by its four corners, as sixteen equal legal subdivisions
+ * (F-364, F-364-D1-01): only when the grid counts sixteen of them, numbered 1 to 16, the smallest
+ * at least `LSD_LEAST_SHARE` of the largest, together within 1% of the section's own area; the
+ * section at least `SECTION_LEAST_SHARE` of a nominal one; and its outline within 1% of the
+ * area of its four corners' quadrilateral (an L shape, a cut corner). Every other section is
+ * placed from the grid's own legal subdivisions. `area` is the section's area as the grid gives
+ * it, square metres; `inventory` undefined when the grid's count is not known.
+ */
+export function placedByCorners(
+  outline: SectionOutline,
+  area: number,
+  inventory: SectionInventory | undefined,
+): boolean {
+  if (inventory === undefined) return false;
+  const { count, lowest, highest, numberSum, smallest, largest } = inventory;
+  if (count !== 16 || lowest !== 1 || highest !== 16 || numberSum !== 136) return false;
+  if (![area, smallest, largest, inventory.area].every((v) => Number.isFinite(v) && v > 0))
+    return false;
+  if (smallest < LSD_LEAST_SHARE * largest) return false;
+  if (!within(inventory.area, area)) return false;
+  if (area < SECTION_LEAST_SHARE * SECTION_NOMINAL_AREA) return false;
+  const quadrilateral = ringTwiceArea([...outline.corners, outline.corners[0]]);
+  return within(Math.abs(ringTwiceArea(outline.ring)), quadrilateral);
+}
+
+/**
+ * A section placed from the grid's own legal subdivisions (F-364): its outline, and each legal
+ * subdivision the grid has, by number, with its outline.
+ */
+export interface SectionSubdivided {
+  outline: [number, number][];
+  lsds: ReadonlyMap<number, [number, number][]>;
+}
+
+/** A section as `placeParcel` places it: by its four corners, or from its subdivisions. */
+export type PlacedSection = SectionCorners | SectionSubdivided;
 
 /** The outline of a part of a section, as a closed ring to five decimals (about a metre). */
 export function sectionPartRing(corners: SectionCorners, rect: Rect): [number, number][] {
@@ -540,34 +625,89 @@ export interface PlacedParcel {
   /** How many of its land keys were placed, of how many. */
   placed: number;
   of: number;
+  /**
+   * Whether a part of it was placed by working it out rather than from the grid's own outline:
+   * a half or quarter of a legal subdivision of a section placed from its subdivisions (F-364).
+   */
+  approximate: boolean;
+}
+
+/** Whether rectangle `inner` lies in rectangle `outer` (fractions of a section, exact). */
+function inside(inner: Rect, outer: Rect): boolean {
+  return (
+    inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3]
+  );
+}
+
+/**
+ * The rings of a land key on a section placed from its subdivisions (F-364), and whether they
+ * were worked out: the whole section is its outline; a half, a quarter or a legal subdivision is
+ * the grid's outline of each subdivision lying in it that the grid has (a quarter on a fragment is
+ * the subdivisions it has); a half or quarter of a legal subdivision is placed on that
+ * subdivision's four corners, worked out. Empty when the grid has none of it.
+ */
+function subdividedRings(
+  section: SectionSubdivided,
+  part: SectionPart,
+): { rings: [number, number][][]; approximate: boolean } {
+  if (part.lsd === null && part.part === '')
+    return { rings: [section.outline], approximate: false };
+  if (part.lsd !== null && part.part !== '') {
+    const ring = section.lsds.get(part.lsd);
+    const outline = ring ? readSectionOutline({ type: 'Polygon', coordinates: [ring] }) : null;
+    const rect = partOf([0, 0, 1, 1], part.part);
+    if (!outline || typeof outline === 'string' || !rect) return { rings: [], approximate: false };
+    return { rings: [sectionPartRing(outline.corners, rect)], approximate: true };
+  }
+  const rings: [number, number][][] = [];
+  for (let n = 1; n <= 16; n += 1) {
+    const cell = lsdRect(n);
+    const ring = section.lsds.get(n);
+    if (cell && ring && inside(cell, part.rect)) rings.push(ring);
+  }
+  return { rings, approximate: false };
 }
 
 /**
  * A parcel's land on the grid of sections given; null when none of its land is on it (the
- * parcel lies outside the area loaded, or its keys cannot be read).
+ * parcel lies outside the area loaded, or its keys cannot be read). A section given by its four
+ * corners places each part of it by its fractions; one given with its subdivisions places each
+ * part from them (F-364).
  */
 export function placeParcel(
   lands: readonly string[],
-  sections: ReadonlyMap<string, SectionCorners>,
+  sections: ReadonlyMap<string, PlacedSection>,
 ): PlacedParcel | null {
   const shape: [number, number][][][] = [];
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
   let north = -Infinity;
+  let placed = 0;
+  let approximate = false;
   for (const key of lands) {
     const part = landKeyPart(key);
-    const corners = part ? sections.get(sectionKey(part)) : undefined;
-    if (!part || !corners) continue;
-    const ring = sectionPartRing(corners, part.rect);
-    for (const [x, y] of ring) {
-      west = Math.min(west, x);
-      east = Math.max(east, x);
-      south = Math.min(south, y);
-      north = Math.max(north, y);
+    const section = part ? sections.get(sectionKey(part)) : undefined;
+    if (!part || !section) continue;
+    let rings: [number, number][][];
+    if (Array.isArray(section)) rings = [sectionPartRing(section, part.rect)];
+    else {
+      const read = subdividedRings(section, part);
+      rings = read.rings;
+      if (read.approximate) approximate = true;
     }
-    shape.push([ring]);
+    if (rings.length === 0) continue;
+    placed += 1;
+    for (const ring of rings) {
+      for (const [x, y] of ring) {
+        west = Math.min(west, x);
+        east = Math.max(east, x);
+        south = Math.min(south, y);
+        north = Math.max(north, y);
+      }
+      shape.push([ring]);
+    }
   }
   if (shape.length === 0) return null;
-  return { shape, bounds: [west, south, east, north], placed: shape.length, of: lands.length };
+  return { shape, bounds: [west, south, east, north], placed, of: lands.length, approximate };
 }
