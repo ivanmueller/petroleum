@@ -12,9 +12,6 @@ const READS = [
   'list_tables',
   'list_migrations',
   'list_extensions',
-  'get_advisors',
-  'get_logs',
-  'query_logs',
   'search_docs',
   'get_project_url',
 ];
@@ -42,6 +39,7 @@ test('every tool that writes is refused on both Supabase connectors, and the old
   assert.ok(permissions.deny.includes('mcp__Supabase__execute_sql'));
 });
 
+// F-369-R1-01: no log or advisor tool (sign-in logs hold account identifiers and addresses).
 test('only the read-only connector is allowed without a prompt, and only its read tools', () => {
   const database = permissions.allow.filter((rule) => /^mcp__/.test(rule));
   assert.deepEqual([...database].sort(), READS.map((tool) => `mcp__SupabaseRead__${tool}`).sort());

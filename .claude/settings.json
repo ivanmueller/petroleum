@@ -11,9 +11,6 @@
       "mcp__SupabaseRead__list_tables",
       "mcp__SupabaseRead__list_migrations",
       "mcp__SupabaseRead__list_extensions",
-      "mcp__SupabaseRead__get_advisors",
-      "mcp__SupabaseRead__get_logs",
-      "mcp__SupabaseRead__query_logs",
       "mcp__SupabaseRead__search_docs",
       "mcp__SupabaseRead__get_project_url"
     ],
