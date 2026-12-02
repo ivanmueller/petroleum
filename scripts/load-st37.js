@@ -29,7 +29,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { TextDecoder } from 'node:util';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { URLSearchParams, pathToFileURL } from 'node:url';
 
 import {
@@ -264,7 +264,23 @@ function mainCodes(argv) {
   process.stdout.write(codesSql(list, sourceUrl, date));
 }
 
-const readFeatures = (file) => JSON.parse(readFileSync(file, 'utf8')).features ?? [];
+/**
+ * A layer's records from the GeoJSON ogr2ogr wrote. A file that is not a feature collection with
+ * a list of features cannot be read and refuses the load (F-365-2-D1-03); an empty list is read.
+ */
+export function readFeatures(file) {
+  let json;
+  try {
+    json = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    json = null;
+  }
+  if (json?.type !== 'FeatureCollection' || !Array.isArray(json.features)) {
+    console.error(`${basename(file)} is not a list of features; nothing was loaded.`);
+    process.exit(1);
+  }
+  return json.features;
+}
 
 /**
  * The formation's licences: those of its production strings, and those Petrinex's file says
@@ -274,16 +290,23 @@ export function pick(formation, poolStrings, licenceCsv) {
   const planned = st37FormationLicences(licenceCsv, formation);
   const licences = new Set(planned.keys());
   let inPools = 0;
-  for (const f of poolStrings) {
+  // F-365-2-D1-01: a string in the formation's pools whose licence cannot be read would drop its
+  // well without a word; it refuses the load, named by its position in the file.
+  const refused = [];
+  for (const [i, f] of poolStrings.entries()) {
     const pool = f.properties?.Pool_Code;
     const raw = f.properties?.Well_Licence_Number;
     const licence = typeof raw === 'string' ? raw.trim() : '';
     if (typeof pool !== 'number' || pool < formation.poolFrom || pool > formation.poolTo) continue;
-    if (!/^[0-9A-Z]{1,9}$/.test(licence)) continue;
+    if (!/^[0-9A-Z]{1,9}$/.test(licence)) {
+      refused.push(i + 1);
+      continue;
+    }
     inPools += 1;
     licences.add(licence);
   }
   return {
+    refused,
     // One licence a line, under a header: ogr2ogr joins the ST37 layers to it.
     csv: ['licence', ...[...licences].sort(), ''].join('\n'),
     licences: Object.fromEntries(planned),
@@ -337,6 +360,15 @@ function mainPick(argv) {
     process.exit(2);
   }
   const picked = pick(formation, readFeatures(poolFile), readFileSync(licenceFile, 'utf8'));
+  if (picked.refused.length > 0) {
+    const named = picked.refused.slice(0, NAMED).map((n) => `record ${String(n)}`);
+    const more =
+      picked.refused.length > NAMED ? `, and ${String(picked.refused.length - NAMED)} more` : '';
+    console.error(
+      `${String(picked.refused.length)} production string(s) in the ${formation.name}'s pools have no licence that can be read: ${named.join('; ')}${more} of the pool file; nothing was loaded.`,
+    );
+    process.exit(1);
+  }
   console.error(
     `${formation.name}: ${String(picked.count)} licences (${String(picked.inPools)} production strings in its pools, ${String(picked.aimed)} licences aimed at it).`,
   );
@@ -388,7 +420,7 @@ async function main(argv) {
   const licences = formation
     ? new Map(Object.entries(JSON.parse(readFileSync(join(dir, 'licences.json'), 'utf8'))))
     : new Map();
-  const { wells, skipped } = buildSt37Wells(
+  const { wells, refused } = buildSt37Wells(
     {
       surface: read('surface.geojson'),
       bottom: read('bottom.geojson'),
@@ -398,10 +430,28 @@ async function main(argv) {
     formation ? ALBERTA : area,
     licences,
   );
+  if (refused.length > 0) {
+    // F-365-2: a record that cannot be read refuses the load, named by its layer, its position
+    // in the file cut from the AER's geodatabase, and why; never by what it holds.
+    const counts = new Map();
+    for (const r of refused) {
+      const key = `${r.layer} ${r.reason}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const byReason = [...counts].map(([key, n]) => `${key}: ${String(n)}`).join(', ');
+    const named = refused
+      .slice(0, NAMED)
+      .map((r) => `${r.layer} record ${String(r.record)} (${r.reason})`);
+    const more = refused.length > NAMED ? `, and ${String(refused.length - NAMED)} more` : '';
+    console.error(
+      `${String(refused.length)} ST37 record(s) cannot be read (${byReason}): ${named.join('; ')}${more}; positions are in the files cut from the AER's geodatabase. Nothing was loaded.`,
+    );
+    process.exit(1);
+  }
   const withPaths = wells.filter((w) => w.path !== null).length;
   const withDepths = wells.filter((w) => w.path3d !== null).length;
   console.error(
-    `ST37: ${String(wells.length)} wells in ${formation ? `the ${formation.name}` : 'the area'} (${String(withPaths)} with drilled paths, ${String(withDepths)} with depths along the path), ${String(skipped)} records skipped as unreadable.`,
+    `ST37: ${String(wells.length)} wells in ${formation ? `the ${formation.name}` : 'the area'} (${String(withPaths)} with drilled paths, ${String(withDepths)} with depths along the path); every record read.`,
   );
   if (wells.length === 0) {
     console.error('No wells: nothing to load.');

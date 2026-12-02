@@ -169,7 +169,8 @@ function text(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim().replace(/\s+/g, ' ');
   if (trimmed === '' || trimmed.toLowerCase() === 'not applicable') return null;
-  return trimmed.slice(0, max);
+  // Longer than its column: unknown, never cut (F-365-2).
+  return trimmed.length <= max ? trimmed : null;
 }
 
 /** CRUDE OIL → Crude oil; words the AER writes in capitals, in sentence case. */
@@ -234,6 +235,30 @@ function pointOf(feature: St37Feature): [number, number] | null {
   if (g?.type !== 'Point' || !Array.isArray(g.coordinates)) return null;
   const [lon, lat] = g.coordinates as unknown[];
   return point(lon, lat);
+}
+
+/**
+ * Whether a drilled path's geometry can be read: a line or lines of vertices that each give a
+ * point in Alberta. A readable path whose vertices are all one point is a vertical well.
+ */
+function pathReadable(feature: St37Feature): boolean {
+  const g = feature.geometry;
+  if (!g || !Array.isArray(g.coordinates)) return false;
+  const parts =
+    g.type === 'LineString'
+      ? [g.coordinates as unknown[]]
+      : g.type === 'MultiLineString'
+        ? (g.coordinates as unknown[][])
+        : null;
+  if (!parts || parts.length === 0) return false;
+  for (const part of parts) {
+    // Two vertices at least, before repeats are dropped: a vertical well repeats its point.
+    if (!Array.isArray(part) || part.length < 2) return false;
+    for (const vertex of part) {
+      if (!Array.isArray(vertex) || !point(vertex[0], vertex[1])) return false;
+    }
+  }
+  return true;
 }
 
 /** The path's vertices, from the surface down, without repeats; null when unusable. */
@@ -411,26 +436,50 @@ function licenceOf(value: unknown): string | null {
   return t && /^[0-9A-Z]{1,9}$/.test(t) ? t : null;
 }
 
+/** The layer a refused ST37 record is in (F-365-2). */
+export type St37Layer = 'bottom' | 'surface' | 'path' | 'string';
+/** Why an ST37 record is not read (F-365-2). */
+export type St37Refusal = 'uwi' | 'licence' | 'point' | 'repeated' | 'differs' | 'line';
+export interface St37Refused {
+  layer: St37Layer;
+  /** The record's position in its layer's file, from 1. */
+  record: number;
+  reason: St37Refusal;
+}
+
 /**
  * One row per well whose surface or bottom hole lies in the area. A well is the bottom-hole
  * record of a UWI; its surface location comes from its licence's surface hole, its status from
  * its production string (the most active when it has several), its path from the drilled path
- * of the same UWI. Records that cannot be read are counted in `skipped`, never guessed.
+ * of the same UWI. A record that cannot be read is listed in `refused`, by layer, position and
+ * reason, never guessed; any refusal refuses the load (F-365-2, the rule of 2026-12-01). Every
+ * record given counts, inside the area or not: the layers come already cut to what the load
+ * asked for.
  */
 export function buildSt37Wells(
   layers: St37Layers,
   area: St37Area,
   licences: ReadonlyMap<string, St37Licence> = new Map(),
-): { wells: St37Well[]; skipped: number } {
+): { wells: St37Well[]; refused: St37Refused[] } {
+  const refused: St37Refused[] = [];
   const surfaceByLicence = new Map<string, [number, number]>();
   const groundByLicence = new Map<string, number>();
-  for (const f of layers.surface) {
+  for (const [i, f] of layers.surface.entries()) {
     const p = f.properties ?? {};
     const licence = licenceOf(p.Well_Licence_Number);
     const at = point(p.SH_Actual_Longitude, p.SH_Actual_Latitude) ?? pointOf(f);
-    if (licence && at && !surfaceByLicence.has(licence)) surfaceByLicence.set(licence, at);
+    if (!licence || !at) {
+      refused.push({ layer: 'surface', record: i + 1, reason: !licence ? 'licence' : 'point' });
+      continue;
+    }
+    const before = surfaceByLicence.get(licence);
+    if (before && (before[0] !== at[0] || before[1] !== at[1])) {
+      refused.push({ layer: 'surface', record: i + 1, reason: 'differs' });
+      continue;
+    }
+    if (!before) surfaceByLicence.set(licence, at);
     const ground = elevation(p.Ground_Elevation);
-    if (licence && ground !== null && !groundByLicence.has(licence)) {
+    if (ground !== null && !groundByLicence.has(licence)) {
       groundByLicence.set(licence, ground);
     }
   }
@@ -442,12 +491,21 @@ export function buildSt37Wells(
     kb: number | null;
   }
   const deepByUwi = new Map<string, Deep>();
-  for (const f of layers.paths) {
-    const uwi = text(f.properties?.UWI_Label, 30);
+  const pathSeen = new Set<string>();
+  for (const [i, f] of layers.paths.entries()) {
+    const label = text(f.properties?.UWI_Label, 30);
+    // The UWI joins the path to its well: in the AER's form, or the record is not read.
+    const uwi = label && ST37_UWI.test(label) ? label : null;
+    if (!uwi || !pathReadable(f) || pathSeen.has(uwi)) {
+      const reason = !uwi ? 'uwi' : pathSeen.has(uwi) ? 'repeated' : 'line';
+      refused.push({ layer: 'path', record: i + 1, reason });
+      continue;
+    }
+    pathSeen.add(uwi);
     const line = lineOf(f);
-    if (uwi && line && !pathByUwi.has(uwi)) pathByUwi.set(uwi, line);
+    if (line) pathByUwi.set(uwi, line);
     const deep = line3dOf(f);
-    if (uwi && deep && !deepByUwi.has(uwi)) {
+    if (deep) {
       const source = text(f.properties?.Well_Geometry_Source, 15)?.toLowerCase();
       deepByUwi.set(uwi, {
         line: deep,
@@ -465,10 +523,14 @@ export function buildSt37Wells(
     field: number | null;
   }
   const stringsByUwi = new Map<string, Strung[]>();
-  for (const f of layers.strings) {
+  for (const [i, f] of layers.strings.entries()) {
     const p = f.properties ?? {};
-    const uwi = text(p.Prod_String_UWI, 30);
-    if (!uwi) continue;
+    const label = text(p.Prod_String_UWI, 30);
+    const uwi = label && ST37_UWI.test(label) ? label : null;
+    if (!uwi) {
+      refused.push({ layer: 'string', record: i + 1, reason: 'uwi' });
+      continue;
+    }
     const rawMode = typeof p.Status_Mode === 'string' ? p.Status_Mode.trim() : '';
     const mode = /^\d{1,2}$/.test(rawMode) ? rawMode.padStart(2, '0') : null;
     const pool =
@@ -490,20 +552,29 @@ export function buildSt37Wells(
 
   const wells: St37Well[] = [];
   const seen = new Set<string>();
-  let skipped = 0;
-  for (const f of layers.bottom) {
+  for (const [i, f] of layers.bottom.entries()) {
     const p = f.properties ?? {};
     const uwi = text(p.Well_UWI, 30);
     const licence = licenceOf(p.Well_Licence_Number);
     const bottom = point(p.BH_Longitude, p.BH_Latitude) ?? pointOf(f);
-    if (!uwi || !ST37_UWI.test(uwi) || !licence || !bottom || seen.has(uwi)) {
-      skipped += 1;
+    const reason: St37Refusal | null =
+      !uwi || !ST37_UWI.test(uwi)
+        ? 'uwi'
+        : seen.has(uwi)
+          ? 'repeated'
+          : !licence
+            ? 'licence'
+            : !bottom
+              ? 'point'
+              : null;
+    if (uwi) seen.add(uwi);
+    if (reason !== null || !uwi || !licence || !bottom) {
+      refused.push({ layer: 'bottom', record: i + 1, reason: reason ?? 'uwi' });
       continue;
     }
     const line = pathByUwi.get(uwi) ?? null;
     const surface = surfaceByLicence.get(licence) ?? line?.[0] ?? bottom;
     if (!inArea(surface, area) && !inArea(bottom, area)) continue;
-    seen.add(uwi);
 
     const licenceStatus = text(p.Licence_Status, 20);
     const spudDate = st37Date(p.Spud_Date);
@@ -556,7 +627,7 @@ export function buildSt37Wells(
       plannedBottom: null,
     });
   }
-  return { wells, skipped };
+  return { wells, refused };
 }
 
 /** Why a line of ST103's field and pool list is not read (F-365-1). */
