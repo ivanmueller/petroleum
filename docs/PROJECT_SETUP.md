@@ -12,12 +12,12 @@ A project's cloud threads load `CLAUDE.md`, `AGENTS.md` and the repository's ski
 |---|---|---|
 | Push to `main`, force push to it, merge with `--admin` | Yes: the rules on `main` (no force push, nobody bypassing, checks required) | Nothing needed |
 | Merge without review evidence | Yes: the `check` and `Merge policy` checks | Nothing needed |
-| An approval written by a session (the `approve-merge` comment or the label) | No | **F-337:** the Merge policy refuses an approval made through any GitHub app. GitHub marks what a session does as done through the Claude app (`performed_via_github_app`, seen on pull requests #14, #70 and #74 to #76); the owner's own label on #14 is unmarked |
+| An approval written by a session (the label) | Once F-337 merges, if GitHub marks a session's label | **F-337:** the label alone approves, and the Merge policy refuses one made through any GitHub app. GitHub marks what a session does as done through the Claude app (`performed_via_github_app`, seen on pull requests #14, #70 and #74 to #76); the owner's own labels are unmarked. Not yet seen: a label added by a session marked |
 | A write to the hosted database through the Supabase connector | No | **F-369:** the connector made read-only; until then, no SQL in threads without the owner's word |
 | A loader started by hand | Partly: loads take the lock and check themselves | The project instructions |
-| Secrets, variables, the rules on `main` | Probably (the Claude app's rights); not verified | Checked with F-337 |
+| Secrets, variables, the rules on `main` | Probably (the Claude app's rights); not verified | To check, with F-368 (F-337 did not check it) |
 
-Until F-337 and F-369 merge: governance items run in a standalone cloud session (where `.claude/settings.json` applies; it refused a force push there on 2026-12-01), never in a project thread, and threads run no SQL.
+Until F-337 and F-369 merge, and the trial of F-337-D1-02 shows a thread's label marked: governance items run in a standalone cloud session (where `.claude/settings.json` applies; it refused a force push there on 2026-12-01), never in a project thread, and threads run no SQL.
 
 ## Codex sign-in
 
@@ -43,7 +43,7 @@ ROLES
 - Lanes: one long-running thread per lane, reused for item after item, so Codex is signed in once per lane. Lane "backend": loaders, database, Worker, calculations. Lane "frontend": the specification (F-370), then the frame, tokens and screens. Start a new thread for a lane only when its thread has failed or the owner asks.
 - A thread does one tracker item at a time (an F-number from docs/FEATURES.md), each on its own branch from main, named claude/F-<number>-<short-name>. A thread never edits HANDOFF.md, FEATURES.md or CHANGELOG.md; it tells the coordinator what they should say.
 - At most two threads working at once until the owner says otherwise. No two threads on the same loader, the same review section or the same files. Only one open pull request with a migration at a time.
-- Governance items (workflows, scripts/review-*, scripts/guard-*, .claude/, AGENTS.md, docs/AI_WORKFLOW.md, the plan, scripts/review-lock.json) are not done in threads until F-337 (approval only the owner can make) is merged; the owner runs them in a standalone session.
+- Governance items (workflows, scripts/review-*, scripts/guard-*, .claude/, AGENTS.md, docs/AI_WORKFLOW.md, the plan, scripts/review-lock.json) are not done in threads until F-337 (approval only the owner can make) is merged and a label added by a project thread has been seen marked as made through the Claude app (F-337-D1-02, a trial on a throwaway pull request with the owner's leave); until then the owner runs them in a standalone session.
 
 HOW A THREAD WORKS
 - At the start of each item: git fetch, branch from origin/main, read docs/HANDOFF.md, the item's row in docs/FEATURES.md, and the documents the task needs. An item marked "Needs owner input" is not built: ask the owner in the thread.
@@ -55,7 +55,7 @@ HOW A THREAD WORKS
 - Report to the coordinator when an item merges, fails, or needs the owner.
 
 NEVER
-- Write an approval: no approve-merge comment, no approval label, no GitHub review. Approving is the owner's act alone.
+- Write an approval: no approval label, no GitHub review. Approving is the owner's act alone.
 - Merge any way but automatic merging; never --admin, never force-push, never push to main.
 - Start a workflow by hand (loads write data): ask the owner.
 - Change secrets, variables, rulesets, environments or repository settings.

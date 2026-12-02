@@ -97,13 +97,31 @@ describe('merge workflows', () => {
     assert.deepEqual(target, ['merge-policy.yml']);
   });
 
-  // F-156: GitHub saved the owner's line on #208 as a review, which does not count. The waiting
-  // message gives the exact command, which always posts an ordinary comment.
-  test('the waiting message gives the exact command that posts the approval line as a comment', () => {
+  // F-337: the label alone approves. The waiting message names the commit and the label, and the
+  // approval is read from this workflow's own runs on the head branch and the timeline, not comments.
+  test('the waiting message names the commit and the label; no comment is read', () => {
     const text = workflows['merge-policy.yml'];
-    assert.match(text, /gh pr comment \$PR --repo \$REPO --body \\"\$line\\"/);
-    assert.match(text, /does not count/);
-    assert.match(text, /add the label \*\*owner-approved-merge\*\*/);
+    assert.match(text, /To approve exactly commit \\`\$\{HEAD_SHA:0:12\}\\`/);
+    assert.match(text, /Add the label \*\*owner-approved-merge\*\* yourself/);
+    assert.match(text, /through an app \(Claude included\) or by anyone else does not count/);
+    assert.doesNotMatch(text, /issues\/\$PR\/comments|approve-merge/);
+    assert.match(text, /actions\/workflows\/merge-policy\.yml\/runs/);
+    assert.match(text, /-f branch="\$HEAD_REF"/);
+    assert.match(text, /if \[ "\$HEAD_REPO" = "\$REPO" \]; then/);
+  });
+
+  // F-337-D1-01: a label that cannot be taken off after a push fails the check.
+  test('the removal of the label after a push is not ignored when it fails', () => {
+    const step =
+      /- name: A push withdraws the owner's approval label\n {8}if: github\.event\.action == 'synchronize'\n {8}run: \|\n((?: {10}.*\n)+)/.exec(
+        workflows['merge-policy.yml'],
+      )?.[1];
+    assert.ok(step);
+    assert.doesNotMatch(step, /\|\| true|continue-on-error/);
+    assert.match(
+      step,
+      /gh api -X DELETE "repos\/\$REPO\/issues\/\$PR\/labels\/owner-approved-merge"/,
+    );
   });
 
   // F-151-R1-02: every open pull request, not only the first page of 30.
