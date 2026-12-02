@@ -294,6 +294,16 @@ function elevation(value: unknown): number | null {
 }
 
 /**
+ * A well's ground or kelly bushing elevation. No ground in Alberta is at sea level, so 0 is the
+ * AER's "not given": unknown, never 0 (F-378, the owner, 2026-12-02). A point of a drilled path
+ * at 0 is real and is read with `elevation`.
+ */
+function wellElevation(value: unknown): number | null {
+  const e = elevation(value);
+  return e === 0 ? null : e;
+}
+
+/**
  * The path's vertices with their elevations, from the surface down, without repeats, kept to
  * within `ST37_SIMPLIFY_M` in all three directions; null when unusable or when a vertex has no
  * elevation (a layer cut flat).
@@ -480,7 +490,7 @@ export function buildSt37Wells(
       continue;
     }
     if (!before) surfaceByLicence.set(licence, at);
-    const ground = elevation(p.Ground_Elevation);
+    const ground = wellElevation(p.Ground_Elevation);
     if (ground !== null) {
       const known = groundByLicence.get(licence);
       if (known === undefined) groundByLicence.set(licence, ground);
@@ -514,7 +524,7 @@ export function buildSt37Wells(
       deepByUwi.set(uwi, {
         line: deep,
         surveyed: source === 'surveyed' ? true : source === 'calculated' ? false : null,
-        kb: elevation(f.properties?.Kelly_Bushing_Elevation),
+        kb: wellElevation(f.properties?.Kelly_Bushing_Elevation),
       });
     }
   }
@@ -622,8 +632,8 @@ export function buildSt37Wells(
       path: line && st37Reach(line) >= ST37_MIN_REACH_M ? line : null,
       path3d: deepByUwi.get(uwi)?.line ?? null,
       pathSurveyed: deepByUwi.get(uwi)?.surveyed ?? null,
-      kbElevationM: elevation(p.Kelly_Bushing_Elevation) ?? deepByUwi.get(uwi)?.kb ?? null,
-      groundElevationM: elevation(p.Ground_Elevation) ?? groundByLicence.get(licence) ?? null,
+      kbElevationM: wellElevation(p.Kelly_Bushing_Elevation) ?? deepByUwi.get(uwi)?.kb ?? null,
+      groundElevationM: wellElevation(p.Ground_Elevation) ?? groundByLicence.get(licence) ?? null,
       licenceDate: licences.get(licence)?.licenceDate ?? null,
       plannedOperation: licences.get(licence)?.operation ?? null,
       plannedFormation: licences.get(licence)?.formation ?? null,

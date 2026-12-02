@@ -56,7 +56,9 @@ import {
   parseRegister,
   registerBlockers,
   STRONG_TIERS,
-  TRACKER_FILES,
+  isItemPath,
+  isTrackerFile,
+  trackerHolds,
   trackerIds,
   verifyingAudit,
   verifyingReview,
@@ -371,7 +373,8 @@ export function unlockBlockers(head, trusted) {
 /**
  * Checks every pull request gets, whatever its tier or process, before any exemption: the lock
  * stays valid; a register already on the base branch is never changed or removed (each pull
- * request writes its own); the carried record only gains rows; no workflow but merge-policy.yml can
+ * request writes its own); the carried record only gains rows; an item's file is never removed;
+ * no workflow but merge-policy.yml can
  * produce a check called "Merge policy" or run on pull_request_target.
  */
 function standingBlockers(mergeBase, head, files) {
@@ -390,6 +393,12 @@ function standingBlockers(mergeBase, head, files) {
         `${path} is on the base branch and changed: a pull request's register is its record, and a new pull request writes its own.`,
       );
   }
+  // An item's file is never removed or renamed, so its number is never given out again (F-371-3-D1-03).
+  for (const path of files)
+    if (isItemPath(path) && fileAt(mergeBase, path) !== null && fileAt(head, path) === null)
+      blockers.push(
+        `${path} is on the base branch and removed: an item's file is kept, its status says when it is done.`,
+      );
   if (files.includes(CARRIED_PATH)) {
     const before = parseCarried(
       fileAt(mergeBase, CARRIED_PATH) ??
@@ -573,7 +582,9 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   if (
     odd.length === 0 &&
     files.some(isAuditRegisterPath) &&
-    files.every((path) => isAuditRegisterPath(path) || AUDIT_COMPANIONS.includes(path))
+    files.every(
+      (path) => isAuditRegisterPath(path) || AUDIT_COMPANIONS.includes(path) || isItemPath(path),
+    )
   )
     return {
       ...result,
@@ -624,12 +635,12 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
 
   // A deferred finding names a tracker item that exists (F-324, R2): "deferred" by wording alone
   // does not pass.
-  const tracker = fileAt(head, FEATURES_PATH) ?? '';
+  // The item is in the tracker document or is a file of its own (F-371-3).
   for (const finding of register.findings.filter((f) => f.status === 'deferred')) {
     const ids = trackerIds(finding.evidence);
-    if (ids.length && !ids.some((id) => new RegExp(`\\b${id}(?![\\w-])`).test(tracker)))
+    if (ids.length && !ids.some((id) => trackerHolds(id, (path) => fileAt(head, path))))
       result.blockers.push(
-        `Finding ${finding.id} is deferred to ${ids.join(', ')}, which ${FEATURES_PATH} does not have: add the item, or name one that exists.`,
+        `Finding ${finding.id} is deferred to ${ids.join(', ')}, which neither ${FEATURES_PATH} nor docs/items/ has: add the item, or name one that exists.`,
       );
   }
 
@@ -672,11 +683,12 @@ export function evaluate({ base, head, labels = [], process = 'strict' }) {
   if (last && isAncestor(last.reviewed, head)) {
     // Only this pull request's own register, which no review reads as part of the change, the
     // carried record, to record pre-existing findings (F-251-D1-01), and the tracker, to record
-    // the items deferred findings name (F-324-D1-03). Every other file under docs/reviews/ (the
+    // the items deferred findings name (F-324-D1-03), each item's own file with it (F-371-3).
+    // Every other file under docs/reviews/ (the
     // guide, the accepted limits, an audit register) is reviewed like any file, so a change to
     // one after the last review needs a review too (F-318-D1-04).
     const after = changedFiles(last.reviewed, head).filter(
-      (path) => path !== result.register && !TRACKER_FILES.includes(path),
+      (path) => path !== result.register && !isTrackerFile(path),
     );
     if (after.length)
       result.blockers.push(

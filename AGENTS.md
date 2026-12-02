@@ -39,7 +39,7 @@ A land and market analysis platform for oil and gas, Alberta first: wells, produ
 11. **Migrations are only added.** Never edit one that has reached `main`. (One listed exception is planned for step 2, by a governance change the owner approves, and removed after.)
 12. **A branch per change, a pull request per change, small.** No commits to `main`. Agree on a shared contract before building against it.
 13. **No model acts alone:** none changes data, sends anything outside the platform, merges, deploys or approves by itself.
-14. **Never claim an unbuilt thing works.** `docs/HANDOFF.md` and `docs/FEATURES.md` say what is built, and both stay short (`scripts/guard-docs.test.js` checks their size); older lines move to `docs/CHANGELOG.md`.
+14. **Never claim an unbuilt thing works.** `docs/HANDOFF.md`, `docs/FEATURES.md` and each item's own file (`docs/items/F-<n>.md`) say what is built, and stay short (`scripts/guard-docs.test.js` checks their size); older lines move to `docs/CHANGELOG.md`. The pull request that does an item writes its file; no pull request is opened only for the records (`docs/AI_WORKFLOW.md` §11.4).
 
 ## Owner-only mode
 
@@ -53,9 +53,9 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 
 | Tier | What | Before it merges |
 |---|---|---|
-| **Governance** | Workflows (on or off), the review and merge scripts, `.claude/`, `AGENTS.md`, the rules documents, the plan, the audit registers, the lock | Everything high risk needs, and the owner's approval of the exact commit |
+| **Governance** | Workflows (on or off), the review, merge and guard scripts, the lock, `.claude/`, `AGENTS.md`, `CLAUDE.md`, the rules documents (`docs/AI_WORKFLOW.md`, the plan, `docs/reviews/README.md`), the accepted limits, the audit registers; and any change that removes or weakens a rule or a safeguard, in any file | Everything high risk needs, and the owner's approval of the exact commit |
 | **High** | The database; sign-in and permissions; the whole Worker, read-only routes too; the loaders; the domain package's source (readers, calculations, contracts); the browser's calculations, membership, kept answers and map requests; anything sent to another company's service; files served without sign-in; the tests that hold safeguards (the API's routing, sign-in and database tests, the browser tests' setup); dependencies and build configuration | A Codex design review before code, one full (final) Codex review of the whole pull request, then at most two verifications of the fixes; nothing serious left open, every other finding fixed or recorded with its reason |
-| **Normal** | Screens and components on a reviewed contract; other tests changed on their own; every style sheet; the decisions and contract documents; review registers | One complete Codex review |
+| **Normal** | Screens and components on a reviewed contract; other tests changed on their own; every style sheet; the decisions and contract documents; every other document under `docs/` or at the top (the specification, the project's setup, the design system, any added later), but the records and the history; review registers | One complete Codex review |
 | **Cosmetic** | Ordinary documents | CI and a look at the result; no Codex round |
 
 **No style sheet is cosmetic by path:** the gate cannot tell spacing from a focus outline, a status colour or a hidden source line, so a style change gets one review. **Never cosmetic,** whatever the file: who may see something; what a page keeps or drops after sign-out; network or data loading; routes; source names and warnings; status colours and legend thresholds; units, rounding, money; export; keyboard access; a test that loosens a safeguard; deployment and policy. The paths set the least a change can be (`scripts/review-register.js`); Codex names the tier it finds, and the higher one holds.
@@ -71,12 +71,13 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 - Never ask for secrets in chat (passwords, connection strings, keys, tokens); ask for the non-secret part, such as a host name.
 - Claude opens pull requests and, once the evidence check passes locally, asks for the merge with `node scripts/review-auto-merge.js <n>` (F-320), which only switches automatic merging on, never merges, and refuses when GitHub could merge at once; in a cloud session it checks everything and stops, and the owner merges; GitHub merges when `check` and `Merge policy` pass. Never `--admin`, never labels, never an approval comment: approving a governance change is the owner's act alone.
 - Interrupt the owner only for: a governance change waiting for approval, an escalated or failed review, an unresolved serious finding, a failed check, a business decision, or one of the owner's own steps in the plan.
-- Every new request from the owner goes into `docs/FEATURES.md` (with its open questions) before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
+- Every new request from the owner becomes an item, a file `docs/items/F-<n>.md` (with its open questions; `node scripts/guard-items.js --next` gives the number; in a project, the coordinator does), before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
 
 ## Sessions, models and tokens
 
-- Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are short and read at the start. Everything under "History" below is searched for the part needed, never read whole.
+- Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are short and read at the start, with the list of open items (`node scripts/guard-items.js`); an item's file is read when the task is that item. Everything under "History" below is searched for the part needed, never read whole.
 - One change per session; the owner starts the next with `/clear` or `/start`.
+- **In a Claude Code project** (`docs/AI_WORKFLOW.md` §11.10): one item per thread at a time, on its own branch, under the same process; only the coordinator edits `docs/HANDOFF.md`, `docs/FEATURES.md` and `docs/CHANGELOG.md` and gives item numbers. A thread applies none of `.claude/settings.json`, so §11.10's list of what a thread never does holds there by the rule alone; a thread never merges, and the owner merges.
 - `/start` ends by recommending a model: **Sonnet** for documents, tests, styles and screens on a reviewed contract; **Opus** for the database, sign-in, loaders, calculations, the gate and planning. Only the owner switches the model.
 - Hand routine work to a helper agent on a cheaper model: searches across many files, watching checks. Keep design, database and gate code in the main session.
 
@@ -92,6 +93,7 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 - `pnpm check`: format check, lint, typecheck and tests, the same steps CI runs.
 - `pnpm format`: apply Prettier (Markdown is excluded).
 - `pnpm build`: build the web app.
+- `node scripts/guard-items.js`: the tracker's open items, one line each (`--all`, `--next`).
 - `node --test 'scripts/*.test.js'`: the tests of the gate, the loaders and the documents' size.
 - `node scripts/review-gate.js --base origin/main --head HEAD`: the evidence check for a pull request.
 - `node scripts/review-gate.js --unlock-check`: what stands between now and leaving owner-only mode.

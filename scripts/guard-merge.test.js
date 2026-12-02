@@ -202,7 +202,108 @@ describe('merge guard hook', () => {
       refused(command, /cannot read/);
   });
 
+  // F-371-2: the owner's rule, comments read, never written.
+  test('lets every read of comments and reviews through', () => {
+    for (const command of [
+      'gh api repos/o/r/issues/1/comments',
+      'gh api repos/o/r/pulls/1/comments --paginate --jq ".[].body"',
+      "gh api 'repos/o/r/issues/1/comments?per_page=100&page=2'",
+      'gh api repos/o/r/issues/1/comments > out.json',
+      'gh api repos/o/r/issues/1/comments && gh api repos/o/r/pulls/1/reviews',
+      'gh api --method=get repos/o/r/issues/comments/9',
+      'gh api -X HEAD repos/o/r/pulls/1/reviews',
+      // F-371-2-D1-03: a review's own comments.
+      'gh api repos/o/r/pulls/1/reviews/2/comments',
+      'gh api repos/o/r/pulls/1/ccr/review_threads',
+      'gh api https://api.github.com/repos/o/r/commits/abc/comments',
+      'gh pr view 1 --comments',
+      'gh api graphql -f query=\'{ repository(owner: "o", name: "r") { pullRequest(number: 1) { comments(first: 5) { nodes { body } } } } }\'',
+      // A write elsewhere, with comments named only in a value.
+      'gh api repos/o/r/pulls -f title=x -f body="read the comments"',
+      'gh pr close 1 --delete-branch',
+      'gh issue close 3 --reason completed',
+      // A commit message in a quoted heredoc is text.
+      "git commit -q -F - <<'EOF'\nNo more gh pr comment or gh api -X POST repos/o/r/issues/1/comments\nEOF",
+    ])
+      allowed(command);
+  });
+
+  test('refuses every write of a comment or review it can see', () => {
+    for (const command of [
+      'gh pr comment 1 --body hi',
+      'gh issue comment 1 -b hi',
+      'cd x && gh pr comment 1 --body-file notes.md',
+      'bash -c "gh issue comment 1 -b hi"',
+      'gh pr close 1 --comment "done"',
+      'gh pr close 1 -c done',
+      'gh issue close 1 --comment=done',
+      'gh issue reopen 1 -c again',
+      'gh pr reopen 1 --comment again',
+      // F-371-2-R1-03: `-c` with its value attached.
+      'gh issue close 1 -cDone.',
+      'gh pr close 1 -dcDone.',
+      'gh issue reopen 1 -c=again',
+      'gh api repos/o/r/issues/1/comments -f body=hi',
+      'gh api repos/o/r/issues/1/comments -F body=@notes.md',
+      'gh api repos/o/r/issues/1/comments --field body=hi',
+      'gh api repos/o/r/issues/1/comments --raw-field=body=hi',
+      'gh api repos/o/r/issues/1/comments --input body.json',
+      'gh api -X POST repos/o/r/pulls/1/comments',
+      'gh api -XPATCH repos/o/r/issues/comments/9 -f body=x',
+      'gh api --method=delete repos/o/r/pulls/comments/9',
+      'gh api --method DELETE repos/o/r/comments/9',
+      'gh api -X post repos/o/r/pulls/1/comments/9/replies -f body=x',
+      'gh api -X POST repos/o/r/issues/comments/9/reactions -f content=+1',
+      'gh api -X POST repos/o/r/commits/abc/comments -f body=x',
+      'gh api -X POST https://api.github.com/repos/o/r/issues/1/comments',
+      'gh api -X POST repos/o/r/pulls/1/ccr/comments/9/resolve',
+      'gh api -X POST repos/o/r/pulls/1/ccr/comments/9/unresolve',
+      'gh api -X POST gists/x/comments -f body=x',
+      'gh api -X POST "repos/o/r/issues/1/comments"',
+      'echo ok; gh api -X POST repos/o/r/issues/1/comments',
+      'GH_DEBUG=1 gh api -X POST repos/o/r/issues/1/comments',
+      'g\\h api -X POST repos/o/r/issues/1/comments',
+      'gh api -X POST REPOS/O/R/ISSUES/1/COMMENTS',
+      // F-371-2-D1-01: a quoted endpoint cut at `&`, and grouped short flags.
+      "gh api 'repos/o/r/issues/1/comments?per_page=1&page=1' -f body=example",
+      'gh api repos/o/r/issues/1/comments -if body=example',
+      'gh api -iXPOST repos/o/r/issues/1/comments',
+      // F-371-2-R1-01: a GET in one call does not make the next call's implied POST a read, and a
+      // body flag stays a write beside -X GET (text after the call could hold the GET).
+      'gh api -X GET repos/o/r/issues/1 && gh api repos/o/r/issues/1/comments -f body=example',
+      'gh api -X GET repos/o/r/pulls/1/comments -f per_page=100',
+      'gh api -f body=x repos/o/r/issues/1/comments; echo -X GET',
+      // F-371-2-R2-01: quoted text holding `gh api` before the endpoint does not cut the call, and
+      // so (erring toward refusing) a read beside an unrelated write in one command is refused.
+      'gh api -f body="see gh api docs" repos/o/r/issues/1/comments',
+      "gh api -X POST -f 'body=a; gh api b' repos/o/r/pulls/1/reviews",
+      'gh api repos/o/r/issues/1/comments && gh api -X POST repos/o/r/issues -f title=x',
+      // F-371-2-R1-02: a redirection attached to the endpoint.
+      'gh api -f body=example repos/o/r/issues/1/comments>/dev/null',
+      'gh api -f event=APPROVE repos/o/r/pulls/1/reviews>>log 2>&1',
+      'gh api -X POST repos/o/r/issues/1/comments<body.json',
+      'gh api -X GET repos/o/r/issues/1/comments && gh api -X POST repos/o/r/issues/2/comments',
+      // Reviews: a review approves or comments (F-371-2-D1-03).
+      'gh api -X POST repos/o/r/pulls/1/reviews -f event=APPROVE',
+      'gh api repos/o/r/pulls/1/reviews -f event=COMMENT -f body=x',
+      'gh api -X PUT repos/o/r/pulls/1/reviews/2/dismissals -f message=x',
+      'gh api -X POST repos/o/r/pulls/1/reviews/2/events -f event=APPROVE',
+      // GraphQL: every comment, reaction or review mutation (F-371-2-D1-02).
+      'gh api graphql -f query=\'mutation { addComment(input: {subjectId: "x", body: "y"}) { clientMutationId } }\'',
+      'gh api graphql -f query=\'mutation { addPullRequestReview(input: {pullRequestId: "x", comments: [{path: "a", position: 1, body: "y"}]}) { clientMutationId } }\'',
+      "gh api graphql -f query='mutation { submitPullRequestReview(input: {event: APPROVE}) { clientMutationId } }'",
+      'gh api graphql -f query=\'mutation { resolveReviewThread(input: {threadId: "x"}) { clientMutationId } }\'',
+      'gh api graphql -f query=\'mutation { minimizeComment(input: {subjectId: "x", classifier: OUTDATED}) { clientMutationId } }\'',
+      'gh api graphql -f query=\'mutation { addReaction(input: {subjectId: "x", content: THUMBS_UP}) { clientMutationId } }\'',
+      // A heredoc a shell reads is commands.
+      "bash <<'EOF'\ngh pr comment 1 -b hi\nEOF",
+    ])
+      refused(command, /writing a comment or review on GitHub/);
+  });
+
   test('the same for the PowerShell tool', () => {
+    assert.equal(run('gh pr comment 1 --body hi', 'PowerShell').status, 2);
+    assert.equal(run('gh api repos/o/r/issues/1/comments', 'PowerShell').status, 0);
     const result = run('gh pr merge 194 --squash', 'PowerShell');
     assert.equal(result.status, 2);
     assert.equal(run('gh pr view 194', 'PowerShell').status, 0);

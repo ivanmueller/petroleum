@@ -2,6 +2,42 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/HANDOFF.md`, "Status", moved with F-368 (word for word): the line on merging
+
+- **Merging (the owner, 2026-11-26, later the same day):** the owner took a paid GitHub plan (GitHub Pro) and reports the steps of `docs/AI_WORKFLOW.md` §11.9 done, as adapted to a `main` that already exists: squash merging only; a ruleset protecting `main` (no deletion, a pull request required, `check` and `Merge policy` required from GitHub Actions and up to date, no force pushes, nobody bypassing); the two approval labels; automatic merging allowed. Claude cannot see these settings. Seen so far: GitHub accepts a request for automatic merging (it refused #6's only because its checks were already green), and **the `Merge policy` check passed for the first time**, on pull request #6. Seen since: pull request #7 merged by GitHub by itself. Not yet seen: `main` refusing a merge with a check red or missing. The owner's approval of a governance change by comment and label was seen on pull request #14. From now on Claude turns automatic merging on when it opens a pull request, once the evidence check passes locally. Claude read GitHub's rules for `main` on 2026-11-26: `check` and `Merge policy` are required. The rules documents are brought in line by F-319-2. CI (`check`) and the deploy were green on `main` at `7db3a39` (CI run 32, Deploy run 7).
+
+## 2026-12-02 — From `docs/HANDOFF.md`, moved with F-371-3 (word for word): the last four lines of "Latest merges", a list the handoff no longer keeps. The 32 rows of the tracker's table "Changes (strict review)" became the files of `docs/items/`, each row's two cells word for word
+
+- `ac6f479` (2026-12-02), pull request #91, **F-371-1**: the owner's approval only for what enforces; every other document under `docs/` or at the top is normal, but the records and the history; the rules documents, `AGENTS.md` and `.claude/` stay the owner's (narrowed by Codex). Governance, three rounds. Deferred: F-381 to F-383.
+- `9664302` (2026-12-02), pull request #90, **F-378**: an ST37 kelly bushing or ground elevation of 0 is stored as not given. High (a loader). Each ST37 set takes it when next loaded. R1-01 carried under section F.
+- `10d1164` (2026-12-02), pull request #89: the records after #84 to #87. Documents only.
+- `ca21bbc` (2026-12-02), pull request #88, **F-365-3**: the land holdings loader refuses a shape it cannot read, and a short read. High (a loader).
+
+## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-371-2 (word for word): the two oldest lines of "Latest merges"; the tracker's row of step 1.1b (done)
+
+- `bc00ec6` (2026-12-02), pull request #87, **F-369**: Claude reads the hosted database only through the read-only connector `SupabaseRead`. The old full-access connector removed by the owner. Five rounds. **The first approval by the label alone.** Deploy passed.
+- `8394d93` (2026-12-02), pull request #86: the records after #82 to #84. Documents only.
+
+| 1.1b | Second commit: the rules and the review (`AGENTS.md`, `/start`, the strict process and its four tiers, the audit mode and registers, the unlock check, these fresh documents, the decisions cut to oil and gas) | Done (`342c0cd`) |
+
+## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-371-1 (word for word): the two oldest lines of "Latest merges"; the tracker's rows of F-365, F-337 and F-369 (done)
+
+- `2a1764b` (2026-12-02), pull request #84, **F-370**: the owner's answers written into the specification (`docs/SPECIFICATION.md`).
+- `f9649a9` (2026-12-02), pull request #85, **F-365-2**: the AER's ST37 wells refuse a record they cannot read (bottom holes, surface holes, paths, strings), named by layer, position and reason; any refusal loads nothing; the Duvernay picker refuses a string in its pools without a readable licence (the owner, 2026-12-02). Today's file: 0 refused.
+
+| F-365 | **Loaders passing over unreadable lines.** High, sections B and C | Done: #82, #85, F-365-3; row in `docs/CHANGELOG.md` |
+| F-337 | **Approval by the label alone.** Governance | Done: #83; its trial seen marked. The row: `docs/CHANGELOG.md` |
+| F-369 | Claude reads the hosted database through the read-only connector `SupabaseRead` only. Governance | Done: pull request #87; the switch-over seen in a session (`docs/HANDOFF.md`). The row: `docs/CHANGELOG.md` |
+
+## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with the records after F-369 (word for word): the two oldest lines of "Latest merges"; a line of "Not verified yet" on the approval by comment and label, replaced by F-337; the tracker's row of F-369 (done)
+
+- `502da0c` (2026-12-02), pull request #82, **F-365-1**: the AER's ST103 field and pool list refuses a line it cannot read (cells differing from the header, no field, half a pool, a name over 60 characters, a name given two ways), named by line number; any refused line loads nothing; a marked UTF-8 file read as UTF-8. Today's file: 0 refused.
+- `66202fe` (2026-12-02), pull request #83, **F-337**: the owner approves a governance pull request with the `owner-approved-merge` label alone, added after its last commit; no `approve-merge` comment. Governance.
+
+- **Seen on pull request #14:** the `Merge policy` passing under F-324's rules for a pull request with a register, after the owner's approval by comment and label. **Not yet seen:** automatic merging switched on from a cloud session for a governance pull request (GitHub's tool there refuses while `Merge policy` is red, and again once everything is green; F-320).
+
+| F-369 | **Database reads without a prompt** (the owner, 2026-12-01): Claude reads the hosted database through a way the database itself keeps read-only, so it can be allowed without asking; writes stay migrations and loads (rule 13). Open for the design: the Supabase connector's read-only mode or a read-only role, and where its secret is kept. Governance; high (the database) | Under way: the plan and Codex's design review |
+
 ## 2026-12-02 — From `docs/FEATURES.md`, moved with F-365-3 (word for word): the row of F-365, done
 
 | F-365 | **Other loaders that pass over a line they cannot read with only a count** (seen with F-363, 2026-12-01): the ST103 fields and pools list, the ST37 wells and the land holdings shapes each print "skipped as unreadable" and load the rest (`scripts/load-st37.js`, `scripts/load-land.js`). Under the standing rule of 2026-12-01 a line that cannot be read refuses the load, or, where the owner has chosen it (as for F-363), refuses only when what it holds is used. Find what each skips today, then bring each under the rule, one pull request each. High (loaders), sections B and C | ST103 done (#82, `502da0c`); ST37 wells in F-365-2; land holdings to do |

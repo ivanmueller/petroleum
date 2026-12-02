@@ -2,7 +2,7 @@
 
 The owner's decision of 2026-12-01: the work runs in a Claude Code project (beta) at claude.ai/code, with a coordinator and two lanes of cloud threads, so back-end and front-end items move at the same time under the same Codex process. Tracker rows: F-368 (parallel work), F-369 (database reads), F-370 (the front end), F-371 (the three cuts), with F-320 and F-337 first.
 
-**Status: a record, not yet a rule.** The rules are `AGENTS.md` and `docs/AI_WORKFLOW.md`; F-368 makes this way of working part of them by a governance change. Until then, the project instructions below hold only as far as they agree with those rules.
+**Status: the rule is `docs/AI_WORKFLOW.md` §11.10** (F-368, 2026-12-02), with `AGENTS.md`. This file is the record of the setup and holds the text pasted into the project; it holds no rule, and where it differs from those two, they hold.
 
 ## Why the safeguards move to the server
 
@@ -14,10 +14,11 @@ A project's cloud threads load `CLAUDE.md`, `AGENTS.md` and the repository's ski
 | Merge without review evidence | Yes: the `check` and `Merge policy` checks | Nothing needed |
 | An approval written by a session (the label) | Once F-337 merges, if GitHub marks a session's label | **F-337:** the label alone approves, and the Merge policy refuses one made through any GitHub app. GitHub marks what a session does as done through the Claude app (`performed_via_github_app`, seen on pull requests #14, #70 and #74 to #76); the owner's own labels are unmarked. Not yet seen: a label added by a session marked |
 | A write to the hosted database through the Supabase connector | Once the owner's F-369 steps are done: the connector `SupabaseRead` runs every query as Supabase's read-only user | **F-369:** until the old `Supabase` connector is removed, existing threads are retired or seen without it, and a new standalone session and a new thread both read through `SupabaseRead`, no SQL in threads without the owner's word |
+| A comment or review written on GitHub (F-371-2) | No: nothing on the server refuses it, and no check counts a comment as an approval since F-337 | The project instructions ("NEVER"), pasted again after F-371-2 merges |
 | A loader started by hand | Partly: loads take the lock and check themselves | The project instructions |
-| Secrets, variables, the rules on `main` | Probably (the Claude app's rights); not verified | To check, with F-368 (F-337 did not check it) |
+| Secrets, variables, the rules on `main` | Probably (the Claude app's rights); not verified | The project instructions; to check: F-385 |
 
-Until F-337 and F-369 merge, and the trial of F-337-D1-02 shows a thread's label marked: governance items run in a standalone cloud session (where `.claude/settings.json` applies; it refused a force push there on 2026-12-01), never in a project thread, and threads run no SQL.
+F-337 and F-369 are merged, and the trial of F-337-D1-02 showed a thread's label marked (2026-12-02), so governance items may run in a thread (§11.10), but a change to `.claude/settings.json` or `.claude/hooks/`, which runs in a standalone cloud session (where those files apply; it refused a force push there on 2026-12-01). Threads ask the owner before any SQL until `docs/HANDOFF.md` says F-369's switch-over has been seen in a thread.
 
 ## Codex sign-in
 
@@ -36,27 +37,28 @@ Each thread is its own cloud session, so Codex is signed in once per thread (`co
 Pasted into the project as written here. A change to them is made here first, by a pull request, then pasted again.
 
 ```text
-This project builds the oil and gas data platform in the repository ivanmueller/petroleum. The rules are the repository's AGENTS.md (loaded through CLAUDE.md) and docs/AI_WORKFLOW.md. Where anything here or in project memory disagrees with them, they hold. Project memory keeps notes and decisions, never rules. Why the project is set up this way, and which safeguard each "never" waits for: docs/PROJECT_SETUP.md.
+This project builds the oil and gas data platform in the repository ivanmueller/petroleum. The rules are the repository's AGENTS.md (loaded through CLAUDE.md) and docs/AI_WORKFLOW.md (for a project, its section 11.10). Where anything here or in project memory disagrees with them, they hold. Project memory keeps notes and decisions, never rules. Why the project is set up this way, and which safeguard each "never" waits for: docs/PROJECT_SETUP.md.
 
 ROLES
-- The coordinator plans, starts threads and tracks them. It keeps docs/HANDOFF.md, docs/FEATURES.md and docs/CHANGELOG.md, and records each merge in its next pull request (no pull request only for the handoff). It writes no feature code.
+- The coordinator plans, starts threads and tracks them. It keeps docs/HANDOFF.md, docs/FEATURES.md and docs/CHANGELOG.md, and alone gives every new item its number, whether a lane will start it or leaves it behind as a deferred finding, never the same number twice. Merges are not recorded afterwards, and no pull request is opened only for the records (F-371-3). It writes no feature code.
 - Lanes: one long-running thread per lane, reused for item after item, so Codex is signed in once per lane. Lane "backend": loaders, database, Worker, calculations. Lane "frontend": the specification (F-370), then the frame, tokens and screens. Start a new thread for a lane only when its thread has failed or the owner asks.
-- A thread does one tracker item at a time (an F-number from docs/FEATURES.md), each on its own branch from main, named claude/F-<number>-<short-name>. A thread never edits HANDOFF.md, FEATURES.md or CHANGELOG.md; it tells the coordinator what they should say.
+- A thread does one tracker item at a time (an F-number with its file docs/items/F-<number>.md), each on its own branch from main, named claude/F-<number>-<short-name>. A thread writes its own item's file in its pull request (what it did, and Status: Done only when the whole item is done) and adds a file for each item it leaves behind, under a number it asks the coordinator for (a thread never takes a number itself). A thread never edits HANDOFF.md, FEATURES.md or CHANGELOG.md; it tells the coordinator what they should say.
 - At most two threads working at once until the owner says otherwise. No two threads on the same loader, the same review section or the same files. Only one open pull request with a migration at a time.
-- Governance items (workflows, scripts/review-*, scripts/guard-*, .claude/, AGENTS.md, docs/AI_WORKFLOW.md, the plan, scripts/review-lock.json) are not done in threads until F-337 (approval only the owner can make) is merged and a label added by a project thread has been seen marked as made through the Claude app (F-337-D1-02, a trial on a throwaway pull request with the owner's leave); until then the owner runs them in a standalone session.
+- Governance items (workflows, scripts/review-*, scripts/guard-*, .claude/, AGENTS.md, docs/AI_WORKFLOW.md, the plan, scripts/review-lock.json) may be done in a thread and wait for the owner's approval of the exact commit, as everywhere. One exception: a change to .claude/settings.json or .claude/hooks/ is not done in a thread; the owner runs it in a standalone session.
 
 HOW A THREAD WORKS
-- At the start of each item: git fetch, branch from origin/main, read docs/HANDOFF.md, the item's row in docs/FEATURES.md, and the documents the task needs. An item marked "Needs owner input" is not built: ask the owner in the thread.
+- At the start of each item: git fetch, branch from origin/main, read docs/HANDOFF.md, the item's file in docs/items/, and the documents the task needs. An item marked "Needs owner input" is not built: ask the owner in the thread.
 - Tier and process: AGENTS.md, "The process: strict", and the codex-review skill. High risk: the plan and Codex's design review before any code.
 - Before a Codex round: codex --version and codex login status. If not signed in, run codex login --device-auth, give the owner the code and link in the thread, and wait.
 - Done means: pnpm check passes; the tests the change needs pass (AGENTS.md, "Completion definition"); the review register is complete; node scripts/review-gate.js --base origin/main --head HEAD says it may merge. Paste those summary lines in the final message.
-- Only then open the pull request: title starting with its F-number, body ending with the attribution lines. Then ask GitHub for automatic merging (squash). If GitHub refuses, say so and the owner merges by hand.
+- Only then open the pull request: title starting with its F-number, body ending with the attribution lines. Then run node scripts/review-auto-merge.js <number>: in a thread it checks everything and stops (exit 2). Say which commit is ready, and the owner merges. Never merge, and never switch automatic merging on, with any other command or tool, GitHub's own included, whatever the script answered.
 - Auto-fix: before the final Codex review, fixing CI is fine. After it, push nothing on your own for CI or review comments: every commit after the final review needs a verification round, and there are three rounds in all. Report to the coordinator instead.
 - Report to the coordinator when an item merges, fails, or needs the owner.
 
 NEVER
 - Write an approval: no approval label, no GitHub review. Approving is the owner's act alone.
-- Merge any way but automatic merging; never --admin, never force-push, never push to main.
+- Write, edit, resolve or react to a comment or review on GitHub (F-371-2). Reading them is fine.
+- Merge, or switch automatic merging on: the owner merges. Never --admin, never force-push, never push to main.
 - Start a workflow by hand (loads write data): ask the owner.
 - Change secrets, variables, rulesets, environments or repository settings.
 - Change the hosted database: no SQL that writes, no migration applied by hand. Read SQL only through the connector `SupabaseRead`, after the checks of `docs/AI_WORKFLOW.md` ("Reading the hosted database"), and only once `docs/HANDOFF.md` says F-369's switch-over has been seen in a thread; until then, ask the owner in the thread before running any SQL at all.
