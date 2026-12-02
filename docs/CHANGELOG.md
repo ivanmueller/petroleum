@@ -2,6 +2,13 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/FEATURES.md`, moved with F-320 (word for word): the rows of steps 1.3 and 3.1, both done (each keeps one line there)
+
+| Step | What | Status |
+|---|---|---|
+| 1.3 | The owner protects `main` first, then makes `seed` the main branch, turns Actions on, registers the checks and allows automatic merging (`docs/AI_WORKFLOW.md` §11.9, eight numbered steps) | Done by the owner on 2026-11-26, as adapted to a `main` that already existed (F-319-2; `docs/DECISIONS.md`, the entry "`main` protected, automatic merging, the deploy on, and where the work is done") |
+| 3.1 | The owner sets up the home: `petroleum-staging` moved into its own organization, the deploy token, the accounts connection, the keys | Done by the owner, 2026-11-26, as far as the repository and the site show: `main` exists, the deploy is on and green at `d344123`, the owner signs in and the Team page lists the owner. The owner, 2026-11-27: the project is in its own Supabase organization, `petroleum`. Not checked by Claude: that move and the Worker's own keys (`docs/SETUP.md`, parts 1 and 5) |
+
 ## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with F-320 (word for word): the oldest line of "Latest merges"; the tracker's "Next", item 1 (done); the last sentence of "Waiting for the owner", item 1 (settled: the owner found the ruleset off on 2026-12-02 and switched it on)
 
 - `90a446d` (2026-12-01), pull request #74, **F-359**: the gas archive's table is read from whole tags, so a tag's name inside a quoted attribute no longer cuts it; the archive is refused unless its header is exact (the owner, 2026-12-01), a cell holds anything but plain text, a year appears twice, or the archive is hidden or inside what hides it; the province's page reads as before (393 months). One design review (22,127 tokens), the full review (76,208) and two verifications (33,650 and 34,103), round 3 of 3; R3-01 deferred to F-367, D1-03 to F-366 (`docs/reviews/F-359.md`). Deploy run 74 passed.
