@@ -28,6 +28,7 @@
 // runner.
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { TextDecoder } from 'node:util';
 import { join } from 'node:path';
 import { URLSearchParams, pathToFileURL } from 'node:url';
 
@@ -211,6 +212,21 @@ export function codesSql(list, sourceUrl, sourceDate) {
   ].join('\n');
 }
 
+/** How many refused lines a message names (F-365-1). */
+const NAMED = 20;
+
+/**
+ * ST103's file as text: Latin-1, the AER's encoding; a file that starts with a UTF-8 byte order
+ * mark is UTF-8, read strictly after the mark (F-365-1-D1-03, R1-01): a byte that is not UTF-8
+ * throws, so nothing is loaded and no name is changed.
+ */
+export function readFieldPoolFile(file) {
+  const bytes = readFileSync(file);
+  const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  if (!bom) return bytes.toString('latin1');
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(3));
+}
+
 function mainCodes(argv) {
   const [file, sourceUrl, sourceDate] = argv;
   const date = sourceDate && sourceDate !== '-' ? sourceDate : null;
@@ -223,10 +239,24 @@ function mainCodes(argv) {
     console.error(usage());
     process.exit(2);
   }
-  const list = st37FieldPools(readFileSync(file, 'latin1'));
-  console.error(
-    `ST103: ${String(list.fields.size)} fields, ${String(list.pools.length)} pools, ${String(list.skipped)} lines skipped as unreadable.`,
+  const list = st37FieldPools(readFieldPoolFile(file));
+  const reasons = ['cells', 'field', 'pool', 'long', 'differs'];
+  const counts = reasons.map(
+    (r) => `${String(list.refused.filter((x) => x.reason === r).length)} ${r}`,
   );
+  console.error(
+    `ST103: ${String(list.fields.size)} fields, ${String(list.pools.length)} pools, ${String(list.refused.length)} lines not read (${counts.join(', ')}).`,
+  );
+  if (list.refused.length > 0) {
+    // Named by line number and reason only, never their contents (F-365-1).
+    const named = list.refused.slice(0, NAMED).map((r) => `line ${String(r.line)} (${r.reason})`);
+    const more =
+      list.refused.length > NAMED ? `, and ${String(list.refused.length - NAMED)} more` : '';
+    console.error(
+      `${String(list.refused.length)} line(s) of the field and pool list cannot be read: ${named.join('; ')}${more}; nothing was loaded.`,
+    );
+    process.exit(1);
+  }
   if (list.fields.size === 0) {
     console.error('No fields read: nothing to load.');
     process.exit(1);
