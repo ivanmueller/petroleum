@@ -25,6 +25,7 @@ import {
   touchesChange,
   unlockBlockers,
   ownChangesBetween,
+  baseChangesUndone,
 } from './review-gate.js';
 import { MIGRATION_HEADER } from './review-migration-lock.js';
 import {
@@ -446,6 +447,61 @@ describe('review evidence check', () => {
       assert.equal(git('diff', '--name-only', c1, head, '--', 'apps/web/src/a.ts'), '');
       assert.match(lateBlocker(outcome), /apps\/web\/src\/a\.ts/);
       assert.ok(ownChangesBetween(newMain, c1, head).includes('apps/web/src/a.ts'));
+    });
+
+    // F-373-R1-01: a verification reads what differs between two commits, and nothing does there,
+    // so a round recorded after the merge must not clear it.
+    test('a base branch change thrown away is not cleared by a later round', () => {
+      const { outcome, c1, head, newMain } = takenIn({
+        onMain: () => commit({ 'apps/web/src/a.ts': 'export const a = 2; // a fix\n' }, 'main'),
+        conflict: { 'apps/web/src/a.ts': 'export const a = 73;\n' },
+      });
+      const undone = (o) =>
+        o.blockers.find((b) => /kept this pull request's version/.test(b)) ?? '';
+      assert.match(undone(outcome), /apps\/web\/src\/a\.ts/);
+      const merged = git('rev-parse', `${head}~1`);
+      assert.deepEqual(baseChangesUndone(newMain, c1, merged), ['apps/web/src/a.ts']);
+      const fork = git('merge-base', main, c1);
+      const rounds = (extra = []) =>
+        register({
+          reviews: [
+            { round: '1', mode: 'checkpoint', base: fork, reviewed: c1, result: 'approve' },
+            { round: '2', mode: 'rereview', base: c1, reviewed: merged, result: 'approve' },
+            ...extra,
+          ],
+        });
+      const verified = evaluate({
+        base: newMain,
+        head: commit({ 'docs/reviews/F-900.md': rounds() }, 'a verification recorded'),
+      });
+      assert.equal(lateBlocker(verified), '');
+      assert.match(undone(verified), /apps\/web\/src\/a\.ts/);
+      assert.equal(verified.evidence, 'incomplete');
+      // The base branch's change taken in: the file differs now, and a round that read it clears it.
+      const taken = commit({ 'apps/web/src/a.ts': 'export const a = 73; // a fix\n' }, 'taken in');
+      const done = evaluate({
+        base: newMain,
+        head: commit(
+          {
+            'docs/reviews/F-900.md': rounds([
+              { round: '3', mode: 'rereview', base: merged, reviewed: taken, result: 'approve' },
+            ]),
+          },
+          'a second verification',
+        ),
+      });
+      assert.deepEqual(done.blockers, []);
+    });
+
+    test('a file the base branch deleted and the pull request puts back needs a round', () => {
+      const { outcome } = takenIn({
+        onMain: () => {
+          git('rm', '-q', 'tool.sh');
+          git('commit', '-q', '-m', 'main deletes it');
+        },
+        after: () => commit({ 'tool.sh': '#!/bin/sh\n' }, 'put back'),
+      });
+      assert.match(lateBlocker(outcome), /tool\.sh/);
     });
 
     test('with nothing taken in, every path that differs counts', () => {
