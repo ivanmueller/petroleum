@@ -2,15 +2,16 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
-## 2026-12-02 — From `docs/HANDOFF.md` and `docs/FEATURES.md`, moved with the records after F-337 (word for word): the first line of "Not verified yet" (the ruleset, switched back on the same day); the tracker's row of F-337 (done)
+## 2026-12-02 — From `docs/HANDOFF.md`, moved with the records after F-337 (word for word): the first line of "Not verified yet" (the ruleset, switched back on the same day)
 
 - **The ruleset on `main` was found off** (2026-12-02, F-320's plan): from a cloud session GitHub said `main` was not protected; the owner confirmed it was not Active and switched it back on the same day. Since then this session reads its rules: no deletion, no force push, a pull request, `check` and `Merge policy` from GitHub Actions, up to date. Every merged pull request #13 to #77 had both checks passed on its head. When it went off is not known.
 
-| F-337 | **Approval by the label alone** (the owner, 2026-11-27): a governance pull request merges once the owner adds `owner-approved-merge` after its last commit, with no `approve-merge <commit>` comment. The Merge policy must still tie the approval to the exact commit: the label's own "labeled" event in GitHub's timeline, by the owner, after the commit was first seen; a push removes it as today. Governance (`scripts/review-approval.js`, the Merge policy, `docs/AI_WORKFLOW.md`, `AGENTS.md`). **The owner, 2026-12-02:** the label alone, from github.com or GitHub Mobile | Done: pull request #83; the trial seen marked (`docs/HANDOFF.md`) |
+## 2026-12-02 — From `docs/FEATURES.md`, moved with F-365-2 (word for word): the row of F-337, merged
 
-## 2026-12-02 — From `docs/HANDOFF.md`, moved with the records after F-337 (word for word): the three oldest lines of "Latest merges"
+| F-337 | **Approval by the label alone** (the owner, 2026-11-27): a governance pull request merges once the owner adds `owner-approved-merge` after its last commit, with no `approve-merge <commit>` comment. The Merge policy must still tie the approval to the exact commit: the label's own "labeled" event in GitHub's timeline, by the owner, after the commit was first seen; a push removes it as today. Governance (`scripts/review-approval.js`, the Merge policy, `docs/AI_WORKFLOW.md`, `AGENTS.md`). **The owner, 2026-12-02:** the label alone, from github.com or GitHub Mobile | Reviewed (#83); waits for the owner. Then F-337-D1-02's trial |
 
-- `c823c94` (2026-12-02), pull request #80, **F-364**: a land sale parcel on an uneven township section is drawn from the grid's own legal subdivisions, counted first; a section whose subdivisions do not match the count refuses a parcel on it; a section of sixteen even subdivisions stays placed by its corners, exact to 25 m (the owner, 2026-12-02).
+## 2026-12-02 — From `docs/HANDOFF.md`, moved with F-365-2 (word for word): the two oldest lines of "Latest merges"
+
 - `a6bf57f` (2026-12-02), pull request #79, **F-320**: one way for Claude to ask for a merge, `scripts/review-auto-merge.js`, which only switches automatic merging on, never merges at once, and in a cloud session checks everything and stops so the owner merges; the merge guard refuses anything else. Governance.
 - `50fdbfe` (2026-12-01), pull request #77, **F-368**: the project way of working recorded (`docs/PROJECT_SETUP.md`, the project instructions); the handoff's next task; #75 and #76 recorded. Documents only.
 
