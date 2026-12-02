@@ -190,9 +190,12 @@ export const DATABASE_ROOTS = ['supabase', 'petroleum/supabase'];
 // the least a change to it can be; Codex's review names the tier it found, and a register that
 // states a higher one is held to it (review-gate.js).
 //
-// Governance: the rules and machinery that decide merging, and the documents that set the project's
-// rules. Held for the owner's approval of the exact commit, so the process can never loosen its own
-// safeguards unattended; also meets every high-risk requirement.
+// Governance: what enforces the process (F-371-1, the owner, 2026-12-01): the machinery that decides
+// merging, the agents' instructions and configuration (Codex and Claude load them as instructions,
+// and a skill's or command's header can grant permissions: F-371-1-D1-01, D1-02), the accepted
+// limits and the audit registers. Held for the owner's approval of the exact commit, so the process
+// can never loosen its own safeguards unattended; also meets every high-risk requirement. The rules
+// documents read as prose are normal; Codex names governance for a change that weakens a rule.
 const GOVERNANCE = [
   // Every workflow, switched on or off (.github/workflows-off/), loader workflows included.
   /^\.github\//,
@@ -203,15 +206,10 @@ const GOVERNANCE = [
   // The gate's scripts and tests, the owner-only lock (scripts/review-lock.json), the merge guard
   // and the documents' size check.
   /^scripts\/(review-|guard-)/,
-  // The plan that sets the steps, the locks and the review sections.
-  /^docs\/PETROLEUM_SPLIT_PLAN\.md$/,
-  /^docs\/(AI_WORKFLOW|AI_CODING_SYSTEM)\.md$/,
-  /^docs\/reviews\/(README|ACCEPTED)\.md$/,
+  // The accepted limits: the runner gives each to Codex as not to be raised again.
+  /^docs\/reviews\/ACCEPTED\.md$/,
   // A section's audit register carries the owner's sign-off: it changes only with his approval.
   /^docs\/reviews\/AUDIT-[A-Z]\.md$/,
-  // Came with the copy and describe the other platform; they stay governance until they are removed.
-  /^MASTER_PROJECT_SPECIFICATION\.md$/,
-  /^docs\/(TRADING_RULES|ACCEPTANCE_TESTS)\.md$/,
 ];
 // High risk: a design review before the code and a final review of the whole pull request (§11.6).
 const HIGH = [
@@ -260,6 +258,11 @@ const HIGH = [
 // not named here, are normal too (fileTier's last line).
 const NORMAL = [
   /^docs\/(DECISIONS|DATA_MODEL|API|ARCHITECTURE)\.md$/,
+  // The rules documents read as prose (F-371-1): the plan and the review loop's plan, the workflow, the reviews' guide, the
+  // project's setup, the specification and the design system. Never cosmetic, so a weakening is
+  // always read by Codex; every document the agents' instructions name is held here too
+  // (review-gate.test.js, F-371-1-D1-03).
+  /^docs\/(PETROLEUM_SPLIT_PLAN|REVIEW_LOOP_FIX_PLAN|AI_WORKFLOW|AI_CODING_SYSTEM|PROJECT_SETUP|SPECIFICATION|DESIGN_SYSTEM)\.md$/,
   /^docs\/reviews\//,
   /\.css$/,
 ];

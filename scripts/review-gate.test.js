@@ -2,7 +2,15 @@
 // Each test builds a throwaway git repository in the system's temporary folder.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -2438,12 +2446,14 @@ describe('register rules', () => {
       'scripts/review-gate.js',
       'scripts/guard-merge.test.js',
       'AGENTS.md',
-      'docs/AI_WORKFLOW.md',
-      'docs/TRADING_RULES.md',
+      'CLAUDE.md',
       'docs/reviews/ACCEPTED.md',
-      // The plan that sets the locks, a section's audit register, the owner-only lock, a loader's
-      // workflow (switched on or off) and the documents' size check.
-      'docs/PETROLEUM_SPLIT_PLAN.md',
+      // F-371-1-D1-02: a command's or a skill's header can grant permissions; the runner's prompt.
+      '.claude/commands/start.md',
+      '.claude/skills/codex-review/SKILL.md',
+      '.claude/skills/codex-review/prompt-template.md',
+      // A section's audit register, the owner-only lock, a loader's workflow (switched on or off)
+      // and the documents' size check.
       'docs/reviews/AUDIT-B.md',
       'scripts/review-lock.json',
       '.github/workflows-off/load-st37.yml',
@@ -2451,6 +2461,82 @@ describe('register rules', () => {
     ])
       assert.equal(fileTier(path), 'governance', path);
     assert.equal(changeTier(['supabase/migrations/x.sql', 'AGENTS.md']).tier, 'governance');
+  });
+
+  // F-371-1 (the owner, 2026-12-01): the rules read as prose need one Codex review, not the owner.
+  test('the rules documents read as prose are normal, never cosmetic', () => {
+    for (const path of [
+      'docs/AI_WORKFLOW.md',
+      'docs/PETROLEUM_SPLIT_PLAN.md',
+      'docs/AI_CODING_SYSTEM.md',
+      'docs/PROJECT_SETUP.md',
+      'docs/SPECIFICATION.md',
+      'docs/DESIGN_SYSTEM.md',
+      'docs/reviews/README.md',
+    ]) {
+      assert.equal(fileTier(path), 'normal', path);
+      assert.equal(documentsOnly([path]), false, path);
+    }
+    // The other platform's documents, to be removed in step 2, are ordinary documents.
+    for (const path of ['MASTER_PROJECT_SPECIFICATION.md', 'docs/TRADING_RULES.md'])
+      assert.equal(fileTier(path), 'cosmetic', path);
+    assert.equal(changeTier(['docs/AI_WORKFLOW.md', 'scripts/review-gate.js']).tier, 'governance');
+  });
+
+  // F-371-1-D1-03: a rules document cannot be added under a name the gate takes for an ordinary
+  // document. Every document the agents' instructions name, and every one those name in turn, is
+  // at least normal, apart from the records and the history listed here by name.
+  test('every document the instructions name is reviewed', () => {
+    const RECORDS_AND_HISTORY = new Set([
+      'docs/HANDOFF.md',
+      'docs/FEATURES.md',
+      'docs/CHANGELOG.md',
+      'docs/reviews/CARRIED.md',
+      'docs/FEATURES_OIL_GAS.md',
+      'docs/HANDOFF_HISTORY.md',
+      'docs/FEATURES_DONE.md',
+      // The other platform's, removed or rewritten in step 2 (AGENTS.md, "Read by task").
+      'README.md',
+      'MASTER_PROJECT_SPECIFICATION.md',
+      'docs/PRODUCT.md',
+      'docs/TRADING_RULES.md',
+      'docs/ACCEPTANCE_TESTS.md',
+      'docs/BUILD_PLAN.md',
+      'docs/REFERENCES.md',
+    ]);
+    const root = join(import.meta.dirname, '..');
+    const named = (text) => {
+      const out = new Set();
+      for (const [ref] of text.matchAll(/[A-Za-z0-9_./-]*[A-Z][A-Z0-9_-]*\.md\b/g)) {
+        const bare = ref.replace(/^\.?\//, '');
+        for (const path of [bare, `docs/${bare}`])
+          if (existsSync(join(root, path))) {
+            out.add(path);
+            break;
+          }
+      }
+      return out;
+    };
+    const start = ['AGENTS.md', 'CLAUDE.md', '.claude/commands/start.md'];
+    for (const dir of readdirSync(join(root, '.claude/skills')))
+      if (existsSync(join(root, '.claude/skills', dir, 'SKILL.md')))
+        start.push(`.claude/skills/${dir}/SKILL.md`);
+    const seen = new Set(start);
+    const queue = [...start];
+    while (queue.length) {
+      const file = queue.shift();
+      for (const path of named(readFileSync(join(root, file), 'utf8'))) {
+        if (seen.has(path) || RECORDS_AND_HISTORY.has(path)) continue;
+        seen.add(path);
+        assert.notEqual(
+          fileTier(path),
+          'cosmetic',
+          `${path}, named by ${file}, is a rules document`,
+        );
+        queue.push(path);
+      }
+    }
+    assert.ok(seen.has('docs/AI_WORKFLOW.md'));
   });
 
   // F-150-R1-03: existing authentication, routing and FX entry points are high risk.
