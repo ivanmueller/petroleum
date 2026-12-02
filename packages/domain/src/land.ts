@@ -330,22 +330,57 @@ export function landFreehold(feature: Feature): LandFreehold | null {
   };
 }
 
-/** The rows of one page of a layer's answer, and how many of its shapes could not be read. */
+/** Why a shape of the province's answer is not read (F-365-3). */
+export type LandRefusal = 'shape' | 'type' | 'number';
+
+/** Why a feature cannot be read for its layer, or null when it can. */
+function landRefusal(layer: LandLayerKey, feature: unknown): LandRefusal | null {
+  if (feature === null || typeof feature !== 'object' || Array.isArray(feature)) return 'shape';
+  const f = feature as Feature;
+  if (!landShape(f.geometry)) return 'shape';
+  const p = f.properties ?? {};
+  if (layer === 'png_agreements' || layer === 'oil_sands_agreements') {
+    const type = text(p.AgreementType, 3);
+    if (!type || !/^[0-9A-Z]{1,3}$/.test(type)) return 'type';
+    const number = text(p.AgreementNumber, 10);
+    if (!number || !/^[0-9A-Z]{1,10}$/.test(number)) return 'number';
+  } else if (layer === 'offset_notices') {
+    const number = text(p.OffsetNo, 20);
+    if (!number || !/^[0-9A-Z]{1,20}$/.test(number)) return 'number';
+  }
+  return null;
+}
+
+/**
+ * The rows of one page of a layer's answer, and each shape it could not read, by its position
+ * in the layer's whole answer (`first` is the page's first position, from 1) and why: never
+ * guessed, and any refusal refuses the load (F-365-3, the rule of 2026-12-01).
+ */
 export function landRows(
   layer: LandLayerKey,
-  features: readonly Feature[],
-): { rows: (LandAgreement | LandOffset | LandFreehold)[]; skipped: number } {
+  features: readonly unknown[],
+  first = 1,
+): {
+  rows: (LandAgreement | LandOffset | LandFreehold)[];
+  refused: { record: number; reason: LandRefusal }[];
+} {
   const rows: (LandAgreement | LandOffset | LandFreehold)[] = [];
-  for (const feature of features) {
+  const refused: { record: number; reason: LandRefusal }[] = [];
+  for (const [i, feature] of features.entries()) {
+    const reason = landRefusal(layer, feature);
+    const f = feature as Feature;
     const row =
-      layer === 'png_agreements'
-        ? landAgreement(feature, 'png')
-        : layer === 'oil_sands_agreements'
-          ? landAgreement(feature, 'oil_sands')
-          : layer === 'offset_notices'
-            ? landOffset(feature)
-            : landFreehold(feature);
+      reason !== null
+        ? null
+        : layer === 'png_agreements'
+          ? landAgreement(f, 'png')
+          : layer === 'oil_sands_agreements'
+            ? landAgreement(f, 'oil_sands')
+            : layer === 'offset_notices'
+              ? landOffset(f)
+              : landFreehold(f);
     if (row) rows.push(row);
+    else refused.push({ record: first + i, reason: reason ?? 'shape' });
   }
-  return { rows, skipped: features.length - rows.length };
+  return { rows, refused };
 }

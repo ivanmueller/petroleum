@@ -28,7 +28,7 @@
 import { existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { URLSearchParams } from 'node:url';
+import { URLSearchParams, pathToFileURL } from 'node:url';
 
 import {
   LAND_LAYER_KEYS,
@@ -43,6 +43,8 @@ const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
 const PAGE = 1000;
 /** No layer of one area is expected to hold more; a service that never ends is stopped here. */
 const MAX_PAGES = 400;
+/** Refused shapes named in the log; the rest are counted. */
+const NAMED = 20;
 
 function usage() {
   return [
@@ -75,10 +77,53 @@ function areaOf(west, south, east, north) {
   return inside && area.west < area.east && area.south < area.north ? area : null;
 }
 
+/** Asks a layer's service, retrying; the answer as JSON, or an error after four tries. */
+async function ask(layer, body) {
+  let last;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (attempt > 0) await sleep(5000 * attempt);
+    try {
+      const res = await fetch(`${layer.url}/query`, {
+        method: 'POST',
+        body,
+        signal: globalThis.AbortSignal.timeout(120_000),
+      });
+      if (!res.ok) throw new Error(`the service answered ${String(res.status)}`);
+      return await res.json();
+    } catch (error) {
+      last = error;
+    }
+  }
+  throw last;
+}
+
+const envelope = (area) =>
+  `${String(area.west)},${String(area.south)},${String(area.east)},${String(area.north)}`;
+
+/** How many shapes the layer holds in the area, as its service counts them (F-365-3-D1-01). */
+async function count(layer, area) {
+  const answer = await ask(
+    layer,
+    new URLSearchParams({
+      where: '1=1',
+      geometry: envelope(area),
+      geometryType: 'esriGeometryEnvelope',
+      inSR: '4326',
+      spatialRel: 'esriSpatialRelIntersects',
+      returnCountOnly: 'true',
+      f: 'json',
+    }),
+  );
+  if (!Number.isSafeInteger(answer?.count) || answer.count < 0) {
+    throw new Error('the service sent no count of shapes');
+  }
+  return answer.count;
+}
+
 async function page(layer, area, offset) {
   const body = new URLSearchParams({
     where: '1=1',
-    geometry: `${String(area.west)},${String(area.south)},${String(area.east)},${String(area.north)}`,
+    geometry: envelope(area),
     geometryType: 'esriGeometryEnvelope',
     inSR: '4326',
     spatialRel: 'esriSpatialRelIntersects',
@@ -91,25 +136,64 @@ async function page(layer, area, offset) {
     resultRecordCount: String(PAGE),
     f: 'geojson',
   });
-  let last;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    if (attempt > 0) await sleep(5000 * attempt);
-    try {
-      const res = await fetch(`${layer.url}/query`, {
-        method: 'POST',
-        body,
-        signal: globalThis.AbortSignal.timeout(120_000),
-      });
-      if (!res.ok) throw new Error(`the service answered ${String(res.status)}`);
-      const answer = await res.json();
-      // An ArcGIS service reports its own errors inside an answer of 200.
-      if (!Array.isArray(answer.features)) throw new Error('the service sent no list of shapes');
-      return answer.features;
-    } catch (error) {
-      last = error;
-    }
+  const answer = await ask(layer, body);
+  // An ArcGIS service reports its own errors inside an answer of 200.
+  if (!Array.isArray(answer?.features)) throw new Error('the service sent no list of shapes');
+  return answer.features;
+}
+
+/**
+ * Every shape of a layer in the area, read page by page from where the last page ended, and
+ * each one that cannot be read (F-365-3). The service's own count is asked first: an answer
+ * with more or fewer shapes than it counted is refused as `short`, so a page cut short by the
+ * service never passes for the last one (F-365-3-D1-01). `service` is { count, page }.
+ */
+export async function readLayer(key, service, pause = () => sleep(300)) {
+  const expected = await service.count();
+  const rows = [];
+  const refused = [];
+  let read = 0;
+  for (let n = 0; read < expected; n += 1) {
+    if (n >= MAX_PAGES) return { rows, refused, short: true, expected, read };
+    const features = await service.page(read);
+    if (features.length === 0) break;
+    const page = landRows(key, features, read + 1);
+    rows.push(...page.rows);
+    refused.push(...page.refused);
+    read += features.length;
+    if (read < expected) await pause();
   }
-  throw last;
+  return { rows, refused, short: read !== expected, expected, read };
+}
+
+/**
+ * Why a layer's answer is refused, in words that name positions and reasons only, never what a
+ * shape holds; null when it was read whole.
+ */
+export function refusalOf(key, result) {
+  const parts = [];
+  if (result.short) {
+    parts.push(
+      `the service counted ${String(result.expected)} shapes and sent ${String(result.read)}`,
+    );
+  }
+  if (result.refused.length > 0) {
+    const reasons = [...new Set(result.refused.map((r) => r.reason))]
+      .map(
+        (reason) =>
+          `${reason}: ${String(result.refused.filter((r) => r.reason === reason).length)}`,
+      )
+      .join(', ');
+    const named = result.refused
+      .slice(0, NAMED)
+      .map((r) => `record ${String(r.record)} (${r.reason})`);
+    const more =
+      result.refused.length > NAMED ? `, and ${String(result.refused.length - NAMED)} more` : '';
+    parts.push(
+      `${String(result.refused.length)} shape(s) cannot be read (${reasons}): ${named.join('; ')}${more}`,
+    );
+  }
+  return parts.length > 0 ? `${key}: ${parts.join('; ')}. Nothing was written.` : null;
 }
 
 async function mainFetch(argv) {
@@ -117,21 +201,22 @@ async function mainFetch(argv) {
   const layer = LAND_LAYERS[key ?? ''];
   const area = areaOf(west, south, east, north);
   if (!layer || !area || !out) fail(usage(), 2);
-  const lines = [];
-  let skipped = 0;
-  for (let n = 0; ; n += 1) {
-    if (n >= MAX_PAGES) fail(`${key}: more than ${String(MAX_PAGES)} pages; nothing was written.`);
-    const features = await page(layer, area, n * PAGE);
-    const read = landRows(layer.key, features);
-    skipped += read.skipped;
-    for (const row of read.rows) lines.push(JSON.stringify(row));
-    if (features.length < PAGE) break;
-    await sleep(300);
+  const result = await readLayer(layer.key, {
+    count: () => count(layer, area),
+    page: (offset) => page(layer, area, offset),
+  });
+  const refusal = refusalOf(key, result);
+  if (refusal !== null) {
+    // The service answered, but not with what can be loaded. A mark beside the file the
+    // workflow expects, which it does not remove, makes the sql step refuse the whole load:
+    // for offset notices too, whose failed fetch the workflow otherwise takes for a service
+    // that did not answer (F-365-3-D1-02). Counts only, never a shape.
+    writeFileSync(`${out}.refused`, `${refusal}\n`);
+    fail(refusal);
   }
+  const lines = result.rows.map((row) => JSON.stringify(row));
   writeFileSync(out, lines.length > 0 ? `${lines.join('\n')}\n` : '');
-  console.error(
-    `${key}: ${String(lines.length)} shapes, ${String(skipped)} skipped as unreadable.`,
-  );
+  console.error(`${key}: ${String(lines.length)} shapes, every one read.`);
 }
 
 /** A value for COPY's CSV format: empty for null, quoted otherwise, always on one line. */
@@ -263,6 +348,12 @@ function mainSql(argv) {
   const lines = { agreements: [], offsets: [], freehold: [] };
   const counts = {};
   const kept = new Set();
+  // A layer whose answer fetch refused loads nothing, whatever else was read (F-365-3).
+  for (const key of LAND_LAYER_KEYS) {
+    if (existsSync(join(dir, `${key}.ndjson.refused`))) {
+      fail(`${key}: its fetch refused the province's answer; nothing was loaded.`, 2);
+    }
+  }
   for (const key of LAND_LAYER_KEYS) {
     const kind = TABLE_OF[key];
     const file = join(dir, `${key}.ndjson`);
@@ -352,7 +443,10 @@ async function main(argv) {
   else fail(usage(), 2);
 }
 
-main(process.argv.slice(2)).catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
-});
+// Run as a script, not when a test imports it.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

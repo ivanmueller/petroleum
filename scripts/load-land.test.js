@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { readLayer, refusalOf } from './load-land.js';
+
 // What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
 process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
 
@@ -179,5 +181,85 @@ describe('load-land.js', () => {
   test('fetch: an unknown layer or a bad area asks nothing', () => {
     assert.equal(run('fetch', 'coal', '-117', '53', '-115', '55', join(dir, 'x')).status, 2);
     assert.equal(run('fetch', 'freehold', 'west', '53', '-115', '55', join(dir, 'x')).status, 2);
+  });
+});
+
+// F-365-3: every shape of the province's answer is read, and the answer is as long as the
+// service's own count, or the load is refused, named by position and reason only. Made-up shapes.
+describe('fetch: a shape not read, or an answer cut short, loads nothing (F-365-3)', () => {
+  const ring = [
+    [-116.1, 54],
+    [-116, 54],
+    [-116, 54.1],
+    [-116.1, 54],
+  ];
+  const shape = { geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} };
+  const service = (total, pages, sent = []) => ({
+    count: () => Promise.resolve(total),
+    page: (offset) => {
+      sent.push(offset);
+      return Promise.resolve(pages.shift() ?? []);
+    },
+  });
+  const none = () => Promise.resolve();
+  const many = (n) => Array.from({ length: n }, () => shape);
+
+  test('a whole answer is read from where each page ended', async () => {
+    const sent = [];
+    // A service that sends 500 a page, fewer than asked: read on, not taken for the last page.
+    const result = await readLayer(
+      'freehold',
+      service(1200, [many(500), many(500), many(200)], sent),
+      none,
+    );
+    assert.equal(result.rows.length, 1200);
+    assert.deepEqual(sent, [0, 500, 1000]);
+    assert.equal(refusalOf('freehold', result), null);
+    const empty = await readLayer('freehold', service(0, []), none);
+    assert.equal(refusalOf('freehold', empty), null);
+  });
+
+  test('an answer shorter or longer than the count is refused (D1-01)', async () => {
+    const short = await readLayer('freehold', service(1500, [many(1000), many(400)]), none);
+    assert.match(
+      refusalOf('freehold', short) ?? '',
+      /^freehold: the service counted 1500 shapes and sent 1400\. Nothing was written\.$/,
+    );
+    const long = await readLayer('freehold', service(999, [many(1000)]), none);
+    assert.match(refusalOf('freehold', long) ?? '', /counted 999 shapes and sent 1000/);
+  });
+
+  test('a shape not read is named by its position in the whole answer and why', async () => {
+    const secret = { geometry: null, properties: { LandKey: 424242, IndianReserveName: 'SECRET' } };
+    const result = await readLayer(
+      'freehold',
+      service(1003, [many(1000), [shape, secret, null]]),
+      none,
+    );
+    const words = refusalOf('freehold', result) ?? '';
+    assert.match(
+      words,
+      /^freehold: 2 shape\(s\) cannot be read \(shape: 2\): record 1002 \(shape\); record 1003 \(shape\)\. Nothing was written\.$/,
+    );
+    assert.doesNotMatch(words, /424242|SECRET/);
+    const lots = await readLayer(
+      'freehold',
+      service(25, [Array.from({ length: 25 }, () => null)]),
+      none,
+    );
+    assert.match(refusalOf('freehold', lots) ?? '', /record 20 \(shape\), and 5 more\./);
+  });
+
+  test('sql: a layer whose fetch refused its answer loads nothing, offset notices too (D1-02)', () => {
+    for (const name of ['offset_notices', 'freehold']) {
+      const marked = mkdtempSync(join(dir, `refused-${name}-`));
+      files(marked, {});
+      if (name === 'offset_notices') rmSync(join(marked, 'offset_notices.ndjson'));
+      writeFileSync(join(marked, `${name}.ndjson.refused`), 'counts only\n');
+      const out = run('sql', marked, '-117', '53', '-115', '55', '0');
+      assert.equal(out.status, 2, name);
+      assert.equal(out.stdout, '');
+      assert.match(out.stderr, new RegExp(`${name}: its fetch refused the province's answer`));
+    }
   });
 });
