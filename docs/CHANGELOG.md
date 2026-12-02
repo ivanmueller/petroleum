@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-02 — From `docs/FEATURES.md`, moved with F-364 (word for word): the tracker's row of F-364 (its status brought to Done)
+
+| F-364 | **Parcels on a fragment of a section drawn stretched** (found with F-363, 2026-12-01): the grid answers some sections as a fragment (746 of 116,045 in the Duvernay area are under 1.5 km², a full section about 2.6), and the loader places a parcel's legal subdivisions by stretching them over the fragment's four extreme points, so its shape is wrong. 185 parcels on show touch one; 184 of them are already marked inexact. Read the grid's own quarter-section and legal subdivision outlines (its layers 19 and 20) instead of working them out from four corners, or mark every parcel on a fragment inexact. High (a loader), section C | Done |
+
 ## 2026-12-02 — From `docs/FEATURES.md`, moved with F-320 (word for word): the rows of steps 1.3 and 3.1, both done (each keeps one line there)
 
 | Step | What | Status |
