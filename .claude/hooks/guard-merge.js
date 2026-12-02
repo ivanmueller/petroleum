@@ -16,6 +16,13 @@
 // anything else on the line, a pipe, a shell by any name or path, an interpreter, keeps it read).
 // A guardrail on the command's text, not a security boundary: a variable, an alias or another program
 // can hide a call. GitHub's ruleset on main is the boundary.
+//
+// It also holds the owner's rule on comments (F-371-2): Claude reads comments and reviews on GitHub,
+// never writes one. Refused: `gh pr comment`, `gh issue comment`, closing or reopening with a comment,
+// a GraphQL comment, reaction or review mutation, and `gh api` writing to an endpoint with a
+// `comments` or `reviews` segment. That last check reads the command from the first `gh api` to its
+// end, quotes dropped, never cut (F-371-2-D1-01, R2-01: quoted text cuts the pieces): a method other
+// than GET or HEAD, or any body flag, anywhere in a command naming such an endpoint refuses it.
 import { readFileSync } from 'node:fs';
 
 const SCRIPT = 'node scripts/review-auto-merge.js <n>';
@@ -114,7 +121,15 @@ function apiProblem(rest) {
   return null;
 }
 
+const PR_OR_ISSUE = new RegExp(`${PREFIX}(?:pr|issue)\\s+(comment|close|reopen)\\b(.*)$`, 'is');
+
 function pieceProblem(piece) {
+  const talk = PR_OR_ISSUE.exec(piece);
+  if (talk) {
+    if (talk[1].toLowerCase() === 'comment') return COMMENT_RULE;
+    // `-c` takes a value, attached or not (`-cDone.`, F-371-2-R1-03): any short group holding it.
+    if (/(^|\s)(?:--comment|-[A-Za-z]*c)/.test(talk[2])) return COMMENT_RULE;
+  }
   const merge = PR_MERGE.exec(piece);
   if (merge) {
     const flags = merge[1];
@@ -127,9 +142,70 @@ function pieceProblem(piece) {
   return api ? apiProblem(api[1]) : null;
 }
 
+const COMMENT_RULE =
+  "writing a comment or review on GitHub; the owner's rule (F-371) lets Claude read them, never write one.";
+const COMMENT_MUTATION = new RegExp(
+  String.raw`\b(?:addComment|updateIssueComment|deleteIssueComment|addPullRequestReviewComment|` +
+    String.raw`addPullRequestReviewThread|addPullRequestReviewThreadReply|updatePullRequestReviewComment|` +
+    String.raw`deletePullRequestReviewComment|minimizeComment|unminimizeComment|resolveReviewThread|` +
+    String.raw`unresolveReviewThread|addDiscussionComment|updateDiscussionComment|deleteDiscussionComment|` +
+    String.raw`addReaction|removeReaction|addPullRequestReview|submitPullRequestReview|` +
+    String.raw`updatePullRequestReview|deletePullRequestReview|dismissPullRequestReview)\b`,
+  'i',
+);
+const GH_API = /(?:^|[^\w.-])gh(?:\.exe)?\s+api\b/i;
+// The segment ends at anything but a letter, digit or underscore (`comments>/dev/null`, F-371-2-R1-02).
+const COMMENT_ENDPOINT = /\/(?:comments|reviews)(?![A-Za-z0-9_])/i;
+const READ_METHODS = new Set(['GET', 'HEAD']);
+
+/** Whether the words from the first `gh api` on ask for anything but a read. */
+function writes(rest) {
+  const words = rest.split(/[\s;&|<>()]+/).filter(Boolean);
+  const methods = [];
+  let body = false;
+  for (let k = 0; k < words.length; k += 1) {
+    const word = words[k];
+    if (word === '--method') methods.push(String(words[k + 1] ?? ''));
+    else if (word.startsWith('--method=')) methods.push(word.slice(9));
+    else if (/^--(?:field|raw-field|input)(?:=|$)/.test(word)) body = true;
+    else if (/^-[A-Za-z]/.test(word))
+      // A group of short flags (`-if`, `-iXPOST`): a flag taking a value ends the group.
+      for (let c = 1; c < word.length; c += 1) {
+        const flag = word[c];
+        if (flag === 'X') {
+          methods.push(word.slice(c + 1) || String(words[k + 1] ?? ''));
+          break;
+        }
+        if (flag === 'f' || flag === 'F') {
+          body = true;
+          break;
+        }
+        if ('HpqtR'.includes(flag)) break;
+      }
+  }
+  // A body flag is a write even beside `-X GET` (F-371-2-R1-01): text after the call could hold
+  // the GET, so a read of comments pages with `?per_page=` instead.
+  return body || methods.some((method) => !READ_METHODS.has(method.toUpperCase()));
+}
+
+/** The owner's comment rule (F-371-2), on the whole command; null when it holds. */
+function commentProblem(text) {
+  const flat = text.replace(/\\\n/g, '').replace(/["'\\`]/g, '');
+  if (/graphql/i.test(flat) && COMMENT_MUTATION.test(flat)) return COMMENT_RULE;
+  // Read from the first `gh api` to the end of the command, never cut (F-371-2-R2-01: quoted text
+  // holding the words `gh api` would cut one call in two). Errs toward refusing: a read of comments
+  // beside an unrelated write in the same command is refused too; run them as two commands.
+  const first = flat.search(GH_API);
+  if (first === -1) return null;
+  const rest = flat.slice(first);
+  return COMMENT_ENDPOINT.test(rest) && writes(rest) ? COMMENT_RULE : null;
+}
+
 /** Why this command may not run, or null. */
 function problem(command) {
   const text = withoutLiteralHeredocs(command);
+  const comment = commentProblem(text);
+  if (comment) return comment;
   // A GraphQL merge or automatic merge, anywhere: refused wherever it is written.
   if (
     /graphql/i.test(text) &&

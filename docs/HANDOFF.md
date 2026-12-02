@@ -2,7 +2,7 @@
 
 Where things stand, the latest merges and the next exact task. Kept short (`scripts/guard-docs.test.js`): when "Latest merges" grows past about twenty lines, the oldest move to `docs/CHANGELOG.md`, word for word. The tracker is `docs/FEATURES.md`.
 
-## Status (2026-12-01: the loading is here; all eleven loaders on since F-334-2, land sales run 1 reconciled; frac monthly since F-333-3; price run 5 by hand, the first scheduled one never started; F-363 and F-359 merged; the work moves to a project, F-368)
+## Status (2026-12-01: the loading is here; all eleven loaders on since F-334-2, land sales run 1 reconciled; frac monthly since F-333-3; price run 5 by hand; run 6, the first scheduled (2026-12-02, late), passed: load 8, nothing added or kept, 8 files unread, none new; F-363 and F-359 merged; the work moves to a project, F-368)
 
 - **The approach (the owner, 2026-11-26):** copy it as it stands, connect it, review afterwards (`docs/DECISIONS.md`, the entry "Copy it as it stands, connect it, review afterwards"). The eight review sections wait until after the switch-over.
 - **Live:** the Worker `petroleum` is deployed from `main` by the Deploy workflow, which is switched on; it applies the migrations to `petroleum-staging` and runs a smoke test. The owner signs in there, and the Team page lists the owner, its one member (2026-11-26). **Owner-only mode is not built** (step 3.2): sign-in with the second factor and membership are what the Worker checks, nothing refuses an account other than the owner's, and an admin can still add or activate a person.
@@ -16,11 +16,10 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `ac6f479` (2026-12-02), pull request #91, **F-371-1**: the owner's approval only for what enforces; every other document under `docs/` or at the top is normal, but the records and the history; the rules documents, `AGENTS.md` and `.claude/` stay the owner's (narrowed by Codex). Governance, three rounds. Deferred: F-381 to F-383.
 - `9664302` (2026-12-02), pull request #90, **F-378**: an ST37 kelly bushing or ground elevation of 0 is stored as not given. High (a loader). Each ST37 set takes it when next loaded. R1-01 carried under section F.
 - `10d1164` (2026-12-02), pull request #89: the records after #84 to #87. Documents only.
 - `ca21bbc` (2026-12-02), pull request #88, **F-365-3**: the land holdings loader refuses a shape it cannot read, and a short read. High (a loader).
-- `bc00ec6` (2026-12-02), pull request #87, **F-369**: Claude reads the hosted database only through the read-only connector `SupabaseRead`. The old full-access connector removed by the owner. Five rounds. **The first approval by the label alone.** Deploy passed.
-- `8394d93` (2026-12-02), pull request #86: the records after #82 to #84. Documents only.
 
 ## Not verified yet
 
