@@ -1,28 +1,55 @@
-// Tests of the merge guard hook (.claude/hooks/guard-merge.js, F-150): node --test 'scripts/*.test.js'
-// Only the decisions made before the hook asks GitHub anything; the GitHub part is checked by hand.
+// Tests of the merge guard hook (.claude/hooks/guard-merge.js, F-150, F-320): node --test 'scripts/*.test.js'
+// The hook asks GitHub nothing; each test runs it with no `gh` on the path to show that.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 
 const HOOK = fileURLToPath(new URL('../.claude/hooks/guard-merge.js', import.meta.url));
-const run = (command) =>
-  spawnSync('node', [HOOK], {
-    input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+const run = (command, tool = 'Bash') =>
+  spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify({ tool_name: tool, tool_input: { command } }),
     encoding: 'utf8',
+    env: { PATH: '' },
   });
+const allowed = (command) => assert.equal(run(command).status, 0, command);
+const refused = (command, message) => {
+  const result = run(command);
+  assert.equal(result.status, 2, command);
+  assert.match(result.stderr, message, command);
+};
 
 describe('merge guard hook', () => {
-  test('lets every other command through', () => {
+  test('lets every other command through, without asking GitHub', () => {
     for (const command of [
       'git status',
       'gh pr view 194',
       'gh pr checks 194',
       'echo merge',
-      // Text that only mentions the command (a document written through a heredoc).
-      "cat > notes.md <<'EOF'\nClaude runs only `gh pr merge <n> --auto --squash`.\nEOF",
+      'gh api repos/o/r/pulls/12',
+      'gh api repos/o/r/pulls/12/merge',
+      'gh api -X GET repos/o/r/pulls/12/merge',
+      "gh api graphql -f query='{ viewer { login } }'",
+      'gh api repos/o/r/pulls -f title=x -f body="see pulls/12/merge and auto_merge"',
+      'node scripts/review-auto-merge.js 194',
+      'git commit -m "gh pr merge 12 --squash was the old way (gh pr merge 3)"',
     ])
-      assert.equal(run(command).status, 0, command);
+      allowed(command);
+  });
+
+  test('text written through a heredoc or quoted is not a command (F-320-D1-03)', () => {
+    for (const command of [
+      "cat > notes.md <<'EOF'\nClaude runs only `gh pr merge <n> --auto --squash`.\nEOF",
+      // Seen on 2026-12-02: prose in a heredoc, split at a parenthesis.
+      "cat > plan.md <<'EOF'\n1. A line (gh pr merge 123 --squash) of prose.\nEOF\necho done",
+      'cat > plan.md <<EOF\nExample (gh pr merge 123 --squash)\nEOF',
+      'cat <<-EOF > x\n\tExample; gh pr merge 1\n\tEOF',
+      "python3 - <<'PY'\ns='Example (gh pr merge 12 --squash)'\nPY",
+      "echo 'a (gh pr merge 12) b; gh pr merge 13'",
+      'printf "%s\\n" "x | gh pr merge 12"',
+      'echo ok # gh pr merge 12',
+    ])
+      allowed(command);
   });
 
   test('never lets --admin through', () => {
@@ -30,81 +57,107 @@ describe('merge guard hook', () => {
       'gh pr merge 194 --auto --squash --admin',
       'cd x && gh pr merge 194 --admin',
       'gh pr merge 194 -A',
-    ]) {
-      const result = run(command);
-      assert.equal(result.status, 2, command);
-      assert.match(result.stderr, /--admin bypasses/);
-    }
+      'gh pr merge 194 --disable-auto --admin',
+    ])
+      refused(command, /--admin bypasses/);
   });
 
-  test('blocks a merge that is not automatic', () => {
+  test('refuses every gh pr merge but turning automatic merging off', () => {
     for (const command of [
       'gh pr merge 194 --squash',
       'gh pr merge 194',
+      'gh pr merge 194 --auto --squash',
+      'gh pr merge --auto 194',
       'gh.exe pr merge 1 -s',
-      // F-150-R1-04: leading spaces and command prefixes are still a merge.
+      '/usr/bin/gh pr merge 1',
       '  gh pr merge 194 --squash',
       '\tgh pr merge 194',
       'GH_DEBUG=1 gh pr merge 194',
       'env GH_DEBUG=1 gh pr merge 194',
+      'env -i gh pr merge 194',
       'command gh pr merge 194',
+      'sudo gh pr merge 194',
       'echo ok;   gh pr merge 194',
-      // F-150-R3-02: a flag of another command does not excuse this one.
+      'echo ok\ngh pr merge 194',
+      '(gh pr merge 194)',
+      'x=$(gh pr merge 194)',
+      'echo "$(gh pr merge 194)"',
+      'echo `gh pr merge 194`',
+      '"gh" pr merge 194',
+      'g\\h pr merge 194',
       'gh pr merge 194 --squash; gh pr merge 195 --disable-auto',
       'gh pr merge 195 --disable-auto && gh pr merge 194',
-    ]) {
-      const result = run(command);
-      assert.equal(result.status, 2, command);
-      assert.match(result.stderr, /only enables automatic merging/);
-    }
+      // Fed to a shell: a heredoc or -c script is commands.
+      "bash <<'EOF'\ngh pr merge 194 --auto\nEOF",
+      'bash -c "gh pr merge 194"',
+      "sh -c 'cd x && gh pr merge 194'",
+      "cat <<'EOF' | bash\ngh pr merge 194\nEOF",
+      "cat <<'EOF' | sh -s\ngh pr merge 194\nEOF",
+      'eval gh pr merge 194',
+    ])
+      refused(command, /only with `node scripts\/review-auto-merge\.js <n>`/);
   });
 
   test('always lets automatic merging be turned off', () => {
-    assert.equal(run('gh pr merge 194 --disable-auto').status, 0);
+    allowed('gh pr merge 194 --disable-auto');
+    allowed('gh api -X DELETE repos/o/r/pulls/12/ccr/auto_merge');
+    allowed('gh api --method DELETE repos/o/r/pulls/12/ccr/auto_merge');
   });
 
-  // F-151-R2-01: while a change of the merge rules is open, no other pull request gets automatic
-  // merging, so none can merge under the old rules between the rules change's approval and merge.
-  const withData = (command, data) =>
-    spawnSync('node', [HOOK], {
-      input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+  test('refuses asking for automatic merging through the API', () => {
+    for (const command of [
+      'gh api -X PUT repos/o/r/pulls/12/ccr/auto_merge -f merge_method=squash',
+      'gh api -XPUT repos/o/r/pulls/12/ccr/auto_merge',
+      'gh api --method=PUT repos/o/r/pulls/12/ccr/auto_merge',
+      'gh api --method put repos/o/r/pulls/12/ccr/auto_merge',
+      'gh api repos/o/r/pulls/12/ccr/auto_merge -f merge_method=squash',
+      'gh api repos/o/r/pulls/12/ccr/auto_merge --field merge_method=squash',
+      'gh api repos/o/r/pulls/12/ccr/auto_merge -fmerge_method=squash',
+      'gh api -X POST "repos/o/r/pulls/12/ccr/auto_merge"',
+      'gh api -X PATCH repos/o/r/pulls/12/ccr/auto_merge',
+    ])
+      refused(command, /automatic merging directly/);
+  });
+
+  test('refuses a merge through the API', () => {
+    for (const command of [
+      'gh api -X PUT repos/o/r/pulls/12/merge',
+      'gh api repos/o/r/pulls/12/merge -f merge_method=squash',
+      'gh api -X POST repos/o/r/merges -f base=main -f head=x',
+      'gh api -X POST repos/o/r/merge-upstream -f branch=main',
+    ])
+      refused(command, /merge through the API/);
+  });
+
+  test('refuses a GraphQL merge or automatic merge, and a query it cannot read', () => {
+    for (const command of [
+      'gh api graphql -f query=\'mutation { enablePullRequestAutoMerge(input: {pullRequestId: "x"}) { clientMutationId } }\'',
+      'gh api graphql -f query="mutation { mergePullRequest(input: {pullRequestId: \\"x\\"}) { clientMutationId } }"',
+      "gh api graphql -F query='mutation { enqueuePullRequest(input: {}) { clientMutationId } }'",
+      "gh api graphql -f query='mutation { mergeBranch(input: {}) { clientMutationId } }'",
+    ])
+      refused(command, /GraphQL merge/);
+    for (const command of [
+      'gh api graphql -F query=@mutation.graphql',
+      'gh api graphql --input body.json',
+      'gh api graphql --input=body.json',
+      'gh api graphql --input - <<\'EOF\'\n{"query": "mutation"}\nEOF',
+    ])
+      refused(command, /cannot read/);
+  });
+
+  test('the same for the PowerShell tool', () => {
+    const result = run('gh pr merge 194 --squash', 'PowerShell');
+    assert.equal(result.status, 2);
+    assert.equal(run('gh pr view 194', 'PowerShell').status, 0);
+  });
+
+  test('input it cannot read is let through, as before', () => {
+    const result = spawnSync(process.execPath, [HOOK], {
+      input: 'not json',
       encoding: 'utf8',
-      env: { ...process.env, GUARD_TEST_DATA: JSON.stringify(data) },
+      env: { PATH: '' },
     });
-  const enforced = ['check', 'Merge policy'];
-  test('no automatic merging of another pull request while a rules change is open', () => {
-    const open = [
-      { number: 194, files: [{ path: 'apps/web/src/pages/QuotePage.tsx' }] },
-      { number: 198, files: [{ path: '.github/workflows/merge-policy.yml' }] },
-    ];
-    const blocked = withData('gh pr merge 194 --auto --squash', {
-      requiredChecks: enforced,
-      openPullRequests: open,
-    });
-    assert.equal(blocked.status, 2);
-    assert.match(blocked.stderr, /change of the merge rules \(#198\) is open/);
-    // The rules change itself may be set to merge (it still waits for the owner's approval).
-    assert.equal(
-      withData('gh pr merge 198 --auto --squash', {
-        requiredChecks: enforced,
-        openPullRequests: open,
-      }).status,
-      0,
-    );
-    // With no rules change open, automatic merging is allowed once the policy is required.
-    assert.equal(
-      withData('gh pr merge 194 --auto --squash', {
-        requiredChecks: enforced,
-        openPullRequests: [open[0]],
-      }).status,
-      0,
-    );
-    assert.equal(
-      withData('gh pr merge 194 --auto --squash', {
-        requiredChecks: ['check'],
-        openPullRequests: [],
-      }).status,
-      2,
-    );
+    assert.equal(result.status, 0);
   });
 });
