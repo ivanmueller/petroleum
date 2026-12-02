@@ -15,12 +15,19 @@
 
 import { readFileSync, writeSync } from 'node:fs';
 
-import { dbaseRecords, facilityRow, shapefilePoints } from '../packages/domain/src/facilities.ts';
+import {
+  dbaseRecords,
+  facilityRefusal,
+  facilityRow,
+  shapefilePoints,
+} from '../packages/domain/src/facilities.ts';
 import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
 const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
 const SOURCE_URL = 'https://static.aer.ca/prd/data/codes/ST102-SHP.zip';
+/** Refused records named in the log; the rest are counted. */
+const NAMED = 20;
 
 function usage() {
   return 'usage: load-facilities.js sql <facilities.shp> <facilities.dbf> <west> <south> <east> <north> <grain-bytes> <file-date|->';
@@ -91,17 +98,49 @@ function main(argv) {
     fail("The facility file's points and its table do not match; nothing was loaded.", 2);
   }
 
-  const lines = [];
+  // F-379-1: every record of the file is read, inside the area or not, or the load is refused,
+  // named by its record number and why, never by what it holds. A record the file marks
+  // deleted is the file saying it is not one, and is passed over.
+  const refused = [];
   const seen = new Set();
-  let skipped = 0;
-  let outside = 0;
+  const rows = [];
+  let deleted = 0;
   for (let i = 0; i < records.length; i += 1) {
     const record = records[i];
-    const row = record ? facilityRow(record, points[i] ?? null) : null;
-    if (!row) {
-      if (record) skipped += 1;
+    if (!record) {
+      deleted += 1;
       continue;
     }
+    const point = points[i] ?? null;
+    const reason = facilityRefusal(record, point);
+    const row = reason === null ? facilityRow(record, point) : null;
+    if (!row) {
+      refused.push({ record: i + 1, reason: reason ?? 'id' });
+      continue;
+    }
+    // The ID is the table's key: a facility given twice cannot be told apart.
+    if (seen.has(row.facilityId)) {
+      refused.push({ record: i + 1, reason: 'repeated' });
+      continue;
+    }
+    seen.add(row.facilityId);
+    rows.push(row);
+  }
+  if (refused.length > 0) {
+    const reasons = [...new Set(refused.map((r) => r.reason))]
+      .map((why) => `${why}: ${String(refused.filter((r) => r.reason === why).length)}`)
+      .join(', ');
+    const named = refused.slice(0, NAMED).map((r) => `record ${String(r.record)} (${r.reason})`);
+    const more = refused.length > NAMED ? `, and ${String(refused.length - NAMED)} more` : '';
+    fail(
+      `${String(refused.length)} record(s) of the facility file cannot be read (${reasons}): ${named.join('; ')}${more}; nothing was loaded.`,
+      2,
+    );
+  }
+
+  const lines = [];
+  let outside = 0;
+  for (const row of rows) {
     if (
       row.longitude < area.west ||
       row.longitude > area.east ||
@@ -111,12 +150,6 @@ function main(argv) {
       outside += 1;
       continue;
     }
-    // The ID is the table's key: a second record of one facility is left out.
-    if (seen.has(row.facilityId)) {
-      skipped += 1;
-      continue;
-    }
-    seen.add(row.facilityId);
     lines.push(
       [
         row.facilityId,
@@ -140,7 +173,7 @@ function main(argv) {
   }
   if (lines.length === 0) fail('No facilities in the area: nothing was loaded.', 2);
   console.error(
-    `${String(lines.length)} facilities in the area, ${String(outside)} outside it, ${String(skipped)} left out as unreadable or repeated.`,
+    `${String(lines.length)} facilities in the area, ${String(outside)} outside it; every record read${deleted > 0 ? ` (${String(deleted)} marked deleted in the file)` : ''}.`,
   );
 
   const out = [];

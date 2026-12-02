@@ -74,9 +74,31 @@ export interface FacilityRow {
 /** Alberta, a little wide, as the database checks it. */
 const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
 
+/** Text trimmed; null when empty or longer than its column: unknown, never cut (F-379-1). */
 function text(value: string | undefined, max: number): string | null {
   const v = (value ?? '').trim();
-  return v === '' ? null : v.slice(0, max);
+  return v === '' || v.length > max ? null : v;
+}
+
+/** Why a record of the facility file cannot be read (F-379-1). */
+export type FacilityRefusal = 'id' | 'point';
+
+/** Why `facilityRow` would leave a record out, or null when it reads it. */
+export function facilityRefusal(
+  record: Readonly<Record<string, string>>,
+  point: readonly [number, number] | null,
+): FacilityRefusal | null {
+  if (!/^AB[A-Z]{2}[0-9]{7}$/.test((record.FAC_ID ?? '').trim())) return 'id';
+  if (point === null) return 'point';
+  const [longitude, latitude] = point;
+  return Number.isFinite(longitude) &&
+    Number.isFinite(latitude) &&
+    longitude >= ALBERTA.west &&
+    longitude <= ALBERTA.east &&
+    latitude >= ALBERTA.south &&
+    latitude <= ALBERTA.north
+    ? null
+    : 'point';
 }
 
 /**
@@ -88,19 +110,9 @@ export function facilityRow(
   record: Readonly<Record<string, string>>,
   point: readonly [number, number] | null,
 ): FacilityRow | null {
+  if (facilityRefusal(record, point) !== null || point === null) return null;
   const facilityId = (record.FAC_ID ?? '').trim();
-  if (!/^AB[A-Z]{2}[0-9]{7}$/.test(facilityId) || point === null) return null;
   const [longitude, latitude] = point;
-  if (
-    !Number.isFinite(longitude) ||
-    !Number.isFinite(latitude) ||
-    longitude < ALBERTA.west ||
-    longitude > ALBERTA.east ||
-    latitude < ALBERTA.south ||
-    latitude > ALBERTA.north
-  ) {
-    return null;
-  }
   const code = (value: string | undefined) => {
     const v = (value ?? '').trim();
     return /^[0-9A-Z]{4}$/.test(v) ? v : null;
@@ -138,6 +150,9 @@ export function shapefilePoints(bytes: Uint8Array): ([number, number] | null)[] 
   const points: ([number, number] | null)[] = [];
   let at = 100;
   while (at + 8 <= bytes.byteLength) {
+    // Each shape is paired with the table's row of the same number: a shape out of its place
+    // would put a facility at another's point (F-379-1-D1-01).
+    if (view.getInt32(at, false) !== points.length + 1) throw new Error('a shape is out of order');
     const length = view.getInt32(at + 4, false) * 2;
     const start = at + 8;
     if (start + length > bytes.byteLength || length < 4) throw new Error('a record is cut short');
@@ -191,12 +206,35 @@ export function utf8(bytes: Uint8Array): string {
   return out;
 }
 
+/** The runtime's TextDecoder, as far as `utf8Strict` uses it. */
+type TextDecoderLike = new (
+  label: string,
+  options: { fatal: boolean; ignoreBOM: boolean },
+) => { decode(bytes: Uint8Array): string };
+
+/**
+ * Text from UTF-8 bytes, strictly: null when a sequence is not UTF-8, so a value the file does
+ * not hold whole is unknown, never shown altered (F-379-1-D1-03). A replacement character the
+ * file itself encodes is kept.
+ */
+export function utf8Strict(bytes: Uint8Array): string | null {
+  try {
+    // TextDecoder is in every runtime this runs in (Node, the Worker, the browser), not in this
+    // package's type library.
+    const Decoder = (globalThis as unknown as { TextDecoder: TextDecoderLike }).TextDecoder;
+    return new Decoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /** A dBASE table read a record at a time, for tables too large to turn into objects at once. */
 export interface DbaseTable {
   count: number;
   /**
    * Record `n`, each field's text by its name (only the fields named, when some are); null for
-   * a record marked deleted, which keeps its place so the shapes stay in step.
+   * a record marked deleted, which keeps its place so the shapes stay in step. A field that is
+   * not UTF-8 reads as empty: unknown (F-379-1-D1-03).
    */
   record(n: number, only?: readonly string[]): Record<string, string> | null;
 }
@@ -218,6 +256,8 @@ export function dbaseTable(bytes: Uint8Array): DbaseTable {
     fields.push({ name, offset, length });
     offset += length;
   }
+  // A field that runs past its record would read the next record's bytes (F-379-1-D1-02).
+  if (offset > recordLength) throw new Error('a field runs past its record');
   if (headerLength + count * recordLength > bytes.byteLength) {
     throw new Error('the table is cut short');
   }
@@ -230,7 +270,7 @@ export function dbaseTable(bytes: Uint8Array): DbaseTable {
       for (const field of fields) {
         if (only && !only.includes(field.name)) continue;
         const at = start + field.offset;
-        record[field.name] = utf8(bytes.subarray(at, at + field.length)).trim();
+        record[field.name] = (utf8Strict(bytes.subarray(at, at + field.length)) ?? '').trim();
       }
       return record;
     },
