@@ -26,12 +26,27 @@ const SHELLS = new Set([
 ]);
 const PREFIXES = new Set(['env', 'command', 'sudo', 'time', 'exec', 'nohup', 'builtin', 'xargs']);
 
-/** The bodies of `$( … )` and backticks inside a double-quoted string, which the shell runs. */
+/**
+ * Where a `$( … )` that starts at `start` (just after its parenthesis) ends. A parenthesis inside
+ * quotes, a backtick substitution or after a backslash does not count, as in the shell
+ * (F-320-R1-01, round 2). Unclosed: the end of the text, so everything after is read.
+ */
 function substitutionEnd(text, start) {
   let depth = 1;
   for (let i = start; i < text.length; i += 1) {
-    if (text[i] === '(') depth += 1;
-    else if (text[i] === ')' && --depth === 0) return i;
+    const c = text[i];
+    if (c === '\\') i += 1;
+    else if (c === "'" || c === '`') {
+      const end = text.indexOf(c, i + 1);
+      if (end === -1) return text.length;
+      i = end;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      if (j >= text.length) return text.length;
+      i = j;
+    } else if (c === '(') depth += 1;
+    else if (c === ')' && --depth === 0) return i;
   }
   return text.length;
 }

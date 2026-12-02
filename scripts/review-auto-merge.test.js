@@ -116,6 +116,10 @@ function world(options = {}) {
         const enable = options.enable ?? 'ok';
         if (enable === 'refuse')
           throw new Error('gh: Pull request Pull request is in clean status (HTTP 422)');
+        if (enable === 'refuse-owner-on') {
+          state.enabled = { merge_method: 'merge' };
+          throw new Error('gh: Pull request Pull request is in clean status (HTTP 422)');
+        }
         if (enable === 'refuse-graphql')
           throw new Error('GraphQL: Pull request is in clean status (enablePullRequestAutoMerge)');
         if (enable === 'lost-nothing') throw new Error('gh: connection reset');
@@ -389,6 +393,11 @@ describe('merge request: the operation', () => {
       assert.match(result.err, /switched off again/);
       assert.equal(result.state.disables.length, 1);
     }
+    // F-320-R2-01: refused, yet on (switched on by someone else): left alone.
+    const owners = await ask({ enable: 'refuse-owner-on' });
+    assert.equal(owners.code, 4);
+    assert.match(owners.err, /not switched on by this request, so left as it is/);
+    assert.equal(owners.state.disables.length, 0);
     const failed = await ask({ pushDuring: true, disableFails: true });
     assert.equal(failed.code, 4);
     assert.match(failed.err, /Switching it off failed: gh pr merge 12 --disable-auto/);

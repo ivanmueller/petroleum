@@ -308,6 +308,13 @@ async function ask(args, io) {
     }
     // On, but for another commit (a push arrived between the last read and the request: the cloud
     // route cannot name the commit, F-320-D1-02) or another method: switched off again at once.
+    // GitHub refused this request, so whatever is on was not switched on by it (the owner, perhaps):
+    // left as it is, for the owner to look at (F-320-R2-01).
+    if (after.auto_merge && refused !== null && definite)
+      throw new Refusal(
+        `GitHub refused the request (${refused}), yet automatic merging is on for #${number} (method ${after.auto_merge.merge_method}): not switched on by this request, so left as it is. Tell the owner.`,
+        4,
+      );
     if (after.auto_merge) {
       let off = false;
       try {

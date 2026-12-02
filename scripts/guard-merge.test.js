@@ -101,6 +101,12 @@ describe('merge guard hook', () => {
       'cat > x <<EOF\nnote $(gh pr merge 194)\nEOF',
       'cat > x <<-EOF\n\tnote `gh pr merge 194`\n\tEOF',
       'cat > x <<EOF\nnote "$(cd y && gh pr merge 194 --squash)"\nEOF',
+      // Round 2: a parenthesis in quotes inside the substitution does not end it.
+      'cat > x <<EOF\nnote $(echo ")"; gh pr merge 194)\nEOF',
+      "cat > x <<EOF\nnote $(echo ')'; gh pr merge 194)\nEOF",
+      'cat > x <<EOF\nnote $(echo \\); gh pr merge 194)\nEOF',
+      'echo "$(echo ")"; gh pr merge 194)"',
+      'echo "$(echo \')\'; gh pr merge 194)"',
       "cat <<'EOF' | sh -s\ngh pr merge 194\nEOF",
       'eval gh pr merge 194',
     ])
