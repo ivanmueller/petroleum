@@ -589,6 +589,28 @@ describe('buildSt37Wells: records it cannot read', () => {
     ).toEqual(['surface', 'string', 'bottom']);
   });
 
+  it('makes a ground elevation given two ways unknown, in either order (R1-01)', () => {
+    const at = (ground: number | null) => ({
+      ...surface('0900001', -113.5, 53.5),
+      properties: {
+        ...surface('0900001', -113.5, 53.5).properties,
+        ...(ground === null ? {} : { Ground_Elevation: ground }),
+      },
+    });
+    const groundOf = (records: St37Feature[]) => {
+      const layers = clean();
+      layers.surface.splice(0, 1, ...records);
+      const { wells, refused } = buildSt37Wells(layers, AREA);
+      expect(refused).toEqual([]);
+      return wells[0]?.groundElevationM;
+    };
+    expect(groundOf([at(800), at(900)])).toBeNull();
+    expect(groundOf([at(900), at(800)])).toBeNull();
+    expect(groundOf([at(800), at(null)])).toBe(800);
+    expect(groundOf([at(null), at(800)])).toBe(800);
+    expect(groundOf([at(800), at(800)])).toBe(800);
+  });
+
   it('makes a value longer than its column unknown, never cut', () => {
     const layers = clean();
     layers.bottom[0] = bottom(A, '0900001', -113.5, 53.51, {

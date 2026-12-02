@@ -463,7 +463,9 @@ export function buildSt37Wells(
 ): { wells: St37Well[]; refused: St37Refused[] } {
   const refused: St37Refused[] = [];
   const surfaceByLicence = new Map<string, [number, number]>();
-  const groundByLicence = new Map<string, number>();
+  // A licence's ground elevation; null once two of its records give different ones: unknown,
+  // never the first (F-365-2-R1-01).
+  const groundByLicence = new Map<string, number | null>();
   for (const [i, f] of layers.surface.entries()) {
     const p = f.properties ?? {};
     const licence = licenceOf(p.Well_Licence_Number);
@@ -479,8 +481,10 @@ export function buildSt37Wells(
     }
     if (!before) surfaceByLicence.set(licence, at);
     const ground = elevation(p.Ground_Elevation);
-    if (ground !== null && !groundByLicence.has(licence)) {
-      groundByLicence.set(licence, ground);
+    if (ground !== null) {
+      const known = groundByLicence.get(licence);
+      if (known === undefined) groundByLicence.set(licence, ground);
+      else if (known !== ground) groundByLicence.set(licence, null);
     }
   }
 

@@ -279,6 +279,16 @@ export function readFeatures(file) {
     console.error(`${basename(file)} is not a list of features; nothing was loaded.`);
     process.exit(1);
   }
+  // A record that is not an object cannot be read either; named by its position (R1-03).
+  const bad = json.features.findIndex(
+    (f) => f === null || typeof f !== 'object' || Array.isArray(f),
+  );
+  if (bad >= 0) {
+    console.error(
+      `${basename(file)}: record ${String(bad + 1)} is not a feature; nothing was loaded.`,
+    );
+    process.exit(1);
+  }
   return json.features;
 }
 

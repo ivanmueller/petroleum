@@ -206,6 +206,18 @@ describe('the wells: a record not read loads nothing (F-365-2)', () => {
     }
   });
 
+  test('a record that is not a feature refuses the load, named by file and position (R1-03)', () => {
+    for (const bad of ['null', '7', '[]']) {
+      layers([bottomHole(UWI, '0900001')], {
+        'strings.geojson': `{"type":"FeatureCollection","features":[{"properties":{}},${bad}]}`,
+      });
+      const out = wells();
+      assert.equal(out.status, 1, bad);
+      assert.equal(out.stdout, '');
+      assert.match(out.stderr, /strings\.geojson: record 2 is not a feature; nothing was loaded\./);
+    }
+  });
+
   test('pick: a string in the pools without a readable licence refuses the load', () => {
     const string = (licence, pool) => ({
       type: 'Feature',
