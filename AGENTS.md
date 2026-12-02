@@ -39,7 +39,7 @@ A land and market analysis platform for oil and gas, Alberta first: wells, produ
 11. **Migrations are only added.** Never edit one that has reached `main`. (One listed exception is planned for step 2, by a governance change the owner approves, and removed after.)
 12. **A branch per change, a pull request per change, small.** No commits to `main`. Agree on a shared contract before building against it.
 13. **No model acts alone:** none changes data, sends anything outside the platform, merges, deploys or approves by itself.
-14. **Never claim an unbuilt thing works.** `docs/HANDOFF.md` and `docs/FEATURES.md` say what is built, and both stay short (`scripts/guard-docs.test.js` checks their size); older lines move to `docs/CHANGELOG.md`.
+14. **Never claim an unbuilt thing works.** `docs/HANDOFF.md`, `docs/FEATURES.md` and each item's own file (`docs/items/F-<n>.md`) say what is built, and stay short (`scripts/guard-docs.test.js` checks their size); older lines move to `docs/CHANGELOG.md`. The pull request that does an item writes its file; no pull request is opened only for the records (`docs/AI_WORKFLOW.md` §11.4).
 
 ## Owner-only mode
 
@@ -71,11 +71,11 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 - Never ask for secrets in chat (passwords, connection strings, keys, tokens); ask for the non-secret part, such as a host name.
 - Claude opens pull requests and, once the evidence check passes locally, asks for the merge with `node scripts/review-auto-merge.js <n>` (F-320), which only switches automatic merging on, never merges, and refuses when GitHub could merge at once; in a cloud session it checks everything and stops, and the owner merges; GitHub merges when `check` and `Merge policy` pass. Never `--admin`, never labels, never an approval comment: approving a governance change is the owner's act alone.
 - Interrupt the owner only for: a governance change waiting for approval, an escalated or failed review, an unresolved serious finding, a failed check, a business decision, or one of the owner's own steps in the plan.
-- Every new request from the owner goes into `docs/FEATURES.md` (with its open questions) before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
+- Every new request from the owner becomes an item, a file `docs/items/F-<n>.md` (with its open questions; `node scripts/guard-items.js --next` gives the number), before any code; its ID is named in the pull request. IDs continue the copied numbering: `F-313` is the split itself, new items start at `F-314`.
 
 ## Sessions, models and tokens
 
-- Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are short and read at the start. Everything under "History" below is searched for the part needed, never read whole.
+- Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are short and read at the start, with the list of open items (`node scripts/guard-items.js`); an item's file is read when the task is that item. Everything under "History" below is searched for the part needed, never read whole.
 - One change per session; the owner starts the next with `/clear` or `/start`.
 - `/start` ends by recommending a model: **Sonnet** for documents, tests, styles and screens on a reviewed contract; **Opus** for the database, sign-in, loaders, calculations, the gate and planning. Only the owner switches the model.
 - Hand routine work to a helper agent on a cheaper model: searches across many files, watching checks. Keep design, database and gate code in the main session.
@@ -92,6 +92,7 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 - `pnpm check`: format check, lint, typecheck and tests, the same steps CI runs.
 - `pnpm format`: apply Prettier (Markdown is excluded).
 - `pnpm build`: build the web app.
+- `node scripts/guard-items.js`: the tracker's open items, one line each (`--all`, `--next`).
 - `node --test 'scripts/*.test.js'`: the tests of the gate, the loaders and the documents' size.
 - `node scripts/review-gate.js --base origin/main --head HEAD`: the evidence check for a pull request.
 - `node scripts/review-gate.js --unlock-check`: what stands between now and leaving owner-only mode.

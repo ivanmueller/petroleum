@@ -9,7 +9,7 @@
 - Register: `docs/reviews/<ID>.md` (none for a cosmetic change)
 - Rounds used (one design / code: the full review and at most two verifications, three in all, more only with the owner's approval), and whether anything serious was left open:
 - Findings: fixed / deferred (each with its tracker item) / rejected / duplicate / accepted / pre-existing (each with its row in `docs/reviews/CARRIED.md`) / open; and the observations kept:
-- Last reviewed commit, and what changed after it (only this pull request's register, rows added to `docs/reviews/CARRIED.md` and `docs/FEATURES.md`):
+- Last reviewed commit, and what changed after it (only this pull request's register, rows added to `docs/reviews/CARRIED.md`, `docs/FEATURES.md` and items' files `docs/items/F-<n>.md`):
 - **Needs owner decision** (plain language), if anything was escalated:
 
 ## Data, access and review sections
@@ -27,5 +27,5 @@
 - [ ] Browser tests or a screenshot if a person can see the change
 
 ## Handoff
-- [ ] This change's line added to `docs/HANDOFF.md`, and its row updated in `docs/FEATURES.md`
+- [ ] This item's own file (`docs/items/F-<n>.md`) says what this change did, with `Status: Done` only when the whole item is done; a file added for each item left behind. `docs/HANDOFF.md` and `docs/FEATURES.md` only when a standing fact changed
 - Remaining blockers and the next exact task:
