@@ -23,7 +23,7 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Not verified yet
 
-- **The ruleset on `main` was found off** (2026-12-02, F-320's plan): from a cloud session GitHub said `main` was not protected; the owner confirmed it was not Active and switched it back on the same day. Since then this session reads its rules: no deletion, no force push, a pull request, `check` and `Merge policy` from GitHub Actions, up to date. Every merged pull request #13 to #77 had both checks passed on its head. When it went off is not known.
+- **F-337's label rule** (the trial of F-337-D1-02, 2026-12-02, with the owner's leave): a label a project thread added through GitHub's REST API (`trial-label` on the closed pull request #78) is recorded as the owner's login made through an app (`performed_via_github_app: claude`), so the Merge policy refuses it as an approval. Not yet seen: an approval by the label alone passing, and a GitHub Mobile label unmarked. A session on the owner's computer is not marked; only `.claude/settings.json` stops it there.
 - **Codex has not re-reviewed the fixes of F-313's first review** (step 1.2, round 2); they wait for the in-depth review.
 - **The `Merge policy` check** has been seen refusing (pull request #5) and passing (pull requests #6 to #9, all documents only). Not yet seen in this repository: the withdrawal of automatic merging when the rules change, the check of the registers on `main`, and `main` refusing a merge with a check red or missing.
 - **The runner's audit mode** has only been exercised against a throwaway repository with a stand-in for Codex.
