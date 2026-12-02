@@ -16,10 +16,10 @@ Where things stand, the latest merges and the next exact task. Kept short (`scri
 
 ## Latest merges
 
+- `ca21bbc` (2026-12-02), pull request #88, **F-365-3**: the land holdings refuse a shape they cannot read, named by position and reason; each layer is counted before and after and read to an empty page, and a short or changed read loads nothing (the owner, 2026-12-02); a refused offset answer stops the whole load. Four rounds, the fourth with the owner's approval. F-365 done.
 - `f9649a9` (2026-12-02), pull request #85, **F-365-2**: the AER's ST37 wells refuse a record they cannot read (bottom holes, surface holes, paths, strings), named by layer, position and reason; any refusal loads nothing; the Duvernay picker refuses a string in its pools without a readable licence (the owner, 2026-12-02). Today's file: 0 refused.
 - `2a1764b` (2026-12-02), pull request #84, **F-370**: the owner's answers written into the specification (`docs/SPECIFICATION.md`).
 - `66202fe` (2026-12-02), pull request #83, **F-337**: the owner approves a governance pull request with the `owner-approved-merge` label alone, added after its last commit; no `approve-merge` comment. Governance.
-- `502da0c` (2026-12-02), pull request #82, **F-365-1**: the AER's ST103 field and pool list refuses a line it cannot read (cells differing from the header, no field, half a pool, a name over 60 characters, a name given two ways), named by line number; any refused line loads nothing; a marked UTF-8 file read as UTF-8. Today's file: 0 refused.
 
 ## Not verified yet
 
