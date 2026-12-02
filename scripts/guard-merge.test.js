@@ -44,12 +44,13 @@ describe('merge guard hook', () => {
       "cat > notes.md <<'EOF'\nClaude runs only `gh pr merge <n> --auto --squash`.\nEOF",
       // Seen on 2026-12-02: prose in a heredoc, split at a parenthesis.
       "cat > plan.md <<'EOF'\n1. A line (gh pr merge 123 --squash) of prose.\nEOF\necho done",
-      "python3 - <<'PY'\ns='Example (gh pr merge 12 --squash)'\nPY",
       "cd /x && git commit -q -F - <<'EOF'\nF-320: no more (gh pr merge 1)\nEOF",
       "cat > x <<'EOF'\nnote $(gh pr merge 194)\nEOF",
       'cat > x <<"EOF"\nnote `gh pr merge 194`\nEOF',
       'cat > x <<\\EOF\nnote $(gh pr merge 194)\nEOF',
       "cat <<-'EOF' > x\n\tExample; gh pr merge 1\n\tEOF",
+      "tee -a notes.md <<'EOF'\n(gh pr merge 1)\nEOF",
+      "cat >> notes.md <<'EOF'\n(gh pr merge 1)\nEOF",
       // Two in a row.
       "cat > a <<'EOF'\n(gh pr merge 1)\nEOF\ncat > b <<'EOF'\n(gh pr merge 2)\nEOF",
     ])
@@ -74,6 +75,14 @@ describe('merge guard hook', () => {
       'echo "\ncat <<\'EOF\'\n"\ngh pr merge 194\nEOF',
       // A quoted heredoc a shell reads, or one never closed.
       "cat <<'EOF' | sh\ngh pr merge 194\nEOF",
+      // F-320-R5-01: any line but cat, tee or git commit -F - keeps the body read: a shell by its
+      // path, through env, an interpreter, a pipe.
+      "cat <<'EOF' | /bin/bash\ngh pr merge 194\nEOF",
+      "/bin/bash <<'EOF'\ngh pr merge 194\nEOF",
+      "cat <<'EOF' | /usr/bin/env bash\ngh pr merge 194\nEOF",
+      "python3 - <<'PY'\nimport os; os.system('gh pr merge 194')\nPY",
+      "cat > x <<'EOF' && bash x\ngh pr merge 194\nEOF",
+      "tee x <<'EOF' | sh\ngh pr merge 194\nEOF",
       'eval "$(cat <<\'EOF\'\ngh pr merge 194\nEOF\n)"',
       "cat <<'EOF'\ngh pr merge 194",
       "cat <<'EOF' <<'END'\nx\nEOF\ngh pr merge 194\nEND",

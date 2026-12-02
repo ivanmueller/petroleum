@@ -11,13 +11,19 @@
 // a harmless mention of one in a message is refused too (reword it). The one text it leaves out is the
 // body of a heredoc whose delimiter is quoted (`<<'EOF'`, which the shell passes on as it is, the way
 // files are written; F-320-D1-03), and only when nothing before it could change how the shell reads it
-// (no quote, backslash, `$(`, backtick or `#` before it) and no shell or `eval` is on its line.
+// (no quote, backslash, `$(`, backtick or `#` before it), and only when its line is one of a few
+// forms that never run what they read: `cat` or `tee` writing a file, or `git commit -F -` (F-320-R5-01;
+// anything else on the line, a pipe, a shell by any name or path, an interpreter, keeps it read).
 // A guardrail on the command's text, not a security boundary: a variable, an alias or another program
 // can hide a call. GitHub's ruleset on main is the boundary.
 import { readFileSync } from 'node:fs';
 
 const SCRIPT = 'node scripts/review-auto-merge.js <n>';
-const SHELL_WORD = /(^|[\s;&|(])(bash|sh|zsh|dash|ksh|pwsh|powershell|eval|source|\.)(\s|$)/;
+const WORD = String.raw`[^\s;&|<>()'"\\$\`]+`;
+/** The lines whose quoted heredoc is only data: `cd … &&`, then cat, tee or git commit -F -. */
+const DATA_ONLY = new RegExp(
+  String.raw`^\s*(?:cd\s+${WORD}\s*&&\s*)*(?:cat(?:\s*>>?\s*${WORD})?|tee(?:\s+-a)?\s+${WORD}|git\s+commit(?:\s+-[A-Za-z]+)*\s+-F\s+-)\s*<<-?[ \t]*(?:'[A-Za-z0-9_.-]+'|"[A-Za-z0-9_.-]+"|\\[A-Za-z0-9_.-]+)(?:\s*>>?\s*${WORD})?\s*$`,
+);
 
 /** The text without the bodies of quoted heredocs that nothing before them could have changed. */
 function withoutLiteralHeredocs(text) {
@@ -33,8 +39,7 @@ function withoutLiteralHeredocs(text) {
     const lineEnd = text.indexOf('\n', match.index);
     if (/['"`\\#]|\$\(/.test(before) || lineEnd === -1) break;
     const line = text.slice(lineStart, lineEnd);
-    if (SHELL_WORD.test(line) || /<</.test(text.slice(match.index + match[0].length, lineEnd)))
-      break;
+    if (!DATA_ONLY.test(line)) break;
     const delimiter = match[1] ?? match[2] ?? match[3];
     const stripTabs = match[0].startsWith('<<-');
     let end = lineEnd + 1;
