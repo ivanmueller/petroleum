@@ -577,6 +577,61 @@ describe('the licence archives (F-283)', () => {
     expect(result.whole).toBe(true);
   });
 
+  // F-379-3: a day's list that cannot be read whole gives nothing; an older day read whole still
+  // counts (the owner, 2026-12-03). A licence not found is asked again in a week, as before.
+  it('takes no target from a day not read whole, and names each such day', async () => {
+    const answers: Record<string, () => Response> = {
+      'https://static.aer.ca/prd/data/well-lic/dwll2026-01.zip': () =>
+        new Response(
+          zipBytes([
+            // A newer day that cannot be read at all, and one with a record that cannot be read.
+            { name: 'WELLS0120.TXT', body: 'ALBERTA ENERGY REGULATOR' },
+            { name: 'WELLS0115.TXT', body: st1('15 January 2026', '05X0001', 'MONTNEY FM') },
+            { name: 'WELLS0116.TXT', body: st1('16 January 2026', '0500003', 'DUVERNAY FM') },
+          ]),
+          { status: 200 },
+        ),
+      'https://static.aer.ca/prd/data/well-lic/dwll2025.zip': () =>
+        new Response(
+          yearZip([
+            {
+              name: 'dwll2025-06.zip',
+              files: [{ name: 'WELLS0602.TXT', body: st1('2 June 2025', '0500001', 'DOIG FM') }],
+            },
+          ]),
+          { status: 200 },
+        ),
+    };
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const result = await readLicenceTargets(
+      new Set(['0500001', '0500002', '0500003']),
+      // Every other archive is there, and empty.
+      (input) =>
+        Promise.resolve(answers[urlOf(input)]?.() ?? new Response(zipBytes([]), { status: 200 })),
+      new Date('2026-02-10T18:00:00Z'),
+    );
+    // The older day read whole counts; the newer unreadable day does not hide it.
+    expect(result.found).toEqual(
+      expect.arrayContaining([
+        { licenceNumber: '0500001', terminatingZone: 'DOIG FM', listDate: '2025-06-02' },
+        { licenceNumber: '0500003', terminatingZone: 'DUVERNAY FM', listDate: '2026-01-16' },
+      ]),
+    );
+    expect(result.found).toHaveLength(2);
+    // Every archive was fetched: the licence not found is stored as not found, asked again in a
+    // week, so a day not read whole never sends the job through every archive on every run.
+    expect(result.whole).toBe(true);
+    expect(result.notWhole).toEqual([
+      { archive: 'dwll2026-01.zip', day: 'WELLS0120.TXT', refused: [], why: 'no date' },
+      {
+        archive: 'dwll2026-01.zip',
+        day: 'WELLS0115.TXT',
+        refused: [{ line: expect.any(Number) as number, reason: 'licence' }],
+        why: null,
+      },
+    ]);
+  });
+
   it('says it did not read every archive when a year cannot be fetched', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const result = await readLicenceTargets(
