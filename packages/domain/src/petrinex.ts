@@ -29,10 +29,24 @@ const productOf = (code: string) => (Object.hasOwn(PRODUCTS, code) ? PRODUCTS[co
 /** The longest record taken, in characters: a quote left open would otherwise take the file. */
 export const PETRINEX_MOST_RECORD = 65_536;
 
-/** One record of the file: its text, and its fields. */
+/** One record of the file: its text, its fields, and the line of the file where it starts. */
 export interface PetrinexRecord {
   text: string;
   fields: string[];
+  /** The record's first line in the file, counting every line from 1, blank ones too (F-379-5). */
+  line: number;
+}
+
+/**
+ * A record the reader cannot take, which refuses the file (F-379-5): named by the line where it
+ * starts and a fixed reason, never by what it holds.
+ */
+export class PetrinexRecordError extends Error {
+  readonly line: number;
+  constructor(line: number, reason: string) {
+    super(`Line ${String(line)}: ${reason}`);
+    this.line = line;
+  }
 }
 
 /**
@@ -42,7 +56,8 @@ export interface PetrinexRecord {
  * field, so the record goes on over the next line. After a closing quote only a comma or the
  * record's end may come. Blank lines between records are passed over; a byte order mark before
  * the first is dropped. Throws when a quote never closes, after a closing quote comes anything
- * else, or a record passes `PETRINEX_MOST_RECORD` characters. No message names a field.
+ * else, or a record passes `PETRINEX_MOST_RECORD` characters, naming the line where the record
+ * starts (F-379-5-D1-03). No message names a field.
  */
 export function* petrinexRecords(lines: Iterable<string>): Generator<PetrinexRecord> {
   let first = true;
@@ -52,7 +67,11 @@ export function* petrinexRecords(lines: Iterable<string>): Generator<PetrinexRec
   // Where the reader is: at a field's start, in an unquoted one, in a quoted one, or just after
   // a quoted one's closing quote.
   let mode: 'start' | 'plain' | 'quoted' | 'closed' = 'start';
+  // The line being read, and the line where the record being read starts.
+  let number = 0;
+  let start = 0;
   for (const raw of lines) {
+    number += 1;
     let piece = raw.replace(/\r$/, '');
     if (first && piece.charCodeAt(0) === 0xfeff) piece = piece.slice(1);
     first = false;
@@ -66,13 +85,14 @@ export function* petrinexRecords(lines: Iterable<string>): Generator<PetrinexRec
       fields = [];
       field = '';
       mode = 'start';
+      start = number;
     }
     if (text.length > PETRINEX_MOST_RECORD) {
-      throw new Error('A record of the file is longer than any the reader takes.');
+      throw new PetrinexRecordError(start, 'a record longer than any the reader takes.');
     }
     // Most records hold no quote: their fields are the text split at its commas.
     if (!open && !piece.includes('"')) {
-      yield { text, fields: piece.split(',') };
+      yield { text, fields: piece.split(','), line: start };
       continue;
     }
     for (let i = 0; i < piece.length; i += 1) {
@@ -88,7 +108,7 @@ export function* petrinexRecords(lines: Iterable<string>): Generator<PetrinexRec
         field = '';
         mode = 'start';
       } else if (mode === 'closed') {
-        throw new Error('A record of the file has text after a closing quote.');
+        throw new PetrinexRecordError(start, 'a record with text after a closing quote.');
       } else if (mode === 'start' && ch === '"') mode = 'quoted';
       else {
         field += ch;
@@ -97,9 +117,9 @@ export function* petrinexRecords(lines: Iterable<string>): Generator<PetrinexRec
     }
     if (mode === 'quoted') continue;
     fields.push(field);
-    yield { text, fields };
+    yield { text, fields, line: start };
   }
-  if (mode === 'quoted') throw new Error('A quote in the file never closes.');
+  if (mode === 'quoted') throw new PetrinexRecordError(start, 'a quote that never closes.');
 }
 
 /** The columns read, by their names in the file's first line. */
@@ -114,13 +134,22 @@ const COLUMNS = [
 ] as const;
 type Column = (typeof COLUMNS)[number];
 
-/** The columns that say whose production a record is, and of which month. */
-const IDENTITY: readonly Column[] = [
-  'ProductionMonth',
-  'ActivityID',
+/**
+ * The columns that name a party or a quantity moved: a record without its activity is passed over
+ * only when every one of them the file has is blank (F-379-5-C1-01, R4-01).
+ */
+const MOVEMENT = [
+  'ProductID',
+  'FromToID',
+  'FromToIDProvinceState',
   'FromToIDType',
   'FromToIDIdentifier',
-];
+  'Volume',
+  'Energy',
+  'Hours',
+  'CCICode',
+  'Heat',
+] as const;
 
 /**
  * Petrinex's well identifier as the UWI the wells use: 100020606503W400 → 00/02-06-065-03W4/0.
@@ -148,11 +177,12 @@ export function petrinexDecimal(thousandths: number): string {
 
 /**
  * Why a production line of a well looked for could not be read (F-340), in the order a month's
- * log line names them, each with its fixed words: counts only are printed, never a value of the
- * file. A line is counted once, by its first reason.
+ * log line names them, each with its fixed words: counts and line numbers only are printed
+ * (F-379-5), never a value of the file. A line is counted once, by its first reason. A record cut
+ * short is no longer among them: it refuses the file (F-379-5-D1-01).
  */
 export const PETRINEX_UNREAD = [
-  ['cut_short', 'record cut short'],
+  ['product_blank', 'product blank'],
   ['volume_withheld', 'volume withheld'],
   ['volume_blank', 'volume blank'],
   ['volume_negative', 'volume negative'],
@@ -181,7 +211,9 @@ export type PetrinexUnread = (typeof PETRINEX_UNREAD)[number][0];
 export const PETRINEX_WITHHELD = '***';
 
 const WITHHELD_WELL =
-  "A well's production in the file has its well withheld, so it cannot be told whose it is.";
+  "a well's production with its well withheld, so it cannot be told whose it is.";
+const UNKNOWN_WELL =
+  "a well's production whose well identifier is not in Petrinex's form, so it cannot be told whose it is.";
 
 /** The kind of a Volume field `petrinexThousandths` cannot read (trimmed). */
 function volumeKind(value: string): PetrinexUnread {
@@ -223,8 +255,8 @@ export interface PetrinexMonthResult {
   /** The production of the wells asked for, by UWI. */
   wells: Map<string, PetrinexWellMonth>;
   /**
-   * Production lines of those wells left out as unreadable (a volume that is not a number, or a
-   * record cut short).
+   * Production lines of those wells left out as unreadable (a volume that is not a number, hours
+   * that are not, or no product).
    */
   skipped: number;
   /**
@@ -234,6 +266,10 @@ export interface PetrinexMonthResult {
   held: Set<string>;
   /** The `skipped` lines by why they could not be read (F-340); the counts add up to `skipped`. */
   unread: Record<PetrinexUnread, number>;
+  /** Each such line, by the line of the file where its record starts, and why (F-379-5). */
+  unreadLines: { line: number; kind: PetrinexUnread }[];
+  /** The lines whose well identifier had its meridian letter in lower case, read as W (F-379-5). */
+  lowerCaseLines: number[];
   /**
    * Production lines of the wells in `wells` whose hours Petrinex withheld (F-341): read, their
    * volumes added, and the well's hours that month unknown (null), whatever its other lines say.
@@ -249,7 +285,10 @@ export interface PetrinexMonthResult {
  * when a quoted field holds a line break (F-339-D1-01, the owner's choice of 2026-11-29), so no
  * piece of a record is passed over unread; a record the reader cannot take refuses the file. A record of another month
  * than `month` ("2026-08") is an error: the file is not the one asked for. So is a file with no
- * record after its header. No message names a field of the file (F-331-2-D1-04).
+ * record after its header. A record without its header's fields, or without its activity or type,
+ * or a well's production whose well cannot be told, refuses the file too (F-379-5), named by the
+ * line where it starts (`PetrinexRecordError`). No message names a field of the file
+ * (F-331-2-D1-04).
  */
 export function petrinexMonth(
   lines: Iterable<string>,
@@ -259,6 +298,8 @@ export function petrinexMonth(
   const wells = new Map<string, PetrinexWellMonth>();
   let at: Record<Column, number> | null = null;
   let width = 0;
+  // The columns of the header among `MOVEMENT`, by position.
+  let movement: number[] = [];
   let skipped = 0;
   const held = new Set<string>();
   const unread = Object.fromEntries(PETRINEX_UNREAD.map(([kind]) => [kind, 0])) as Record<
@@ -268,6 +309,14 @@ export function petrinexMonth(
   let records = 0;
   // Lines whose hours Petrinex withheld, by well.
   const withheldLines = new Map<string, number>();
+  const unreadLines: { line: number; kind: PetrinexUnread }[] = [];
+  const lowerCaseLines: number[] = [];
+  const notRead = (uwi: string, line: number, kind: PetrinexUnread) => {
+    unread[kind] += 1;
+    unreadLines.push({ line, kind });
+    skipped += 1;
+    held.add(uwi);
+  };
   for (const record of petrinexRecords(lines)) {
     if (at === null) {
       const names = record.fields;
@@ -281,56 +330,70 @@ export function petrinexMonth(
       }
       at = found;
       width = names.length;
+      movement = MOVEMENT.map((c) => names.indexOf(c)).filter((i) => i >= 0);
       continue;
     }
     records += 1;
     const fields = record.fields;
     const get = (c: Column) => (fields[at?.[c] ?? -1] ?? '').trim();
-    // A record with fewer fields than the header was cut short, so its last field cannot be
-    // trusted: a volume cut after its first digit would read as a smaller one (F-331-2-R1-01).
-    // When the fields that say whose production it is come before that last one, a production
-    // record of a well looked for holds its well's month; any other record is passed over. A
-    // record with more fields than the header, or one cut before those fields, cannot be placed:
-    // it refuses the file.
+    // A record with more or fewer fields than the header cannot be read whole: one cut short may
+    // have its last field cut, a volume after its first digit reading as a smaller one
+    // (F-331-2-R1-01). It refuses the file, whoever's it is (the owner's standing rule of
+    // 2026-12-01; F-379-5-D1-01), so a damaged file never replaces a month read before.
     if (fields.length !== width) {
-      const placed =
-        fields.length < width && IDENTITY.every((c) => (at?.[c] ?? width) < fields.length - 1);
-      if (!placed) throw new Error("A record of the file does not have its header's fields.");
-      if (get('ActivityID') !== 'PROD' || get('FromToIDType') !== 'WI') continue;
-      // Cut short, its product may be the field cut: a withheld well refuses the file.
-      if (get('FromToIDIdentifier') === PETRINEX_WITHHELD) throw new Error(WITHHELD_WELL);
-      const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
-      if (uwi === null || !uwis.has(uwi)) continue;
-      if (get('ProductionMonth') !== month) {
-        throw new Error(
-          `A record of a well looked for is not of ${month}: the file is not the one asked for.`,
-        );
-      }
-      // Whatever its product: the product field may be the one cut (F-340-D1-02).
-      skipped += 1;
-      unread.cut_short += 1;
-      held.add(uwi);
-      continue;
+      throw new PetrinexRecordError(record.line, "a record without its header's fields.");
     }
-    // Most records are not a well's production: a cheap look before splitting the record. A field
-    // that reads PROD, quoted or padded, always holds the four letters together (F-331-2-D1-01).
-    if (!record.text.includes('PROD')) continue;
-    if (get('ActivityID') !== 'PROD' || get('FromToIDType') !== 'WI') continue;
+    // A record without its activity, or production without its type, cannot be told not to be
+    // a well's production, so it could leave a well's month partial and read as whole
+    // (F-379-5-D1-02). Another activity without a type (a disposition's) is not production. A
+    // record without an activity that names no party and moves nothing (every one of
+    // `MOVEMENT` the file has is blank) is a facility's proration factor, not production: about
+    // 8,200 a month in 2024 to 2026's files (F-379-5-C1-01, R4-01).
+    const activity = get('ActivityID');
+    const type = get('FromToIDType');
+    if (activity === '' && movement.every((i) => (fields[i] ?? '').trim() === '')) continue;
+    if (activity === '' || (activity === 'PROD' && type === '')) {
+      throw new PetrinexRecordError(
+        record.line,
+        activity === '' ? 'a record without its activity.' : 'production without its type.',
+      );
+    }
+    if (activity !== 'PROD' || type !== 'WI') continue;
+    const identifier = get('FromToIDIdentifier');
     // A well's production whose well Petrinex withheld cannot be told to be, or not to be, one
     // of the wells looked for: passing it over could leave a well's month partial and read as
     // whole (F-341-R1-01). Not seen in October 2026's file, where `***` stands as the identifier
     // of dispositions only; it refuses the file.
-    if (get('FromToIDIdentifier') === PETRINEX_WITHHELD && productOf(get('ProductID'))) {
-      throw new Error(WITHHELD_WELL);
+    const productText = get('ProductID');
+    const product = productOf(productText);
+    if (identifier === PETRINEX_WITHHELD && (product || productText === '')) {
+      throw new PetrinexRecordError(record.line, WITHHELD_WELL);
     }
-    const uwi = petrinexWellUwi(get('FromToIDIdentifier'));
-    if (uwi === null || !uwis.has(uwi)) continue;
+    let uwi = petrinexWellUwi(identifier);
+    // Petrinex writes a well's meridian letter in lower case on one line a month in 2026's files:
+    // the same well, read with its capital and its line named (the owner, 2026-12-03;
+    // F-379-5-R4-02). Only that letter: anything else not in the form still refuses the file.
+    if (uwi === null && /^1[0-9A-Z]{11}w[4-6]0[0-9A-Z]$/.test(identifier)) {
+      uwi = petrinexWellUwi(identifier.replace('w', 'W'));
+      lowerCaseLines.push(record.line);
+    }
+    // Nor can a well whose identifier is not in Petrinex's form (F-379-5).
+    if (uwi === null) {
+      if (identifier === PETRINEX_WITHHELD) continue;
+      throw new PetrinexRecordError(record.line, UNKNOWN_WELL);
+    }
+    if (!uwis.has(uwi)) continue;
     if (get('ProductionMonth') !== month) {
-      throw new Error(
-        `A record of a well looked for is not of ${month}: the file is not the one asked for.`,
+      throw new PetrinexRecordError(
+        record.line,
+        `a record of a well looked for that is not of ${month}: the file is not the one asked for.`,
       );
     }
-    const product = productOf(get('ProductID'));
+    // No product: the line may be any of the four, so the well's month is not known whole.
+    if (productText === '') {
+      notRead(uwi, record.line, 'product_blank');
+      continue;
+    }
     if (!product) continue;
     const volume = petrinexThousandths(get('Volume'));
     const hoursText = get('Hours');
@@ -340,9 +403,7 @@ export function petrinexMonth(
       volume === null ||
       (hoursText !== '' && !hoursWithheld && (hours === null || hours > 744))
     ) {
-      unread[volume === null ? volumeKind(get('Volume')) : hoursKind(hoursText)] += 1;
-      skipped += 1;
-      held.add(uwi);
+      notRead(uwi, record.line, volume === null ? volumeKind(get('Volume')) : hoursKind(hoursText));
       continue;
     }
     const well = wells.get(uwi) ?? {
@@ -373,7 +434,7 @@ export function petrinexMonth(
     withheld += count;
     withheldWells.add(uwi);
   }
-  return { wells, skipped, held, unread, withheld, withheldWells };
+  return { wells, skipped, held, unread, unreadLines, lowerCaseLines, withheld, withheldWells };
 }
 
 /** The months from `first` to `last`, both "YYYY-MM", in order. */

@@ -381,6 +381,7 @@ export function petroleumLayerBackend(
   openDatabase: DatabaseFactory,
   openPetroleum: PetroleumFactory,
   deadlineMs = PETROLEUM_DEADLINE_MS,
+  remoteLayers = false,
 ): LayerBackend {
   return {
     features: {
@@ -389,6 +390,9 @@ export function petroleumLayerBackend(
       arcgisMaps: false,
       overviews: false,
       defaultChangeable: true,
+      // Off until the section that holds remote layers is reviewed (`AGENTS.md`, rule 10;
+      // F-433); a test turns it on only through createApp's option.
+      remote: remoteLayers,
     },
     run: (c, handle) =>
       withDatabase(c, openDatabase, async (grain, ctx) => {
@@ -458,13 +462,14 @@ export function petroleumRoutes(
   openDatabase: DatabaseFactory,
   openPetroleum: PetroleumFactory,
   layersDeadlineMs = PETROLEUM_DEADLINE_MS,
+  remoteLayers = false,
 ) {
   const routes = new Hono<ApiEnv>();
 
   // /petroleum/layers: the oil and gas map's layers (F-247 part 2).
   routes.route(
     '/layers',
-    layerRoutes(petroleumLayerBackend(openDatabase, openPetroleum, layersDeadlineMs)),
+    layerRoutes(petroleumLayerBackend(openDatabase, openPetroleum, layersDeadlineMs, remoteLayers)),
   );
 
   // The person's active membership is loaded from grain's database before the oil and gas

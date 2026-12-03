@@ -24,6 +24,9 @@ const openPetroleum = vi.fn<PetroleumFactory>(() => petroleum);
 const app = createApp(openDatabase, {
   petroleum: openPetroleum,
   petroleumLayersDeadlineMs: 40,
+  // These tests read synthetic services; the deployed Worker has them off
+  // (petroleum-remote-off.test.ts, F-433).
+  petroleumRemoteLayers: true,
 });
 
 const PETRO_URL = 'postgresql://petro_api.ref:secret@db.example.test:5432/postgres';

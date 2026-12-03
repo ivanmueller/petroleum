@@ -5,12 +5,15 @@ import { AUTH_STATE } from './specs/supabase';
 const PORT = 8787;
 const CI = Boolean(process.env.CI);
 // `pnpm look` (F-421) draws the build it has just made, never a server left running from before.
-const LOOK = Boolean(process.env.E2E_LOOK);
+// It is known by the script's name, which pnpm passes on every system, so the command needs no
+// `VAR=value` prefix that the Windows shell cannot run (F-434). `E2E_LOOK=1` still works for a
+// direct `playwright test`.
+const LOOK = Boolean(process.env.E2E_LOOK) || process.env.npm_lifecycle_event === 'look';
 
 // Signs a synthetic user in with password + TOTP and saves the session.
 const SETUP = { name: 'setup', testMatch: ['auth.setup.ts'] };
 
-// Look and compare (F-421): pictures of each screen, made only by `pnpm look` (E2E_LOOK=1),
+// Look and compare (F-421): pictures of each screen, made only by `pnpm look` (the e2e package's `look` script),
 // never by CI or `pnpm e2e`, which do not have these projects at all.
 const LOOK_PROJECTS = [
   {
