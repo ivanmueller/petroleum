@@ -783,6 +783,22 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
       blank(finding.evidence)
     )
       blockers.push(`Finding ${finding.id} is ${finding.status} without evidence.`);
+    // A serious duplicate names the finding it is a duplicate of, another row of this register, by
+    // its whole ID (F-389-R5-01): "seen before" settles nothing. This is a check of the record
+    // only; the escalation rule above reads no wording.
+    if (
+      finding.status === 'duplicate' &&
+      grave &&
+      !blank(finding.evidence) &&
+      !register.findings.some(
+        (other) =>
+          other.id !== finding.id &&
+          new RegExp(`(^|[^A-Za-z0-9-])${other.id}(?![0-9])`).test(finding.evidence),
+      )
+    )
+      blockers.push(
+        `${what} is a duplicate and its Evidence names no other finding of this register: write the ID of the finding it repeats.`,
+      );
     if (finding.status === 'pre-existing') blockers.push(...preExistingProblems(register, finding));
     if (['deferred', 'accepted-limitation'].includes(finding.status) && grave) {
       serious.push(finding.id);

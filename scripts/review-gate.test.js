@@ -2534,6 +2534,31 @@ describe('a review loop that ends (F-324)', () => {
       ]),
       null,
     );
+    // F-389-R5-01: a serious duplicate names another finding of the register, by its whole ID.
+    const dup = {
+      id: 'F-900-R1-02',
+      severity: 'P2',
+      security: true,
+      status: 'duplicate',
+      round: '1',
+    };
+    const names = (b) => /is a duplicate and its Evidence names no other finding/.test(b);
+    const alone = of([review(1, 1)], [{ ...dup, id: 'F-900-R1-01', evidence: 'seen before' }]);
+    assert.notEqual(alone.state, 'may-merge');
+    assert.ok(alone.blockers.some(names));
+    const verifiedFix = { ...p1, status: 'fixed', fix: 'abc1234', test: 't', verified: 'R2' };
+    const pair = (evidence) =>
+      of([review(1, 2), review(2, 0)], [verifiedFix, { ...dup, evidence }]);
+    for (const evidence of ['seen before', 'see F-900-R1-02', 'like F-900-R1-011', 'F-901-R1-01'])
+      assert.ok(pair(evidence).blockers.some(names), evidence);
+    assert.equal(pair('the same as F-900-R1-01').state, 'may-merge');
+    assert.equal(pair('Fixed under `F-900-R1-01`.').state, 'may-merge');
+    // A duplicate that is not serious is not asked for it.
+    assert.equal(
+      of([review(1, 2), review(2, 0)], [verifiedFix, { ...dup, security: false, evidence: 'seen' }])
+        .state,
+      'may-merge',
+    );
     // Within three rounds nothing changes: the rule is about a fourth and a fifth.
     assert.ok(
       !of(recurring.slice(0, 3), [fixed]).blockers.some((b) => /ran after the escalation/.test(b)),
