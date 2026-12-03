@@ -283,17 +283,19 @@ describe('the side card (F-267)', () => {
     expect(within(legend).queryByRole('group', { name: 'Operators in view' })).toBeNull();
   });
 
-  // F-307: the sources leave the menu for a window opened from the legend's foot; the AER
-  // asks to be named as the source.
-  it('names the sources in a window opened from the legend, not in the menu', async () => {
+  // F-307: what each layer shows leaves the menu for a window opened from the legend's foot.
+  // F-424: no licence or terms wording in it.
+  it('explains the data in a window opened from the legend, with no licence wording', async () => {
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const card = await screen.findByRole('complementary', { name: 'Map menu' });
-    expect(within(card).queryByText(/Sources & licence/)).toBeNull();
+    expect(within(card).queryByText(/About the data/)).toBeNull();
     const legend = screen.getByRole('group', { name: 'Legend' });
-    await userEvent.click(within(legend).getByRole('button', { name: /Sources & licence/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Sources & licence' });
+    expect(within(legend).queryByText(/Sources|licence/i)).toBeNull();
+    await userEvent.click(within(legend).getByRole('button', { name: /About the data/ }));
+    const dialog = await screen.findByRole('dialog', { name: "About the map's data" });
     expect(within(dialog).getAllByText(/AER/).length).toBeGreaterThan(0);
+    expect(dialog).not.toHaveTextContent(/Licence|licensed|non-commercial|not exported|©/);
   });
 
   it('leads the legend with the open section', () => {

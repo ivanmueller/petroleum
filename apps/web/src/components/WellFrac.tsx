@@ -195,9 +195,8 @@ export function WellFrac({
           More info
         </summary>
         <p className="mt-1 text-[0.6875rem] leading-snug text-muted-foreground">
-          Source: Alberta Energy Regulator, Hydraulic Fracturing Summary Chemical and Water Use Data
-          (Directive 059){frac.source.sourceDate ? `, file of ${frac.source.sourceDate}` : ''}; not
-          an official version. The first completion is every frac within a year of the first.
+          {frac.source.sourceDate ? `The file of ${frac.source.sourceDate}; not` : 'Not'} an
+          official version. The first completion is every frac within a year of the first.
         </p>
       </details>
     </div>

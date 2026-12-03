@@ -279,7 +279,7 @@ export interface LandSalesState {
   }) => React.ReactNode;
   /** What the parcels' colours mean; null when the sales are off. */
   legend: () => React.ReactNode;
-  /** What the section shows and where it comes from, for Sources & licence. */
+  /** What the section shows and where it comes from, for About the data. */
   about: () => React.ReactNode;
 }
 
@@ -877,8 +877,8 @@ export function useLandSales(organizationId: string, token: string): LandSalesSt
       </p>
       <p>
         {answer?.source.loadedAt
-          ? `${answer.source.name}; sales of ${answer.source.firstSale ?? ''} to ${answer.source.lastSale ?? ''}, loaded ${formatAlberta(answer.source.loadedAt, { weekday: false })}, for the Duvernay's area only so far. Not an official record.`
-          : 'Alberta Energy and Minerals, Government of Alberta, public offerings of petroleum and natural gas rights.'}
+          ? `Sales of ${answer.source.firstSale ?? ''} to ${answer.source.lastSale ?? ''}, loaded ${formatAlberta(answer.source.loadedAt, { weekday: false })}, for the Duvernay's area only so far. Not an official record.`
+          : 'Not loaded yet.'}
       </p>
     </>
   );

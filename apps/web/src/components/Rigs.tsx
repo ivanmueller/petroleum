@@ -462,7 +462,7 @@ export function useRigs(organizationId: string, token: string): Rigs {
         ? ` (latest list ${landDay(answer.source.latestListDate)})`
         : ''}
       , preliminary as the AER says; each rig placed at its well’s surface location from the AER’s
-      list of every well licence. Data of the AER, shown to members only and not exported.
+      list of every well licence.
     </p>
   );
 

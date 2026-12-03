@@ -569,8 +569,7 @@ export function usePrices(organizationId: string, token: string): Prices {
               </>
             ) : null}
             A gap is a month with no price: none published by the province, not read from its file,
-            or withdrawn; pointing at it says which. Source: Government of Alberta; not the official
-            version.
+            or withdrawn; pointing at it says which. Not the official version.
           </p>
           <p className="text-xs text-muted-foreground" data-load>
             Latest load{loadedOn ? `: ${loadedOn}` : ''}.
@@ -660,8 +659,7 @@ export function usePrices(organizationId: string, token: string): Prices {
       <strong className="font-medium text-foreground">Prices.</strong> The Government of Alberta’s
       royalty prices, as it publishes them: the gas reference price since 1994, the reference, par
       and floor prices of the gas liquids and sulphur from its monthly reference price calculations
-      (open.alberta.ca, Open Government Licence – Alberta), and the oil par prices since 2012 from
-      its information letters (alberta.ca, for non-commercial use). Not the official version; a
+      and the oil par prices since 2012 from its information letters. Not the official version; a
       month the province did not publish, or published only as a picture, is left blank. A price the
       latest load did not read keeps the one last read, marked kept with that read’s date.
     </p>
