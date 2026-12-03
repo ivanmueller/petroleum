@@ -72,21 +72,32 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { changedRanges, linesUnchanged, touchesChange } from '../../../scripts/review-gate.js';
+import {
+  baseChangesUndone,
+  changedRanges,
+  linesUnchanged,
+  ownChangesBetween,
+  touchesChange,
+} from '../../../scripts/review-gate.js';
 import {
   AUDIT_ROUNDS,
   AUDIT_SECTIONS,
   AUTO_ROUNDS,
+  EXTENDED_ROUNDS,
   auditedFiles,
   auditListDigest,
   changeTier,
   flaggedPreExisting,
   higherTier,
+  extraRoundNeed,
   isRegisterPath,
   isSerious,
+  isTrackerFile,
   nextReviewBase,
   parseAuditRegister,
+  parseRegister,
   preExistingVerdict,
+  registerOutcome,
   roundAllowed,
   roundOutcome,
   schemaErrors,
@@ -302,6 +313,31 @@ const allocation = withLock((state) => {
   let allowedBecause = null;
   if (mode !== 'design') {
     const completed = code.filter((r) => r.status === 'completed');
+    // A round beyond the third of a pull request runs only when it is needed (F-389): asked of the
+    // register in the working tree and of git, and only then.
+    let need = null;
+    if (!audit && code.length + 1 > AUTO_ROUNDS && !flag('owner-approved')) {
+      const outcome = registerOutcome(parseRegister(registerText));
+      const target = option('target') ?? 'origin/main';
+      const before = completed.at(-1)?.reviewed;
+      let unread = [];
+      let undone = [];
+      try {
+        if (before && git('merge-base', target, before) !== git('merge-base', target, sha)) {
+          unread = ownChangesBetween(target, before, sha).filter(
+            (path) => path !== ownRegister && !isTrackerFile(path),
+          );
+          undone = baseChangesUndone(target, before, sha);
+        }
+      } catch {
+        // No answer from git: nothing counts as taken in, and the register alone decides.
+      }
+      need = extraRoundNeed({
+        outcome,
+        unread: unread.filter((path) => !undone.includes(path)),
+        undone,
+      });
+    }
     const verdict = roundAllowed(
       code.length + 1,
       completed.map((r) => r.issues ?? r.findings ?? 0),
@@ -309,6 +345,8 @@ const allocation = withLock((state) => {
         ownerApproved: flag('owner-approved'),
         escalated: Boolean(completed.at(-1)?.escalation),
         limit: audit ? AUDIT_ROUNDS : AUTO_ROUNDS,
+        extendedLimit: audit ? AUDIT_ROUNDS : EXTENDED_ROUNDS,
+        need,
       },
     );
     if (!verdict.allowed) return { refused: `${id}: ${verdict.reason}.`, limit: true };
@@ -745,7 +783,11 @@ try {
     });
     // Whether this was the last round that runs by itself, and what it leaves.
     const codeRound = mode === 'design' || audit ? null : Number(round);
-    const lastRound = codeRound !== null && codeRound >= AUTO_ROUNDS && !flag('owner-approved');
+    // Two different things (F-389-D1-03): after round 5 nothing more runs without the owner; after
+    // round 3 no round runs for a small fix, so small findings are deferred from there on.
+    const lastRound = codeRound !== null && codeRound >= EXTENDED_ROUNDS && !flag('owner-approved');
+    const noRoundForSmall =
+      codeRound !== null && codeRound >= AUTO_ROUNDS && !flag('owner-approved');
     const seriousLeft =
       blocking +
       notFixed.filter((fid) => rowSerious(findingRows.find(([rid]) => rid === fid)?.[1])).length;
@@ -858,16 +900,16 @@ try {
       );
     } else if (!audit && lastRound && seriousLeft > 0) {
       console.log(
-        `\nSTOPPED FOR THE OWNER: round ${round} of ${AUTO_ROUNDS} was the last, and something serious is still open. Record the round, set the register's Status to escalated, and bring the owner the cause and the options. No further round runs without the owner's label.`,
+        `\nSTOPPED FOR THE OWNER: round ${round} of at most ${EXTENDED_ROUNDS} was the last, and something serious is still open. Record the round, set the register's Status to escalated, and bring the owner the cause and the options. No further round runs without the owner's label.`,
       );
       exitCode = 6;
     } else if (!audit && seriousLeft > 0) {
       console.log(
-        `\nSomething serious is open: fix it, then run a verification (--mode rereview). Round ${round} of ${AUTO_ROUNDS}.`,
+        `\nSomething serious is open: fix it, record the round and the fix in the register, then run a verification (--mode rereview). Round ${round} of at most ${EXTENDED_ROUNDS}: a round beyond the third runs only while something serious is open (F-389).`,
       );
     } else if (!audit) {
       console.log(
-        `\nNothing serious is open after round ${round} of ${AUTO_ROUNDS}. Record the round and settle every finding: fix the small ones (a fix needs a verification to read it${lastRound ? ', and none is left: defer instead' : ''}), defer the rest to their tracker items. Then run the evidence check (node scripts/review-gate.js).`,
+        `\nNothing serious is open after round ${round}. Record the round and settle every finding: fix the small ones (a fix needs a verification to read it${noRoundForSmall ? ', and none runs for a small fix after round 3: defer instead' : ''}), defer the rest to their tracker items. Then run the evidence check (node scripts/review-gate.js).`,
       );
     }
   }

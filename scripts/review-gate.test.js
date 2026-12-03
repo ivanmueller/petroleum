@@ -46,6 +46,7 @@ import {
   preExistingVerdict,
   registerBlockers,
   registerOutcome,
+  extraRoundNeed,
   roundAllowed,
   roundOutcome,
   schemaErrors,
@@ -1250,19 +1251,22 @@ describe('review evidence check', () => {
     assert.deepEqual(evaluate({ base: main, head }).blockers, []);
   });
 
-  // Section 7, test 5 (the gate's half). Replaces "a sixth round needs the owner's label".
-  test("a fourth round needs the owner's label", () => {
-    const head = chainOf('four', 4);
+  // Section 7, test 5 (the gate's half). F-389: a fourth and a fifth round need no label (whether
+  // one was needed is the runner's question); a sixth needs the owner's.
+  test("a fourth and a fifth round pass; a sixth needs the owner's label", () => {
+    for (const n of [4, 5])
+      assert.deepEqual(evaluate({ base: main, head: chainOf(`rounds${n}`, n) }).blockers, []);
+    const head = chainOf('six', 6);
     assert.ok(
       evaluate({ base: main, head }).blockers.some((b) =>
-        /Review 4 should not have run: 3 rounds ran/.test(b),
+        /Review 6 should not have run: 5 rounds ran/.test(b),
       ),
     );
     // F-376: a label named by a caller or an event allows nothing; only what the Merge policy read
     // from GitHub's own records does (scripts/review-approval.js).
     assert.ok(
       evaluate({ base: main, head, labels: ['owner-approved-extra-review-round'] }).blockers.some(
-        (b) => /Review 4 should not have run/.test(b),
+        (b) => /Review 6 should not have run/.test(b),
       ),
     );
     assert.deepEqual(evaluate({ base: main, head, ownerApprovedExtraRound: true }).blockers, []);
@@ -2258,22 +2262,29 @@ describe('a review loop that ends (F-324)', () => {
     registerOutcome({ id: 'F-900', status: 'open', problems: [], reviews, findings }, options);
 
   // Section 7, test 2.
-  test('an open P1 blocks after every round, and after the third the loop is stopped for the owner', () => {
-    for (const n of [1, 2]) {
+  // F-389: the loop stops for the owner after the fifth round, no longer after the third.
+  test('an open P1 blocks after every round, and after the fifth the loop is stopped for the owner', () => {
+    for (const n of [1, 2, 3, 4]) {
       const outcome = of(rounds(n), [p1]);
       assert.equal(outcome.state, 'blocked', `round ${n}`);
       assert.deepEqual(outcome.serious, ['F-900-R1-01']);
     }
-    const third = of(rounds(3), [p1]);
-    assert.equal(third.state, 'owner');
+    const fifth = of(rounds(5), [p1]);
+    assert.equal(fifth.state, 'owner');
     assert.ok(
-      third.blockers.some((b) =>
-        /Stopped for the owner: 3 code review rounds ran and F-900-R1-01 is still open/.test(b),
+      fifth.blockers.some((b) =>
+        /Stopped for the owner: 5 code review rounds ran and F-900-R1-01 is still open/.test(b),
       ),
     );
+    // Fixed after round 3 and not yet verified: a round is left, so it is not the owner's yet.
+    const fixed = { ...p1, status: 'fixed', fix: 'abc1234', test: 't' };
+    assert.equal(of(rounds(3), [fixed]).state, 'blocked');
+    assert.equal(of(rounds(4), [{ ...fixed, verified: 'R4' }]).state, 'may-merge');
     // Fixed in the last round with no round left to verify it: still the owner's.
-    const unverified = of(rounds(3), [{ ...p1, status: 'fixed', fix: 'abc1234', test: 't' }]);
+    const unverified = of(rounds(5), [fixed]);
     assert.equal(unverified.state, 'owner');
+    // With the owner's approval of more rounds, it blocks and a sixth may run.
+    assert.equal(of(rounds(5), [p1], { ownerApproved: true }).state, 'blocked');
     // Verified by round 3: it may merge.
     assert.equal(
       of(rounds(3), [{ ...p1, status: 'fixed', fix: 'abc1234', test: 't', verified: 'R3' }]).state,
@@ -2310,7 +2321,8 @@ describe('a review loop that ends (F-324)', () => {
   });
 
   // F-324-D1-02: a fix verified in round 2 and undone by a later change does not stay "fixed".
-  test('a serious fix that round 3 finds undone stops the loop for the owner', () => {
+  // F-389: after round 3 it holds the merge with a round left; after round 5 it is the owner's.
+  test('a serious fix that a round finds undone holds the merge, and after round 5 stops the loop for the owner', () => {
     const fixed = { ...p1, status: 'fixed', fix: 'abc1234', test: 't', verified: 'R2' };
     const undone = [
       review(1, 1),
@@ -2318,12 +2330,20 @@ describe('a review loop that ends (F-324)', () => {
       review(3, 0, { findings: '0, not fixed: F-900-R1-01', notFixed: ['F-900-R1-01'] }),
     ];
     const outcome = of(undone, [fixed]);
-    assert.equal(outcome.state, 'owner');
+    assert.equal(outcome.state, 'blocked');
     assert.ok(
       outcome.blockers.some((b) =>
         /Review 3 found F-900-R1-01 not fixed and it is still recorded as fixed/.test(b),
       ),
     );
+    const atTheEnd = [
+      review(1, 1),
+      review(2, 0),
+      review(3, 0),
+      review(4, 0),
+      review(5, 0, { findings: '0, not fixed: F-900-R1-01', notFixed: ['F-900-R1-01'] }),
+    ];
+    assert.equal(of(atTheEnd, [fixed]).state, 'owner');
     // Found undone in round 2, fixed again and verified by round 3: it may merge.
     const again = [
       review(1, 1),
@@ -2331,7 +2351,7 @@ describe('a review loop that ends (F-324)', () => {
       review(3, 0),
     ];
     assert.equal(of(again, [{ ...fixed, verified: 'R3' }]).state, 'may-merge');
-    assert.equal(of(again, [fixed]).state, 'owner');
+    assert.equal(of(again, [fixed]).state, 'blocked');
     // F-324-R1-01: no other status settles a serious fix found not fixed; for a finding that is
     // not serious, setting it aside does.
     for (const status of ['duplicate', 'rejected', 'pre-existing', 'deferred']) {
@@ -2405,8 +2425,8 @@ describe('a review loop that ends (F-324)', () => {
   // Section 7, test 10: the loop cannot run on by itself. For any register, once the record is
   // put in order by steps that need no review round (`settle`), it may merge, or a named serious
   // finding holds it with a round left, or it is the owner's; and none passes with more than
-  // three code rounds without the owner's label.
-  test('no register asks for a fourth round: it may merge, a serious finding holds it, or it is stopped', () => {
+  // five code rounds without the owner's label (F-389: it was three).
+  test('no register asks for a sixth round: it may merge, a serious finding holds it, or it is stopped', () => {
     let seed = 20261126;
     const random = (n) => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -2424,7 +2444,7 @@ describe('a review loop that ends (F-324)', () => {
       'deferred',
     ];
     const generate = () => {
-      const n = 1 + random(5);
+      const n = 1 + random(7);
       const findings = [];
       const reviews = [];
       for (let r = 1; r <= n; r += 1) {
@@ -2439,7 +2459,7 @@ describe('a review loop that ends (F-324)', () => {
             evidence: pick(['—', 'because', 'F-320 fixes it']),
             fix: pick(['—', 'abc1234']),
             test: pick(['—', 't.test.js']),
-            verified: pick(['—', '—', `R${1 + random(5)}`]),
+            verified: pick(['—', '—', `R${1 + random(7)}`]),
           });
         reviews.push(review(r, random(3) === 0 ? raised + 1 : raised));
       }
@@ -2481,16 +2501,16 @@ describe('a review loop that ends (F-324)', () => {
       const reg = generate();
       const code = reg.reviews.length;
       const before = registerOutcome(reg);
-      if (code > 3) assert.equal(before.state, 'owner', JSON.stringify(reg));
+      if (code > 5) assert.equal(before.state, 'owner', JSON.stringify(reg));
       const outcome = registerOutcome(settle(reg));
       seen[outcome.state] += 1;
       if (outcome.state === 'may-merge') {
-        assert.ok(code <= 3, JSON.stringify(reg));
+        assert.ok(code <= 5, JSON.stringify(reg));
         assert.notEqual(reg.status, 'escalated');
         assert.deepEqual(outcome.blockers, []);
       } else if (outcome.state === 'blocked') {
         // A named serious finding holds it, and a round is left in which to settle it.
-        assert.ok(outcome.serious.length > 0 && code < 3, JSON.stringify(reg));
+        assert.ok(outcome.serious.length > 0 && code < 5, JSON.stringify(reg));
         for (const id of outcome.serious) assert.ok(serious(reg.findings.find((f) => f.id === id)));
       } else assert.equal(outcome.state, 'owner', JSON.stringify(reg));
       // With the owner's label the limit is lifted, and nothing else is.
@@ -2583,6 +2603,78 @@ describe('register rules', () => {
     assert.equal(roundAllowed(2, [], { escalated: true }).allowed, false);
     assert.equal(roundAllowed(5, [], { limit: 5 }).allowed, true);
     assert.equal(roundAllowed(6, [], { limit: 5 }).allowed, false);
+  });
+
+  // F-389 (the owner, 2026-12-02): a fourth and a fifth round run without the owner, only when
+  // needed; a sixth only with the owner's approval.
+  test('a round beyond the third runs only when it is needed, and never beyond the fifth', () => {
+    const span = { extendedLimit: 5 };
+    const needed = { needed: 'F-900-R1-01 is serious and still open', refused: null };
+    const idle = { needed: null, refused: null };
+    const held = { needed: null, refused: 'the register waits for the owner' };
+    for (const round of [1, 2, 3])
+      assert.equal(roundAllowed(round, [], { ...span, need: idle }).allowed, true);
+    for (const round of [4, 5]) {
+      const yes = roundAllowed(round, [], { ...span, need: needed });
+      assert.equal(yes.allowed, true);
+      assert.match(yes.reason, new RegExp(`round ${round} of at most 5: F-900-R1-01 is serious`));
+      const no = roundAllowed(round, [], { ...span, need: idle });
+      assert.equal(no.allowed, false);
+      assert.match(no.reason, /runs only when it is needed/);
+      assert.equal(roundAllowed(round, [], span).allowed, false);
+      const waits = roundAllowed(round, [], { ...span, need: held });
+      assert.equal(waits.allowed, false);
+      assert.match(waits.reason, /waits for the owner/);
+      assert.equal(
+        roundAllowed(round, [], { ...span, need: needed, escalated: true }).allowed,
+        false,
+      );
+    }
+    const sixth = roundAllowed(6, [], { ...span, need: needed });
+    assert.equal(sixth.allowed, false);
+    assert.match(sixth.reason, /5 rounds ran, the last without the owner's approval/);
+    assert.equal(roundAllowed(6, [], { ...span, need: needed, ownerApproved: true }).allowed, true);
+    // An audit has no such span: five rounds, then the owner.
+    assert.equal(roundAllowed(6, [], { limit: 5, extendedLimit: 5, need: needed }).allowed, false);
+  });
+
+  test('when a round beyond the third is needed (F-389)', () => {
+    const outcome = (state, serious = []) => ({ state, serious, blockers: [] });
+    // Nothing serious open, nothing taken in: not needed.
+    assert.deepEqual(extraRoundNeed({ outcome: outcome('record') }), {
+      needed: null,
+      refused: null,
+    });
+    assert.deepEqual(extraRoundNeed({ outcome: outcome('may-merge') }), {
+      needed: null,
+      refused: null,
+    });
+    // A serious finding open.
+    assert.match(
+      extraRoundNeed({ outcome: outcome('blocked', ['F-900-R1-01']) }).needed,
+      /F-900-R1-01 is serious and still open/,
+    );
+    // The base branch taken in, with an own file no round has read.
+    assert.match(
+      extraRoundNeed({ outcome: outcome('record'), unread: ['a.ts'] }).needed,
+      /the base branch was taken in and no round has read a\.ts/,
+    );
+    // F-389-D1-01: a register that waits for the owner gets no round, whatever else holds.
+    for (const extra of [{}, { unread: ['a.ts'] }]) {
+      const need = extraRoundNeed({ outcome: outcome('owner', ['F-900-R1-01']), ...extra });
+      assert.equal(need.needed, null);
+      assert.match(need.refused, /waits for the owner/);
+    }
+    // F-389-D1-02: a base change thrown away is put back first, even with something serious open.
+    for (const serious of [[], ['F-900-R1-01']]) {
+      const need = extraRoundNeed({
+        outcome: outcome(serious.length ? 'blocked' : 'record', serious),
+        unread: ['b.ts'],
+        undone: ['a.ts'],
+      });
+      assert.equal(need.needed, null);
+      assert.match(need.refused, /a\.ts.*take the base branch's change into the file first/);
+    }
   });
 
   // F-324, R3 as the owner settled it after the design review (F-324-D1-01). Section 7, test 4.

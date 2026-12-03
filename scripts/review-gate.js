@@ -7,7 +7,8 @@
 //     finding of every round recorded; nothing serious open (a P1, or a security finding the change
 //     introduces); every other finding fixed or set aside with its evidence (deferred to a tracker
 //     item, pre-existing outside the pull request's changes and carried); not escalated; and every
-//     round within the limit (3; more only with the owner's label);
+//     round within the limit (3, a fourth and a fifth when needed, F-389; more only with the
+//     owner's label);
 //   - whether it leaves owner-only mode (§11.8), and if so whether every review section's audit
 //     register (docs/reviews/AUDIT-<A to H>.md, §11.7) stands reviewed at this head;
 //   - whether it may merge (mergeDecision, F-150): cosmetic, normal and high risk with complete
