@@ -2463,74 +2463,76 @@ describe('a review loop that ends (F-324)', () => {
     const apart = [review(1, 1), review(2, 0, nf), review(3, 0), review(4, 0, nf), review(5, 0)];
     assert.equal(of(apart, [{ ...fixed, verified: 'R5' }]).state, 'may-merge');
     assert.equal(of(recurring, [{ ...fixed, severity: 'P2' }]).state, 'may-merge');
-    // A disagreement, as the runner judges it: a serious finding of round 3 that repeats one
-    // rejected or accepted earlier, whatever that one's severity (F-389-R2-01: a P2 raised again
-    // as a P1). The link is the ID in the duplicate's Evidence.
-    const again = {
-      id: 'F-900-R3-01',
-      severity: 'P1',
-      status: 'duplicate',
-      round: '3',
-      evidence: 'the same as F-900-R1-01',
-    };
+    // A possible disagreement, read without any wording (F-389-R2-01): a serious finding raised
+    // in round 3 while a finding of an earlier round, of any severity, stands rejected or
+    // accepted. Whatever the round-3 row is recorded as, and whatever its Evidence says.
     const disputed = [review(1, 1), review(2, 0), review(3, 1), review(4, 0)];
+    const raised = { id: 'F-900-R3-01', severity: 'P1', round: '3' };
     for (const earlier of [
       { ...p1, status: 'rejected', evidence: 'not so' },
       { ...p1, severity: 'P2', status: 'rejected', evidence: 'not so' },
       { ...p1, severity: 'P2', status: 'accepted-limitation', evidence: 'a known limit' },
-    ]) {
-      assert.equal(escalationShown({ findings: [earlier, again] }, disputed), '3');
-      assert.ok(
-        of(disputed, [earlier, again]).blockers.some((b) =>
-          /Review 4 ran after the escalation of round 3/.test(b),
-        ),
-      );
-    }
-    // A serious duplicate of a finding that was fixed, beside an unrelated rejected one: no
-    // disagreement, and four rounds pass.
-    const two = [review(1, 2), review(2, 0), review(3, 1), review(4, 0)];
-    const unrelated = [
-      { ...p1, id: 'F-900-R1-02', status: 'rejected', evidence: 'not so' },
-      { ...fixed, verified: 'R2' },
-      again,
-    ];
-    assert.equal(escalationShown({ findings: unrelated }, two), null);
-    assert.equal(of(two, unrelated).state, 'may-merge');
-    // Only the finding it says it repeats counts, not another ID its Evidence mentions (round 3
-    // on F-389-R2-01): the same as the fixed one, distinct from the rejected one.
-    const mentions = [
-      { ...p1, id: 'F-900-R1-02', status: 'rejected', evidence: 'not so' },
-      { ...fixed, verified: 'R2' },
-      { ...again, evidence: 'The same as F-900-R1-01, distinct from F-900-R1-02' },
-    ];
-    assert.equal(escalationShown({ findings: mentions }, two), null);
-    assert.equal(of(two, mentions).state, 'may-merge');
-    // And the other way round: it repeats the rejected one and mentions the fixed one.
-    const repeatsRejected = [
-      mentions[0],
-      mentions[1],
-      { ...again, evidence: 'Unlike F-900-R1-01; the same as `F-900-R1-02`' },
-    ];
-    assert.equal(escalationShown({ findings: repeatsRejected }, two), '3');
-    // An ID is matched whole: F-900-R1-011 does not name F-900-R1-01.
+      { ...p1, id: 'F-900-D1-01', round: 'D1', severity: 'P3', status: 'rejected', evidence: 'no' },
+    ])
+      for (const later of [
+        { ...raised, status: 'duplicate', evidence: 'the same as F-900-R1-01' },
+        // Round 4's case: recorded as rejected, in ordinary words.
+        { ...raised, status: 'rejected', evidence: 'Previously rejected, the caller validates it' },
+        { ...raised, status: 'fixed', fix: 'abc1234', test: 't', verified: 'R4' },
+        { ...raised, severity: 'P3', security: true, status: 'duplicate', evidence: 'seen' },
+      ]) {
+        const all = [earlier, later];
+        assert.equal(escalationShown({ findings: all }, disputed), '3', later.status);
+        assert.ok(
+          of(disputed, all).blockers.some((b) =>
+            /Review 4 ran after the escalation of round 3/.test(b),
+          ),
+          `${earlier.status} ${earlier.severity}, then ${later.status}`,
+        );
+        // With the owner's label that refusal goes.
+        assert.ok(
+          !of(disputed, all, { ownerApproved: true }).blockers.some((b) =>
+            /ran after the escalation/.test(b),
+          ),
+        );
+      }
+    // A rejected finding of the design review counts from the first code round on.
     assert.equal(
       escalationShown(
         {
           findings: [
-            { ...p1, status: 'rejected', evidence: 'not so' },
-            { ...again, evidence: 'the same as F-900-R1-011' },
+            { ...p1, id: 'F-900-D1-01', round: 'D1', status: 'rejected', evidence: 'no' },
+            { ...fixed, verified: 'R2' },
           ],
         },
         disputed,
       ),
+      '1',
+    );
+    // No escalation: nothing rejected or accepted; a rejection in the same round or a later one;
+    // a later finding that is not serious.
+    const quiet = (findings) => escalationShown({ findings }, disputed);
+    assert.equal(
+      quiet([
+        { ...fixed, verified: 'R2' },
+        { ...raised, status: 'confirmed' },
+      ]),
       null,
     );
-    // A serious duplicate must name the finding it repeats, so the link cannot be left out.
-    assert.ok(
-      of(disputed, [
+    assert.equal(
+      quiet([
         { ...fixed, verified: 'R2' },
-        { ...again, evidence: 'seen before, see F-900-R1-01' },
-      ]).blockers.some((b) => /is a duplicate and its Evidence does not say which finding/.test(b)),
+        { ...raised, status: 'confirmed' },
+        { ...raised, id: 'F-900-R3-02', severity: 'P2', status: 'rejected', evidence: 'no' },
+      ]),
+      null,
+    );
+    assert.equal(
+      quiet([
+        { ...p1, status: 'rejected', evidence: 'not so' },
+        { ...raised, severity: 'P2', status: 'deferred', evidence: 'F-320' },
+      ]),
+      null,
     );
     // Within three rounds nothing changes: the rule is about a fourth and a fifth.
     assert.ok(

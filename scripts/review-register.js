@@ -624,35 +624,23 @@ export const roundOfId = (id) => {
 };
 
 /**
- * The finding of the register that a finding's Evidence says it repeats, or null: the one named in
- * the clause "the same as <ID>" (the first such clause, the ID whole), and no other ID the Evidence
- * happens to mention (F-389-R2-01, round 3).
- */
-export const repeatedFinding = (register, finding) => {
-  const m = /\bthe same as\s+`?([A-Za-z0-9-]+-(?:D\d+|R\d+)-\d+)(?![0-9])/i.exec(
-    finding.evidence ?? '',
-  );
-  if (!m || m[1] === finding.id) return null;
-  return register.findings.find((other) => other.id === m[1]) ?? null;
-};
-
-/**
- * The first code round at which the register itself shows the loop was escalated (F-389-R1-01), or
- * null. `code` are the completed code rounds in order. The runner's own record of an escalation is
- * private; this is the part the evidence check can read:
+ * The first code round at which the register shows the loop may have been escalated (F-389-R1-01),
+ * or null. `code` are the completed code rounds in order. The runner's own record of an escalation
+ * is private; this is what the evidence check can read, and it reads no wording (F-389-R2-01: two
+ * attempts to read which finding a row repeats out of its Evidence were each found wrong):
  *   - the same serious fix found not fixed in two rounds running (the Findings column of both);
- *   - a disagreement, as the runner judges it (roundOutcome): a serious finding of that round set
- *     aside (duplicate, rejected or accepted) that repeats a finding of an earlier round which
- *     stands rejected or accepted, whatever that one's severity (F-389-R2-01). The link is the
- *     clause "the same as <ID>" in its Evidence (repeatedFinding), which a serious duplicate
- *     must give (registerOutcome); another ID mentioned there is not a link.
+ *   - a possible disagreement: a serious finding raised in that round while a finding of an
+ *     earlier round, of any severity, stands rejected or accepted. The runner escalates when Codex
+ *     raises again, as serious, a finding Claude rejected or accepted (roundOutcome); every such
+ *     case has this shape, so none is missed. It is wider than the runner's rule: it also holds
+ *     when the two findings are unrelated, and then asks for the owner's label without need. That
+ *     is the price of reading no text, and it falls on a fourth and a fifth round only.
  */
 export function escalationShown(register, code) {
   const serious = (id) => {
     const finding = register.findings.find((f) => f.id === id);
     return Boolean(finding) && isSerious(finding);
   };
-  const SET_ASIDE = ['rejected', 'accepted-limitation'];
   for (let i = 0; i < code.length; i += 1) {
     const round = code[i].round;
     const recurring =
@@ -662,14 +650,11 @@ export function escalationShown(register, code) {
       );
     const earlier = new Set(code.slice(0, i).map((review) => review.round));
     const before = (f) => /^D/.test(roundOfId(f.id) ?? '') || earlier.has(roundOfId(f.id));
-    const disputed = register.findings.some(
-      (f) =>
-        isSerious(f) &&
-        roundOfId(f.id) === round &&
-        ['duplicate', ...SET_ASIDE].includes(f.status) &&
-        SET_ASIDE.includes(repeatedFinding(register, f)?.status ?? '') &&
-        before(repeatedFinding(register, f)),
-    );
+    const disputed =
+      register.findings.some((f) => isSerious(f) && roundOfId(f.id) === round) &&
+      register.findings.some(
+        (f) => ['rejected', 'accepted-limitation'].includes(f.status) && before(f),
+      );
     if (recurring || disputed) return round;
   }
   return null;
@@ -713,7 +698,7 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
     for (const review of code.slice(AUTO_ROUNDS, EXTENDED_ROUNDS))
       if (Number(review.round) > Number(escalatedAt))
         owner.push(
-          `Review ${review.round} ran after the escalation of round ${escalatedAt} (the same serious fix not fixed two rounds running, or a serious finding that repeats one rejected or accepted): after an escalation only the owner continues the loop, by the label.`,
+          `Review ${review.round} ran after the escalation of round ${escalatedAt} (the same serious fix not fixed two rounds running, or a serious finding raised while an earlier finding stands rejected or accepted): after an escalation only the owner continues the loop, by the label.`,
         );
   if (attempts.at(-1)?.result === 'failed') blockers.push('The last code review failed.');
   // Every completed round accounts for each finding Codex raised in it (F-324-D1-04): its
@@ -798,17 +783,6 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
       blank(finding.evidence)
     )
       blockers.push(`Finding ${finding.id} is ${finding.status} without evidence.`);
-    // A serious duplicate names the finding it repeats: the evidence check reads a disagreement
-    // from that link (escalationShown, F-389-R2-01).
-    if (
-      finding.status === 'duplicate' &&
-      grave &&
-      !blank(finding.evidence) &&
-      repeatedFinding(register, finding) === null
-    )
-      blockers.push(
-        `${what} is a duplicate and its Evidence does not say which finding of this register it repeats: write "the same as <ID>".`,
-      );
     if (finding.status === 'pre-existing') blockers.push(...preExistingProblems(register, finding));
     if (['deferred', 'accepted-limitation'].includes(finding.status) && grave) {
       serious.push(finding.id);
