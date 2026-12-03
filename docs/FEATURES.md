@@ -35,6 +35,25 @@ Every new request from the owner becomes an item, a file of its own in `docs/ite
 
 Each item is a file of its own, `docs/items/F-<n>.md` (F-371-3; the form and the rules: `docs/AI_WORKFLOW.md` §11.4). `node scripts/guard-items.js` lists the items not done, `--all` every item, `--next` the number a new one takes. The pull request that does an item writes its file; nothing is recorded after a merge.
 
+## Next (the owner's list of 2026-12-03)
+
+Before the list of 2026-11-26 below and the order in `docs/HANDOFF.md`; items already under way finish first. Each item's detail is in its file. Freeze on process work (F-399): parked are F-315, F-318-2, F-321, F-326, F-328, F-336, F-381 to F-384, F-386, F-390, F-391, F-394, F-395, F-397; F-322, F-325, F-385, F-316-R7-01 and step 1.4 go ahead.
+
+1. **F-398** Backups and one proven restore, local to start (the free plan stays).
+2. **F-399** The freeze on process work (this list's record).
+3. **F-400** Owner-only mode built (step 3.2; a migration).
+4. **F-401** A narrower database login for the loaders (a migration).
+5. **F-402** Dependency alerts, a secret scan, actions pinned (F-402-1, then F-402-2, a change of the merge rules).
+6. **F-403** The deploy stops repeating `pnpm check`.
+7. **F-404** F-325 with one real audit round, then audit A (step 3.3).
+8. **F-405** fast-check, with the backend lane's next loader or calculation change.
+9. **F-406** A freshness alert per feed, on the plan's one list of feeds.
+10. **F-407** The Codex bot's findings checked (done); reading its result before a merge (waits for the owner).
+11. **F-408** A decision on PostGIS (needs owner input).
+12. **F-410** What in the process can be made smaller: a report, after twenty timed pull requests and F-407.
+
+Also: **F-411**, the label escape of the local guard, in the owner's standalone session.
+
 ## Next (the owner's list of 2026-11-26)
 
 In this order; each item is its own pull request under the strict process unless it says otherwise.
