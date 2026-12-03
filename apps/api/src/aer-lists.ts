@@ -2,14 +2,18 @@ import {
   AER_LICENCE_LIST_URL,
   AER_LIST_MAX_CHARS,
   AER_READER_VERSION,
-  aerLicenceListNumber,
+  aerRefusedText,
   albertaDay,
   albertaToUtc,
   isAerLicenceListHeader,
-  parseAerLicenceListLine,
+  readAerLicenceListLine,
+  aerLicenceListRefusedText,
+  type AerLicenceListRefusal,
   parseSt1,
   parseSt49,
   type AerLicenceLocation,
+  type AerRefused,
+  type AerUnreadable,
   type AtsLsd,
 } from '@grain/domain';
 
@@ -287,24 +291,45 @@ export async function fetchZipEntries(
 
 /**
  * Reads the AER's ST1 archives, newest first, for the licences wanted: each one's terminating
- * zone from the newest list that names it. Stops once every licence is found. `whole`: every
- * archive was read (a month not posted yet, answered 404, counts as read), so the licences not
- * found are in none of them.
+ * zone from the newest list that names it, among the day lists read whole (F-379-3). Stops once
+ * every licence is found. `whole`: every archive was fetched (a month not posted yet, answered
+ * 404, counts as fetched), so the licences not found are stored as not found and asked again in
+ * a week; a day list not read whole is in `notWhole`, and may have held one of them.
  */
 export async function readLicenceTargets(
   wanted: ReadonlySet<string>,
   fetchImpl: typeof fetch,
   now: Date,
-): Promise<{ found: LicenceTarget[]; whole: boolean; read: number; failed: number }> {
+): Promise<{
+  found: LicenceTarget[];
+  whole: boolean;
+  read: number;
+  failed: number;
+  notWhole: { archive: string; day: string; refused: AerRefused[]; why: AerUnreadable | null }[];
+}> {
   const found = new Map<string, LicenceTarget>();
   let whole = true;
   let read = 0;
   let failed = 0;
-  const take = (entries: ZipEntry[]) => {
+  // F-379-3: a day's list that cannot be read whole gives nothing (the owner, 2026-12-03: a
+  // target is taken only from a day read whole). A licence not found is stored as not found,
+  // which is tried again a week later (`aerTargetsToFind`), never as a target: so such a day does
+  // not keep the job reading every archive on every run (F-379-3-R1-01).
+  const notWhole: {
+    archive: string;
+    day: string;
+    refused: AerRefused[];
+    why: AerUnreadable | null;
+  }[] = [];
+  const take = (archive: string, entries: ZipEntry[]) => {
     for (const entry of entries) {
-      if (licenceDayName(entry.name) === null) continue;
+      const day = licenceDayName(entry.name);
+      if (day === null) continue;
       const list = parseSt1(new TextDecoder('windows-1252').decode(entry.bytes));
-      if (list.listDate === null) continue;
+      if (!list.structure || list.listDate === null || list.skipped > 0) {
+        notWhole.push({ archive, day, refused: list.refused, why: list.why ?? null });
+        continue;
+      }
       for (const row of list.rows) {
         const zone = row.terminatingZone.trim();
         if (!wanted.has(row.licenceNumber) || zone === '') continue;
@@ -324,7 +349,7 @@ export async function readLicenceTargets(
     const got = await fetchZipEntries(source.url, fetchImpl);
     if (got.kind === 'ok') {
       read += 1;
-      take(got.entries);
+      take(source.url.split('/').at(-1) ?? '', got.entries);
       continue;
     }
     // A month of this year not posted yet: its licences are asked again after a week.
@@ -333,18 +358,27 @@ export async function readLicenceTargets(
     whole = false;
     console.warn(`AER ST1 archive ${source.url.slice(-15)}: ${got.kind}, ${got.reason}`);
   }
-  return { found: [...found.values()], whole, read, failed };
+  return { found: [...found.values()], whole, read, failed, notWhole };
 }
 
 /**
- * Reads the AER's list of every licence for the licences wanted: the ones found, and whether the
- * whole list was read (only then are the others known to be missing from it).
+ * Reads the AER's list of every licence for the licences wanted: the ones found with a point in
+ * Alberta, the ones read whole with none (`unplaced`), whether the whole list was read (only then
+ * are the others known to be missing from it), and each line that cannot be read, by its line
+ * (the header being line 1) and why (F-379-6). Every line read is read whole, a wanted licence's
+ * or not; with any line refused, the job stores nothing of the read.
  */
 export async function readLicenceList(
   wanted: ReadonlySet<string>,
   fetchImpl: typeof fetch,
 ): Promise<
-  | { kind: 'ok'; found: AerLicenceLocation[]; whole: boolean }
+  | {
+      kind: 'ok';
+      found: AerLicenceLocation[];
+      unplaced: string[];
+      whole: boolean;
+      refused: { line: number; reason: AerLicenceListRefusal }[];
+    }
   | { kind: 'refused' | 'failed'; reason: string }
 > {
   let res: Response;
@@ -365,24 +399,44 @@ export async function readLicenceList(
   if (!reader) return { kind: 'refused', reason: 'empty' };
   const decoder = new TextDecoder('windows-1252');
   const found = new Map<string, AerLicenceLocation>();
+  const unplaced = new Set<string>();
+  const refused: { line: number; reason: AerLicenceListRefusal }[] = [];
   let rest = '';
   let size = 0;
+  let number = 0;
+  // Empty lines are counted, and refused only when a line follows them (the file's end may hold one).
+  let blanks: number[] = [];
   // Whether the first line was the list's header; null before it is read.
   const seen: { header: boolean | null } = { header: null };
   const take = (line: string) => {
+    number += 1;
     if (seen.header === null) {
       seen.header = isAerLicenceListHeader(line);
       return;
     }
-    const number = aerLicenceListNumber(line);
-    if (number === null || !wanted.has(number) || found.has(number)) return;
-    const row = parseAerLicenceListLine(line);
-    if (row) found.set(number, row);
+    if (line.replace(/\r$/, '') === '') {
+      blanks.push(number);
+      return;
+    }
+    for (const blank of blanks) refused.push({ line: blank, reason: 'columns' });
+    blanks = [];
+    const read = readAerLicenceListLine(line);
+    if (read.kind === 'refused') refused.push({ line: number, reason: read.reason });
+    else if (read.kind === 'row') {
+      const n = read.row.licenceNumber;
+      // A point after a line with none is kept (F-379-6-R1-03).
+      if (wanted.has(n) && !found.has(n)) {
+        found.set(n, read.row);
+        unplaced.delete(n);
+      }
+    } else if (read.kind === 'unplaced' && wanted.has(read.licenceNumber)) {
+      if (!found.has(read.licenceNumber)) unplaced.add(read.licenceNumber);
+    }
   };
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const { done: ended, value } = await reader.read();
+      if (ended) break;
       size += value.byteLength;
       if (size > LICENCE_LIST_MAX_BYTES) {
         await reader.cancel().catch(() => undefined);
@@ -390,25 +444,30 @@ export async function readLicenceList(
       }
       const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
       rest = lines.pop() ?? '';
-      for (const line of lines) take(line);
-      if (seen.header === false) {
-        await reader.cancel().catch(() => undefined);
-        return { kind: 'refused', reason: 'another header' };
-      }
-      if (found.size === wanted.size) {
-        // Every licence wanted is found: the rest of the list is not needed.
-        await reader.cancel().catch(() => undefined);
-        return { kind: 'ok', found: [...found.values()], whole: false };
+      // Read to its end, every line, even once every licence wanted is found: a line that cannot
+      // be read anywhere refuses the read (F-379-6-R2-01).
+      for (const line of lines) {
+        take(line);
+        if (seen.header === false) {
+          await reader.cancel().catch(() => undefined);
+          return { kind: 'refused', reason: 'another header' };
+        }
       }
     }
   } catch {
-    // Cut short: what was found is kept; nothing is marked missing.
-    return { kind: 'ok', found: [...found.values()], whole: false };
+    // Cut short: not read to its end, so nothing of it is stored (F-379-6-R2-01).
+    return { kind: 'failed', reason: 'cut short' };
   }
   rest += decoder.decode();
   if (rest !== '') take(rest);
   if (seen.header !== true) return { kind: 'refused', reason: 'another header' };
-  return { kind: 'ok', found: [...found.values()], whole: true };
+  return {
+    kind: 'ok',
+    found: [...found.values()],
+    unplaced: [...unplaced],
+    whole: true,
+    refused,
+  };
 }
 /** Subdivisions asked of the township grid in one run, and in one request. */
 const LOCATE_PER_RUN = 300;
@@ -489,37 +548,64 @@ export async function bodySha256(body: string): Promise<string> {
 export function readAerFile(report: AerReport, body: string): AerReading {
   if (report === 'st1') {
     const read = parseSt1(body);
-    if (!read.structure || read.listDate === null) return { status: 'unreadable' };
+    if (!read.structure || read.listDate === null) {
+      return { status: 'unreadable', refused: read.refused, why: read.why ?? 'no date' };
+    }
     return {
       status: read.skipped > 0 ? 'partial' : 'read',
       listDate: read.listDate,
       skipped: read.skipped,
       licences: read.rows,
       rigs: [],
+      refused: read.refused,
     };
   }
   const read = parseSt49(body);
-  if (!read.structure || read.listDate === null) return { status: 'unreadable' };
+  if (!read.structure || read.listDate === null) {
+    return { status: 'unreadable', refused: read.refused, why: read.why ?? 'no date' };
+  }
   let skipped = read.skipped;
+  const refused: AerRefused[] = [...read.refused];
   const rigs = [];
   for (const row of read.rows) {
     // The platform's Alberta rule converts the minute; the seconds are added (F-243-1-D1-04).
     const minute = albertaToUtc(row.activityWallTime.slice(0, 16));
     if (minute === null) {
       skipped += 1;
+      refused.push({ line: row.lineNo, reason: 'time' });
       continue;
     }
     const seconds = Number(row.activityWallTime.slice(17, 19));
     const activityAt = new Date(Date.parse(minute) + seconds * 1000).toISOString();
     rigs.push({ ...row, activityAt });
   }
+  refused.sort((a, b) => a.line - b.line);
   return {
     status: skipped > 0 ? 'partial' : 'read',
     listDate: read.listDate,
     skipped,
     licences: [],
     rigs,
+    refused,
   };
+}
+
+/**
+ * The job's line for a reading (F-379-3): an unreadable or partial file names each record it
+ * cannot read by line and reason, never by what it holds; neither is served.
+ */
+export function readingLog(report: AerReport, reading: AerReading): string {
+  const name = `AER ${report.toUpperCase()} read`;
+  const refused = reading.refused ?? [];
+  const named = refused.length > 0 ? `: ${aerRefusedText(refused)}` : '';
+  if (reading.status === 'unreadable') {
+    return `${name}: unreadable${reading.why ? ` (${reading.why})` : ''}${named}; not served`;
+  }
+  const rows = reading.licences.length + reading.rigs.length;
+  if (reading.status === 'partial') {
+    return `${name}: ${reading.listDate}, partial, ${String(rows)} rows${named}; not served`;
+  }
+  return `${name}: ${reading.listDate}, read, ${String(rows)} rows`;
 }
 
 /** The township grid's where clause for these subdivisions: numbers only, from checked values. */
@@ -869,12 +955,7 @@ export async function refreshAerLists(
       try {
         const stored = await db.aerStoreReading(file.id, AER_READER_VERSION, reading);
         if (stored === 'stored') {
-          console.log(
-            reading.status === 'unreadable'
-              ? `AER ${file.report.toUpperCase()} read: unreadable`
-              : `AER ${file.report.toUpperCase()} read: ${reading.listDate}, ${reading.status}, ` +
-                  `${String(reading.licences.length + reading.rigs.length)} rows, ${String(reading.skipped)} skipped`,
-          );
+          console.log(readingLog(file.report, reading));
         }
       } catch (error) {
         if (error instanceof MigratedDuringRun) throw error;
@@ -931,13 +1012,21 @@ export async function refreshAerLists(
         const list = await readLicenceList(new Set(wanted), fetchImpl);
         if (list.kind !== 'ok') {
           console.warn(`AER licence list: ${list.kind}, ${list.reason}`);
+        } else if (list.refused.length > 0) {
+          // A line that cannot be read refuses the read: nothing stored, asked again next run
+          // (the owner's standing rule of 2026-12-01; F-379-6-D1-01).
+          console.warn(
+            `AER licence list: ${String(wanted.length)} asked; nothing stored, ${aerLicenceListRefusedText(list.refused)}`,
+          );
         } else {
-          const found = new Set(list.found.map((l) => l.licenceNumber));
-          const missing = list.whole ? wanted.filter((n) => !found.has(n)) : [];
-          await db.aerStoreLicenceLocations(list.found, missing);
+          const read = new Set([...list.found.map((l) => l.licenceNumber), ...list.unplaced]);
+          const absent = list.whole ? wanted.filter((n) => !read.has(n)) : [];
+          // With no point in Alberta, or not in the list: no usable point, asked again in a week.
+          await db.aerStoreLicenceLocations(list.found, [...list.unplaced, ...absent]);
           console.log(
             `AER licence list: ${String(wanted.length)} asked, ${String(list.found.length)} found, ` +
-              `${String(missing.length)} not in the list${list.whole ? '' : ' (read in part)'}`,
+              `${String(list.unplaced.length)} with no point in Alberta, ` +
+              `${String(absent.length)} not in the list${list.whole ? '' : ' (read in part)'}`,
           );
         }
       }
@@ -955,9 +1044,17 @@ export async function refreshAerLists(
         await db.aerStoreTargets(targets.found, missing);
         console.log(
           `AER licence targets: ${String(wanted.length)} asked, ${String(targets.found.length)} found, ` +
-            `${String(missing.length)} in no archive; ${String(targets.read)} archives read, ` +
-            `${String(targets.failed)} failed`,
+            `${String(missing.length)} not found (asked again in a week); ${String(targets.read)} archives read, ` +
+            `${String(targets.failed)} failed, ${String(targets.notWhole.length)} day list(s) not read whole`,
         );
+        // Every day not read whole, a line each (F-379-3-R1-03).
+        for (const day of targets.notWhole) {
+          console.log(
+            `AER ST1 archive ${day.archive}, ${day.day}: not read whole` +
+              (day.why ? ` (${day.why})` : '') +
+              (day.refused.length > 0 ? `; ${aerRefusedText(day.refused)}` : ''),
+          );
+        }
       }
     }
     return { status: 'done' };

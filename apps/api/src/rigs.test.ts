@@ -243,6 +243,8 @@ describe('the list of every licence', () => {
     expect(list).toEqual({
       kind: 'ok',
       whole: true,
+      unplaced: [],
+      refused: [],
       found: [
         {
           licenceNumber: '0500001',
@@ -260,18 +262,83 @@ describe('the list of every licence', () => {
     });
   });
 
-  it('stops once every licence wanted is found, without calling the rest missing', async () => {
+  it('reads to the end even once every licence wanted is found (F-379-6-R2-01)', async () => {
     const list = await readLicenceList(new Set(['0500001']), () => Promise.resolve(streamed(LIST)));
-    expect(list).toMatchObject({ kind: 'ok', whole: false, found: [{ licenceNumber: '0500001' }] });
+    expect(list).toMatchObject({ kind: 'ok', whole: true, found: [{ licenceNumber: '0500001' }] });
   });
 
   it('leaves out a licence with no point, and refuses a list with another header', async () => {
     const none = await readLicenceList(new Set(['0500003']), () => Promise.resolve(streamed(LIST)));
-    expect(none).toEqual({ kind: 'ok', whole: true, found: [] });
+    expect(none).toEqual({
+      kind: 'ok',
+      whole: true,
+      found: [],
+      unplaced: ['0500003'],
+      refused: [],
+    });
     const other = await readLicenceList(new Set(['0500001']), () =>
       Promise.resolve(streamed(LIST.replace('01.Licence Number', 'Licence'))),
     );
     expect(other).toEqual({ kind: 'refused', reason: 'another header' });
+  });
+});
+
+describe('the list of every licence, lines it cannot read (F-379-6)', () => {
+  it("reads the same whatever the download's pieces (F-379-6-R1-02)", async () => {
+    const text = [
+      HEADER,
+      'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      // The same licence again, with a point that cannot be read, after the one found.
+      'W 0500001,Example Energy Ltd.(A1XX),53.5123456,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      '',
+    ].join('\r\n');
+    for (const piece of [1, 7, 37, 4096]) {
+      const list = await readLicenceList(new Set(['0500001']), () =>
+        Promise.resolve(streamed(text, piece)),
+      );
+      expect(list, String(piece)).toMatchObject({
+        kind: 'ok',
+        whole: true,
+        refused: [{ line: 3, reason: 'point' }],
+      });
+    }
+  });
+
+  it('keeps a point that comes after a line with none (F-379-6-R1-03)', async () => {
+    const text = [
+      HEADER,
+      'W 0500001,Example Energy Ltd.(A1XX),,,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+    ].join('\r\n');
+    const list = await readLicenceList(new Set(['0500001']), () => Promise.resolve(streamed(text)));
+    expect(list).toMatchObject({ kind: 'ok', unplaced: [], found: [{ latitude: 53.5 }] });
+  });
+
+  it('reads every line whole, a wanted licence or not, and names each it cannot read', async () => {
+    const text = [
+      HEADER,
+      // Not wanted, and not CSV: a quote where CSV puts none.
+      'W 0500009",Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'X 1,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'W 0500001,Example Energy Ltd.(A1XX),53.5123456,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      '',
+      'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'W 0500001A,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      '',
+    ].join('\r\n');
+    const list = await readLicenceList(new Set(['0500001', '0599999']), () =>
+      Promise.resolve(streamed(text, 64)),
+    );
+    expect(list).toMatchObject({
+      kind: 'ok',
+      whole: true,
+      refused: [
+        { line: 2, reason: 'columns' },
+        { line: 3, reason: 'licence' },
+        { line: 4, reason: 'point' },
+        { line: 5, reason: 'columns' },
+      ],
+    });
   });
 });
 
@@ -445,6 +512,51 @@ describe('the job, rigs on the map', () => {
     );
   });
 
+  it('stores nothing of a read with a line it cannot read, and names it by line only (F-379-6-D1-01)', async () => {
+    const marker = 'MARKER';
+    const broken = [
+      HEADER,
+      `W 0500001,"${marker}"(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,`,
+      'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+    ].join('\r\n');
+    const fetchImpl = vi.fn<typeof fetch>((input) =>
+      Promise.resolve(
+        urlOf(input) === AER_LICENCE_LIST_URL
+          ? streamed(broken, 4096)
+          : new Response('missing', { status: 404 }),
+      ),
+    );
+    petroleum.aerLicencesToLocate.mockResolvedValue(['0500001', '0599999']);
+    await refreshAerLists(env, open, fetchImpl);
+    expect(petroleum.aerStoreLicenceLocations).not.toHaveBeenCalled();
+    const logged = vi
+      .mocked(console.warn)
+      .mock.calls.map((c) => String(c[0]))
+      .find((l) => l.startsWith('AER licence list'));
+    expect(logged).toBe(
+      'AER licence list: 2 asked; nothing stored, 1 line(s) cannot be read (columns: 1): line 2 (columns)',
+    );
+  });
+
+  it('stores a licence with no point in Alberta apart from one not in the list', async () => {
+    const fetchImpl = vi.fn<typeof fetch>((input) =>
+      Promise.resolve(
+        urlOf(input) === AER_LICENCE_LIST_URL
+          ? streamed(LIST, 4096)
+          : new Response('missing', { status: 404 }),
+      ),
+    );
+    petroleum.aerLicencesToLocate.mockResolvedValue(['0500003', '0599999']);
+    await refreshAerLists(env, open, fetchImpl);
+    expect(petroleum.aerStoreLicenceLocations).toHaveBeenCalledWith([], ['0500003', '0599999']);
+    expect(
+      vi
+        .mocked(console.log)
+        .mock.calls.map((c) => String(c[0]))
+        .find((l) => l.startsWith('AER licence list')),
+    ).toBe('AER licence list: 2 asked, 0 found, 1 with no point in Alberta, 1 not in the list');
+  });
+
   it('skips the rig steps before the rigs migration', async () => {
     petroleum.schemaVersion.mockResolvedValue(RIGS_SCHEMA_VERSION - 1);
     const fetchImpl = vi.fn<typeof fetch>(() =>
@@ -575,6 +687,61 @@ describe('the licence archives (F-283)', () => {
     // Both found by 2025: 2024 and earlier are never asked for.
     expect(asked).not.toContain('https://static.aer.ca/prd/data/well-lic/dwll2024.zip');
     expect(result.whole).toBe(true);
+  });
+
+  // F-379-3: a day's list that cannot be read whole gives nothing; an older day read whole still
+  // counts (the owner, 2026-12-03). A licence not found is asked again in a week, as before.
+  it('takes no target from a day not read whole, and names each such day', async () => {
+    const answers: Record<string, () => Response> = {
+      'https://static.aer.ca/prd/data/well-lic/dwll2026-01.zip': () =>
+        new Response(
+          zipBytes([
+            // A newer day that cannot be read at all, and one with a record that cannot be read.
+            { name: 'WELLS0120.TXT', body: 'ALBERTA ENERGY REGULATOR' },
+            { name: 'WELLS0115.TXT', body: st1('15 January 2026', '05X0001', 'MONTNEY FM') },
+            { name: 'WELLS0116.TXT', body: st1('16 January 2026', '0500003', 'DUVERNAY FM') },
+          ]),
+          { status: 200 },
+        ),
+      'https://static.aer.ca/prd/data/well-lic/dwll2025.zip': () =>
+        new Response(
+          yearZip([
+            {
+              name: 'dwll2025-06.zip',
+              files: [{ name: 'WELLS0602.TXT', body: st1('2 June 2025', '0500001', 'DOIG FM') }],
+            },
+          ]),
+          { status: 200 },
+        ),
+    };
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const result = await readLicenceTargets(
+      new Set(['0500001', '0500002', '0500003']),
+      // Every other archive is there, and empty.
+      (input) =>
+        Promise.resolve(answers[urlOf(input)]?.() ?? new Response(zipBytes([]), { status: 200 })),
+      new Date('2026-02-10T18:00:00Z'),
+    );
+    // The older day read whole counts; the newer unreadable day does not hide it.
+    expect(result.found).toEqual(
+      expect.arrayContaining([
+        { licenceNumber: '0500001', terminatingZone: 'DOIG FM', listDate: '2025-06-02' },
+        { licenceNumber: '0500003', terminatingZone: 'DUVERNAY FM', listDate: '2026-01-16' },
+      ]),
+    );
+    expect(result.found).toHaveLength(2);
+    // Every archive was fetched: the licence not found is stored as not found, asked again in a
+    // week, so a day not read whole never sends the job through every archive on every run.
+    expect(result.whole).toBe(true);
+    expect(result.notWhole).toEqual([
+      { archive: 'dwll2026-01.zip', day: 'WELLS0120.TXT', refused: [], why: 'no date' },
+      {
+        archive: 'dwll2026-01.zip',
+        day: 'WELLS0115.TXT',
+        refused: [{ line: expect.any(Number) as number, reason: 'licence' }],
+        why: null,
+      },
+    ]);
   });
 
   it('says it did not read every archive when a year cannot be fetched', async () => {

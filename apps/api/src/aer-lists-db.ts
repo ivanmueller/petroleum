@@ -1,4 +1,4 @@
-import type { AerLicenceLocation, AtsLsd } from '@grain/domain';
+import type { AerLicenceLocation, AerRefused, AerUnreadable, AtsLsd } from '@grain/domain';
 import type postgres from 'postgres';
 
 import type { PetroleumContext } from './petroleum-db';
@@ -68,13 +68,15 @@ export interface AerRigRow {
 
 /** One reading of a file, as the job stores it. */
 export type AerReading =
-  | { status: 'unreadable' }
+  | { status: 'unreadable'; refused?: AerRefused[]; why?: AerUnreadable }
   | {
       status: 'read' | 'partial';
       listDate: string;
       skipped: number;
       licences: AerLicenceRow[];
       rigs: AerRigRow[];
+      /** Each record that cannot be read, by line and reason, for the log only (F-379-3). */
+      refused?: AerRefused[];
     };
 
 export interface AerPoint extends AtsLsd {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  aerRefusedText,
   AER_LIST_MAX_CHARS,
   aerDate,
   looksLikeSt1,
@@ -189,6 +190,7 @@ describe('parseSt1', () => {
       structure: true,
       rows: [],
       skipped: 0,
+      refused: [],
     });
   });
 
@@ -205,6 +207,11 @@ describe('parseSt1', () => {
     );
     expect(read.rows.map((row) => row.licenceNumber)).toEqual(['0526001']);
     expect(read.skipped).toBe(2);
+    // Each named by its first line and why, nothing of it (F-379-3).
+    expect(read.refused).toEqual([
+      { line: 21, reason: 'licence' },
+      { line: 27, reason: 'location' },
+    ]);
   });
 
   it('skips a record cut short and reads the next one', () => {
@@ -212,6 +219,7 @@ describe('parseSt1', () => {
     const read = parseSt1(st1([cut, [''], st1Record('0526006', '10-12-095-05W4')]));
     expect(read.rows.map((row) => row.licenceNumber)).toEqual(['0526006']);
     expect(read.skipped).toBe(1);
+    expect(read.refused).toEqual([{ line: 15, reason: 'short' }]);
   });
 
   it('reads past an extra divider before the column header (F-243-1-R3-01)', () => {
@@ -247,6 +255,14 @@ describe('parseSt1', () => {
     expect(parseSt1(whole).rows).toHaveLength(2);
     const cut = whole.slice(0, whole.indexOf('0526002') - 50);
     expect(parseSt1(cut)).toMatchObject({ structure: false, rows: [] });
+    // A record cut off at the file's end is still named (F-379-3-D1-02).
+    const end = whole.slice(0, whole.indexOf('0526002') + 20);
+    expect(parseSt1(end)).toMatchObject({
+      structure: false,
+      rows: [],
+      refused: [{ line: 21, reason: 'short' }],
+      why: 'no end line',
+    });
   });
 
   it('has no structure without its date or its column header', () => {
@@ -308,6 +324,23 @@ describe('parseSt49', () => {
     const read = parseSt49(st49(st49Page([RIG_A, bad, late])));
     expect(read.rows).toHaveLength(1);
     expect(read.skipped).toBe(2);
+    const first = read.rows[0]?.lineNo ?? 0;
+    expect(read.refused).toEqual([
+      { line: first + 1, reason: 'licence' },
+      { line: first + 2, reason: 'time' },
+    ]);
+  });
+
+  it('names refused records by line and reason, twenty at most (F-379-3)', () => {
+    const refused = Array.from({ length: 23 }, (_, n) => ({
+      line: 15 + 5 * n,
+      reason: n === 0 ? ('short' as const) : ('licence' as const),
+    }));
+    const text = aerRefusedText(refused);
+    expect(text).toMatch(
+      /^23 record\(s\) cannot be read \(short: 1, licence: 22\): line 15 \(short\); line 20 \(licence\);/,
+    );
+    expect(text).toMatch(/line 110 \(licence\), and 3 more$/);
   });
 
   it('is unreadable when a page has another number of columns', () => {
@@ -339,6 +372,17 @@ describe('parseSt49', () => {
     // A page missing, the total and the end line intact.
     const missing = whole.replace(st49Page([RIG_A]).join('\n') + '\n', '');
     expect(parseSt49(missing)).toMatchObject({ structure: false, rows: [] });
+  });
+
+  // F-379-3-R1-02: a row cut just after its time reads like a whole one; the file is then named
+  // by what it lacks.
+  it('names a file cut just after a row as lacking its end line', () => {
+    const whole = st49(st49Page([RIG_A]));
+    const cut = whole.slice(0, whole.indexOf(RIG_A[6] ?? '') + (RIG_A[6] ?? '').length);
+    expect(parseSt49(cut)).toMatchObject({ structure: false, rows: [], why: 'no end line' });
+    // And the row it ends in is named, by its line.
+    const line = cut.split('\n').length;
+    expect(parseSt49(cut).refused).toEqual([{ line, reason: 'short' }]);
   });
 
   it('has no structure when cut short, even between two pages (F-243-1-R1-01)', () => {
