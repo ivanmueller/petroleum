@@ -251,6 +251,8 @@ export interface PetrinexMonthResult {
   unread: Record<PetrinexUnread, number>;
   /** Each such line, by the line of the file where its record starts, and why (F-379-5). */
   unreadLines: { line: number; kind: PetrinexUnread }[];
+  /** The lines whose well identifier had its meridian letter in lower case, read as W (F-379-5). */
+  lowerCaseLines: number[];
   /**
    * Production lines of the wells in `wells` whose hours Petrinex withheld (F-341): read, their
    * volumes added, and the well's hours that month unknown (null), whatever its other lines say.
@@ -289,6 +291,7 @@ export function petrinexMonth(
   // Lines whose hours Petrinex withheld, by well.
   const withheldLines = new Map<string, number>();
   const unreadLines: { line: number; kind: PetrinexUnread }[] = [];
+  const lowerCaseLines: number[] = [];
   const notRead = (uwi: string, line: number, kind: PetrinexUnread) => {
     unread[kind] += 1;
     unreadLines.push({ line, kind });
@@ -322,9 +325,20 @@ export function petrinexMonth(
     }
     // A record without its activity, or production without its type, cannot be told not to be
     // a well's production, so it could leave a well's month partial and read as whole
-    // (F-379-5-D1-02). Another activity without a type (a disposition's) is not production.
+    // (F-379-5-D1-02). Another activity without a type (a disposition's) is not production. A
+    // record without an activity that moves nothing (no product, no party, no volume, no hours)
+    // is a facility's proration factor, not production: about 8,200 a month in 2026's files
+    // (F-379-5-R4-01).
     const activity = get('ActivityID');
     const type = get('FromToIDType');
+    if (
+      activity === '' &&
+      (['ProductID', 'FromToIDType', 'FromToIDIdentifier', 'Volume', 'Hours'] as const).every(
+        (c) => get(c) === '',
+      )
+    ) {
+      continue;
+    }
     if (activity === '' || (activity === 'PROD' && type === '')) {
       throw new PetrinexRecordError(
         record.line,
@@ -342,7 +356,14 @@ export function petrinexMonth(
     if (identifier === PETRINEX_WITHHELD && (product || productText === '')) {
       throw new PetrinexRecordError(record.line, WITHHELD_WELL);
     }
-    const uwi = petrinexWellUwi(identifier);
+    let uwi = petrinexWellUwi(identifier);
+    // Petrinex writes a well's meridian letter in lower case on one line a month in 2026's files:
+    // the same well, read with its capital and its line named (the owner, 2026-12-03;
+    // F-379-5-R4-02). Only that letter: anything else not in the form still refuses the file.
+    if (uwi === null && /^1[0-9A-Z]{11}w[4-6]0[0-9A-Z]$/.test(identifier)) {
+      uwi = petrinexWellUwi(identifier.replace('w', 'W'));
+      lowerCaseLines.push(record.line);
+    }
     // Nor can a well whose identifier is not in Petrinex's form (F-379-5).
     if (uwi === null) {
       if (identifier === PETRINEX_WITHHELD) continue;
@@ -400,7 +421,7 @@ export function petrinexMonth(
     withheld += count;
     withheldWells.add(uwi);
   }
-  return { wells, skipped, held, unread, unreadLines, withheld, withheldWells };
+  return { wells, skipped, held, unread, unreadLines, lowerCaseLines, withheld, withheldWells };
 }
 
 /** The months from `first` to `last`, both "YYYY-MM", in order. */

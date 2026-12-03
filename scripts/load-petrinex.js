@@ -252,6 +252,17 @@ export function namedLines(unreadLines) {
   return `: ${named.join('; ')}${more}`;
 }
 
+/**
+ * The lines whose well identifier had its meridian letter in lower case, read as W (F-379-5-R4-02),
+ * up to `NAMED`, then "and N more": by line only, never the identifier.
+ */
+export function lowerCaseNamed(lines) {
+  if (lines.length === 0) return '';
+  const named = lines.slice(0, NAMED).map((line) => `line ${String(line)}`);
+  const more = lines.length > NAMED ? `, and ${String(lines.length - NAMED)} more` : '';
+  return `; a well's meridian in lower case, read as W: ${named.join(', ')}${more}`;
+}
+
 /** The not-read lines of a month's held wells, sorted by UWI (F-338). */
 export function notReadFor(held, month) {
   return [...held].sort().map((uwi) => `${uwi},${month}-01`);
@@ -270,14 +281,15 @@ function mainMonth([file, month, uwisFile, notReadFile]) {
       cause: error,
     });
   }
-  const { wells, skipped, held, unread, unreadLines, withheld, withheldWells } = read;
+  const { wells, skipped, held, unread, unreadLines, lowerCaseLines, withheld, withheldWells } =
+    read;
   // Counts only, never a line or a UWI: they could hold the source's data (F-338). Why lines
   // could not be read, by kind, in fixed words (F-340).
   const kinds = PETRINEX_UNREAD.filter(([kind]) => unread[kind] > 0)
     .map(([kind, words]) => `${words} ${String(unread[kind])}`)
     .join(', ');
   console.error(
-    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read${kinds ? ` (${kinds})` : ''}${namedLines(unreadLines)}${withheld > 0 ? `; hours withheld on ${String(withheld)} lines of ${String(withheldWells.size)} wells` : ''}.`,
+    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read${kinds ? ` (${kinds})` : ''}${namedLines(unreadLines)}${withheld > 0 ? `; hours withheld on ${String(withheld)} lines of ${String(withheldWells.size)} wells` : ''}${lowerCaseNamed(lowerCaseLines)}.`,
   );
   if (held.size > 0) appendFileSync(notReadFile, `${notReadFor(held, month).join('\n')}\n`);
   const rows = rowsFor(wells, month);

@@ -169,6 +169,8 @@ describe('petrinexMonth', () => {
     const refusals: [string, string][] = [
       [line('', 'OIL', 'WI', WELL, '5'), 'Line 3: a record without its activity.'],
       [line('', 'OIL', '', WELL, '5'), 'Line 3: a record without its activity.'],
+      [line('', '', '', '', '5'), 'Line 3: a record without its activity.'],
+      [line('', '', '', '', '', '744'), 'Line 3: a record without its activity.'],
       [line('PROD', 'OIL', '', WELL, '5'), 'Line 3: production without its type.'],
       // A well identifier not in Petrinex's form may be a well looked for written another way.
       [line('PROD', 'OIL', 'WI', marker, '5'), "Line 3: a well's production whose well identifier"],
@@ -187,12 +189,35 @@ describe('petrinexMonth', () => {
         line('PROD', 'OIL', 'WI', WELL, '10'),
         line('DISP', 'OIL', '', '0051211', '5'),
         line('PROD', 'OIL', 'BT', 'ABBT0000001', '5'),
+        // A facility's proration factor: no activity, and nothing moved (F-379-5-R4-01).
+        '2026-08,0001,"EXAMPLE ENERGY, LTD.",ABBT0000001,2026-10-20,,,,,,,,,,',
       ],
       '2026-08',
       uwis,
     );
     expect(passed.wells.get(UWI)?.oil).toBe(10000);
     expect(passed.held.size).toBe(0);
+  });
+
+  it('reads a well identifier with its meridian in lower case as W, naming its line (F-379-5-R4-02)', () => {
+    const lower = WELL.replace('W', 'w');
+    const read = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('PROD', 'GAS', 'WI', lower, '5')],
+      '2026-08',
+      uwis,
+    );
+    expect(read.wells.get(UWI)?.gas).toBe(5000);
+    expect(read.lowerCaseLines).toEqual([3]);
+    expect(
+      petrinexMonth([HEADER, line('PROD', 'OIL', 'WI', WELL, '10')], '2026-08', uwis)
+        .lowerCaseLines,
+    ).toEqual([]);
+    // Any other letter in lower case, or another meridian, is not in the form: it refuses the file.
+    for (const id of ['1a0112303027W402', '100112303027w702', '100112303027w40a']) {
+      expect(() =>
+        petrinexMonth([HEADER, line('PROD', 'GAS', 'WI', id, '5')], '2026-08', uwis),
+      ).toThrow("Line 2: a well's production whose well identifier");
+    }
   });
 
   it('marks a well month unknown on a production line without its product, naming its line', () => {

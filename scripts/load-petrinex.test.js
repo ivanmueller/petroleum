@@ -120,6 +120,35 @@ describe('load-petrinex.js', () => {
     assert.doesNotMatch(out.stderr, /310|12\.25|W4/);
   });
 
+  // F-379-5-R4-02 (the owner, 2026-12-03): a meridian letter in lower case is the same well,
+  // read with W and its line named; any other identifier not in the form still refuses.
+  test('month: a well identifier with its meridian in lower case is read as W, its line named', () => {
+    const lower = join(dir, 'lower.CSV');
+    writeFileSync(
+      lower,
+      [
+        HEADER,
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027w402,310.5,,744',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100112303027W402,120.25,,',
+      ].join('\n'),
+    );
+    const out = run('month', lower, '2026-08', uwis, notReadFile());
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, '00/11-23-030-27W4/2,2026-08-01,310.500,120.250,,,744\n');
+    assert.match(
+      out.stderr,
+      /2026-08: 1 of 2 wells produced; 0 lines of 0 wells could not be read; a well's meridian in lower case, read as W: line 2\.\n$/,
+    );
+    assert.doesNotMatch(out.stderr, /310|w402|W402/);
+    writeFileSync(
+      lower,
+      [HEADER, '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027w702,310.5,,744'].join('\n'),
+    );
+    const refused = run('month', lower, '2026-08', uwis, notReadFile());
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /2026-08: Line 2: a well's production whose well identifier/);
+  });
+
   // F-340: why lines could not be read, by kind, in fixed words and their order; never a value.
   test('month: the lines that could not be read are counted by kind, naming no value', () => {
     const marked = join(dir, 'marked.CSV');
