@@ -197,8 +197,7 @@ export function useFormations(): Formations {
       <strong className="font-medium text-foreground">Formations.</strong> Outlines: Alberta Energy
       Regulator / Alberta Geological Survey, Digital Dataset 2013-0024 (Rokosh et al., 2013, the
       areas evaluated in its 2012 shale report), and the Geological Framework of Alberta, Version 4
-      (its zones’ extents). Contains information licensed under the Open Government Licence –
-      Alberta.
+      (its zones’ extents).
     </p>
   );
 

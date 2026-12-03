@@ -471,9 +471,7 @@ export function LandPanel({
           )}
         </PanelSection>
       )}
-      <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-        Alberta Energy and Minerals, Government of Alberta. Not an official record.
-      </p>
+      <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">Not an official record.</p>
     </>
   );
 

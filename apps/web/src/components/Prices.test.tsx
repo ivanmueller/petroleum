@@ -214,9 +214,7 @@ describe('usePrices', () => {
     // The months the province did not publish are said, and the latest price is shown as written.
     expect(gas.getAttribute('aria-label')).toMatch(/1 months not published/);
     expect(screen.getByText('$4.4400')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Source: Government of Alberta; not the official version/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/which\. Not the official version\.$/)).toBeInTheDocument();
     expect(calls.filter((c) => c.path.startsWith('/petroleum/prices'))).toHaveLength(1);
 
     // Another product: its own charts; a product with nothing published says so.

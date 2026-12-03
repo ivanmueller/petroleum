@@ -817,8 +817,9 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
             )}
             <MapLayersLegend state={layers} />
             <div>{grid.legend()}</div>
-            {/* Where the map's data comes from (F-307: out of the menu): the AER asks to be
-                named as the source, Petrinex that Crown copyright be acknowledged. */}
+            {/* What each layer shows, how current it is and its warnings (F-307: out of the
+                menu). No licence or terms wording (F-424); the layer list takes this over when
+                the map is rebuilt (F-427). */}
             <div>
               <Dialog>
                 <DialogTrigger asChild>
@@ -826,13 +827,13 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                     type="button"
                     className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                   >
-                    Sources &amp; licence
+                    About the data
                     {updated ? ` · updated ${formatAlberta(updated, { weekday: false })}` : ''}
                   </button>
                 </DialogTrigger>
                 <DialogContent
-                  title="Sources & licence"
-                  description="Where the map's data comes from, and on what terms."
+                  title="About the map's data"
+                  description="What each layer shows, how current it is, and what to keep in mind."
                   className="max-w-2xl"
                 >
                   <div className="flex max-h-[60vh] flex-col gap-1.5 overflow-y-auto text-xs text-muted-foreground">

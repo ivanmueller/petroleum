@@ -556,8 +556,7 @@ export function usePipelines(organizationId: string, token: string): Pipelines {
       Regulator’s pipeline file{load?.fileDate ? ` (its file of ${landDay(load.fileDate)})` : ''},
       for the area loaded: each segment’s licence and line, licensee, status, substances and pipe as
       the AER writes them. The federal lines of the Canada Energy Regulator are not shown yet. Where
-      a line is drawn is the AER’s best information, not a survey. Data of the AER, shown to members
-      only and not exported.
+      a line is drawn is the AER’s best information, not a survey.
     </p>
   );
 
