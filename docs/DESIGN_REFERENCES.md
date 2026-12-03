@@ -35,9 +35,10 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 **What it may not show,** whatever the product:
 - Anything from this platform's own database, or a screen of ours with loaded data. Our own screens are pictured with made-up records (rule 2, as before).
 - Private content of anyone's workspace or account: a private repository, issue, message, customer, payment, design file or saved work. A signed-in screen that the owner captures is pictured on public or demonstration content, or not at all. What a company has itself published of its own product on the web is public content, whatever screen it shows.
-- Any key or token.
+- Any key or token, in any picture.
+- In a picture that was not published by the product's company (one the owner captured behind a sign-in, above all): a person's name, e-mail address, picture or account, and any address of an internal system.
 
-**A picture a company published of its own product** (on its site, in its help pages, in its own writing) is kept whole, as published (the owner, 2026-12-03, F-417-3: "the authentic experience of the platform"). Nothing in it is cropped, covered or redrawn: a person's name or account picture in the product's frame, or the browser around it, stays as the publisher showed it.
+**A picture a company published of its own product** (on its site, in its help pages, in its own writing) is kept whole, as published, when it is taken from the company's public page or the owner says it was published (the owner, 2026-12-03, F-417-3: "the authentic experience of the platform"). Nothing in it is cropped, covered or redrawn: a person's name or account picture in the product's frame, or the browser around it, stays as the publisher showed it. Keys, tokens and this platform's own data are refused in it as in any picture.
 
 **Who takes it.** A session captures only public pages that allow it. A picture from behind a sign-in comes only from the owner, who holds the subscription and answers for its terms, and who gives a picture the owner captured there already cleaned: what may not be shown is cropped out **before** the picture is first put in the chat or committed, because a picture once committed stays in Git's history even after it is replaced. A session that sees any of it in such a capture, or a key or token in any picture, says so and does not commit it.
 

@@ -7,7 +7,7 @@ Pictures of the screens of the products in `docs/DESIGN_REFERENCES.md`, to look 
 - **One folder per reference,** named as below: `enverus`, `geologic`, `felt`, `linear`, `figma`, `stripe`, `bloomberg`, `tradingview`, `github`, `carbon`. A folder is made with its first picture.
 - **One row per picture** in that reference's table below, in the same pull request as the picture. A picture without its row, or a row without its picture, is removed.
 - **The file:** PNG, JPEG or WebP; at most 1600 pixels wide and 500 KB; named in lower-case words joined by hyphens for what it shows (`layer-list-with-legend.png`).
-- **Kept whole:** a picture is kept as it was published or given: nothing in it is cropped, covered or redrawn (the owner, 2026-12-03). Making it smaller to fit the limits is all that is done to it.
+- **Kept whole:** a picture a company published of its own product is kept as published: nothing in it is cropped, covered or redrawn (the owner, 2026-12-03). Making it smaller to fit the limits is all that is done to it. A picture the owner captured behind a sign-in is cleaned first, as `docs/DESIGN_REFERENCES.md`, "Pictures", says.
 - **A product that has changed:** the new picture is a new file with a new row, and the old file and its row are removed in the same pull request. A file is never edited in place.
 - **The row says:**
   - **File:** its name.
