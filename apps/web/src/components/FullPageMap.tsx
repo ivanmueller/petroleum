@@ -751,17 +751,19 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
         {/* The map's tools, floating at the foot (F-427, the frame drawing): the map's style, the
             other services' layers and Ask the map; with the map, off its loading message
             (F-238-R1-02). Beside the open panel from 768 px; under it,
-            the panel takes the width, so the tools wait until it is hidden (F-427-D2-02). */}
+            the panel takes the width, so the tools wait until it is hidden (F-427-D2-02). Their left
+            edge clears the base map's credit button (F-427-R1-01); they wrap on a narrow phone
+            (F-427-R1-02). */}
         <div
           className={cn(
-            'pointer-events-none absolute right-0 bottom-8 left-0 z-20 flex justify-center px-3',
+            'pointer-events-none absolute right-0 bottom-8 left-0 z-20 flex justify-center pr-3 pl-12',
             !folded && 'max-md:hidden md:left-96',
           )}
         >
           <div
             role="toolbar"
             aria-label="Map tools"
-            className="pointer-events-auto flex items-center gap-1 rounded-floating bg-popover p-1 text-popover-foreground shadow-md"
+            className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-floating bg-popover p-1 text-popover-foreground shadow-md"
           >
             <SegmentedControl
               label="Map style"
@@ -793,7 +795,9 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
         <AskMapBar
           autoFocus
           className={cn(
-            'absolute top-3 bottom-3 left-3 z-30 w-96 max-w-[calc(100%-1.5rem)] animate-drawer-in',
+            // Its foot clear of the base map's logo and credit, which Mapbox's terms require
+            // (F-427-R1-01).
+            'absolute top-3 bottom-16 left-3 z-30 w-96 max-w-[calc(100%-1.5rem)] animate-drawer-in',
             !folded && 'md:left-96 md:z-[15]',
           )}
           onClose={() => {

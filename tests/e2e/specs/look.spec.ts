@@ -95,5 +95,39 @@ test('keeps the map tools and About the data in reach at 768 px (F-427)', async 
   for (const name of ['Map', 'Satellite', 'Ask the map'])
     await tools.getByRole('button', { name, exact: true }).click({ trial: true });
   await tools.getByRole('button', { name: /^More layers/ }).click({ trial: true });
+  await page.locator('.mapboxgl-ctrl-attrib-button').click({ trial: true, timeout: 5_000 });
   await page.screenshot({ path: 'look/map-768.png', animations: 'disabled', caret: 'hide' });
+});
+
+// F-427-R1-01, R1-02: on the narrowest phone the map's tools wrap rather than run off the
+// screen, and the Ask panel leaves the base map's logo and credit uncovered.
+test('fits the map tools at 320 px and keeps the map credit clear of Ask (F-427)', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'look-desktop', 'one width is enough');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/map');
+  const noMap = page.getByText('The map is not set up yet');
+  const show = page.getByRole('button', { name: 'Show layers' });
+  await expect(noMap.or(show).first()).toBeVisible({ timeout: 15_000 });
+  test.skip((await noMap.count()) > 0, 'needs a Mapbox token');
+  const tools = page.getByRole('toolbar', { name: 'Map tools' });
+  for (const button of await tools.getByRole('button').all()) {
+    const box = await button.boundingBox();
+    if (!box) throw new Error('not drawn');
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    await button.click({ trial: true });
+  }
+  await tools.getByRole('button', { name: 'Ask the map' }).click();
+  const ask = page.getByRole('region', { name: 'Ask the map panel' });
+  await expect(ask).toBeVisible();
+  const panel = await ask.boundingBox();
+  for (const control of ['.mapboxgl-ctrl-logo', '.mapboxgl-ctrl-attrib-button']) {
+    const credit = await page.locator(control).boundingBox();
+    if (!panel || !credit) throw new Error('not drawn');
+    expect(panel.y + panel.height).toBeLessThanOrEqual(credit.y);
+  }
+  await page.screenshot({ path: 'look/map-320-ask.png', animations: 'disabled', caret: 'hide' });
+  await page.locator('.mapboxgl-ctrl-attrib-button').click({ trial: true, timeout: 5_000 });
 });
