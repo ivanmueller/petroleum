@@ -25,6 +25,11 @@ export function createApp(
     petroleumReadyDeadlineMs?: number;
     /** How long each oil and gas layer query may take (tests set it short). */
     petroleumLayersDeadlineMs?: number;
+    /**
+     * Tests only: the oil and gas map's layers from other services, off in the deployed Worker
+     * (`AGENTS.md`, rule 10; F-433). Switching them on for real is its own governance change.
+     */
+    petroleumRemoteLayers?: boolean;
   } = {},
 ) {
   const claude = options.claude ?? claudeClient;
@@ -134,7 +139,12 @@ export function createApp(
   app.route('/petroleum/ask', mapAskRoutes(openDatabase, openPetroleum, claude));
   app.route(
     '/petroleum',
-    petroleumRoutes(openDatabase, openPetroleum, options.petroleumLayersDeadlineMs),
+    petroleumRoutes(
+      openDatabase,
+      openPetroleum,
+      options.petroleumLayersDeadlineMs,
+      options.petroleumRemoteLayers ?? false,
+    ),
   );
 
   return app;
