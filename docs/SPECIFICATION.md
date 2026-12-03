@@ -65,7 +65,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 ## 8. Exports
 
-**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its data's dates.
+**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its sources' credit lines and its data's dates, since a file leaves the app and its About the data page (F-424).
 
 ## 9. The data in version 1
 
