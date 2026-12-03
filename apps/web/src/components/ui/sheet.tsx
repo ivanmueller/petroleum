@@ -28,7 +28,7 @@ export function SheetContent({
         data-slot="sheet-content"
         aria-describedby={undefined}
         className={cn(
-          'fixed inset-y-0 left-0 z-(--z-overlay) flex w-sidebar max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-lg outline-none',
+          'fixed inset-y-0 left-0 z-(--z-overlay) flex w-sidebar max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xl outline-none',
           className,
         )}
         {...props}

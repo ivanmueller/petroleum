@@ -113,6 +113,16 @@ const TEXT_PAIRS: [string, string][] = [
   ['secondary-foreground', 'secondary'],
   ['sidebar-foreground', 'sidebar'],
   ['sidebar-accent-foreground', 'sidebar-accent'],
+  ['faint-foreground', 'background'],
+  ['faint-foreground', 'card'],
+  ['faint-foreground', 'popover'],
+  // Links and anything picked out in the accent (F-436).
+  ['highlight', 'background'],
+  ['highlight', 'page'],
+  ['highlight', 'card'],
+  ['highlight', 'popover'],
+  ['highlight-foreground', 'highlight'],
+  ['foreground', 'highlight-subtle'],
   ['map-label', 'map-land'],
   ['map-label', 'map-water'],
   ...STATUS_ROLES.flatMap((role): [string, string][] => [
@@ -147,6 +157,8 @@ const GRAPHIC_PAIRS: [string, string][] = [
   // "Drafted by Claude", which carry the meaning (F-116).
   ['claude-mark', 'background'],
   ['claude-mark', 'card'],
+  // A switch or box that is on, against the surfaces it sits on (F-436).
+  ['highlight', 'muted'],
   // Map pins on the base map.
   ['bid', 'map-land'],
   ['bid', 'map-water'],
@@ -164,7 +176,7 @@ describe('colour tokens', () => {
   it('builds every colour role from the palette', () => {
     for (const theme of [LIGHT, DARK]) {
       for (const [role, value] of theme) {
-        if (role.startsWith('shadow-opacity-') || role === 'overlay') continue;
+        if (role.startsWith('shadow-') || role === 'overlay') continue;
         const name = (VAR.exec(value) ?? WASH.exec(value))?.[1];
         expect(name !== undefined && PALETTE.has(name), `--${role}: ${value}`).toBe(true);
       }
@@ -191,13 +203,21 @@ describe('colour tokens', () => {
     });
   }
 
+  it('marks hover and the active menu item apart from every surface (F-436)', () => {
+    for (const theme of [LIGHT, DARK]) {
+      for (const surface of ['background', 'card', 'popover']) {
+        expect(theme.get('accent'), `accent on ${surface}`).not.toBe(theme.get(surface));
+      }
+    }
+  });
+
   it('computes contrast like the WCAG reference values', () => {
     // Black on white is 21:1; Tailwind's neutral-500 (#737373) on white is 4.74:1. Black at
     // 50% over white blends (in gamma sRGB) to #808080, 3.95:1 against white.
     const reference = new Map([
       ['ink', 'var(--black)'],
       ['paper', 'var(--white)'],
-      ['grey', 'var(--gray-500)'],
+      ['grey', 'oklch(0.556 0 0)'],
       ['veil', 'color-mix(in oklch, var(--black) 50%, transparent)'],
       ['background', 'var(--white)'],
       ['card', 'var(--white)'],

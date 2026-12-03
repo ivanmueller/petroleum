@@ -6,12 +6,13 @@ How the web app looks, and where to change it. The code lives in `apps/web/src/s
 
 | To change | Edit | File |
 |---|---|---|
-| Corner rounding everywhere (0 = square) | `--radius-base` | `styles/tokens/scales.css` |
-| Rounding of one kind of element only | `--radius-control` (buttons, inputs), `--radius-card`, `--radius-badge`, `--radius-popover`, `--radius-dialog` | `styles/tokens/scales.css` |
-| How dark the shadows are | `--shadow-opacity-xs` … `-lg`, per theme | `styles/tokens/themes.css` |
+| Rounding of one kind of element | `--radius-control` (buttons, inputs), `--radius-badge`, `--radius-card`, `--radius-popover`, `--radius-floating`, `--radius-dialog` | `styles/tokens/scales.css` |
+| How dark the shadows are, and their tint | `--shadow-colour`, `--shadow-opacity-xs` … `-xl`, per theme | `styles/tokens/themes.css` |
+| How long a movement takes | `--duration-instant`, `--duration-quick`, `--duration-panel`; `--ease-enter`, `--ease-exit` | `styles/tokens/scales.css` |
+| The colours of map layers and chart series | `--category-*` (light) and `--category-night-*`, through the roles `--chart-1` … `-8` | `palette.css`, `themes.css` |
 | What a colour is used for (e.g. a darker page in the night theme) | the role, e.g. `--background` under `.dark` | `styles/tokens/themes.css` |
-| A colour itself (a shade of red) | the ramp step, e.g. `--red-600` | `styles/tokens/palette.css` |
-| Add a brand colour | add its ramp to `palette.css`, then point roles (e.g. `--primary`) at it in `themes.css` | both |
+| A colour itself (a shade of the danger red) | the ramp step, e.g. `--brick-600` | `styles/tokens/palette.css` |
+| The accent | the `petrol` ramp, through the `highlight` roles | both |
 | The typeface | `--font-sans` and the font import in `main.tsx` | `styles/tokens/scales.css` |
 | Menu width, top bar height, page width | `--spacing-rail` (the slim menu of a wide screen), `--spacing-sidebar` (the phone's menu panel), `--spacing-topbar`, `--container-content` | `styles/tokens/scales.css` |
 | The left menu's pages | `NAV` (and `PLANNED`) | `components/AppShell.tsx` |
@@ -21,23 +22,27 @@ After a colour change, `pnpm --filter @grain/web test` checks that text still me
 
 ## Three layers
 
-1. **Palette** (`palette.css`): raw colours as ramps from 50 (lightest) to 950 (darkest), in OKLCH. Grey (pure neutral, no tint) for the light theme; slate (a cool blue-grey, matched to the owner's reference dashboard) for the night theme; blue, green, yellow, orange, red, teal and indigo (teal and indigo are not used by any role at the moment); leaf and coral (soft green and red for bids and asks, from the owner's reference of 2026-10-28). Apart from slate, leaf and coral, the values are Tailwind CSS v4's palette. No brand colour yet, and nothing depends on one.
-2. **Themes** (`themes.css`): what each colour is *for*, once for the light theme (`:root`, white and neutral greys) and once for the night theme (`.dark`, slate: page `#252c36`, cards `#313842`, menu a step darker). Components only ever use these roles.
+1. **Palette** (`palette.css`): raw colours as ramps from light to dark, in OKLCH. The design system of F-436 (the owner approved its token sheet on 2026-12-03): `ink`, the one neutral, a grey with a faint blue-ink cast (25 to 950); `petrol`, the one accent; `pine`, `amber`, `ember` and `brick` for the statuses, built at the same lightness steps; and `category-1` to `-8` with their night steps, the data colours. The older ramps (blue to indigo, leaf, coral, clay) serve only the other platform's copied screens until step 2 removes them.
+2. **Themes** (`themes.css`): what each colour is *for*, once for the light theme (`:root`, white panels on an ink-50 page) and once for the night theme (`.dark`, its own steps of the same ramps: page ink-950, cards ink-900, what floats ink-850). Components only ever use these roles.
 3. **Scales and the Tailwind bridge** (`scales.css`): type, spacing, rounding and shadows, and the roles exposed as Tailwind classes (`bg-card`, `text-danger`, `rounded-card`, `shadow-md`). Tailwind's default colours, radii, shadows and font sizes are switched off, so only these values exist.
 
 ## Colour roles
 
-Neutral: `background`/`foreground` (surfaces and body text), `page` (the light grey behind the frame's white cards and rail, F-426; the night theme's page is its `background`), `card` and `popover` (raised surfaces), `muted`/`muted-foreground` (quiet fills, secondary text), `accent` (hover and selection), `primary` and `secondary` (filled buttons), `border`, `input`, `ring` (keyboard focus), `sidebar-*`, `overlay`.
+Neutral: `background`/`foreground` (surfaces and body text), `page` (the light grey behind the frame's white cards and rail, F-426; the night theme's page is its `background`), `card` (panels and cards in a page) and `popover` (what floats: panels over the map, menus), `muted`/`muted-foreground` (quiet fills, table headings, secondary text), `faint-foreground` (placeholders, and a data date on a white surface), `accent` (hover), `primary` (the one main button, ink) and `secondary`, `border`, `input`, `ring` (keyboard focus, petrol), `sidebar-*`, `overlay`.
+
+**The accent (F-436).** `highlight` (petrol) with `highlight-foreground` and `highlight-subtle`: links, a switch or box that is on, and what is selected (a `highlight-subtle` tint with a 2 px `highlight` edge, `shadow-selected`, so selection never rests on the tint alone). Never decoration, never a status.
+
+**Data colours (F-436).** `chart-1` to `chart-8`, in that fixed order (blue, orange, teal, rust, ochre, magenta, moss, violet), for map layers and chart series; checked with the data-colour validator for colour-blind separation between neighbours (13.8 at worst, light; 11.1, night) and for normal vision. A ninth category is "Other", in ink. Amounts use one hue, the `petrol` ramp, light to dark; above and below a middle, petrol and ember with a grey middle. Status colours are never data colours, and what a well's colour means stays the industry's (`ST37_COLOURS`).
 
 Status and trading roles, each with five tokens: `<role>` (text, icons, dots), `<role>-subtle` (tinted background), `<role>-border`, `<role>-solid` (filled background) and `<role>-solid-foreground` (text on it). `bid` and `offer` also have `<role>-accent`, the bright border of a hovered order-book box.
 
 | Role | Ramp | Use it for |
 |---|---|---|
-| `info` | blue | Neutral facts, help |
-| `success` | green | Done, firm, verified, connected |
-| `caution` | yellow | Not yet reliable: indicative quotes, pending verification, synthetic data |
-| `warning` | orange | A likely problem to check before acting: low geocoding confidence, another province |
-| `danger` | red | Errors, server unreachable, destructive actions |
+| `info` | petrol | Neutral facts, help |
+| `success` | pine | Done, firm, verified, connected |
+| `caution` | amber | Not yet reliable: indicative quotes, pending verification, synthetic data |
+| `warning` | ember | A likely problem to check before acting: low geocoding confidence, another province |
+| `danger` | brick | Errors, server unreachable, destructive actions |
 | `bid` | leaf (soft green) | Buyer bids |
 | `offer` | coral (soft red) | Seller offers, called asks in the order book |
 
@@ -49,11 +54,14 @@ Severity rises from info to danger. Colour never carries meaning alone: statuses
 
 ## Scales
 
-- **Type:** IBM Plex Sans (interface), Figtree (prices per tonne and spreads, `font-price`, with tabular figures, semibold in the order book; the owner's choice of 2026-10-28, an open lookalike of the font in their reference) and IBM Plex Mono (codes), all open source (SIL OFL) and served with the app. Sizes `2xs` 11 (dense labels, such as the order book's column headings), `xs` 12, `sm` 14 (body), `base` 16, `lg` 18, `xl` 20, `2xl` 24 (page titles), `3xl` 30 px. Inputs use 16 px on phones so the browser does not zoom in.
-- **Spacing:** a 4 px grid (`p-1` = 4 px, `p-4` = 16 px). Prefer 1, 1.5, 2, 3, 4, 6, 8, 12, 16.
-- **Rounding:** every radius is a multiple of `--radius-base` (8 px): `xs` 2, `sm` 4, `md` 6, `lg` 8, `xl` 12, `2xl` 16, `full`. Components use `rounded-control` (6), `rounded-badge` (4), `rounded-card` (12), `rounded-popover` (8), `rounded-dialog` (12).
-- **Motion:** `animate-dialog-in` (220 ms, rising 12 px and growing from 97%) for a window that replaces another; nothing moves under the system's reduced-motion setting.
-- **Shadows:** `shadow-xs` cards, inputs, outline buttons; `shadow-sm` raised on hover; `shadow-md` menus; `shadow-lg` drawers and dialogs. Opacity light theme 5 / 8 / 12 / 16 %, night theme 20 / 28 / 36 / 45 %.
+The scales of F-436 follow principles from the references' own published guides (Carbon, GitHub's Primer, Stripe, Linear, Figma, Felt), with our own values; the token sheet that the owner approved gives each choice and its source.
+
+- **Type:** IBM Plex Sans for the interface and IBM Plex Mono for identifiers only, open source (SIL OFL) and served with the app; weights 400, 500 and 600. Sizes, each with its use: `2xs` 11/16 chart axes; `xs` 12/16 dates, help, units, table headings; `dense` 13/20 map panels, tables, menus and compact controls; `sm` 14/20 body and forms; `base` 16/24 section headings; `xl` 20/28 dialog and record titles; `2xl` 24/32 the page title; `3xl` 32/40 one headline figure. `lg` 18 is kept for the screens built before F-436 and not used in new ones. Inputs use 16 px on phones so the browser does not zoom in.
+- **Spacing:** a 4 px grid, eleven steps with a use each (`scales.css`): 2 px icon to its count, 4 inside tags, 8 between controls, 12 table cell sides, 16 card padding, 20 between cards, 24 phone margin, 32 between sections, 40 desktop margin, 48 above a page title, 64 empty states.
+- **Heights:** compact 28 px (`sm` buttons, table headings, filter tags) in map panels and tables; regular 32 px (`md` buttons, inputs) in forms; roomy 40 px (`lg` buttons, table rows) on a phone and for rows.
+- **Rounding, by what a thing is:** `rounded-badge` 4 (tags, boxes), `rounded-control` 6 (buttons, inputs), `rounded-card` and `rounded-popover` 8 (cards and tables in a page, menus), `rounded-floating` 12 (panels and cards over the map), `rounded-dialog` 12 (dialogs, the phone's sheet), `full` for switches.
+- **Elevation:** a card in the page is flat, a line and no shadow. `shadow-xs` resting controls; `shadow-sm` a control under the pointer; `shadow-md` floating panels and cards over the map; `shadow-lg` menus and pop-up cards; `shadow-xl` dialogs and the phone's sheet. Tinted with ink in the light theme, black at night.
+- **Motion:** `--duration-instant` 90 ms (hover and pressed colours), `--duration-quick` 160 ms (menus, pop-up cards), `--duration-panel` 240 ms (side panels, the table drawer, the phone's sheet); things arrive with `ease-enter` and leave faster with `ease-exit`. `animate-dialog-in` (220 ms) for a window that replaces another. Nothing moves under the system's reduced-motion setting.
 - **Layers:** `--z-topbar`, `--z-sidebar`, `--z-floating` (the live call box, bottom right), `--z-overlay`, `--z-popover`, used as `z-(--z-popover)`.
 
 ## Light and night themes
@@ -62,7 +70,7 @@ The profile menu (top right) has one **Dark mode** switch. Until someone uses it
 
 ## The map
 
-Mapbox draws the base map; the app repaints it with the theme's map roles. The "Map" style is Mapbox's light style in the light theme (white land, grey water, like the owner's reference) and its dark style in the night theme (slate land and water); "Satellite" is the same in both. Pins use the `bid` role for buyers and the `offer` role for sellers; on the counterparties map, counterparties that are both, or brokers and carriers, use `info`, and a legend names all three in words. Approximate locations are hollow, and the chosen pin gets a ring in `foreground`. Mapbox cannot read CSS variables, so `components/FacilityMap.tsx` reads the tokens from the page and converts them to hex (`lib/colour.ts`) whenever the style or theme changes. Mapbox's zoom buttons and attribution are restyled in `styles/base.css`. `styles/tokens.test.ts` checks that labels and pins stand out from the land and water in both themes.
+Mapbox draws the base map; the app repaints it with the theme's map roles. The "Map" style is Mapbox's light style in the light theme (white land, grey water, like the owner's reference) and its dark style in the night theme (dark ink land and water); "Satellite" is the same in both. Pins use the `bid` role for buyers and the `offer` role for sellers; on the counterparties map, counterparties that are both, or brokers and carriers, use `info`, and a legend names all three in words. Approximate locations are hollow, and the chosen pin gets a ring in `foreground`. Mapbox cannot read CSS variables, so `components/FacilityMap.tsx` reads the tokens from the page and converts them to hex (`lib/colour.ts`) whenever the style or theme changes. Mapbox's zoom buttons and attribution are restyled in `styles/base.css`. `styles/tokens.test.ts` checks that labels and pins stand out from the land and water in both themes.
 
 **A carrier's lanes (2026-11-01).** The Lanes box on a carrier's page draws the provinces and states from Natural Earth's public-domain outlines (`data/lane-regions.json`, loaded only with the map) in the `info` role of carriers' pins: where it loads at half opacity, where it delivers at a fifth, those only its freight rates reach outlined with dashes and not filled; no lines between places (owner's request, 2026-11-02). Below the map a key names the three in words. In the list, a lane from a spreadsheet not yet verified shows its place grey with a dashed border and a dashed-circle icon, as unverified commodities do; for those who may verify it is a button that opens "Verify Alberta to Montana?".
 
@@ -74,10 +82,10 @@ Mapbox draws the base map; the app repaints it with the theme's map roles. The "
 
 **Building blocks of the map and home (F-425, 2026-12-03).** Four pieces in `components/ui`, and wells by status in `components/WellStatus.tsx`, for the rebuilt map and home (the frame drawings the owner approved on 2026-12-03); nothing on a screen uses them yet.
 
-- `FloatingCard` (Felt: cards over the map, each one thing): a card that floats over the map or the page and closes; `shadow-md`, `rounded-card`, placed by its caller. With `title` it is a region named by its `<h2>`, with an optional `description` line, `actions` and, with `onClose`, a close button ("Close" and the title). Never a card inside another.
+- `FloatingCard` (Felt: cards over the map, each one thing): a card that floats over the map or the page and closes; `shadow-md`, `rounded-floating`, on the `popover` surface, placed by its caller. With `title` it is a region named by its `<h2>`, with an optional `description` line, `actions` and, with `onClose`, a close button ("Close" and the title). Never a card inside another.
 - `StatusTag` (Stripe: a status is a word in a tag; Carbon: a shape and a word as well as a colour): always a word and a symbol, a dot in the tone's colour unless a `symbol` is given. `tone` takes Badge's roles; `look="tag"` is a tinted tag for a record's header or a table cell, `look="plain"` the symbol and the word alone for a dense list.
 - `FilterTag` and `FilterTags` (Linear: a filter is a row of small tags that read as a sentence and are removed one at a time): field, how ("is", "is any of", "after") and value, the value a button when `onEdit` is given, and a × whose name is "Remove filter:" and the sentence. `FilterTags` is the row, named "Filters", with "Clear all" when `onClearAll` is given.
-- `Switch` (Carbon's toggle: parts, two sizes, resting, on, focus, disabled): a real button with `role="switch"`, named by `label` or by a visible label through `labelledBy`; Space and Enter flip it. Off, an outlined track in `muted-foreground` on the card (3:1); on, filled in `primary`. `sm` (28 by 16 px) for a layer row, `md` (36 by 20 px) elsewhere; on a phone the whole row is the target, not the switch alone. It replaces the map card's `Toggle` when the map frame is rebuilt (F-427).
+- `Switch` (Carbon's toggle: parts, two sizes, resting, on, focus, disabled): a real button with `role="switch"`, named by `label` or by a visible label through `labelledBy`; Space and Enter flip it. Off, an outlined track in `muted-foreground` on the card (3:1); on, filled in `highlight`. `sm` (28 by 16 px) for a layer row, `md` (36 by 20 px) elsewhere; on a phone the whole row is the target, not the switch alone. It replaces the map card's `Toggle` when the map frame is rebuilt (F-427).
 - `WellStatusSymbol`, `WellStatusTag` and `WellStatusLegend` (Enverus: well symbols as the industry reads them; Felt: one legend over the map): a well's status drawn as the map draws it. The colours are `ST37_COLOURS` (`lib/st37Map.ts`), the one definition FacilityMap paints with, and the words are `ST37_STATUS_LABELS` (`@grain/domain`), so a symbol, a tag or a legend can never disagree with the map. `tone` is the map's (`light`, or `dark` on the dark and satellite maps). The legend lists the statuses in the loader's order with, when given, how many are in view in tabular figures; a status with no count shows none, never a zero.
 
 **Phone fields and logos (owner's choices, 2026-10-31).** A phone field (`type="tel"` in `DirectoryFields`) takes its saved form, (403) 555-0100 with an extension as x7, when the person leaves the box (`formatPhone` from `@grain/domain`); numbers with another country code stay as typed. Beside **Upload logo** (a `FileButton`), an outline **Paste logo** button takes an image copied from a website (the clipboard when the browser allows it, or Ctrl+V / Cmd+V on the button), through the same checks as a file.

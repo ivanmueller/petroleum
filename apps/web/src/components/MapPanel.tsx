@@ -13,7 +13,10 @@ const LABEL = 'text-[0.6875rem] font-medium tracking-wider text-muted-foreground
 /** The box at the pointer. The map places and moves it (FacilityMap's `hoverBox`). */
 export function MapTip({ children }: { children: React.ReactNode }) {
   return (
-    <div role="status" className="w-64 rounded-card border bg-card px-3 py-2.5 text-sm shadow-md">
+    <div
+      role="status"
+      className="w-64 rounded-floating border bg-card px-3 py-2.5 text-sm shadow-md"
+    >
       {children}
     </div>
   );
@@ -54,7 +57,7 @@ export function MapPanel({
     <aside
       role="dialog"
       aria-label={label}
-      className="absolute top-3 right-3 z-30 flex max-h-[calc(100%-3.5rem)] w-[26rem] max-w-[calc(100%-1.5rem)] animate-panel-in flex-col overflow-y-auto rounded-card border bg-card text-sm shadow-lg"
+      className="absolute top-3 right-3 z-30 flex max-h-[calc(100%-3.5rem)] w-[26rem] max-w-[calc(100%-1.5rem)] animate-panel-in flex-col overflow-y-auto rounded-floating border bg-card text-sm shadow-lg"
     >
       <header className="flex items-start gap-3 px-5 pt-4">
         <div className="min-w-0 grow">

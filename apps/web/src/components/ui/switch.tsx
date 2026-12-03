@@ -39,7 +39,7 @@ export function Switch({
       }}
       className={cn(
         'relative inline-flex shrink-0 items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-        'border-muted-foreground bg-card aria-checked:border-primary aria-checked:bg-primary',
+        'border-muted-foreground bg-card aria-checked:border-highlight aria-checked:bg-highlight',
         size === 'sm' ? 'h-4 w-7' : 'h-5 w-9',
         className,
       )}
@@ -48,7 +48,7 @@ export function Switch({
         aria-hidden="true"
         className={cn(
           'absolute left-0.5 rounded-full bg-muted-foreground transition-transform motion-reduce:transition-none',
-          checked && 'bg-primary-foreground',
+          checked && 'bg-highlight-foreground',
           size === 'sm' ? 'size-2.5' : 'size-3.5',
           checked && (size === 'sm' ? 'translate-x-3' : 'translate-x-4'),
         )}

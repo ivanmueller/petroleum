@@ -42,7 +42,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background-color: var(--color-card);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-md);
 }
 .mapboxgl-map .mapboxgl-ctrl-group button + button {
   border-top-color: var(--color-border);

@@ -31,15 +31,13 @@ export function DialogContent({
         data-slot="dialog-content"
         {...(description === undefined && { 'aria-describedby': undefined })}
         className={cn(
-          'fixed top-1/2 left-1/2 z-(--z-overlay) flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-card border bg-card p-6 text-card-foreground shadow-lg outline-none',
+          'fixed top-1/2 left-1/2 z-(--z-overlay) flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-dialog border bg-card p-6 text-card-foreground shadow-xl outline-none',
           className,
         )}
         {...props}
       >
         <div className="flex flex-col gap-1 pr-8">
-          <DialogPrimitive.Title className="text-lg font-semibold tracking-tight">
-            {title}
-          </DialogPrimitive.Title>
+          <DialogPrimitive.Title className="text-xl font-semibold">{title}</DialogPrimitive.Title>
           {description !== undefined && (
             <DialogPrimitive.Description className="text-sm text-muted-foreground">
               {description}
