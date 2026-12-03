@@ -41,7 +41,9 @@ import {
   DEFAULT_DIR_WIN32,
   parseCounts,
   restoreConfig,
+  hbaIsSocketOnly,
   RESTORE_EXCLUDED,
+  RESTORE_HBA,
   RESTORE_PROJECT,
   safeErrorSummary,
 } from './backup-lib.js';
@@ -54,7 +56,19 @@ const SUPABASE_DIR = join(REPO, 'petroleum', 'supabase');
 export const SUPABASE_CLI = 'supabase@2.122.0';
 const CONTAINER = `supabase_db_${RESTORE_PROJECT}`;
 /** The restore's session: no statement and no detail of a failing row in the database's log. */
-const QUIET = '-c log_error_verbosity=terse -c log_min_error_statement=panic';
+const QUIET =
+  '-c log_min_messages=panic -c log_error_verbosity=terse -c log_min_error_statement=panic';
+const LABEL = `label=com.supabase.cli.project=${RESTORE_PROJECT}`;
+
+/** Whether anything of the restore instance is left: its containers or its volumes. */
+async function leftovers() {
+  const containers = await run('docker', ['ps', '-a', '-q', '--filter', LABEL]);
+  const named = await run('docker', ['ps', '-a', '-q', '--filter', `name=^${CONTAINER}$`]);
+  const volumes = await run('docker', ['volume', 'ls', '-q', '--filter', LABEL]);
+  if (containers.code !== 0 || named.code !== 0 || volumes.code !== 0) return null;
+  return [containers.stdout, named.stdout, volumes.stdout].join('').trim() !== '';
+}
+const CLEANUP = `docker rm -f ${CONTAINER}, then: docker volume rm supabase_db_${RESTORE_PROJECT}`;
 
 function sha256File(path) {
   return new Promise((resolveHash, reject) => {
@@ -66,13 +80,17 @@ function sha256File(path) {
   });
 }
 
-/** The Supabase CLI through npx (npx.cmd on Windows, which needs a shell; the arguments are fixed). */
-function supabase(args) {
+/**
+ * The Supabase CLI through npx, run in the instance's folder (`--workdir .`), so no path is ever
+ * part of the command: npx.cmd on Windows needs a shell, and the arguments are fixed words.
+ */
+function supabase(args, cwd) {
   const win = process.platform === 'win32';
   return new Promise((resolveRun) => {
     const child = spawn(win ? 'npx.cmd' : 'npx', ['--yes', SUPABASE_CLI, ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: win,
+      cwd,
     });
     let out = '';
     child.stdout.on('data', (d) => (out += d));
@@ -102,9 +120,7 @@ async function localQuery(sql) {
     sql,
   ]);
   if (r.code !== 0)
-    throw new Error(
-      `a query in the restored database failed (${safeErrorSummary(r.stderr).join(', ') || 'no detail kept'})`,
-    );
+    throw new Error('a query in the restored database failed (its text is not shown)');
   return r.stdout.trim();
 }
 
@@ -133,16 +149,17 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
       `The archive of backup ${stamp} is not the file the backup wrote (its hash differs). Nothing was restored.`,
     );
 
-  const running = await run('docker', ['ps', '-a', '-q', '--filter', `name=^${CONTAINER}$`]);
-  if (running.code !== 0)
+  const before = await leftovers();
+  if (before === null)
     throw new Refusal('Docker is not running. Start Docker Desktop and run this again.');
-  if (running.stdout.trim() !== '')
+  if (before)
     throw new Refusal(
-      `A restore-check database is already there (${CONTAINER}), left by an earlier run. Remove it with: docker rm -f ${CONTAINER}, then docker volume rm supabase_db_${RESTORE_PROJECT}; and run this again.`,
+      `A restore-check database is already there, left by an earlier run. Remove it with: ${CLEANUP}; and run this again.`,
     );
 
   const work = mkdtempSync(join(tmpdir(), 'petroleum-restore-check-'));
   let started = false;
+  let outcome;
   try {
     mkdirSync(join(work, 'supabase', 'migrations'), { recursive: true });
     writeFileSync(
@@ -157,7 +174,7 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
       'Starting a throwaway local database and applying the migrations (a few minutes the first time)…',
     );
     started = true;
-    const start = await supabase(['start', '--workdir', work, '-x', RESTORE_EXCLUDED]);
+    const start = await supabase(['start', '--workdir', '.', '-x', RESTORE_EXCLUDED], work);
     if (start.code !== 0)
       throw new Refusal(
         'The throwaway database did not start (supabase start failed). Is Docker Desktop running?',
@@ -174,6 +191,37 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
       throw new Refusal(
         'The throwaway database is not the one this check started. Nothing was restored.',
       );
+
+    // Locked down before any row moves: the CLI publishes the database's port with development
+    // passwords, so only the superuser over the container's own socket may connect, and any other
+    // session is ended.
+    const hbaFile = await localQuery('show hba_file');
+    const write = await run('docker', [
+      'exec',
+      '-u',
+      'root',
+      CONTAINER,
+      'sh',
+      '-c',
+      'printf "%s" "$1" > "$2"',
+      'sh',
+      RESTORE_HBA,
+      hbaFile,
+    ]);
+    if (write.code !== 0 || (await localQuery('select pg_reload_conf()')) !== 't')
+      throw new Refusal(
+        'The throwaway database could not be closed to the network. Nothing was restored.',
+      );
+    const rules = await localQuery(
+      "select type || '|' || database::text || '|' || user_name::text || '|' || auth_method || coalesce('|' || error, '') from pg_hba_file_rules",
+    );
+    if (!hbaIsSocketOnly(rules))
+      throw new Refusal(
+        'The throwaway database is still open to the network. Nothing was restored.',
+      );
+    await localQuery(
+      "select count(pg_terminate_backend(pid)) from pg_stat_activity where pid <> pg_backend_pid() and backend_type = 'client backend'",
+    );
 
     const localMajor = Math.floor(
       Number(await localQuery("select current_setting('server_version_num')")) / 10000,
@@ -212,7 +260,7 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
     );
     if (restore.code !== 0)
       throw new Refusal(
-        `The restore failed (${safeErrorSummary(restore.stderr).join(', ') || 'no detail kept'}). Nothing of it was kept.`,
+        `The restore failed (${safeErrorSummary(restore.stderr, Object.keys(manifest.counts)).join(', ')}). Nothing of it was kept.`,
       );
 
     // Every table the migrations made is counted: one the backup lacks is a difference too.
@@ -236,27 +284,27 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
           `petro.aer_list_files: ${bad} stored files whose hash differs after the restore`,
         );
     }
-    const rows = Object.values(manifest.counts).reduce((a, b) => a + b, 0);
-    const result = diffs.length === 0 ? 'passed' : 'FAILED';
-    appendFileSync(
-      join(dir, 'restore-checks.log'),
-      `${new Date().toISOString()} backup ${stamp} restore check ${result}\n`,
-    );
-    if (diffs.length > 0)
-      throw new Refusal(`Restore check FAILED for backup ${stamp}:\n  ${diffs.join('\n  ')}`);
-    log(
-      `Restore check passed: ${Object.keys(manifest.counts).length} tables, ${rows} rows, backup ${stamp}.`,
-    );
+    outcome = diffs;
   } finally {
-    if (started) {
-      const stop = await supabase(['stop', '--no-backup', '--workdir', work]);
-      if (stop.code !== 0)
-        log(
-          `The throwaway database could not be removed. Remove it with: docker rm -f ${CONTAINER}`,
-        );
-    }
+    if (started) await supabase(['stop', '--no-backup', '--workdir', '.'], work);
     rmSync(work, { recursive: true, force: true });
   }
+  // The copy of the records is gone before any result is given.
+  if ((await leftovers()) !== false)
+    throw new Refusal(
+      `The throwaway database could not be removed, and it holds a copy of the records. Remove it with: ${CLEANUP}`,
+    );
+  const rows = Object.values(manifest.counts).reduce((a, b) => a + b, 0);
+  const result = outcome.length === 0 ? 'passed' : 'FAILED';
+  appendFileSync(
+    join(dir, 'restore-checks.log'),
+    `${new Date().toISOString()} backup ${stamp} restore check ${result}\n`,
+  );
+  if (outcome.length > 0)
+    throw new Refusal(`Restore check FAILED for backup ${stamp}:\n  ${outcome.join('\n  ')}`);
+  log(
+    `Restore check passed: ${Object.keys(manifest.counts).length} tables, ${rows} rows, backup ${stamp}. The throwaway copy is deleted.`,
+  );
 }
 
 async function main() {

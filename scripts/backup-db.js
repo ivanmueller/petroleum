@@ -67,6 +67,13 @@ const CERT_IN_CONTAINER = '/certs/supabase-root.crt';
 const LOCK_WAIT = '2min';
 /** How long pg_dump may run while the loaders wait for their turn (theirs is 10 min). */
 const DUMP_LIMIT_MS = 8 * 60_000;
+/**
+ * The longest the locks are held, end to end. The server ends the session by itself past it (each
+ * statement and the idle transaction are bounded), and the script removes both containers, which
+ * closes the session and so releases the locks, if it is still running then.
+ */
+const HOLD_LIMIT = '9min';
+const HOLD_LIMIT_MS = 9 * 60_000;
 const PG_ENV_NAMES = [
   'PGHOST',
   'PGPORT',
@@ -270,14 +277,20 @@ export async function takeBackup({ dir, env, dockerArgs, now = new Date(), log =
   });
   const dumpName = `petroleum-backup-dump-${stamp.toLowerCase()}`;
   let ok = false;
+  let watchdog = null;
+  let expired = false;
   try {
     let phase = 'connecting and taking the locks';
     try {
       await session.query(`set lock_timeout = '${LOCK_WAIT}'`);
-      await session.query('set idle_in_transaction_session_timeout = 0');
-      await session.query('set statement_timeout = 0');
+      await session.query(`set idle_in_transaction_session_timeout = '${HOLD_LIMIT}'`);
+      await session.query(`set statement_timeout = '${HOLD_LIMIT}'`);
       await session.query(`select pg_advisory_lock(${LOAD_TURN_KEY})`);
       await session.query(`select pg_advisory_lock_shared(${LOCK_KEY})`);
+      watchdog = setTimeout(() => {
+        expired = true;
+        void run('docker', ['rm', '-f', session.name, dumpName]);
+      }, HOLD_LIMIT_MS);
       phase = 'reading the snapshot';
       await session.query('begin isolation level repeatable read read only');
       const snapshot = (await session.query('select pg_export_snapshot()')).trim();
@@ -349,6 +362,8 @@ export async function takeBackup({ dir, env, dockerArgs, now = new Date(), log =
       if ((await session.query('select 1')).trim() !== '1') throw new Error('the session was lost');
       await session.query('commit');
       await session.query('select pg_advisory_unlock_all()');
+      clearTimeout(watchdog);
+      watchdog = null;
 
       phase = 'checking the archive';
       const list = await run('docker', [
@@ -386,12 +401,17 @@ export async function takeBackup({ dir, env, dockerArgs, now = new Date(), log =
       return manifest;
     } catch (error) {
       if (error instanceof Refusal) throw error;
+      if (expired)
+        throw new Refusal(
+          `The backup took more than ${HOLD_LIMIT_MS / 60_000} minutes while the loads waited, and was stopped. Nothing was kept; the earlier backups are as they were.`,
+        );
       const lines = readErrorLines(session.stderr);
       throw new Refusal(
         `The backup failed while ${phase}: ${error.message}${lines.length ? ` (${lines.join(' / ')})` : ''}. Nothing was kept; the earlier backups are as they were.`,
       );
     }
   } finally {
+    if (watchdog) clearTimeout(watchdog);
     await session.close();
     if (!ok)
       for (const f of [partial, join(dir, `${stamp}.json.partial`)])

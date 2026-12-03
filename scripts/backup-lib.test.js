@@ -9,6 +9,7 @@ import {
   checkManifest,
   compareCounts,
   countQuery,
+  hbaIsSocketOnly,
   icaclsOthers,
   isInside,
   modeIsPrivate,
@@ -18,6 +19,7 @@ import {
   pgEnvironment,
   readErrorLines,
   RESTORE_DB_PORT,
+  RESTORE_HBA,
   RESTORE_PROJECT,
   restoreConfig,
   retention,
@@ -237,6 +239,18 @@ describe('retention', () => {
 });
 
 describe('the restore instance', () => {
+  test('only its superuser over the socket may connect', () => {
+    assert.equal(hbaIsSocketOnly('local|{all}|{supabase_admin}|trust\n'), true);
+    assert.equal(
+      hbaIsSocketOnly('local|{all}|{supabase_admin}|trust\nhost|{all}|{all}|scram-sha-256'),
+      false,
+    );
+    assert.equal(hbaIsSocketOnly('host|{all}|{all}|trust'), false);
+    assert.equal(hbaIsSocketOnly('local|{all}|{supabase_admin}|trust|a parse error'), false);
+    assert.equal(hbaIsSocketOnly(''), false);
+    assert.equal(RESTORE_HBA, 'local all supabase_admin trust\n');
+  });
+
   const CONFIG = '# made-up\nproject_id = "petroleum"\n\n[api]\nschemas = ["public"]\n';
   test('its own project and port, nothing else changed', () => {
     assert.equal(
@@ -252,18 +266,39 @@ describe('the restore instance', () => {
 
 describe('errors without values', () => {
   const MARKER = 'MADE-UP-MARKER-7731';
-  test('a failed restore names the table only', () => {
+  const KNOWN = ['petro.aer_list_files', 'app.organizations'];
+  test('a failed restore names a known table only', () => {
     const stderr = [
       'pg_restore: while PROCESSING TOC:',
-      `pg_restore: from TOC entry 4001; 0 16400 TABLE DATA aer_list_files postgres`,
+      'pg_restore: from TOC entry 4001; 0 16400 TABLE DATA aer_list_files postgres',
       `pg_restore: error: COPY failed for table "aer_list_files": ERROR:  duplicate key value violates unique constraint`,
       `DETAIL:  Key (report, body_sha256)=(st1, ${MARKER}) already exists.`,
       `CONTEXT:  COPY aer_list_files, line 1: "1\tst1\t${MARKER}"`,
-      'pg_restore: error: could not execute query',
     ].join('\n');
-    const out = safeErrorSummary(stderr);
-    assert.deepEqual(out, ['an error on aer_list_files', 'an error']);
+    const out = safeErrorSummary(stderr, KNOWN);
+    assert.deepEqual(out, [
+      'loading aer_list_files failed',
+      'an error whose text is not shown, since it may hold a value',
+    ]);
     assert.ok(!out.join(' ').includes(MARKER));
+  });
+
+  test('a value shaped like a table name in any other line is never shown', () => {
+    for (const stderr of [
+      `DETAIL: error table ${MARKER.toLowerCase().replaceAll('-', '_')}`,
+      `pg_restore: error: COPY failed for table "${MARKER.toLowerCase().replaceAll('-', '_')}": x`,
+      `pg_restore: error: could not execute query: ERROR:  invalid input syntax for type integer: "${MARKER}"`,
+      `ERROR:  value too long: ${MARKER}`,
+    ]) {
+      const out = safeErrorSummary(stderr, KNOWN).join(' ');
+      assert.ok(!out.toLowerCase().includes('made_up') && !out.includes(MARKER), stderr);
+    }
+  });
+
+  test('an empty error output still says it failed', () => {
+    assert.deepEqual(safeErrorSummary('', KNOWN), [
+      'an error whose text is not shown, since it may hold a value',
+    ]);
   });
 
   test("a hosted read's errors keep the error lines and drop what follows them", () => {

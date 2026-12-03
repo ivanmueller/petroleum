@@ -282,19 +282,35 @@ export function restoreConfig(text) {
 }
 
 /**
- * What of a database client's error output may be shown: never a value. Each error becomes the
- * table it names (a plain identifier) and nothing more; DETAIL, CONTEXT, LINE and quoted text,
- * which can carry a row, are dropped.
+ * What of the restore's error output may be shown: never a value. Only pg_restore's own line
+ * "pg_restore: error: COPY failed for table "<name>"" is read, and the name is shown only when it is
+ * one of the backup's own tables (`known`, schema.table); every other error, a DETAIL, a CONTEXT or
+ * a primary message that may quote a value included, becomes one generic line.
  */
-export function safeErrorSummary(stderr) {
+export function safeErrorSummary(stderr, known = []) {
+  const names = new Set(known.map((t) => t.split('.')[1]));
   const out = [];
+  let other = false;
   for (const line of String(stderr).split(/\r?\n/)) {
-    if (!/\berror\b/i.test(line)) continue;
-    const table =
-      /(?:table|relation) "?([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)"?(?=[\s:,]|$)/i.exec(line);
-    out.push(table ? `an error on ${table[1]}` : 'an error');
+    const copy = /^pg_restore: error: COPY failed for table "([a-z_][a-z0-9_]*)":/.exec(line);
+    if (copy && names.has(copy[1])) out.push(`loading ${copy[1]} failed`);
+    else if (line.trim() !== '') other = true;
   }
+  if (other || out.length === 0)
+    out.push('an error whose text is not shown, since it may hold a value');
   return [...new Set(out)];
+}
+
+/**
+ * The only access the restore instance may allow: its superuser over the container's own socket.
+ * pg_hba_file_rules rows as `type|database|user_name|auth_method`; anything else is refused.
+ */
+export const RESTORE_HBA = 'local all supabase_admin trust\n';
+export function hbaIsSocketOnly(rows) {
+  const lines = String(rows)
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== '');
+  return lines.length === 1 && lines[0].trim() === 'local|{all}|{supabase_admin}|trust';
 }
 
 /**
