@@ -4,6 +4,32 @@ import { AUTH_STATE } from './specs/supabase';
 
 const PORT = 8787;
 const CI = Boolean(process.env.CI);
+// `pnpm look` (F-421) draws the build it has just made, never a server left running from before.
+const LOOK = Boolean(process.env.E2E_LOOK);
+
+// Signs a synthetic user in with password + TOTP and saves the session.
+const SETUP = { name: 'setup', testMatch: ['auth.setup.ts'] };
+
+// Look and compare (F-421): pictures of each screen, made only by `pnpm look` (E2E_LOOK=1),
+// never by CI or `pnpm e2e`, which do not have these projects at all.
+const LOOK_PROJECTS = [
+  {
+    name: 'look-desktop',
+    testMatch: ['look.spec.ts'],
+    dependencies: ['setup'],
+    use: {
+      ...devices['Desktop Chrome'],
+      viewport: { width: 1440, height: 900 },
+      storageState: AUTH_STATE,
+    },
+  },
+  {
+    name: 'look-phone',
+    testMatch: ['look.spec.ts'],
+    dependencies: ['setup'],
+    use: { ...devices['Pixel 7'], storageState: AUTH_STATE },
+  },
+];
 
 export default defineConfig({
   testDir: './specs',
@@ -13,33 +39,34 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${String(PORT)}`,
     trace: 'retain-on-failure',
   },
-  projects: [
-    // Signs a synthetic user in with password + TOTP and saves the session.
-    { name: 'setup', testMatch: ['auth.setup.ts'] },
-    {
-      name: 'desktop',
-      testMatch: ['desktop.spec.ts', 'routing.spec.ts', 'auth.spec.ts', 'team.spec.ts'],
-      dependencies: ['setup'],
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1440, height: 900 },
-        storageState: AUTH_STATE,
-      },
-    },
-    {
-      name: 'phone',
-      testMatch: ['phone.spec.ts'],
-      dependencies: ['setup'],
-      use: { ...devices['Pixel 7'], storageState: AUTH_STATE },
-    },
-  ],
+  projects: LOOK
+    ? [SETUP, ...LOOK_PROJECTS]
+    : [
+        SETUP,
+        {
+          name: 'desktop',
+          testMatch: ['desktop.spec.ts', 'routing.spec.ts', 'auth.spec.ts', 'team.spec.ts'],
+          dependencies: ['setup'],
+          use: {
+            ...devices['Desktop Chrome'],
+            viewport: { width: 1440, height: 900 },
+            storageState: AUTH_STATE,
+          },
+        },
+        {
+          name: 'phone',
+          testMatch: ['phone.spec.ts'],
+          dependencies: ['setup'],
+          use: { ...devices['Pixel 7'], storageState: AUTH_STATE },
+        },
+      ],
   // The built web app (`pnpm build`) served by the staging Worker config, as deployed.
   // Point both at a local Supabase first: see README "Browser tests".
   webServer: {
     // The staging configuration still names a hosted sign-in project: start only on local values.
     command: `node ../../scripts/require-local-auth.js && pnpm --filter @grain/api exec wrangler dev --env staging --ip 127.0.0.1 --port ${String(PORT)}`,
     url: `http://127.0.0.1:${String(PORT)}/api/v1/health`,
-    reuseExistingServer: !CI,
+    reuseExistingServer: !CI && !LOOK,
     timeout: 120_000,
   },
 });
