@@ -433,13 +433,6 @@ export async function readLicenceList(
       if (!found.has(read.licenceNumber)) unplaced.add(read.licenceNumber);
     }
   };
-  const done = (whole: boolean) => ({
-    kind: 'ok' as const,
-    found: [...found.values()],
-    unplaced: [...unplaced],
-    whole,
-    refused,
-  });
   try {
     for (;;) {
       const { done: ended, value } = await reader.read();
@@ -451,28 +444,30 @@ export async function readLicenceList(
       }
       const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
       rest = lines.pop() ?? '';
+      // Read to its end, every line, even once every licence wanted is found: a line that cannot
+      // be read anywhere refuses the read (F-379-6-R2-01).
       for (const line of lines) {
         take(line);
         if (seen.header === false) {
           await reader.cancel().catch(() => undefined);
           return { kind: 'refused', reason: 'another header' };
         }
-        // Every licence wanted is found: the rest of the list is not needed. Checked after each
-        // line, so where the download's pieces fall changes nothing (F-379-6-R1-02).
-        if (found.size === wanted.size) {
-          await reader.cancel().catch(() => undefined);
-          return done(false);
-        }
       }
     }
   } catch {
-    // Cut short: nothing is marked missing.
-    return done(false);
+    // Cut short: not read to its end, so nothing of it is stored (F-379-6-R2-01).
+    return { kind: 'failed', reason: 'cut short' };
   }
   rest += decoder.decode();
   if (rest !== '') take(rest);
   if (seen.header !== true) return { kind: 'refused', reason: 'another header' };
-  return done(true);
+  return {
+    kind: 'ok',
+    found: [...found.values()],
+    unplaced: [...unplaced],
+    whole: true,
+    refused,
+  };
 }
 /** Subdivisions asked of the township grid in one run, and in one request. */
 const LOCATE_PER_RUN = 300;

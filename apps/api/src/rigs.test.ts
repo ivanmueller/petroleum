@@ -262,9 +262,9 @@ describe('the list of every licence', () => {
     });
   });
 
-  it('stops once every licence wanted is found, without calling the rest missing', async () => {
+  it('reads to the end even once every licence wanted is found (F-379-6-R2-01)', async () => {
     const list = await readLicenceList(new Set(['0500001']), () => Promise.resolve(streamed(LIST)));
-    expect(list).toMatchObject({ kind: 'ok', whole: false, found: [{ licenceNumber: '0500001' }] });
+    expect(list).toMatchObject({ kind: 'ok', whole: true, found: [{ licenceNumber: '0500001' }] });
   });
 
   it('leaves out a licence with no point, and refuses a list with another header', async () => {
@@ -288,7 +288,9 @@ describe('the list of every licence, lines it cannot read (F-379-6)', () => {
     const text = [
       HEADER,
       'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
-      'W 0500002,too,few',
+      // The same licence again, with a point that cannot be read, after the one found.
+      'W 0500001,Example Energy Ltd.(A1XX),53.5123456,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      '',
     ].join('\r\n');
     for (const piece of [1, 7, 37, 4096]) {
       const list = await readLicenceList(new Set(['0500001']), () =>
@@ -296,9 +298,8 @@ describe('the list of every licence, lines it cannot read (F-379-6)', () => {
       );
       expect(list, String(piece)).toMatchObject({
         kind: 'ok',
-        whole: false,
-        refused: [],
-        found: [{ licenceNumber: '0500001' }],
+        whole: true,
+        refused: [{ line: 3, reason: 'point' }],
       });
     }
   });
