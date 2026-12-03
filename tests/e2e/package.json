@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "look": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",
