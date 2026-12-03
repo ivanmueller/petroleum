@@ -254,21 +254,8 @@ function commentProblem(text) {
 /** Why this command may not run, or null. */
 function problem(command) {
   const text = withoutLiteralHeredocs(command);
-  // F-411-D1-02: the same command with PowerShell's continued lines joined (a backtick, then the end
-  // of the line). Read beside the Bash reading, never instead of it, so it only adds refusals.
-  const joined = text.replace(/`[ \t]*\r?\n/g, ' ');
-  // F-411-R1-02: a quoted path to the program (`& "C:\Program Files\GitHub CLI\gh.exe" pr edit …`)
-  // read as plain `gh`, so the program and its arguments stay one piece.
-  const program = joined.replace(
-    /["']?(?:[A-Za-z]:)?[^"'\n;&|`]*[\\/]gh(?:\.exe)?["']?(?=\s)/gi,
-    'gh',
-  );
-  // The Codex bot on #108 (F-411): the whole-command API rules read that program reading too, since
-  // dropping a quoted path's backslashes joins its last folder to `gh.exe` and hides the `gh api`.
-  for (const reading of [text, program]) {
-    const comment = commentProblem(reading);
-    if (comment) return comment;
-  }
+  const comment = commentProblem(text);
+  if (comment) return comment;
   // A GraphQL merge or automatic merge, anywhere: refused wherever it is written.
   if (
     /graphql/i.test(text) &&
@@ -276,10 +263,22 @@ function problem(command) {
   )
     return `a GraphQL merge or automatic merge request; use \`${SCRIPT}\`.`;
   if (/graphql/i.test(text) && LABEL_MUTATION.test(text.replace(/["'\\`]/g, ''))) return LABEL_RULE;
-  for (const reading of [text, program]) {
-    const labelApi = labelApiProblem(reading);
-    if (labelApi) return labelApi;
-  }
+  const labelApi = labelApiProblem(text);
+  if (labelApi) return labelApi;
+  // F-411-D1-02: the same command with PowerShell's continued lines joined (a backtick, then the end
+  // of the line). Read beside the Bash reading, never instead of it, so it only adds refusals.
+  const joined = text.replace(/`[ \t]*\r?\n/g, ' ');
+  // F-411-R1-02: a quoted path to the program (`& "C:\Program Files\GitHub CLI\gh.exe" pr edit …`)
+  // read as plain `gh`, so the program and its arguments stay one piece. Built only after the
+  // checks above, which refuse most writes before this slower pass (F-412-D1-02).
+  const program = joined.replace(
+    /["']?(?:[A-Za-z]:)?[^"'\n;&|`]*[\\/]gh(?:\.exe)?["']?(?=\s)/gi,
+    'gh',
+  );
+  // F-412: the whole-command API rules read that program reading too, since dropping a quoted
+  // path's backslashes joins its last folder to `gh.exe` and hides the `gh api`.
+  const programProblem = commentProblem(program) ?? labelApiProblem(program);
+  if (programProblem) return programProblem;
   // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
   const flat = text.replace(/\\\n/g, '');
   const pieces = [];
