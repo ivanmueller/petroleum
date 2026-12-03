@@ -135,6 +135,23 @@ const COLUMNS = [
 type Column = (typeof COLUMNS)[number];
 
 /**
+ * The columns that name a party or a quantity moved: a record without its activity is passed over
+ * only when every one of them the file has is blank (F-379-5-C1-01, R4-01).
+ */
+const MOVEMENT = [
+  'ProductID',
+  'FromToID',
+  'FromToIDProvinceState',
+  'FromToIDType',
+  'FromToIDIdentifier',
+  'Volume',
+  'Energy',
+  'Hours',
+  'CCICode',
+  'Heat',
+] as const;
+
+/**
  * Petrinex's well identifier as the UWI the wells use: 100020606503W400 → 00/02-06-065-03W4/0.
  * Null when it is not an Alberta-style well identifier, or its event has no one-character form.
  */
@@ -281,6 +298,8 @@ export function petrinexMonth(
   const wells = new Map<string, PetrinexWellMonth>();
   let at: Record<Column, number> | null = null;
   let width = 0;
+  // The columns of the header among `MOVEMENT`, by position.
+  let movement: number[] = [];
   let skipped = 0;
   const held = new Set<string>();
   const unread = Object.fromEntries(PETRINEX_UNREAD.map(([kind]) => [kind, 0])) as Record<
@@ -311,6 +330,7 @@ export function petrinexMonth(
       }
       at = found;
       width = names.length;
+      movement = MOVEMENT.map((c) => names.indexOf(c)).filter((i) => i >= 0);
       continue;
     }
     records += 1;
@@ -326,19 +346,12 @@ export function petrinexMonth(
     // A record without its activity, or production without its type, cannot be told not to be
     // a well's production, so it could leave a well's month partial and read as whole
     // (F-379-5-D1-02). Another activity without a type (a disposition's) is not production. A
-    // record without an activity that moves nothing (no product, no party, no volume, no hours)
-    // is a facility's proration factor, not production: about 8,200 a month in 2026's files
-    // (F-379-5-R4-01).
+    // record without an activity that names no party and moves nothing (every one of
+    // `MOVEMENT` the file has is blank) is a facility's proration factor, not production: about
+    // 8,200 a month in 2024 to 2026's files (F-379-5-C1-01, R4-01).
     const activity = get('ActivityID');
     const type = get('FromToIDType');
-    if (
-      activity === '' &&
-      (['ProductID', 'FromToIDType', 'FromToIDIdentifier', 'Volume', 'Hours'] as const).every(
-        (c) => get(c) === '',
-      )
-    ) {
-      continue;
-    }
+    if (activity === '' && movement.every((i) => (fields[i] ?? '').trim() === '')) continue;
     if (activity === '' || (activity === 'PROD' && type === '')) {
       throw new PetrinexRecordError(
         record.line,

@@ -171,6 +171,23 @@ describe('petrinexMonth', () => {
       [line('', 'OIL', '', WELL, '5'), 'Line 3: a record without its activity.'],
       [line('', '', '', '', '5'), 'Line 3: a record without its activity.'],
       [line('', '', '', '', '', '744'), 'Line 3: a record without its activity.'],
+      // A party or a quantity alone is enough to refuse it (F-379-5-R4-01).
+      [
+        '2026-08,0001,"EXAMPLE ENERGY, LTD.",ABBT0000001,2026-10-20,,,ABWI100112303027W402,,,,,5,,',
+        'Line 3: a record without its activity.',
+      ],
+      [
+        '2026-08,0001,"EXAMPLE ENERGY, LTD.",ABBT0000001,2026-10-20,,,,AB,,,,,,',
+        'Line 3: a record without its activity.',
+      ],
+      [
+        '2026-08,0001,"EXAMPLE ENERGY, LTD.",ABBT0000001,2026-10-20,,,,,,,,5,,',
+        'Line 3: a record without its activity.',
+      ],
+      [
+        '2026-08,0001,"EXAMPLE ENERGY, LTD.",ABBT0000001,2026-10-20,,,,,,,,,,X',
+        'Line 3: a record without its activity.',
+      ],
       [line('PROD', 'OIL', '', WELL, '5'), 'Line 3: production without its type.'],
       // A well identifier not in Petrinex's form may be a well looked for written another way.
       [line('PROD', 'OIL', 'WI', marker, '5'), "Line 3: a well's production whose well identifier"],
