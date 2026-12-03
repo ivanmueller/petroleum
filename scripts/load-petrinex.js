@@ -266,7 +266,9 @@ function mainMonth([file, month, uwisFile, notReadFile]) {
     read = petrinexMonth(linesOf(file), month, uwis);
   } catch (error) {
     // Which month's file the line is in: the run reads several (F-379-5-R1-01).
-    throw new Error(`${month}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`${month}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
   }
   const { wells, skipped, held, unread, unreadLines, withheld, withheldWells } = read;
   // Counts only, never a line or a UWI: they could hold the source's data (F-338). Why lines
