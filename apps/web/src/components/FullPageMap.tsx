@@ -66,11 +66,11 @@ import { SegmentedControl } from './ui/segmented-control';
 const FacilityMap = lazy(() => import('./FacilityMap'));
 
 /**
- * The starting view: Alberta, from its border with British Columbia to Saskatchewan's and from
- * the 49th parallel to the 60th (F-422; specification, section 4: the first day is all of
- * Alberta). It was all of Canada before (F-239).
+ * The starting view: Canada from the Pacific to the Atlantic, up to 70°N. The Arctic islands
+ * (to 83°N) are left out on purpose: on a Mercator map they would take most of the window and
+ * shrink the provinces where oil and gas is produced to half their height (F-239-R1-01).
  */
-export const ALBERTA: MapBounds = [-120.1, 48.9, -109.9, 60.1];
+export const CANADA: MapBounds = [-141, 41.7, -52.6, 70];
 
 const NO_PINS = [] as const;
 
@@ -284,6 +284,8 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   // open. On a narrow screen the card starts folded, so the map is seen first.
   const [section, setSection] = useState<SideSection | null>('wells');
   const [folded, setFolded] = useState(startsFolded);
+  // The legend while the menu is closed (F-422-R1-02): shut until asked for.
+  const [legendShown, setLegendShown] = useState(false);
   const openOnly = (name: SideSection) => () => {
     setSection((before) => (before === name ? null : name));
   };
@@ -338,6 +340,40 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                       ? geology.legend()
                       : wells.legend(tone),
     }));
+  // The operators' key while the map is coloured by operator, in the menu or the folded legend.
+  const operatorsKey = byOperator !== null && (
+    <div role="group" aria-label="Operators in view" className="text-xs">
+      <p className={SIDE_LABEL}>Operators in view</p>
+      {byOperator.length === 0 ? (
+        <p className="mt-1.5 text-muted-foreground">
+          None yet: switch on wells, facilities or pipelines, and zoom in.
+        </p>
+      ) : (
+        <ul className="mt-2 flex flex-col gap-1">
+          {[...byOperator, null].map((o) => (
+            <li key={o?.key ?? 'other'} className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: o?.colour ?? OPERATOR_OTHER }}
+              />
+              <span className="grow truncate">{o?.name ?? 'Every other operator'}</span>
+              {o && (
+                <span className="text-muted-foreground tabular-nums">
+                  {o.count.toLocaleString('en-CA')}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {land.view !== null && (
+        <p className="mt-1.5 text-muted-foreground">
+          Crown land by its holder’s name, matched to the operators by name.
+        </p>
+      )}
+    </div>
+  );
   const legendOf = (name: SideSection) =>
     legends.find((legend) => legend.name === name)?.node ?? null;
   // Beside the card, or at the map's edge while the card is folded.
@@ -362,9 +398,7 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
           theme={theme}
           pins={NO_PINS}
           selectedId={null}
-          start={ALBERTA}
-          // The open menu covers the map's left edge on a wide screen: 22.5rem and its margins.
-          coveredLeft={!folded && !startsFolded() ? 384 : 0}
+          start={CANADA}
           scale
           paper
           onSelect={() => undefined}
@@ -428,6 +462,16 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
           <div className="absolute top-3 left-3 z-20 flex items-center gap-2 rounded-card border bg-card/95 py-1.5 pr-1.5 pl-3 shadow-xs">
             <span className="text-sm font-semibold">Alberta oil and gas</span>
             <Button
+              size="sm"
+              variant="outline"
+              aria-expanded={legendShown}
+              onClick={() => {
+                setLegendShown((before) => !before);
+              }}
+            >
+              Legend
+            </Button>
+            <Button
               size="icon-sm"
               variant="outline"
               aria-label="Show the menu"
@@ -443,7 +487,7 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
             aria-label="Map menu"
             // A card floating over the map, which closes to give the map the whole screen (F-422,
             // after Felt; it was flush with the page's edges, F-305).
-            className="absolute top-3 bottom-3 left-3 z-20 flex w-[22.5rem] max-w-[calc(100%-1.5rem)] flex-col overflow-y-auto rounded-card border bg-card shadow-md"
+            className="absolute top-3 bottom-14 left-3 z-20 md:bottom-3 flex w-[22.5rem] max-w-[calc(100%-1.5rem)] flex-col overflow-y-auto rounded-card border bg-card shadow-md"
           >
             <div className="flex flex-col gap-3 px-4 pt-3 pb-4">
               <div className="flex items-center gap-2">
@@ -499,40 +543,7 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                   onChange={setColourBy}
                 />
               </div>
-              {byOperator !== null && (
-                <div role="group" aria-label="Operators in view" className="text-xs">
-                  <p className={SIDE_LABEL}>Operators in view</p>
-                  {byOperator.length === 0 ? (
-                    <p className="mt-1.5 text-muted-foreground">
-                      None yet: switch on wells, facilities or pipelines, and zoom in.
-                    </p>
-                  ) : (
-                    <ul className="mt-2 flex flex-col gap-1">
-                      {[...byOperator, null].map((o) => (
-                        <li key={o?.key ?? 'other'} className="flex items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="size-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: o?.colour ?? OPERATOR_OTHER }}
-                          />
-                          <span className="grow truncate">{o?.name ?? 'Every other operator'}</span>
-                          {o && (
-                            <span className="text-muted-foreground tabular-nums">
-                              {o.count.toLocaleString('en-CA')}
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {land.view !== null && (
-                    <p className="mt-1.5 text-muted-foreground">
-                      Crown land by its holder’s name, matched to the operators by name.
-                    </p>
-                  )}
-                </div>
-              )}
-
+              {operatorsKey}
               <div className="flex flex-wrap items-center gap-2">
                 <MapLayersButton state={layers} />
                 <SegmentedControl
@@ -772,6 +783,26 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
         goTo={goTo}
       />
       <PickedFeatureCard state={layers} token={session.token} className={beside} />
+      {/* With the menu closed, the legend opens over the bottom of the map, above the sources
+          line, so its colours are read beside what they explain (F-422-R1-02). The same pieces as
+          the menu's sections show; only one of the two is ever on screen. */}
+      {folded && legendShown && (
+        <div
+          role="group"
+          aria-label="Legend"
+          className={cn(
+            'absolute bottom-14 left-3 z-10 flex max-h-[45%] w-72 max-w-[calc(100%-1.5rem)] flex-col gap-3 overflow-y-auto rounded-card border bg-card p-3 text-xs shadow-md',
+            layers.picked !== null && 'max-md:hidden',
+          )}
+        >
+          {operatorsKey}
+          {legends.map(
+            (legend) => legend.node !== null && <div key={legend.name}>{legend.node}</div>,
+          )}
+          <MapLayersLegend state={layers} />
+          {grid.legend()}
+        </div>
+      )}
       {/* Where the map's data comes from, always in sight in the bottom-right corner (rule 4;
           F-307). It moves left of a panel on the right rather than sit under it. */}
       <div

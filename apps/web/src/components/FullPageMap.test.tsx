@@ -7,7 +7,7 @@ import { clearApiCache } from '../lib/useApiResource';
 import { mockApi, ORG, SESSION } from '../test/api';
 import { choose } from '../test/select';
 import type { FacilityMapProps } from './FacilityMap';
-import { ALBERTA, FullPageMap, sideOrder } from './FullPageMap';
+import { CANADA, FullPageMap, sideOrder } from './FullPageMap';
 import { TOWNSHIP_FILE } from './TownshipGrid';
 
 // Mapbox GL JS needs WebGL and Mapbox's servers; a stand-in reports what it was given.
@@ -298,6 +298,34 @@ describe('the side card (F-267)', () => {
     expect(within(dialog).getAllByText(/AER/).length).toBeGreaterThan(0);
   });
 
+  // F-422-R1-02: with the menu closed, the legend opens from the title card, over the map.
+  it('opens the legend from the closed menu', async () => {
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    await screen.findByRole('complementary', { name: 'Map menu' });
+    expect(screen.queryByRole('group', { name: 'Legend' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the menu' }));
+    const open = screen.getByRole('button', { name: 'Legend' });
+    expect(open).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(open);
+    const legend = screen.getByRole('group', { name: 'Legend' });
+    expect(within(legend).getByRole('group', { name: 'Wells legend' })).toBeInTheDocument();
+    // Above the sources line, which stays in sight.
+    expect(legend).toHaveClass('bottom-14');
+    expect(screen.getByRole('group', { name: 'Sources' })).toHaveClass('bottom-3');
+    await userEvent.click(screen.getByRole('button', { name: 'Show the menu' }));
+    expect(screen.queryByRole('group', { name: 'Legend' })).toBeNull();
+  });
+
+  // F-422-R1-03: on a phone the open menu stops above the sources line, so it can be tapped.
+  it('keeps the sources line clear of the open menu on a phone', async () => {
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    const menu = await screen.findByRole('complementary', { name: 'Map menu' });
+    expect(menu).toHaveClass('bottom-14', 'md:bottom-3');
+    expect(screen.getByRole('group', { name: 'Sources' })).toHaveClass('bottom-3');
+  });
+
   it('leads the legend with the open section', () => {
     const all = [
       'sales',
@@ -549,7 +577,7 @@ describe('FullPageMap', () => {
     const calls = mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     expect(await screen.findByText('Stand-in map: map, 0 pins')).toBeInTheDocument();
-    expect(screen.getByText(`Starts at ${ALBERTA.join(' ')}`)).toBeInTheDocument();
+    expect(screen.getByText(`Starts at ${CANADA.join(' ')}`)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Map style' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Layers' })).toBeInTheDocument();
     await waitFor(() => {
@@ -1126,25 +1154,22 @@ describe('FullPageMap', () => {
     expect(screen.queryByRole('region', { name: 'Map layer details' })).not.toBeInTheDocument();
   });
 
-  // F-422: the first view is all of Alberta (specification, section 4), and little beyond it.
-  it('starts on Alberta, from border to border', () => {
-    const [west, south, east, north] = ALBERTA;
-    const inside = (lng: number, lat: number) =>
-      lng >= west && lng <= east && lat >= south && lat <= north;
+  it('starts on the provinces where oil and gas is produced, coast to coast', () => {
+    const [west, south, east, north] = CANADA;
     const places = {
       'Fort McMurray': [-111.38, 56.73],
-      'Grande Prairie': [-118.79, 55.17],
-      'High Level': [-117.14, 58.51],
-      'Medicine Hat': [-110.68, 50.04],
-      Lethbridge: [-112.84, 49.69],
-      'Fort Chipewyan': [-111.12, 58.71],
+      'Fort St. John': [-120.85, 56.25],
+      Estevan: [-102.99, 49.14],
+      Vancouver: [-123.12, 49.28],
+      "St. John's": [-52.71, 47.56],
+      'Point Pelee': [-82.51, 41.91],
+      Inuvik: [-133.72, 68.36],
     } as const;
     for (const [name, [lng, lat]] of Object.entries(places)) {
-      expect({ name, inside: inside(lng, lat) }).toEqual({ name, inside: true });
-    }
-    const beyond = { Regina: [-104.62, 50.45], Vancouver: [-123.12, 49.28] } as const;
-    for (const [name, [lng, lat]] of Object.entries(beyond)) {
-      expect({ name, inside: inside(lng, lat) }).toEqual({ name, inside: false });
+      expect({ name, inside: lng >= west && lng <= east && lat >= south && lat <= north }).toEqual({
+        name,
+        inside: true,
+      });
     }
   });
 
