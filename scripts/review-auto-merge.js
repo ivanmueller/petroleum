@@ -26,17 +26,22 @@
 //        which names no commit, so the answer is read back and automatic merging is kept only when
 //        it is on for the checked commit, by squash, into `main`. A later push cannot merge unread
 //        code by it: each new head gets its own `Merge policy` run;
-//      - GitHub could merge it now: nothing is asked (exit 2), and the owner merges with one click.
-//        GitHub refuses automatic merging for such a pull request, and a merge request cannot name
-//        the branch it merges into, so the script does not merge (F-387-R1-01; F-393). Run right
-//        after the push, while the checks are pending, this case does not arise.
+//      - GitHub could merge it now: GitHub refuses automatic merging for such a pull request, and a
+//        merge request cannot name the branch it merges into, so the script does not merge
+//        (F-387-R1-01). It restarts the Merge policy's own latest run for this head (F-393, the
+//        owner's narrow exception to "never run a workflow by hand", 2026-12-03), only when that run
+//        passed and shows it took no label off; once the pull request is seen waiting again, still
+//        into `main` at the checked commit, automatic merging is switched on as above. If the
+//        restart cannot be made, nothing else is asked (exit 2), and the owner merges with one click.
 // Never `gh pr merge`, never `--admin`.
 //
 // Exit codes: 0 automatic merging is on (or already was), or it has already merged the checked
 // commit; 1 refused before asking, nothing changed; 2 everything checked and GitHub could merge it
 // now: ready, the owner merges; 3 GitHub refused the request, nothing changed; 4 the request was sent
 // but its result could not be confirmed, so automatic merging may be on: look; 5 the pull request is
-// merged, but not the checked commit into `main`: tell the owner at once.
+// merged, but not the checked commit into `main`: tell the owner at once; 6 the Merge policy was
+// restarted (or may have been) but the pull request was not yet seen waiting: run this again in a
+// minute (F-393).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -206,6 +211,62 @@ export const isDefiniteRefusal = (message) =>
 const disableHint = (number) =>
   `gh pr merge ${number} --disable-auto (or, on the pull request's page on github.com, "Disable auto-merge")`;
 
+/** The Merge policy's workflow file, the one run that may be restarted (F-393). */
+export const POLICY_WORKFLOW = '.github/workflows/merge-policy.yml';
+/** The step a replayed `synchronize` event would run again, taking the owner's label off. */
+export const WITHDRAW_STEP = "A push withdraws the owner's approval label";
+const RESTART_TRIES = 2;
+const RESTART_WAIT_TRIES = 30;
+const RESTART_PAUSE_MS = 2000;
+
+/**
+ * The Merge policy run that may be restarted for a pull request GitHub could already merge (F-393):
+ * the latest run for exactly this head, on this branch of this repository, from the Merge policy's
+ * own file, finished and passed. Returns { run } or { problem }. Two runs at the latest second are in
+ * no known order, so neither is taken. (GitHub leaves `pull_requests` empty for a
+ * pull_request_target run, so the head, the branch and the repository identify it.)
+ */
+export function restartableRun({ runs, sha, ref, repo }) {
+  if (!Array.isArray(runs)) return { problem: 'the Merge policy runs could not be read' };
+  const mine = runs.filter((run) => run?.head_sha === sha && run?.head_branch === ref);
+  if (mine.length === 0) return { problem: `no Merge policy run for ${sha.slice(0, 7)}` };
+  const latest = mine
+    .map((run) => String(run.created_at))
+    .sort()
+    .at(-1);
+  const atLatest = mine.filter((run) => String(run.created_at) === latest);
+  if (atLatest.length !== 1) return { problem: 'two Merge policy runs at the same second' };
+  const run = atLatest[0];
+  if (!Number.isSafeInteger(run.id) || run.id <= 0)
+    return { problem: 'a Merge policy run without an id' };
+  if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
+    return { problem: `Merge policy run ${run.id} has no attempt number` };
+  if (run.path !== POLICY_WORKFLOW) return { problem: `run ${run.id} is not the Merge policy's` };
+  if (run.event !== 'pull_request_target')
+    return { problem: `run ${run.id} was not started by the pull request` };
+  if (run.head_repository?.full_name !== repo)
+    return { problem: `run ${run.id} is not for a branch of ${repo}` };
+  if (run.status !== 'completed' || run.conclusion !== 'success')
+    return { problem: `the latest Merge policy run (${run.id}) has not passed` };
+  return { run };
+}
+
+/**
+ * Whether a run's attempt shows, affirmatively, that it did not take the owner's label off: its one
+ * job, the Merge policy, passed with the step WITHDRAW_STEP skipped (that step runs only for a
+ * push, and a restart replays the run's own event). Anything else: not shown (F-393-D1-03).
+ */
+export function withdrawalSkipped(jobs) {
+  if (!Array.isArray(jobs) || jobs.length !== 1) return false;
+  const [job] = jobs;
+  if (job?.name !== 'Merge policy' || job.status !== 'completed' || job.conclusion !== 'success')
+    return false;
+  const steps = Array.isArray(job.steps)
+    ? job.steps.filter((step) => step?.name === WITHDRAW_STEP)
+    : [];
+  return steps.length === 1 && steps[0].conclusion === 'skipped';
+}
+
 /**
  * Everything the operation does, with git, gh, the gate and the clock given as `io` so the tests run
  * it without a network. Returns the exit code; writes what it found to io.out and io.err.
@@ -344,7 +405,7 @@ async function ask(args, io) {
     );
 
   // 6. Last, just before asking: still the same pull request, at the same commit, and waiting.
-  const last = readPullRequest();
+  let last = readPullRequest();
   const lastProblem = pullRequestProblem(last, repo, number);
   if (lastProblem) throw new Refusal(lastProblem);
   if (last.head.sha !== sha)
@@ -372,12 +433,20 @@ async function ask(args, io) {
     );
 
   // GitHub could merge it now. It refuses automatic merging for such a pull request, and no merge
-  // request can name the branch it merges into, so nothing is asked (F-387-R1-01).
+  // request can name the branch it merges into, so no merge is asked (F-387-R1-01). Instead the
+  // Merge policy's own latest run for this head is restarted, which makes the pull request wait
+  // again, and automatic merging is switched on as for any waiting one (F-393; the owner's narrow
+  // exception to "never run a workflow by hand", docs/AI_WORKFLOW.md §11.6).
   if (step === 'merge')
-    throw new Refusal(
-      `everything is checked and GitHub could merge #${number} at ${sha.slice(0, 7)} now, so automatic merging cannot be switched on for it: it is ready, and the owner merges it with one click (Squash and merge).`,
-      2,
-    );
+    last = await restartPolicy({
+      io,
+      repo,
+      number,
+      sha,
+      ref: last.head.ref,
+      readPullRequest,
+      behind,
+    });
 
   const cloud = isCloud(io.env);
   const target = { repo, number, sha, nodeId: last.node_id };
@@ -467,6 +536,195 @@ async function ask(args, io) {
   throw new Refusal(
     `the request was sent${refused === null ? '' : ` (answer: ${refused})`} but #${number} could not be read back: automatic merging MAY be on. Look at the pull request; to turn it off: ${disableHint(number)}`,
     4,
+  );
+}
+
+/** The words of exit 2: GitHub could merge it now, the owner merges. */
+const readyMessage = (number, sha, why) =>
+  `everything is checked and GitHub could merge #${number} at ${sha.slice(0, 7)} now, so automatic merging cannot be switched on for it, and the Merge policy was not restarted (${why}): it is ready, and the owner merges it with one click (Squash and merge).`;
+
+/**
+ * F-393: restart the Merge policy's latest run for this head so the pull request waits again.
+ * Returns a fresh read of the pull request, into main, at the checked head, waiting (`blocked`).
+ * Otherwise refuses: exit 2 only when a fresh read confirms it is ready as checked (F-393-D1-04),
+ * exit 6 when a restart was asked and its effect is not yet seen, exit 1 for anything else.
+ */
+async function restartPolicy({ io, repo, number, sha, ref, readPullRequest, behind }) {
+  // A fresh read, held to everything checked before (F-393-D1-02): open, into main, this head.
+  const fresh = () => {
+    let pr;
+    try {
+      pr = readPullRequest();
+    } catch {
+      return null;
+    }
+    const problem = pullRequestProblem(pr, repo, number);
+    if (problem) throw new Refusal(problem);
+    if (pr.head.sha !== sha)
+      throw new Refusal(
+        `#${number} gained a commit (${pr.head.sha.slice(0, 7)}) while this ran; run this again.`,
+      );
+    if (pr.head.ref !== ref)
+      throw new Refusal(`#${number}'s branch changed while this ran; run this again.`);
+    return pr;
+  };
+  // Not restarted: exit 2 only when GitHub could still merge exactly this.
+  const notRestarted = (why) => {
+    const pr = fresh();
+    if (pr && nextStep(pr.mergeable_state) === 'merge' && !pr.auto_merge)
+      return new Refusal(readyMessage(number, sha, why), 2);
+    return new Refusal(
+      `the Merge policy was not restarted (${why}), and #${number} no longer reads as ready to merge as checked; run this again.`,
+    );
+  };
+  const ghJson = (args) => JSON.parse(io.gh(args));
+
+  let previous = null;
+  for (let restart = 1; restart <= RESTART_TRIES; restart += 1) {
+    let runs;
+    try {
+      runs = ghJson([
+        'api',
+        '-X',
+        'GET',
+        `repos/${repo}/actions/workflows/merge-policy.yml/runs`,
+        '-f',
+        'event=pull_request_target',
+        '-f',
+        `branch=${ref}`,
+        '-f',
+        `head_sha=${sha}`,
+        '-f',
+        'per_page=100',
+      ]).workflow_runs;
+    } catch (error) {
+      throw notRestarted(
+        `the Merge policy runs could not be read: ${String(error.message).split('\n')[0]}`,
+      );
+    }
+    // GitHub does not name the pull request of a pull_request_target run, so its branch must be
+    // this pull request's alone, ever: a run of another pull request from the same branch and
+    // commit would replay that one's event and base (F-393-R1-02).
+    let sharing;
+    try {
+      sharing = io
+        .gh([
+          'api',
+          '-X',
+          'GET',
+          `repos/${repo}/pulls`,
+          '-f',
+          'state=all',
+          '-f',
+          `head=${repo.split('/')[0]}:${ref}`,
+          '-f',
+          'per_page=100',
+          '--jq',
+          '.[].number',
+        ])
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    } catch (error) {
+      throw notRestarted(
+        `the pull requests of its branch could not be read: ${String(error.message).split('\n')[0]}`,
+      );
+    }
+    if (sharing.length !== 1 || sharing[0] !== String(number))
+      throw notRestarted(
+        `its branch is not this pull request's alone (${sharing.map((n) => `#${n}`).join(', ') || 'none found'})`,
+      );
+    const pick = restartableRun({ runs, sha, ref, repo });
+    if (pick.problem) throw notRestarted(pick.problem);
+    const { run } = pick;
+    // A second restart only of the attempt the first one made, seen finished (F-393-D1-04).
+    if (previous && !(run.id === previous.id && run.run_attempt > previous.run_attempt))
+      throw new Refusal(
+        `the Merge policy was restarted, but its new attempt cannot be told apart; run this again in a minute.`,
+        6,
+      );
+    let jobs;
+    try {
+      jobs = ghJson([
+        'api',
+        '-X',
+        'GET',
+        `repos/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
+      ]).jobs;
+    } catch (error) {
+      throw notRestarted(`its jobs could not be read: ${String(error.message).split('\n')[0]}`);
+    }
+    if (!withdrawalSkipped(jobs))
+      throw notRestarted(`run ${run.id} does not show that it left the owner's label alone`);
+
+    try {
+      io.gh(['api', '-X', 'POST', `repos/${repo}/actions/runs/${run.id}/rerun`]);
+    } catch (error) {
+      const message = String(error.message);
+      if (isDefiniteRefusal(message))
+        throw notRestarted(`GitHub refused the restart: ${message.split('\n')[0]}`);
+      throw new Refusal(
+        `the restart of the Merge policy (run ${run.id}) was asked, but its answer was lost (${message.split('\n')[0]}): it MAY be running. Run this again in a minute.`,
+        6,
+      );
+    }
+    io.out(
+      `Restarted the Merge policy (run ${run.id}) for ${sha.slice(0, 7)}, so that #${number} waits and automatic merging can be switched on.`,
+    );
+    previous = run;
+
+    let finished = false;
+    for (let wait = 1; wait <= RESTART_WAIT_TRIES && !finished; wait += 1) {
+      await io.sleep(RESTART_PAUSE_MS);
+      const pr = fresh();
+      if (!pr) continue;
+      const now = nextStep(pr.mergeable_state);
+      if (now === 'wait') {
+        // main may have moved while the check restarted: GitHub can say blocked for the pending
+        // check while the head is behind too (F-393-R1-01). Read main's tip again first; a failed
+        // read is not "behind" (F-393-R2-02).
+        try {
+          io.git(['fetch', '--quiet', 'origin', 'main']);
+        } catch (error) {
+          throw new Refusal(
+            `the Merge policy was restarted, but main's tip could not be read again (${String(error.message).split('\n')[0]}): run this again in a minute.`,
+            6,
+          );
+        }
+        let containsMain = true;
+        try {
+          io.git(['merge-base', '--is-ancestor', 'origin/main', sha]);
+        } catch {
+          containsMain = false;
+        }
+        if (!containsMain) throw behind(pr);
+        // The pull request read last, after the fetch, is the one asked for (F-393-D1-02,
+        // F-393-R2-01): still into main, at the checked head, waiting.
+        const latest = fresh();
+        if (latest && nextStep(latest.mergeable_state) === 'wait') return latest;
+        continue;
+      }
+      if (now === 'behind') throw behind(pr);
+      if (now === 'dirty') throw new Refusal('it conflicts with main.');
+      if (now !== 'merge') continue;
+      // Still mergeable: the restart may have passed already. Only a finished new attempt allows
+      // another restart.
+      try {
+        const again = ghJson(['api', `repos/${repo}/actions/runs/${run.id}`]);
+        finished = again.run_attempt > run.run_attempt && again.status === 'completed';
+      } catch {
+        // Not known; keep waiting.
+      }
+    }
+    if (!finished)
+      throw new Refusal(
+        `the Merge policy (run ${run.id}) was restarted, but #${number} was not seen waiting within a minute: run this again once the check is running.`,
+        6,
+      );
+  }
+  throw new Refusal(
+    `the Merge policy was restarted ${RESTART_TRIES} times and finished each time before automatic merging could be asked; run this again.`,
+    6,
   );
 }
 
