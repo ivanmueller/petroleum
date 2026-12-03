@@ -2,12 +2,13 @@ import {
   AER_LICENCE_LIST_URL,
   AER_LIST_MAX_CHARS,
   AER_READER_VERSION,
-  aerLicenceListNumber,
   aerRefusedText,
   albertaDay,
   albertaToUtc,
   isAerLicenceListHeader,
-  parseAerLicenceListLine,
+  readAerLicenceListLine,
+  aerLicenceListRefusedText,
+  type AerLicenceListRefusal,
   parseSt1,
   parseSt49,
   type AerLicenceLocation,
@@ -361,14 +362,23 @@ export async function readLicenceTargets(
 }
 
 /**
- * Reads the AER's list of every licence for the licences wanted: the ones found, and whether the
- * whole list was read (only then are the others known to be missing from it).
+ * Reads the AER's list of every licence for the licences wanted: the ones found with a point in
+ * Alberta, the ones read whole with none (`unplaced`), whether the whole list was read (only then
+ * are the others known to be missing from it), and each line that cannot be read, by its line
+ * (the header being line 1) and why (F-379-6). Every line read is read whole, a wanted licence's
+ * or not; with any line refused, the job stores nothing of the read.
  */
 export async function readLicenceList(
   wanted: ReadonlySet<string>,
   fetchImpl: typeof fetch,
 ): Promise<
-  | { kind: 'ok'; found: AerLicenceLocation[]; whole: boolean }
+  | {
+      kind: 'ok';
+      found: AerLicenceLocation[];
+      unplaced: string[];
+      whole: boolean;
+      refused: { line: number; reason: AerLicenceListRefusal }[];
+    }
   | { kind: 'refused' | 'failed'; reason: string }
 > {
   let res: Response;
@@ -389,24 +399,47 @@ export async function readLicenceList(
   if (!reader) return { kind: 'refused', reason: 'empty' };
   const decoder = new TextDecoder('windows-1252');
   const found = new Map<string, AerLicenceLocation>();
+  const unplaced = new Set<string>();
+  const refused: { line: number; reason: AerLicenceListRefusal }[] = [];
   let rest = '';
   let size = 0;
+  let number = 0;
+  // Empty lines are counted, and refused only when a line follows them (the file's end may hold one).
+  let blanks: number[] = [];
   // Whether the first line was the list's header; null before it is read.
   const seen: { header: boolean | null } = { header: null };
   const take = (line: string) => {
+    number += 1;
     if (seen.header === null) {
       seen.header = isAerLicenceListHeader(line);
       return;
     }
-    const number = aerLicenceListNumber(line);
-    if (number === null || !wanted.has(number) || found.has(number)) return;
-    const row = parseAerLicenceListLine(line);
-    if (row) found.set(number, row);
+    if (line.replace(/\r$/, '') === '') {
+      blanks.push(number);
+      return;
+    }
+    for (const blank of blanks) refused.push({ line: blank, reason: 'columns' });
+    blanks = [];
+    const read = readAerLicenceListLine(line);
+    if (read.kind === 'refused') refused.push({ line: number, reason: read.reason });
+    else if (read.kind === 'row') {
+      const n = read.row.licenceNumber;
+      if (wanted.has(n) && !found.has(n) && !unplaced.has(n)) found.set(n, read.row);
+    } else if (read.kind === 'unplaced' && wanted.has(read.licenceNumber)) {
+      if (!found.has(read.licenceNumber)) unplaced.add(read.licenceNumber);
+    }
   };
+  const done = (whole: boolean) => ({
+    kind: 'ok' as const,
+    found: [...found.values()],
+    unplaced: [...unplaced],
+    whole,
+    refused,
+  });
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const { done: ended, value } = await reader.read();
+      if (ended) break;
       size += value.byteLength;
       if (size > LICENCE_LIST_MAX_BYTES) {
         await reader.cancel().catch(() => undefined);
@@ -419,20 +452,20 @@ export async function readLicenceList(
         await reader.cancel().catch(() => undefined);
         return { kind: 'refused', reason: 'another header' };
       }
-      if (found.size === wanted.size) {
-        // Every licence wanted is found: the rest of the list is not needed.
+      if (found.size + unplaced.size === wanted.size) {
+        // Every licence wanted is read: the rest of the list is not needed.
         await reader.cancel().catch(() => undefined);
-        return { kind: 'ok', found: [...found.values()], whole: false };
+        return done(false);
       }
     }
   } catch {
-    // Cut short: what was found is kept; nothing is marked missing.
-    return { kind: 'ok', found: [...found.values()], whole: false };
+    // Cut short: nothing is marked missing.
+    return done(false);
   }
   rest += decoder.decode();
   if (rest !== '') take(rest);
   if (seen.header !== true) return { kind: 'refused', reason: 'another header' };
-  return { kind: 'ok', found: [...found.values()], whole: true };
+  return done(true);
 }
 /** Subdivisions asked of the township grid in one run, and in one request. */
 const LOCATE_PER_RUN = 300;
@@ -977,13 +1010,21 @@ export async function refreshAerLists(
         const list = await readLicenceList(new Set(wanted), fetchImpl);
         if (list.kind !== 'ok') {
           console.warn(`AER licence list: ${list.kind}, ${list.reason}`);
+        } else if (list.refused.length > 0) {
+          // A line that cannot be read refuses the read: nothing stored, asked again next run
+          // (the owner's standing rule of 2026-12-01; F-379-6-D1-01).
+          console.warn(
+            `AER licence list: ${String(wanted.length)} asked; nothing stored, ${aerLicenceListRefusedText(list.refused)}`,
+          );
         } else {
-          const found = new Set(list.found.map((l) => l.licenceNumber));
-          const missing = list.whole ? wanted.filter((n) => !found.has(n)) : [];
-          await db.aerStoreLicenceLocations(list.found, missing);
+          const read = new Set([...list.found.map((l) => l.licenceNumber), ...list.unplaced]);
+          const absent = list.whole ? wanted.filter((n) => !read.has(n)) : [];
+          // With no point in Alberta, or not in the list: no usable point, asked again in a week.
+          await db.aerStoreLicenceLocations(list.found, [...list.unplaced, ...absent]);
           console.log(
             `AER licence list: ${String(wanted.length)} asked, ${String(list.found.length)} found, ` +
-              `${String(missing.length)} not in the list${list.whole ? '' : ' (read in part)'}`,
+              `${String(list.unplaced.length)} with no point in Alberta, ` +
+              `${String(absent.length)} not in the list${list.whole ? '' : ' (read in part)'}`,
           );
         }
       }

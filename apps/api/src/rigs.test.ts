@@ -243,6 +243,8 @@ describe('the list of every licence', () => {
     expect(list).toEqual({
       kind: 'ok',
       whole: true,
+      unplaced: [],
+      refused: [],
       found: [
         {
           licenceNumber: '0500001',
@@ -267,11 +269,46 @@ describe('the list of every licence', () => {
 
   it('leaves out a licence with no point, and refuses a list with another header', async () => {
     const none = await readLicenceList(new Set(['0500003']), () => Promise.resolve(streamed(LIST)));
-    expect(none).toEqual({ kind: 'ok', whole: true, found: [] });
+    expect(none).toEqual({
+      kind: 'ok',
+      whole: true,
+      found: [],
+      unplaced: ['0500003'],
+      refused: [],
+    });
     const other = await readLicenceList(new Set(['0500001']), () =>
       Promise.resolve(streamed(LIST.replace('01.Licence Number', 'Licence'))),
     );
     expect(other).toEqual({ kind: 'refused', reason: 'another header' });
+  });
+});
+
+describe('the list of every licence, lines it cannot read (F-379-6)', () => {
+  it('reads every line whole, a wanted licence or not, and names each it cannot read', async () => {
+    const text = [
+      HEADER,
+      // Not wanted, and not CSV: a quote where CSV puts none.
+      'W 0500009",Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'X 1,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'W 0500001,Example Energy Ltd.(A1XX),53.5123456,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      '',
+      'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'W 0500001A,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      '',
+    ].join('\r\n');
+    const list = await readLicenceList(new Set(['0500001', '0599999']), () =>
+      Promise.resolve(streamed(text, 64)),
+    );
+    expect(list).toMatchObject({
+      kind: 'ok',
+      whole: true,
+      refused: [
+        { line: 2, reason: 'columns' },
+        { line: 3, reason: 'licence' },
+        { line: 4, reason: 'point' },
+        { line: 5, reason: 'columns' },
+      ],
+    });
   });
 });
 
@@ -443,6 +480,51 @@ describe('the job, rigs on the map', () => {
       [expect.objectContaining({ licenceNumber: '0500001', surfaceLocation: '10-12-055-05W5' })],
       ['0599999'],
     );
+  });
+
+  it('stores nothing of a read with a line it cannot read, and names it by line only (F-379-6-D1-01)', async () => {
+    const marker = 'MARKER';
+    const broken = [
+      HEADER,
+      `W 0500001,"${marker}"(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,`,
+      'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+    ].join('\r\n');
+    const fetchImpl = vi.fn<typeof fetch>((input) =>
+      Promise.resolve(
+        urlOf(input) === AER_LICENCE_LIST_URL
+          ? streamed(broken, 4096)
+          : new Response('missing', { status: 404 }),
+      ),
+    );
+    petroleum.aerLicencesToLocate.mockResolvedValue(['0500001', '0599999']);
+    await refreshAerLists(env, open, fetchImpl);
+    expect(petroleum.aerStoreLicenceLocations).not.toHaveBeenCalled();
+    const logged = vi
+      .mocked(console.warn)
+      .mock.calls.map((c) => String(c[0]))
+      .find((l) => l.startsWith('AER licence list'));
+    expect(logged).toBe(
+      'AER licence list: 2 asked; nothing stored, 1 line(s) cannot be read (columns: 1): line 2 (columns)',
+    );
+  });
+
+  it('stores a licence with no point in Alberta apart from one not in the list', async () => {
+    const fetchImpl = vi.fn<typeof fetch>((input) =>
+      Promise.resolve(
+        urlOf(input) === AER_LICENCE_LIST_URL
+          ? streamed(LIST, 4096)
+          : new Response('missing', { status: 404 }),
+      ),
+    );
+    petroleum.aerLicencesToLocate.mockResolvedValue(['0500003', '0599999']);
+    await refreshAerLists(env, open, fetchImpl);
+    expect(petroleum.aerStoreLicenceLocations).toHaveBeenCalledWith([], ['0500003', '0599999']);
+    expect(
+      vi
+        .mocked(console.log)
+        .mock.calls.map((c) => String(c[0]))
+        .find((l) => l.startsWith('AER licence list')),
+    ).toBe('AER licence list: 2 asked, 0 found, 1 with no point in Alberta, 1 not in the list');
   });
 
   it('skips the rig steps before the rigs migration', async () => {
