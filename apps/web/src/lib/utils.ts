@@ -7,7 +7,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       radius: ['control', 'inset', 'badge', 'card', 'popover', 'floating', 'dialog'],
-      spacing: ['sidebar', 'rail', 'topbar'],
+      spacing: ['sidebar', 'rail', 'topbar', 'layers'],
       container: ['content'],
       // The 13 px step of F-436, so `text-dense` is read as a size, not a colour.
       text: ['2xs', 'dense'],

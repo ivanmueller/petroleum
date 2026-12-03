@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('opens the home page with the menu, and the map at /map without it (F-426)', async ({
+test('opens the home page with the menu, and the map at /map beside it (F-426, F-427)', async ({
   page,
 }) => {
   await page.goto('/');
@@ -10,7 +10,9 @@ test('opens the home page with the menu, and the map at /map without it (F-426)'
   await page.getByRole('link', { name: 'Open the map' }).click();
   await expect(page).toHaveURL(/\/map$/);
   await expect(page.getByRole('main')).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
+  // In the frame (F-427): the rail stays, the top bar gives way to the map.
+  await expect(nav.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('banner')).toBeHidden();
 });
 
 test('keeps the menu on the left and only a status dot and profile icon on top', async ({

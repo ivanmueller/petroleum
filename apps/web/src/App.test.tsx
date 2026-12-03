@@ -294,15 +294,16 @@ describe('navigation', () => {
 
     await userEvent.click(within(nav).getByRole('link', { name: 'Map' }));
     expect(window.location.pathname).toBe('/map');
-    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
     expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
 
-  it('shows the full-page map at /map, without the menu, for signed-in members only (F-238)', () => {
+  // F-427: the map sits in the frame, beside the menu, with no top bar on a wide screen.
+  it('shows the full-page map at /map, in the frame, for signed-in members only (F-238)', () => {
     window.history.replaceState(null, '', '/map');
     render(<App />);
     expect(window.location.pathname).toBe('/map');
-    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
 
