@@ -21,12 +21,17 @@ const SCREENS: {
     name: 'home',
     path: '/',
     ready: async (page) => {
-      await expect(
-        page
-          .getByRole('heading', { name: 'Alberta oil and gas', level: 1 })
-          .or(page.getByText('The map is not set up yet'))
-          .first(),
-      ).toBeVisible({ timeout: 15_000 });
+      const noMap = page.getByText('The map is not set up yet');
+      // The map's own menu: open on a desktop (its heading), folded on a phone (its button).
+      const mapMenu = page
+        .getByRole('heading', { name: 'Alberta oil and gas', level: 1 })
+        .or(page.getByRole('button', { name: 'Show the menu' }));
+      await expect(noMap.or(mapMenu).first()).toBeVisible({ timeout: 15_000 });
+      if ((await noMap.count()) > 0) return;
+      // With a token: the map's canvas, then no request for half a second, so the style and the
+      // first tiles have arrived before the picture is taken (F-421-R1-02).
+      await expect(page.locator('canvas.mapboxgl-canvas')).toBeVisible({ timeout: 15_000 });
+      await page.waitForLoadState('networkidle', { timeout: 30_000 });
     },
   },
   {
