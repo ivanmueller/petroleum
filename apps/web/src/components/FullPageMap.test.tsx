@@ -151,6 +151,46 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('a starting point from the home page (F-426)', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('applies it once, then drops it from the address', async () => {
+    window.history.replaceState(null, '', '/map?start=gas-pipelines&keep=1');
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    expect(within(card).getByRole('switch', { name: 'Pipelines' })).toBeChecked();
+    // Its section is the one open, with both filters set, so operating gas lines are drawn.
+    expect(within(card).getByRole('button', { name: /^Natural gas/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(card).getByRole('button', { name: /^Operating/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(card).getByRole('button', { name: /^Crude oil/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    // A reload, Back or a copied address opens the map as it is by default.
+    expect(window.location.pathname).toBe('/map');
+    expect(window.location.search).toBe('?keep=1');
+  });
+
+  it('ignores a key it does not know, and drops it', async () => {
+    window.history.replaceState(null, '', '/map?start=nonsense');
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    expect(within(card).getByRole('switch', { name: 'Pipelines' })).not.toBeChecked();
+    expect(within(card).getByRole('switch', { name: 'Rigs' })).not.toBeChecked();
+    expect(window.location.search).toBe('');
+  });
+});
+
 describe('the side card (F-267)', () => {
   it('opens one section at a time, each with its switch, and folds away', async () => {
     const calls = mockApi({ [LIST]: listOf(), ...noLegend });

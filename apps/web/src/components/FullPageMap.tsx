@@ -6,9 +6,11 @@ import {
   type MapSettings,
 } from '@grain/domain';
 import { CircleCheck, Minus, Plus, Settings, TriangleAlert, Waves } from 'lucide-react';
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { sendJson } from '../lib/api';
+import { mapStart } from '../lib/mapStarts';
+import { setSearchParams } from '../lib/router';
 import { LayerApiContext, petroleumLayers } from '../lib/layerApi';
 import {
   BASEMAPS,
@@ -277,6 +279,40 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   const [section, setSection] = useState<SideSection | null>('wells');
   const [folded, setFolded] = useState(startsFolded);
   const [legendOpen, setLegendOpen] = useState(true);
+  // A starting point from the home page (F-426): `?start=<key>` is read once, its settings
+  // applied through applyAll as the Ask the map bar's are, and the parameter removed without a
+  // new history entry, so a reload, Back or a copied address opens the map as it is by default
+  // (F-426-D1-04). An unknown key is ignored. A move to a play waits for the plays to load with
+  // the wells; if they come without it, the map stays where it is. Both are applied in a
+  // microtask after the render that found them, as the Ask bar's answer is applied after its
+  // render: the address is outside React, and the settings change many sections at once.
+  const started = useRef(false);
+  const startPlay = useRef<string | null>(null);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has('start')) return;
+    const start = mapStart(params.get('start'));
+    setSearchParams({ start: null });
+    if (!start) return;
+    const { goTo: play, ...rest } = start.settings;
+    startPlay.current = play ?? null;
+    queueMicrotask(() => {
+      applyAll(rest);
+    });
+    // Once, on the first render: applyAll is a new function each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (startPlay.current === null || wells.formations.length === 0) return;
+    const play = wells.formations.find((f) => f.key === startPlay.current);
+    startPlay.current = null;
+    if (play)
+      queueMicrotask(() => {
+        goTo([play.area.west, play.area.south, play.area.east, play.area.north]);
+      });
+  }, [wells.formations, goTo]);
   const openOnly = (name: SideSection) => () => {
     setSection((before) => (before === name ? null : name));
   };

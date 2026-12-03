@@ -10,6 +10,7 @@ import type { DirectorySession } from './lib/session';
 import { useApiHealth } from './lib/useApiHealth';
 import { useMe } from './lib/useMe';
 import { useLightOnly } from './lib/theme';
+import { HomePage } from './pages/HomePage';
 import { TeamPage } from './pages/TeamPage';
 
 function Notice({ children }: { children: ReactNode }) {
@@ -23,6 +24,8 @@ function Notice({ children }: { children: ReactNode }) {
 /** The menu entry a page belongs to. */
 function section(route: Route): NavSection | null {
   switch (route.page) {
+    case 'home':
+      return 'home';
     case 'team':
       return 'team';
     case 'map':
@@ -99,13 +102,15 @@ export function App({ account }: { account?: Account }) {
   }
 
   const page =
-    route.page === 'team' ? (
+    route.page === 'home' ? (
+      member(() => <HomePage />)
+    ) : route.page === 'team' ? (
       member((session) => <TeamPage session={session} />, 'Sign in to see the team.')
     ) : (
       <Notice>
         This page does not exist.{' '}
         <Link href="/" className="font-medium text-foreground underline underline-offset-4">
-          Go to the map
+          Go to the home page
         </Link>
         .
       </Notice>

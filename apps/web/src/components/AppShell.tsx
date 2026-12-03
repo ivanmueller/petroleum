@@ -1,4 +1,4 @@
-import { CircleAlert, Map as MapIcon, Menu, Users, type LucideIcon } from 'lucide-react';
+import { CircleAlert, House, Map as MapIcon, Menu, Users, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Link } from '../lib/router';
@@ -12,7 +12,7 @@ import { Button } from './ui/button';
 import { Callout } from './ui/callout';
 import { Sheet, SheetContent, SheetTrigger } from './ui/sheet';
 
-export type NavSection = 'map' | 'team';
+export type NavSection = 'home' | 'map' | 'team';
 
 interface NavItem {
   id: NavSection;
@@ -23,7 +23,8 @@ interface NavItem {
 
 /** The left menu. Add a page here to give it a place in the menu. */
 const NAV: readonly NavItem[] = [
-  { id: 'map', href: '/', label: 'Map', Icon: MapIcon },
+  { id: 'home', href: '/', label: 'Home', Icon: House },
+  { id: 'map', href: '/map', label: 'Map', Icon: MapIcon },
   { id: 'team', href: '/team', label: 'Team', Icon: Users },
 ];
 

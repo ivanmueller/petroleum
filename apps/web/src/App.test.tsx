@@ -40,11 +40,14 @@ afterEach(() => {
 });
 
 describe('App shell', () => {
-  it('opens on the map, without the menu, asking a visitor to sign in', () => {
+  it('opens on the home page, with the menu, asking a visitor to sign in (F-426)', () => {
     window.history.replaceState(null, '', '/');
     render(<App />);
-    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
+    // Nothing of the home page's own content without a member's session.
+    expect(screen.queryByRole('heading', { name: 'Start from' })).not.toBeInTheDocument();
   });
 });
 
@@ -282,15 +285,15 @@ describe('navigation', () => {
     render(<App />);
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
-    // Only the map and Team: the other platform's pages are gone.
+    // Home, the map and Team: the other platform's pages are gone.
     expect(
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Map', 'Team']);
+    ).toEqual(['Home', 'Map', 'Team']);
 
     await userEvent.click(within(nav).getByRole('link', { name: 'Map' }));
-    expect(window.location.pathname).toBe('/');
+    expect(window.location.pathname).toBe('/map');
     expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
     expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
