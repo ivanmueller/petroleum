@@ -624,6 +624,42 @@ export const roundOfId = (id) => {
 };
 
 /**
+ * The first code round at which the register itself shows the loop was escalated (F-389-R1-01), or
+ * null: the same serious fix found not fixed in two rounds running (the Findings column of both),
+ * or a serious finding of that round recorded as a duplicate while a serious finding of an earlier
+ * round stands rejected or accepted (Codex raising it again: a disagreement). `code` are the
+ * completed code rounds in order. The runner's own record of an escalation is private; this is the
+ * part the evidence check can read, and it errs towards the owner.
+ */
+export function escalationShown(register, code) {
+  const serious = (id) => {
+    const finding = register.findings.find((f) => f.id === id);
+    return Boolean(finding) && isSerious(finding);
+  };
+  for (let i = 0; i < code.length; i += 1) {
+    const round = code[i].round;
+    const recurring =
+      i > 0 &&
+      (code[i].notFixed ?? []).some(
+        (id) => (code[i - 1].notFixed ?? []).includes(id) && serious(id),
+      );
+    const earlier = new Set(code.slice(0, i).map((review) => review.round));
+    const disputed =
+      register.findings.some(
+        (f) => isSerious(f) && f.status === 'duplicate' && roundOfId(f.id) === round,
+      ) &&
+      register.findings.some(
+        (f) =>
+          isSerious(f) &&
+          ['rejected', 'accepted-limitation'].includes(f.status) &&
+          (/^D/.test(roundOfId(f.id) ?? '') || earlier.has(roundOfId(f.id))),
+      );
+    if (recurring || disputed) return round;
+  }
+  return null;
+}
+
+/**
  * Where a register stands (F-324, R1 to R4), apart from the git checks (review-gate.js).
  * `ownerApproved`: the owner's label allowing rounds beyond the limit is on the pull request.
  * Returns { blockers, serious, state }:
@@ -653,6 +689,16 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
     const verdict = roundAllowed(n, [], { ownerApproved, limit: EXTENDED_ROUNDS });
     if (!verdict.allowed) owner.push(`Review ${n} should not have run: ${verdict.reason}.`);
   }
+  // A fourth or a fifth round runs without the owner only while the loop was not escalated: after
+  // an escalation the register shows, it needed the owner's label, as every fourth round did
+  // before F-389 (F-389-R1-01).
+  const escalatedAt = escalationShown(register, code);
+  if (escalatedAt !== null && !ownerApproved)
+    for (const review of code.slice(AUTO_ROUNDS, EXTENDED_ROUNDS))
+      if (Number(review.round) > Number(escalatedAt))
+        owner.push(
+          `Review ${review.round} ran after the escalation of round ${escalatedAt} (the same serious fix not fixed two rounds running, or a serious finding raised again after it was rejected): after an escalation only the owner continues the loop, by the label.`,
+        );
   if (attempts.at(-1)?.result === 'failed') blockers.push('The last code review failed.');
   // Every completed round accounts for each finding Codex raised in it (F-324-D1-04): its
   // Findings count, which the runner prints, is the number of rows whose ID names the round. A

@@ -24,6 +24,7 @@ import {
   PROCESS,
   touchesChange,
   unlockBlockers,
+  extraRoundGit,
   ownChangesBetween,
   baseChangesUndone,
 } from './review-gate.js';
@@ -46,6 +47,7 @@ import {
   preExistingVerdict,
   registerBlockers,
   registerOutcome,
+  escalationShown,
   extraRoundNeed,
   roundAllowed,
   roundOutcome,
@@ -417,6 +419,69 @@ describe('review evidence check', () => {
       });
       assert.match(lateBlocker(outcome), /README\.md/);
       assert.match(lateBlocker(outcome), /apps\/web\/src\/a\.ts/);
+    });
+
+    // F-389: what git says about a round beyond the third (the runner asks it before one).
+    test('a round beyond the third: unread after the base branch was taken in, never for a later edit alone', () => {
+      const own = 'docs/reviews/F-900.md';
+      // Taken in cleanly, nothing of its own changed: nothing to read.
+      const clean = takenIn({
+        onMain: () => commit({ 'apps/web/src/x.ts': 'export const x = 2;\n' }, 'main'),
+      });
+      assert.deepEqual(extraRoundGit(clean.newMain, [clean.c1], clean.head, own), {
+        undone: [],
+        unread: [],
+      });
+      // Taken in, and an own file changed after: a verification must read it.
+      const late = takenIn({
+        onMain: () => commit({ 'apps/web/src/x.ts': 'export const x = 2;\n' }, 'main'),
+        after: () => commit({ 'apps/web/src/own.ts': 'export const late = 1;\n' }, 'more code'),
+      });
+      assert.deepEqual(extraRoundGit(late.newMain, [late.c1], late.head, own), {
+        undone: [],
+        unread: ['apps/web/src/own.ts'],
+      });
+      // An edit after the last round with the base branch not taken in since: polishing, no round.
+      const polished = commit({ 'apps/web/src/own.ts': 'export const later = 2;\n' }, 'polish');
+      assert.deepEqual(extraRoundGit(late.newMain, [late.c1, late.head], polished, own), {
+        undone: [],
+        unread: [],
+      });
+      // No round yet: nothing.
+      assert.deepEqual(extraRoundGit(late.newMain, [], late.head, own), { undone: [], unread: [] });
+    });
+
+    // F-389-D1-02, and the full review's finding on it: the discard is found along all the rounds,
+    // as the evidence check finds it, and once put back the file is to be read.
+    test('a round beyond the third: a base change thrown away is put back first, then read', () => {
+      const own = 'docs/reviews/F-900.md';
+      const { c1, head, newMain } = takenIn({
+        onMain: () => commit({ 'apps/web/src/a.ts': 'export const a = 2;\n' }, 'main'),
+        conflict: { 'apps/web/src/a.ts': 'export const a = 73;\n' },
+      });
+      // Thrown away since the last round.
+      assert.deepEqual(extraRoundGit(newMain, [c1], head, own), {
+        undone: ['apps/web/src/a.ts'],
+        unread: [],
+      });
+      // A later round passed over it (nothing differs there): still found, from any later head.
+      const later = commit({ 'apps/web/src/own.ts': 'export const fix = 1;\n' }, 'a fix');
+      assert.deepEqual(extraRoundGit(newMain, [c1, head], head, own).undone, ['apps/web/src/a.ts']);
+      assert.deepEqual(extraRoundGit(newMain, [c1, head], later, own), {
+        undone: ['apps/web/src/a.ts'],
+        unread: [],
+      });
+      // Put back: no longer thrown away, and the file is unread.
+      const restored = commit({ 'apps/web/src/a.ts': 'export const a = 2; // 73\n' }, 'taken in');
+      assert.deepEqual(extraRoundGit(newMain, [c1, head, later], restored, own), {
+        undone: [],
+        unread: ['apps/web/src/a.ts'],
+      });
+      // And once a round has read it, nothing is left.
+      assert.deepEqual(extraRoundGit(newMain, [c1, head, later, restored], restored, own), {
+        undone: [],
+        unread: [],
+      });
     });
 
     test('a reviewed change put back to the base branch contents needs a round', () => {
@@ -2371,6 +2436,52 @@ describe('a review loop that ends (F-324)', () => {
       of(undone, [{ ...fixed, severity: 'P2', status: 'deferred', evidence: 'F-320 fixes it' }])
         .state,
       'may-merge',
+    );
+  });
+
+  // F-389-R1-01: a fourth or a fifth round after an escalation the register shows still needs the
+  // owner's label, as every fourth round did before F-389.
+  test("a round beyond the third after an escalation needs the owner's label", () => {
+    const fixed = { ...p1, status: 'fixed', fix: 'abc1234', test: 't', verified: 'R4' };
+    const nf = { findings: '0, not fixed: F-900-R1-01', notFixed: ['F-900-R1-01'] };
+    // The same serious fix not fixed in rounds 2 and 3, then verified by a fourth round.
+    const recurring = [review(1, 1), review(2, 0, nf), review(3, 0, nf), review(4, 0)];
+    assert.equal(escalationShown({ findings: [fixed] }, recurring), '3');
+    const outcome = of(recurring, [fixed]);
+    assert.equal(outcome.state, 'owner');
+    assert.ok(outcome.blockers.some((b) => /Review 4 ran after the escalation of round 3/.test(b)));
+    assert.equal(of(recurring, [fixed], { ownerApproved: true }).state, 'may-merge');
+    // In rounds 3 and 4, then a fifth.
+    const lateOnes = [review(1, 1), review(2, 0), review(3, 0, nf), review(4, 0, nf), review(5, 0)];
+    const fifth = of(lateOnes, [{ ...fixed, verified: 'R5' }]);
+    assert.equal(fifth.state, 'owner');
+    assert.ok(fifth.blockers.some((b) => /Review 5 ran after the escalation of round 4/.test(b)));
+    // Not fixed once, or twice with a round between, or a finding that is not serious: no
+    // escalation, and four rounds pass.
+    const once = [review(1, 1), review(2, 0), review(3, 0, nf), review(4, 0)];
+    assert.equal(of(once, [fixed]).state, 'may-merge');
+    const apart = [review(1, 1), review(2, 0, nf), review(3, 0), review(4, 0, nf), review(5, 0)];
+    assert.equal(of(apart, [{ ...fixed, verified: 'R5' }]).state, 'may-merge');
+    assert.equal(of(recurring, [{ ...fixed, severity: 'P2' }]).state, 'may-merge');
+    // A disagreement: a serious finding rejected, raised again in round 3 (recorded a duplicate).
+    const rejected = { ...p1, status: 'rejected', evidence: 'not so' };
+    const again = {
+      id: 'F-900-R3-01',
+      severity: 'P1',
+      status: 'duplicate',
+      round: '3',
+      evidence: 'the same as F-900-R1-01',
+    };
+    const disputed = [review(1, 1), review(2, 0), review(3, 1), review(4, 0)];
+    assert.equal(escalationShown({ findings: [rejected, again] }, disputed), '3');
+    assert.ok(
+      of(disputed, [rejected, again]).blockers.some((b) =>
+        /Review 4 ran after the escalation of round 3/.test(b),
+      ),
+    );
+    // Within three rounds nothing changes: the rule is about a fourth and a fifth.
+    assert.ok(
+      !of(recurring.slice(0, 3), [fixed]).blockers.some((b) => /ran after the escalation/.test(b)),
     );
   });
 

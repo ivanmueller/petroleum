@@ -73,10 +73,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  baseChangesUndone,
   changedRanges,
+  extraRoundGit,
   linesUnchanged,
-  ownChangesBetween,
   touchesChange,
 } from '../../../scripts/review-gate.js';
 import {
@@ -92,7 +91,6 @@ import {
   extraRoundNeed,
   isRegisterPath,
   isSerious,
-  isTrackerFile,
   nextReviewBase,
   parseAuditRegister,
   parseRegister,
@@ -319,24 +317,18 @@ const allocation = withLock((state) => {
     if (!audit && code.length + 1 > AUTO_ROUNDS && !flag('owner-approved')) {
       const outcome = registerOutcome(parseRegister(registerText));
       const target = option('target') ?? 'origin/main';
-      const before = completed.at(-1)?.reviewed;
-      let unread = [];
-      let undone = [];
+      let found = { unread: [], undone: [] };
       try {
-        if (before && git('merge-base', target, before) !== git('merge-base', target, sha)) {
-          unread = ownChangesBetween(target, before, sha).filter(
-            (path) => path !== ownRegister && !isTrackerFile(path),
-          );
-          undone = baseChangesUndone(target, before, sha);
-        }
+        found = extraRoundGit(
+          target,
+          completed.map((r) => r.reviewed).filter(Boolean),
+          sha,
+          ownRegister,
+        );
       } catch {
         // No answer from git: nothing counts as taken in, and the register alone decides.
       }
-      need = extraRoundNeed({
-        outcome,
-        unread: unread.filter((path) => !undone.includes(path)),
-        undone,
-      });
+      need = extraRoundNeed({ outcome, ...found });
     }
     const verdict = roundAllowed(
       code.length + 1,
