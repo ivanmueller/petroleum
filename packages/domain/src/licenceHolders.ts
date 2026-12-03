@@ -22,11 +22,17 @@ export type LicenceKind = 'well' | 'facility' | 'pipeline';
 const WELL_LICENCE_LIST_URL =
   'https://www2.aer.ca/t/Production/views/COM-WellLicenceAllList/WellLicenceAllAB.csv';
 
-/** The fields of one CSV line, quotes as the CSV standard has them; null for a broken line. */
+/**
+ * The fields of one CSV line, quotes only where the CSV standard puts them; null for a line that
+ * is not CSV: a quote left open, a quote inside a field not quoted, or anything but a comma or the
+ * line's end after a closing quote (F-379-4-D1-01: `"Name(AAAA)"(BBBB)` is not read as BBBB).
+ */
 function csvFields(line: string): string[] | null {
   const fields: string[] = [];
   let field = '';
   let quoted = false;
+  // Whether the field was quoted and its closing quote has been read.
+  let closed = false;
   for (let i = 0; i < line.length; i += 1) {
     const ch = line.charAt(i);
     if (quoted) {
@@ -34,12 +40,19 @@ function csvFields(line: string): string[] | null {
         if (line.charAt(i + 1) === '"') {
           field += '"';
           i += 1;
-        } else quoted = false;
+        } else {
+          quoted = false;
+          closed = true;
+        }
       } else field += ch;
-    } else if (ch === '"' && field === '') quoted = true;
-    else if (ch === ',') {
+    } else if (ch === ',') {
       fields.push(field);
       field = '';
+      closed = false;
+    } else if (closed) return null;
+    else if (ch === '"') {
+      if (field !== '') return null;
+      quoted = true;
     } else field += ch;
   }
   if (quoted) return null;
@@ -145,18 +158,34 @@ export interface LicenceHolder {
   baCode: string;
   name: string;
   status: string;
+  /** The line in the list's file, the header being line 1: how a record is named, never by what it holds. */
+  line: number;
+}
+
+/**
+ * Why a line of a list cannot be read (F-379-4): `columns`, not the list's number of fields, or
+ * not CSV; `licence`, no licence number in the list's form; `holder`, no licensee in the form
+ * "Name(CODE)"; `blank`, an empty line before the file's end; `status`, another licence status
+ * than the list was asked for (the AER's filter not applied).
+ */
+export type LicenceRefusal = 'columns' | 'licence' | 'holder' | 'blank' | 'status';
+
+export interface LicenceRefused {
+  line: number;
+  reason: LicenceRefusal;
 }
 
 /**
  * The licences of one list and who holds each. A list whose header is not the one read on
- * 2026-11-23 is refused (thrown), as is a line of another status than the one asked for (the
- * filter not applied). Lines that cannot be read are counted, never guessed.
+ * 2026-11-23 is refused (thrown). Every line is read; each one that cannot be read is named in
+ * `refused` by its line and reason, nothing of it kept, and refuses the load (the owner,
+ * 2026-12-01). Empty lines at the very end are the file's ending.
  */
 export function readLicenceHolders(
   text: string,
   kind: LicenceKind,
   status: string | null = null,
-): { holders: LicenceHolder[]; skipped: number } {
+): { holders: LicenceHolder[]; refused: LicenceRefused[] } {
   const list = LISTS[kind];
   const lines = text.split(/\r?\n/);
   const first = lines[0] ?? '';
@@ -167,52 +196,122 @@ export function readLicenceHolders(
   ) {
     throw new Error(`The AER's ${kind} licence list does not have the header read on 2026-11-23.`);
   }
+  let last = lines.length;
+  while (last > 1 && (lines[last - 1] ?? '').trim() === '') last -= 1;
   const holders: LicenceHolder[] = [];
-  let skipped = 0;
-  for (const line of lines.slice(1)) {
-    if (line.trim() === '') continue;
-    const fields = csvFields(line.trimEnd());
-    const licence = fields?.[0]?.trim() ?? '';
-    const holder = HOLDER.exec(fields?.[list.holder]?.trim() ?? '');
-    const lineStatus = fields?.[list.status]?.trim() ?? '';
-    if (fields?.length !== list.header.length || !list.licence.test(licence) || !holder) {
-      skipped += 1;
+  const refused: LicenceRefused[] = [];
+  for (let index = 1; index < last; index += 1) {
+    const line = index + 1;
+    const content = lines[index] ?? '';
+    if (content.trim() === '') {
+      refused.push({ line, reason: 'blank' });
       continue;
     }
+    const fields = csvFields(content.trimEnd());
+    if (fields?.length !== list.header.length) {
+      refused.push({ line, reason: 'columns' });
+      continue;
+    }
+    const licence = fields[0]?.trim() ?? '';
+    if (!list.licence.test(licence)) {
+      refused.push({ line, reason: 'licence' });
+      continue;
+    }
+    const holder = HOLDER.exec(fields[list.holder]?.trim() ?? '');
+    if (!holder) {
+      refused.push({ line, reason: 'holder' });
+      continue;
+    }
+    const lineStatus = fields[list.status]?.trim() ?? '';
     if (status !== null && lineStatus !== status) {
-      throw new Error(
-        `The AER's ${kind} licence list asked for status ${status} gave another status: the filter was not applied.`,
-      );
+      refused.push({ line, reason: 'status' });
+      continue;
     }
     holders.push({
       licence,
       baCode: holder[2] ?? '',
       name: (holder[1] ?? '').trim(),
       status: lineStatus,
+      line,
     });
   }
-  return { holders, skipped };
+  return { holders, refused };
+}
+
+/** A list as the loader names it: "well list Issued", "facility list". */
+export function licenceListName(kind: LicenceKind, status: string | null): string {
+  return `${kind} list${status === null ? '' : ` ${status}`}`;
+}
+
+/** A licence found under a second company: where it is, and where it was first found. */
+export interface LicenceTwice {
+  list: string;
+  line: number;
+  firstList: string;
+  firstLine: number;
 }
 
 /**
- * Who holds each licence of a kind, from every list read for it. A licence listed twice under
- * different companies is left out (ambiguous) and counted.
+ * Who holds each licence of a kind, from every list read for it. A licence listed again under the
+ * same company is the same reading; under another company it cannot be read (F-379-4), and each
+ * such appearance is named in `twice` by both lists and lines, nothing of the record kept.
  */
-export function holdingsOf(lists: readonly (readonly LicenceHolder[])[]): {
+export function holdingsOf(lists: readonly { list: string; holders: readonly LicenceHolder[] }[]): {
   holdings: Map<string, string>;
-  ambiguous: number;
+  twice: LicenceTwice[];
 } {
   const holdings = new Map<string, string>();
-  const ambiguousLicences = new Set<string>();
-  for (const list of lists) {
-    for (const h of list) {
+  const first = new Map<string, { list: string; line: number }>();
+  const twice: LicenceTwice[] = [];
+  for (const { list, holders } of lists) {
+    for (const h of holders) {
       const held = holdings.get(h.licence);
-      if (held !== undefined && held !== h.baCode) ambiguousLicences.add(h.licence);
-      else holdings.set(h.licence, h.baCode);
+      const where = first.get(h.licence);
+      if (held === undefined || where === undefined) {
+        holdings.set(h.licence, h.baCode);
+        first.set(h.licence, { list, line: h.line });
+      } else if (held !== h.baCode) {
+        twice.push({ list, line: h.line, firstList: where.list, firstLine: where.line });
+      }
     }
   }
-  for (const licence of ambiguousLicences) holdings.delete(licence);
-  return { holdings, ambiguous: ambiguousLicences.size };
+  return { holdings, twice };
+}
+
+/** Refused records named in the log; the rest are counted. */
+export const LICENCE_REFUSED_NAMED = 20;
+
+/**
+ * The records of the day's lists that cannot be read, as the loader's refusal names them: how
+ * many, each reason's count, then each by list, line and reason, up to `LICENCE_REFUSED_NAMED`,
+ * and "and N more". Nothing of a record.
+ */
+export function licenceRefusedText(
+  refused: readonly { list: string; line: number; reason: LicenceRefusal }[],
+  twice: readonly LicenceTwice[],
+): string {
+  const items = [
+    ...refused.map((r) => ({
+      reason: r.reason,
+      text: `${r.list} line ${String(r.line)} (${r.reason})`,
+    })),
+    ...twice.map((t) => ({
+      reason: 'another company',
+      text: `${t.list} line ${String(t.line)} (another company than ${t.firstList} line ${String(t.firstLine)})`,
+    })),
+  ];
+  const reasons = [...new Set(items.map((i) => i.reason))]
+    .map((why) => `${why}: ${String(items.filter((i) => i.reason === why).length)}`)
+    .join(', ');
+  const named = items
+    .slice(0, LICENCE_REFUSED_NAMED)
+    .map((i) => i.text)
+    .join('; ');
+  const more =
+    items.length > LICENCE_REFUSED_NAMED
+      ? `, and ${String(items.length - LICENCE_REFUSED_NAMED)} more`
+      : '';
+  return `${String(items.length)} licence record(s) cannot be read (${reasons}): ${named}${more}`;
 }
 
 export interface HolderChange {

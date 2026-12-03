@@ -5,6 +5,8 @@
 //   node --experimental-strip-types scripts/load-licences.js fetch <dir>
 //     fetches the AER's well (a status at a time), facility and pipeline licence lists, reads
 //     who holds each licence (packages/domain/src/licenceHolders.ts) and writes <dir>/today.json.
+//     A line it cannot read, or a licence under two companies, refuses the day's load, named by
+//     its list, line and reason, never by what it holds (F-379-4).
 //
 //   node --experimental-strip-types scripts/load-licences.js sql <today.json> <holdings.csv> \
 //       <previous-load-id> <grain-bytes> [accept-large] > load.sql
@@ -24,7 +26,9 @@ import {
   compareHoldings,
   holdingsOf,
   LICENCE_KINDS,
+  licenceListName,
   licenceListRequests,
+  licenceRefusedText,
   readLicenceHolders,
 } from '../packages/domain/src/licenceHolders.ts';
 import { beginLoad } from './review-migration-lock.js';
@@ -69,43 +73,80 @@ export function albertaDay(now = new Date()) {
   return new Date(now.getTime() - 6 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-async function fetchAll(dir) {
-  mkdirSync(dir, { recursive: true });
-  const lists = { well: [], facility: [], pipeline: [] };
+/**
+ * The day's reading from the lists' texts, in the order of licenceListRequests: today's holders
+ * and names, or why nothing is loaded. Every list is read before any refusal, so the refusal
+ * names what each one cannot read (F-379-4).
+ */
+export function readDay(lists, day) {
+  const byKind = { well: [], facility: [], pipeline: [] };
   const names = {};
-  let skipped = 0;
-  for (const request of licenceListRequests()) {
+  const refused = [];
+  const counts = [];
+  for (const { kind, status, text } of lists) {
+    const list = licenceListName(kind, status);
     let read;
     try {
-      read = readLicenceHolders(await download(request.url), request.kind, request.status);
+      read = readLicenceHolders(text, kind, status);
     } catch (error) {
-      const what = `${request.kind}${request.status ? ` (${request.status})` : ''}`;
-      fail(
-        `The AER's ${what} licence list could not be read (${error instanceof Error ? error.message : String(error)}): nothing was loaded.`,
-        2,
-      );
+      return {
+        code: 2,
+        message: `The AER's ${list} could not be read (${error instanceof Error ? error.message : String(error)}): nothing was loaded.`,
+      };
     }
-    console.error(
-      `${request.kind}${request.status ? ` ${request.status}` : ''}: ${String(read.holders.length)} licences, ${String(read.skipped)} lines unreadable.`,
+    counts.push(
+      `${list}: ${String(read.holders.length)} licences read, ${String(read.refused.length)} lines cannot be read.`,
     );
-    lists[request.kind].push(read.holders);
-    skipped += read.skipped;
+    byKind[kind].push({ list, holders: read.holders });
+    for (const r of read.refused) refused.push({ list, ...r });
     for (const h of read.holders) names[h.baCode] = h.name;
   }
   const today = {};
-  let ambiguous = 0;
+  const twice = [];
   for (const kind of LICENCE_KINDS) {
-    const { holdings, ambiguous: twice } = holdingsOf(lists[kind]);
-    if (holdings.size < FEWEST[kind]) {
-      fail(`Only ${String(holdings.size)} ${kind} licences read: nothing was loaded.`, 3);
-    }
+    const { holdings, twice: again } = holdingsOf(byKind[kind]);
+    twice.push(...again);
     today[kind] = [...holdings];
-    ambiguous += twice;
   }
-  writeFileSync(
-    join(dir, 'today.json'),
-    JSON.stringify({ day: albertaDay(), today, names, skipped, ambiguous }),
-  );
+  if (refused.length > 0 || twice.length > 0) {
+    return {
+      code: 2,
+      counts,
+      message: `${licenceRefusedText(refused, twice)}; nothing was loaded.`,
+    };
+  }
+  for (const kind of LICENCE_KINDS) {
+    if (today[kind].length < FEWEST[kind]) {
+      return {
+        code: 3,
+        counts,
+        message: `Only ${String(today[kind].length)} ${kind} licences read: nothing was loaded.`,
+      };
+    }
+  }
+  // skipped and ambiguous stay in the load's record, always 0 now: a load with either is refused.
+  return { code: 0, counts, reading: { day, today, names, skipped: 0, ambiguous: 0 } };
+}
+
+async function fetchAll(dir) {
+  mkdirSync(dir, { recursive: true });
+  const lists = [];
+  for (const request of licenceListRequests()) {
+    let text;
+    try {
+      text = await download(request.url);
+    } catch (error) {
+      fail(
+        `The AER's ${licenceListName(request.kind, request.status)} could not be fetched (${error instanceof Error ? error.message : String(error)}): nothing was loaded.`,
+        2,
+      );
+    }
+    lists.push({ kind: request.kind, status: request.status, text });
+  }
+  const result = readDay(lists, albertaDay());
+  for (const line of result.counts ?? []) console.error(line);
+  if (result.code !== 0) fail(result.message, result.code);
+  writeFileSync(join(dir, 'today.json'), JSON.stringify(result.reading));
 }
 
 /** A value for COPY's CSV format: quoted, always on one line; null as an empty field. */
@@ -137,6 +178,14 @@ export function sqlFor(
   acceptLarge = false,
 ) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) fail('today.json has no day.');
+  // A reading from before F-379-4 left unreadable lines and licences under two companies out and
+  // went on; such a reading is not loaded.
+  if (skipped !== 0 || ambiguous !== 0) {
+    fail(
+      'today.json has lines that could not be read or licences under two companies: nothing was loaded.',
+      2,
+    );
+  }
   const first = previousLoadId === 0;
   const counts = {};
   const holdingLines = [];
