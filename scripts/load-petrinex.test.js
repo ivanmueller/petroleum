@@ -91,7 +91,7 @@ describe('load-petrinex.js', () => {
     );
     assert.match(
       out.stderr,
-      /2026-08: 1 of 3 wells produced; 2 lines of 2 wells could not be read \(volume not a number 1, hours over 744 1\)\./,
+      /2026-08: 1 of 3 wells produced; 2 lines of 2 wells could not be read \(volume not a number 1, hours over 744 1\): line 3 \(volume not a number\); line 4 \(hours over 744\)\./,
     );
     // Counts only: no figure, no UWI in the log.
     assert.doesNotMatch(out.stderr, /310|12x|9999|W4|W40/);
@@ -120,6 +120,35 @@ describe('load-petrinex.js', () => {
     assert.doesNotMatch(out.stderr, /310|12\.25|W4/);
   });
 
+  // F-379-5-R4-02 (the owner, 2026-12-03): a meridian letter in lower case is the same well,
+  // read with W and its line named; any other identifier not in the form still refuses.
+  test('month: a well identifier with its meridian in lower case is read as W, its line named', () => {
+    const lower = join(dir, 'lower.CSV');
+    writeFileSync(
+      lower,
+      [
+        HEADER,
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027w402,310.5,,744',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100112303027W402,120.25,,',
+      ].join('\n'),
+    );
+    const out = run('month', lower, '2026-08', uwis, notReadFile());
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, '00/11-23-030-27W4/2,2026-08-01,310.500,120.250,,,744\n');
+    assert.match(
+      out.stderr,
+      /2026-08: 1 of 2 wells produced; 0 lines of 0 wells could not be read; a well's meridian in lower case, read as W: line 2\.\n$/,
+    );
+    assert.doesNotMatch(out.stderr, /310|w402|W402/);
+    writeFileSync(
+      lower,
+      [HEADER, '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027w702,310.5,,744'].join('\n'),
+    );
+    const refused = run('month', lower, '2026-08', uwis, notReadFile());
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /2026-08: Line 2: a well's production whose well identifier/);
+  });
+
   // F-340: why lines could not be read, by kind, in fixed words and their order; never a value.
   test('month: the lines that could not be read are counted by kind, naming no value', () => {
     const marked = join(dir, 'marked.CSV');
@@ -138,9 +167,38 @@ describe('load-petrinex.js', () => {
     assert.equal(out.status, 0, out.stderr);
     assert.match(
       out.stderr,
-      /2026-08: 0 of 2 wells produced; 5 lines of 2 wells could not be read \(volume blank 1, volume negative 1, volume not a number 1, hours with leading zeros 1, hours with letters 1\)\.\n$/,
+      /2026-08: 0 of 2 wells produced; 5 lines of 2 wells could not be read \(volume blank 1, volume negative 1, volume not a number 1, hours with leading zeros 1, hours with letters 1\): line 2 \(volume blank\); line 3 \(volume not a number\); line 4 \(volume negative\); line 5 \(hours with letters\); line 6 \(hours with leading zeros\)\.\n$/,
     );
     assert.doesNotMatch(out.stderr, /MARKER|4\.5|0007|W4/);
+  });
+
+  // F-379-5: at most 20 lines named, the rest counted; a record cut short refuses the month.
+  test('month: names at most 20 lines, and refuses a record cut short by its line', () => {
+    const many = join(dir, 'many.CSV');
+    const blank = '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027W402,,,';
+    writeFileSync(many, [HEADER, ...Array.from({ length: 23 }, () => blank)].join('\n'));
+    const out = run('month', many, '2026-08', uwis, notReadFile());
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stderr, /: line 2 \(volume blank\); line 3 \(volume blank\);/);
+    assert.match(out.stderr, /line 21 \(volume blank\), and 3 more\.\n$/);
+    assert.doesNotMatch(out.stderr, /line 22/);
+
+    const cut = join(dir, 'cut.CSV');
+    writeFileSync(
+      cut,
+      [
+        HEADER,
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,OIL,WI,100112303027W402,310.5,,744',
+        '',
+        '2026-08,"EXAMPLE ENERGY, LTD.",PROD,GAS,WI,100012703027W400,2',
+      ].join('\n'),
+    );
+    const notRead = notReadFile();
+    const refused = run('month', cut, '2026-08', uwis, notRead);
+    assert.equal(refused.status, 1);
+    assert.equal(refused.stdout, '');
+    assert.equal(refused.stderr, "2026-08: Line 4: a record without its header's fields.\n");
+    assert.equal(readFileSync(notRead, 'utf8'), '');
   });
 
   test('month: without a not-read file, the run is refused', () => {
