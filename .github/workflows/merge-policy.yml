@@ -56,6 +56,17 @@ jobs:
       HEAD_REF: ${{ github.event.pull_request.head.ref }}
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
     steps:
+      # The repository is public (F-437): anyone can open a pull request from a fork, with a review
+      # register of their own making that this check cannot tell from one a review wrote. So a pull
+      # request whose branch is not in this repository fails here, before anything of it is read; a
+      # contribution worth taking is brought onto a branch of this repository and reviewed there.
+      # Approving a fork's workflows to run allows the run, never the merge (F-437-D1-01).
+      - name: Only a branch of this repository
+        run: |
+          if [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::This pull request comes from $HEAD_REPO, not from a branch of $REPO. Only a branch of this repository can merge."
+            exit 1
+          fi
       # Fails the check when the label is on and cannot be taken off (F-337-D1-01). The approval does
       # not rest on it: a label from before the push is refused by its time.
       - name: A push withdraws the owner's approval label

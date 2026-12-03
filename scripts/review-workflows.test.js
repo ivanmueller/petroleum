@@ -43,6 +43,32 @@ describe('merge workflows', () => {
     assert.match(text, /ref:[^\n]*github\.event\.repository\.default_branch/);
   });
 
+  // F-437-D1-01: the repository is public, so a fork's pull request could bring a review register of
+  // its own making. The first step fails the check for any branch not in this repository, before the
+  // pull request is checked out or anything of it is read.
+  test('the Merge policy fails first for a pull request from another repository', () => {
+    const text = workflows['merge-policy.yml'];
+    const steps = /^ {4}steps:\n([\s\S]*)/m.exec(text)?.[1] ?? '';
+    const first = /^ {6}- name: (.*)\n((?: {8}.*\n)*)/m.exec(steps);
+    assert.equal(first?.[1], 'Only a branch of this repository');
+    assert.doesNotMatch(first?.[2] ?? '', /^ {8}if:/m);
+    const script = (first?.[2] ?? '')
+      .replace(/^ {8}run: \|\n/, '')
+      .split('\n')
+      .map((line) => line.replace(/^ {10}/, ''))
+      .join('\n');
+    const run = (headRepo) =>
+      spawnSync('bash', ['-e', '-c', script], {
+        env: { PATH: process.env.PATH, REPO: 'o/r', HEAD_REPO: headRepo },
+        encoding: 'utf8',
+      });
+    const fork = run('someone/r');
+    assert.equal(fork.status, 1);
+    assert.match(fork.stdout, /::error::.*someone\/r/);
+    assert.equal(run('o/r').status, 0);
+    assert.equal(run('').status, 1);
+  });
+
   test('the Merge policy runs again when a pull request is pointed at another base', () => {
     assert.match(workflows['merge-policy.yml'], /types:\s*\[[^\]]*\bedited\b[^\]]*\]/);
   });
