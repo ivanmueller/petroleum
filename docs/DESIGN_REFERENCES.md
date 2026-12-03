@@ -2,7 +2,7 @@
 
 The products the design draws on, and how. Read the part needed before a screen or a component is drawn or built: find the piece in "Which reference for which piece", then read that reference's entry. `docs/SPECIFICATION.md` says what the product is for; `docs/DESIGN_SYSTEM.md` says what is already built; this file says where to look when neither has decided yet.
 
-**Status: drafted, the list not yet confirmed by the owner.** Nine references. Six are the names of the specification's section 10 but Novi Labs (Enverus, geoLOGIC, Bloomberg Terminal, Stripe, Figma); four the owner did not name (Felt, Linear, TradingView, GitHub), each for a piece that had no owner. "Considered and left out" says why Novi Labs is not here.
+**The list is the owner's (confirmed 2026-12-03).** Ten references. Five are names of the specification's section 10 (Enverus, geoLOGIC, Bloomberg Terminal, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon). "Considered and left out" says why Novi Labs is not here.
 
 ## How this file is used
 
@@ -42,6 +42,7 @@ A session may open a listed address to study a pattern while it designs. It keep
 | Numbers, prices, dense comparison, small charts inside rows | Bloomberg | |
 | Full charts: production curves, price history, comparing series | TradingView | Enverus (what the axes mean) |
 | The home page, alerts and their email | GitHub | Linear |
+| A component's parts, sizes and states; spacing and type steps in the style sheet | Carbon | Stripe |
 | The phone version | Felt (map), Linear (lists) | |
 | Source lines and dates | None: rule 4 of `AGENTS.md` | |
 
@@ -210,6 +211,26 @@ A session may open a listed address to study a pattern while it designs. It keep
 **Look at:**
 - `docs.github.com/en/subscriptions-and-notifications`: the inbox, its filters, following and the email, each shown.
 - `primer.style`: its public design system, for the parts of a list, a count and an empty inbox.
+
+## 10. Carbon (IBM's design system): components and the style sheet
+
+**Its job:** how a component is put together before it is styled: its parts, its sizes, every state it can be in, and the steps of spacing and type behind the style sheet. It is published to be drawn from, and the interface's typeface (IBM Plex) is from the same house. What the tokens are called and what the colours are stays ours (`docs/DESIGN_SYSTEM.md`).
+
+**Take:**
+- Each component described the same way before it is built: its parts named, its sizes, and its states (resting, hover, focus, pressed, disabled, read only, invalid, loading), so none is forgotten.
+- Three heights for controls and rows (compact, regular, roomy) from one scale, so a dense table and a form use the same pieces.
+- Spacing and type as a short ladder of steps, with a stated use for each step.
+- For each component, its keyboard keys and what a screen reader hears, written down with it.
+- When to use a component and when not, in a line each.
+
+**Leave:** its colours, themes and icons (ours are in the tokens); its code packages (a dependency is a decision of its own); the look of an IBM product.
+
+**Look at:**
+- `carbondesignsystem.com/components/overview/components`: every component, each with its usage, style and accessibility pages.
+- `carbondesignsystem.com/components/data-table/usage`: the table's parts, row heights and states.
+- `carbondesignsystem.com/elements/spacing/overview`: the spacing ladder and its uses.
+- `carbondesignsystem.com/guidelines/accessibility/overview`: its accessibility guidance.
+- `carbondesignsystem.com/patterns/overview`: patterns built from several components (filtering, empty states, loading).
 
 ## Considered and left out
 
