@@ -8,7 +8,7 @@ The products the design draws on, and how. Read the part needed before a screen 
 
 1. **Each reference has one job.** The products disagree with one another. So each one is the authority for one part of the product and has no say in the others. Nobody averages them.
 2. **The order when things disagree:** `AGENTS.md` and the specification; then `docs/DESIGN_SYSTEM.md` (what is built wins over what is admired); then the industry's convention, wherever the question is what something *means* (a symbol, a unit, a term, a chart's axes); then the reference that owns the piece.
-3. **Ideas are taken, nothing else.** No name, logo, layout, artwork, icon, colour value or wording of theirs is copied (specification, section 10). No screenshot of another product goes into Git, a prompt or a pull request. This file describes patterns in our own words and points at public pages.
+3. **Ideas are taken, nothing else.** No name, logo, layout, artwork, icon, colour value or wording of theirs is copied into the product (specification, section 10). This file describes patterns in our own words and points at public pages. A picture of a reference's screen is for looking at, and is kept or shown only as "Pictures" below allows (F-417).
 4. **A pattern is decided once.** When a pattern from here is built, it becomes a component or a rule in `docs/DESIGN_SYSTEM.md`, and from then on that file is the answer. This file is for decisions not yet made.
 5. **The pull request says which.** A pull request for a new screen or component names the reference and the pattern it followed, or says why it followed none.
 6. **Nothing here is a fact about the data.** What a publisher's field means comes from the publisher's file (rule 6), never from how another product shows it.
@@ -22,7 +22,22 @@ A reference is a company; under "Look at" it has **several sources**, each a pub
 - **The product itself,** where a public page or a free look exists.
 - **Its changelog, gallery or videos:** how a pattern looks in use, and what it changed its mind about.
 
-A session may open a listed address to study a pattern while it designs. It keeps nothing: no image, no copied text, no file. An address marked **by a person** refuses automated reading; the owner looks, and tells the session what was seen. The addresses were checked on 2026-12-03; one that has moved is corrected in the pull request that finds it. A source is added to an entry by any pull request that used it; a reference is added only by the rule under "Changing this file".
+A session may open a listed address to study a pattern while it designs. It keeps no copied text and no file, and no image but a picture kept as "Pictures" below allows. An address marked **by a person** refuses automated reading: a session takes no picture of it; the owner looks, and tells the session what was seen or supplies a picture. The addresses were checked on 2026-12-03; one that has moved is corrected in the pull request that finds it. A source is added to an entry by any pull request that used it; a reference is added only by the rule under "Changing this file".
+
+## Pictures
+
+Pictures of the references' screens may be shown to a session and kept in Git (the owner, 2026-12-03, F-417). This is the one exception to rule 2 of `AGENTS.md`, and it is narrow.
+
+**Where.** In Git only under `docs/design/references/<reference>/`, each picture with its row in `docs/design/references/README.md`, which holds the form and the limits. In the chat, when a screen is being designed. Never under `apps/web/public/` or anywhere served or bundled with the app, and never in a pull request's description, a comment, a register, a plan or a log.
+
+**What a picture may show.** What the other product's screen shows: public or demonstration content, the wells, companies and land on a map or in a table of an oil and gas tool among it.
+
+**What it may not show,** whatever the product:
+- Anything from this platform's own database, or a screen of ours with loaded data. Our own screens are pictured with made-up records (rule 2, as before).
+- Private content of anyone's workspace or account: a private repository, issue, message, customer, payment, design file or saved work. A signed-in screen is pictured on public or demonstration content, or not at all.
+- A person's name, e-mail address, picture or account, and any key, token or address of an internal system.
+
+**Who takes it.** A session captures only public pages that allow it. A picture from behind a sign-in comes only from the owner, who holds the subscription and answers for its terms, and who gives it already cleaned: what may not be shown is cropped out **before** the picture is first put in the chat or committed, because a picture once committed stays in Git's history even after it is replaced. A session that sees any of it in a picture given to it says so and does not commit it.
 
 ## Which reference for which piece
 
