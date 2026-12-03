@@ -8,7 +8,7 @@ Standing facts every task respects:
 - **The other platform's code is still in the tree** until step 2 of the plan removes it. Do not build on it, extend it or fix it here.
 - **No connection to the other platform, ever:** not its names, addresses, Worker, databases, sign-in, keys or secrets. The copied files that still name them are the ones switched off, or are rewritten in step 2.
 - **Everything in the copy counts as unreviewed** until its review section is done (the audits below). "It was already there" excuses nothing in the data layer.
-- **The repository is public** (F-437): its history, pull requests and Actions logs are open to anyone. The Merge policy fails a pull request from a fork.
+- **The repository is public** (F-437): its history, pull requests and Actions logs are open to anyone. A fork's pull request never runs or merges.
 - **The platform serves one person, the owner, until the owner ends that** (owner-only mode, below).
 - **The process is strict:** Codex reviews, four tiers, the owner's approval for governance. There is no light process here.
 

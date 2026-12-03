@@ -60,7 +60,8 @@ jobs:
       # register of their own making that this check cannot tell from one a review wrote. So a pull
       # request whose branch is not in this repository fails here, before anything of it is read; a
       # contribution worth taking is brought onto a branch of this repository and reviewed there.
-      # Approving a fork's workflows to run allows the run, never the merge (F-437-D1-01).
+      # A fork's workflows are never approved to run: a run of the fork's own files could report a
+      # passing check of this name, which the ruleset cannot tell from this one (F-437-R1-01).
       - name: Only a branch of this repository
         run: |
           if [ "$HEAD_REPO" != "$REPO" ]; then
