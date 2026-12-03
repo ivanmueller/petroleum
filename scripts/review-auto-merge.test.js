@@ -79,6 +79,7 @@ function world(options = {}) {
     reruns: [],
     runLookups: [],
     afterReads: 0,
+    fetchesAfterRerun: 0,
   };
   const currentPull = () => {
     let base = state.pulls[Math.min(state.reads, state.pulls.length - 1)];
@@ -110,7 +111,13 @@ function world(options = {}) {
         return options.remote ?? `https://github.com/${REPO}.git\n`;
       if (key === 'rev-parse HEAD') return `${options.head ?? SHA}\n`;
       if (key === 'status --porcelain') return options.dirty ? ' M file.js\n' : '';
-      if (key === 'fetch --quiet origin main') return '';
+      if (key === 'fetch --quiet origin main') {
+        if (state.reruns.length) {
+          state.fetchesAfterRerun += 1;
+          if (options.fetchFailsAfterRerun) throw new Error('fatal: unable to access');
+        }
+        return '';
+      }
       if (key === `merge-base --is-ancestor origin/main ${SHA}`) {
         if (options.missesMain) throw new Error('exit 1');
         if (options.mainMovesDuringRestart && state.reruns.length) throw new Error('exit 1');
@@ -879,6 +886,29 @@ describe('a pull request GitHub could merge now: the Merge policy restarted (F-3
       assert.match(result.err, /not this pull request's alone/);
       assert.equal(result.state.reruns.length, 0);
     }
+  });
+
+  test('retargeted during the fetch of main, same head: the read after it refuses (F-393-R2-01)', async () => {
+    const result = await ask(
+      ready({
+        afterRerun: [
+          { mergeable_state: 'blocked' },
+          { mergeable_state: 'blocked', base: { ref: 'side', repo: { full_name: REPO } } },
+        ],
+      }),
+    );
+    assert.equal(result.code, 1);
+    assert.match(result.err, /not into main/);
+    assert.equal(result.state.fetchesAfterRerun, 1);
+    assert.equal(result.state.requests.length, 0);
+  });
+
+  test('main cannot be read again after the restart: exit 6, never "behind" (F-393-R2-02)', async () => {
+    const result = await ask(ready({ fetchFailsAfterRerun: true }));
+    assert.equal(result.code, 6);
+    assert.match(result.err, /main's tip could not be read again/);
+    assert.doesNotMatch(result.err, /behind main/);
+    assert.equal(result.state.requests.length, 0);
   });
 
   test('a new head or a conflict while waiting: refused, nothing asked', async () => {

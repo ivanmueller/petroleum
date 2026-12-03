@@ -681,16 +681,28 @@ async function restartPolicy({ io, repo, number, sha, ref, readPullRequest, behi
       const now = nextStep(pr.mergeable_state);
       if (now === 'wait') {
         // main may have moved while the check restarted: GitHub can say blocked for the pending
-        // check while the head is behind too (F-393-R1-01). Read main's tip again first.
-        let containsMain = true;
+        // check while the head is behind too (F-393-R1-01). Read main's tip again first; a failed
+        // read is not "behind" (F-393-R2-02).
         try {
           io.git(['fetch', '--quiet', 'origin', 'main']);
+        } catch (error) {
+          throw new Refusal(
+            `the Merge policy was restarted, but main's tip could not be read again (${String(error.message).split('\n')[0]}): run this again in a minute.`,
+            6,
+          );
+        }
+        let containsMain = true;
+        try {
           io.git(['merge-base', '--is-ancestor', 'origin/main', sha]);
         } catch {
           containsMain = false;
         }
         if (!containsMain) throw behind(pr);
-        return pr;
+        // The pull request read last, after the fetch, is the one asked for (F-393-D1-02,
+        // F-393-R2-01): still into main, at the checked head, waiting.
+        const latest = fresh();
+        if (latest && nextStep(latest.mergeable_state) === 'wait') return latest;
+        continue;
       }
       if (now === 'behind') throw behind(pr);
       if (now === 'dirty') throw new Refusal('it conflicts with main.');
