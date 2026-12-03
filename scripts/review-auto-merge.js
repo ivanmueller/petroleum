@@ -249,9 +249,11 @@ async function ask(args, io) {
   const pr = readPullRequest();
   const problem = pullRequestProblem(pr, repo, number);
   if (problem) throw new Refusal(problem);
+  // Whether the owner allowed a round beyond the limit (step 3); the refusal as behind says so.
+  let extraRound = false;
   const behind = (state) =>
     new Refusal(
-      `#${number} is behind main${state.auto_merge ? ' (automatic merging is on, and cannot merge it so)' : ''}: bring origin/main into the branch (git fetch origin main, git merge origin/main; never a rebase), run the evidence check, push, and run this again.`,
+      `#${number} is behind main${state.auto_merge ? ' (automatic merging is on, and cannot merge it so)' : ''}: bring origin/main into the branch (git fetch origin main, git merge origin/main; never a rebase), ${extraRound ? 'push, and run this again: its own evidence check reads the label owner-approved-extra-review-round, which the evidence check run by hand cannot (F-396-R1-01)' : 'run the evidence check, push, and run this again'}.`,
     );
   // Automatic merging already on is answered only at the end, after every check and after main was
   // fetched: GitHub may not say "behind" yet, or may say "blocked" for a pending check as well
@@ -278,7 +280,6 @@ async function ask(args, io) {
     '--jq',
     '.[].name',
   ]);
-  let extraRound = false;
   if (labels.includes(EXTRA_ROUND_LABEL)) {
     const timeline = read(`the timeline of #${number}`, () =>
       io

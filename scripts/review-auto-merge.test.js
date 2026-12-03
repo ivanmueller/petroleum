@@ -692,6 +692,14 @@ describe("the owner's leave for a round beyond the limit (F-396)", () => {
     assert.deepEqual(none.state.gates, [{ sha: SHA, ownerApprovedExtraRound: false }]);
   });
 
+  test('behind main with the leave: told to push and run the script, not the evidence check by hand', async () => {
+    const result = await ask({ labels: [LABEL], timeline: [added()], missesMain: true });
+    assert.equal(result.code, 1);
+    assert.match(result.err, /push, and run this again: its own evidence check reads the label/);
+    const plain = await ask({ missesMain: true });
+    assert.match(plain.err, /run the evidence check, push, and run this again/);
+  });
+
   test('no label: the timeline is not read, and the check runs as before', async () => {
     const result = await ask({ labels: ['owner-approved-merge'] });
     assert.equal(result.code, 0, result.err);
