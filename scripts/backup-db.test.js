@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { Readable } from 'node:stream';
 import { describe, test } from 'node:test';
-import { setTimeout } from 'node:timers';
 
 import { run } from './backup-db.js';
 
@@ -19,14 +18,20 @@ describe('run() with input', () => {
     assert.match(r.stderr, /the input could not be written in full/);
   });
 
-  test('a child that exits before a delayed source sends anything is a failure', async () => {
-    const delayed = new Readable({
+  test('a child that exits before a source sends anything is a failure', async () => {
+    // The source stays open, sending nothing, until the child has gone: the order is fixed, with
+    // no startup deadline.
+    const silent = new Readable({
       read() {
-        setTimeout(() => this.push(null), 300);
+        // Sends nothing until destroyed.
       },
     });
-    const r = await run(node, ['-e', 'process.exit(0)'], { input: delayed });
-    assert.notEqual(r.code, 0);
+    try {
+      const r = await run(node, ['-e', 'process.exit(0)'], { input: silent });
+      assert.notEqual(r.code, 0);
+    } finally {
+      silent.destroy();
+    }
   });
 
   test('a source that fails is a failure, and the child is ended', async () => {
