@@ -997,7 +997,12 @@ export function layerRoutes(backend: LayerBackend) {
       if (org === null) return apiError(c, 403, 'FORBIDDEN', NOT_MEMBER);
       const layers = await db.listMapLayers(ctx, org);
       if (layers === null) return apiError(c, 403, 'FORBIDDEN', NOT_MEMBER);
-      return c.json({ layers } satisfies MapLayerList);
+      // A page opened before F-432 reads each layer's terms as text: it is given empty ones, so
+      // its forms still open (they then wait for terms; a reload brings the page without them).
+      // No terms are answered (F-432-R1-03).
+      return c.json({
+        layers: layers.map((layer) => ({ ...layer, termsUrl: '', termsNote: '' })),
+      } satisfies MapLayerList);
     });
   });
 
@@ -1112,8 +1117,9 @@ export function layerRoutes(backend: LayerBackend) {
     if (!body.ok) return body.response;
     const parsed = createMapLayerSchema.safeParse(body.value);
     if (!parsed.success) {
-      return apiError(c, 422, 'VALIDATION_FAILED', 'Fill in the name, source, terms and colours.');
+      return apiError(c, 422, 'VALIDATION_FAILED', 'Fill in the name, source and colours.');
     }
+    // Terms an older page still sends are not kept (F-432).
     const input = parsed.data;
     if (
       (input.source === 'file' && !features.files) ||
@@ -1125,8 +1131,6 @@ export function layerRoutes(backend: LayerBackend) {
     const details = {
       name: input.name,
       sourceName: input.sourceName,
-      termsUrl: input.termsUrl,
-      termsNote: input.termsNote,
       colour: input.colour,
       colourField: input.colourField,
       colours: input.colourField === null ? [] : input.colours,
@@ -1268,13 +1272,16 @@ export function layerRoutes(backend: LayerBackend) {
     if (!body.ok) return body.response;
     const parsed = updateMapLayerSchema.safeParse(body.value);
     if (!parsed.success) {
-      return apiError(c, 422, 'VALIDATION_FAILED', 'Fill in the name, source, terms and colours.');
+      return apiError(c, 422, 'VALIDATION_FAILED', 'Fill in the name, source and colours.');
     }
+    // Terms an older page still sends are neither kept nor changed (F-432).
     const { version, ...changes } = parsed.data;
+    delete changes.termsUrl;
+    delete changes.termsNote;
     // Whether the layer is on when the map opens is changed only where an admin chooses it
     // (F-247): there it is always sent, elsewhere never.
     if ((changes.mapVisible !== undefined) !== features.defaultChangeable) {
-      return apiError(c, 422, 'VALIDATION_FAILED', 'Fill in the name, source, terms and colours.');
+      return apiError(c, 422, 'VALIDATION_FAILED', 'Fill in the name, source and colours.');
     }
     return backend.run(c, async (db, ctx) => {
       const current = await db.getMapLayerSource(ctx, id);

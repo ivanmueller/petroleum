@@ -41,8 +41,6 @@ function layer(changes: Partial<NewMapLayer> = {}): NewMapLayer {
     wmsLayers: null,
     idField: 'OBJECTID',
     sourceName: 'Synthetic publisher',
-    termsUrl: 'https://example.com/terms',
-    termsNote: 'Open licence.',
     colour: '#2f6baa',
     colourField: 'STATUS',
     colours: [['Active', '#e6194b']],
@@ -83,8 +81,6 @@ describe('oil and gas map layers as petro_api', () => {
         url: SERVICE,
         wmsLayers: null,
         sourceName: 'Synthetic publisher',
-        termsUrl: 'https://example.com/terms',
-        termsNote: 'Open licence.',
         colour: '#2f6baa',
         colourField: 'STATUS',
         colours: [['Active', '#e6194b']],
@@ -195,34 +191,65 @@ describe('oil and gas map layers as petro_api', () => {
     expect((await db.listLayers(admin))[0]).toMatchObject({ name: 'Renamed', mapVisible: true });
   });
 
-  // F-247-2-R1-02: the API takes a terms link in either case; so does the table.
-  it('keeps a terms link with capital letters, added or changed', async () => {
+  /** A layer's recorded terms, read as the table keeps them, as its organization's member. */
+  async function termsOf(ctx: PetroleumContext, id: string) {
+    return sql.begin(async (tx) => {
+      await tx`select set_config('petro.user_id', ${ctx.userId}, true),
+                      set_config('petro.organization_id', ${ctx.organizationId}, true),
+                      set_config('petro.member_role', ${ctx.role}, true),
+                      set_config('petro.request_id', ${ctx.requestId}, true)`;
+      const [row] = await tx<{ terms_url: string | null; terms_note: string | null }[]>`
+        select terms_url, terms_note from petro.map_layers where id = ${id}`;
+      return row;
+    });
+  }
+
+  // F-432: a layer is added without terms, and a change leaves terms recorded before as they were.
+  it('adds a layer without terms, and keeps the terms an older layer was added with', async () => {
     const admin = member('org_admin');
-    const termsUrl = 'HTTPS://Example.COM/Terms';
-    const id = await added(admin, { termsUrl });
-    const [kept] = await db.listLayers(admin);
-    expect(kept?.termsUrl).toBe(termsUrl);
-    const other = 'https://EXAMPLE.com/Licence';
-    expect(
-      await db.updateLayer(admin, id, kept?.version ?? '', layer({ termsUrl: other })),
-    ).toEqual({ status: 'saved', id });
-    expect((await db.listLayers(admin))[0]?.termsUrl).toBe(other);
+    const id = await added(admin);
+    expect(await termsOf(admin, id)).toEqual({ terms_url: null, terms_note: null });
+    expect((await db.listLayers(admin))[0]).not.toHaveProperty('termsUrl');
+    // A layer added before F-432, with its terms (as petro_api may still write them).
+    const older = await sql.begin(async (tx) => {
+      await tx`select set_config('petro.user_id', ${admin.userId}, true),
+                      set_config('petro.organization_id', ${admin.organizationId}, true),
+                      set_config('petro.member_role', 'org_admin', true),
+                      set_config('petro.request_id', ${admin.requestId}, true)`;
+      const [row] = await tx<{ id: string }[]>`
+        insert into petro.map_layers (organization_id, name, kind, source_url, source_name,
+          terms_url, terms_note, colour, created_by, updated_by)
+        values (${admin.organizationId}, 'Older', 'arcgis_features', ${SERVICE},
+          'Synthetic publisher', 'https://example.com/terms', 'Open licence.', '#2f6baa',
+          ${admin.userId}, ${admin.userId})
+        returning id`;
+      return row?.id ?? '';
+    });
+    const version = (await db.listLayers(admin)).find((l) => l.id === older)?.version ?? '';
+    expect(await db.updateLayer(admin, older, version, layer({ name: 'Older, renamed' }))).toEqual({
+      status: 'saved',
+      id: older,
+    });
+    expect(await termsOf(admin, older)).toEqual({
+      terms_url: 'https://example.com/terms',
+      terms_note: 'Open licence.',
+    });
   });
 
   it('names a value the table’s checks refuse, and keeps nothing of it', async () => {
     const admin = member('org_admin');
-    // A control character in the link: the API's own check lets it through.
+    // A source name with spaces around it: the API trims it, the table refuses it.
     await expect(
-      db.createLayer(admin, layer({ termsUrl: 'https://example.com/a\u0001b' })),
+      db.createLayer(admin, layer({ sourceName: ' Synthetic publisher ' })),
     ).rejects.toBeInstanceOf(LayerRefusedError);
     expect(await db.listLayers(admin)).toEqual([]);
     const id = await added(admin);
     const version = (await db.listLayers(admin))[0]?.version ?? '';
     await expect(
-      db.updateLayer(admin, id, version, layer({ termsUrl: 'https://example.com/a\u0001b' })),
+      db.updateLayer(admin, id, version, layer({ sourceName: ' Synthetic publisher ' })),
     ).rejects.toBeInstanceOf(LayerRefusedError);
     expect((await db.listLayers(admin))[0]).toMatchObject({
-      termsUrl: 'https://example.com/terms',
+      sourceName: 'Synthetic publisher',
       version,
     });
   });

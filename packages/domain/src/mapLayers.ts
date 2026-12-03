@@ -229,14 +229,12 @@ const colourList = z
 const layerDetails = {
   name: label(200),
   sourceName: label(200),
-  /** A link to the source's terms of use (http or https). */
-  termsUrl: z
-    .string()
-    .trim()
-    .max(MAX_LAYER_URL_LENGTH)
-    .regex(/^https?:\/\/[a-z0-9.-]+\.[a-z]{2,63}(\/\S*)?$/i, 'must be a web address'),
-  /** What the terms allow, in a few words. */
-  termsNote: label(2000),
+  /**
+   * A layer is no longer asked for its terms (F-432; the owner, 2026-12-03). A page opened before
+   * that still sends them: taken, never stored or changed (F-432-D1-03).
+   */
+  termsUrl: z.string().max(MAX_LAYER_URL_LENGTH).optional(),
+  termsNote: z.string().max(2000).optional(),
   colour: z.string().regex(HEX),
   colourField: z.string().regex(FIELD).nullable(),
   colours: colourList,
@@ -391,8 +389,6 @@ export interface MapLayerView {
   url: string | null;
   wmsLayers: string | null;
   sourceName: string;
-  termsUrl: string;
-  termsNote: string;
   colour: string;
   colourField: string | null;
   colours: [string, string][];

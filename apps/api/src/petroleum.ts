@@ -76,6 +76,8 @@ import { layerRoutes, type LayerBackend, type LayerDatabase } from './map-layers
 import type { MapLayerWrite } from './map-layers-db';
 import {
   LayerRefusedError,
+  LayersNotReadyError,
+  MAP_LAYERS_SCHEMA_VERSION,
   PETROLEUM_SCHEMA_VERSION,
   TooManyLayersError,
   type PetroleumContext,
@@ -259,12 +261,20 @@ async function withPetroleumCalls(
         'The map has the most layers it can keep. Remove one before adding another.',
       );
     }
+    if (error instanceof LayersNotReadyError) {
+      return apiError(
+        c,
+        503,
+        'PETROLEUM_NOT_READY',
+        'The oil and gas database is being updated. Try again in a few minutes.',
+      );
+    }
     if (error instanceof LayerRefusedError) {
       return apiError(
         c,
         422,
         'VALIDATION_FAILED',
-        'The map layer was not saved: check its name, source, terms and colours.',
+        'The map layer was not saved: check its name, source and colours.',
       );
     }
     if (!(error instanceof PetroleumFailure)) throw error;
@@ -419,10 +429,16 @@ export function petroleumLayerBackend(
                   ? call((db) => db.listLayers(who))
                   : Promise.resolve(null),
               getMapLayerSource: (_ctx, id) => call((db) => db.layerSource(who, id)),
-              createMapLayer: (_ctx, organization, layer) =>
-                organization === organizationId
-                  ? asAdmin(() => call((db) => db.createLayer(who, layer)))
-                  : Promise.resolve({ status: 'forbidden' }),
+              createMapLayer: async (_ctx, organization, layer) => {
+                if (organization !== organizationId) return { status: 'forbidden' };
+                // A layer without terms is taken only from this version (F-432), asked before
+                // the admin role is read again, so the write still follows that read at once
+                // (F-432-R1-01).
+                if ((await call((db) => db.schemaVersion())) < MAP_LAYERS_SCHEMA_VERSION) {
+                  throw new LayersNotReadyError();
+                }
+                return asAdmin(() => call((db) => db.createLayer(who, layer)));
+              },
               updateMapLayer: (_ctx, id, version, changes) =>
                 asAdmin(() => call((db) => db.updateLayer(who, id, version, changes))),
               removeMapLayer: (_ctx, id, version) =>

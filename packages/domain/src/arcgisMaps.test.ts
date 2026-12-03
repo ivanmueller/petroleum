@@ -4,7 +4,7 @@ import {
   arcgisPlainText,
   featureSetToGeoJSON,
   itemLayerDrawing,
-  itemTerms,
+  itemSource,
   mapOfApp,
   neverShown,
   parseArcgisMapLink,
@@ -74,20 +74,16 @@ describe('items', () => {
       credits: 'Synthetic Board',
       licence: 'Public domain & free to use.',
     });
-    expect(info && itemTerms(info)).toEqual({
-      sourceName: 'Synthetic Board',
-      termsUrl: `https://www.arcgis.com/home/item.html?id=${ID}`,
-      termsNote: 'Public domain & free to use.',
-    });
+    // No terms are taken from the item (F-432): its source only.
+    expect(info && itemSource(info)).toEqual({ sourceName: 'Synthetic Board' });
     expect(readItemInfo({ error: { code: 403 } })).toBeNull();
     expect(readItemInfo({ id: '../x', type: 'Web Map' })).toBeNull();
   });
 
-  it('says when no terms are stated, and cuts long text', () => {
+  it('names the map as its source when no credits are stated, and cuts long text', () => {
     const info = readItemInfo({ id: ID, title: 'M', type: 'Web Map', owner: 'pub' });
-    expect(info && itemTerms(info).termsNote).toBe('No terms are stated on the map’s ArcGIS page.');
     expect(info?.credits).toBeNull();
-    expect(info && itemTerms(info).sourceName).toBe('M (ArcGIS Online)');
+    expect(info && itemSource(info)).toEqual({ sourceName: 'M (ArcGIS Online)' });
     expect(arcgisPlainText('a'.repeat(50), 10)).toBe('aaaaaaaaa…');
   });
 

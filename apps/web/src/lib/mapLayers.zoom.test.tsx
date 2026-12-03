@@ -22,8 +22,6 @@ const live: MapLayerView = {
   url: 'https://services.example.com/rest/services/Rail/FeatureServer/0',
   wmsLayers: null,
   sourceName: 'Synthetic publisher',
-  termsUrl: 'https://example.com/terms',
-  termsNote: 'Public domain.',
   colour: '#2f6baa',
   colourField: 'OWNER',
   colours: [['R1', '#000001']],

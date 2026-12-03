@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assignColours,
   createMapLayerSchema,
+  updateMapLayerSchema,
   distinctColours,
   featureFields,
   featureValueCounts,
@@ -136,8 +137,6 @@ describe('createMapLayerSchema', () => {
   const details = {
     name: 'Rail lines',
     sourceName: 'U.S. Bureau of Transportation Statistics',
-    termsUrl: 'https://example.com/terms',
-    termsNote: 'Public domain.',
     colour: '#2f6baa',
     colourField: 'RROWNER1',
     colours: [['CN', '#e6194b']],
@@ -162,18 +161,42 @@ describe('createMapLayerSchema', () => {
     ).toBe(true);
   });
 
-  it('refuses a missing terms note, a bad colour, a repeated value and extra fields', () => {
+  // F-432: no terms are asked for; a page opened before still sends them, and is taken.
+  it('takes a layer without terms, and one from an older page with them', () => {
     const web = {
       ...details,
       source: 'web',
       url: 'https://x.example.com/FeatureServer/0',
       wmsLayers: null,
     };
-    expect(createMapLayerSchema.safeParse({ ...web, termsNote: ' ' }).success).toBe(false);
-    expect(createMapLayerSchema.safeParse({ ...web, colour: 'red' }).success).toBe(false);
+    expect(createMapLayerSchema.safeParse(web).success).toBe(true);
     expect(
-      createMapLayerSchema.safeParse({ ...web, termsUrl: 'javascript:alert(1)' }).success,
-    ).toBe(false);
+      createMapLayerSchema.safeParse({
+        ...web,
+        termsUrl: 'https://example.com/terms',
+        termsNote: 'Public domain.',
+      }).success,
+    ).toBe(true);
+    const change = { ...details, version: 'v1', wmsLayers: null, mapVisible: true };
+    expect(updateMapLayerSchema.safeParse(change).success).toBe(true);
+    expect(
+      updateMapLayerSchema.safeParse({
+        ...change,
+        termsUrl: 'https://example.com/t',
+        termsNote: 'T',
+      }).success,
+    ).toBe(true);
+    expect(createMapLayerSchema.safeParse({ ...web, termsNote: 5 }).success).toBe(false);
+  });
+
+  it('refuses a bad colour, a repeated value and extra fields', () => {
+    const web = {
+      ...details,
+      source: 'web',
+      url: 'https://x.example.com/FeatureServer/0',
+      wmsLayers: null,
+    };
+    expect(createMapLayerSchema.safeParse({ ...web, colour: 'red' }).success).toBe(false);
     expect(
       createMapLayerSchema.safeParse({
         ...web,
@@ -416,8 +439,6 @@ describe('shared values and limits (F-137)', () => {
     const layer = {
       name: 'Rail',
       sourceName: 'P',
-      termsUrl: 'https://example.com/t',
-      termsNote: 'T',
       colour: '#9ca3af',
       colourField: 'RROWNER1',
       colours: [],

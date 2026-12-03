@@ -44,8 +44,6 @@ const source: MapLayerSource = {
 const details = {
   name: 'Agreements',
   sourceName: 'Synthetic publisher',
-  termsUrl: 'https://example.com/terms',
-  termsNote: 'Open licence.',
   colour: '#2f6baa',
   colourField: null,
   colours: [],

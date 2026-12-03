@@ -1,7 +1,7 @@
 import {
   FILTER_REFUSED,
   itemLayerDrawing,
-  itemTerms,
+  itemSource,
   mapOfApp,
   neverShown,
   MAP_LAYER_KIND_LABELS,
@@ -272,9 +272,6 @@ export function ImportArcgisMapForm({
   const [plan, setPlan] = useState<Plan | null>(null);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(() => new Set());
   const [sourceName, setSourceName] = useState('');
-  // From the map's ArcGIS page, recorded with each layer without being asked for (F-143).
-  const [termsUrl, setTermsUrl] = useState('');
-  const [termsNote, setTermsNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [finished, setFinished] = useState<string[] | null>(null);
@@ -300,10 +297,8 @@ export function ImportArcgisMapForm({
           setProblem('This map has no layers of its own (only a basemap).');
           return;
         }
-        const terms = itemTerms(found.info);
-        setSourceName(terms.sourceName);
-        setTermsUrl(terms.termsUrl);
-        setTermsNote(terms.termsNote);
+        // No terms are recorded (F-432): the map's source only.
+        setSourceName(itemSource(found.info).sourceName);
         setSkipped(new Set());
         setPlan({ map: found.info, layers });
       } catch (reason) {
@@ -331,8 +326,6 @@ export function ImportArcgisMapForm({
           const common = {
             name: layer.title,
             sourceName: sourceName.trim(),
-            termsUrl: termsUrl.trim(),
-            termsNote: termsNote.trim(),
             colour: layer.style.colour,
             colourField: layer.style.colourField,
             colours: layer.style.colours,
@@ -527,20 +520,6 @@ export function ImportArcgisMapForm({
               }}
             />
           </div>
-          {/* The terms are taken from the map's ArcGIS page and shown on Team, not asked for
-              (the owner's request of 2026-11-09, F-143). */}
-          <p className="text-xs text-muted-foreground">
-            Its terms of use are recorded from{' '}
-            <a
-              href={termsUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              the map’s ArcGIS page
-            </a>{' '}
-            and shown on Team → Map layers.
-          </p>
         </>
       )}
 
@@ -558,13 +537,7 @@ export function ImportArcgisMapForm({
         <div className="flex justify-end">
           <Button
             type="submit"
-            disabled={
-              busy !== null ||
-              chosen.length === 0 ||
-              sourceName.trim() === '' ||
-              termsUrl.trim() === '' ||
-              termsNote.trim() === ''
-            }
+            disabled={busy !== null || chosen.length === 0 || sourceName.trim() === ''}
           >
             Add {chosen.length} {chosen.length === 1 ? 'layer' : 'layers'}
           </Button>
