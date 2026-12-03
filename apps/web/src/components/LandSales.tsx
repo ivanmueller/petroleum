@@ -878,7 +878,9 @@ export function useLandSales(organizationId: string, token: string): LandSalesSt
       <p>
         {answer?.source.loadedAt
           ? `Sales of ${answer.source.firstSale ?? ''} to ${answer.source.lastSale ?? ''}, loaded ${formatAlberta(answer.source.loadedAt, { weekday: false })}, for the Duvernay's area only so far. Not an official record.`
-          : 'Not loaded yet.'}
+          : answer
+            ? 'No land sales loaded yet.'
+            : 'The date of its load shows once the layer is on and has answered.'}
       </p>
     </>
   );

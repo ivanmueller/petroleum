@@ -667,7 +667,7 @@ export function useLand(organizationId: string, token: string): LandState {
           ? `Loaded ${formatAlberta(loadedAt, { weekday: false })}, for the Duvernay's area only so far. Not an official record.`
           : answer
             ? 'No land loaded yet.'
-            : 'Not loaded yet.'}
+            : 'The date of its load shows once the layer is on and has answered.'}
       </p>
     </>
   );

@@ -296,6 +296,11 @@ describe('the side card (F-267)', () => {
     const dialog = await screen.findByRole('dialog', { name: "About the map's data" });
     expect(within(dialog).getAllByText(/AER/).length).toBeGreaterThan(0);
     expect(dialog).not.toHaveTextContent(/Licence|licensed|non-commercial|not exported|©/);
+    // Land today and Land sales are off, so nothing has answered: no claim that nothing is loaded.
+    expect(
+      within(dialog).getAllByText(/The date of its load shows once the layer is on/),
+    ).toHaveLength(2);
+    expect(dialog).not.toHaveTextContent(/No land( sales)? loaded yet/);
   });
 
   it('leads the legend with the open section', () => {
