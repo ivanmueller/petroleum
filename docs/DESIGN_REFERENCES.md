@@ -37,7 +37,7 @@ A session may open a listed address to study a pattern while it designs. It keep
 | The side panels: opening, folding, resizing, several things selected | Figma | Felt |
 | What a record's panel or page says, and in what order | Stripe | |
 | Tables: filters, sorting, columns | Stripe | Bloomberg |
-| Empty, loading, error and "not published" states | Stripe | |
+| Empty, loading, error and "no value" states | Stripe | |
 | Explaining a term to someone outside the field | Stripe | |
 | Numbers, prices, dense comparison, small charts inside rows | Bloomberg | |
 | Full charts: production curves, price history, comparing series | TradingView | Enverus (what the axes mean) |
@@ -145,7 +145,7 @@ A session may open a listed address to study a pattern while it designs. It keep
 - A record's page in a fixed order: what it is and its status at the top, the key facts in a short list, then sections, then its history as a dated list. Ours ends each section with its source line.
 - Identifiers shown whole, in a fixed-width face, with a copy button. Never shortened (rule 6).
 - A status is a word in a tag, with colour as the second signal.
-- Each state designed, not left over: empty ("nothing here yet, and here is how to start"), loading (the shape of what is coming), an error (what happened, what to do), and for us a fourth, **not published**: a missing value is a dash with its reason, never a zero (rule 6).
+- Each state designed, not left over: empty ("nothing here yet, and here is how to start"), loading (the shape of what is coming), an error (what happened, what to do), and for us a fourth, **no value**: a missing value is a dash with its reason, never a zero (rule 6). The reason is the one the platform knows, and they are kept apart: the feed is not loaded yet, the load holds nothing for this record, or the publisher's own file says the value is withheld or not reported. "Not published" is said only when the source itself establishes it.
 - A term is explained where it stands: a short note on hover or focus, and a link to a longer page.
 - An export comes from the table as filtered, and says so.
 
