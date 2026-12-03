@@ -66,6 +66,8 @@
 
 **What the permission covers (the owner, 2026-11-26):** people outside GSS, and downloading and exporting. So the new platform is not limited to GSS staff, and an export may be built; it does not exist today, so it is a new feature after the move, not part of it. Who gave the permission and when is not recorded here, and nothing of the permission itself goes into Git. Each screen keeps naming its source as today's does, which the publishers' pages ask for in any case: the source with its date, "preliminary, not an official version" on the AER's data, "Petrinex public data, © Government of Alberta", the open licence's attribution line.
 
+**Changed by the owner, 2026-12-03 (F-424):** no licence or terms wording on the screens; the credit lines below are shown nowhere, on the owner's word that their permission covers it; each layer shows its data's date, and the warnings below (preliminary, not an official version, the Survey's caveats) stay beside the data they qualify (`AGENTS.md`, rule 4).
+
 **The feeds and what each is shown with** (from `docs/DECISIONS.md` and `docs/FEATURES_OIL_GAS.md`):
 
 | Feed | Publisher | Shown with |
@@ -79,7 +81,7 @@
 
 **What this means for the build:**
 
-- **One list of feeds in the code** holds each feed's publisher and source line, so every screen names its source the same way. It is not an access gate: who sees the platform is decided by the approved list (4.4).
+- **One list of feeds in the code** holds each feed's publisher (no credit line is shown, F-424). It is not an access gate: who sees the platform is decided by the approved list (4.4).
 - **Data stays out of Git,** logs, test fixtures and what CI keeps; tests use made-up records. The only data files shipped with the app are the open outlines (`public/`, which is served without sign-in).
 - **Every other load starts from the wells.** The land, land sales, facilities and pipelines loads take their area from the wells' load, which is why the wells are reviewed before them (4.2).
 

@@ -71,7 +71,7 @@ Four tiers. A path sets the **least** a change to it can be (`fileTier` in `scri
 
 **A file's kind counts, not only its name.** A path added or changed as a symbolic link, a submodule or an executable, or whose mode changes, never takes an exemption: its tier is at least normal, whatever its name.
 
-**Never cosmetic,** whatever the file: who may see something; what a page keeps or drops after sign-out; network or data loading; routes; source names and warnings; status colours and legend thresholds; units, rounding, money; export; keyboard access; a test that loosens a safeguard; deployment and policy. The path rules catch most of these; where they cannot, it is Claude's rule to ask for a review whatever the paths say, and Codex's to name the tier it finds.
+**Never cosmetic,** whatever the file: who may see something; what a page keeps or drops after sign-out; network or data loading; routes; data dates, the base map's credit and warnings; status colours and legend thresholds; units, rounding, money; export; keyboard access; a test that loosens a safeguard; deployment and policy. The path rules catch most of these; where they cannot, it is Claude's rule to ask for a review whatever the paths say, and Codex's to name the tier it finds.
 
 **Checks every pull request gets,** in every tier and either process, before any exemption (`standingBlockers` in `scripts/review-gate.js`):
 

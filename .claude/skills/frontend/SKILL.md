@@ -60,7 +60,7 @@ Plain words from the user's side, not the system's. Sentence case. An action kee
 - Text contrast WCAG AA in the light and night themes (the tokens' tests check the roles).
 - Works at phone width; nothing scrolls sideways but a wide table in its own box.
 - Numbers that line up use tabular figures, with their unit shown.
-- Every screen names its source and its date in the publisher's wording (`AGENTS.md`, rule 4).
+- Each layer shows its data's date (a carried value, its own file's or load's date); the data's warnings stay beside it; no licence, terms or credit wording on any screen; the base map's own credit stays (`AGENTS.md`, rule 4).
 - Drawings, tests and screenshots of our own screens use made-up records only (`AGENTS.md`, rule 2).
 
 ## 8. Pictures
