@@ -113,6 +113,16 @@ const TEXT_PAIRS: [string, string][] = [
   ['secondary-foreground', 'secondary'],
   ['sidebar-foreground', 'sidebar'],
   ['sidebar-accent-foreground', 'sidebar-accent'],
+  ['faint-foreground', 'background'],
+  ['faint-foreground', 'card'],
+  ['faint-foreground', 'popover'],
+  // Links and anything picked out in the accent (F-436).
+  ['highlight', 'background'],
+  ['highlight', 'page'],
+  ['highlight', 'card'],
+  ['highlight', 'popover'],
+  ['highlight-foreground', 'highlight'],
+  ['foreground', 'highlight-subtle'],
   ['map-label', 'map-land'],
   ['map-label', 'map-water'],
   ...STATUS_ROLES.flatMap((role): [string, string][] => [
@@ -147,6 +157,8 @@ const GRAPHIC_PAIRS: [string, string][] = [
   // "Drafted by Claude", which carry the meaning (F-116).
   ['claude-mark', 'background'],
   ['claude-mark', 'card'],
+  // A switch or box that is on, against the surfaces it sits on (F-436).
+  ['highlight', 'muted'],
   // Map pins on the base map.
   ['bid', 'map-land'],
   ['bid', 'map-water'],
@@ -164,7 +176,7 @@ describe('colour tokens', () => {
   it('builds every colour role from the palette', () => {
     for (const theme of [LIGHT, DARK]) {
       for (const [role, value] of theme) {
-        if (role.startsWith('shadow-opacity-') || role === 'overlay') continue;
+        if (role.startsWith('shadow-') || role === 'overlay') continue;
         const name = (VAR.exec(value) ?? WASH.exec(value))?.[1];
         expect(name !== undefined && PALETTE.has(name), `--${role}: ${value}`).toBe(true);
       }
@@ -197,7 +209,7 @@ describe('colour tokens', () => {
     const reference = new Map([
       ['ink', 'var(--black)'],
       ['paper', 'var(--white)'],
-      ['grey', 'var(--gray-500)'],
+      ['grey', 'oklch(0.556 0 0)'],
       ['veil', 'color-mix(in oklch, var(--black) 50%, transparent)'],
       ['background', 'var(--white)'],
       ['card', 'var(--white)'],

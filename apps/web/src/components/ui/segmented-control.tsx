@@ -40,7 +40,7 @@ export function SegmentedControl<T extends string>({
           onClick={() => {
             onChange(option.value);
           }}
-          className="inline-flex h-7 items-center rounded-inset px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
+          className="inline-flex h-6 items-center rounded-inset px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
         >
           {option.label}
         </button>

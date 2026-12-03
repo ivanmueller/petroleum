@@ -32,11 +32,11 @@ export function DropdownMenuContent({
 
 /** The open panel of every menu and dropdown (`Select` uses the same), so they all look alike. */
 export const menuPanelClass =
-  'z-(--z-popover) overflow-y-auto rounded-popover border bg-popover p-1 text-popover-foreground shadow-md';
+  'z-(--z-popover) overflow-y-auto rounded-popover bg-popover p-1 text-popover-foreground shadow-lg';
 
 /** One choice in a menu or dropdown (`Select` uses the same). */
 export const menuItemClass =
-  'relative flex cursor-default items-center gap-2 rounded-inset px-2 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground';
+  'relative flex cursor-default items-center gap-2 rounded-inset px-2 py-1.5 text-dense outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground';
 const itemClass = menuItemClass;
 
 export function DropdownMenuItem({
@@ -74,7 +74,7 @@ export function DropdownMenuCheckboxItem({
     >
       <span
         aria-hidden="true"
-        className="absolute left-2 flex size-4 items-center justify-center rounded-xs border border-input data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary"
+        className="absolute left-2 flex size-4 items-center justify-center rounded-badge border border-input data-[state=checked]:border-highlight data-[state=checked]:bg-highlight data-[state=indeterminate]:border-highlight data-[state=indeterminate]:bg-highlight"
         data-state={
           props.checked === 'indeterminate'
             ? 'indeterminate'
@@ -83,7 +83,7 @@ export function DropdownMenuCheckboxItem({
               : 'unchecked'
         }
       >
-        <MenuPrimitive.ItemIndicator className="flex items-center text-primary-foreground [&_svg]:size-3! [&_svg]:text-primary-foreground!">
+        <MenuPrimitive.ItemIndicator className="flex items-center text-highlight-foreground [&_svg]:size-3! [&_svg]:text-highlight-foreground!">
           {props.checked === 'indeterminate' ? <Minus /> : <Check />}
         </MenuPrimitive.ItemIndicator>
       </span>
@@ -118,7 +118,7 @@ export function DropdownMenuSwitchItem({
       <span
         aria-hidden="true"
         data-checked={checked || undefined}
-        className="ml-auto flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent bg-input p-0.5 transition-colors data-checked:bg-primary"
+        className="ml-auto flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent bg-input p-0.5 transition-colors data-checked:bg-highlight"
       >
         <span
           data-checked={checked || undefined}

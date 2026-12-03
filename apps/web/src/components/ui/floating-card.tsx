@@ -36,7 +36,7 @@ export function FloatingCard({
       data-slot="floating-card"
       aria-labelledby={title !== undefined ? titleId : undefined}
       className={cn(
-        'flex flex-col rounded-card border bg-card text-card-foreground shadow-md',
+        'flex flex-col rounded-floating bg-popover text-popover-foreground shadow-md',
         className,
       )}
       {...props}

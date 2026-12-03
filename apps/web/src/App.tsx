@@ -15,7 +15,7 @@ import { TeamPage } from './pages/TeamPage';
 
 function Notice({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-card border bg-card px-4 py-10 text-center text-sm text-muted-foreground shadow-xs">
+    <p className="rounded-card border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
       {children}
     </p>
   );

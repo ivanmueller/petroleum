@@ -40,7 +40,7 @@ export function HomePage() {
             <li key={start.key}>
               <Link
                 href={`/map?start=${start.key}`}
-                className="flex h-full flex-col overflow-hidden rounded-card border bg-card shadow-xs transition-colors hover:bg-accent"
+                className="flex h-full flex-col overflow-hidden rounded-card border bg-card transition-colors duration-(--duration-instant) hover:bg-accent"
               >
                 <StartPicture which={start.key} />
                 <span className="flex flex-col gap-1 border-t px-3 py-2.5">

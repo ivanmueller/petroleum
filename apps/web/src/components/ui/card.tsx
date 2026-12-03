@@ -14,7 +14,7 @@ export function Card({ className, asChild = false, ...props }: SlotProps<'div'>)
   return (
     <Component
       data-slot="card"
-      className={cn('rounded-card border bg-card text-card-foreground shadow-xs', className)}
+      className={cn('rounded-card border bg-card text-card-foreground', className)}
       {...props}
     />
   );
