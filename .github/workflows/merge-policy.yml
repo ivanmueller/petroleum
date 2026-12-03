@@ -56,6 +56,26 @@ jobs:
       HEAD_REF: ${{ github.event.pull_request.head.ref }}
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
     steps:
+      # The repository is public (F-437): anyone can open a pull request from a fork, with a review
+      # register of their own making that this check cannot tell from one a review wrote. So a pull
+      # request whose branch is not in this repository fails here, before anything of it is read; a
+      # contribution worth taking is brought onto a branch of this repository and reviewed there.
+      # It is also closed, here, where nothing of the fork runs and no approval is needed: an approved
+      # run of the fork's own files could report a passing check of this name, which the ruleset
+      # cannot tell from this one, and a closed pull request cannot merge. Reopened, it is closed
+      # again. A further safeguard, not a guarantee: the close runs a moment after the pull request
+      # opens and could fail, and GitHub does not run this workflow at all for some branch names (one
+      # that looks like a commit). The protection stays that a fork's run is never approved
+      # (F-437-R1-01, F-437-1-D1-01). The answer is discarded, so the fork's text is not logged.
+      - name: Only a branch of this repository
+        run: |
+          if [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::This pull request comes from $HEAD_REPO, not from a branch of $REPO. Only a branch of this repository can merge."
+            if ! gh api -X PATCH "repos/$REPO/pulls/$PR" -f state=closed > /dev/null; then
+              echo "::error::The pull request could not be closed."
+            fi
+            exit 1
+          fi
       # Fails the check when the label is on and cannot be taken off (F-337-D1-01). The approval does
       # not rest on it: a label from before the push is refused by its time.
       - name: A push withdraws the owner's approval label
