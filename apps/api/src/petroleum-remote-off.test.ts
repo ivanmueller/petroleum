@@ -105,7 +105,12 @@ describe('remote layers are off in the Worker as deployed (F-433)', () => {
     ['GET', `/${LAYER}/tiles/5/5/10`, undefined],
   ] as const)('%s %s is not offered, and no service is asked', async (method, path, body) => {
     const res = await send(path, method, body);
-    expect(res.status).toBe(404);
+    // Checking an address says why it cannot be added; a kept layer's reads are not offered.
+    expect(res.status).toBe(method === 'POST' ? 422 : 404);
+    if (method === 'POST') {
+      const answer = await res.json<{ error: { message: string } }>();
+      expect(answer.error.message).toMatch(/switched off/);
+    }
     expect(serviceCalls).toEqual([]);
     expect(petroleum.layerSource).not.toHaveBeenCalled();
   });
@@ -178,7 +183,7 @@ describe('the switch itself (F-433)', () => {
         path,
         method === 'POST' ? { method, body: '{}' } : { method },
       );
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(method === 'POST' ? 422 : 404);
     }
     expect(serviceCalls).toEqual([]);
   });

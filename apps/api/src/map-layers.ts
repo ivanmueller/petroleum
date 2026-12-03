@@ -978,12 +978,16 @@ export function layerRoutes(backend: LayerBackend) {
   // While remote layers are off (F-433), these are answered here, first, so no handler below that
   // fetches from a service ever runs for them: the same answer as a route not offered.
   if (!features.remote) {
-    const refused = (c: ApiContext) => {
+    // An admin checking an address is told plainly why it cannot be added (F-433-R1-01); the
+    // reads of a layer already kept answer as a route not offered.
+    routes.on('POST', REMOTE_POSTS, (c) => {
+      c.header('Cache-Control', 'no-store');
+      return apiError(c, 422, 'NOT_A_LAYER', REMOTE_OFF);
+    });
+    routes.on('GET', REMOTE_GETS, (c) => {
       c.header('Cache-Control', 'no-store');
       return apiError(c, 404, 'NOT_FOUND', 'Not found.');
-    };
-    routes.on('POST', REMOTE_POSTS, refused);
-    routes.on('GET', REMOTE_GETS, refused);
+    });
   }
 
   routes.get('/', (c) => {
