@@ -267,11 +267,12 @@ describe('the side card (F-267)', () => {
   });
 
   // F-302 part 2: colour by operator, the ten in view in the legend in place of the statuses.
+  // F-422: the menu is also the legend, so the operators' key is in it, under Colour by.
   it('colours by operator on request, with the operators in the legend', async () => {
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const card = await screen.findByRole('complementary', { name: 'Map menu' });
-    const legend = screen.getByRole('group', { name: 'Legend' });
+    const legend = card;
     expect(within(legend).queryByRole('group', { name: 'Operators in view' })).toBeNull();
     const colourBy = within(card).getByRole('group', { name: 'Colour by' });
     await userEvent.click(within(colourBy).getByRole('button', { name: 'Operator' }));
@@ -283,17 +284,46 @@ describe('the side card (F-267)', () => {
     expect(within(legend).queryByRole('group', { name: 'Operators in view' })).toBeNull();
   });
 
-  // F-307: the sources leave the menu for a window opened from the legend's foot; the AER
-  // asks to be named as the source.
-  it('names the sources in a window opened from the legend, not in the menu', async () => {
+  // F-307: the sources are in a window opened outside the menu; the AER asks to be named as the
+  // source. F-422: from a line always in sight bottom right, even with the menu closed.
+  it('names the sources in a window opened from a line outside the menu', async () => {
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const card = await screen.findByRole('complementary', { name: 'Map menu' });
     expect(within(card).queryByText(/Sources & licence/)).toBeNull();
-    const legend = screen.getByRole('group', { name: 'Legend' });
-    await userEvent.click(within(legend).getByRole('button', { name: /Sources & licence/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the menu' }));
+    const sources = screen.getByRole('group', { name: 'Sources' });
+    await userEvent.click(within(sources).getByRole('button', { name: /Sources & licence/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Sources & licence' });
     expect(within(dialog).getAllByText(/AER/).length).toBeGreaterThan(0);
+  });
+
+  // F-422-R1-02: with the menu closed, the legend opens from the title card, over the map.
+  it('opens the legend from the closed menu', async () => {
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    await screen.findByRole('complementary', { name: 'Map menu' });
+    expect(screen.queryByRole('group', { name: 'Legend' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the menu' }));
+    const open = screen.getByRole('button', { name: 'Legend' });
+    expect(open).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(open);
+    const legend = screen.getByRole('group', { name: 'Legend' });
+    expect(within(legend).getByRole('group', { name: 'Wells legend' })).toBeInTheDocument();
+    // Above the sources line, which stays in sight.
+    expect(legend).toHaveClass('bottom-14');
+    expect(screen.getByRole('group', { name: 'Sources' })).toHaveClass('bottom-3');
+    await userEvent.click(screen.getByRole('button', { name: 'Show the menu' }));
+    expect(screen.queryByRole('group', { name: 'Legend' })).toBeNull();
+  });
+
+  // F-422-R1-03: on a phone the open menu stops above the sources line, so it can be tapped.
+  it('keeps the sources line clear of the open menu on a phone', async () => {
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    const menu = await screen.findByRole('complementary', { name: 'Map menu' });
+    expect(menu).toHaveClass('bottom-14', 'md:bottom-3');
+    expect(screen.getByRole('group', { name: 'Sources' })).toHaveClass('bottom-3');
   });
 
   it('leads the legend with the open section', () => {
@@ -874,9 +904,9 @@ describe('FullPageMap', () => {
     });
   });
 
-  // F-301, F-305: the legend is bottom right, the clicked shape's details bottom left; on a wide
-  // screen both stay (on a phone the legend still makes way, F-247-2-R3-02).
-  it('keeps the legend, bottom right, while a clicked shape’s details are open', async () => {
+  // F-422: the legend is in the menu and the sources line bottom right; while a clicked shape's
+  // details are open both stay on a wide screen (on a phone the line makes way, F-247-2-R3-02).
+  it('keeps the legend and the sources while a clicked shape’s details are open', async () => {
     const lines: MapLayerView = {
       ...pictures,
       id: LINES,
@@ -892,9 +922,10 @@ describe('FullPageMap', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Click a shape' }));
     await screen.findByRole('button', { name: 'Close details' });
     expect(screen.getByRole('list', { name: 'Map layers shown' })).toBeInTheDocument();
-    const legend = screen.getByRole('group', { name: 'Legend' });
-    // Flush in the bottom-right corner (F-305).
-    expect(legend).toHaveClass('bottom-0', 'right-0', 'max-md:hidden');
+    const menu = screen.getByRole('complementary', { name: 'Map menu' });
+    expect(within(menu).getByRole('list', { name: 'Map layers shown' })).toBeInTheDocument();
+    const sources = screen.getByRole('group', { name: 'Sources' });
+    expect(sources).toHaveClass('bottom-3', 'right-3', 'max-md:hidden');
   });
 
   // F-247-2-R9-02: an admin removes a picture layer while a teammate has the map open. The
@@ -1004,9 +1035,9 @@ describe('FullPageMap', () => {
     }
   });
 
-  // F-247-2-R13-02: with many layers on, the legend keeps to the space under the buttons and
-  // scrolls there; the buttons sit above it.
-  it('keeps a long legend under the buttons, scrolling', async () => {
+  // F-247-2-R13-02: with many layers on, the legend keeps to the space it has and scrolls there.
+  // F-422: it is in the menu, a card floating over the map that scrolls within its height.
+  it('keeps a long legend in the menu, scrolling', async () => {
     const many = Array.from({ length: 30 }, (_, i) => ({
       ...pictures,
       id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
@@ -1016,13 +1047,11 @@ describe('FullPageMap', () => {
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const legend = await screen.findByRole('list', { name: 'Map layers shown' });
     expect(within(legend).getAllByRole('listitem')).toHaveLength(30);
-    // In the one legend card, beside the side card that holds the buttons (F-267).
-    const box = legend.closest('[aria-label="Legend"]');
-    expect(box?.className).toMatch(/\bmax-h-\[calc\(100%-9rem\)\]/);
+    const box = legend.closest('aside');
+    expect(box).toBe(screen.getByRole('button', { name: 'Layers (30)' }).closest('aside'));
+    expect(box?.className).toMatch(/\btop-3\b/);
+    expect(box?.className).toMatch(/\bbottom-3\b/);
     expect(box?.className).toMatch(/\boverflow-y-auto\b/);
-    const buttons = screen.getByRole('button', { name: 'Layers (30)' }).closest('aside');
-    expect(buttons?.className).toMatch(/\bz-20\b/);
-    expect(box?.className).toMatch(/\bz-10\b/);
   });
 
   // F-247-2-R9-01: a member suspended, then restored, with the map open. While the list is

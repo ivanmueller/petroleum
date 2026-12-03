@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 
 import { cn } from '../lib/utils';
 
@@ -10,12 +10,17 @@ import { cn } from '../lib/utils';
  * and Wells & licences, so the three read alike.
  */
 
-/** A small capital heading over a field or a group of chips. */
-export const SIDE_LABEL =
-  'text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase';
+/** A small heading over a field or a group of chips, in sentence case (F-422: no small capitals). */
+export const SIDE_LABEL = 'text-xs font-medium text-muted-foreground';
 
-/** The card's one accent: the open section's title and edge. */
+/** The Ask the map pill's own colour (F-306 to F-308); the menu itself has no accent (F-422). */
 export const SIDE_ACCENT = '#d9541e';
+
+/**
+ * What a section's colours mean, shown inside the section while it is on, so the layer list is
+ * also the legend (F-422, after Felt: each layer's name, its switch and its symbols in one place).
+ */
+export const SectionLegend = createContext<React.ReactNode>(null);
 
 /** A field of the card: a text box, or a dark list for the play chosen. */
 export const SIDE_INPUT = 'h-9 w-full rounded-md border bg-card px-2.5 text-sm';
@@ -83,14 +88,13 @@ export function MapSection({
 }) {
   // Open whether on or off, so its filters can be set before the layer is switched on (F-304).
   const shown = open;
+  const legend = useContext(SectionLegend);
   const Arrow = shown ? ChevronDown : ChevronRight;
   return (
     <section
       aria-label={title}
-      className={cn('border-t border-l-[3px] border-l-transparent pr-4 pl-[13px]')}
-      style={
-        shown ? { borderLeftColor: SIDE_ACCENT, backgroundColor: `${SIDE_ACCENT}0f` } : undefined
-      }
+      // Open, it is told apart by its arrow and a quiet ground, in the tokens (F-422).
+      className={cn('border-t pr-4 pl-4', shown && 'bg-muted/60')}
     >
       <div className="flex items-center gap-2 py-3">
         <button
@@ -100,9 +104,7 @@ export function MapSection({
           className="flex min-w-0 grow items-center gap-2 text-left text-[0.9375rem] font-semibold"
         >
           <Arrow aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate" style={shown ? { color: SIDE_ACCENT } : undefined}>
-            {title}
-          </span>
+          <span className="truncate">{title}</span>
         </button>
         {chip && on && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-foreground py-0.5 pr-1.5 pl-2.5 text-xs font-semibold text-background">
@@ -122,6 +124,11 @@ export function MapSection({
         {sample}
         <Toggle label={title} checked={on} onChange={onSwitch} />
       </div>
+      {on && legend !== null && legend !== false && (
+        <div role="group" aria-label={`${title}: legend`} className="pb-3 pl-5.5 text-xs">
+          {legend}
+        </div>
+      )}
       {shown && (
         <div className="flex flex-col gap-3 pb-4">
           {!on && (
