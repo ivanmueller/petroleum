@@ -11,7 +11,9 @@
 // says why:
 //   1. the pull request is open, not a draft, into `main`, from this repository;
 //   2. its head is the commit checked out here, with nothing uncommitted;
-//   3. the evidence check passes for that commit (scripts/review-gate.js);
+//   3. the evidence check passes for that commit (scripts/review-gate.js), with the owner's leave for a
+//      review round beyond the limit when GitHub's own records show it, read by the same function as
+//      the Merge policy reads it (scripts/review-approval.js; F-396);
 //   4. GitHub enforces `check` and `Merge policy` on `main`, from GitHub Actions, up to date (read every
 //      time: the ruleset was once found switched off, 2026-12-02);
 //   5. no other open pull request changes the merge rules (F-151-R2-01);
@@ -40,6 +42,7 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { EXTRA_ROUND_LABEL, ownerAllowedExtraRound } from './review-approval.js';
 import { changesRules } from './review-register.js';
 
 export const REQUIRED_CHECKS = ['check', 'Merge policy'];
@@ -55,6 +58,30 @@ export class Refusal extends Error {
     super(message);
     this.code = code;
   }
+}
+
+/**
+ * The pull request's timeline, cut down by GitHub's own jq to the changes of the extra-round label,
+ * each with only the fields scripts/review-approval.js reads, one JSON text per line (F-396-D1-02:
+ * a whole timeline can outgrow the output buffer). `performed_via_github_app` is kept only when the
+ * event has it, so a missing field stays missing and is refused there.
+ */
+export const EXTRA_ROUND_TIMELINE_JQ =
+  '.[] | select((.event == "labeled" or .event == "unlabeled") and .label.name == ' +
+  JSON.stringify(EXTRA_ROUND_LABEL) +
+  ') | ({event, created_at, label: {name: .label.name}, actor: {login: .actor.login, type: .actor.type}}' +
+  ' + (if has("performed_via_github_app") then {performed_via_github_app} else {} end)) | tojson';
+
+/** The evidence check's command line for `sha`, with the owner's extra-round leave when found. */
+export function gateArgs(sha, ownerApprovedExtraRound = false) {
+  return [
+    'scripts/review-gate.js',
+    '--base',
+    'origin/main',
+    '--head',
+    sha,
+    ...(ownerApprovedExtraRound === true ? ['--owner-approved-extra-round'] : []),
+  ];
 }
 
 /** The repository named by a GitHub remote address, or null. */
@@ -240,9 +267,44 @@ async function ask(args, io) {
   if (read('the working tree', () => io.git(['status', '--porcelain']).trim()) !== '')
     throw new Refusal('the working tree has uncommitted changes.');
 
-  // 3. The evidence check, run here, not taken on anyone's word.
+  // 3. The evidence check, run here, not taken on anyone's word. The owner's leave for a round
+  // beyond the limit is read from GitHub's records as the Merge policy reads it: the labels' first
+  // page, as the workflow does (F-396-D1-03), then the label's changes in the timeline, judged by
+  // the same function. Never looser than the Merge policy, which still decides the merge.
   read('main', () => io.git(['fetch', '--quiet', 'origin', 'main']));
-  const gate = io.gate(sha);
+  const labels = ghLines(`the labels of #${number}`, [
+    'api',
+    `repos/${repo}/issues/${number}/labels`,
+    '--jq',
+    '.[].name',
+  ]);
+  let extraRound = false;
+  if (labels.includes(EXTRA_ROUND_LABEL)) {
+    const timeline = read(`the timeline of #${number}`, () =>
+      io
+        .gh([
+          'api',
+          '--paginate',
+          `repos/${repo}/issues/${number}/timeline?per_page=100`,
+          '--jq',
+          EXTRA_ROUND_TIMELINE_JQ,
+        ])
+        .split('\n')
+        .filter((line) => line.trim() !== '')
+        .map((line) => JSON.parse(line)),
+    );
+    extraRound = ownerAllowedExtraRound({
+      owner: repo.split('/')[0],
+      extraRoundLabelPresent: true,
+      timeline,
+    });
+    io.out(
+      extraRound
+        ? `The owner allowed a review round beyond the limit (label ${EXTRA_ROUND_LABEL}, added by the owner in person).`
+        : `The label ${EXTRA_ROUND_LABEL} is on #${number}, but not as the owner's own: not counted.`,
+    );
+  }
+  const gate = io.gate(sha, { ownerApprovedExtraRound: extraRound });
   if (gate.status !== 0)
     throw new Refusal(
       `the evidence check (scripts/review-gate.js) refuses ${sha.slice(0, 7)}:\n${gate.output}`,
@@ -427,12 +489,11 @@ function main() {
         });
       }
     },
-    gate: (sha) => {
-      const result = spawnSync(
-        process.execPath,
-        ['scripts/review-gate.js', '--base', 'origin/main', '--head', sha],
-        { cwd: root, encoding: 'utf8' },
-      );
+    gate: (sha, { ownerApprovedExtraRound = false } = {}) => {
+      const result = spawnSync(process.execPath, gateArgs(sha, ownerApprovedExtraRound), {
+        cwd: root,
+        encoding: 'utf8',
+      });
       return {
         status: result.status,
         output: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim(),

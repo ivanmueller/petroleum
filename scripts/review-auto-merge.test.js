@@ -5,7 +5,9 @@ import { describe, test } from 'node:test';
 
 import {
   ACTIONS_APP,
+  EXTRA_ROUND_TIMELINE_JQ,
   FILE_LIST_LIMIT,
+  gateArgs,
   disableRequest,
   enableRequest,
   isDefiniteRefusal,
@@ -69,6 +71,8 @@ function world(options = {}) {
     out: [],
     err: [],
     slept: 0,
+    gates: [],
+    timelineReads: 0,
   };
   const currentPull = () => {
     let base = state.pulls[Math.min(state.reads, state.pulls.length - 1)];
@@ -85,6 +89,10 @@ function world(options = {}) {
       auto_merge: state.enabled ?? base.auto_merge,
     };
   };
+  const gateResult = () => ({
+    status: options.gate ?? 0,
+    output: options.gate ? 'Missing: the register.' : 'ok',
+  });
   const io = {
     env: options.env ?? {},
     git: (args) => {
@@ -108,6 +116,19 @@ function world(options = {}) {
           throw new Error('gh: connection reset');
         }
         return JSON.stringify(currentPull());
+      }
+      if (key === `api repos/${REPO}/issues/12/labels --jq .[].name`) {
+        if (options.labelsError) throw new Error('gh: HTTP 502');
+        return (options.labels ?? []).join('\n');
+      }
+      if (
+        key ===
+        `api --paginate repos/${REPO}/issues/12/timeline?per_page=100 --jq ${EXTRA_ROUND_TIMELINE_JQ}`
+      ) {
+        state.timelineReads += 1;
+        if (options.timelineError) throw new Error('gh: HTTP 502');
+        if (typeof options.timeline === 'string') return options.timeline;
+        return (options.timeline ?? []).map((event) => JSON.stringify(event)).join('\n');
       }
       if (key === `api repos/${REPO}/rules/branches/main?per_page=100`) {
         if (options.rulesError) throw new Error('gh: HTTP 500');
@@ -160,10 +181,10 @@ function world(options = {}) {
       }
       throw new Error(`unexpected gh ${key}`);
     },
-    gate: () => ({
-      status: options.gate ?? 0,
-      output: options.gate ? 'Missing: the register.' : 'ok',
-    }),
+    gate: (sha, flags) => {
+      state.gates.push({ sha, ...flags });
+      return gateResult();
+    },
     sleep: async () => {
       state.slept += 1;
     },
@@ -601,5 +622,94 @@ describe('merge request: the operation', () => {
     const other = await ask({ enable: 'merge', pushDuring: true });
     assert.equal(other.code, 5);
     assert.match(other.err, /Tell the owner at once/);
+  });
+});
+
+describe("the owner's leave for a round beyond the limit (F-396)", () => {
+  const LABEL = 'owner-approved-extra-review-round';
+  const added = (overrides = {}) => ({
+    event: 'labeled',
+    created_at: '2026-12-01T10:00:00Z',
+    label: { name: LABEL },
+    actor: { login: 'owner', type: 'User' },
+    performed_via_github_app: null,
+    ...overrides,
+  });
+
+  test('the evidence check gets the flag only when told so', () => {
+    assert.deepEqual(gateArgs(SHA), [
+      'scripts/review-gate.js',
+      '--base',
+      'origin/main',
+      '--head',
+      SHA,
+    ]);
+    assert.deepEqual(gateArgs(SHA, false), gateArgs(SHA));
+    assert.deepEqual(gateArgs(SHA, 'yes'), gateArgs(SHA));
+    assert.deepEqual(gateArgs(SHA, true), [...gateArgs(SHA), '--owner-approved-extra-round']);
+  });
+
+  test('the timeline is cut down by GitHub to the label, without losing a missing app field', () => {
+    assert.match(EXTRA_ROUND_TIMELINE_JQ, /\.label\.name == "owner-approved-extra-review-round"/);
+    assert.match(EXTRA_ROUND_TIMELINE_JQ, /has\("performed_via_github_app"\)/);
+    assert.match(EXTRA_ROUND_TIMELINE_JQ, /tojson$/);
+  });
+
+  test('the label added by the owner in person: the evidence check is run with the leave', async () => {
+    const result = await ask({ labels: ['bug', LABEL], timeline: [added()] });
+    assert.equal(result.code, 0, result.err);
+    assert.deepEqual(result.state.gates, [{ sha: SHA, ownerApprovedExtraRound: true }]);
+    assert.match(result.out, /allowed a review round beyond the limit/);
+    assert.equal(result.state.requests.length, 1);
+  });
+
+  test('added and taken off on separate pages: the latest change counts', async () => {
+    const result = await ask({
+      labels: [LABEL],
+      timeline: `${JSON.stringify(added())}\n${JSON.stringify(
+        added({ event: 'unlabeled', created_at: '2026-12-01T11:00:00Z' }),
+      )}\n`,
+    });
+    assert.deepEqual(result.state.gates, [{ sha: SHA, ownerApprovedExtraRound: false }]);
+  });
+
+  test('not the owner in person: no leave', async () => {
+    for (const event of [
+      added({ actor: { login: 'someone', type: 'User' } }),
+      added({ actor: { login: 'owner', type: 'Bot' } }),
+      added({ performed_via_github_app: { slug: 'claude' } }),
+      (() => {
+        const event = added();
+        delete event.performed_via_github_app;
+        return event;
+      })(),
+    ]) {
+      const result = await ask({ labels: [LABEL], timeline: [event] });
+      assert.deepEqual(result.state.gates, [{ sha: SHA, ownerApprovedExtraRound: false }]);
+      assert.match(result.out, /not as the owner's own/);
+    }
+    const none = await ask({ labels: [LABEL], timeline: [] });
+    assert.deepEqual(none.state.gates, [{ sha: SHA, ownerApprovedExtraRound: false }]);
+  });
+
+  test('no label: the timeline is not read, and the check runs as before', async () => {
+    const result = await ask({ labels: ['owner-approved-merge'] });
+    assert.equal(result.code, 0, result.err);
+    assert.equal(result.state.timelineReads, 0);
+    assert.deepEqual(result.state.gates, [{ sha: SHA, ownerApprovedExtraRound: false }]);
+  });
+
+  test('the labels or the timeline cannot be read: refused, nothing asked', async () => {
+    for (const options of [
+      { labelsError: true },
+      { labels: [LABEL], timelineError: true },
+      { labels: [LABEL], timeline: '{"event": "labeled"\n' },
+    ]) {
+      const result = await ask(options);
+      assert.equal(result.code, 1);
+      assert.match(result.err, /could not read the (labels|timeline) of #12/);
+      assert.equal(result.state.gates.length, 0);
+      assert.equal(result.state.requests.length, 0);
+    }
   });
 });
