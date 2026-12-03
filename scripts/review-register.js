@@ -27,12 +27,17 @@ export const STATUSES = [
 export const BLOCKING_STATUSES = ['confirmed', 'requires-decision'];
 export const SEVERITIES = ['P1', 'P2', 'P3'];
 /**
- * Code review rounds of a pull request that run without the owner's approval (the owner's rule,
- * 2026-11-26, F-324): three, the full review and two verifications. It was 5 (F-251). Beyond it
- * only with the owner's label.
+ * Code review rounds of a pull request that run in any case (the owner's rule, 2026-11-26, F-324):
+ * three, the full review and two verifications. It was 5 (F-251).
  */
 export const AUTO_ROUNDS = 3;
-export const MAX_ROUNDS = AUTO_ROUNDS;
+/**
+ * The most rounds that run without the owner (the owner, 2026-12-02, F-389: "keep reviewing if it's
+ * recommended"): a fourth and a fifth run only when one is needed (extraRoundNeed), never to polish.
+ * Beyond it only with the owner's label.
+ */
+export const EXTENDED_ROUNDS = 5;
+export const MAX_ROUNDS = EXTENDED_ROUNDS;
 /** Rounds of a section's audit that run without the owner's approval: unchanged by F-324. */
 export const AUDIT_ROUNDS = 5;
 /**
@@ -118,14 +123,23 @@ export const OWNER_MERGE_LABEL = 'owner-approved-merge';
 
 /**
  * Whether round `round` (1, 2, …) may run. `issues` is kept for callers and no longer read. Rounds
- * 1 to `limit` (3 for a pull request's code reviews, F-324; 5 for an audit); beyond it, or after an
- * escalation, only with the owner's approval. The limit decides (R4): after the last round a pull
- * request merges if nothing serious is open, and stops for the owner if something is.
+ * 1 to `limit` run in any case (3 for a pull request's code reviews, F-324; 5 for an audit). From
+ * there to `extendedLimit` (F-389; the runner passes 5 for a pull request, and by default there is
+ * no such span) a round runs only when it is needed: `need` is extraRoundNeed's answer. Beyond
+ * that, or after an escalation, only with the owner's approval. The limit decides (R4): after the
+ * last round a pull request merges if nothing serious is open, and stops for the owner if
+ * something is.
  */
 export function roundAllowed(
   round,
   issues,
-  { ownerApproved = false, escalated = false, limit = AUTO_ROUNDS } = {},
+  {
+    ownerApproved = false,
+    escalated = false,
+    limit = AUTO_ROUNDS,
+    extendedLimit = limit,
+    need = null,
+  } = {},
 ) {
   if (ownerApproved) return { allowed: true, reason: 'the owner approved more rounds' };
   if (escalated)
@@ -134,10 +148,58 @@ export function roundAllowed(
       reason: 'the loop was escalated to the owner; only the owner can continue it',
     };
   if (round <= limit) return { allowed: true, reason: `round ${round} of ${limit}` };
+  if (round <= extendedLimit) {
+    if (need?.refused) return { allowed: false, reason: need.refused };
+    if (need?.needed)
+      return {
+        allowed: true,
+        reason: `round ${round} of at most ${extendedLimit}: ${need.needed}`,
+      };
+    return {
+      allowed: false,
+      reason: `${limit} rounds ran and a round beyond them runs only when it is needed: nothing serious is open in the register (record the last round first) and nothing the pull request changed is left unread after taking the base branch in. Settle the findings (a small fix that would need a verification is deferred instead) and run the evidence check`,
+    };
+  }
   return {
     allowed: false,
-    reason: `${limit} rounds ran, the last without the owner's approval; bring the owner the cause and the options`,
+    reason: `${extendedLimit} rounds ran, the last without the owner's approval; bring the owner the cause and the options`,
   };
+}
+
+/**
+ * Whether a round beyond the third is needed (F-389), from the register in the working tree
+ * (`outcome`: registerOutcome's answer) and from git (the runner): `unread`, what the pull request
+ * itself changed since the last reviewed commit after taking the base branch in (ownChangesBetween,
+ * without its register and the tracker; empty when the base branch was not taken in), and `undone`,
+ * the base branch's changes that the merge threw away (baseChangesUndone).
+ *   - A register that waits for the owner (escalated, a finding that requires a decision) gets no
+ *     round by itself, whatever else holds (F-389-D1-01).
+ *   - A change of the base branch thrown away is put back first: no round can read it, so a round
+ *     spent before that is wasted (F-389-D1-02).
+ *   - Needed: a serious finding still open (confirmed, or fixed and not yet verified), or files of
+ *     the pull request's own left unread after the base branch was taken in (F-373).
+ * Returns { needed: reason | null, refused: reason | null }.
+ */
+export function extraRoundNeed({ outcome, unread = [], undone = [] }) {
+  if (outcome.state === 'owner')
+    return {
+      needed: null,
+      refused:
+        'the register waits for the owner (escalated, or a finding that requires a decision); only the owner can continue the loop',
+    };
+  if (undone.length)
+    return {
+      needed: null,
+      refused: `a merge of the base branch kept this pull request's version over the base branch's change (${undone.join(', ')}), which no round can read: take the base branch's change into the file first`,
+    };
+  if (outcome.serious.length)
+    return { needed: `${outcome.serious.join(', ')} is serious and still open`, refused: null };
+  if (unread.length)
+    return {
+      needed: `the base branch was taken in and no round has read ${unread.join(', ')}`,
+      refused: null,
+    };
+  return { needed: null, refused: null };
 }
 
 /**
@@ -562,6 +624,43 @@ export const roundOfId = (id) => {
 };
 
 /**
+ * The first code round at which the register shows the loop may have been escalated (F-389-R1-01),
+ * or null. `code` are the completed code rounds in order. The runner's own record of an escalation
+ * is private; this is what the evidence check can read, and it reads no wording (F-389-R2-01: two
+ * attempts to read which finding a row repeats out of its Evidence were each found wrong):
+ *   - the same serious fix found not fixed in two rounds running (the Findings column of both);
+ *   - a possible disagreement: a serious finding raised in that round while a finding of an
+ *     earlier round, of any severity, stands rejected or accepted. The runner escalates when Codex
+ *     raises again, as serious, a finding Claude rejected or accepted (roundOutcome); every such
+ *     case has this shape, so none is missed. It is wider than the runner's rule: it also holds
+ *     when the two findings are unrelated, and then asks for the owner's label without need. That
+ *     is the price of reading no text, and it falls on a fourth and a fifth round only.
+ */
+export function escalationShown(register, code) {
+  const serious = (id) => {
+    const finding = register.findings.find((f) => f.id === id);
+    return Boolean(finding) && isSerious(finding);
+  };
+  for (let i = 0; i < code.length; i += 1) {
+    const round = code[i].round;
+    const recurring =
+      i > 0 &&
+      (code[i].notFixed ?? []).some(
+        (id) => (code[i - 1].notFixed ?? []).includes(id) && serious(id),
+      );
+    const earlier = new Set(code.slice(0, i).map((review) => review.round));
+    const before = (f) => /^D/.test(roundOfId(f.id) ?? '') || earlier.has(roundOfId(f.id));
+    const disputed =
+      register.findings.some((f) => isSerious(f) && roundOfId(f.id) === round) &&
+      register.findings.some(
+        (f) => ['rejected', 'accepted-limitation'].includes(f.status) && before(f),
+      );
+    if (recurring || disputed) return round;
+  }
+  return null;
+}
+
+/**
  * Where a register stands (F-324, R1 to R4), apart from the git checks (review-gate.js).
  * `ownerApproved`: the owner's label allowing rounds beyond the limit is on the pull request.
  * Returns { blockers, serious, state }:
@@ -584,12 +683,23 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
   // Failed attempts are not rounds (the runner uses their number again; F-149-R1-03).
   const code = attempts.filter((review) => review.result !== 'failed');
   if (code.length === 0) blockers.push('No code review (checkpoint or rereview) is recorded.');
-  // Every round must have been allowed when it ran: 1 to 3, beyond 3 only with the owner's
-  // approval (F-324, R4).
-  for (let n = AUTO_ROUNDS + 1; n <= code.length; n += 1) {
-    const verdict = roundAllowed(n, [], { ownerApproved });
+  // Every round must have been allowed when it ran: 1 to 5, beyond 5 only with the owner's
+  // approval (F-324, R4; F-389). Whether a fourth or a fifth was needed is the runner's question
+  // alone: a round that was not needed spends Codex's usage and lets nothing merge.
+  for (let n = EXTENDED_ROUNDS + 1; n <= code.length; n += 1) {
+    const verdict = roundAllowed(n, [], { ownerApproved, limit: EXTENDED_ROUNDS });
     if (!verdict.allowed) owner.push(`Review ${n} should not have run: ${verdict.reason}.`);
   }
+  // A fourth or a fifth round runs without the owner only while the loop was not escalated: after
+  // an escalation the register shows, it needed the owner's label, as every fourth round did
+  // before F-389 (F-389-R1-01).
+  const escalatedAt = escalationShown(register, code);
+  if (escalatedAt !== null && !ownerApproved)
+    for (const review of code.slice(AUTO_ROUNDS, EXTENDED_ROUNDS))
+      if (Number(review.round) > Number(escalatedAt))
+        owner.push(
+          `Review ${review.round} ran after the escalation of round ${escalatedAt} (the same serious fix not fixed two rounds running, or a serious finding raised while an earlier finding stands rejected or accepted): after an escalation only the owner continues the loop, by the label.`,
+        );
   if (attempts.at(-1)?.result === 'failed') blockers.push('The last code review failed.');
   // Every completed round accounts for each finding Codex raised in it (F-324-D1-04): its
   // Findings count, which the runner prints, is the number of rows whose ID names the round. A
@@ -673,6 +783,22 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
       blank(finding.evidence)
     )
       blockers.push(`Finding ${finding.id} is ${finding.status} without evidence.`);
+    // A serious duplicate names the finding it is a duplicate of, another row of this register, by
+    // its whole ID (F-389-R5-01): "seen before" settles nothing. This is a check of the record
+    // only; the escalation rule above reads no wording.
+    if (
+      finding.status === 'duplicate' &&
+      grave &&
+      !blank(finding.evidence) &&
+      !register.findings.some(
+        (other) =>
+          other.id !== finding.id &&
+          new RegExp(`(^|[^A-Za-z0-9-])${other.id}(?![0-9])`).test(finding.evidence),
+      )
+    )
+      blockers.push(
+        `${what} is a duplicate and its Evidence names no other finding of this register: write the ID of the finding it repeats.`,
+      );
     if (finding.status === 'pre-existing') blockers.push(...preExistingProblems(register, finding));
     if (['deferred', 'accepted-limitation'].includes(finding.status) && grave) {
       serious.push(finding.id);
@@ -694,13 +820,13 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
     // owner's.
     if (finding.status === 'rejected' && grave && last && roundOfId(finding.id) === last.round) {
       serious.push(finding.id);
-      (code.length >= AUTO_ROUNDS && !ownerApproved ? owner : blockers).push(
+      (code.length >= EXTENDED_ROUNDS && !ownerApproved ? owner : blockers).push(
         `${what} was raised by the last code review (round ${last.round}) and rejected: a later round must see the evidence, or the owner decides.`,
       );
     }
   }
   // The limit decides (R4): with something serious open after the last round, the loop stops.
-  if (serious.length && code.length >= AUTO_ROUNDS && !ownerApproved)
+  if (serious.length && code.length >= EXTENDED_ROUNDS && !ownerApproved)
     owner.push(
       `Stopped for the owner: ${code.length} code review rounds ran and ${[...new Set(serious)].join(', ')} is still open. No further round runs without the owner's label.`,
     );

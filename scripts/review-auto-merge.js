@@ -1,33 +1,40 @@
 #!/usr/bin/env node
-// How Claude asks for a merge (F-320; docs/AI_WORKFLOW.md §11.6, "How Claude merges"):
+// How Claude merges (F-320, F-387; docs/AI_WORKFLOW.md §11.6, "How Claude merges"):
 //
 //   node scripts/review-auto-merge.js <pull request number>
 //
-// The one operation Claude uses to ask for a merge. It can only switch GitHub's automatic merging on;
-// it never merges. GitHub then merges once every required check passes. Before it asks, it checks,
-// itself, each thing the rules require:
+// The one operation Claude uses for a merge, in every kind of session (the owner's decision of
+// 2026-12-02, F-387: a ready pull request merges with no step from the owner). It never merges: it
+// switches GitHub's automatic merging on, and GitHub merges once `check` and `Merge policy`, required
+// on `main` from GitHub Actions, up to date, have passed; a governance change or a migration also
+// waits there for the owner's label. Before it asks, it checks, itself, so that it fails early and
+// says why:
 //   1. the pull request is open, not a draft, into `main`, from this repository;
 //   2. its head is the commit checked out here, with nothing uncommitted;
 //   3. the evidence check passes for that commit (scripts/review-gate.js);
 //   4. GitHub enforces `check` and `Merge policy` on `main`, from GitHub Actions, up to date (read every
 //      time: the ruleset was once found switched off, 2026-12-02);
 //   5. no other open pull request changes the merge rules (F-151-R2-01);
-//   6. GitHub could not merge it now (a check pending or failing, or not up to date), read last.
-// The request itself is GitHub's own GraphQL "enable auto-merge", naming the checked commit
-// (expectedHeadOid), which GitHub refuses when the pull request could merge at the moment of the call,
-// so it never merges at once. Never `gh pr merge --auto`: when GitHub could merge, it merges at once.
+//   6. the pull request's state, read last, which decides what is asked:
+//      - behind `main`: nothing is asked. Bring `origin/main` into the branch, push, run this again
+//        (also when automatic merging is already on: it cannot merge a branch that is behind);
+//      - waiting (a check pending or failing, or the owner's label missing): automatic merging is
+//        switched on. Outside a cloud session by GitHub's GraphQL request naming the checked commit
+//        (expectedHeadOid); in a cloud session, which has no GraphQL, by the session's own route,
+//        which names no commit, so the answer is read back and automatic merging is kept only when
+//        it is on for the checked commit, by squash, into `main`. A later push cannot merge unread
+//        code by it: each new head gets its own `Merge policy` run;
+//      - GitHub could merge it now: nothing is asked (exit 2), and the owner merges with one click.
+//        GitHub refuses automatic merging for such a pull request, and a merge request cannot name
+//        the branch it merges into, so the script does not merge (F-387-R1-01; F-393). Run right
+//        after the push, while the checks are pending, this case does not arise.
+// Never `gh pr merge`, never `--admin`.
 //
-// In a cloud session it checks all of the above and then stops (exit 2): the pull request is ready,
-// and the owner merges. A cloud session cannot reach GitHub's GraphQL, and its own route to automatic
-// merging names no commit and cannot be shown to refuse at the moment a pull request becomes
-// mergeable (F-320-D1-01, D1-02; the owner, 2026-12-02); GitHub also refuses it for a draft, so a draft
-// cannot hold the pull request while it is asked (tried 2026-12-02).
-//
-// Exit codes: 0 automatic merging is on (or already was); 1 refused before asking, nothing changed;
-// 2 a cloud session: everything checked, nothing asked, the owner merges;
-// 3 GitHub refused the request, nothing changed; 4 the request was sent but its result could not be
-// confirmed, so automatic merging may be on; 5 the pull request was merged, which this operation must
-// never do (F-320's assumption is broken: tell the owner at once).
+// Exit codes: 0 automatic merging is on (or already was), or it has already merged the checked
+// commit; 1 refused before asking, nothing changed; 2 everything checked and GitHub could merge it
+// now: ready, the owner merges; 3 GitHub refused the request, nothing changed; 4 the request was sent
+// but its result could not be confirmed, so automatic merging may be on: look; 5 the pull request is
+// merged, but not the checked commit into `main`: tell the owner at once.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -97,24 +104,29 @@ export function rulesChangesOpen(openPullRequests, number) {
     .map((pr) => pr.number);
 }
 
-/** Why GitHub's merge state forbids asking now, or null. Only a waiting pull request may be asked for. */
-export function mergeStateProblem(state) {
+/**
+ * What GitHub's merge state calls for: 'merge' (GitHub could merge it now), 'wait' (a required check
+ * is pending or failing, or the owner's label is missing: automatic merging), 'behind', 'dirty', or
+ * 'unknown' (GitHub has not worked it out yet).
+ */
+export function nextStep(state) {
   switch (state) {
     case 'blocked':
+      return 'wait';
     case 'behind':
-      return null;
+      return 'behind';
     case 'clean':
     case 'unstable':
     case 'has_hooks':
-      return 'GitHub could merge it now, so automatic merging cannot be switched on without risking a merge at once. Say it is ready; the owner merges.';
+      return 'merge';
     case 'dirty':
-      return 'it conflicts with main.';
+      return 'dirty';
     default:
-      return `GitHub has not worked out whether it can merge yet ("${state}"); try again in a minute.`;
+      return 'unknown';
   }
 }
 
-/** A cloud session (Claude Code on the web), which stops before asking. */
+/** A cloud session (Claude Code on the web), which has no GraphQL. */
 export const isCloud = (env) =>
   Boolean(env.CLAUDE_CODE_REMOTE) && !/^(0|false)$/i.test(env.CLAUDE_CODE_REMOTE);
 
@@ -143,6 +155,18 @@ export function disableRequest({ nodeId }) {
   return ['api', 'graphql', '-f', `query=${DISABLE_MUTATION}`, '-f', `id=${nodeId}`];
 }
 
+/** A cloud session's own route to automatic merging; it names no commit (gh's arguments). */
+const cloudRoute = ({ repo, number }) => `repos/${repo}/pulls/${number}/ccr/auto_merge`;
+export const cloudEnableRequest = (pr) => [
+  'api',
+  '-X',
+  'PUT',
+  cloudRoute(pr),
+  '-f',
+  'merge_method=squash',
+];
+export const cloudDisableRequest = (pr) => ['api', '-X', 'DELETE', cloudRoute(pr)];
+
 /**
  * GitHub's own answer refusing the request (an HTTP 4xx other than a timeout or rate limit, or a
  * GraphQL error), as opposed to a request whose fate is unknown (a lost connection, a 5xx): only the
@@ -152,7 +176,8 @@ export const isDefiniteRefusal = (message) =>
   /\(HTTP 4(?!08|29)\d\d\)/.test(message) || /^GraphQL: /m.test(message);
 
 /** The command that switches it off again, for the message after an unconfirmed request. */
-const disableHint = (number) => `gh pr merge ${number} --disable-auto`;
+const disableHint = (number) =>
+  `gh pr merge ${number} --disable-auto (or, on the pull request's page on github.com, "Disable auto-merge")`;
 
 /**
  * Everything the operation does, with git, gh, the gate and the clock given as `io` so the tests run
@@ -197,10 +222,13 @@ async function ask(args, io) {
   const pr = readPullRequest();
   const problem = pullRequestProblem(pr, repo, number);
   if (problem) throw new Refusal(problem);
-  if (pr.auto_merge) {
-    io.out(`Automatic merging is already on for #${number}; nothing changed.`);
-    return 0;
-  }
+  const behind = (state) =>
+    new Refusal(
+      `#${number} is behind main${state.auto_merge ? ' (automatic merging is on, and cannot merge it so)' : ''}: bring origin/main into the branch (git fetch origin main, git merge origin/main; never a rebase), run the evidence check, push, and run this again.`,
+    );
+  // Automatic merging already on is answered only at the end, after every check and after main was
+  // fetched: GitHub may not say "behind" yet, or may say "blocked" for a pending check as well
+  // (F-387-R1-02).
   const sha = pr.head.sha;
 
   // 2. Its head is the commit checked out here, with nothing uncommitted.
@@ -260,24 +288,45 @@ async function ask(args, io) {
     throw new Refusal(
       `#${number} gained a commit (${last.head.sha.slice(0, 7)}) while it was being checked; run this again.`,
     );
+  const step = nextStep(last.mergeable_state);
+  if (step === 'dirty') throw new Refusal('it conflicts with main.');
+  // Behind, by GitHub's word or by git's (main's tip, fetched above, is not in the head): read
+  // before anything else, since automatic merging cannot merge a branch that is behind (F-387-D1-01).
+  let containsMain = true;
+  try {
+    io.git(['merge-base', '--is-ancestor', 'origin/main', sha]);
+  } catch {
+    containsMain = false;
+  }
+  if (step === 'behind' || !containsMain) throw behind(last);
   if (last.auto_merge) {
     io.out(`Automatic merging is already on for #${number}; nothing changed.`);
     return 0;
   }
-  if (last.mergeable_state === 'dirty') throw new Refusal(mergeStateProblem('dirty'));
-  if (isCloud(io.env))
+  if (step === 'unknown')
     throw new Refusal(
-      `a cloud session does not switch automatic merging on (F-320). Everything else is checked: #${number} at ${sha.slice(0, 7)} is ready; say so, and the owner merges once \`check\` and \`Merge policy\` pass.`,
+      `GitHub has not worked out whether it can merge yet ("${last.mergeable_state}"); try again in a minute.`,
+    );
+
+  // GitHub could merge it now. It refuses automatic merging for such a pull request, and no merge
+  // request can name the branch it merges into, so nothing is asked (F-387-R1-01).
+  if (step === 'merge')
+    throw new Refusal(
+      `everything is checked and GitHub could merge #${number} at ${sha.slice(0, 7)} now, so automatic merging cannot be switched on for it: it is ready, and the owner merges it with one click (Squash and merge).`,
       2,
     );
-  const stateWrong = mergeStateProblem(last.mergeable_state);
-  if (stateWrong) throw new Refusal(stateWrong);
 
-  // The request. From here on, a failure may have left automatic merging on (F-320-D1-04).
+  const cloud = isCloud(io.env);
+  const target = { repo, number, sha, nodeId: last.node_id };
+  const request = cloud ? cloudEnableRequest(target) : enableRequest(target);
+  const switchOff = () => io.gh(cloud ? cloudDisableRequest(target) : disableRequest(target));
+
+  // The request. From here on, a failure may have left automatic merging on
+  // (F-320-D1-04, F-387-D1-04).
   let refused = null;
   let definite = false;
   try {
-    io.gh(enableRequest({ nodeId: last.node_id, sha }));
+    io.gh(request);
   } catch (error) {
     refused = String(error.message).trim().split('\n')[0];
     definite = isDefiniteRefusal(String(error.message));
@@ -290,22 +339,34 @@ async function ask(args, io) {
       if (attempt < READ_BACK_TRIES) await io.sleep(READ_BACK_PAUSE_MS);
       continue;
     }
-    // Merged while being confirmed: by automatic merging once its checks passed (the intended path),
-    // by the owner, or at the moment of the request (which must never happen). The answer cannot tell
-    // which, so it is never reported as done, and the owner looks (F-320-R1-02).
-    if (after.merged)
+    // Merged while being confirmed: by automatic merging once its checks passed. Only the checked
+    // commit, into main, may have merged; anything else is told to the owner.
+    // Still into main, of this repository: the cloud route names no commit and no branch, so a
+    // base changed between the last read and the request is caught here.
+    const moved = after.base?.ref !== 'main' || after.base?.repo?.full_name !== repo;
+    if (after.merged) {
+      if (after.head?.sha === sha && !moved) {
+        io.out(`#${number} is merged at ${sha.slice(0, 7)} (squash).`);
+        return 0;
+      }
       throw new Refusal(
-        `#${number} was merged while the request was being confirmed. Through automatic merging after its checks passed, that is the intended path; if it merged at the moment of the request, this operation's safeguard failed. Tell the owner, who looks at when the checks passed and when it merged (F-320).`,
+        moved
+          ? `#${number} is merged, but into "${after.base?.ref}", not into main: its base was changed while this ran. Tell the owner at once.`
+          : `#${number} is merged, but at ${String(after.head?.sha).slice(0, 7)}, not at the commit checked here (${sha.slice(0, 7)}). Tell the owner at once.`,
         5,
       );
-    if (after.auto_merge && after.auto_merge.merge_method === 'squash' && after.head?.sha === sha) {
+    }
+    if (
+      after.auto_merge &&
+      after.auto_merge.merge_method === 'squash' &&
+      after.head?.sha === sha &&
+      !moved
+    ) {
       io.out(
         `Automatic merging is on for #${number} at ${sha.slice(0, 7)} (squash). GitHub merges once every required check passes.`,
       );
       return 0;
     }
-    // On, but for another commit or another method (GitHub's expectedHeadOid should make this
-    // impossible): switched off again at once.
     // GitHub refused this request, so whatever is on was not switched on by it (the owner, perhaps):
     // left as it is, for the owner to look at (F-320-R2-01).
     if (after.auto_merge && refused !== null && definite)
@@ -313,22 +374,24 @@ async function ask(args, io) {
         `GitHub refused the request (${refused}), yet automatic merging is on for #${number} (method ${after.auto_merge.merge_method}): not switched on by this request, so left as it is. Tell the owner.`,
         4,
       );
+    // On, but for another commit or another method: switched off again at once, and read again to
+    // see that it is off (F-387-D1-04).
     if (after.auto_merge) {
       let off = false;
       try {
-        io.gh(disableRequest({ nodeId: last.node_id }));
-        off = true;
+        switchOff();
+        off = JSON.parse(io.gh(['api', `repos/${repo}/pulls/${number}`])).auto_merge == null;
       } catch {
-        // Left on; the message says how to switch it off.
+        // Not known to be off; the message says how to switch it off.
       }
       throw new Refusal(
-        `automatic merging came on for #${number}, but not as asked (method ${after.auto_merge.merge_method}, head ${String(after.head?.sha).slice(0, 7)}, checked ${sha.slice(0, 7)}). ${off ? 'It was switched off again; look at the pull request, then run this again.' : `Switching it off failed: ${disableHint(number)}`}`,
+        `automatic merging came on for #${number}, but not as asked (method ${after.auto_merge.merge_method}, head ${String(after.head?.sha).slice(0, 7)}, checked ${sha.slice(0, 7)}, into "${after.base?.ref}"). ${off ? 'It was switched off again; look at the pull request, then run this again.' : `Switching it off could not be confirmed: ${disableHint(number)}`}`,
         4,
       );
     }
     if (refused !== null && definite)
       throw new Refusal(
-        `GitHub refused: ${refused}. Nothing changed; say the pull request is ready, and the owner merges.`,
+        `GitHub refused: ${refused}. Nothing changed. Watch the two required checks on ${sha.slice(0, 7)}, and run this again once they have passed: it then says the pull request is ready.`,
         3,
       );
     throw new Refusal(

@@ -10,7 +10,9 @@ import {
   enableRequest,
   isDefiniteRefusal,
   isCloud,
-  mergeStateProblem,
+  cloudDisableRequest,
+  cloudEnableRequest,
+  nextStep,
   parseRepo,
   rulesChangesOpen,
   rulesProblem,
@@ -61,6 +63,8 @@ function world(options = {}) {
     merged: false,
     requests: [],
     disables: [],
+    merges: [],
+    mergedHead: null,
     readBackFails: options.readBackFails ?? 0,
     out: [],
     err: [],
@@ -73,6 +77,10 @@ function world(options = {}) {
       base = { ...base, head: { sha: OTHER_SHA, repo: { full_name: REPO } } };
     return {
       ...base,
+      ...(state.mergedHead ? { head: { sha: state.mergedHead, repo: { full_name: REPO } } } : {}),
+      ...((state.requests.length || state.merges.length) && options.baseMovedDuring
+        ? { base: { ref: 'side', repo: { full_name: REPO } } }
+        : {}),
       merged: base.merged || state.merged,
       auto_merge: state.enabled ?? base.auto_merge,
     };
@@ -86,12 +94,16 @@ function world(options = {}) {
       if (key === 'rev-parse HEAD') return `${options.head ?? SHA}\n`;
       if (key === 'status --porcelain') return options.dirty ? ' M file.js\n' : '';
       if (key === 'fetch --quiet origin main') return '';
+      if (key === `merge-base --is-ancestor origin/main ${SHA}`) {
+        if (options.missesMain) throw new Error('exit 1');
+        return '';
+      }
       throw new Error(`unexpected git ${key}`);
     },
     gh: (args) => {
       const key = args.join(' ');
       if (key === `api repos/${REPO}/pulls/12`) {
-        if (state.requests.length && state.readBackFails > 0) {
+        if ((state.requests.length || state.merges.length) && state.readBackFails > 0) {
           state.readBackFails -= 1;
           throw new Error('gh: connection reset');
         }
@@ -105,10 +117,23 @@ function world(options = {}) {
         return Object.keys(options.open ?? { 12: [] }).join('\n');
       const files = /^api --paginate repos\/owner\/repo\/pulls\/(\d+)\/files/.exec(key);
       if (files) return (options.open?.[files[1]] ?? []).join('\n');
+      if (key.startsWith(`api -X PUT repos/${REPO}/pulls/12/merge `)) {
+        state.merges.push(args);
+        const merge = options.merge ?? 'ok';
+        if (merge === 'refuse')
+          throw new Error('gh: Required status check "check" is expected. (HTTP 405)');
+        if (merge === 'stale') throw new Error('gh: Head branch was modified. (HTTP 409)');
+        if (merge === 'lost-nothing') throw new Error('gh: connection reset');
+        if (merge === 'ignored') return '{}';
+        state.merged = true;
+        if (merge === 'other-head') state.mergedHead = OTHER_SHA;
+        if (merge === 'lost') throw new Error('gh: connection reset');
+        return '{}';
+      }
       if (key.includes('-X DELETE') || key.includes('disablePullRequestAutoMerge')) {
         state.disables.push(args);
         if (options.disableFails) throw new Error('gh: connection reset');
-        state.enabled = null;
+        if (!options.disableIgnored) state.enabled = null;
         return '{}';
       }
       if (key.includes('auto_merge') || key.startsWith('api graphql')) {
@@ -218,14 +243,13 @@ describe('merge request: the pieces', () => {
     );
   });
 
-  test('only a waiting pull request may be asked for', () => {
-    assert.equal(mergeStateProblem('blocked'), null);
-    assert.equal(mergeStateProblem('behind'), null);
-    for (const state of ['clean', 'unstable', 'has_hooks'])
-      assert.match(mergeStateProblem(state), /could merge it now/, state);
-    assert.match(mergeStateProblem('dirty'), /conflicts/);
+  test("GitHub's merge state decides what is asked", () => {
+    assert.equal(nextStep('blocked'), 'wait');
+    assert.equal(nextStep('behind'), 'behind');
+    for (const state of ['clean', 'unstable', 'has_hooks']) assert.equal(nextStep(state), 'merge');
+    assert.equal(nextStep('dirty'), 'dirty');
     for (const state of ['unknown', undefined, 'draft', ''])
-      assert.match(mergeStateProblem(state), /try again/, String(state));
+      assert.equal(nextStep(state), 'unknown', String(state));
   });
 
   test("a cloud session is recognised; the request is GitHub's own, naming the commit", () => {
@@ -239,6 +263,16 @@ describe('merge request: the pieces', () => {
     assert.match(terminal, new RegExp(`sha=${SHA}`));
     assert.doesNotMatch(terminal, /mergePullRequest|pr merge|auto_merge/);
     assert.match(disableRequest({ nodeId: 'PR_node12' }).join(' '), /disablePullRequestAutoMerge/);
+    // A cloud session's own route.
+    const pr = { repo: REPO, number: 12, sha: SHA };
+    assert.equal(
+      cloudEnableRequest(pr).join(' '),
+      `api -X PUT repos/${REPO}/pulls/12/ccr/auto_merge -f merge_method=squash`,
+    );
+    assert.equal(
+      cloudDisableRequest(pr).join(' '),
+      `api -X DELETE repos/${REPO}/pulls/12/ccr/auto_merge`,
+    );
   });
 });
 
@@ -251,16 +285,50 @@ describe('merge request: the operation', () => {
     assert.equal(result.state.requests[0][1], 'graphql');
   });
 
-  test('a cloud session checks everything, then stops without asking: the owner merges (F-320-D1-01)', async () => {
-    const env = { CLAUDE_CODE_REMOTE: 'true' };
-    for (const mergeable_state of ['blocked', 'behind', 'clean', 'unstable', 'unknown']) {
-      const result = await ask({ env, pulls: [pullRequest({ mergeable_state })] });
-      assert.equal(result.code, 2, mergeable_state);
-      assert.match(result.err, /does not switch automatic merging on .* #12 at aaaaaaa is ready/);
-      assert.equal(result.state.requests.length, 0);
-      assert.equal(result.state.disables.length, 0);
+  const CLOUD = { CLAUDE_CODE_REMOTE: 'true' };
+
+  test('a cloud session switches automatic merging on by its own route, and reads it back (F-387)', async () => {
+    const result = await ask({ env: CLOUD });
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.out, /Automatic merging is on for #12 at aaaaaaa \(squash\)/);
+    assert.equal(result.state.requests.length, 1);
+    assert.equal(
+      result.state.requests[0].join(' '),
+      cloudEnableRequest({ repo: REPO, number: 12 }).join(' '),
+    );
+    assert.equal(result.state.merges.length, 0);
+    // The route names no commit: on for a commit pushed meanwhile, or by another method, it is
+    // switched off again by the same route, and read again.
+    for (const options of [{ pushDuring: true }, { method: 'merge' }]) {
+      const wrong = await ask({ ...options, env: CLOUD });
+      assert.equal(wrong.code, 4);
+      assert.match(wrong.err, /switched off again/);
+      assert.equal(wrong.state.disables.length, 1);
+      assert.equal(
+        wrong.state.disables[0].join(' '),
+        cloudDisableRequest({ repo: REPO, number: 12 }).join(' '),
+      );
     }
-    // Every check still runs first: a refusal comes before the stop.
+    // F-387-D1-04: the switching off fails, or is answered and yet leaves it on: not called off.
+    for (const options of [{ disableFails: true }, { disableIgnored: true }]) {
+      const stuck = await ask({ ...options, pushDuring: true, env: CLOUD });
+      assert.equal(stuck.code, 4);
+      assert.match(stuck.err, /Switching it off could not be confirmed/);
+      assert.doesNotMatch(stuck.err, /switched off again/);
+    }
+    // The route refuses, or is not there: nothing changed, and what to do next.
+    const refused = await ask({ enable: 'refuse', env: CLOUD });
+    assert.equal(refused.code, 3);
+    assert.match(refused.err, /Nothing changed\. Watch the two required checks .* run this again/);
+    // An answer lost: read back, and found on.
+    const lost = await ask({ enable: 'lost', env: CLOUD });
+    assert.equal(lost.code, 0, lost.err);
+    const unknown = await ask({ enable: 'lost-nothing', env: CLOUD });
+    assert.equal(unknown.code, 4);
+    assert.match(unknown.err, /MAY still come on/);
+  });
+
+  test('every check still runs first, in a cloud session too', async () => {
     for (const [options, message] of [
       [{ gate: 1 }, /evidence check/],
       [{ rules: [] }, /ruleset may be off/],
@@ -275,10 +343,81 @@ describe('merge request: the operation', () => {
         /gained a commit/,
       ],
       [{ pulls: [pullRequest({ mergeable_state: 'dirty' })] }, /conflicts/],
-    ]) {
-      const result = await ask({ ...options, env });
-      assert.equal(result.code, 1, String(message));
-      assert.match(result.err, message);
+      [{ pulls: [pullRequest({ mergeable_state: 'unknown' })] }, /try again in a minute/],
+    ])
+      for (const env of [CLOUD, {}])
+        for (const mergeable_state of ['blocked', 'clean']) {
+          const pulls = options.pulls ?? [pullRequest({ mergeable_state })];
+          const result = await ask({ ...options, pulls, env });
+          assert.equal(result.code, 1, String(message));
+          assert.match(result.err, message);
+          assert.equal(result.state.requests.length, 0);
+          assert.equal(result.state.merges.length, 0);
+        }
+  });
+
+  // F-387-R1-01: a merge request cannot name the branch it merges into, so the script sends none.
+  test('a pull request GitHub could merge now is ready: nothing is asked, the owner merges', async () => {
+    for (const env of [CLOUD, {}])
+      for (const mergeable_state of ['clean', 'unstable', 'has_hooks']) {
+        const result = await ask({ env, pulls: [pullRequest({ mergeable_state })] });
+        assert.equal(result.code, 2, result.err);
+        assert.match(result.err, /GitHub could merge #12 at aaaaaaa now.*the owner merges it/);
+        assert.equal(result.state.merges.length, 0);
+        assert.equal(result.state.requests.length, 0);
+        // It became mergeable while the rest was being checked.
+        const late = await ask({ env, pulls: [pullRequest(), pullRequest({ mergeable_state })] });
+        assert.equal(late.code, 2);
+        assert.equal(late.state.merges.length + late.state.requests.length, 0);
+      }
+  });
+
+  test('behind main: nothing is asked, with automatic merging already on too (F-387-D1-01)', async () => {
+    const on = { merge_method: 'squash' };
+    for (const env of [CLOUD, {}])
+      for (const options of [
+        { pulls: [pullRequest({ mergeable_state: 'behind' })] },
+        { pulls: [pullRequest({ mergeable_state: 'behind', auto_merge: on })] },
+        // It comes on, or falls behind, while the checks run.
+        { pulls: [pullRequest(), pullRequest({ mergeable_state: 'behind', auto_merge: on })] },
+        // GitHub says blocked or clean, but main's tip is not in the head.
+        { missesMain: true },
+        { missesMain: true, pulls: [pullRequest({ mergeable_state: 'clean' })] },
+        { missesMain: true, pulls: [pullRequest(), pullRequest({ auto_merge: on })] },
+      ]) {
+        const result = await ask({ ...options, env });
+        assert.equal(result.code, 1);
+        assert.match(result.err, /is behind main.*bring origin\/main into the branch/);
+        assert.equal(result.state.requests.length, 0);
+        assert.equal(result.state.merges.length, 0);
+      }
+    const result = await ask({
+      pulls: [pullRequest({ mergeable_state: 'behind', auto_merge: on })],
+    });
+    assert.match(result.err, /automatic merging is on, and cannot merge it so/);
+    // F-387-R1-02: already on at the first read, and GitHub does not say "behind" (not worked out
+    // yet, or a pending check blocks as well), but main's tip is not in the head.
+    for (const mergeable_state of ['unknown', 'blocked', 'clean']) {
+      const stale = await ask({
+        missesMain: true,
+        pulls: [pullRequest({ mergeable_state, auto_merge: on })],
+      });
+      assert.equal(stale.code, 1, mergeable_state);
+      assert.match(stale.err, /is behind main/);
+    }
+  });
+
+  // The cloud route names no commit and no branch: both are read back.
+  test('a base changed while the request was made is never reported as done', async () => {
+    // Merged by automatic merging while being confirmed, into another branch.
+    const merged = await ask({ baseMovedDuring: true, enable: 'merge' });
+    assert.equal(merged.code, 5);
+    assert.match(merged.err, /merged, but into "side", not into main.*Tell the owner at once/);
+    for (const env of [{ CLAUDE_CODE_REMOTE: 'true' }, {}]) {
+      const on = await ask({ baseMovedDuring: true, env });
+      assert.equal(on.code, 4);
+      assert.match(on.err, /not as asked .*into "side"/);
+      assert.equal(on.state.disables.length, 1);
     }
   });
 
@@ -316,16 +455,9 @@ describe('merge request: the operation', () => {
       [{ rulesError: true }, ['12'], /could not read the rules/],
       [{ open: { 12: [], 13: ['scripts/review-gate.js'] } }, ['12'], /merge rules \(#13\) is open/],
       [{ open: { 12: [], 13: ['.github/workflows/policy-refresh.yml'] } }, ['12'], /#13/],
-      [{ pulls: [pullRequest({ mergeable_state: 'clean' })] }, ['12'], /could merge it now/],
-      [{ pulls: [pullRequest({ mergeable_state: 'unstable' })] }, ['12'], /could merge it now/],
       [{ pulls: [pullRequest({ mergeable_state: 'unknown' })] }, ['12'], /try again/],
       [{ pulls: [pullRequest({ mergeable_state: 'dirty' })] }, ['12'], /conflicts/],
-      // The last read: a check passed, or a commit arrived, while the rest was being checked.
-      [
-        { pulls: [pullRequest(), pullRequest({ mergeable_state: 'clean' })] },
-        ['12'],
-        /could merge it now/,
-      ],
+      // The last read: a commit arrived while the rest was being checked.
       [
         {
           pulls: [
@@ -420,7 +552,10 @@ describe('merge request: the operation', () => {
     assert.equal(owners.state.disables.length, 0);
     const failed = await ask({ pushDuring: true, disableFails: true });
     assert.equal(failed.code, 4);
-    assert.match(failed.err, /Switching it off failed: gh pr merge 12 --disable-auto/);
+    assert.match(
+      failed.err,
+      /Switching it off could not be confirmed: gh pr merge 12 --disable-auto/,
+    );
   });
 
   test('a lost answer is read back, and found on', async () => {
@@ -459,10 +594,12 @@ describe('merge request: the operation', () => {
     assert.equal(wrongMethod.state.disables.length, 1);
   });
 
-  test('a merge at once is reported loudly, with its own exit', async () => {
+  test('merged by automatic merging while being confirmed: done at the checked commit, loud at another', async () => {
     const result = await ask({ enable: 'merge' });
-    assert.equal(result.code, 5);
-    assert.match(result.err, /was merged while the request was being confirmed/);
-    assert.match(result.err, /Tell the owner/);
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.out, /#12 is merged at aaaaaaa/);
+    const other = await ask({ enable: 'merge', pushDuring: true });
+    assert.equal(other.code, 5);
+    assert.match(other.err, /Tell the owner at once/);
   });
 });
