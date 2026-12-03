@@ -16,14 +16,17 @@ import {
   cloudEnableRequest,
   nextStep,
   parseRepo,
+  restartableRun,
   rulesChangesOpen,
   rulesProblem,
   run,
+  withdrawalSkipped,
 } from './review-auto-merge.js';
 
 const REPO = 'owner/repo';
 const SHA = 'a'.repeat(40);
 const OTHER_SHA = 'b'.repeat(40);
+const CLOUD = { CLAUDE_CODE_REMOTE: 'true' };
 
 const pullRequest = (overrides = {}) => ({
   number: 12,
@@ -34,7 +37,7 @@ const pullRequest = (overrides = {}) => ({
   mergeable_state: 'blocked',
   auto_merge: null,
   base: { ref: 'main', repo: { full_name: REPO } },
-  head: { sha: SHA, repo: { full_name: REPO } },
+  head: { sha: SHA, ref: 'feature', repo: { full_name: REPO } },
   ...overrides,
 });
 
@@ -73,6 +76,9 @@ function world(options = {}) {
     slept: 0,
     gates: [],
     timelineReads: 0,
+    reruns: [],
+    runLookups: [],
+    afterReads: 0,
   };
   const currentPull = () => {
     let base = state.pulls[Math.min(state.reads, state.pulls.length - 1)];
@@ -87,6 +93,9 @@ function world(options = {}) {
         : {}),
       merged: base.merged || state.merged,
       auto_merge: state.enabled ?? base.auto_merge,
+      ...(state.reruns.length && options.afterRerun
+        ? options.afterRerun[Math.min(state.afterReads++, options.afterRerun.length - 1)]
+        : {}),
     };
   };
   const gateResult = () => ({
@@ -130,6 +139,28 @@ function world(options = {}) {
         if (typeof options.timeline === 'string') return options.timeline;
         return (options.timeline ?? []).map((event) => JSON.stringify(event)).join('\n');
       }
+      if (key.startsWith(`api -X GET repos/${REPO}/actions/workflows/merge-policy.yml/runs `)) {
+        state.runLookups.push(args);
+        if (options.runsError) throw new Error('gh: HTTP 502');
+        const runs = state.reruns.length && options.runsAfter ? options.runsAfter : options.runs;
+        return JSON.stringify({ workflow_runs: runs ?? [] });
+      }
+      const jobs =
+        /^api -X GET repos\/owner\/repo\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs\?per_page=100$/.exec(
+          key,
+        );
+      if (jobs) return JSON.stringify({ jobs: options.jobs ?? [] });
+      if (key === `api -X POST repos/${REPO}/actions/runs/77/rerun`) {
+        state.reruns.push(args);
+        if (options.rerun === 'refuse') {
+          state.reruns.pop();
+          throw new Error('gh: Resource not accessible by integration (HTTP 403)');
+        }
+        if (options.rerun === 'lost') throw new Error('gh: connection reset');
+        return '';
+      }
+      if (key === `api repos/${REPO}/actions/runs/77`)
+        return JSON.stringify(options.runNow ?? { run_attempt: 1, status: 'in_progress' });
       if (key === `api repos/${REPO}/rules/branches/main?per_page=100`) {
         if (options.rulesError) throw new Error('gh: HTTP 500');
         return JSON.stringify(options.rules ?? RULES);
@@ -305,8 +336,6 @@ describe('merge request: the operation', () => {
     assert.equal(result.state.requests.length, 1);
     assert.equal(result.state.requests[0][1], 'graphql');
   });
-
-  const CLOUD = { CLAUDE_CODE_REMOTE: 'true' };
 
   test('a cloud session switches automatic merging on by its own route, and reads it back (F-387)', async () => {
     const result = await ask({ env: CLOUD });
@@ -719,5 +748,213 @@ describe("the owner's leave for a round beyond the limit (F-396)", () => {
       assert.equal(result.state.gates.length, 0);
       assert.equal(result.state.requests.length, 0);
     }
+  });
+});
+
+describe('a pull request GitHub could merge now: the Merge policy restarted (F-393)', () => {
+  const policyRun = (overrides = {}) => ({
+    id: 77,
+    run_attempt: 1,
+    status: 'completed',
+    conclusion: 'success',
+    event: 'pull_request_target',
+    path: '.github/workflows/merge-policy.yml',
+    head_sha: SHA,
+    head_branch: 'feature',
+    head_repository: { full_name: REPO },
+    created_at: '2026-12-01T10:00:00Z',
+    ...overrides,
+  });
+  const job = (withdrawal = 'skipped', overrides = {}) => ({
+    name: 'Merge policy',
+    status: 'completed',
+    conclusion: 'success',
+    steps: [
+      { name: 'Set up job', conclusion: 'success' },
+      { name: "A push withdraws the owner's approval label", conclusion: withdrawal },
+      { name: 'Decide whether this pull request may merge', conclusion: 'success' },
+    ],
+    ...overrides,
+  });
+  const ready = (extra = {}) => ({
+    pulls: [pullRequest({ mergeable_state: 'clean' })],
+    runs: [policyRun()],
+    jobs: [job()],
+    afterRerun: [{ mergeable_state: 'blocked' }],
+    ...extra,
+  });
+
+  test('the run: the latest for this head, branch and repository, passed, from the policy file', () => {
+    const at = { sha: SHA, ref: 'feature', repo: REPO };
+    assert.equal(restartableRun({ ...at, runs: [policyRun()] }).run.id, 77);
+    const older = policyRun({ id: 70, created_at: '2026-12-01T09:00:00Z', conclusion: 'failure' });
+    assert.equal(restartableRun({ ...at, runs: [older, policyRun()] }).run.id, 77);
+    for (const runs of [
+      null,
+      [],
+      [policyRun({ head_sha: OTHER_SHA })],
+      [policyRun({ head_branch: 'other' })],
+      [policyRun({ conclusion: 'failure' })],
+      [policyRun({ status: 'in_progress', conclusion: null })],
+      [policyRun({ path: '.github/workflows/ci.yml' })],
+      [policyRun({ event: 'pull_request' })],
+      [policyRun({ head_repository: { full_name: 'fork/repo' } })],
+      [policyRun({ id: 'x' })],
+      [policyRun({ run_attempt: 0 })],
+      [policyRun(), policyRun({ id: 78 })],
+      [
+        policyRun(),
+        policyRun({ id: 78, created_at: '2026-12-01T11:00:00Z', conclusion: 'failure' }),
+      ],
+    ])
+      assert.ok(restartableRun({ ...at, runs }).problem, JSON.stringify(runs));
+  });
+
+  test('the withdrawal of the label must be shown skipped, in the one passed job', () => {
+    assert.equal(withdrawalSkipped([job()]), true);
+    for (const jobs of [
+      null,
+      [],
+      [job('success')],
+      [job(null)],
+      [job('skipped', { conclusion: 'failure' })],
+      [job('skipped', { name: 'Other' })],
+      [job('skipped', { steps: [] })],
+      [job(), job()],
+    ])
+      assert.equal(withdrawalSkipped(jobs), false, JSON.stringify(jobs));
+  });
+
+  test('restarted, seen waiting, then automatic merging switched on (both routes)', async () => {
+    for (const env of [CLOUD, {}]) {
+      const result = await ask(ready({ env }));
+      assert.equal(result.code, 0, result.err);
+      assert.equal(result.state.reruns.length, 1);
+      assert.match(result.out, /Restarted the Merge policy \(run 77\)/);
+      assert.equal(result.state.requests.length, 1);
+      assert.equal(result.state.merges.length, 0);
+      const lookup = result.state.runLookups[0];
+      assert.deepEqual(lookup.slice(0, 4), [
+        'api',
+        '-X',
+        'GET',
+        `repos/${REPO}/actions/workflows/merge-policy.yml/runs`,
+      ]);
+      for (const filter of ['event=pull_request_target', 'branch=feature', `head_sha=${SHA}`])
+        assert.ok(lookup.includes(filter), filter);
+    }
+  });
+
+  test('retargeted while the check restarts, same head, waiting: nothing is asked (F-393-D1-02)', async () => {
+    for (const env of [CLOUD, {}]) {
+      const result = await ask(
+        ready({
+          env,
+          afterRerun: [
+            { mergeable_state: 'blocked', base: { ref: 'side', repo: { full_name: REPO } } },
+          ],
+        }),
+      );
+      assert.equal(result.code, 1);
+      assert.match(result.err, /not into main/);
+      assert.equal(result.state.requests.length, 0);
+    }
+  });
+
+  test('a new head or a conflict while waiting: refused, nothing asked', async () => {
+    const pushed = await ask(
+      ready({
+        afterRerun: [{ head: { sha: OTHER_SHA, ref: 'feature', repo: { full_name: REPO } } }],
+      }),
+    );
+    assert.equal(pushed.code, 1);
+    assert.match(pushed.err, /gained a commit/);
+    const dirty = await ask(ready({ afterRerun: [{ mergeable_state: 'dirty' }] }));
+    assert.equal(dirty.code, 1);
+    for (const result of [pushed, dirty]) assert.equal(result.state.requests.length, 0);
+  });
+
+  test('no run that may be restarted: not restarted, and ready only when still mergeable', async () => {
+    for (const extra of [
+      { runs: [] },
+      { runs: [policyRun({ conclusion: 'failure' })] },
+      { runsError: true },
+      { jobs: [job('success')] },
+      { jobs: [] },
+    ]) {
+      const result = await ask(ready(extra));
+      assert.equal(result.code, 2, JSON.stringify(extra));
+      assert.match(result.err, /was not restarted .*the owner merges it/);
+      assert.equal(result.state.reruns.length, 0);
+      assert.equal(result.state.requests.length, 0);
+    }
+    // Not mergeable any more when read again: not "ready".
+    const gone = await ask(
+      ready({
+        runs: [],
+        pulls: [
+          pullRequest({ mergeable_state: 'clean' }),
+          pullRequest({ mergeable_state: 'clean' }),
+          pullRequest({ mergeable_state: 'blocked' }),
+        ],
+      }),
+    );
+    assert.equal(gone.code, 1);
+    assert.match(gone.err, /no longer reads as ready/);
+  });
+
+  test('GitHub refuses the restart: ready for the owner; an answer lost: not ready (exit 6)', async () => {
+    const refused = await ask(ready({ rerun: 'refuse' }));
+    assert.equal(refused.code, 2);
+    assert.match(refused.err, /GitHub refused the restart/);
+    assert.equal(refused.state.requests.length, 0);
+    const lost = await ask(ready({ rerun: 'lost' }));
+    assert.equal(lost.code, 6);
+    assert.match(lost.err, /MAY be running/);
+    assert.equal(lost.state.requests.length, 0);
+  });
+
+  test('never seen waiting: exit 6, never "the owner merges"', async () => {
+    const result = await ask(ready({ afterRerun: [{ mergeable_state: 'clean' }] }));
+    assert.equal(result.code, 6);
+    assert.doesNotMatch(result.err, /owner merges/);
+    assert.equal(result.state.reruns.length, 1);
+    assert.equal(result.state.requests.length, 0);
+  });
+
+  test('the restart finished before the request: one more, of the new attempt only', async () => {
+    const twice = await ask(
+      ready({
+        afterRerun: [
+          { mergeable_state: 'clean' },
+          { mergeable_state: 'clean' },
+          { mergeable_state: 'blocked' },
+        ],
+        runNow: { run_attempt: 2, status: 'completed' },
+        runsAfter: [policyRun({ run_attempt: 2 })],
+      }),
+    );
+    assert.equal(twice.code, 0, twice.err);
+    assert.equal(twice.state.reruns.length, 2);
+    // The latest run is not the new attempt: no second restart.
+    const unclear = await ask(
+      ready({
+        afterRerun: [{ mergeable_state: 'clean' }],
+        runNow: { run_attempt: 2, status: 'completed' },
+        runsAfter: [policyRun({ run_attempt: 1 })],
+      }),
+    );
+    assert.equal(unclear.code, 6);
+    assert.equal(unclear.state.reruns.length, 1);
+    // Finished each time: at most two restarts.
+    const always = await ask(
+      ready({
+        afterRerun: [{ mergeable_state: 'clean' }],
+        runNow: { run_attempt: 9, status: 'completed' },
+        runsAfter: [policyRun({ run_attempt: 2 })],
+      }),
+    );
+    assert.equal(always.code, 6);
+    assert.ok(always.state.reruns.length <= 2);
   });
 });
