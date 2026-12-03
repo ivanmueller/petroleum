@@ -22,8 +22,6 @@ export interface NewMapLayer {
   /** An ArcGIS layer's id field, to ask for a clicked feature's details. */
   idField: string | null;
   sourceName: string;
-  termsUrl: string;
-  termsNote: string;
   colour: string;
   colourField: string | null;
   colours: [string, string][];
@@ -152,8 +150,6 @@ interface LayerRow {
   source_url: string | null;
   wms_layers: string | null;
   source_name: string;
-  terms_url: string;
-  terms_note: string;
   colour: string;
   colour_field: string | null;
   colours: [string, string][];
@@ -209,8 +205,8 @@ export function mapLayerQueries(asUser: AsUser): MapLayersDatabase {
           select app.is_active_member(${organizationId}) as ok`;
         if (member?.ok !== true) return null;
         const rows = await tx<LayerRow[]>`
-          select l.id, l.name, l.kind, l.source_url, l.wms_layers, l.source_name, l.terms_url,
-                 l.terms_note, l.colour, l.colour_field, l.colours, to_jsonb(l.also_fields) as also_fields,
+          select l.id, l.name, l.kind, l.source_url, l.wms_layers, l.source_name,
+                 l.colour, l.colour_field, l.colours, to_jsonb(l.also_fields) as also_fields,
                  l.only_field, to_jsonb(l.only_values) as only_values, f.file_name, f.feature_count,
                  app.member_name(l.organization_id, l.created_by) as created_by_name,
                  l.created_at, l.updated_at::text as version,
@@ -234,8 +230,6 @@ export function mapLayerQueries(asUser: AsUser): MapLayersDatabase {
           url: row.source_url,
           wmsLayers: row.wms_layers,
           sourceName: row.source_name,
-          termsUrl: row.terms_url,
-          termsNote: row.terms_note,
           colour: row.colour,
           colourField: row.colour_field,
           colours: row.colours,
@@ -312,12 +306,12 @@ export function mapLayerQueries(asUser: AsUser): MapLayersDatabase {
         if (admin?.ok !== true) return { status: 'forbidden' };
         const [saved] = await tx<{ id: string }[]>`
           insert into app.map_layers (organization_id, name, kind, source_url, wms_layers,
-            id_field, source_name, terms_url, terms_note, colour, colour_field, colours,
+            id_field, source_name, colour, colour_field, colours,
             also_fields, only_field, only_values, line_width, opacity, min_zoom, max_zoom,
             definition_expression, others_shown, map_item_id, map_title, map_visible,
             tile_min_level, tile_max_level, created_by, updated_by)
           values (${organizationId}, ${layer.name}, ${layer.kind}, ${layer.url},
-            ${layer.wmsLayers}, ${layer.idField}, ${layer.sourceName}, ${layer.termsUrl}, ${layer.termsNote},
+            ${layer.wmsLayers}, ${layer.idField}, ${layer.sourceName},
             ${layer.colour}, ${layer.colourField}, ${tx.json(layer.colours)},
             array(select jsonb_array_elements_text(${tx.json(layer.alsoFields)}::jsonb)), ${layer.onlyField},
             array(select jsonb_array_elements_text(${tx.json(layer.onlyValues)}::jsonb)),
@@ -345,8 +339,7 @@ export function mapLayerQueries(asUser: AsUser): MapLayersDatabase {
         const updated = await tx`
           update app.map_layers set
             name = ${changes.name}, wms_layers = ${changes.wmsLayers},
-            source_name = ${changes.sourceName}, terms_url = ${changes.termsUrl},
-            terms_note = ${changes.termsNote}, colour = ${changes.colour},
+            source_name = ${changes.sourceName}, colour = ${changes.colour},
             colour_field = ${changes.colourField}, colours = ${tx.json(changes.colours)},
             also_fields = array(select jsonb_array_elements_text(${tx.json(changes.alsoFields)}::jsonb)), only_field = ${changes.onlyField},
             only_values = array(select jsonb_array_elements_text(${tx.json(changes.onlyValues)}::jsonb)),

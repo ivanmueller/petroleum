@@ -99,8 +99,6 @@ const pictures: MapLayerView = {
   url: 'https://services.example.com/rest/services/Grid/MapServer',
   wmsLayers: null,
   sourceName: 'Synthetic publisher',
-  termsUrl: 'https://example.com/terms',
-  termsNote: 'Open licence.',
   colour: '#2f6baa',
   colourField: null,
   colours: [],
@@ -666,10 +664,9 @@ describe('FullPageMap', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Check' }));
     await within(form).findByText(/Found:/);
     await userEvent.type(within(form).getByLabelText('Published by'), 'Synthetic publisher');
-    await userEvent.type(
-      within(form).getByLabelText('Link to its terms of use'),
-      'https://example.com/terms',
-    );
+    // No terms are asked for (F-432), whatever the service's copyright text says.
+    expect(within(form).queryByLabelText('Link to its terms of use')).toBeNull();
+    expect(within(form).queryByLabelText('What the terms allow')).toBeNull();
     const atOpen = within(form).getByRole('checkbox', { name: 'On when the map opens' });
     expect(atOpen).not.toBeChecked();
     await userEvent.click(atOpen);
@@ -683,6 +680,8 @@ describe('FullPageMap', () => {
       (c) => c.method === 'POST' && c.path === `/petroleum/layers?${ORGANIZATION}`,
     );
     expect(create?.body).toMatchObject({ source: 'web', url: SERVICE, mapVisible: true });
+    expect(create?.body).not.toHaveProperty('termsUrl');
+    expect(create?.body).not.toHaveProperty('termsNote');
     expect(prepare).not.toHaveBeenCalled();
     expect(calls.some((c) => /\/(count|pages|overview)/.test(c.path))).toBe(false);
     // The list in Settings and the map's own list were both read again.
@@ -771,10 +770,9 @@ describe('FullPageMap', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Check' }));
     await within(form).findByText(/Found:/);
     await userEvent.type(within(form).getByLabelText('Published by'), 'Synthetic publisher');
-    await userEvent.type(
-      within(form).getByLabelText('Link to its terms of use'),
-      'https://example.com/terms',
-    );
+    // No terms are asked for (F-432), whatever the service's copyright text says.
+    expect(within(form).queryByLabelText('Link to its terms of use')).toBeNull();
+    expect(within(form).queryByLabelText('What the terms allow')).toBeNull();
     // Colour by stays "One colour"; the limit is chosen and typed.
     await userEvent.click(within(form).getByText('Shared track and limits (optional)'));
     await choose(within(form).getByLabelText('Only where'), 'STATUS');

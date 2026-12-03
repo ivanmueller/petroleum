@@ -185,13 +185,10 @@ describe('Team → Map layers → Add map layer → ArcGIS map', () => {
       expect.stringMatching(/^Synthetic passenger lines.*1 shapes, kept in the map/),
     ]);
     expect(within(dialog).getByLabelText('Source')).toHaveValue('Synthetic Board');
-    // The terms are not asked for: taken from the map's ArcGIS page (F-143).
+    // No terms are asked for or recorded (F-432).
     expect(within(dialog).queryByLabelText('Terms of use (link)')).toBeNull();
     expect(within(dialog).queryByLabelText('What the terms allow')).toBeNull();
-    expect(within(dialog).getByRole('link', { name: 'the map’s ArcGIS page' })).toHaveAttribute(
-      'href',
-      `https://www.arcgis.com/home/item.html?id=${MAP}`,
-    );
+    expect(within(dialog).queryByText(/terms/i)).toBeNull();
     // ArcGIS Online is read through the Worker only.
     expect(calls.every((c) => !c.path.startsWith('https://'))).toBe(true);
 
@@ -214,11 +211,8 @@ describe('Team → Map layers → Add map layer → ArcGIS map', () => {
       lineWidth: 0.75,
       map,
     });
-    // Each layer still records the map's terms (F-143).
-    expect(
-      added.every((b) => b.termsUrl === `https://www.arcgis.com/home/item.html?id=${MAP}`),
-    ).toBe(true);
-    expect(added.every((b) => b.termsNote === 'Public domain.')).toBe(true);
+    // No layer is sent with terms (F-432).
+    expect(added.every((b) => !('termsUrl' in b) && !('termsNote' in b))).toBe(true);
     // The layer's own item gives its grey, not the service's purple.
     expect(added[1]).toMatchObject({ source: 'web', url: OTHER, colour: '#999999', map });
     expect(added[2]).toMatchObject({
@@ -271,8 +265,6 @@ const base: MapLayerView = {
   url: CPKC,
   wmsLayers: null,
   sourceName: 'Synthetic',
-  termsUrl: 'https://example.com/terms',
-  termsNote: 'Public domain.',
   colour: '#ff73df',
   colourField: null,
   colours: [],
@@ -628,7 +620,7 @@ describe('a map’s layers kept together on Team (F-142)', () => {
         .getAllByRole('checkbox')
         .map((c) => c.getAttribute('aria-label')),
     ).toEqual(['Select Synthetic top', 'Select Synthetic middle', 'Select Synthetic bottom']);
-    // The map's source and terms once, not under each of its layers.
+    // No source or terms line, under the map or its layers (F-432).
     expect(within(list).queryByText(/Source:/)).toBeNull();
   });
 

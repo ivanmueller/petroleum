@@ -29,13 +29,13 @@ import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Dialog, DialogContent, DialogTrigger } from './ui/dialog';
 import { FileButton } from './ui/file-button';
-import { Input, Textarea } from './ui/input';
+import { Input } from './ui/input';
 import { SegmentedControl } from './ui/segmented-control';
 import { Select } from './ui/select';
 
 // Map layers on the Team page, for admins (the owner's answers of 2026-11-07, F-107): add a
 // layer from a web address (ArcGIS or a WMS map service) or a file (GeoJSON, KML or a zipped
-// shapefile), with its source and terms of use; change its name, terms and colours (F-135);
+// shapefile), with its source; change its name, source and colours (F-135; no terms, F-432);
 // prepare a live layer's zoomed-out view (F-134); remove one (kept, not deleted). Everyone
 // switches layers on and off on the Workspace map and Counterparties → map view.
 
@@ -258,7 +258,7 @@ function SharedSettings({
 }
 
 /**
- * Changing a layer (F-135): its name, source and terms, and its colours. Changing Colour by
+ * Changing a layer (F-135): its name and source, and its colours. Changing Colour by
  * counts the new field's values; a live lines layer's zoomed-out view is prepared again for it.
  */
 function EditMapLayerForm({
@@ -276,8 +276,6 @@ function EditMapLayerForm({
   const query = `?organization_id=${organization.id}`;
   const [name, setName] = useState(layer.name);
   const [sourceName, setSourceName] = useState(layer.sourceName);
-  const [termsUrl, setTermsUrl] = useState(layer.termsUrl);
-  const [termsNote, setTermsNote] = useState(layer.termsNote);
   const [wmsLayers, setWmsLayers] = useState(layer.wmsLayers ?? '');
   const [colour, setColour] = useState(layer.colour);
   const [colourField, setColourField] = useState(layer.colourField ?? NO_FIELD);
@@ -367,8 +365,6 @@ function EditMapLayerForm({
       version: layer.version,
       name: name.trim(),
       sourceName: sourceName.trim(),
-      termsUrl: termsUrl.trim(),
-      termsNote: termsNote.trim(),
       wmsLayers: layer.kind === 'wms' ? wmsLayers.trim() : null,
       colour: chosen === null ? colour : OTHER_VALUES_COLOUR,
       colourField: chosen,
@@ -437,7 +433,7 @@ function EditMapLayerForm({
         </div>
       )}
       <fieldset className="flex flex-col gap-3 rounded-control border p-3">
-        <legend className="px-1 font-medium">Source and terms of use</legend>
+        <legend className="px-1 font-medium">Source</legend>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={field('source')}>Published by</label>
           <Input
@@ -446,29 +442,6 @@ function EditMapLayerForm({
             maxLength={200}
             onChange={(event) => {
               setSourceName(event.target.value);
-            }}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={field('terms-url')}>Link to its terms of use</label>
-          <Input
-            id={field('terms-url')}
-            type="url"
-            value={termsUrl}
-            onChange={(event) => {
-              setTermsUrl(event.target.value);
-            }}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={field('terms-note')}>What the terms allow</label>
-          <Textarea
-            id={field('terms-note')}
-            value={termsNote}
-            maxLength={2000}
-            rows={3}
-            onChange={(event) => {
-              setTermsNote(event.target.value);
             }}
           />
         </div>
@@ -545,8 +518,6 @@ function EditMapLayerForm({
             busy !== null ||
             name.trim() === '' ||
             sourceName.trim() === '' ||
-            termsUrl.trim() === '' ||
-            termsNote.trim() === '' ||
             // A colour field needs its colours, unless the layer was kept that way and its
             // colouring is not being changed (F-247-2-R20-02).
             (colourField !== NO_FIELD &&
@@ -611,8 +582,6 @@ function AddMapLayerForm({ session, onAdded }: { session: DirectorySession; onAd
   const [wmsLayers, setWmsLayers] = useState('');
   const [name, setName] = useState('');
   const [sourceName, setSourceName] = useState('');
-  const [termsUrl, setTermsUrl] = useState('');
-  const [termsNote, setTermsNote] = useState('');
   const [colour, setColour] = useState(DEFAULT_LAYER_COLOUR);
   const [colourField, setColourField] = useState(NO_FIELD);
   const [colours, setColours] = useState<[string, string][]>([]);
@@ -645,7 +614,6 @@ function AddMapLayerForm({ session, onAdded }: { session: DirectorySession; onAd
         setInspection(answer);
         if (fresh) {
           if (name === '' && answer.title) setName(answer.title.slice(0, 200));
-          if (termsNote === '' && answer.copyright) setTermsNote(answer.copyright);
           if (answer.wmsLayers) setWmsLayers(answer.wmsLayers);
           setColourField(NO_FIELD);
           setColours([]);
@@ -718,8 +686,6 @@ function AddMapLayerForm({ session, onAdded }: { session: DirectorySession; onAd
     const details = {
       name: name.trim(),
       sourceName: sourceName.trim(),
-      termsUrl: termsUrl.trim(),
-      termsNote: termsNote.trim(),
       // Coloured by a field, values without a colour of their own are grey (F-135).
       colour: colourField === NO_FIELD ? colour : OTHER_VALUES_COLOUR,
       colourField: colourField === NO_FIELD ? null : colourField,
@@ -925,12 +891,7 @@ function AddMapLayerForm({ session, onAdded }: { session: DirectorySession; onAd
           </div>
 
           <fieldset className="flex flex-col gap-3 rounded-control border p-3">
-            <legend className="px-1 font-medium">Source and terms of use</legend>
-            <p className="text-xs text-muted-foreground">
-              A layer is shown only with its source and terms recorded. Read the terms on the
-              source’s page and say in a few words what they allow (for example “Public domain” or
-              “Open Government Licence – Canada”).
-            </p>
+            <legend className="px-1 font-medium">Source</legend>
             <div className="flex flex-col gap-1.5">
               <label htmlFor={field('source')}>Published by</label>
               <Input
@@ -939,30 +900,6 @@ function AddMapLayerForm({ session, onAdded }: { session: DirectorySession; onAd
                 maxLength={200}
                 onChange={(event) => {
                   setSourceName(event.target.value);
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={field('terms-url')}>Link to its terms of use</label>
-              <Input
-                id={field('terms-url')}
-                type="url"
-                value={termsUrl}
-                placeholder="https://…"
-                onChange={(event) => {
-                  setTermsUrl(event.target.value);
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={field('terms-note')}>What the terms allow</label>
-              <Textarea
-                id={field('terms-note')}
-                value={termsNote}
-                maxLength={2000}
-                rows={3}
-                onChange={(event) => {
-                  setTermsNote(event.target.value);
                 }}
               />
             </div>
@@ -1036,8 +973,6 @@ function AddMapLayerForm({ session, onAdded }: { session: DirectorySession; onAd
             busy !== null ||
             name.trim() === '' ||
             sourceName.trim() === '' ||
-            termsUrl.trim() === '' ||
-            termsNote.trim() === '' ||
             (colourField !== NO_FIELD && colours.length === 0)
           }
         >
@@ -1058,7 +993,7 @@ function LayerRow({
   layer: MapLayerView;
   session: DirectorySession;
   onChanged: () => void;
-  /** Listed under its ArcGIS map, which shows the map, source and terms once (F-142). */
+  /** Listed under its ArcGIS map, which shows the map once (F-142). */
   inMap?: boolean;
   /** Its tick box under its map, to remove only some of the map's layers (F-142). */
   selected?: { checked: boolean; onChange: () => void };
@@ -1202,18 +1137,6 @@ function LayerRow({
       {!inMap && (
         <>
           <span className="text-xs text-muted-foreground">
-            Source:{' '}
-            <a
-              href={layer.termsUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              {layer.sourceName}
-            </a>{' '}
-            · {layer.termsNote}
-          </span>
-          <span className="text-xs text-muted-foreground">
             {layer.createdByName === null ? 'Added' : `Added by ${layer.createdByName},`}{' '}
             {formatAlberta(layer.createdAt)}.
             {api.adminDefault &&
@@ -1255,7 +1178,7 @@ function LayerRow({
 
 /**
  * An ArcGIS map's layers under one entry (the owner's request of 2026-11-09, F-142): the map's
- * title, how many layers, its source and terms once, and **Remove map**; opened, each layer with
+ * title, how many layers, its source once, and **Remove map**; opened, each layer with
  * a tick box, and **Remove selected**. Removing asks first; removed layers are kept, never
  * deleted.
  */
@@ -1374,18 +1297,6 @@ function MapLayerGroup({
           {title}
         </a>
         , each layer drawn as ArcGIS shows it.
-      </span>
-      <span className="pl-9 text-xs text-muted-foreground">
-        Source:{' '}
-        <a
-          href={first.termsUrl}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="underline underline-offset-2 hover:text-foreground"
-        >
-          {first.sourceName}
-        </a>{' '}
-        · {first.termsNote}
       </span>
       <span className="pl-9 text-xs text-muted-foreground">
         {first.createdByName === null ? 'Added' : `Added by ${first.createdByName},`}{' '}

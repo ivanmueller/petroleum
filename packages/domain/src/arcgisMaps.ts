@@ -154,17 +154,12 @@ export function readItemInfo(value: unknown): ArcgisItemInfo | null {
   };
 }
 
-/** The source and terms a map's layers are added with, from its item (the admin can change them). */
-export function itemTerms(info: ArcgisItemInfo): {
-  sourceName: string;
-  termsUrl: string;
-  termsNote: string;
-} {
-  return {
-    sourceName: info.credits ?? `${info.title.slice(0, 180)} (ArcGIS Online)`,
-    termsUrl: arcgisItemPage(info.id),
-    termsNote: info.licence ?? 'No terms are stated on the map’s ArcGIS page.',
-  };
+/**
+ * The source a map's layers are added with, from its item (the admin can change it). No terms
+ * are asked for (F-432).
+ */
+export function itemSource(info: ArcgisItemInfo): { sourceName: string } {
+  return { sourceName: info.credits ?? `${info.title.slice(0, 180)} (ArcGIS Online)` };
 }
 
 /** The map an app item shows (a classic app's webmap, a dashboard's or an experience's map). */

@@ -127,8 +127,6 @@ interface LayerRow {
   kind: MapLayerKind;
   source_url: string;
   source_name: string;
-  terms_url: string;
-  terms_note: string;
   colour: string;
   colour_field: string | null;
   colours: [string, string][];
@@ -172,6 +170,20 @@ async function layerWritable(
  * checks let through. The person is told to correct it; it is not a database outage
  * (F-247-2-R1-02).
  */
+/**
+ * The schema version that takes a map layer without terms (F-432): below it, adding one is
+ * answered "being updated" before anything is written (the deploy runs the migration first).
+ */
+export const MAP_LAYERS_SCHEMA_VERSION = 35;
+
+/** Adding a layer on a database below `MAP_LAYERS_SCHEMA_VERSION` (F-432). */
+export class LayersNotReadyError extends Error {
+  constructor() {
+    super('the oil and gas database is below the map layers schema version');
+    this.name = 'LayersNotReadyError';
+  }
+}
+
 export class LayerRefusedError extends Error {
   constructor() {
     super('map layer refused by a check');
@@ -229,7 +241,7 @@ export function createPetroleumDatabase(sql: postgres.Sql): PetroleumDatabase {
     listLayers(ctx) {
       return asMember(sql, ctx, async (tx) => {
         const rows = await tx<LayerRow[]>`
-          select id, name, kind, source_url, source_name, terms_url, terms_note, colour,
+          select id, name, kind, source_url, source_name, colour,
                  colour_field, colours, to_jsonb(also_fields) as also_fields, only_field,
                  to_jsonb(only_values) as only_values, created_at, updated_at::text as version,
                  line_width, opacity, min_zoom, max_zoom, definition_expression, others_shown,
@@ -244,8 +256,6 @@ export function createPetroleumDatabase(sql: postgres.Sql): PetroleumDatabase {
           url: row.source_url,
           wmsLayers: null,
           sourceName: row.source_name,
-          termsUrl: row.terms_url,
-          termsNote: row.terms_note,
           colour: row.colour,
           colourField: row.colour_field,
           colours: row.colours,
@@ -297,12 +307,12 @@ export function createPetroleumDatabase(sql: postgres.Sql): PetroleumDatabase {
           if (admin?.ok !== true) return { status: 'forbidden' };
           const [saved] = await tx<{ id: string }[]>`
             insert into petro.map_layers (organization_id, name, kind, source_url, id_field,
-              source_name, terms_url, terms_note, colour, colour_field, colours, also_fields,
+              source_name, colour, colour_field, colours, also_fields,
               only_field, only_values, line_width, opacity, min_zoom, max_zoom,
               definition_expression, others_shown, shown_by_default, tile_min_level,
               tile_max_level, created_by, updated_by)
             values (petro.current_organization_id(), ${layer.name}, ${layer.kind}, ${layer.url},
-              ${layer.idField}, ${layer.sourceName}, ${layer.termsUrl}, ${layer.termsNote},
+              ${layer.idField}, ${layer.sourceName},
               ${layer.colour}, ${layer.colourField}, ${tx.json(layer.colours)},
               array(select jsonb_array_elements_text(${tx.json(layer.alsoFields)}::jsonb)),
               ${layer.onlyField},
@@ -327,7 +337,6 @@ export function createPetroleumDatabase(sql: postgres.Sql): PetroleumDatabase {
           const updated = await tx`
           update petro.map_layers set
             name = ${changes.name}, source_name = ${changes.sourceName},
-            terms_url = ${changes.termsUrl}, terms_note = ${changes.termsNote},
             colour = ${changes.colour}, colour_field = ${changes.colourField},
             colours = ${tx.json(changes.colours)},
             also_fields = array(select jsonb_array_elements_text(${tx.json(changes.alsoFields)}::jsonb)),
