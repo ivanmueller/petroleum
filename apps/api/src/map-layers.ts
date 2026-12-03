@@ -923,6 +923,12 @@ export interface LayerFeatures {
   overviews: boolean;
   /** An admin chooses whether a layer is on when the map opens, and may change it (F-247). */
   defaultChangeable: boolean;
+  /**
+   * Live layers read from another company's service (ArcGIS, WMS, ArcGIS Online). Off, every
+   * route that would fetch one answers before it reaches the network, whatever the flags above
+   * say (`AGENTS.md`, rule 10; F-433).
+   */
+  remote: boolean;
 }
 
 /** The layer queries the routes use, as the request's verified person. */
@@ -947,11 +953,42 @@ export interface LayerBackend {
 }
 
 const NOT_OFFERED = 'Only live ArcGIS layers can be added here for now.';
+const REMOTE_OFF = 'Layers from other services are switched off for now.';
+
+/** The routes that read another company's service, refused first while remote layers are off. */
+const REMOTE_POSTS = ['/inspect', '/arcgis-item'];
+const REMOTE_GETS = [
+  '/:id/features/:z/:x/:y',
+  '/:id/details/:objectId',
+  '/:id/count',
+  '/:id/pages/:offset',
+  '/:id/legend',
+  '/:id/tiles/:z/:x/:y',
+];
 
 /** The layer routes over a backend. Mounted after requireUser. */
 export function layerRoutes(backend: LayerBackend) {
   const { features } = backend;
+  // A kind of remote layer cannot be on while remote layers are off (F-433).
+  if (features.wms && !features.remote) {
+    throw new Error('WMS layers need remote layers switched on.');
+  }
   const routes = new Hono<ApiEnv>();
+
+  // While remote layers are off (F-433), these are answered here, first, so no handler below that
+  // fetches from a service ever runs for them: the same answer as a route not offered.
+  if (!features.remote) {
+    // An admin checking an address is told plainly why it cannot be added (F-433-R1-01); the
+    // reads of a layer already kept answer as a route not offered.
+    routes.on('POST', REMOTE_POSTS, (c) => {
+      c.header('Cache-Control', 'no-store');
+      return apiError(c, 422, 'NOT_A_LAYER', REMOTE_OFF);
+    });
+    routes.on('GET', REMOTE_GETS, (c) => {
+      c.header('Cache-Control', 'no-store');
+      return apiError(c, 404, 'NOT_FOUND', 'Not found.');
+    });
+  }
 
   routes.get('/', (c) => {
     c.header('Cache-Control', 'no-store');
@@ -1080,6 +1117,7 @@ export function layerRoutes(backend: LayerBackend) {
     const input = parsed.data;
     if (
       (input.source === 'file' && !features.files) ||
+      (input.source !== 'file' && !features.remote) ||
       (input.map !== null && !features.arcgisMaps)
     ) {
       return apiError(c, 422, 'NOT_A_LAYER', NOT_OFFERED);
@@ -1283,6 +1321,8 @@ export function layerRoutes(backend: LayerBackend) {
           : []),
       ];
       if (newFields.length > 0 && current.url !== null) {
+        // Never read while remote layers are off (F-433): a change that needs the service waits.
+        if (!features.remote) return apiError(c, 422, 'NOT_A_LAYER', REMOTE_OFF);
         // The service is read only for an admin (Codex's review of 11c467e).
         if (!(await db.isOrgAdmin(ctx, current.organizationId))) {
           return apiError(c, 403, 'FORBIDDEN', ADMINS_ONLY);
