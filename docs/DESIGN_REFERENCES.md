@@ -2,16 +2,17 @@
 
 The products the design draws on, and how. Read the part needed before a screen or a component is drawn or built: find the piece in "Which reference for which piece", then read that reference's entry. `docs/SPECIFICATION.md` says what the product is for; `docs/DESIGN_SYSTEM.md` says what is already built; this file says where to look when neither has decided yet.
 
-**The list is the owner's (confirmed 2026-12-03).** Ten references. Five are names of the specification's section 10 (Enverus, geoLOGIC, Bloomberg Terminal, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon). "Considered and left out" says why Novi Labs is not here.
+**The list is the owner's (confirmed 2026-12-03).** Nine references, and Felt leads them ("How this file is used", point 2). Three are names of the specification's section 10 (Enverus, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon); Novi Labs took geoLOGIC's place on 2026-12-03 (the owner, F-418: its pictures are easier to come by). Bloomberg Terminal, the fourth name of section 10, was dropped on 2026-12-03 (the owner, F-419: TradingView is its newer form) and TradingView took its piece. "Considered and left out" says where geoLOGIC and Bloomberg went.
 
 ## How this file is used
 
 1. **Each reference has one job.** The products disagree with one another. So each one is the authority for one part of the product and has no say in the others. Nobody averages them.
-2. **The order when things disagree:** `AGENTS.md` and the specification; then `docs/DESIGN_SYSTEM.md` (what is built wins over what is admired); then the industry's convention, wherever the question is what something *means* (a symbol, a unit, a term, a chart's axes); then the reference that owns the piece.
-3. **Ideas are taken, nothing else.** No name, logo, layout, artwork, icon, colour value or wording of theirs is copied into the product (specification, section 10). This file describes patterns in our own words and points at public pages. A picture of a reference's screen is for looking at, and is kept or shown only as "Pictures" below allows (F-417).
-4. **A pattern is decided once.** When a pattern from here is built, it becomes a component or a rule in `docs/DESIGN_SYSTEM.md`, and from then on that file is the answer. This file is for decisions not yet made.
-5. **The pull request says which.** A pull request for a new screen or component names the reference and the pattern it followed, or says why it followed none.
-6. **Nothing here is a fact about the data.** What a publisher's field means comes from the publisher's file (rule 6), never from how another product shows it.
+2. **Felt leads the look** (the owner, 2026-12-03, F-419: "I am 100% most inspired by Felt"; most of the design is to come from it, with elements of the others added). Felt has the map as its own piece, and beyond that it sets the look and feel of the whole: how light and uncrowded a screen is, panels and cards that float over the content and close, how much is shown at once. Each other reference still decides its own piece (what a table does, what a chart does, what a record's page says), and that piece is then drawn to sit with Felt's look, not with its own product's. Where a question of look belongs to no reference's piece, Felt is looked at first.
+3. **The order when things disagree:** `AGENTS.md` and the specification; then `docs/DESIGN_SYSTEM.md` (what is built wins over what is admired); then the industry's convention, wherever the question is what something *means* (a symbol, a unit, a term, a chart's axes); then the reference that owns the piece; then Felt, for the look.
+4. **Ideas are taken, nothing else.** No name, logo, layout, artwork, icon, colour value or wording of theirs is copied into the product (specification, section 10). This file describes patterns in our own words and points at public pages. A picture of a reference's screen is for looking at, and is kept or shown only as "Pictures" below allows (F-417).
+5. **A pattern is decided once.** When a pattern from here is built, it becomes a component or a rule in `docs/DESIGN_SYSTEM.md`, and from then on that file is the answer. This file is for decisions not yet made.
+6. **The pull request says which.** A pull request for a new screen or component names the reference and the pattern it followed, or says why it followed none.
+7. **Nothing here is a fact about the data.** What a publisher's field means comes from the publisher's file (rule 6), never from how another product shows it.
 
 ## Each reference's sources
 
@@ -46,18 +47,20 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 
 | Piece | Reference | Second look |
 |---|---|---|
-| What an analyst expects to find, and what it is called | Enverus | geoLOGIC |
-| Western Canadian convention: the survey grid, a well's identifier, Alberta's terms | geoLOGIC | |
-| Well symbols, units, how production is read | Enverus | geoLOGIC |
+| What an analyst expects to find, and what it is called | Enverus | Novi Labs |
+| Western Canadian convention: the survey grid, a well's identifier, Alberta's terms | No reference: the publisher's own files and wording (`AGENTS.md`, rules 4 and 6) | |
+| Well symbols, units, how production is read | Enverus | Novi Labs |
+| The same oil and gas content on an uncrowded screen: a well's page, a group of wells, an operator | Novi Labs | Enverus (what it means) |
 | The map itself: layer list, legend, drawing an area, a selection | Felt | Enverus |
 | The frame: menu, search, keyboard | Linear | |
 | How fast it feels: loading, moving between things | Linear | |
 | The side panels: opening, folding, resizing, several things selected | Figma | Felt |
 | What a record's panel or page says, and in what order | Stripe | |
-| Tables: filters, sorting, columns | Stripe | Bloomberg |
+| Tables: filters, sorting, columns | Stripe | TradingView (a dense one) |
 | Empty, loading, error and "no value" states | Stripe | |
 | Explaining a term to someone outside the field | Stripe | |
-| Numbers, prices, dense comparison, small charts inside rows | Bloomberg | |
+| Numbers, prices, dense comparison, small charts inside rows | TradingView | |
+| The look of the whole, where no piece's reference settles it | Felt | |
 | Full charts: production curves, price history, comparing series | TradingView | Enverus (what the axes mean) |
 | The home page, alerts and their email | GitHub | Linear |
 | A component's parts, sizes and states; spacing and type steps in the style sheet | Carbon | Stripe |
@@ -81,25 +84,24 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 - `enverus.com`, the product pages for Prism: what the workspace holds (by a person).
 - Its public demonstration videos: the map, table and charts working together (by a person).
 
-## 2. geoLOGIC (geoSCOUT): Western Canadian convention
+## 2. Novi Labs: the industry's content on an uncrowded screen
 
-**Its job:** where the question is Western Canadian, this is the check: how the Dominion Land Survey is written and searched, the forms of a well's identifier, Alberta's and Saskatchewan's terms, and what a land or well map of the basin is expected to show.
+**Its job:** how the content of an oil and gas tool is laid out when the screen is not crowded: a newer tool for the same analyst, to look at beside Enverus. Enverus says what belongs on the screen and what it is called; this one is a second example of it, and of how much can be left off. (It took geoLOGIC's place on 2026-12-03: the owner, F-418.)
 
 **Take:**
-- Search by a legal land description typed the way people in Calgary type it, forgiving of spacing and leading zeros in what is typed (never in what is stored or shown, rule 6).
-- The survey grid as a layer in its own right, labelled at each zoom: township and range, then section, then the subdivision.
-- Land and wells on one map, since here the two are read together.
-- The words the basin uses for a well's status, a licence and a land posting.
+- A well's page, a group of wells and an operator each set out plainly: a few figures first, then the chart, then the table.
+- A map, a chart and a table of the same wells with few controls in sight, and the rest one step away.
+- Wells and operators compared side by side on the same measures.
 
-**Leave:** the look of a desktop program of its time: many small windows, toolbars of icons, right-click menus as the main way in.
+**Leave:** every forecast, model, score or ranking shown as an answer (specification, section 3, point 4): its strength, and not ours to show. United States terms, units and identifiers where Alberta's differ: for those the publisher's own files and wording hold (`AGENTS.md`, rules 4 and 6).
 
 **Look at:**
-- `geologic.com`, the product pages for geoSCOUT and gDC: what each holds and what it is called.
-- Its public training and webinar videos: a search by land description, and a map of the basin as its users expect it.
+- `novilabs.com`: its product pages and the pictures of its screens on them.
+- `novilabs.com/blog`: its own writing, with charts and screens in use.
 
-## 3. Felt: the map
+## 3. Felt: the map, and the look of the whole
 
-**Its job:** every decision about the map as something a person handles: layers, legend, drawing, selecting, the phone.
+**Its job:** every decision about the map as something a person handles: layers, legend, drawing, selecting, the phone. It also leads the look of the whole product ("How this file is used", point 2; the owner, 2026-12-03, F-419).
 
 **Take:**
 - The map fills the screen; everything else floats over it or sits beside it and can be closed.
@@ -109,8 +111,10 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 - A click opens a small card at once; the full details open from it. The map never waits for a panel.
 - A link holds the view: place, zoom, layers, selection.
 - The phone: the map with a sheet that slides up from the bottom.
+- Cards over the map, each one thing: a legend, one large figure, a small chart that also filters. Ours gives each its source and date (rule 4).
+- A light, uncrowded screen: few lines, soft edges, one thing emphasised at a time.
 
-**Leave:** styling tools and editing of the data (ours is read only); anything that sends a layer to the browser from another company's service (the Worker fetches, never the browser).
+**Leave:** comments and anything between people, until the specification asks for it; styling tools and editing of the data (ours is read only); anything that sends a layer to the browser from another company's service (the Worker fetches, never the browser).
 
 **Look at:**
 - `felt.com/explore`: public maps, to handle the layer list, the legend and a selection.
@@ -174,27 +178,9 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 - `docs.stripe.com/dashboard/basics`: the Dashboard's tables, filters and record pages, shown.
 - `stripe.com/blog/accessible-color-systems`: how it built colours that keep their contrast, the method our tokens' tests already follow.
 
-## 7. Bloomberg Terminal: numbers and density
+## 7. TradingView: charts, numbers and prices
 
-**Its job:** how numbers, prices and dense comparisons are set, and how much a professional screen may hold.
-
-**Take:**
-- Numbers right-aligned in tabular figures, the same decimals down a column, the unit in the heading, the date of the figure always in sight.
-- Density as a courtesy to the expert: many rows, little padding, no decoration, and everything aligned so the eye runs down a column.
-- A change shown with a sign and a word or an arrow as well as a colour.
-- Small charts inside rows for the trend, with the full chart one click away.
-- Several panels side by side for comparing, each with its own title and date.
-- A short code typed to jump straight to a thing (ours lives in the search-and-command box).
-
-**Leave:** the black screen and the bright colours; the codes a person must learn before anything works; density on the phone.
-
-**Look at:**
-- `bloomberg.com/ux`: its design team's own writing, the terminal's colours for colour-blind readers among it (by a person).
-- `bloomberg.com/professional`: the terminal's screens as it shows them (by a person).
-
-## 8. TradingView: full charts
-
-**Its job:** every chart a person works with: production against time, a price's history, one well or product against another. What the axes and the series *mean* is the industry's (Enverus).
+**Its job:** every chart a person works with (production against time, a price's history, one well or product against another), and how numbers, prices and dense comparisons are set around it. The second part was Bloomberg Terminal's until 2026-12-03 (the owner, F-419). What the axes and the series *mean* is the industry's (Enverus).
 
 **Take:**
 - A crosshair that reads every series at the date under it, the values in a fixed place, not in a box that covers the line.
@@ -203,8 +189,13 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 - A second series laid over the first for comparing, each named in the chart with its unit, each switched off from its name.
 - The chart never redraws from nothing: more history arrives at the edge as a person pans.
 - A gap in the data is a gap in the line, never a line drawn through it or down to zero (rule 6).
+- Numbers right-aligned in tabular figures, the same decimals down a column, the unit in the heading, the date of the figure always in sight.
+- Density as a courtesy to the expert, where the expert works: many rows, little padding, no decoration, and everything aligned so the eye runs down a column.
+- A change shown with a sign and a word or an arrow as well as a colour.
+- Small charts inside rows for the trend, with the full chart one click away.
+- Several panels side by side for comparing, each with its own title and date.
 
-**Leave:** drawing tools, indicators and anything that forecasts; the crowded toolbars; its social feed.
+**Leave:** drawing tools, indicators and anything that forecasts; the crowded toolbars; its social feed; trading from the chart; the dark background as the default (the owner: light); density on the phone.
 
 **Look at:**
 - `tradingview.com/chart`: the chart itself, to handle.
@@ -212,7 +203,7 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 - `tradingview.github.io/lightweight-charts`: its open chart library's documentation, where each behaviour is described exactly. (Using the library would be a dependency, a decision of its own; this is for reading.)
 - Second look for a chart that must explain itself in a report or an export, with its title, unit and source line: `academy.datawrapper.de`.
 
-## 9. GitHub (notifications): the home page and alerts
+## 8. GitHub (notifications): the home page and alerts
 
 **Its job:** "what changed since I was last here" for the things a person follows, on the home page, in alerts and in their email (specification, sections 5 and 7). A saved area is to us what a watched repository is there.
 
@@ -230,7 +221,7 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 - `docs.github.com/en/subscriptions-and-notifications`: the inbox, its filters, following and the email, each shown.
 - `primer.style`: its public design system, for the parts of a list, a count and an empty inbox.
 
-## 10. Carbon (IBM's design system): components and the style sheet
+## 9. Carbon (IBM's design system): components and the style sheet
 
 **Its job:** how a component is put together before it is styled: its parts, its sizes, every state it can be in, and the steps of spacing and type behind the style sheet. It is published to be drawn from, and the interface's typeface (IBM Plex) is from the same house. What the tokens are called and what the colours are stays ours (`docs/DESIGN_SYSTEM.md`).
 
@@ -252,7 +243,8 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 
 ## Considered and left out
 
-- **Novi Labs:** its strength is forecasts and models, which the specification does not show as answers. To look at again if a reviewed calculation is ever designed.
+- **geoLOGIC (geoSCOUT):** a reference until 2026-12-03, for Western Canadian convention: the survey grid as a layer, search by a legal land description, land and wells on one map, the basin's own words. Dropped at the owner's word (F-418) because pictures of its screens are hard to come by; Novi Labs took its place with another job. Western Canadian convention now has no reference and is checked against the publisher's own files and wording. To look at again if its pictures can be had.
+- **Bloomberg Terminal:** a reference until 2026-12-03, for numbers, prices and density. Dropped at the owner's word (F-419): it is dated, and TradingView is a newer form of the same thing with a better-made screen. TradingView took its piece, and its patterns that still hold (numbers aligned, a change with its sign, small charts in rows, panels side by side) moved to TradingView's entry. Its pictures were removed with it.
 
 ## Changing this file
 
