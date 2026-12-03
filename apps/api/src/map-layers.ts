@@ -960,7 +960,12 @@ export function layerRoutes(backend: LayerBackend) {
       if (org === null) return apiError(c, 403, 'FORBIDDEN', NOT_MEMBER);
       const layers = await db.listMapLayers(ctx, org);
       if (layers === null) return apiError(c, 403, 'FORBIDDEN', NOT_MEMBER);
-      return c.json({ layers } satisfies MapLayerList);
+      // A page opened before F-432 reads each layer's terms as text: it is given empty ones, so
+      // its forms still open (they then wait for terms; a reload brings the page without them).
+      // No terms are answered (F-432-R1-03).
+      return c.json({
+        layers: layers.map((layer) => ({ ...layer, termsUrl: '', termsNote: '' })),
+      } satisfies MapLayerList);
     });
   });
 

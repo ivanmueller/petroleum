@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Database } from './db';
 import { createApp } from './index';
+import type { MapLayerView } from '@grain/domain';
 import type { MapLayerSource } from './map-layers-db';
 import {
   LayerRefusedError,
@@ -136,6 +137,18 @@ describe('who may use the oil and gas layers', () => {
       requestId: expect.any(String) as string,
     });
     expect(petroleum.close).toHaveBeenCalled();
+  });
+
+  // F-432-R1-03: a page opened before F-432 reads terms as text; it is given empty ones.
+  it('gives each layer empty terms, for a page opened before they went', async () => {
+    petroleum.listLayers.mockResolvedValue([
+      { id: LAYER, name: 'Agreements' } as unknown as MapLayerView,
+    ]);
+    const res = await send('');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      layers: [{ id: LAYER, name: 'Agreements', termsUrl: '', termsNote: '' }],
+    });
   });
 
   it('refuses a person without a membership before the oil and gas database is opened', async () => {
@@ -416,6 +429,30 @@ describe('adding, changing and removing as an admin', () => {
     expect(changes).toMatchObject({ name: 'Agreements' });
     expect(changes).not.toHaveProperty('termsUrl');
     expect(changes).not.toHaveProperty('termsNote');
+  });
+
+  // F-432-R1-01: the version is asked before the admin role is read again, so a role removed
+  // while it is asked writes nothing.
+  it('reads the admin role again after the version, just before adding', async () => {
+    // The first ask is every oil and gas route's; the second, adding's own.
+    let asked = 0;
+    petroleum.schemaVersion.mockImplementation(() => {
+      asked += 1;
+      if (asked < 2) return Promise.resolve(MAP_LAYERS_SCHEMA_VERSION);
+      db.memberships.mockResolvedValue([
+        { organizationId: 'org-a', organizationName: 'Synthetic Org A', role: 'viewer' },
+      ]);
+      return Promise.resolve(MAP_LAYERS_SCHEMA_VERSION);
+    });
+    const res = await send('', 'POST', {
+      ...details,
+      source: 'web',
+      url: SERVICE,
+      wmsLayers: null,
+    });
+    expect(res.status).toBe(403);
+    expect(asked).toBe(2);
+    expect(petroleum.createLayer).not.toHaveBeenCalled();
   });
 
   // F-432: below the version that takes a layer without terms, nothing is written.

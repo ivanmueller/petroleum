@@ -191,18 +191,24 @@ describe('oil and gas map layers as petro_api', () => {
     expect((await db.listLayers(admin))[0]).toMatchObject({ name: 'Renamed', mapVisible: true });
   });
 
-  /** A layer's recorded terms, read as the table keeps them. */
-  async function termsOf(id: string) {
-    const [row] = await sql<{ terms_url: string | null; terms_note: string | null }[]>`
-      select terms_url, terms_note from petro.map_layers where id = ${id}`;
-    return row;
+  /** A layer's recorded terms, read as the table keeps them, as its organization's member. */
+  async function termsOf(ctx: PetroleumContext, id: string) {
+    return sql.begin(async (tx) => {
+      await tx`select set_config('petro.user_id', ${ctx.userId}, true),
+                      set_config('petro.organization_id', ${ctx.organizationId}, true),
+                      set_config('petro.member_role', ${ctx.role}, true),
+                      set_config('petro.request_id', ${ctx.requestId}, true)`;
+      const [row] = await tx<{ terms_url: string | null; terms_note: string | null }[]>`
+        select terms_url, terms_note from petro.map_layers where id = ${id}`;
+      return row;
+    });
   }
 
   // F-432: a layer is added without terms, and a change leaves terms recorded before as they were.
   it('adds a layer without terms, and keeps the terms an older layer was added with', async () => {
     const admin = member('org_admin');
     const id = await added(admin);
-    expect(await termsOf(id)).toEqual({ terms_url: null, terms_note: null });
+    expect(await termsOf(admin, id)).toEqual({ terms_url: null, terms_note: null });
     expect((await db.listLayers(admin))[0]).not.toHaveProperty('termsUrl');
     // A layer added before F-432, with its terms (as petro_api may still write them).
     const older = await sql.begin(async (tx) => {
@@ -224,7 +230,7 @@ describe('oil and gas map layers as petro_api', () => {
       status: 'saved',
       id: older,
     });
-    expect(await termsOf(older)).toEqual({
+    expect(await termsOf(admin, older)).toEqual({
       terms_url: 'https://example.com/terms',
       terms_note: 'Open licence.',
     });
