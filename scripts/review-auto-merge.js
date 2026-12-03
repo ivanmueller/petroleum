@@ -602,6 +602,38 @@ async function restartPolicy({ io, repo, number, sha, ref, readPullRequest, behi
         `the Merge policy runs could not be read: ${String(error.message).split('\n')[0]}`,
       );
     }
+    // GitHub does not name the pull request of a pull_request_target run, so its branch must be
+    // this pull request's alone, ever: a run of another pull request from the same branch and
+    // commit would replay that one's event and base (F-393-R1-02).
+    let sharing;
+    try {
+      sharing = io
+        .gh([
+          'api',
+          '-X',
+          'GET',
+          `repos/${repo}/pulls`,
+          '-f',
+          'state=all',
+          '-f',
+          `head=${repo.split('/')[0]}:${ref}`,
+          '-f',
+          'per_page=100',
+          '--jq',
+          '.[].number',
+        ])
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    } catch (error) {
+      throw notRestarted(
+        `the pull requests of its branch could not be read: ${String(error.message).split('\n')[0]}`,
+      );
+    }
+    if (sharing.length !== 1 || sharing[0] !== String(number))
+      throw notRestarted(
+        `its branch is not this pull request's alone (${sharing.map((n) => `#${n}`).join(', ') || 'none found'})`,
+      );
     const pick = restartableRun({ runs, sha, ref, repo });
     if (pick.problem) throw notRestarted(pick.problem);
     const { run } = pick;
@@ -647,7 +679,19 @@ async function restartPolicy({ io, repo, number, sha, ref, readPullRequest, behi
       const pr = fresh();
       if (!pr) continue;
       const now = nextStep(pr.mergeable_state);
-      if (now === 'wait') return pr;
+      if (now === 'wait') {
+        // main may have moved while the check restarted: GitHub can say blocked for the pending
+        // check while the head is behind too (F-393-R1-01). Read main's tip again first.
+        let containsMain = true;
+        try {
+          io.git(['fetch', '--quiet', 'origin', 'main']);
+          io.git(['merge-base', '--is-ancestor', 'origin/main', sha]);
+        } catch {
+          containsMain = false;
+        }
+        if (!containsMain) throw behind(pr);
+        return pr;
+      }
       if (now === 'behind') throw behind(pr);
       if (now === 'dirty') throw new Refusal('it conflicts with main.');
       if (now !== 'merge') continue;

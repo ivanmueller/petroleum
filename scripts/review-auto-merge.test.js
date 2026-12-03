@@ -113,6 +113,7 @@ function world(options = {}) {
       if (key === 'fetch --quiet origin main') return '';
       if (key === `merge-base --is-ancestor origin/main ${SHA}`) {
         if (options.missesMain) throw new Error('exit 1');
+        if (options.mainMovesDuringRestart && state.reruns.length) throw new Error('exit 1');
         return '';
       }
       throw new Error(`unexpected git ${key}`);
@@ -159,6 +160,8 @@ function world(options = {}) {
         if (options.rerun === 'lost') throw new Error('gh: connection reset');
         return '';
       }
+      if (key.startsWith(`api -X GET repos/${REPO}/pulls -f state=all -f head=owner:feature `))
+        return (options.branchPulls ?? [12]).join('\n');
       if (key === `api repos/${REPO}/actions/runs/77`)
         return JSON.stringify(options.runNow ?? { run_attempt: 1, status: 'in_progress' });
       if (key === `api repos/${REPO}/rules/branches/main?per_page=100`) {
@@ -858,6 +861,23 @@ describe('a pull request GitHub could merge now: the Merge policy restarted (F-3
       assert.equal(result.code, 1);
       assert.match(result.err, /not into main/);
       assert.equal(result.state.requests.length, 0);
+    }
+  });
+
+  test('main moved while the check restarted: told to bring main in, nothing asked (F-393-R1-01)', async () => {
+    const result = await ask(ready({ mainMovesDuringRestart: true }));
+    assert.equal(result.code, 1);
+    assert.match(result.err, /behind main/);
+    assert.equal(result.state.reruns.length, 1);
+    assert.equal(result.state.requests.length, 0);
+  });
+
+  test("the branch is not this pull request's alone: not restarted (F-393-R1-02)", async () => {
+    for (const branchPulls of [[12, 13], [13], []]) {
+      const result = await ask(ready({ branchPulls }));
+      assert.equal(result.code, 2, JSON.stringify(branchPulls));
+      assert.match(result.err, /not this pull request's alone/);
+      assert.equal(result.state.reruns.length, 0);
     }
   });
 
