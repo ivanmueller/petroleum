@@ -60,12 +60,17 @@ jobs:
       # register of their own making that this check cannot tell from one a review wrote. So a pull
       # request whose branch is not in this repository fails here, before anything of it is read; a
       # contribution worth taking is brought onto a branch of this repository and reviewed there.
-      # A fork's workflows are never approved to run: a run of the fork's own files could report a
-      # passing check of this name, which the ruleset cannot tell from this one (F-437-R1-01).
+      # It is also closed, here, where nothing of the fork runs and no approval is needed: an approved
+      # run of the fork's own files could report a passing check of this name, which the ruleset
+      # cannot tell from this one, and a closed pull request cannot merge. Reopened, it is closed
+      # again (F-437-R1-01). Closing is tried before the check fails, and its failure is reported.
       - name: Only a branch of this repository
         run: |
           if [ "$HEAD_REPO" != "$REPO" ]; then
             echo "::error::This pull request comes from $HEAD_REPO, not from a branch of $REPO. Only a branch of this repository can merge."
+            if ! gh api -X PATCH "repos/$REPO/pulls/$PR" -f state=closed > /dev/null; then
+              echo "::error::The pull request could not be closed."
+            fi
             exit 1
           fi
       # Fails the check when the label is on and cannot be taken off (F-337-D1-01). The approval does

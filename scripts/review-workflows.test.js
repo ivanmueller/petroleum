@@ -57,16 +57,41 @@ describe('merge workflows', () => {
       .split('\n')
       .map((line) => line.replace(/^ {10}/, ''))
       .join('\n');
-    const run = (headRepo) =>
-      spawnSync('bash', ['-e', '-c', script], {
-        env: { PATH: process.env.PATH, REPO: 'o/r', HEAD_REPO: headRepo },
+    // F-437-R1-01: a fork's pull request is also closed, so a check its own approved run reports
+    // cannot help it merge. gh is a stand-in that records its arguments.
+    const bin = mkdtempSync(join(tmpdir(), 'fork-guard-'));
+    const calls = join(bin, 'calls');
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> "${calls}"\nexit "\${GH_EXIT:-0}"\n`);
+    chmodSync(join(bin, 'gh'), 0o755);
+    const run = (headRepo, ghExit = '0') => {
+      writeFileSync(calls, '');
+      const result = spawnSync('bash', ['-e', '-c', script], {
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          REPO: 'o/r',
+          PR: '7',
+          HEAD_REPO: headRepo,
+          GH_EXIT: ghExit,
+        },
         encoding: 'utf8',
       });
-    const fork = run('someone/r');
-    assert.equal(fork.status, 1);
-    assert.match(fork.stdout, /::error::.*someone\/r/);
-    assert.equal(run('o/r').status, 0);
-    assert.equal(run('').status, 1);
+      return { ...result, calls: readFileSync(calls, 'utf8') };
+    };
+    try {
+      const fork = run('someone/r');
+      assert.equal(fork.status, 1);
+      assert.match(fork.stdout, /::error::.*someone\/r/);
+      assert.equal(fork.calls, 'api -X PATCH repos/o/r/pulls/7 -f state=closed\n');
+      const unclosable = run('someone/r', '1');
+      assert.equal(unclosable.status, 1);
+      assert.match(unclosable.stdout, /could not be closed/);
+      const own = run('o/r');
+      assert.equal(own.status, 0);
+      assert.equal(own.calls, '');
+      assert.equal(run('').status, 1);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 
   test('the Merge policy runs again when a pull request is pointed at another base', () => {
