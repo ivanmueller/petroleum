@@ -4,7 +4,7 @@ Pictures of the screens of the products in `docs/DESIGN_REFERENCES.md`, to look 
 
 ## The form
 
-- **One folder per reference,** named as below: `enverus`, `geologic`, `felt`, `linear`, `figma`, `stripe`, `bloomberg`, `tradingview`, `github`, `carbon`. A folder is made with its first picture.
+- **One folder per reference,** named as below: `enverus`, `novi`, `felt`, `linear`, `figma`, `stripe`, `bloomberg`, `tradingview`, `github`, `carbon`. A folder is made with its first picture.
 - **One row per picture** in that reference's table below, in the same pull request as the picture. A picture without its row, or a row without its picture, is removed.
 - **The file:** PNG, JPEG or WebP; at most 1600 pixels wide and 500 KB; named in lower-case words joined by hyphens for what it shows (`layer-list-with-legend.png`).
 - **Kept whole:** a picture a company published of its own product is kept as published: nothing in it is cropped, covered or redrawn (the owner, 2026-12-03). Making it smaller to fit the limits is all that is done to it. A picture the owner captured behind a sign-in is cleaned first, as `docs/DESIGN_REFERENCES.md`, "Pictures", says.
@@ -57,7 +57,7 @@ Search this file for a tag (`bubble-chart`, `filter-values`) to find every pictu
 | `enverus/data-source-flow-under-charts.jpg` | the owner; the publisher's own picture of its product | given 2026-12-03 | Above: a radar chart, columns by month and ranked bars. Below: a data source being made as a flow of boxes joined by lines (upload a file, filter, join, publish), each box with its rows and columns, and a panel for the uploaded file with a type for each column | `data-flow` `upload` `radar-chart` `column-chart` `bar-chart` `form` `dark` | — | Its look |
 | `enverus/light-dashboard-map-bars-and-box-plots.jpg` | the owner; the publisher's own picture of its product | given 2026-12-03 | A dashboard on a light background: a map of wells; four ranked bar charts; three box plots with every point drawn, by operator; a bubble chart of operators | `dashboard` `map` `bar-chart` `box-plot` `bubble-chart` `wells` `operators` `light` | Wells compared as a group against a group | Its look and its crowding |
 
-## geoLOGIC
+## Novi Labs
 
 | File | Source | Captured | Shows | Tags | Take | Leave |
 |---|---|---|---|---|---|---|

@@ -2,7 +2,7 @@
 
 The products the design draws on, and how. Read the part needed before a screen or a component is drawn or built: find the piece in "Which reference for which piece", then read that reference's entry. `docs/SPECIFICATION.md` says what the product is for; `docs/DESIGN_SYSTEM.md` says what is already built; this file says where to look when neither has decided yet.
 
-**The list is the owner's (confirmed 2026-12-03).** Ten references. Five are names of the specification's section 10 (Enverus, geoLOGIC, Bloomberg Terminal, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon). "Considered and left out" says why Novi Labs is not here.
+**The list is the owner's (confirmed 2026-12-03).** Ten references. Four are names of the specification's section 10 (Enverus, Bloomberg Terminal, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon); Novi Labs took geoLOGIC's place on 2026-12-03 (the owner, F-418: its pictures are easier to come by). "Considered and left out" says where geoLOGIC went.
 
 ## How this file is used
 
@@ -46,9 +46,10 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 
 | Piece | Reference | Second look |
 |---|---|---|
-| What an analyst expects to find, and what it is called | Enverus | geoLOGIC |
-| Western Canadian convention: the survey grid, a well's identifier, Alberta's terms | geoLOGIC | |
-| Well symbols, units, how production is read | Enverus | geoLOGIC |
+| What an analyst expects to find, and what it is called | Enverus | Novi Labs |
+| Western Canadian convention: the survey grid, a well's identifier, Alberta's terms | No reference: the publisher's own files and wording (`AGENTS.md`, rules 4 and 6) | |
+| Well symbols, units, how production is read | Enverus | Novi Labs |
+| The same oil and gas content on an uncrowded screen: a well's page, a group of wells, an operator | Novi Labs | Enverus (what it means) |
 | The map itself: layer list, legend, drawing an area, a selection | Felt | Enverus |
 | The frame: menu, search, keyboard | Linear | |
 | How fast it feels: loading, moving between things | Linear | |
@@ -81,21 +82,20 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 - `enverus.com`, the product pages for Prism: what the workspace holds (by a person).
 - Its public demonstration videos: the map, table and charts working together (by a person).
 
-## 2. geoLOGIC (geoSCOUT): Western Canadian convention
+## 2. Novi Labs: the industry's content on an uncrowded screen
 
-**Its job:** where the question is Western Canadian, this is the check: how the Dominion Land Survey is written and searched, the forms of a well's identifier, Alberta's and Saskatchewan's terms, and what a land or well map of the basin is expected to show.
+**Its job:** how the content of an oil and gas tool is laid out when the screen is not crowded: a newer tool for the same analyst, to look at beside Enverus. Enverus says what belongs on the screen and what it is called; this one is a second example of it, and of how much can be left off. (It took geoLOGIC's place on 2026-12-03: the owner, F-418.)
 
 **Take:**
-- Search by a legal land description typed the way people in Calgary type it, forgiving of spacing and leading zeros in what is typed (never in what is stored or shown, rule 6).
-- The survey grid as a layer in its own right, labelled at each zoom: township and range, then section, then the subdivision.
-- Land and wells on one map, since here the two are read together.
-- The words the basin uses for a well's status, a licence and a land posting.
+- A well's page, a group of wells and an operator each set out plainly: a few figures first, then the chart, then the table.
+- A map, a chart and a table of the same wells with few controls in sight, and the rest one step away.
+- Wells and operators compared side by side on the same measures.
 
-**Leave:** the look of a desktop program of its time: many small windows, toolbars of icons, right-click menus as the main way in.
+**Leave:** every forecast, model, score or ranking shown as an answer (specification, section 3, point 4): its strength, and not ours to show. United States terms, units and identifiers where Alberta's differ: for those the publisher's own files and wording hold (`AGENTS.md`, rules 4 and 6).
 
 **Look at:**
-- `geologic.com`, the product pages for geoSCOUT and gDC: what each holds and what it is called.
-- Its public training and webinar videos: a search by land description, and a map of the basin as its users expect it.
+- `novilabs.com`: its product pages and the pictures of its screens on them.
+- `novilabs.com/blog`: its own writing, with charts and screens in use.
 
 ## 3. Felt: the map
 
@@ -252,7 +252,7 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 
 ## Considered and left out
 
-- **Novi Labs:** its strength is forecasts and models, which the specification does not show as answers. To look at again if a reviewed calculation is ever designed.
+- **geoLOGIC (geoSCOUT):** a reference until 2026-12-03, for Western Canadian convention: the survey grid as a layer, search by a legal land description, land and wells on one map, the basin's own words. Dropped at the owner's word (F-418) because pictures of its screens are hard to come by; Novi Labs took its place with another job. Western Canadian convention now has no reference and is checked against the publisher's own files and wording. To look at again if its pictures can be had.
 
 ## Changing this file
 
