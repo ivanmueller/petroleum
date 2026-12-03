@@ -298,10 +298,6 @@ export function WellGeology({
             and condensate, then dry gas. A Tmax from an S2 under {MATURITY_MIN_S2} mg/g is not
             read. The Survey publishes no maturity map.
           </p>
-          <p>
-            Source: Alberta Energy Regulator / Alberta Geological Survey, Open Government Licence –
-            Alberta.
-          </p>
         </div>
       </details>
     </div>

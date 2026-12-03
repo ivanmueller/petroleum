@@ -416,7 +416,6 @@ export function useGeologyMaps(organizationId: string, token: string): GeologyMa
       Energy Regulator / Alberta Geological Survey, Geological Framework of Alberta, Version 4 (its
       zone 68, Duvernay and Muskwa), averaged over squares of about 1 km. Maturity: Alberta Energy
       Regulator / Alberta Geological Survey, Digital Dataset 2013-0003, Rock-Eval and TOC data.
-      Contains information licensed under the Open Government Licence – Alberta.
     </p>
   );
 

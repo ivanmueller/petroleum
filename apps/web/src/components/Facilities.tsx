@@ -400,7 +400,7 @@ export function useFacilities(organizationId: string, token: string): Facilities
       {answer?.load?.fileDate ? ` (its file of ${landDay(answer.load.fileDate)})` : ''}, for the
       area loaded: each facility’s type, operator, licensee, licence and status as the AER writes
       them. Many points are the centre of a legal subdivision or a section, not the facility’s own
-      spot: the panel says which. Data of the AER, shown to members only and not exported.
+      spot: the panel says which.
     </p>
   );
 

@@ -339,9 +339,9 @@ describe('LandPanel', () => {
     ]);
     // The lowest township among its lands, as the province files it (F-276).
     expect(screen.getByText('MRT 5-01-037 · Sale Aug 19, 2026')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Alberta Energy and Minerals, Government of Alberta/),
-    ).toBeInTheDocument();
+    // Its warning stays; no credit line (F-424).
+    expect(screen.getByText('Not an official record.')).toBeInTheDocument();
+    expect(screen.queryByText(/Government of Alberta/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Zoom to parcel' }));
     expect(goTo).toHaveBeenCalledOnce();

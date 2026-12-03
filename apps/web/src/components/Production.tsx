@@ -58,9 +58,9 @@ export function notReadText(months: readonly string[], lead: string): string {
   return `${count} ${lead}: ${named}${more > 0 ? `, and ${String(more)} more` : ''}.`;
 }
 
-/** The source line, with the load's date: for a panel where the notice is all there is. */
-function sourceLine(source: { name: string; loadedAt: string | null }): string {
-  return `${source.name}${source.loadedAt ? `, loaded ${formatAlberta(source.loadedAt, { weekday: false })}` : ''}. Not an official record.`;
+/** The load's date and the data's warning, for a panel (no credit line: F-424). */
+function sourceLine(source: { loadedAt: string | null }): string {
+  return `${source.loadedAt ? `Loaded ${formatAlberta(source.loadedAt, { weekday: false })}. ` : ''}Not an official record.`;
 }
 
 export const PRODUCTS: readonly { key: Product; label: string; unit: string }[] = [
@@ -535,7 +535,7 @@ export function FormationProduction({
 
 /**
  * What the formation's charts show and where the numbers come from, for the panel's "About this
- * data" (Petrinex's terms ask that Crown copyright be acknowledged). Nothing before a load.
+ * data". Nothing before a load.
  */
 export function FormationProductionAbout({
   formation,
@@ -570,7 +570,7 @@ export function FormationProductionAbout({
       {firstMonth
         ? ` A well drilled before ${monthLabel(firstMonth)} shows only its production since then.`
         : ''}{' '}
-      {answer.source.name}. Not an official record.
+      Not an official record.
     </p>
   );
 }
