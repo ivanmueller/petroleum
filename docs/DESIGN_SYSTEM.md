@@ -87,7 +87,7 @@ App-level pieces in `components/`: `AppShell` (left menu, top bar, page frame), 
 
 ## Rules for new screens
 
-- Before a new screen or component is drawn or built, read its row in `docs/DESIGN_REFERENCES.md` (five products, one job each) and name in the pull request the pattern followed. Once built, the pattern is recorded here, and this file is the answer from then on.
+- Before a new screen or component is drawn or built, read its row in `docs/DESIGN_REFERENCES.md` (the products the design draws on, one job each) and name in the pull request the pattern followed. Once built, the pattern is recorded here, and this file is the answer from then on.
 - Use roles (`bg-card`, `text-muted-foreground`, `text-danger`), never palette steps or raw colour values; the night theme then works for free.
 - Use the components above before writing new styles; add a component when a pattern repeats.
 - Keyboard focus shows the same ring everywhere (set in `styles/base.css`); do not remove outlines.
