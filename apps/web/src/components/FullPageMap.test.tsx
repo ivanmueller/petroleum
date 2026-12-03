@@ -7,7 +7,7 @@ import { clearApiCache } from '../lib/useApiResource';
 import { mockApi, ORG, SESSION } from '../test/api';
 import { choose } from '../test/select';
 import type { FacilityMapProps } from './FacilityMap';
-import { CANADA, FullPageMap, sideOrder } from './FullPageMap';
+import { ALBERTA, FullPageMap, sideOrder } from './FullPageMap';
 import { TOWNSHIP_FILE } from './TownshipGrid';
 
 // Mapbox GL JS needs WebGL and Mapbox's servers; a stand-in reports what it was given.
@@ -267,11 +267,12 @@ describe('the side card (F-267)', () => {
   });
 
   // F-302 part 2: colour by operator, the ten in view in the legend in place of the statuses.
+  // F-422: the menu is also the legend, so the operators' key is in it, under Colour by.
   it('colours by operator on request, with the operators in the legend', async () => {
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const card = await screen.findByRole('complementary', { name: 'Map menu' });
-    const legend = screen.getByRole('group', { name: 'Legend' });
+    const legend = card;
     expect(within(legend).queryByRole('group', { name: 'Operators in view' })).toBeNull();
     const colourBy = within(card).getByRole('group', { name: 'Colour by' });
     await userEvent.click(within(colourBy).getByRole('button', { name: 'Operator' }));
@@ -283,15 +284,16 @@ describe('the side card (F-267)', () => {
     expect(within(legend).queryByRole('group', { name: 'Operators in view' })).toBeNull();
   });
 
-  // F-307: the sources leave the menu for a window opened from the legend's foot; the AER
-  // asks to be named as the source.
-  it('names the sources in a window opened from the legend, not in the menu', async () => {
+  // F-307: the sources are in a window opened outside the menu; the AER asks to be named as the
+  // source. F-422: from a line always in sight bottom right, even with the menu closed.
+  it('names the sources in a window opened from a line outside the menu', async () => {
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const card = await screen.findByRole('complementary', { name: 'Map menu' });
     expect(within(card).queryByText(/Sources & licence/)).toBeNull();
-    const legend = screen.getByRole('group', { name: 'Legend' });
-    await userEvent.click(within(legend).getByRole('button', { name: /Sources & licence/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the menu' }));
+    const sources = screen.getByRole('group', { name: 'Sources' });
+    await userEvent.click(within(sources).getByRole('button', { name: /Sources & licence/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Sources & licence' });
     expect(within(dialog).getAllByText(/AER/).length).toBeGreaterThan(0);
   });
@@ -547,7 +549,7 @@ describe('FullPageMap', () => {
     const calls = mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     expect(await screen.findByText('Stand-in map: map, 0 pins')).toBeInTheDocument();
-    expect(screen.getByText(`Starts at ${CANADA.join(' ')}`)).toBeInTheDocument();
+    expect(screen.getByText(`Starts at ${ALBERTA.join(' ')}`)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Map style' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Layers' })).toBeInTheDocument();
     await waitFor(() => {
@@ -874,9 +876,9 @@ describe('FullPageMap', () => {
     });
   });
 
-  // F-301, F-305: the legend is bottom right, the clicked shape's details bottom left; on a wide
-  // screen both stay (on a phone the legend still makes way, F-247-2-R3-02).
-  it('keeps the legend, bottom right, while a clicked shape’s details are open', async () => {
+  // F-422: the legend is in the menu and the sources line bottom right; while a clicked shape's
+  // details are open both stay on a wide screen (on a phone the line makes way, F-247-2-R3-02).
+  it('keeps the legend and the sources while a clicked shape’s details are open', async () => {
     const lines: MapLayerView = {
       ...pictures,
       id: LINES,
@@ -892,9 +894,10 @@ describe('FullPageMap', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Click a shape' }));
     await screen.findByRole('button', { name: 'Close details' });
     expect(screen.getByRole('list', { name: 'Map layers shown' })).toBeInTheDocument();
-    const legend = screen.getByRole('group', { name: 'Legend' });
-    // Flush in the bottom-right corner (F-305).
-    expect(legend).toHaveClass('bottom-0', 'right-0', 'max-md:hidden');
+    const menu = screen.getByRole('complementary', { name: 'Map menu' });
+    expect(within(menu).getByRole('list', { name: 'Map layers shown' })).toBeInTheDocument();
+    const sources = screen.getByRole('group', { name: 'Sources' });
+    expect(sources).toHaveClass('bottom-3', 'right-3', 'max-md:hidden');
   });
 
   // F-247-2-R9-02: an admin removes a picture layer while a teammate has the map open. The
@@ -1004,9 +1007,9 @@ describe('FullPageMap', () => {
     }
   });
 
-  // F-247-2-R13-02: with many layers on, the legend keeps to the space under the buttons and
-  // scrolls there; the buttons sit above it.
-  it('keeps a long legend under the buttons, scrolling', async () => {
+  // F-247-2-R13-02: with many layers on, the legend keeps to the space it has and scrolls there.
+  // F-422: it is in the menu, a card floating over the map that scrolls within its height.
+  it('keeps a long legend in the menu, scrolling', async () => {
     const many = Array.from({ length: 30 }, (_, i) => ({
       ...pictures,
       id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
@@ -1016,13 +1019,11 @@ describe('FullPageMap', () => {
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const legend = await screen.findByRole('list', { name: 'Map layers shown' });
     expect(within(legend).getAllByRole('listitem')).toHaveLength(30);
-    // In the one legend card, beside the side card that holds the buttons (F-267).
-    const box = legend.closest('[aria-label="Legend"]');
-    expect(box?.className).toMatch(/\bmax-h-\[calc\(100%-9rem\)\]/);
+    const box = legend.closest('aside');
+    expect(box).toBe(screen.getByRole('button', { name: 'Layers (30)' }).closest('aside'));
+    expect(box?.className).toMatch(/\btop-3\b/);
+    expect(box?.className).toMatch(/\bbottom-3\b/);
     expect(box?.className).toMatch(/\boverflow-y-auto\b/);
-    const buttons = screen.getByRole('button', { name: 'Layers (30)' }).closest('aside');
-    expect(buttons?.className).toMatch(/\bz-20\b/);
-    expect(box?.className).toMatch(/\bz-10\b/);
   });
 
   // F-247-2-R9-01: a member suspended, then restored, with the map open. While the list is
@@ -1125,22 +1126,25 @@ describe('FullPageMap', () => {
     expect(screen.queryByRole('region', { name: 'Map layer details' })).not.toBeInTheDocument();
   });
 
-  it('starts on the provinces where oil and gas is produced, coast to coast', () => {
-    const [west, south, east, north] = CANADA;
+  // F-422: the first view is all of Alberta (specification, section 4), and little beyond it.
+  it('starts on Alberta, from border to border', () => {
+    const [west, south, east, north] = ALBERTA;
+    const inside = (lng: number, lat: number) =>
+      lng >= west && lng <= east && lat >= south && lat <= north;
     const places = {
       'Fort McMurray': [-111.38, 56.73],
-      'Fort St. John': [-120.85, 56.25],
-      Estevan: [-102.99, 49.14],
-      Vancouver: [-123.12, 49.28],
-      "St. John's": [-52.71, 47.56],
-      'Point Pelee': [-82.51, 41.91],
-      Inuvik: [-133.72, 68.36],
+      'Grande Prairie': [-118.79, 55.17],
+      'High Level': [-117.14, 58.51],
+      'Medicine Hat': [-110.68, 50.04],
+      Lethbridge: [-112.84, 49.69],
+      'Fort Chipewyan': [-111.12, 58.71],
     } as const;
     for (const [name, [lng, lat]] of Object.entries(places)) {
-      expect({ name, inside: lng >= west && lng <= east && lat >= south && lat <= north }).toEqual({
-        name,
-        inside: true,
-      });
+      expect({ name, inside: inside(lng, lat) }).toEqual({ name, inside: true });
+    }
+    const beyond = { Regina: [-104.62, 50.45], Vancouver: [-123.12, 49.28] } as const;
+    for (const [name, [lng, lat]] of Object.entries(beyond)) {
+      expect({ name, inside: inside(lng, lat) }).toEqual({ name, inside: false });
     }
   });
 

@@ -124,6 +124,11 @@ export interface FacilityMapProps {
   paper?: boolean;
   /** Pixels on the right covered by a panel; the starting view keeps the pins clear of it. */
   coveredRight?: number;
+  /**
+   * Pixels on the left covered by a card floating over the map (F-422: the oil and gas map's
+   * menu); the starting view and each move to a place keep clear of it.
+   */
+  coveredLeft?: number;
   /** The starting view [west, south, east, north]; western Canada and the plains by default. */
   start?: MapBounds;
   /** The closest the starting view zooms in, so one location is not shown at street level. */
@@ -633,7 +638,12 @@ export default function FacilityMap(props: FacilityMapProps) {
       style: shownStyle.current,
       bounds: start ?? START,
       fitBoundsOptions: {
-        padding: { top: 24, bottom: 24, left: 24, right: 24 + (latest.current.coveredRight ?? 0) },
+        padding: {
+          top: 24,
+          bottom: 24,
+          left: 24 + (latest.current.coveredLeft ?? 0),
+          right: 24 + (latest.current.coveredRight ?? 0),
+        },
         ...(startMaxZoom !== undefined && { maxZoom: startMaxZoom }),
       },
       cooperativeGestures: cooperative ?? false,
@@ -1275,7 +1285,12 @@ export default function FacilityMap(props: FacilityMapProps) {
   useEffect(() => {
     const bounds = latest.current.fitTo;
     if (!map.current || !bounds) return;
-    map.current.fitBounds(bounds, { padding: 40, maxZoom: 12, duration: 600 });
+    const left = 40 + (latest.current.coveredLeft ?? 0);
+    map.current.fitBounds(bounds, {
+      padding: { top: 40, bottom: 40, left, right: 40 },
+      maxZoom: 12,
+      duration: 600,
+    });
   }, [fitKey]);
 
   const details =
