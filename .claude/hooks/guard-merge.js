@@ -254,19 +254,6 @@ function commentProblem(text) {
 /** Why this command may not run, or null. */
 function problem(command) {
   const text = withoutLiteralHeredocs(command);
-  const comment = commentProblem(text);
-  if (comment) return comment;
-  // A GraphQL merge or automatic merge, anywhere: refused wherever it is written.
-  if (
-    /graphql/i.test(text) &&
-    /enablePullRequestAutoMerge|mergePullRequest|enqueuePullRequest|mergeBranch/i.test(text)
-  )
-    return `a GraphQL merge or automatic merge request; use \`${SCRIPT}\`.`;
-  if (/graphql/i.test(text) && LABEL_MUTATION.test(text.replace(/["'\\`]/g, ''))) return LABEL_RULE;
-  const labelApi = labelApiProblem(text);
-  if (labelApi) return labelApi;
-  // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
-  const flat = text.replace(/\\\n/g, '');
   // F-411-D1-02: the same command with PowerShell's continued lines joined (a backtick, then the end
   // of the line). Read beside the Bash reading, never instead of it, so it only adds refusals.
   const joined = text.replace(/`[ \t]*\r?\n/g, ' ');
@@ -276,6 +263,25 @@ function problem(command) {
     /["']?(?:[A-Za-z]:)?[^"'\n;&|`]*[\\/]gh(?:\.exe)?["']?(?=\s)/gi,
     'gh',
   );
+  // The Codex bot on #108 (F-411): the whole-command API rules read that program reading too, since
+  // dropping a quoted path's backslashes joins its last folder to `gh.exe` and hides the `gh api`.
+  for (const reading of [text, program]) {
+    const comment = commentProblem(reading);
+    if (comment) return comment;
+  }
+  // A GraphQL merge or automatic merge, anywhere: refused wherever it is written.
+  if (
+    /graphql/i.test(text) &&
+    /enablePullRequestAutoMerge|mergePullRequest|enqueuePullRequest|mergeBranch/i.test(text)
+  )
+    return `a GraphQL merge or automatic merge request; use \`${SCRIPT}\`.`;
+  if (/graphql/i.test(text) && LABEL_MUTATION.test(text.replace(/["'\\`]/g, ''))) return LABEL_RULE;
+  for (const reading of [text, program]) {
+    const labelApi = labelApiProblem(reading);
+    if (labelApi) return labelApi;
+  }
+  // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
+  const flat = text.replace(/\\\n/g, '');
   const pieces = [];
   for (const source of [flat, joined, program]) {
     pieces.push(...source.split(/[;&|()\n`]|\$\(/).map((piece) => piece.replace(/["'\\]/g, '')));
