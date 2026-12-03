@@ -34,7 +34,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { setTimeout, clearTimeout } from 'node:timers';
+import { clearTimeout, setImmediate, setTimeout } from 'node:timers';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -87,26 +87,51 @@ const PG_ENV_NAMES = [
 
 export class Refusal extends Error {}
 
-/** Runs a command, its output held in memory only. Never through a shell. */
+/**
+ * Runs a command, its output held in memory only. Never through a shell. With `input`, the run
+ * succeeds only when the input was written in full: a stream error (a write after the child closed
+ * its input, a read error of the file) or a child that ended before taking it all is a failure, with
+ * a fixed note and never a value, and the promise always resolves, so the caller's own cleanup runs
+ * (F-416).
+ */
 export function run(cmd, args, { env, input, limitMs } = {}) {
   return new Promise((resolveRun) => {
     const child = spawn(cmd, args, { env: env ?? process.env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
+    let inputFailed = false;
+    let inputDone = !input;
     const timer = limitMs ? setTimeout(() => ((timedOut = true), child.kill()), limitMs) : null;
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
+    child.stdin.on('error', () => (inputFailed = true));
     child.on('error', (error) => {
       if (timer) clearTimeout(timer);
       resolveRun({ code: -1, stdout, stderr: String(error.message), timedOut });
     });
     child.on('close', (code) => {
       if (timer) clearTimeout(timer);
-      resolveRun({ code, stdout, stderr, timedOut });
+      // Let a last 'finish' or 'error' of the input land before judging it.
+      setImmediate(() => {
+        if (inputFailed || !inputDone)
+          resolveRun({
+            code: code === 0 || code === null ? -1 : code,
+            stdout,
+            stderr: `${stderr}\nthe input could not be written in full`,
+            timedOut,
+          });
+        else resolveRun({ code, stdout, stderr, timedOut });
+      });
     });
-    if (input) input.pipe(child.stdin);
-    else child.stdin.end();
+    if (input) {
+      input.on('error', () => {
+        inputFailed = true;
+        child.kill();
+      });
+      child.stdin.on('finish', () => (inputDone = true));
+      input.pipe(child.stdin);
+    } else child.stdin.end();
   });
 }
 
@@ -141,6 +166,9 @@ export class PsqlSession {
       [...dockerPg(name, dockerArgs), 'psql', '-X', '-q', '-tA', '-v', 'ON_ERROR_STOP=1'],
       { env, stdio: ['pipe', 'pipe', 'pipe'] },
     );
+    // A write after psql has ended fails here, not as a crash: the close handler below then
+    // rejects the pending query, and the caller's cleanup runs (F-416).
+    this.child.stdin.on('error', () => (this.stdinFailed = true));
     this.child.stdout.on('data', (d) => {
       this.buffer += d;
       this.drain();
