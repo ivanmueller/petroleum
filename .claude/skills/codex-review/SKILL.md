@@ -1,13 +1,13 @@
 ---
 name: codex-review
-description: The Claude-to-Codex review loop of the oil and gas platform. Use for every pull request that is not cosmetic - a Codex design review of the plan before high-risk work (database, sign-in, the Worker, loaders, calculations), background Codex reviews of committed checkpoints while you keep working, triage of each finding into docs/reviews/<ID>.md, fixes with regression tests, one full review and at most two verifications of the fixes (three rounds, more only with the owner's approval; only a P1 or a security finding the change introduces holds a merge), then the evidence check before the pull request. Also for the audit of a review section as it stands (AUDIT-A to AUDIT-H, run-review.js --mode audit).
+description: The Claude-to-Codex review loop of the oil and gas platform. Use for every pull request that is not cosmetic - a Codex design review of the plan before high-risk work (database, sign-in, the Worker, loaders, calculations), background Codex reviews of committed checkpoints while you keep working, triage of each finding into docs/reviews/<ID>.md, fixes with regression tests, one full review and at most two verifications of the fixes (three rounds, a fourth and a fifth only while something serious is open, more only with the owner's approval; only a P1 or a security finding the change introduces holds a merge), then the evidence check before the pull request. Also for the audit of a review section as it stands (AUDIT-A to AUDIT-H, run-review.js --mode audit).
 ---
 
 # Codex review loop
 
 **In force for every change** that is not cosmetic (`AGENTS.md`, "The process: strict"). Sections 0 to 8 are the loop for a pull request; section 9 is the audit of a review section as it stands.
 
-**The loop ends** (F-324; the rules are `docs/AI_WORKFLOW.md` §11.5): one design review, one full review, at most two verifications. Only a serious finding holds a merge: a P1, or a security finding the change introduces. After round 3 the pull request merges, or stops for the owner.
+**The loop ends** (F-324; the rules are `docs/AI_WORKFLOW.md` §11.5): one design review, one full review, at most two verifications. Only a serious finding holds a merge: a P1, or a security finding the change introduces. After round 3 the pull request merges; only while something serious is open, or its own files are unread after it took `main` in, does a fourth or a fifth round run (F-389), and after the fifth it stops for the owner.
 
 The process and its reasons are in `docs/AI_WORKFLOW.md` §11.5 to §11.8; the register formats are in `docs/reviews/README.md`. This file is the exact procedure. The owner has authorized Claude to fix confirmed findings without asking (this replaces the Codex plugin's own "ask before fixing" guidance for this repository), and to ask for the merge with `node scripts/review-auto-merge.js <n>` only (section 8), but never to merge, approve pull requests, deploy, or change GitHub settings.
 
@@ -76,19 +76,20 @@ For each confirmed finding: write or keep the failing test, make the **smallest*
 - A finding about a subject outside the pull request's stated goal is deferred, not fixed here.
 - A rule that must hold under every setting or timing is not fixed by adding sentences: it becomes a script or a check with tests, in its own pull request (`docs/AI_WORKFLOW.md` §11.5, step 9).
 
-## 5. Verification (at most two)
+## 5. Verification (at most two; a third and a fourth only when needed)
 
 `node .claude/skills/codex-review/run-review.js --id <ID> --mode rereview` (background), after the fixes of a round are committed together. It is not a new review: Codex verifies the fixes, and reads what changed since the last reviewed commit. For each `verified_fixes` entry: `fixed` → set Verified to `R<this round>`; `not-fixed` → set Status back to **confirmed** with Codex's note in Evidence, then fix it again, or, if it is not serious, defer it; `cannot-tell` → explain in Evidence and decide. New findings are triaged as in section 3.
 
-A fix that is not serious needs no verdict of its own, but a round must have read its commit: a fix made after the last round is a change no round has read. So in the last round, defer what is not serious instead of fixing it.
+A fix that is not serious needs no verdict of its own, but a round must have read its commit: a fix made after the last round is a change no round has read. So from round 3 on, defer what is not serious instead of fixing it: the runner starts a fourth or a fifth round only while something serious is open, or after `main` was taken in with files of your own left unread, never for a small fix (F-389).
 
 ## 6. When to stop
 
 - **First triage and record the round** (section 3), whatever comes next.
 - **Nothing serious open** (the runner says so after any round): settle every finding (section 3) and go to section 7. Do not run a round to get an approval: the verdict decides nothing.
 - **Something serious open, a round left:** fix it and run a verification.
-- **Something serious open after round 3** (the runner prints **STOPPED FOR THE OWNER**, exit code 6), or the round limit (exit code 3): stop. Never "one more round": a fourth runs only with the owner's approval (`--owner-approved`, with the label `owner-approved-extra-review-round` on the pull request, which only the owner adds).
-- **Escalation** (exit code 6, "ESCALATE: …"): the same serious fix was found not fixed two rounds running, or Codex raised again a serious finding you rejected or accepted. Also stop yourself when you would reject a serious finding in the last round.
+- **Something serious open after round 3 or 4:** the same: record the round, fix it, record the fix, run a verification. The runner works out from the register in the working tree that the round is needed, so the round and the finding must be recorded first; it refuses (exit code 3) when nothing serious is open, when the register waits for the owner, and when a merge of `main` kept your version over a change of `main`'s (put that change back first). No label and no flag (F-389).
+- **Something serious open after round 5** (the runner prints **STOPPED FOR THE OWNER**, exit code 6), or the round limit (exit code 3): stop. Never "one more round": a sixth runs only with the owner's approval (`--owner-approved`, with the label `owner-approved-extra-review-round` on the pull request, which only the owner adds).
+- **Escalation** (exit code 6, "ESCALATE: …"): the same serious fix was found not fixed two rounds running, or Codex raised again a serious finding you rejected or accepted. Also stop yourself when you would reject a serious finding in the fifth round.
 
 To stop for the owner: record the round's findings, set the register's Status to **escalated**, write under "Escalated to the owner" what is unresolved, your position, Codex's position and the decision needed, in plain language, and put the same in the pull request, with the options: fix with one more round, split the pull request, or the owner merges. An escalated register blocks merging.
 

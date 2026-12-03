@@ -7,7 +7,8 @@
 //     finding of every round recorded; nothing serious open (a P1, or a security finding the change
 //     introduces); every other finding fixed or set aside with its evidence (deferred to a tracker
 //     item, pre-existing outside the pull request's changes and carried); not escalated; and every
-//     round within the limit (3; more only with the owner's label);
+//     round within the limit (3, a fourth and a fifth when needed, F-389; more only with the
+//     owner's label);
 //   - whether it leaves owner-only mode (§11.8), and if so whether every review section's audit
 //     register (docs/reviews/AUDIT-<A to H>.md, §11.7) stands reviewed at this head;
 //   - whether it may merge (mergeDecision, F-150): cosmetic, normal and high risk with complete
@@ -217,6 +218,48 @@ export function baseChangesUndone(base, earlier, later) {
   return changedFiles(forkThen, forkNow).filter(
     (path) => then.get(path) === now.get(path) && now.get(path) !== baseNow.get(path),
   );
+}
+/**
+ * The base branch's changes thrown away along `steps` (commits of the pull request in order: the
+ * reviewed commits, then the head) and still thrown away at the last of them: baseChangesUndone
+ * between each two neighbours, where the last step still holds the kept version.
+ */
+export function baseChangesStillUndone(base, steps) {
+  if (steps.length < 2) return [];
+  const atEnd = entriesAt(steps.at(-1));
+  const undone = new Set();
+  for (let i = 1; i < steps.length; i += 1) {
+    const kept = entriesAt(steps[i]);
+    for (const path of baseChangesUndone(base, steps[i - 1], steps[i]))
+      if (atEnd.get(path) === kept.get(path)) undone.add(path);
+  }
+  return [...undone].sort();
+}
+/**
+ * What git says about a round beyond the third (F-389; extraRoundNeed reads it), for the runner:
+ * `reviewed` are the commits the completed code rounds read, in order, and `head` the commit the
+ * next would read.
+ *   - `undone`: the base branch's changes a merge threw away anywhere along the rounds and still
+ *     thrown away at `head`, exactly as the evidence check finds them (F-389-D1-02): no round can
+ *     read them, so none is spent before they are put back;
+ *   - `unread`: what a verification must read with no serious finding open: the pull request's own
+ *     changes since the last round when the base branch was taken in since (ownChangesBetween),
+ *     and the files where a change thrown away earlier has been put back since the last round;
+ *     without `register` (the pull request's own) and the tracker, which no round reads.
+ */
+export function extraRoundGit(base, reviewed, head, register) {
+  const last = reviewed.at(-1);
+  if (!last) return { undone: [], unread: [] };
+  const undone = baseChangesStillUndone(base, [...reviewed, head]);
+  const putBack = baseChangesStillUndone(base, reviewed).filter((path) => !undone.includes(path));
+  const takenIn =
+    git(['merge-base', base, last]) === git(['merge-base', base, head])
+      ? []
+      : ownChangesBetween(base, last, head);
+  const unread = [...new Set([...takenIn, ...putBack])]
+    .filter((path) => path !== register && !isTrackerFile(path) && !undone.includes(path))
+    .sort();
+  return { undone, unread };
 }
 /** A regular file (not a symbolic link, a submodule or a folder). */
 const regular = (entry) => entry?.mode === '100644' || entry?.mode === '100755';
@@ -756,13 +799,7 @@ export function evaluate({ base, head, ownerApprovedExtraRound = false, process 
     const steps = [...chain.slice(start).map((review) => review.reviewed), head].filter(
       (commit) => known(commit) && isAncestor(commit, head),
     );
-    const atHead = entriesAt(head);
-    const undone = new Set();
-    for (let i = 1; i < steps.length; i += 1) {
-      const kept = entriesAt(steps[i]);
-      for (const path of baseChangesUndone(base, steps[i - 1], steps[i]))
-        if (atHead.get(path) === kept.get(path)) undone.add(path);
-    }
+    const undone = new Set(baseChangesStillUndone(base, steps));
     if (undone.size)
       result.blockers.push(
         `A merge of the base branch kept this pull request's version over the base branch's change, which no review round can be shown: ${[...undone].sort().join(', ')}. Take the base branch's change into the file (a verification then reads the result).`,
