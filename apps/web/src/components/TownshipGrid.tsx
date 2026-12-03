@@ -395,10 +395,9 @@ export function useTownshipGrid(organizationId: string, token: string): Township
   const about = () => (
     <p>
       <strong className="font-medium text-foreground">Township grid.</strong> The Alberta Township
-      System from the Government of Alberta’s township grid service (Open Government Licence –
-      Alberta): its townships kept with the app, its sections, quarter sections and legal
-      subdivisions shown close in as the province publishes them. Click a square with nothing on it
-      to name it.
+      System from the Government of Alberta’s township grid service: its townships kept with the
+      app, its sections, quarter sections and legal subdivisions shown close in as the province
+      publishes them. Click a square with nothing on it to name it.
     </p>
   );
 
@@ -501,9 +500,6 @@ export function GridPanel({
           {s.quarter ? `, its ${s.quarter} quarter` : ''}; legal subdivision {s.lsd}.
         </p>
       </PanelSection>
-      <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-        The Government of Alberta’s township grid (Open Government Licence – Alberta).
-      </p>
     </MapPanel>
   );
 }

@@ -133,7 +133,7 @@ export interface St37State {
   }) => React.ReactNode;
   /** What each line's colour means, with the wells in view; null when the wells are off. */
   legend: (tone: 'light' | 'dark') => React.ReactNode;
-  /** What the section shows and where it comes from, for Sources & licence. */
+  /** What the section shows and where it comes from, for About the data. */
   about: () => React.ReactNode;
 }
 
@@ -512,9 +512,9 @@ export function useSt37Wells(organizationId: string, token: string): St37State {
       {answer && (
         <p>
           {answer.source.loadedAt
-            ? `${answer.source.name}${
-                answer.source.sourceDate ? `, list of ${answer.source.sourceDate}` : ''
-              }${answer.source.licenceSource ? `; ${answer.source.licenceSource}` : ''}; loaded ${formatAlberta(answer.source.loadedAt, { weekday: false })}, for ${
+            ? `${
+                answer.source.sourceDate ? `The list of ${answer.source.sourceDate}, l` : 'L'
+              }oaded ${formatAlberta(answer.source.loadedAt, { weekday: false })}, for ${
                 formations.length > 0
                   ? `the ${formations.map((f) => f.name).join(', ')} only`
                   : 'one area'

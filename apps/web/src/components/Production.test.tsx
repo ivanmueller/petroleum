@@ -319,7 +319,7 @@ describe('FormationProduction', () => {
     render(<FormationProductionAbout formation="duvernay" organizationId="org-a" token="token" />);
     expect(
       await screen.findByText(
-        /Production: the total of the formation's wells, by month, Jun 2026 to Sep 2026; 12 wells in Sep 2026\. Point at a chart for a month\. A well drilled before Jun 2026 shows only its production since then\. Petrinex public data, Conventional Volumetric Data, © Government of Alberta\. Not an official record\./,
+        /Production: the total of the formation's wells, by month, Jun 2026 to Sep 2026; 12 wells in Sep 2026\. Point at a chart for a month\. A well drilled before Jun 2026 shows only its production since then\. Not an official record\./,
       ),
     ).toBeInTheDocument();
     // The latest month until a month is pointed at.
@@ -413,9 +413,7 @@ describe('months not read', () => {
     expect(
       await screen.findByText('1 month not read in Petrinex’s file, not shown or added: Jul 2026.'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/^Petrinex public data, .*, loaded .*\. Not an official record\.$/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^Loaded .*\. Not an official record\.$/)).toBeInTheDocument();
   });
 
   it('a well with every month not read: the notice and its source, never "no production"', async () => {
@@ -431,9 +429,7 @@ describe('months not read', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/No production reported/)).not.toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/^Petrinex public data, .*, loaded .*\. Not an official record\.$/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^Loaded .*\. Not an official record\.$/)).toBeInTheDocument();
   });
 
   it('a play: says which months are left out, and its source when nothing is left', async () => {
@@ -453,7 +449,7 @@ describe('months not read', () => {
         '1 month left out, as a well’s line was not read in Petrinex’s file: Sep 2026.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/^Petrinex public data, .*, loaded /)).toBeInTheDocument();
+    expect(screen.getByText(/^Loaded .*\. Not an official record\.$/)).toBeInTheDocument();
     // Its About still names the source.
     render(<FormationProductionAbout formation="duvernay" organizationId="org-a" token="token" />);
     expect(
@@ -497,7 +493,7 @@ describe('NotReadList', () => {
     expect(await screen.findByText(/^3 well-months across all wells/)).toBeInTheDocument();
     expect(screen.getByText('00/11-23-030-27W4/2')).toBeInTheDocument();
     expect(screen.getByText('and 1 more.')).toBeInTheDocument();
-    expect(screen.getByText(/^Petrinex public data, .*, loaded /)).toBeInTheDocument();
+    expect(screen.getByText(/^Loaded .*\. Not an official record\.$/)).toBeInTheDocument();
     // Not kept by the browser's cache either (F-338-2-D1-05).
     const init = vi.mocked(fetch).mock.calls[0]?.[1];
     expect(init?.cache).toBe('no-store');

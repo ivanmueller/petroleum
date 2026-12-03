@@ -40,8 +40,7 @@ import {
  * rights, filtered by the rights they include, by holder and by term; land that is not the
  * Crown's; offset notices) and a legend of the holders in view. The box at the pointer and the
  * panel of the land clicked are in LandPanel.tsx (F-265).
- * Data from Alberta Energy and Minerals, named wherever it is shown, as the Open Government
- * Licence - Alberta asks (docs/DECISIONS.md, 2026-11-21).
+ * Data from Alberta Energy and Minerals; no credit line on the screen (F-424).
  */
 
 export const LAND_KINDS = ['agreements', 'offsets', 'freehold'] as const;
@@ -279,7 +278,7 @@ export interface LandState {
   section: (props: { open: boolean; onToggle: () => void }) => React.ReactNode;
   /** The holders in view and what each mark means; null when no land is on. */
   legend: () => React.ReactNode;
-  /** What the section shows and where it comes from, for Sources & licence. */
+  /** What the section shows and where it comes from, for About the data. */
   about: () => React.ReactNode;
 }
 
@@ -665,10 +664,10 @@ export function useLand(organizationId: string, token: string): LandState {
       </p>
       <p>
         {loadedAt
-          ? `${answer?.source.name ?? ''}, public map services; loaded ${formatAlberta(loadedAt, { weekday: false })}, for the Duvernay's area only so far. Not an official record.`
+          ? `Loaded ${formatAlberta(loadedAt, { weekday: false })}, for the Duvernay's area only so far. Not an official record.`
           : answer
             ? 'No land loaded yet.'
-            : 'Alberta Energy and Minerals, Government of Alberta, public map services.'}
+            : 'The date of its load shows once the layer is on and has answered.'}
       </p>
     </>
   );
