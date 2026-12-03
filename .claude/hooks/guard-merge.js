@@ -276,28 +276,12 @@ function problem(command) {
   )
     return `a GraphQL merge or automatic merge request; use \`${SCRIPT}\`.`;
   if (/graphql/i.test(text) && LABEL_MUTATION.test(text.replace(/["'\\`]/g, ''))) return LABEL_RULE;
-<<<<<<< HEAD
   for (const reading of [text, program]) {
     const labelApi = labelApiProblem(reading);
     if (labelApi) return labelApi;
   }
   // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
   const flat = text.replace(/\\\n/g, '');
-=======
-  const labelApi = labelApiProblem(text);
-  if (labelApi) return labelApi;
-  // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
-  const flat = text.replace(/\\\n/g, '');
-  // F-411-D1-02: the same command with PowerShell's continued lines joined (a backtick, then the end
-  // of the line). Read beside the Bash reading, never instead of it, so it only adds refusals.
-  const joined = text.replace(/`[ \t]*\r?\n/g, ' ');
-  // F-411-R1-02: a quoted path to the program (`& "C:\Program Files\GitHub CLI\gh.exe" pr edit …`)
-  // read as plain `gh`, so the program and its arguments stay one piece.
-  const program = joined.replace(
-    /["']?(?:[A-Za-z]:)?[^"'\n;&|`]*[\\/]gh(?:\.exe)?["']?(?=\s)/gi,
-    'gh',
-  );
->>>>>>> origin/main
   const pieces = [];
   for (const source of [flat, joined, program]) {
     pieces.push(...source.split(/[;&|()\n`]|\$\(/).map((piece) => piece.replace(/["'\\]/g, '')));
