@@ -73,7 +73,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 ## 10. The look
 
-- **References the owner named:** oil and gas tools (Enverus, GeoLogic, Novi Labs), financial terminals (Bloomberg Terminal), and well-made products outside the industry (Stripe, Figma). They are inspiration for density, clarity and polish: no name, logo, layout or artwork of theirs is copied.
+- **References the owner named:** oil and gas tools (Enverus, GeoLogic, Novi Labs), financial terminals (Bloomberg Terminal, dropped on 2026-12-03 for TradingView: `docs/DESIGN_REFERENCES.md`), and well-made products outside the industry (Stripe, Figma). They are inspiration for density, clarity and polish: no name, logo, layout or artwork of theirs is copied.
 - **What that suggests (proposed):** dense but calm data screens; numbers in tabular figures with units shown; status never by colour alone; fast keyboard use on desktop; a quiet frame that lets the map and the data lead.
 - **Light and night themes:** the tokens already carry both (`docs/DESIGN_SYSTEM.md`). **The owner, 2026-12-01:** light is the default; night is one switch away.
 - Kept through the redesign (plan, section 4.6): which thing a click picks first, what each colour means, each source line. Map colours become named roles as each map section is rebuilt.
