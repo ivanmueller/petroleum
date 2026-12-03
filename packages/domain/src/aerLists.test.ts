@@ -261,6 +261,7 @@ describe('parseSt1', () => {
       structure: false,
       rows: [],
       refused: [{ line: 21, reason: 'short' }],
+      why: 'no end line',
     });
   });
 
@@ -371,6 +372,14 @@ describe('parseSt49', () => {
     // A page missing, the total and the end line intact.
     const missing = whole.replace(st49Page([RIG_A]).join('\n') + '\n', '');
     expect(parseSt49(missing)).toMatchObject({ structure: false, rows: [] });
+  });
+
+  // F-379-3-R1-02: a row cut just after its time reads like a whole one; the file is then named
+  // by what it lacks.
+  it('names a file cut just after a row as lacking its end line', () => {
+    const whole = st49(st49Page([RIG_A]));
+    const cut = whole.slice(0, whole.indexOf(RIG_A[6] ?? '') + (RIG_A[6] ?? '').length);
+    expect(parseSt49(cut)).toMatchObject({ structure: false, rows: [], why: 'no end line' });
   });
 
   it('has no structure when cut short, even between two pages (F-243-1-R1-01)', () => {

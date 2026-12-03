@@ -12,6 +12,7 @@ import {
   parseSt49,
   type AerLicenceLocation,
   type AerRefused,
+  type AerUnreadable,
   type AtsLsd,
 } from '@grain/domain';
 
@@ -302,24 +303,29 @@ export async function readLicenceTargets(
   whole: boolean;
   read: number;
   failed: number;
-  notWhole: { archive: string; day: string; refused: AerRefused[] }[];
+  notWhole: { archive: string; day: string; refused: AerRefused[]; why: AerUnreadable | null }[];
 }> {
   const found = new Map<string, LicenceTarget>();
   let whole = true;
   let read = 0;
   let failed = 0;
-  // F-379-3: a day's list that cannot be read whole gives nothing (the owner, 2026-12-02: a
-  // target is taken only from a day read whole), and no licence is then said to be in no
-  // archive, since it may be in that day.
-  const notWhole: { archive: string; day: string; refused: AerRefused[] }[] = [];
+  // F-379-3: a day's list that cannot be read whole gives nothing (the owner, 2026-12-03: a
+  // target is taken only from a day read whole). A licence not found is stored as not found,
+  // which is tried again a week later (`aerTargetsToFind`), never as a target: so such a day does
+  // not keep the job reading every archive on every run (F-379-3-R1-01).
+  const notWhole: {
+    archive: string;
+    day: string;
+    refused: AerRefused[];
+    why: AerUnreadable | null;
+  }[] = [];
   const take = (archive: string, entries: ZipEntry[]) => {
     for (const entry of entries) {
       const day = licenceDayName(entry.name);
       if (day === null) continue;
       const list = parseSt1(new TextDecoder('windows-1252').decode(entry.bytes));
       if (!list.structure || list.listDate === null || list.skipped > 0) {
-        notWhole.push({ archive, day, refused: list.refused });
-        whole = false;
+        notWhole.push({ archive, day, refused: list.refused, why: list.why ?? null });
         continue;
       }
       for (const row of list.rows) {
@@ -507,7 +513,7 @@ export function readAerFile(report: AerReport, body: string): AerReading {
   if (report === 'st1') {
     const read = parseSt1(body);
     if (!read.structure || read.listDate === null) {
-      return { status: 'unreadable', refused: read.refused };
+      return { status: 'unreadable', refused: read.refused, why: read.why ?? 'no date' };
     }
     return {
       status: read.skipped > 0 ? 'partial' : 'read',
@@ -520,7 +526,7 @@ export function readAerFile(report: AerReport, body: string): AerReading {
   }
   const read = parseSt49(body);
   if (!read.structure || read.listDate === null) {
-    return { status: 'unreadable', refused: read.refused };
+    return { status: 'unreadable', refused: read.refused, why: read.why ?? 'no date' };
   }
   let skipped = read.skipped;
   const refused: AerRefused[] = [...read.refused];
@@ -556,7 +562,9 @@ export function readingLog(report: AerReport, reading: AerReading): string {
   const name = `AER ${report.toUpperCase()} read`;
   const refused = reading.refused ?? [];
   const named = refused.length > 0 ? `: ${aerRefusedText(refused)}` : '';
-  if (reading.status === 'unreadable') return `${name}: unreadable${named}; not served`;
+  if (reading.status === 'unreadable') {
+    return `${name}: unreadable${reading.why ? ` (${reading.why})` : ''}${named}; not served`;
+  }
   const rows = reading.licences.length + reading.rigs.length;
   if (reading.status === 'partial') {
     return `${name}: ${reading.listDate}, partial, ${String(rows)} rows${named}; not served`;
@@ -992,18 +1000,15 @@ export async function refreshAerLists(
         await db.aerStoreTargets(targets.found, missing);
         console.log(
           `AER licence targets: ${String(wanted.length)} asked, ${String(targets.found.length)} found, ` +
-            `${String(missing.length)} in no archive; ${String(targets.read)} archives read, ` +
+            `${String(missing.length)} not found (asked again in a week); ${String(targets.read)} archives read, ` +
             `${String(targets.failed)} failed, ${String(targets.notWhole.length)} day list(s) not read whole`,
         );
-        for (const day of targets.notWhole.slice(0, 20)) {
+        // Every day not read whole, a line each (F-379-3-R1-03).
+        for (const day of targets.notWhole) {
           console.log(
             `AER ST1 archive ${day.archive}, ${day.day}: not read whole` +
+              (day.why ? ` (${day.why})` : '') +
               (day.refused.length > 0 ? `; ${aerRefusedText(day.refused)}` : ''),
-          );
-        }
-        if (targets.notWhole.length > 20) {
-          console.log(
-            `AER ST1 archives: and ${String(targets.notWhole.length - 20)} more day list(s) not read whole`,
           );
         }
       }

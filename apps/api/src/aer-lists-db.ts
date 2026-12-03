@@ -1,4 +1,4 @@
-import type { AerLicenceLocation, AerRefused, AtsLsd } from '@grain/domain';
+import type { AerLicenceLocation, AerRefused, AerUnreadable, AtsLsd } from '@grain/domain';
 import type postgres from 'postgres';
 
 import type { PetroleumContext } from './petroleum-db';
@@ -68,7 +68,7 @@ export interface AerRigRow {
 
 /** One reading of a file, as the job stores it. */
 export type AerReading =
-  | { status: 'unreadable'; refused?: AerRefused[] }
+  | { status: 'unreadable'; refused?: AerRefused[]; why?: AerUnreadable }
   | {
       status: 'read' | 'partial';
       listDate: string;

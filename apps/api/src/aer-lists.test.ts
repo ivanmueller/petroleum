@@ -165,10 +165,12 @@ describe('readAerFile', () => {
     expect(readAerFile('st1', 'ALBERTA ENERGY REGULATOR')).toEqual({
       status: 'unreadable',
       refused: [],
+      why: 'no date',
     });
     expect(readAerFile('st49', 'Report Number: ST-49')).toEqual({
       status: 'unreadable',
       refused: [],
+      why: 'no date',
     });
   });
 
@@ -190,7 +192,7 @@ describe('readAerFile', () => {
     // A record cut off at the file's end: unreadable, and still named.
     const cut = readAerFile('st1', lines.slice(0, 10).join('\n'));
     expect(readingLog('st1', cut)).toBe(
-      'AER ST1 read: unreadable: 1 record(s) cannot be read (short: 1): line 8 (short); not served',
+      'AER ST1 read: unreadable (no end line): 1 record(s) cannot be read (short: 1): line 8 (short); not served',
     );
     expect(readingLog('st1', readAerFile('st1', ST1))).toBe(
       'AER ST1 read: 2026-11-17, read, 1 rows',
