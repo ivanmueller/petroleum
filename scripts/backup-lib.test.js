@@ -10,6 +10,7 @@ import {
   compareCounts,
   countQuery,
   hbaIsSocketOnly,
+  tcpListening,
   icaclsOthers,
   isInside,
   modeIsPrivate,
@@ -239,6 +240,37 @@ describe('retention', () => {
 });
 
 describe('the restore instance', () => {
+  const HEAD =
+    '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode';
+  test('a PostgreSQL port listening is seen, in tcp or tcp6', () => {
+    assert.equal(
+      tcpListening(
+        `${HEAD}\n   0: 00000000:1538 00000000:0000 0A 00000000:00000000 00:00000000 00000000   101        0 1 1`,
+        5432,
+      ),
+      true,
+    );
+    assert.equal(
+      tcpListening(
+        `${HEAD}\n   0: 00000000000000000000000000000000:1538 00000000000000000000000000000000:0000 0A 0 0 0 0 0 1`,
+        5432,
+      ),
+      true,
+    );
+  });
+  test('no listener, or only a connection on the port, is not listening; unreadable text is', () => {
+    assert.equal(tcpListening(`${HEAD}\n`, 5432), false);
+    assert.equal(
+      tcpListening(`${HEAD}\n   0: 0100007F:1538 0100007F:9C40 01 0 0 0 0 0 1`, 5432),
+      false,
+    );
+    assert.equal(
+      tcpListening(`${HEAD}\n   0: 00000000:1F90 00000000:0000 0A 0 0 0 0 0 1`, 5432),
+      false,
+    );
+    assert.equal(tcpListening('', 5432), true);
+  });
+
   test('only its superuser over the socket may connect', () => {
     assert.equal(hbaIsSocketOnly('local|{all}|{supabase_admin}|trust\n'), true);
     assert.equal(

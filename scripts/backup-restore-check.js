@@ -32,6 +32,7 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -42,6 +43,7 @@ import {
   parseCounts,
   restoreConfig,
   hbaIsSocketOnly,
+  tcpListening,
   RESTORE_EXCLUDED,
   RESTORE_HBA,
   RESTORE_PROJECT,
@@ -68,6 +70,8 @@ async function leftovers() {
   if (containers.code !== 0 || named.code !== 0 || volumes.code !== 0) return null;
   return [containers.stdout, named.stdout, volumes.stdout].join('').trim() !== '';
 }
+const CLOSE_FAILED =
+  'The throwaway database could not be closed to the network. Nothing was restored.';
 const CLEANUP = `docker rm -f ${CONTAINER}, then: docker volume rm supabase_db_${RESTORE_PROJECT}`;
 
 function sha256File(path) {
@@ -160,6 +164,7 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
   const work = mkdtempSync(join(tmpdir(), 'petroleum-restore-check-'));
   let started = false;
   let outcome;
+  let failure = null;
   try {
     mkdirSync(join(work, 'supabase', 'migrations'), { recursive: true });
     writeFileSync(
@@ -192,9 +197,11 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
         'The throwaway database is not the one this check started. Nothing was restored.',
       );
 
-    // Locked down before any row moves: the CLI publishes the database's port with development
-    // passwords, so only the superuser over the container's own socket may connect, and any other
-    // session is ended.
+    // Closed before any row moves: the CLI publishes the database's port with development
+    // passwords. The database is set to listen on no TCP address and to admit only its superuser
+    // over the container's own socket, then restarted, so every earlier connection is gone and the
+    // settings are the ones in force; both are then read back from the running server, and the
+    // container's own table of listening sockets must show no PostgreSQL port.
     const hbaFile = await localQuery('show hba_file');
     const write = await run('docker', [
       'exec',
@@ -208,20 +215,47 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
       RESTORE_HBA,
       hbaFile,
     ]);
-    if (write.code !== 0 || (await localQuery('select pg_reload_conf()')) !== 't')
-      throw new Refusal(
-        'The throwaway database could not be closed to the network. Nothing was restored.',
-      );
+    if (write.code !== 0) throw new Refusal(CLOSE_FAILED);
+    await localQuery("alter system set listen_addresses = ''");
+    if ((await run('docker', ['restart', CONTAINER])).code !== 0) throw new Refusal(CLOSE_FAILED);
+    let ready = false;
+    for (let i = 0; i < 60 && !ready; i++) {
+      ready =
+        (
+          await run('docker', [
+            'exec',
+            CONTAINER,
+            'pg_isready',
+            '-U',
+            'supabase_admin',
+            '-d',
+            'postgres',
+          ])
+        ).code === 0;
+      if (!ready) await sleep(1000);
+    }
+    if (!ready) throw new Refusal(CLOSE_FAILED);
+    const listen = await localQuery("select current_setting('listen_addresses')");
     const rules = await localQuery(
       "select type || '|' || database::text || '|' || user_name::text || '|' || auth_method || coalesce('|' || error, '') from pg_hba_file_rules",
     );
-    if (!hbaIsSocketOnly(rules))
+    // tcp6 is absent where IPv6 is off; tcp must be readable.
+    const sockets = await run('docker', [
+      'exec',
+      CONTAINER,
+      'sh',
+      '-c',
+      'cat /proc/net/tcp && { cat /proc/net/tcp6 2>/dev/null || true; }',
+    ]);
+    if (
+      listen !== '' ||
+      !hbaIsSocketOnly(rules) ||
+      sockets.code !== 0 ||
+      tcpListening(sockets.stdout, 5432)
+    )
       throw new Refusal(
         'The throwaway database is still open to the network. Nothing was restored.',
       );
-    await localQuery(
-      "select count(pg_terminate_backend(pid)) from pg_stat_activity where pid <> pg_backend_pid() and backend_type = 'client backend'",
-    );
 
     const localMajor = Math.floor(
       Number(await localQuery("select current_setting('server_version_num')")) / 10000,
@@ -285,15 +319,20 @@ export async function restoreCheck({ dir, stamp, log = console.log }) {
         );
     }
     outcome = diffs;
-  } finally {
-    if (started) await supabase(['stop', '--no-backup', '--workdir', '.'], work);
-    rmSync(work, { recursive: true, force: true });
+  } catch (error) {
+    failure = error;
   }
-  // The copy of the records is gone before any result is given.
-  if ((await leftovers()) !== false)
-    throw new Refusal(
-      `The throwaway database could not be removed, and it holds a copy of the records. Remove it with: ${CLEANUP}`,
-    );
+  // On every exit after the start, the copy of the records must be gone before anything is said.
+  let stopped = true;
+  if (started)
+    stopped = (await supabase(['stop', '--no-backup', '--workdir', '.'], work)).code === 0;
+  rmSync(work, { recursive: true, force: true });
+  const left = started ? await leftovers() : false;
+  if (left !== false || !stopped) {
+    const what = `The throwaway database could not be removed, and it may hold a copy of the records. Remove it with: ${CLEANUP}`;
+    throw new Refusal(failure ? `${failure.message}\n${what}` : what);
+  }
+  if (failure) throw failure;
   const rows = Object.values(manifest.counts).reduce((a, b) => a + b, 0);
   const result = outcome.length === 0 ? 'passed' : 'FAILED';
   appendFileSync(

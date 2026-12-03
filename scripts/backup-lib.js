@@ -324,3 +324,18 @@ export function readErrorLines(stderr) {
     .filter((l) => /^(pg_dump|pg_restore|psql): error:/.test(l) || /^(ERROR|FATAL):/.test(l))
     .map((l) => l.slice(0, 300));
 }
+
+/**
+ * Whether /proc/net/tcp or tcp6 text shows a socket listening on `port` (state 0A). Unreadable
+ * text counts as listening.
+ */
+export function tcpListening(text, port) {
+  if (!String(text).includes('local_address')) return true;
+  const hex = port.toString(16).toUpperCase().padStart(4, '0');
+  for (const line of String(text).split(/\r?\n/)) {
+    const cols = line.trim().split(/\s+/);
+    if (cols.length < 4 || cols[0] === 'sl') continue;
+    if (cols[1].split(':').at(-1).toUpperCase() === hex && cols[3] === '0A') return true;
+  }
+  return false;
+}

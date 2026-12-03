@@ -285,12 +285,14 @@ export async function takeBackup({ dir, env, dockerArgs, now = new Date(), log =
       await session.query(`set lock_timeout = '${LOCK_WAIT}'`);
       await session.query(`set idle_in_transaction_session_timeout = '${HOLD_LIMIT}'`);
       await session.query(`set statement_timeout = '${HOLD_LIMIT}'`);
-      await session.query(`select pg_advisory_lock(${LOAD_TURN_KEY})`);
-      await session.query(`select pg_advisory_lock_shared(${LOCK_KEY})`);
+      // One deadline from before the first lock until both are released: the loaders' turn is
+      // never held longer than HOLD_LIMIT_MS, waits for the second lock included.
       watchdog = setTimeout(() => {
         expired = true;
         void run('docker', ['rm', '-f', session.name, dumpName]);
       }, HOLD_LIMIT_MS);
+      await session.query(`select pg_advisory_lock(${LOAD_TURN_KEY})`);
+      await session.query(`select pg_advisory_lock_shared(${LOCK_KEY})`);
       phase = 'reading the snapshot';
       await session.query('begin isolation level repeatable read read only');
       const snapshot = (await session.query('select pg_export_snapshot()')).trim();
