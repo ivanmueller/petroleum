@@ -380,6 +380,9 @@ describe('parseSt49', () => {
     const whole = st49(st49Page([RIG_A]));
     const cut = whole.slice(0, whole.indexOf(RIG_A[6] ?? '') + (RIG_A[6] ?? '').length);
     expect(parseSt49(cut)).toMatchObject({ structure: false, rows: [], why: 'no end line' });
+    // And the row it ends in is named, by its line.
+    const line = cut.split('\n').length;
+    expect(parseSt49(cut).refused).toEqual([{ line, reason: 'short' }]);
   });
 
   it('has no structure when cut short, even between two pages (F-243-1-R1-01)', () => {

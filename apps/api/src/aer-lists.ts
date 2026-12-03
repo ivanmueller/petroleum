@@ -290,9 +290,10 @@ export async function fetchZipEntries(
 
 /**
  * Reads the AER's ST1 archives, newest first, for the licences wanted: each one's terminating
- * zone from the newest list that names it. Stops once every licence is found. `whole`: every
- * archive was read (a month not posted yet, answered 404, counts as read), so the licences not
- * found are in none of them.
+ * zone from the newest list that names it, among the day lists read whole (F-379-3). Stops once
+ * every licence is found. `whole`: every archive was fetched (a month not posted yet, answered
+ * 404, counts as fetched), so the licences not found are stored as not found and asked again in
+ * a week; a day list not read whole is in `notWhole`, and may have held one of them.
  */
 export async function readLicenceTargets(
   wanted: ReadonlySet<string>,

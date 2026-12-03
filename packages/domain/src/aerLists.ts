@@ -491,7 +491,15 @@ export function parseSt49(text: string): AerListRead<St49Activity> {
   if (listDate === null) return unreadable('no date');
   if (!sawPage) return unreadable('no column header');
   if (awaitingRule) return unreadable('a page without its separator');
-  if (!ended) return unreadable('no end line');
+  if (!ended) {
+    // The file stops before its end: the last row it holds may be cut, and a row cut just after
+    // its time reads like a whole one, so it is named (F-379-3-D1-02).
+    const last = rows.at(-1);
+    if (last && !refused.some((r) => r.line === last.lineNo)) {
+      refused.push({ line: last.lineNo, reason: 'short' });
+    }
+    return unreadable('no end line');
+  }
   if (!counted) return unreadable('its total differs');
   return { listDate, structure: true, rows, skipped, refused };
 }
