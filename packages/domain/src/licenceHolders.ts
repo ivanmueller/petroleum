@@ -166,9 +166,10 @@ export interface LicenceHolder {
  * Why a line of a list cannot be read (F-379-4): `columns`, not the list's number of fields, or
  * not CSV; `licence`, no licence number in the list's form; `holder`, no licensee in the form
  * "Name(CODE)"; `blank`, an empty line before the file's end; `status`, another licence status
- * than the list was asked for (the AER's filter not applied).
+ * than the list was asked for (the AER's filter not applied); `header`, a list whose header is not
+ * the one read on 2026-11-23, named by the loader at line 1 (the reader throws).
  */
-export type LicenceRefusal = 'columns' | 'licence' | 'holder' | 'blank' | 'status';
+export type LicenceRefusal = 'columns' | 'licence' | 'holder' | 'blank' | 'status' | 'header';
 
 export interface LicenceRefused {
   line: number;
@@ -207,7 +208,8 @@ export function readLicenceHolders(
       refused.push({ line, reason: 'blank' });
       continue;
     }
-    const fields = csvFields(content.trimEnd());
+    // Not trimmed first: a space after a closing quote is not CSV (F-379-4-R1-02).
+    const fields = csvFields(content);
     if (fields?.length !== list.header.length) {
       refused.push({ line, reason: 'columns' });
       continue;

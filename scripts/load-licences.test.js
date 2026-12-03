@@ -240,11 +240,16 @@ describe('load-licences.js reading the day', () => {
     ]);
   });
 
-  test('a list with another header is refused by name', () => {
-    const day = lists();
+  test('a list with another header is named, and the other lists still read', () => {
+    const day = lists({ RecExempt: [wellLine('W 0000001', 'Test Oil Corp.(ZZ01)', 'Issued')] });
     day[6] = { ...day[6], text: `${PIPELINE_HEADER}\r\n` };
+    day[7] = { ...day[7], text: `${PIPELINE_HEADER}\r\nP1,Test Pipelines Ltd.(ZZ01)\r\n` };
     const result = readDay(day);
     assert.equal(result.code, 2);
-    assert.match(result.message, /^The AER's facility list could not be read \(.*header/);
+    assert.equal(
+      result.message,
+      '3 licence record(s) cannot be read (status: 1, header: 1, columns: 1): well list RecExempt line 2 (status); facility list line 1 (header); pipeline list line 2 (columns); nothing was loaded.',
+    );
+    assert.equal(result.counts[6], 'facility list: not read, its header is not the one expected.');
   });
 });

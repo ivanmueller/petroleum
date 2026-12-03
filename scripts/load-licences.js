@@ -88,11 +88,11 @@ export function readDay(lists, day) {
     let read;
     try {
       read = readLicenceHolders(text, kind, status);
-    } catch (error) {
-      return {
-        code: 2,
-        message: `The AER's ${list} could not be read (${error instanceof Error ? error.message : String(error)}): nothing was loaded.`,
-      };
+    } catch {
+      // A list with another header is named and the others still read (F-379-4-R1-01).
+      refused.push({ list, line: 1, reason: 'header' });
+      counts.push(`${list}: not read, its header is not the one expected.`);
+      continue;
     }
     counts.push(
       `${list}: ${String(read.holders.length)} licences read, ${String(read.refused.length)} lines cannot be read.`,
@@ -105,7 +105,8 @@ export function readDay(lists, day) {
   const twice = [];
   for (const kind of LICENCE_KINDS) {
     const { holdings, twice: again } = holdingsOf(byKind[kind]);
-    twice.push(...again);
+    // One by one: a spread of many would pass the engine's argument limit (F-379-4-R1-03).
+    for (const t of again) twice.push(t);
     today[kind] = [...holdings];
   }
   if (refused.length > 0 || twice.length > 0) {

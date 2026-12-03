@@ -60,6 +60,8 @@ describe('the licence lists', () => {
       well('W 0000006', 'Test "Oil" Corp.(A9BY)'),
       well('W 0000007', 'Test Oil Corp.(A9BY)', 'Amended'),
       well('W 0000008', 'Test Oil Corp.(A9BY)'),
+      // A space after a closing quote at the line's end is not CSV either (F-379-4-R1-02).
+      `${well('W 0000009', 'Test Oil Corp.(A9BY)')}"Y" `,
       '',
     ].join('\n');
     const read = readLicenceHolders(text, 'well', 'Issued');
@@ -76,6 +78,7 @@ describe('the licence lists', () => {
       { line: 8, reason: 'columns' },
       { line: 9, reason: 'columns' },
       { line: 10, reason: 'status' },
+      { line: 12, reason: 'columns' },
     ]);
   });
 
