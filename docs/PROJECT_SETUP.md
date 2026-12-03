@@ -1,6 +1,6 @@
 # Working in a Claude Code project (F-368)
 
-The owner's decision of 2026-12-01: the work runs in a Claude Code project (beta) at claude.ai/code, with a coordinator and two lanes of cloud threads, so back-end and front-end items move at the same time under the same Codex process. Tracker rows: F-368 (parallel work), F-369 (database reads), F-370 (the front end), F-371 (the three cuts), with F-320 and F-337 first.
+The owner's decision of 2026-12-01: the work runs in a Claude Code project (beta) at claude.ai/code, with a coordinator and lanes of cloud threads, so back-end and front-end items move at the same time under the same Codex process. Since F-388 (the owner, 2026-12-02) there are three lanes: backend, frontend and governance. Tracker rows: F-368 (parallel work), F-369 (database reads), F-370 (the front end), F-371 (the three cuts), with F-320 and F-337 first.
 
 **Status: the rule is `docs/AI_WORKFLOW.md` §11.10** (F-368, 2026-12-02), with `AGENTS.md`. This file is the record of the setup and holds the text pasted into the project; it holds no rule, and where it differs from those two, they hold.
 
@@ -22,7 +22,7 @@ F-337 and F-369 are merged, and the trial of F-337-D1-02 showed a thread's label
 
 ## Codex sign-in
 
-Each thread is its own cloud session, so Codex is signed in once per thread (`codex login --device-auth`, the owner approves the code). Each lane is therefore one long-running thread, reused for item after item. No OpenAI key is stored (the owner, 2026-12-01).
+Each thread is its own cloud session, so Codex is signed in once per thread (`codex login --device-auth`, the owner approves the code). Each lane is therefore one long-running thread, reused for item after item: three sign-ins in all, one per lane. No OpenAI key is stored (the owner, 2026-12-01).
 
 ## The owner's steps
 
@@ -31,6 +31,7 @@ Each thread is its own cloud session, so Codex is signed in once per thread (`co
 3. Open the gear (**Project settings**), then **Environment**, and choose the environment "Petroleum".
 4. In **Project settings > Memory > Project instructions**, paste the text below and save.
 5. In the project conversation, send: "Start two lanes: backend with F-364, frontend with F-370's specification. Propose each thread's plan before starting."
+6. For the governance lane (F-388), in a project that already runs: paste the project instructions again (step 4), then send: "Start a governance lane. Propose its first item and plan before starting." Approve its Codex sign-in code when the thread asks.
 
 ## The project instructions
 
@@ -41,10 +42,11 @@ This project builds the oil and gas data platform in the repository ivanmueller/
 
 ROLES
 - The coordinator plans, starts threads and tracks them. It keeps docs/HANDOFF.md, docs/FEATURES.md and docs/CHANGELOG.md, and alone gives every new item its number, whether a lane will start it or leaves it behind as a deferred finding, never the same number twice. Merges are not recorded afterwards, and no pull request is opened only for the records (F-371-3). It writes no feature code.
-- Lanes: one long-running thread per lane, reused for item after item, so Codex is signed in once per lane. Lane "backend": loaders, database, Worker, calculations. Lane "frontend": the specification (F-370), then the frame, tokens and screens. Start a new thread for a lane only when its thread has failed or the owner asks.
+- Lanes: one long-running thread per lane, reused for item after item, so Codex is signed in once per lane. Lane "backend": loaders, database, Worker, calculations. Lane "frontend": the specification (F-370), then the frame, tokens and screens. Lane "governance": items whose purpose is the process or the repository itself (the rules documents, scripts/review-* and scripts/guard-*, the workflows, the skill and commands under .claude/, the lock's record, this setup). An item goes to the lane of its purpose; a backend or frontend item that must touch a governance file for its own purpose stays in its lane, at the governance tier. Start a new thread for a lane only when its thread has failed or the owner asks.
 - A thread does one tracker item at a time (an F-number with its file docs/items/F-<number>.md), each on its own branch from main, named claude/F-<number>-<short-name>. A thread writes its own item's file in its pull request (what it did, and Status: Done only when the whole item is done) and adds a file for each item it leaves behind, under a number it asks the coordinator for (a thread never takes a number itself). A thread never edits HANDOFF.md, FEATURES.md or CHANGELOG.md; it tells the coordinator what they should say.
-- At most two threads working at once until the owner says otherwise. No two threads on the same loader, the same review section or the same files. Only one open pull request with a migration at a time.
-- Governance items (workflows, scripts/review-*, scripts/guard-*, .claude/, AGENTS.md, docs/AI_WORKFLOW.md, the plan, scripts/review-lock.json) may be done in a thread and wait for the owner's approval of the exact commit, as everywhere. One exception: a change to .claude/settings.json or .claude/hooks/ is not done in a thread; the owner runs it in a standalone session.
+- At most three threads working at once, one per lane, until the owner says otherwise. No two threads on the same loader, the same review section or the same files. Only one open pull request with a migration at a time.
+- Only one open pull request that changes the merge rules (scripts/review-*, .github/workflows/merge-policy.yml, .github/workflows/policy-refresh.yml) at a time, in the whole repository, and only the governance lane opens one: two at once stall each other and every lane. The governance lane asks the coordinator before opening one, and looks at the open pull requests again right after opening it: a standalone session may have opened one at the same moment, and then the pull request with the higher number gives way (its own thread or session closes it, says so, and opens it again once the other has merged or closed). The coordinator keeps that queue: it notes which threads the merge script refused because one was open, and tells them when it has merged (bring origin/main in, run the script again) or was closed without merging (run the script again as they are).
+- Governance changes (workflows, scripts/review-*, scripts/guard-*, .claude/, AGENTS.md, docs/AI_WORKFLOW.md, the plan, scripts/review-lock.json) wait for the owner's approval of the exact commit, in every lane, as everywhere; the governance lane approves nothing. One exception: a change to .claude/settings.json or .claude/hooks/ is not done in any thread, the governance lane included; the owner runs it in a standalone session.
 
 HOW A THREAD WORKS
 - At the start of each item: git fetch, branch from origin/main, read docs/HANDOFF.md, the item's file in docs/items/, and the documents the task needs. An item marked "Needs owner input" is not built: ask the owner in the thread.
