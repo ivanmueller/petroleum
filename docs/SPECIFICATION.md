@@ -65,11 +65,11 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 ## 8. Exports
 
-**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its sources' credit lines and its data's dates, since a file leaves the app and its About the data page (F-424).
+**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its data's dates and warnings; no credit line, by the owner's choice (F-424).
 
 ## 9. The data in version 1
 
-"Everything on the map for all of Alberta will be version 1 of our data and then we will expand into Sask." Nothing comes first or waits: every layer on the map today, for the whole province, once each section is reviewed and step 5 has widened its area. A layer fetched from a remote map service is shown only after its own governance change has switched that fetching on (rule 10). Each layer shows its data's date; the publishers' credit lines are on the About the data page only (rule 4, F-424). **Saskatchewan** is a later release: its sources and their terms are recorded first, then loaded and reviewed as Alberta's were.
+"Everything on the map for all of Alberta will be version 1 of our data and then we will expand into Sask." Nothing comes first or waits: every layer on the map today, for the whole province, once each section is reviewed and step 5 has widened its area. A layer fetched from a remote map service is shown only after its own governance change has switched that fetching on (rule 10). Each layer shows its data's date; no publisher's credit line is shown (rule 4, F-424). **Saskatchewan** is a later release: its sources and their terms are recorded first, then loaded and reviewed as Alberta's were.
 
 ## 10. The look
 
