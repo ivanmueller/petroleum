@@ -4,8 +4,9 @@
 // .github/workflows/load-petrinex.yml, "Load Petrinex production".
 //
 // 1. For each monthly file, the rows of the wells asked for (one UWI a line in <uwis.txt>). A well
-//    with a line that cannot be read (its volume or hours) is left out of the rows and its month
-//    appended to <not-read.csv> instead (F-338). Hours Petrinex withheld (`***`) are not a line that
+//    with a line that cannot be read (its volume, hours or product) is left out of the rows and its
+//    month appended to <not-read.csv> instead (F-338), the line named by its number and why
+//    (F-379-5). A record that cannot be read at all refuses the run, named by its line. Hours Petrinex withheld (`***`) are not a line that
 //    cannot be read: the well's volumes are its row and its hours are left empty, unknown (F-341):
 //
 //   node --experimental-strip-types scripts/load-petrinex.js month <Vol_YYYY-MM-AB.CSV> \
@@ -234,6 +235,34 @@ export function readUwis(file) {
   return lines;
 }
 
+/** Lines named in a month's log; the rest are counted. */
+export const NAMED = 20;
+
+/**
+ * The lines of a month that could not be read, by line and kind in fixed words (F-379-5), up to
+ * `NAMED`, then "and N more": never a value of the file, nor the well.
+ */
+export function namedLines(unreadLines) {
+  if (unreadLines.length === 0) return '';
+  const words = new Map(PETRINEX_UNREAD);
+  const named = unreadLines
+    .slice(0, NAMED)
+    .map(({ line, kind }) => `line ${String(line)} (${words.get(kind) ?? 'unread'})`);
+  const more = unreadLines.length > NAMED ? `, and ${String(unreadLines.length - NAMED)} more` : '';
+  return `: ${named.join('; ')}${more}`;
+}
+
+/**
+ * The lines whose well identifier had its meridian letter in lower case, read as W (F-379-5-R4-02),
+ * up to `NAMED`, then "and N more": by line only, never the identifier.
+ */
+export function lowerCaseNamed(lines) {
+  if (lines.length === 0) return '';
+  const named = lines.slice(0, NAMED).map((line) => `line ${String(line)}`);
+  const more = lines.length > NAMED ? `, and ${String(lines.length - NAMED)} more` : '';
+  return `; a well's meridian in lower case, read as W: ${named.join(', ')}${more}`;
+}
+
 /** The not-read lines of a month's held wells, sorted by UWI (F-338). */
 export function notReadFor(held, month) {
   return [...held].sort().map((uwi) => `${uwi},${month}-01`);
@@ -243,18 +272,24 @@ function mainMonth([file, month, uwisFile, notReadFile]) {
   if (!file || !uwisFile || !notReadFile || !MONTH.test(month ?? '')) fail(usage());
   const uwis = new Set(readUwis(uwisFile));
   if (uwis.size === 0) fail('No wells to look for: load the wells first.');
-  const { wells, skipped, held, unread, withheld, withheldWells } = petrinexMonth(
-    linesOf(file),
-    month,
-    uwis,
-  );
+  let read;
+  try {
+    read = petrinexMonth(linesOf(file), month, uwis);
+  } catch (error) {
+    // Which month's file the line is in: the run reads several (F-379-5-R1-01).
+    throw new Error(`${month}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error,
+    });
+  }
+  const { wells, skipped, held, unread, unreadLines, lowerCaseLines, withheld, withheldWells } =
+    read;
   // Counts only, never a line or a UWI: they could hold the source's data (F-338). Why lines
   // could not be read, by kind, in fixed words (F-340).
   const kinds = PETRINEX_UNREAD.filter(([kind]) => unread[kind] > 0)
     .map(([kind, words]) => `${words} ${String(unread[kind])}`)
     .join(', ');
   console.error(
-    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read${kinds ? ` (${kinds})` : ''}${withheld > 0 ? `; hours withheld on ${String(withheld)} lines of ${String(withheldWells.size)} wells` : ''}.`,
+    `${month}: ${String(wells.size)} of ${String(uwis.size)} wells produced; ${String(skipped)} lines of ${String(held.size)} wells could not be read${kinds ? ` (${kinds})` : ''}${namedLines(unreadLines)}${withheld > 0 ? `; hours withheld on ${String(withheld)} lines of ${String(withheldWells.size)} wells` : ''}${lowerCaseNamed(lowerCaseLines)}.`,
   );
   if (held.size > 0) appendFileSync(notReadFile, `${notReadFor(held, month).join('\n')}\n`);
   const rows = rowsFor(wells, month);
