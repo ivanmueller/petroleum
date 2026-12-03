@@ -15,6 +15,7 @@
     "build": "pnpm -r --if-present build",
     "preview:staging": "node scripts/require-local-auth.js && pnpm build && pnpm --filter @grain/api exec wrangler dev --env staging",
     "e2e": "pnpm build && pnpm --filter @grain/e2e e2e",
+    "look": "pnpm build && E2E_LOOK=1 pnpm --filter @grain/e2e e2e",
     "backup:db": "node scripts/backup-db.js",
     "backup:restore-check": "node scripts/backup-restore-check.js",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"

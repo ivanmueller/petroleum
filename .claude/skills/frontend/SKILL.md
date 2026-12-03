@@ -18,7 +18,7 @@ The order when two sources disagree is `docs/DESIGN_REFERENCES.md`, "How this fi
 3. **Read that reference's entry** in the same file: its job, Take, Leave. Read the second look's entry when the table names one.
 4. **Find its pictures.** Search `docs/design/references/README.md` for the tags of the piece (the list is under "Finding a picture"; for example `side-panel`, `table`, `legend`, `histogram`), and open the matching pictures to look at them, those of the owning reference first. Each row's Take and Leave say what to follow in that picture. The Enverus pictures the owner gave are examples of what such tools show, not a look to follow (the note under "Finding a picture").
 5. **If no picture carries the tag,** say in the thread which tag has none, and carry on from the reference's entry. Do not ask the owner for pictures.
-6. **Write down,** before drawing, the piece, the reference and the pattern taken, and the picture files looked at. They go into the pull request (section 6).
+6. **Write down,** before drawing, the piece, the reference and the pattern taken, and the picture files looked at. They go into the pull request (section 10).
 
 ## 3. The direction
 
@@ -67,6 +67,16 @@ Plain words from the user's side, not the system's. Sentence case. An action kee
 
 A picture of a reference is looked at, never copied: not into `apps/web/public/` or anything served or bundled with the app, not into a pull request's description, a comment, a register, a plan or a log (`docs/DESIGN_REFERENCES.md`, "Pictures"). Pictures are added to the library only under that section's rules and the form in `docs/design/references/README.md`, never changed in place, cropped or covered.
 
-## 9. The pull request
+## 9. Look and compare (F-421)
 
-A pull request for a screen or a component says, as `docs/DESIGN_REFERENCES.md`, point 6, requires: the piece; the reference and the pattern it followed, or why it followed none; and the picture files it was compared with, by name. A tag with no picture is named there too.
+A screen is not called done until it has been drawn and looked at beside its references.
+
+1. Add the screen to the list in `tests/e2e/specs/look.spec.ts`, with what shows it has loaded (never a fixed wait).
+2. Run `pnpm look`. It builds the current checkout, starts its own server (it refuses one already running) and saves a picture of each screen, desktop and phone, in `tests/e2e/look/`. It needs the local database of the browser tests (`README.md`, "Browser tests"); the pictures show only that database's made-up records and are never committed. Without a Mapbox token the home page shows its "not set up" notice in place of the map, and the picture's name ends `-no-map`: a map screen is compared only on a build with the token.
+3. Open each picture, and beside it the reference pictures found by the piece's tags (section 2, step 4).
+4. Write down what matches the reference's Take, what differs, and what in the Leave column was avoided. A difference from the Take is fixed, or said why it stays.
+5. The pull request names the pictures compared with and gives that account (section 10).
+
+## 10. The pull request
+
+A pull request for a screen or a component says, as `docs/DESIGN_REFERENCES.md`, point 6, requires: the piece; the reference and the pattern it followed, or why it followed none; and the picture files it was compared with, by name, with what matched and what differed (section 9). A tag with no picture is named there too.
