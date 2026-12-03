@@ -222,6 +222,22 @@ function writes(rest) {
   return body || methods.some((method) => !READ_METHODS.has(method.toUpperCase()));
 }
 
+// F-411-R1-01: like the comment rule, the label rule for `gh api` reads the command from the first
+// `gh api` to its end, quotes dropped, never cut, and never picks out which word is the endpoint (a
+// quoted value with a space in it moved that pick). Any word that names an issue (whose update can
+// replace a pull request's labels) or a `labels` endpoint, beside any write, refuses the command.
+const ISSUE_OR_LABELS_WORD = /(^|\/)(?:issues\/[^/?#]+\/?(?:[?#].*)?|labels(?:[/?#].*)?)$/i;
+
+/** The label rule (F-411) for `gh api`, on the whole command; null when it holds. */
+function labelApiProblem(text) {
+  const flat = text.replace(/\\\n|`[ \t]*\r?\n/g, ' ').replace(/["'\\`]/g, '');
+  const first = flat.search(GH_API);
+  if (first === -1) return null;
+  const rest = flat.slice(first);
+  const words = rest.split(/[\s;&|<>()]+/).filter(Boolean);
+  return words.some((word) => ISSUE_OR_LABELS_WORD.test(word)) && writes(rest) ? LABEL_RULE : null;
+}
+
 /** The owner's comment rule (F-371-2), on the whole command; null when it holds. */
 function commentProblem(text) {
   const flat = text.replace(/\\\n/g, '').replace(/["'\\`]/g, '');
@@ -247,13 +263,21 @@ function problem(command) {
   )
     return `a GraphQL merge or automatic merge request; use \`${SCRIPT}\`.`;
   if (/graphql/i.test(text) && LABEL_MUTATION.test(text.replace(/["'\\`]/g, ''))) return LABEL_RULE;
+  const labelApi = labelApiProblem(text);
+  if (labelApi) return labelApi;
   // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
   const flat = text.replace(/\\\n/g, '');
   // F-411-D1-02: the same command with PowerShell's continued lines joined (a backtick, then the end
   // of the line). Read beside the Bash reading, never instead of it, so it only adds refusals.
   const joined = text.replace(/`[ \t]*\r?\n/g, ' ');
+  // F-411-R1-02: a quoted path to the program (`& "C:\Program Files\GitHub CLI\gh.exe" pr edit …`)
+  // read as plain `gh`, so the program and its arguments stay one piece.
+  const program = joined.replace(
+    /["']?(?:[A-Za-z]:)?[^"'\n;&|`]*[\\/]gh(?:\.exe)?["']?(?=\s)/gi,
+    'gh',
+  );
   const pieces = [];
-  for (const source of [flat, joined]) {
+  for (const source of [flat, joined, program]) {
     pieces.push(...source.split(/[;&|()\n`]|\$\(/).map((piece) => piece.replace(/["'\\]/g, '')));
     // The same, also cut at quote marks, so a command inside quotes (`bash -c "…"`) is a piece too.
     pieces.push(...source.split(/[;&|()\n`"']|\$\(/).map((piece) => piece.replace(/\\/g, '')));

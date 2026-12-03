@@ -379,8 +379,25 @@ describe('the label guard (F-411)', () => {
       'gh api -XPATCH repos/o/r/issues/12?x=1 --input body.json',
       'gh api repos/o/r/issues/12 -F state=closed',
       'gh api -X PATCH https://api.github.com/repos/o/r/issues/12 --input body.json',
+      // F-411-R1-01: a quoted value with a space in it, before the endpoint.
+      'gh api -X PATCH --input "example folder/body.json" repos/o/r/issues/12',
+      "gh api --method PATCH --input 'a b/c.json' repos/o/r/issues/12",
+      'gh api -H "Accept: application/json" -X POST repos/o/r/issues/12/labels --input b.json',
     ])
       refused(command, LABEL);
+  });
+
+  // F-411-R1-02: PowerShell calling the program by a quoted path with spaces.
+  test('a quoted path to the program is read as the program', () => {
+    for (const command of [
+      `& "C:\\Program Files\\GitHub CLI\\gh.exe" pr edit ${ADD} owner-approved-merge`,
+      `& 'C:\\Program Files\\GitHub CLI\\gh.exe' pr edit 12 ${ADD} x`,
+      `& "C:\\Program Files\\GitHub CLI\\gh.exe" label create x`,
+    ]) {
+      const result = run(command, 'PowerShell');
+      assert.equal(result.status, 2, command);
+      assert.match(result.stderr, LABEL, command);
+    }
   });
 
   test('a GraphQL mutation that can set labels is refused', () => {
