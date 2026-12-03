@@ -90,19 +90,11 @@ export function App({ account }: { account?: Account }) {
     );
   }
 
-  // The full-page map (F-238, F-239): the window is the map, with no menu around it.
-  if (route.page === 'map') {
-    return (
-      <main className="h-dvh w-full bg-background">
-        {member((session) => (
-          <FullPageMap session={session} />
-        ))}
-      </main>
-    );
-  }
-
   const page =
-    route.page === 'home' ? (
+    // The map in the app frame (F-427): the rail beside it, the map filling the rest.
+    route.page === 'map' ? (
+      member((session) => <FullPageMap session={session} />)
+    ) : route.page === 'home' ? (
       member(() => <HomePage />)
     ) : route.page === 'team' ? (
       member((session) => <TeamPage session={session} />, 'Sign in to see the team.')
@@ -119,6 +111,7 @@ export function App({ account }: { account?: Account }) {
   return (
     <AppShell
       current={section(route)}
+      fullBleed={route.page === 'map'}
       health={health}
       {...(account && {
         user: {

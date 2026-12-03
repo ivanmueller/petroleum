@@ -31,10 +31,10 @@ const SCREENS: {
     path: '/map',
     ready: async (page) => {
       const noMap = page.getByText('The map is not set up yet');
-      // The map's own menu: open on a desktop (its heading), folded on a phone (its button).
+      // The Layers panel: open on a desktop, hidden behind its button on a phone (F-427).
       const mapMenu = page
-        .getByRole('heading', { name: 'Alberta oil and gas', level: 1 })
-        .or(page.getByRole('button', { name: 'Show the menu' }));
+        .getByRole('complementary', { name: 'Layers' })
+        .or(page.getByRole('button', { name: 'Show layers' }));
       await expect(noMap.or(mapMenu).first()).toBeVisible({ timeout: 15_000 });
       if ((await noMap.count()) > 0) return;
       // With a token: the map's canvas, then no request for half a second, so the style and the
@@ -70,3 +70,30 @@ for (const screen of SCREENS) {
     });
   });
 }
+
+// F-427-D2-02: at 768 px, the narrowest width with the Layers panel beside the map, the map's
+// tools sit clear of the panel, and both they and About the data can be reached. Only with a
+// Mapbox token, as the map's other pictures.
+test('keeps the map tools and About the data in reach at 768 px (F-427)', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'look-desktop', 'one width is enough');
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto('/map');
+  const noMap = page.getByText('The map is not set up yet');
+  const layers = page.getByRole('complementary', { name: 'Layers' });
+  await expect(noMap.or(layers).first()).toBeVisible({ timeout: 15_000 });
+  test.skip((await noMap.count()) > 0, 'needs a Mapbox token');
+  const tools = page.getByRole('toolbar', { name: 'Map tools' });
+  await expect(tools).toBeVisible();
+  const panel = await layers.boundingBox();
+  const bar = await tools.boundingBox();
+  if (!panel || !bar) throw new Error('not drawn');
+  expect(bar.x).toBeGreaterThanOrEqual(panel.x + panel.width);
+  expect(bar.x + bar.width).toBeLessThanOrEqual(768);
+  await layers.getByRole('button', { name: /About the data/ }).click({ trial: true });
+  for (const name of ['Map', 'Satellite', 'Ask the map'])
+    await tools.getByRole('button', { name, exact: true }).click({ trial: true });
+  await tools.getByRole('button', { name: /^More layers/ }).click({ trial: true });
+  await page.screenshot({ path: 'look/map-768.png', animations: 'disabled', caret: 'hide' });
+});

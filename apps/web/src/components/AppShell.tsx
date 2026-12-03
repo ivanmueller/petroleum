@@ -1,6 +1,7 @@
 import { CircleAlert, House, Map as MapIcon, Menu, Users, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { cn } from '../lib/utils';
 import { Link } from '../lib/router';
 import type { ApiHealth } from '../lib/useApiHealth';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -131,12 +132,18 @@ export function AppShell({
   health,
   user,
   counts = {},
+  fullBleed = false,
   children,
 }: {
   current: NavSection | null;
   health: ApiHealth;
   user?: ProfileUser;
   counts?: NavCounts;
+  /**
+   * The map's page (F-427): on a wide screen the rail and the page filling the rest, with no
+   * top bar and no page margins; below 1024 px the top bar stays, with its menu button.
+   */
+  fullBleed?: boolean;
   children: ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -149,7 +156,7 @@ export function AppShell({
     if (wide) setMenuOpen(false);
   }
   return (
-    <div className="min-h-dvh bg-page text-foreground">
+    <div className={cn('bg-page text-foreground', fullBleed ? 'h-dvh' : 'min-h-dvh')}>
       <a
         href="#main"
         className="sr-only z-(--z-popover) rounded-control bg-primary px-3 py-2 text-sm text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -159,8 +166,13 @@ export function AppShell({
       <div className="fixed inset-y-0 left-0 z-(--z-sidebar) hidden w-rail flex-col border-r bg-card lg:flex">
         <Rail current={current} counts={counts} />
       </div>
-      <div className="flex min-h-dvh flex-col lg:pl-rail">
-        <header className="sticky top-0 z-(--z-topbar) flex h-topbar shrink-0 items-center gap-2 border-b bg-card px-4 lg:px-8">
+      <div className={cn('flex flex-col lg:pl-rail', fullBleed ? 'h-dvh' : 'min-h-dvh')}>
+        <header
+          className={cn(
+            'sticky top-0 z-(--z-topbar) flex h-topbar shrink-0 items-center gap-2 border-b bg-card px-4 lg:px-8',
+            fullBleed && 'lg:hidden',
+          )}
+        >
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" className="-ml-2 lg:hidden">
@@ -198,7 +210,10 @@ export function AppShell({
         <main
           id="main"
           tabIndex={-1}
-          className="mx-auto flex w-full max-w-content flex-1 flex-col gap-6 px-4 py-6 outline-none lg:px-8 lg:py-8"
+          className={cn(
+            'flex w-full flex-1 flex-col outline-none',
+            fullBleed ? 'min-h-0' : 'mx-auto max-w-content gap-6 px-4 py-6 lg:px-8 lg:py-8',
+          )}
         >
           {user?.check === 'error' && (
             <Callout variant="danger" icon={CircleAlert} role="alert">

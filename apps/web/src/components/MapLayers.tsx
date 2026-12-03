@@ -201,7 +201,14 @@ export function useMapLayers(
 }
 
 /** The Layers button: opens and closes the Layers panel over the map. */
-export function MapLayersButton({ state }: { state: MapLayersState }) {
+export function MapLayersButton({
+  state,
+  label = 'Layers',
+}: {
+  state: MapLayersState;
+  /** Its words: on the oil and gas map, where the Layers panel is its own (F-427), "More layers". */
+  label?: string;
+}) {
   const count = state.layers.filter((layer) => state.chosen.has(layer.id)).length;
   return (
     <Button
@@ -213,7 +220,8 @@ export function MapLayersButton({ state }: { state: MapLayersState }) {
       }}
     >
       <Layers aria-hidden="true" />
-      Layers{count > 0 ? ` (${String(count)})` : ''}
+      {label}
+      {count > 0 ? ` (${String(count)})` : ''}
     </Button>
   );
 }

@@ -7,7 +7,7 @@ import { clearApiCache } from '../lib/useApiResource';
 import { mockApi, ORG, SESSION } from '../test/api';
 import { choose } from '../test/select';
 import type { FacilityMapProps } from './FacilityMap';
-import { CANADA, FullPageMap, sideOrder } from './FullPageMap';
+import { CANADA, FullPageMap, LAYER_GROUPS } from './FullPageMap';
 import { TOWNSHIP_FILE } from './TownshipGrid';
 
 // Mapbox GL JS needs WebGL and Mapbox's servers; a stand-in reports what it was given.
@@ -149,6 +149,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Opens a group of the Layers panel (F-427), if it is folded. */
+const openGroup = async (card: HTMLElement, title: string) => {
+  const [group] = within(card).getAllByRole('region', { name: title });
+  if (!group) throw new Error(`No group ${title}`);
+  const [heading] = within(group).getAllByRole('button');
+  if (heading?.getAttribute('aria-expanded') === 'false') await userEvent.click(heading);
+};
+
 describe('a starting point from the home page (F-426)', () => {
   afterEach(() => {
     window.history.replaceState(null, '', '/');
@@ -158,7 +166,7 @@ describe('a starting point from the home page (F-426)', () => {
     window.history.replaceState(null, '', '/map?start=gas-pipelines&keep=1');
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
     expect(within(card).getByRole('switch', { name: 'Pipelines' })).toBeChecked();
     // Its section is the one open, with both filters set, so operating gas lines are drawn.
     expect(within(card).getByRole('button', { name: /^Natural gas/ })).toHaveAttribute(
@@ -182,7 +190,9 @@ describe('a starting point from the home page (F-426)', () => {
     window.history.replaceState(null, '', '/map?start=nonsense');
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
+    await openGroup(card, 'Facilities and pipelines');
+    await openGroup(card, 'Drilling');
     expect(within(card).getByRole('switch', { name: 'Pipelines' })).not.toBeChecked();
     expect(within(card).getByRole('switch', { name: 'Rigs' })).not.toBeChecked();
     expect(window.location.search).toBe('');
@@ -193,8 +203,13 @@ describe('the side card (F-267)', () => {
   it('opens one section at a time, each with its switch, and folds away', async () => {
     const calls = mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
-    expect(within(card).getByRole('heading', { name: 'Alberta oil and gas' })).toBeInTheDocument();
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
+    expect(
+      within(card).getByRole('heading', { name: 'Alberta oil and gas map' }),
+    ).toBeInTheDocument();
+    for (const title of ['Land', 'Facilities and pipelines', 'Drilling']) {
+      await openGroup(card, title);
+    }
     // When the map opens only the wells and the formations are on (F-284).
     expect(within(card).getByRole('switch', { name: 'Wells & licences' })).toBeChecked();
     expect(within(card).getByRole('switch', { name: 'Formations' })).toBeChecked();
@@ -254,10 +269,10 @@ describe('the side card (F-267)', () => {
       'false',
     );
     // Folded, the card leaves the map; a button brings it back.
-    await userEvent.click(within(card).getByRole('button', { name: 'Hide the menu' }));
-    expect(screen.queryByRole('complementary', { name: 'Map menu' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Show the menu' }));
-    expect(screen.getByRole('complementary', { name: 'Map menu' })).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('button', { name: 'Hide layers' }));
+    expect(screen.queryByRole('complementary', { name: 'Layers' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show layers' }));
+    expect(screen.getByRole('complementary', { name: 'Layers' })).toBeInTheDocument();
   });
 
   // F-302: one Operator box fills the operator boxes of wells, facilities and pipelines.
@@ -280,7 +295,7 @@ describe('the side card (F-267)', () => {
         }),
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
     const box = within(card).getByPlaceholderText('Every operator');
     await userEvent.click(box);
     await waitFor(() => {
@@ -292,6 +307,8 @@ describe('the side card (F-267)', () => {
     ).toBeInTheDocument();
     // Wells & licences is open: its own box holds the same name.
     expect(within(card).getByPlaceholderText('Any operator')).toHaveValue('Sample Midstream Ltd.');
+    await openGroup(card, 'Facilities and pipelines');
+    await openGroup(card, 'Land');
     await userEvent.click(within(card).getByRole('button', { name: 'Pipelines' }));
     expect(within(card).getByPlaceholderText('Any licensee')).toHaveValue('Sample Midstream Ltd.');
     // Land by name too (part 3): Land today's Holder and Land sales' Buyer.
@@ -308,29 +325,29 @@ describe('the side card (F-267)', () => {
   it('colours by operator on request, with the operators in the legend', async () => {
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
-    const legend = screen.getByRole('group', { name: 'Legend' });
-    expect(within(legend).queryByRole('group', { name: 'Operators in view' })).toBeNull();
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
+    // The legend is in the Layers panel, beneath its layer (F-427): no box of its own.
+    expect(screen.queryByRole('group', { name: 'Legend' })).toBeNull();
+    expect(within(card).getByRole('group', { name: 'Wells legend' })).toBeInTheDocument();
+    expect(within(card).queryByRole('group', { name: 'Operators in view' })).toBeNull();
     const colourBy = within(card).getByRole('group', { name: 'Colour by' });
     await userEvent.click(within(colourBy).getByRole('button', { name: 'Operator' }));
-    const operators = within(legend).getByRole('group', { name: 'Operators in view' });
-    // Nothing drawn in view in this test: the legend says what to do.
+    const operators = within(card).getByRole('group', { name: 'Operators in view' });
+    // Nothing drawn in view in this test: the panel says what to do.
     expect(within(operators).getByText(/None yet/)).toBeInTheDocument();
-    expect(within(legend).queryByRole('group', { name: 'Wells legend' })).toBeNull();
+    expect(within(card).queryByRole('group', { name: 'Wells legend' })).toBeNull();
     await userEvent.click(within(colourBy).getByRole('button', { name: 'Status' }));
-    expect(within(legend).queryByRole('group', { name: 'Operators in view' })).toBeNull();
+    expect(within(card).queryByRole('group', { name: 'Operators in view' })).toBeNull();
   });
 
-  // F-307: what each layer shows leaves the menu for a window opened from the legend's foot.
+  // F-307: what each layer shows is in a window, opened from the Layers panel's foot (F-427).
   // F-424: no licence or terms wording in it.
-  it('explains the data in a window opened from the legend, with no licence wording', async () => {
+  it('explains the data in a window opened from the panel, with no licence wording', async () => {
     mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
-    expect(within(card).queryByText(/About the data/)).toBeNull();
-    const legend = screen.getByRole('group', { name: 'Legend' });
-    expect(within(legend).queryByText(/Sources|licence/i)).toBeNull();
-    await userEvent.click(within(legend).getByRole('button', { name: /About the data/ }));
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
+    expect(within(card).queryByText(/Sources|terms of use/i)).toBeNull();
+    await userEvent.click(within(card).getByRole('button', { name: /About the data/ }));
     const dialog = await screen.findByRole('dialog', { name: "About the map's data" });
     expect(within(dialog).getAllByText(/AER/).length).toBeGreaterThan(0);
     expect(dialog).not.toHaveTextContent(/Licence|licensed|non-commercial|not exported|©/);
@@ -341,33 +358,68 @@ describe('the side card (F-267)', () => {
     expect(dialog).not.toHaveTextContent(/No land( sales)? loaded yet/);
   });
 
-  it('leads the legend with the open section', () => {
-    const all = [
-      'sales',
-      'land',
-      'facilities',
-      'pipelines',
-      'rigs',
-      'wells',
-      'formations',
-      'geology',
-    ];
-    expect(sideOrder('sales')).toEqual(all);
-    expect(sideOrder('wells')).toEqual([
-      'wells',
-      'sales',
-      'land',
-      'facilities',
-      'pipelines',
-      'rigs',
-      'formations',
-      'geology',
-    ]);
-    expect(sideOrder('formations')).toEqual(['formations', ...all.slice(0, 6), 'geology']);
-    expect(sideOrder('geology')).toEqual(['geology', ...all.slice(0, 7)]);
-    // Prices draws nothing on the map: the order stays as the card lists it.
-    expect(sideOrder('prices')).toEqual(all);
-    expect(sideOrder(null)).toEqual(all);
+  // F-427: every section in one group, and no group empty.
+  it('gathers every section into one group by subject', () => {
+    const all = LAYER_GROUPS.flatMap((group) => group.sections);
+    expect([...all].sort()).toEqual(
+      [
+        'facilities',
+        'formations',
+        'geology',
+        'land',
+        'pipelines',
+        'prices',
+        'rigs',
+        'sales',
+        'wells',
+      ].sort(),
+    );
+    for (const group of LAYER_GROUPS) expect(group.sections.length).toBeGreaterThan(0);
+  });
+
+  // F-427-D2-04: a section opened from elsewhere (Jump to here) opens its group, so its filters
+  // are seen; the group stays open after the section closes.
+  it('opens the group of a section opened from elsewhere', async () => {
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
+    const [land] = within(card).getAllByRole('region', { name: 'Land' });
+    if (!land) throw new Error('No group Land');
+    expect(within(land).getByRole('button', { name: /^Land/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await userEvent.click(within(card).getByText('Jump to'));
+    await userEvent.click(within(card).getByRole('button', { name: /^Duvernay/ }));
+    const sales = within(card).getByRole('button', { name: 'Land sales' });
+    expect(sales).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card).getByRole('combobox', { name: 'Sale year' })).toBeVisible();
+    await userEvent.click(sales);
+    expect(within(card).getByRole('button', { name: 'Land today' })).toBeVisible();
+  });
+
+  // F-427-D2-01: hidden, the panel stays mounted, so a legend still being asked for is not cut
+  // off, and shows once the panel is back.
+  it('keeps the panel mounted while hidden, a legend asked for arriving', async () => {
+    let answer: (value: Response) => void = () => undefined;
+    const calls = mockApi({
+      [LIST]: listOf(pictures),
+      [`GET /petroleum/layers/${PICTURES}/legend?c=2&${ORGANIZATION}`]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
+    await waitFor(() => {
+      expect(calls.some((c) => c.path.includes('/legend'))).toBe(true);
+    });
+    await userEvent.click(within(card).getByRole('button', { name: 'Hide layers' }));
+    expect(screen.queryByRole('complementary', { name: 'Layers' })).toBeNull();
+    answer(Response.json({ entries: [{ label: 'Synthetic township', image: null }] }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show layers' }));
+    expect(await within(card).findByText('Synthetic township')).toBeVisible();
+    expect(calls.filter((c) => c.path.includes('/legend'))).toHaveLength(1);
   });
 
   it('shows the rigs on a well now, then every move in 90 days, all of Alberta (F-282)', async () => {
@@ -407,7 +459,8 @@ describe('the side card (F-267)', () => {
         }),
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
+    await openGroup(card, 'Drilling');
     // Off when the map opens (F-284), and not asked for until switched on.
     const rigsSwitch = within(card).getByRole('switch', { name: 'Rigs' });
     expect(rigsSwitch).not.toBeChecked();
@@ -433,7 +486,7 @@ describe('the side card (F-267)', () => {
       'GET /outlines/nisku.geojson': OUTLINE_FILE,
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
     expect(within(card).getByRole('switch', { name: 'Formations' })).toBeChecked();
     expect(await screen.findByText('Outlines: duvernay')).toBeInTheDocument();
     await userEvent.click(within(card).getByRole('button', { name: 'Formations' }));
@@ -490,7 +543,7 @@ describe('Ask the map (F-254)', () => {
         }),
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
     expect(await screen.findByText('Outlines: duvernay')).toBeInTheDocument();
     // Not on the map until asked for.
     expect(screen.queryByRole('textbox', { name: 'Ask the map' })).toBeNull();
@@ -498,7 +551,8 @@ describe('Ask the map (F-254)', () => {
     // A panel beside the menu, opened by the button at the menu's foot (F-306).
     const panel = screen.getByRole('region', { name: 'Ask the map panel' });
     expect(within(panel).getByRole('search', { name: 'Ask the map' })).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'Ask the map' })).toHaveAttribute(
+    const tools = screen.getByRole('toolbar', { name: 'Map tools' });
+    expect(within(tools).getByRole('button', { name: 'Ask the map' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -524,6 +578,17 @@ describe('Ask the map (F-254)', () => {
     // The panel's close button slides it away; the menu's button brings it back.
     await userEvent.click(within(panel).getByRole('button', { name: 'Close Ask the map' }));
     expect(screen.queryByRole('region', { name: 'Ask the map panel' })).toBeNull();
+  });
+
+  // F-427-D2-03: the toolbar's Ask opens its panel while the Layers panel is hidden too.
+  it('opens from the toolbar while the Layers panel is hidden', async () => {
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    const card = await screen.findByRole('complementary', { name: 'Layers' });
+    await userEvent.click(within(card).getByRole('button', { name: 'Hide layers' }));
+    expect(screen.queryByRole('complementary', { name: 'Layers' })).toBeNull();
+    await openAsk();
+    expect(screen.getByRole('region', { name: 'Ask the map panel' })).toBeVisible();
   });
 
   it('names the place it moved to (F-254 part 3)', async () => {
@@ -574,7 +639,7 @@ describe('Ask the map (F-254)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Claude could not answer, so the bar read the request by its own word matching',
     );
-    const card = screen.getByRole('complementary', { name: 'Map menu' });
+    const card = screen.getByRole('complementary', { name: 'Layers' });
     const chips = within(card).getByRole('group', { name: 'Statuses shown' });
     expect(within(chips).getByRole('button', { name: 'Abandoned' })).toHaveAttribute(
       'aria-pressed',
@@ -594,21 +659,21 @@ describe('FullPageMap', () => {
     expect(await screen.findByText('Stand-in map: map, 0 pins')).toBeInTheDocument();
     expect(screen.getByText(`Starts at ${CANADA.join(' ')}`)).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Map style' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Layers' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More layers' })).toBeInTheDocument();
     await waitFor(() => {
       expect(calls.some((call) => call.path.startsWith('/petroleum/layers'))).toBe(true);
     });
     // Neither companies' places nor grain's map layers are asked for.
     expect(calls.some((call) => call.path.startsWith('/facilities'))).toBe(false);
     expect(calls.some((call) => call.path.startsWith('/map-layers'))).toBe(false);
-    await userEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More layers' }));
     expect(screen.getByText('No map layers yet. Admins add them in Settings.')).toBeInTheDocument();
   });
 
   it('starts each visit from the admin’s choice, and remembers no switching (the owner, 2026-11-19)', async () => {
     const calls = mockApi({ [LIST]: listOf(pictures, offAtFirst), ...noLegend });
     const first = render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Layers (1)' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'More layers (1)' }));
     const panel = screen.getByRole('region', { name: 'Map layers' });
     const on = within(panel).getByRole('switch', { name: /Synthetic townships/ });
     const off = within(panel).getByRole('switch', { name: /Synthetic agreements/ });
@@ -625,7 +690,7 @@ describe('FullPageMap', () => {
     await userEvent.click(off);
     expect(on).not.toBeChecked();
     expect(off).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Layers (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More layers (1)' })).toBeInTheDocument();
     expect(screen.getByText(/Drawn: .*a1a02\/tiles/)).toBeInTheDocument();
 
     // Opened again: the admin's choice, not the person's last switches. Nothing was stored.
@@ -633,7 +698,7 @@ describe('FullPageMap', () => {
     expect(window.localStorage.length).toBe(0);
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     expect(await screen.findByText(/Drawn: .*a1a01\/tiles/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Layers (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More layers (1)' })).toBeInTheDocument();
     // Every request to the API names the organization (F-247-2-D1-04); the township grid's file
     // is served with the app, not by the API (F-271).
     const api = calls.filter((call) => !servedWithTheApp(call.path));
@@ -644,14 +709,14 @@ describe('FullPageMap', () => {
   it('offers Settings to admins only', async () => {
     mockApi({ [LIST]: listOf(), ...noLegend });
     const { unmount } = render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    expect(await screen.findByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Map settings' })).toBeInTheDocument();
     unmount();
     for (const role of ['viewer', 'analyst', 'trader', 'operations']) {
       const view = render(
         <FullPageMap session={{ ...SESSION, organization: { ...ORG, role } }} mapbox={MAPBOX} />,
       );
-      expect(await screen.findByRole('button', { name: 'Layers' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'More layers' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Map settings' })).not.toBeInTheDocument();
       view.unmount();
     }
   });
@@ -689,7 +754,7 @@ describe('FullPageMap', () => {
       },
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Map settings' }));
     const settings = await screen.findByRole('dialog', { name: 'Map settings' });
     expect(
       await within(settings).findByText(/No map layers yet. Add one from a web address;/),
@@ -759,7 +824,7 @@ describe('FullPageMap', () => {
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     expect(await screen.findByText('Drawn: nothing')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Map settings' }));
     const settings = await screen.findByRole('dialog', { name: 'Map settings' });
     expect(await within(settings).findByText(/Off when the map opens\./)).toBeInTheDocument();
     await userEvent.click(within(settings).getByRole('button', { name: 'Edit' }));
@@ -802,7 +867,7 @@ describe('FullPageMap', () => {
         Response.json({ id: LINES }, { status: 201 }),
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Map settings' }));
     const settings = await screen.findByRole('dialog', { name: 'Map settings' });
     await userEvent.click(await within(settings).findByRole('button', { name: 'Add map layer' }));
     const form = await screen.findByRole('dialog', { name: 'Add map layer' });
@@ -865,7 +930,7 @@ describe('FullPageMap', () => {
       [`PATCH /petroleum/layers/${LINES}?${ORGANIZATION}`]: () => Response.json({ id: LINES }),
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Map settings' }));
     const settings = await screen.findByRole('dialog', { name: 'Map settings' });
     await userEvent.click(await within(settings).findByRole('button', { name: 'Edit' }));
     const form = await screen.findByRole('dialog', { name: 'Edit Synthetic agreements' });
@@ -901,7 +966,7 @@ describe('FullPageMap', () => {
       [`PATCH /petroleum/layers/${LINES}?${ORGANIZATION}`]: () => Response.json({ id: LINES }),
     });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Settings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Map settings' }));
     const settings = await screen.findByRole('dialog', { name: 'Map settings' });
     await userEvent.click(await within(settings).findByRole('button', { name: 'Edit' }));
     const form = await screen.findByRole('dialog', { name: 'Edit Synthetic agreements' });
@@ -937,9 +1002,9 @@ describe('FullPageMap', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Click a shape' }));
     await screen.findByRole('button', { name: 'Close details' });
     expect(screen.getByRole('list', { name: 'Map layers shown' })).toBeInTheDocument();
-    const legend = screen.getByRole('group', { name: 'Legend' });
-    // Flush in the bottom-right corner (F-305).
-    expect(legend).toHaveClass('bottom-0', 'right-0', 'max-md:hidden');
+    // In the Layers panel, beneath the township grid (F-427).
+    const card = screen.getByRole('complementary', { name: 'Layers' });
+    expect(within(card).getByRole('list', { name: 'Map layers shown' })).toBeVisible();
   });
 
   // F-247-2-R9-02: an admin removes a picture layer while a teammate has the map open. The
@@ -1049,9 +1114,9 @@ describe('FullPageMap', () => {
     }
   });
 
-  // F-247-2-R13-02: with many layers on, the legend keeps to the space under the buttons and
-  // scrolls there; the buttons sit above it.
-  it('keeps a long legend under the buttons, scrolling', async () => {
+  // F-247-2-R13-02: with many layers on, the legend scrolls within the Layers panel (F-427),
+  // its heading and foot staying put.
+  it('keeps a long legend within the panel, scrolling', async () => {
     const many = Array.from({ length: 30 }, (_, i) => ({
       ...pictures,
       id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
@@ -1061,13 +1126,17 @@ describe('FullPageMap', () => {
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const legend = await screen.findByRole('list', { name: 'Map layers shown' });
     expect(within(legend).getAllByRole('listitem')).toHaveLength(30);
-    // In the one legend card, beside the side card that holds the buttons (F-267).
-    const box = legend.closest('[aria-label="Legend"]');
-    expect(box?.className).toMatch(/\bmax-h-\[calc\(100%-9rem\)\]/);
-    expect(box?.className).toMatch(/\boverflow-y-auto\b/);
-    const buttons = screen.getByRole('button', { name: 'Layers (30)' }).closest('aside');
-    expect(buttons?.className).toMatch(/\bz-20\b/);
-    expect(box?.className).toMatch(/\bz-10\b/);
+    const card = screen.getByRole('complementary', { name: 'Layers' });
+    const body = legend.closest('.overflow-y-auto');
+    expect(body).not.toBeNull();
+    expect(card).toContainElement(body as HTMLElement);
+    expect(card).toContainElement(screen.getByRole('button', { name: /About the data/ }));
+    expect(body).not.toContainElement(screen.getByRole('button', { name: /About the data/ }));
+    expect(
+      within(screen.getByRole('toolbar', { name: 'Map tools' })).getByRole('button', {
+        name: 'More layers (30)',
+      }),
+    ).toBeInTheDocument();
   });
 
   // F-247-2-R9-01: a member suspended, then restored, with the map open. While the list is
@@ -1123,7 +1192,7 @@ describe('FullPageMap', () => {
     const legends = () => calls.filter((call) => call.path.includes('/legend')).length;
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     expect(await screen.findByText('Synthetic township')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Layers (1)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More layers (1)' }));
     const panel = screen.getByRole('region', { name: 'Map layers' });
     const layer = within(panel).getByRole('switch', { name: /Synthetic townships/ });
     await userEvent.click(layer);
@@ -1157,7 +1226,7 @@ describe('FullPageMap', () => {
     };
     mockApi({ [LIST]: listOf(lines) });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Layers (1)' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'More layers (1)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Click a shape' }));
     expect(await screen.findByRole('region', { name: 'Map layer details' })).toBeInTheDocument();
 

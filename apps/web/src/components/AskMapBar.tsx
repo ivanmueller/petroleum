@@ -12,7 +12,6 @@ import { useRef, useState } from 'react';
 
 import { cn } from '../lib/utils';
 import { AskSparkle } from './AskSparkle';
-import { SIDE_ACCENT } from './MapSide';
 import { Button } from './ui/button';
 
 /**
@@ -104,12 +103,15 @@ export function AskMapBar({
   return (
     <section
       aria-label="Ask the map panel"
-      className={cn('flex flex-col border-r bg-card/95 shadow-md', className)}
+      className={cn(
+        'flex flex-col overflow-hidden rounded-floating bg-popover text-popover-foreground shadow-md',
+        className,
+      )}
     >
       <div className="flex items-start gap-2 px-5 pt-5">
         <div className="grow">
-          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-            <AskSparkle className="size-5" style={{ color: SIDE_ACCENT }} />
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <AskSparkle className="size-4 text-highlight" />
             Ask the map
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -133,7 +135,7 @@ export function AskMapBar({
                   setText(example);
                   void ask(example);
                 }}
-                className="rounded-xl bg-muted px-3 py-2.5 text-left text-[0.8125rem] leading-snug hover:bg-accent"
+                className="rounded-control bg-muted px-3 py-2 text-left text-dense hover:bg-accent"
               >
                 {example}
               </button>
@@ -142,7 +144,10 @@ export function AskMapBar({
         )}
         {asking && <p className="text-sm text-muted-foreground">Reading your request…</p>}
         {result && (
-          <div role="status" className="flex flex-col gap-2 rounded-xl border px-3 py-2.5 text-xs">
+          <div
+            role="status"
+            className="flex flex-col gap-2 rounded-control border px-3 py-2.5 text-xs"
+          >
             <div className="flex flex-wrap items-center gap-1.5">
               {result.chips.map((chip) => (
                 <span key={chip} className="rounded-full border bg-muted px-2 py-0.5">
@@ -194,7 +199,7 @@ export function AskMapBar({
       <form
         role="search"
         aria-label="Ask the map"
-        className="m-4 mt-0 flex flex-col gap-1 rounded-2xl border bg-card p-3 shadow-sm"
+        className="m-4 mt-0 flex flex-col gap-1 rounded-control border border-input bg-card p-3 shadow-xs"
         onSubmit={(event) => {
           event.preventDefault();
           void ask(text);

@@ -72,6 +72,7 @@
   --spacing: 0.25rem;
   --spacing-sidebar: 15rem;
   --spacing-rail: 3.5rem; /* the slim menu of icons on a wide screen (F-426) */
+  --spacing-layers: 22.5rem; /* the map's floating Layers panel (F-427) */
   --spacing-topbar: 3.5rem;
   --container-content: 88rem;
 

@@ -2,27 +2,25 @@ import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { cn } from '../lib/utils';
+import { Switch } from './ui/switch';
 
 /**
- * The pieces of the oil and gas map's side card (F-267; the owner, 2026-11-22, from three
- * pictures of another map: one card, its sections opening one at a time, each with the play it
- * is narrowed to, a small sample of its colours and a switch). Shared by Land sales, Land today
- * and Wells & licences, so the three read alike.
+ * The pieces of the oil and gas map's Layers panel (F-267, restyled on the design system by
+ * F-427): each layer a section with its title, its switch and what it is narrowed to, sections
+ * opening one at a time, gathered into groups by subject. Shared by every layer, so they read
+ * alike.
  */
 
-/** A small capital heading over a field or a group of chips. */
-export const SIDE_LABEL =
-  'text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase';
+/** A small label over a field or a group of chips, in sentence case (F-427: no capitals). */
+export const SIDE_LABEL = 'text-xs font-medium text-muted-foreground';
 
-/** The card's one accent: the open section's title and edge. */
-export const SIDE_ACCENT = '#d9541e';
-
-/** A field of the card: a text box, or a dark list for the play chosen. */
-export const SIDE_INPUT = 'h-9 w-full rounded-md border bg-card px-2.5 text-sm';
+/** A field of the panel: a text box, or the list for the play chosen. */
+export const SIDE_INPUT =
+  'h-8 w-full rounded-control border border-input bg-card px-2.5 text-dense shadow-xs';
 export const SIDE_SELECT =
-  'h-9 w-full rounded-md border border-foreground bg-foreground px-2.5 text-sm font-semibold text-background';
+  'h-8 w-full rounded-control border border-input bg-card px-2.5 text-dense font-medium shadow-xs';
 
-/** An on and off switch, drawn as a pill. */
+/** An on and off switch: the design system's own (F-425), small for a layer's row. */
 export function Toggle({
   label,
   checked,
@@ -32,32 +30,55 @@ export function Toggle({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  return <Switch size="sm" label={label} checked={checked} onCheckedChange={onChange} />;
+}
+
+/**
+ * A group of layers by subject (F-427; Felt: layers grouped and folded, so thirty layers do
+ * not make a wall). Its heading folds it and says how many of its layers are on. Folded, what
+ * it holds stays mounted and is only hidden, so a legend that is asking the server for its
+ * picture is not cut off (F-427-D2-01).
+ */
+export function LayerGroup({
+  title,
+  open,
+  onToggle,
+  on,
+  of,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  /** How many of its layers are on, and how many it has. */
+  on: number;
+  of: number;
+  children: React.ReactNode;
+}) {
+  const Arrow = open ? ChevronDown : ChevronRight;
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-label={label}
-      aria-checked={checked}
-      onClick={() => {
-        onChange(!checked);
-      }}
-      className="relative h-5 w-9 shrink-0 rounded-full bg-muted-foreground/30 transition-colors aria-checked:bg-foreground"
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'absolute top-0.5 left-0.5 size-4 rounded-full bg-background shadow-xs transition-transform',
-          checked && 'translate-x-4',
-        )}
-      />
-    </button>
+    <section aria-label={title} className="border-t">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex h-10 w-full items-center gap-2 px-4 text-left text-dense font-semibold transition-colors duration-(--duration-instant) hover:bg-accent"
+      >
+        <Arrow aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <span className="grow truncate">{title}</span>
+        <span className="text-xs font-normal text-muted-foreground tabular-nums">
+          {on} of {of} on
+        </span>
+      </button>
+      <div hidden={!open}>{children}</div>
+    </section>
   );
 }
 
 /**
  * One section of the card: its title opens and closes it, the chip names the play it is
  * narrowed to (its × lets the play go), the sample shows its colours and the switch takes it
- * off the map. It opens whether on or off, so its filters can be set first (F-304). Open, its
+ * off the map, leading the row. It opens whether on or off, so its filters can be set first (F-304). Open, its
  * title and left edge are in the accent.
  */
 export function MapSection({
@@ -85,34 +106,28 @@ export function MapSection({
   const shown = open;
   const Arrow = shown ? ChevronDown : ChevronRight;
   return (
-    <section
-      aria-label={title}
-      className={cn('border-t border-l-[3px] border-l-transparent pr-4 pl-[13px]')}
-      style={
-        shown ? { borderLeftColor: SIDE_ACCENT, backgroundColor: `${SIDE_ACCENT}0f` } : undefined
-      }
-    >
-      <div className="flex items-center gap-2 py-3">
+    <section aria-label={title} className="px-4">
+      <div className="flex items-center gap-2 py-2">
+        {/* The switch leads the row, as in the frame drawing (F-427). */}
+        <Toggle label={title} checked={on} onChange={onSwitch} />
         <button
           type="button"
           aria-expanded={shown}
           onClick={onToggle}
-          className="flex min-w-0 grow items-center gap-2 text-left text-[0.9375rem] font-semibold"
+          className="flex min-w-0 grow items-center gap-2 text-left text-sm font-medium"
         >
           <Arrow aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate" style={shown ? { color: SIDE_ACCENT } : undefined}>
-            {title}
-          </span>
+          <span className="truncate">{title}</span>
         </button>
         {chip && on && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-foreground py-0.5 pr-1.5 pl-2.5 text-xs font-semibold text-background">
+          <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-badge border bg-card pr-1 pl-2 text-xs font-medium">
             {chip}
             {onClearChip && (
               <button
                 type="button"
                 aria-label={`${title}: every play`}
                 onClick={onClearChip}
-                className="rounded-full opacity-80 hover:opacity-100"
+                className="rounded-xs text-muted-foreground hover:text-foreground"
               >
                 <X aria-hidden="true" className="size-3" />
               </button>
@@ -120,10 +135,9 @@ export function MapSection({
           </span>
         )}
         {sample}
-        <Toggle label={title} checked={on} onChange={onSwitch} />
       </div>
       {shown && (
-        <div className="flex flex-col gap-3 pb-4">
+        <div className="flex flex-col gap-3 pb-3 pl-9">
           {!on && (
             <p className="text-xs text-muted-foreground">
               Off: choose the filters, then switch it on. The counts start once it is on.
@@ -161,8 +175,8 @@ export function FilterChip({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-medium hover:bg-muted disabled:opacity-40 aria-pressed:bg-foreground aria-pressed:font-semibold aria-pressed:text-background',
-        !plain && 'border bg-card aria-pressed:border-foreground',
+        'inline-flex h-7 items-center gap-1.5 rounded-control px-2 text-xs font-medium transition-colors duration-(--duration-instant) hover:bg-accent disabled:opacity-40 aria-pressed:bg-highlight-subtle aria-pressed:text-foreground',
+        !plain && 'border bg-card aria-pressed:border-highlight',
       )}
     >
       {dot && (
@@ -202,12 +216,8 @@ export function Fold({
           aria-hidden="true"
           className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
         />
-        <span className={cn(SIDE_LABEL, 'text-foreground/80')}>{label}</span>
-        {note && (
-          <span className="ml-auto truncate font-mono text-[0.6875rem] text-muted-foreground">
-            {note}
-          </span>
-        )}
+        <span className={cn(SIDE_LABEL, 'text-foreground')}>{label}</span>
+        {note && <span className="ml-auto truncate text-xs text-muted-foreground">{note}</span>}
       </summary>
       <div className="mt-2.5 flex flex-col gap-2">{!mountWhenOpen || open ? children : null}</div>
     </details>
@@ -227,7 +237,7 @@ export function SwitchRow({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm">
+    <div className="flex items-center gap-2 rounded-control border bg-card px-3 py-1.5 text-dense">
       <span className="grow font-medium">{title}</span>
       <span className={SIDE_LABEL}>{note}</span>
       <Toggle label={title} checked={checked} onChange={onChange} />
