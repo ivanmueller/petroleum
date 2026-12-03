@@ -66,7 +66,7 @@
 
 **What the permission covers (the owner, 2026-11-26):** people outside GSS, and downloading and exporting. So the new platform is not limited to GSS staff, and an export may be built; it does not exist today, so it is a new feature after the move, not part of it. Who gave the permission and when is not recorded here, and nothing of the permission itself goes into Git. Each screen keeps naming its source as today's does, which the publishers' pages ask for in any case: the source with its date, "preliminary, not an official version" on the AER's data, "Petrinex public data, © Government of Alberta", the open licence's attribution line.
 
-**Changed by the owner, 2026-12-03 (F-424):** no licence or terms wording on the screens; the lines below are shown on one page, About the data, and kept in the list of feeds; each layer shows its data's date (`AGENTS.md`, rule 4).
+**Changed by the owner, 2026-12-03 (F-424):** no licence or terms wording on the screens; the credit lines below are shown in full on one page, About the data, and kept in the list of feeds; each layer shows its data's date, and the warnings below (preliminary, not an official version, the Survey's caveats) stay beside the data they qualify (`AGENTS.md`, rule 4).
 
 **The feeds and what each is shown with** (from `docs/DECISIONS.md` and `docs/FEATURES_OIL_GAS.md`):
 
