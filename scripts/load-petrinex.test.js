@@ -168,7 +168,7 @@ describe('load-petrinex.js', () => {
     const refused = run('month', cut, '2026-08', uwis, notRead);
     assert.equal(refused.status, 1);
     assert.equal(refused.stdout, '');
-    assert.equal(refused.stderr, "Line 4: a record without its header's fields.\n");
+    assert.equal(refused.stderr, "2026-08: Line 4: a record without its header's fields.\n");
     assert.equal(readFileSync(notRead, 'utf8'), '');
   });
 

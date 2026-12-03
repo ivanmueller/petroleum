@@ -261,11 +261,14 @@ function mainMonth([file, month, uwisFile, notReadFile]) {
   if (!file || !uwisFile || !notReadFile || !MONTH.test(month ?? '')) fail(usage());
   const uwis = new Set(readUwis(uwisFile));
   if (uwis.size === 0) fail('No wells to look for: load the wells first.');
-  const { wells, skipped, held, unread, unreadLines, withheld, withheldWells } = petrinexMonth(
-    linesOf(file),
-    month,
-    uwis,
-  );
+  let read;
+  try {
+    read = petrinexMonth(linesOf(file), month, uwis);
+  } catch (error) {
+    // Which month's file the line is in: the run reads several (F-379-5-R1-01).
+    throw new Error(`${month}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const { wells, skipped, held, unread, unreadLines, withheld, withheldWells } = read;
   // Counts only, never a line or a UWI: they could hold the source's data (F-338). Why lines
   // could not be read, by kind, in fixed words (F-340).
   const kinds = PETRINEX_UNREAD.filter(([kind]) => unread[kind] > 0)
