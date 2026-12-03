@@ -98,6 +98,8 @@ function contrast(theme: Map<string, string>, text: string, surface: string): nu
 /** [text, surface] pairs that must reach 4.5:1, the AA level for body text. */
 const TEXT_PAIRS: [string, string][] = [
   ['foreground', 'background'],
+  ['foreground', 'page'],
+  ['muted-foreground', 'page'],
   ['card-foreground', 'card'],
   ['popover-foreground', 'popover'],
   ['muted-foreground', 'background'],
@@ -115,6 +117,7 @@ const TEXT_PAIRS: [string, string][] = [
   ['map-label', 'map-water'],
   ...STATUS_ROLES.flatMap((role): [string, string][] => [
     [role, 'background'],
+    [role, 'page'],
     [role, 'card'],
     [role, `${role}-subtle`],
     ['foreground', `${role}-subtle`],
@@ -137,6 +140,7 @@ const TEXT_PAIRS: [string, string][] = [
 /** Pairs for non-text elements (focus ring), which need 3:1. */
 const GRAPHIC_PAIRS: [string, string][] = [
   ['ring', 'background'],
+  ['ring', 'page'],
   ['ring', 'card'],
   // Claude's logo and a draft's edge, on the page and on cards. On a draft's own cream it is
   // kept in the logo's exact colour (#D97757, 2.9:1): a logo, always beside the words

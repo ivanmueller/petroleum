@@ -8,8 +8,8 @@ import { expect, test } from '@playwright/test';
  * to `tests/e2e/look/` and are never committed; they show only the synthetic records of the local
  * test database (AGENTS.md, rule 2).
  *
- * Without a Mapbox token (as in CI and the documented local setup) the home page shows its
- * "not set up" notice in place of the map; a map screen is compared only on a build that has the
+ * Without a Mapbox token (as in CI and the documented local setup) the map shows its "not set
+ * up" notice in place of the map; a map screen is compared only on a build that has the
  * token, and the picture's name says which (`-no-map`).
  */
 const SCREENS: {
@@ -20,6 +20,15 @@ const SCREENS: {
   {
     name: 'home',
     path: '/',
+    ready: async (page) => {
+      await expect(page.getByRole('heading', { name: 'Start from' })).toBeVisible({
+        timeout: 15_000,
+      });
+    },
+  },
+  {
+    name: 'map',
+    path: '/map',
     ready: async (page) => {
       const noMap = page.getByText('The map is not set up yet');
       // The map's own menu: open on a desktop (its heading), folded on a phone (its button).
@@ -54,7 +63,7 @@ for (const screen of SCREENS) {
     const noMap = (await page.getByText('The map is not set up yet').count()) > 0;
     const viewport = testInfo.project.name.replace(/^look-/, '');
     await page.screenshot({
-      path: `look/${screen.name}-${viewport}${noMap && screen.path === '/' ? '-no-map' : ''}.png`,
+      path: `look/${screen.name}-${viewport}${noMap && screen.path === '/map' ? '-no-map' : ''}.png`,
       fullPage: true,
       animations: 'disabled',
       caret: 'hide',

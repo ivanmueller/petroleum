@@ -18,8 +18,9 @@ afterEach(() => {
 });
 
 describe('matchRoute', () => {
-  it('opens the map at the home page and at /map, and knows Team', () => {
-    expect(matchRoute('/')).toEqual({ page: 'map' });
+  it('opens home at /, the map at /map, and knows Team (F-426)', () => {
+    expect(matchRoute('/')).toEqual({ page: 'home' });
+    expect(matchRoute('//')).toEqual({ page: 'home' });
     expect(matchRoute('/map')).toEqual({ page: 'map' });
     expect(matchRoute('/map/')).toEqual({ page: 'map' });
     expect(matchRoute('/team/')).toEqual({ page: 'team' });
