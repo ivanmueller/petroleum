@@ -43,6 +43,59 @@ describe('merge workflows', () => {
     assert.match(text, /ref:[^\n]*github\.event\.repository\.default_branch/);
   });
 
+  // F-437-D1-01: the repository is public, so a fork's pull request could bring a review register of
+  // its own making. The first step fails the check for any branch not in this repository, before the
+  // pull request is checked out or anything of it is read.
+  test('the Merge policy fails first for a pull request from another repository', (t) => {
+    const text = workflows['merge-policy.yml'];
+    const steps = /^ {4}steps:\n([\s\S]*)/m.exec(text)?.[1] ?? '';
+    const first = /^ {6}- name: (.*)\n((?: {8}.*\n)*)/m.exec(steps);
+    assert.equal(first?.[1], 'Only a branch of this repository');
+    assert.doesNotMatch(first?.[2] ?? '', /^ {8}if:/m);
+    const script = (first?.[2] ?? '')
+      .replace(/^ {8}run: \|\n/, '')
+      .split('\n')
+      .map((line) => line.replace(/^ {10}/, ''))
+      .join('\n');
+    // The structure above is checked everywhere; the script is run where bash is (F-437-1-R1-01).
+    if (spawnSync('bash', ['-c', 'exit 0']).status !== 0) return t.skip('bash is not installed');
+    // F-437-R1-01: a fork's pull request is also closed, so a check its own approved run reports
+    // cannot help it merge. gh is a stand-in that records its arguments.
+    const bin = mkdtempSync(join(tmpdir(), 'fork-guard-'));
+    const calls = join(bin, 'calls');
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> "${calls}"\nexit "\${GH_EXIT:-0}"\n`);
+    chmodSync(join(bin, 'gh'), 0o755);
+    const run = (headRepo, ghExit = '0') => {
+      writeFileSync(calls, '');
+      const result = spawnSync('bash', ['-e', '-c', script], {
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          REPO: 'o/r',
+          PR: '7',
+          HEAD_REPO: headRepo,
+          GH_EXIT: ghExit,
+        },
+        encoding: 'utf8',
+      });
+      return { ...result, calls: readFileSync(calls, 'utf8') };
+    };
+    try {
+      const fork = run('someone/r');
+      assert.equal(fork.status, 1);
+      assert.match(fork.stdout, /::error::.*someone\/r/);
+      assert.equal(fork.calls, 'api -X PATCH repos/o/r/pulls/7 -f state=closed\n');
+      const unclosable = run('someone/r', '1');
+      assert.equal(unclosable.status, 1);
+      assert.match(unclosable.stdout, /could not be closed/);
+      const own = run('o/r');
+      assert.equal(own.status, 0);
+      assert.equal(own.calls, '');
+      assert.equal(run('').status, 1);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
   test('the Merge policy runs again when a pull request is pointed at another base', () => {
     assert.match(workflows['merge-policy.yml'], /types:\s*\[[^\]]*\bedited\b[^\]]*\]/);
   });
