@@ -24,6 +24,15 @@ describe('MAP_STARTS', () => {
     });
   });
 
+  it('shows only held Duvernay sales, and only expiring Crown agreements (F-426-R1-02, -03)', () => {
+    expect(mapStart('duvernay')?.settings.sales?.states).toEqual(['sold', 'no_offers']);
+    expect(mapStart('land-expiring')?.settings.land).toEqual({
+      on: true,
+      kinds: ['agreements'],
+      terms: ['expiring'],
+    });
+  });
+
   it('finds a starting point by its key, and nothing for any other', () => {
     expect(mapStart('recent-rigs')?.name).toBe('Recent rig activity');
     expect(mapStart('nonsense')).toBeNull();

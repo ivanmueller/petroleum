@@ -20,19 +20,21 @@ export const MAP_STARTS: readonly MapStart[] = [
     key: 'duvernay',
     name: 'Duvernay',
     description:
-      'Zooms to the Duvernay: the wells there, and the land sales of the last year whose rights include it.',
+      'Zooms to the Duvernay: every well in its area, and the land sales held in the last year whose rights include it.',
     settings: {
       open: 'wells',
       goTo: 'duvernay',
       wells: { on: true, play: 'duvernay' },
-      sales: { on: true, rights: 'duvernay', period: '1' },
+      // Held sales only: the default states include upcoming parcels (F-426-R1-02).
+      sales: { on: true, rights: 'duvernay', period: '1', states: ['sold', 'no_offers'] },
     },
   },
   {
     key: 'land-expiring',
     name: 'Land expiring',
     description: 'Crown agreements whose term ends within 12 months, where land is loaded.',
-    settings: { open: 'land', land: { on: true, terms: ['expiring'] } },
+    // Agreements only: the expiry filter does not apply to offsets or freehold (F-426-R1-03).
+    settings: { open: 'land', land: { on: true, kinds: ['agreements'], terms: ['expiring'] } },
   },
   {
     key: 'recent-rigs',
