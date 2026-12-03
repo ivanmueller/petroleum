@@ -1,10 +1,10 @@
-import { CircleAlert, Map as MapIcon, Menu, Users, type LucideIcon } from 'lucide-react';
+import { CircleAlert, House, Map as MapIcon, Menu, Users, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Link } from '../lib/router';
 import type { ApiHealth } from '../lib/useApiHealth';
 import { useMediaQuery } from '../lib/useMediaQuery';
-import { Brand } from './Brand';
+import { Brand, BrandMark } from './Brand';
 import { ConnectionStatus } from './ConnectionStatus';
 import { ProfileMenu, type ProfileUser } from './ProfileMenu';
 import { Badge } from './ui/badge';
@@ -12,7 +12,7 @@ import { Button } from './ui/button';
 import { Callout } from './ui/callout';
 import { Sheet, SheetContent, SheetTrigger } from './ui/sheet';
 
-export type NavSection = 'map' | 'team';
+export type NavSection = 'home' | 'map' | 'team';
 
 interface NavItem {
   id: NavSection;
@@ -23,7 +23,8 @@ interface NavItem {
 
 /** The left menu. Add a page here to give it a place in the menu. */
 const NAV: readonly NavItem[] = [
-  { id: 'map', href: '/', label: 'Map', Icon: MapIcon },
+  { id: 'home', href: '/', label: 'Home', Icon: House },
+  { id: 'map', href: '/map', label: 'Map', Icon: MapIcon },
   { id: 'team', href: '/team', label: 'Team', Icon: Users },
 ];
 
@@ -80,6 +81,48 @@ function SidebarContent({
 }
 
 /**
+ * The slim menu of a wide screen (F-426, the frame drawing; Linear's rail): the mark, then one
+ * icon a page, each named for screen readers and on hover. The current page is filled.
+ */
+function Rail({ current, counts }: { current: NavSection | null; counts: NavCounts }) {
+  return (
+    <>
+      <div className="flex h-topbar shrink-0 items-center justify-center">
+        <Link href="/" aria-label="Petroleum, home" className="rounded-control">
+          <BrandMark />
+        </Link>
+      </div>
+      <nav aria-label="Main" className="flex flex-1 flex-col items-center gap-1 pt-1">
+        {NAV.map(({ id, href, label, Icon }) => {
+          const count = counts[id] ?? 0;
+          return (
+            <Link
+              key={id}
+              href={href}
+              title={label}
+              aria-current={current === id ? 'page' : undefined}
+              aria-label={count > 0 ? `${label}, ${String(count)} overdue or due today` : label}
+              className="relative flex size-10 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+            >
+              <Icon aria-hidden="true" className="size-4.5" />
+              {count > 0 && (
+                <Badge
+                  variant="danger"
+                  className="absolute -top-0.5 -right-0.5 px-1 py-0"
+                  aria-hidden="true"
+                >
+                  {count}
+                </Badge>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+    </>
+  );
+}
+
+/**
  * The frame around every signed-in page: the menu on the left (a slide-over panel on
  * screens narrower than 1024 px) and a top bar with the connection dot and the profile menu.
  */
@@ -106,18 +149,18 @@ export function AppShell({
     if (wide) setMenuOpen(false);
   }
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className="min-h-dvh bg-page text-foreground">
       <a
         href="#main"
         className="sr-only z-(--z-popover) rounded-control bg-primary px-3 py-2 text-sm text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         Skip to content
       </a>
-      <div className="fixed inset-y-0 left-0 z-(--z-sidebar) hidden w-sidebar flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
-        <SidebarContent current={current} counts={counts} />
+      <div className="fixed inset-y-0 left-0 z-(--z-sidebar) hidden w-rail flex-col border-r bg-card lg:flex">
+        <Rail current={current} counts={counts} />
       </div>
-      <div className="flex min-h-dvh flex-col lg:pl-sidebar">
-        <header className="sticky top-0 z-(--z-topbar) flex h-topbar shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur-sm lg:px-8">
+      <div className="flex min-h-dvh flex-col lg:pl-rail">
+        <header className="sticky top-0 z-(--z-topbar) flex h-topbar shrink-0 items-center gap-2 border-b bg-card px-4 lg:px-8">
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" className="-ml-2 lg:hidden">
@@ -139,6 +182,15 @@ export function AppShell({
             <Brand />
           </div>
           <div className="ml-auto flex items-center gap-2">
+            {/* The map one click away from every page (F-426); on a phone the home page has it. */}
+            {user && (
+              <Button asChild size="sm" className="mr-2 hidden lg:inline-flex">
+                <Link href="/map">
+                  <MapIcon aria-hidden="true" />
+                  Open the map
+                </Link>
+              </Button>
+            )}
             <ConnectionStatus health={health} />
             {user && <ProfileMenu {...user} />}
           </div>

@@ -64,6 +64,7 @@
   color-scheme: light;
 
   --background: var(--white);
+  --page: var(--gray-50); /* the page behind the frame's cards: white cards stand on it (F-426) */
   --foreground: var(--gray-950);
   --card: var(--white);
   --card-foreground: var(--gray-950);
@@ -173,6 +174,7 @@
   color-scheme: dark;
 
   --background: var(--slate-900);
+  --page: var(--slate-900);
   --foreground: var(--slate-50);
   --card: var(--slate-800);
   --card-foreground: var(--slate-50);
