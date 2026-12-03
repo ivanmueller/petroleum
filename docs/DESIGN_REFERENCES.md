@@ -8,7 +8,7 @@ The products the design draws on, and how. Read the part needed before a screen 
 
 1. **Each reference has one job.** The products disagree with one another. So each one is the authority for one part of the product and has no say in the others. Nobody averages them.
 2. **The order when things disagree:** `AGENTS.md` and the specification; then `docs/DESIGN_SYSTEM.md` (what is built wins over what is admired); then the industry's convention, wherever the question is what something *means* (a symbol, a unit, a term, a chart's axes); then the reference that owns the piece.
-3. **Ideas are taken, nothing else.** No name, logo, layout, artwork, icon, colour value or wording of theirs is copied into the product (specification, section 10). This file describes patterns in our own words and points at public pages. A picture of a reference's screen is for looking at, and is kept or shown only as "Pictures" below allows (F-413).
+3. **Ideas are taken, nothing else.** No name, logo, layout, artwork, icon, colour value or wording of theirs is copied into the product (specification, section 10). This file describes patterns in our own words and points at public pages. A picture of a reference's screen is for looking at, and is kept or shown only as "Pictures" below allows (F-417).
 4. **A pattern is decided once.** When a pattern from here is built, it becomes a component or a rule in `docs/DESIGN_SYSTEM.md`, and from then on that file is the answer. This file is for decisions not yet made.
 5. **The pull request says which.** A pull request for a new screen or component names the reference and the pattern it followed, or says why it followed none.
 6. **Nothing here is a fact about the data.** What a publisher's field means comes from the publisher's file (rule 6), never from how another product shows it.
@@ -26,7 +26,7 @@ A session may open a listed address to study a pattern while it designs. It keep
 
 ## Pictures
 
-Pictures of the references' screens may be shown to a session and kept in Git (the owner, 2026-12-03, F-413). This is the one exception to rule 2 of `AGENTS.md`, and it is narrow.
+Pictures of the references' screens may be shown to a session and kept in Git (the owner, 2026-12-03, F-417). This is the one exception to rule 2 of `AGENTS.md`, and it is narrow.
 
 **Where.** In Git only under `docs/design/references/<reference>/`, each picture with its row in `docs/design/references/README.md`, which holds the form and the limits. In the chat, when a screen is being designed. Never under `apps/web/public/` or anywhere served or bundled with the app, and never in a pull request's description, a comment, a register, a plan or a log.
 
