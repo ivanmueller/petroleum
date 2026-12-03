@@ -31,17 +31,15 @@ setup('signs in with password and sets up the authenticator', async ({ page, req
   await page.getByLabel(/6-digit code/).fill(await generate({ secret }));
   await page.getByRole('button', { name: 'Confirm and continue' }).click();
 
-  // After two-factor setup the home page is the full-page map, with no menu around it. It is drawn
-  // only for a confirmed member: the API's /me answered after reading Postgres as app_api, so the
-  // Supabase session at aal2 reached the Worker and the database. Without a Mapbox token (this
-  // suite has none) the page says so in place of the map. Isolation is tested in supabase/tests
+  // After two-factor setup the home page (F-426). Its "Start from" list is drawn only for a
+  // confirmed member: the API's /me answered after reading Postgres as app_api, so the Supabase
+  // session at aal2 reached the Worker and the database. Isolation is tested in supabase/tests
   // and the API database tests.
   const enrol = page.getByRole('heading', { name: 'Set up your authenticator app' });
   await expect(enrol).toHaveCount(0, { timeout: 15_000 });
-  const home = page
-    .getByRole('heading', { name: 'Alberta oil and gas', level: 1 })
-    .or(page.getByText('The map is not set up yet'));
-  await expect(home.first()).toBeVisible({ timeout: 15_000 });
+  const home = page.getByRole('heading', { name: 'Start from', level: 2 });
+  await expect(home).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'Open the map' })).toHaveAttribute('href', '/map');
   // The signed-in home page, as this suite draws it, shows neither the person's email nor the
   // organization. The map and its own menu are not drawn here (no Mapbox token: T-03, see
   // routing.spec.ts), so this does not cover them: carried as F-314-R2-01 in
