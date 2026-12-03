@@ -2463,8 +2463,9 @@ describe('a review loop that ends (F-324)', () => {
     const apart = [review(1, 1), review(2, 0, nf), review(3, 0), review(4, 0, nf), review(5, 0)];
     assert.equal(of(apart, [{ ...fixed, verified: 'R5' }]).state, 'may-merge');
     assert.equal(of(recurring, [{ ...fixed, severity: 'P2' }]).state, 'may-merge');
-    // A disagreement: a serious finding rejected, raised again in round 3 (recorded a duplicate).
-    const rejected = { ...p1, status: 'rejected', evidence: 'not so' };
+    // A disagreement, as the runner judges it: a serious finding of round 3 that repeats one
+    // rejected or accepted earlier, whatever that one's severity (F-389-R2-01: a P2 raised again
+    // as a P1). The link is the ID in the duplicate's Evidence.
     const again = {
       id: 'F-900-R3-01',
       severity: 'P1',
@@ -2473,11 +2474,47 @@ describe('a review loop that ends (F-324)', () => {
       evidence: 'the same as F-900-R1-01',
     };
     const disputed = [review(1, 1), review(2, 0), review(3, 1), review(4, 0)];
-    assert.equal(escalationShown({ findings: [rejected, again] }, disputed), '3');
-    assert.ok(
-      of(disputed, [rejected, again]).blockers.some((b) =>
-        /Review 4 ran after the escalation of round 3/.test(b),
+    for (const earlier of [
+      { ...p1, status: 'rejected', evidence: 'not so' },
+      { ...p1, severity: 'P2', status: 'rejected', evidence: 'not so' },
+      { ...p1, severity: 'P2', status: 'accepted-limitation', evidence: 'a known limit' },
+    ]) {
+      assert.equal(escalationShown({ findings: [earlier, again] }, disputed), '3');
+      assert.ok(
+        of(disputed, [earlier, again]).blockers.some((b) =>
+          /Review 4 ran after the escalation of round 3/.test(b),
+        ),
+      );
+    }
+    // A serious duplicate of a finding that was fixed, beside an unrelated rejected one: no
+    // disagreement, and four rounds pass.
+    const two = [review(1, 2), review(2, 0), review(3, 1), review(4, 0)];
+    const unrelated = [
+      { ...p1, id: 'F-900-R1-02', status: 'rejected', evidence: 'not so' },
+      { ...fixed, verified: 'R2' },
+      again,
+    ];
+    assert.equal(escalationShown({ findings: unrelated }, two), null);
+    assert.equal(of(two, unrelated).state, 'may-merge');
+    // An ID is matched whole: F-900-R1-011 does not name F-900-R1-01.
+    assert.equal(
+      escalationShown(
+        {
+          findings: [
+            { ...p1, status: 'rejected', evidence: 'not so' },
+            { ...again, evidence: 'see F-900-R1-011' },
+          ],
+        },
+        disputed,
       ),
+      null,
+    );
+    // A serious duplicate must name the finding it repeats, so the link cannot be left out.
+    assert.ok(
+      of(disputed, [
+        { ...fixed, verified: 'R2' },
+        { ...again, evidence: 'seen before' },
+      ]).blockers.some((b) => /is a duplicate and its Evidence names no finding/.test(b)),
     );
     // Within three rounds nothing changes: the rule is about a fourth and a fifth.
     assert.ok(
@@ -2588,8 +2625,13 @@ describe('a review loop that ends (F-324)', () => {
     // What Claude can always do without another round: record every finding; set aside each one
     // that is not serious with a tracker item; and complete a serious finding's cells (its
     // evidence, its fix commit, its test). A serious finding's status and its Verified cell, which
-    // only Codex's rounds can earn, are left exactly as they are.
+    // only Codex's rounds can earn, are left exactly as they are. A serious duplicate names the
+    // finding it repeats (F-389-R2-01): here the first other finding, or itself alone in the
+    // register, which nothing can put in order (`lone`, below).
     const filled = (cell, text) => (cell === '—' ? text : cell);
+    const repeats = (reg, f) => reg.findings.find((other) => other.id !== f.id);
+    const lone = (reg) =>
+      reg.findings.some((f) => serious(f) && f.status === 'duplicate' && !repeats(reg, f));
     const settle = (reg) => ({
       ...reg,
       reviews: reg.reviews.map((r) => ({
@@ -2600,14 +2642,17 @@ describe('a review loop that ends (F-324)', () => {
         serious(f)
           ? {
               ...f,
-              evidence: filled(f.evidence, 'because'),
+              evidence:
+                f.status === 'duplicate' && repeats(reg, f)
+                  ? `the same as ${repeats(reg, f).id}`
+                  : filled(f.evidence, 'because'),
               fix: filled(f.fix, 'abc1234'),
               test: filled(f.test, 't.test.js'),
             }
           : { ...f, status: 'deferred', evidence: 'F-320 fixes it' },
       ),
     });
-    const seen = { 'may-merge': 0, blocked: 0, owner: 0 };
+    const seen = { 'may-merge': 0, blocked: 0, owner: 0, record: 0 };
     for (let i = 0; i < 4000; i += 1) {
       const reg = generate();
       const code = reg.reviews.length;
@@ -2623,7 +2668,8 @@ describe('a review loop that ends (F-324)', () => {
         // A named serious finding holds it, and a round is left in which to settle it.
         assert.ok(outcome.serious.length > 0 && code < 5, JSON.stringify(reg));
         for (const id of outcome.serious) assert.ok(serious(reg.findings.find((f) => f.id === id)));
-      } else assert.equal(outcome.state, 'owner', JSON.stringify(reg));
+      } else if (outcome.state === 'record') assert.ok(lone(reg), JSON.stringify(reg));
+      else assert.equal(outcome.state, 'owner', JSON.stringify(reg));
       // With the owner's label the limit is lifted, and nothing else is.
       if (before.state === 'may-merge')
         assert.equal(registerOutcome(reg, { ownerApproved: true }).state, 'may-merge');

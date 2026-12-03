@@ -623,19 +623,30 @@ export const roundOfId = (id) => {
   return m ? (m[1] ?? m[2]) : null;
 };
 
+/** The other findings of the register that a finding's Evidence names by their IDs. */
+export const findingsNamed = (register, finding) =>
+  register.findings.filter(
+    (other) =>
+      other.id !== finding.id &&
+      new RegExp(`(^|[^A-Za-z0-9-])${other.id}(?![0-9])`).test(finding.evidence ?? ''),
+  );
+
 /**
  * The first code round at which the register itself shows the loop was escalated (F-389-R1-01), or
- * null: the same serious fix found not fixed in two rounds running (the Findings column of both),
- * or a serious finding of that round recorded as a duplicate while a serious finding of an earlier
- * round stands rejected or accepted (Codex raising it again: a disagreement). `code` are the
- * completed code rounds in order. The runner's own record of an escalation is private; this is the
- * part the evidence check can read, and it errs towards the owner.
+ * null. `code` are the completed code rounds in order. The runner's own record of an escalation is
+ * private; this is the part the evidence check can read:
+ *   - the same serious fix found not fixed in two rounds running (the Findings column of both);
+ *   - a disagreement, as the runner judges it (roundOutcome): a serious finding of that round set
+ *     aside (duplicate, rejected or accepted) whose Evidence names a finding of an earlier round
+ *     that stands rejected or accepted, whatever that one's severity (F-389-R2-01). The link is
+ *     the ID in the Evidence, which a serious duplicate must give (registerOutcome).
  */
 export function escalationShown(register, code) {
   const serious = (id) => {
     const finding = register.findings.find((f) => f.id === id);
     return Boolean(finding) && isSerious(finding);
   };
+  const SET_ASIDE = ['rejected', 'accepted-limitation'];
   for (let i = 0; i < code.length; i += 1) {
     const round = code[i].round;
     const recurring =
@@ -644,16 +655,16 @@ export function escalationShown(register, code) {
         (id) => (code[i - 1].notFixed ?? []).includes(id) && serious(id),
       );
     const earlier = new Set(code.slice(0, i).map((review) => review.round));
-    const disputed =
-      register.findings.some(
-        (f) => isSerious(f) && f.status === 'duplicate' && roundOfId(f.id) === round,
-      ) &&
-      register.findings.some(
-        (f) =>
-          isSerious(f) &&
-          ['rejected', 'accepted-limitation'].includes(f.status) &&
-          (/^D/.test(roundOfId(f.id) ?? '') || earlier.has(roundOfId(f.id))),
-      );
+    const before = (f) => /^D/.test(roundOfId(f.id) ?? '') || earlier.has(roundOfId(f.id));
+    const disputed = register.findings.some(
+      (f) =>
+        isSerious(f) &&
+        roundOfId(f.id) === round &&
+        ['duplicate', ...SET_ASIDE].includes(f.status) &&
+        findingsNamed(register, f).some(
+          (other) => SET_ASIDE.includes(other.status) && before(other),
+        ),
+    );
     if (recurring || disputed) return round;
   }
   return null;
@@ -697,7 +708,7 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
     for (const review of code.slice(AUTO_ROUNDS, EXTENDED_ROUNDS))
       if (Number(review.round) > Number(escalatedAt))
         owner.push(
-          `Review ${review.round} ran after the escalation of round ${escalatedAt} (the same serious fix not fixed two rounds running, or a serious finding raised again after it was rejected): after an escalation only the owner continues the loop, by the label.`,
+          `Review ${review.round} ran after the escalation of round ${escalatedAt} (the same serious fix not fixed two rounds running, or a serious finding that repeats one rejected or accepted): after an escalation only the owner continues the loop, by the label.`,
         );
   if (attempts.at(-1)?.result === 'failed') blockers.push('The last code review failed.');
   // Every completed round accounts for each finding Codex raised in it (F-324-D1-04): its
@@ -782,6 +793,17 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
       blank(finding.evidence)
     )
       blockers.push(`Finding ${finding.id} is ${finding.status} without evidence.`);
+    // A serious duplicate names the finding it repeats: the evidence check reads a disagreement
+    // from that link (escalationShown, F-389-R2-01).
+    if (
+      finding.status === 'duplicate' &&
+      grave &&
+      !blank(finding.evidence) &&
+      findingsNamed(register, finding).length === 0
+    )
+      blockers.push(
+        `${what} is a duplicate and its Evidence names no finding of this register: write the ID of the finding it repeats.`,
+      );
     if (finding.status === 'pre-existing') blockers.push(...preExistingProblems(register, finding));
     if (['deferred', 'accepted-limitation'].includes(finding.status) && grave) {
       serious.push(finding.id);
