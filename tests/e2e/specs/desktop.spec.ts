@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-test('opens the map at the home page, filling the window without the menu', async ({ page }) => {
+test('opens the home page with the menu, and the map at /map without it (F-426)', async ({
+  page,
+}) => {
   await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Start from' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open the map' }).click();
+  await expect(page).toHaveURL(/\/map$/);
   await expect(page.getByRole('main')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
 });
@@ -14,7 +21,12 @@ test('keeps the menu on the left and only a status dot and profile icon on top',
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
-  await expect(nav.getByRole('link')).toHaveText(['Map', 'Team']);
+  // A slim rail of icons, each named (F-426), and the map one click away in the top bar.
+  await expect(nav.getByRole('link')).toHaveCount(3);
+  for (const name of ['Home', 'Map', 'Team'])
+    await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+  expect((await nav.boundingBox())?.width).toBeLessThan(80);
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Open the map' })).toBeVisible();
   const navBox = await nav.boundingBox();
   expect(navBox?.x).toBeLessThan(40);
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeHidden();

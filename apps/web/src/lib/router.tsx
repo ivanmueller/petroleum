@@ -106,15 +106,18 @@ export function setSearchParams(changes: Record<string, string | null>) {
 }
 
 export type Route =
+  /** The home page (F-426): the map one click away, and where to start from. */
+  | { page: 'home' }
   | { page: 'team' }
-  /** The map filling the window, without the menu (F-238): the home page. */
+  /** The map filling the window, without the menu (F-238). */
   | { page: 'map' }
   | { page: 'not-found' };
 
-/** The page for an address. The map is the home page, at `/` and at `/map`. */
+/** The page for an address: home at `/` (F-426), the map at `/map`. */
 export function matchRoute(path: string): Route {
   const trimmed = path.replace(/\/+$/, '') || '/';
-  if (trimmed === '/' || trimmed === '/map') return { page: 'map' };
+  if (trimmed === '/') return { page: 'home' };
+  if (trimmed === '/map') return { page: 'map' };
   if (trimmed === '/team') return { page: 'team' };
   return { page: 'not-found' };
 }

@@ -12,6 +12,6 @@ test('opens the menu from the top bar and closes it after choosing a page', asyn
   await expect(panel.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await panel.getByRole('link', { name: 'Map' }).click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/map$/);
   await expect(panel).toBeHidden();
 });
