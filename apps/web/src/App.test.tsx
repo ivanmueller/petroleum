@@ -285,11 +285,11 @@ describe('navigation', () => {
     render(<App />);
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
-    // Home, the map and Team: the other platform's pages are gone.
+    // Home, the map and Team, as icons named for screen readers (F-426): the other platform's pages are gone.
     expect(
       within(nav)
         .getAllByRole('link')
-        .map((link) => link.textContent),
+        .map((link) => link.getAttribute('aria-label')),
     ).toEqual(['Home', 'Map', 'Team']);
 
     await userEvent.click(within(nav).getByRole('link', { name: 'Map' }));

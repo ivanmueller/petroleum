@@ -13,7 +13,7 @@ How the web app looks, and where to change it. The code lives in `apps/web/src/s
 | A colour itself (a shade of red) | the ramp step, e.g. `--red-600` | `styles/tokens/palette.css` |
 | Add a brand colour | add its ramp to `palette.css`, then point roles (e.g. `--primary`) at it in `themes.css` | both |
 | The typeface | `--font-sans` and the font import in `main.tsx` | `styles/tokens/scales.css` |
-| Menu width, top bar height, page width | `--spacing-sidebar`, `--spacing-topbar`, `--container-content` | `styles/tokens/scales.css` |
+| Menu width, top bar height, page width | `--spacing-rail` (the slim menu of a wide screen), `--spacing-sidebar` (the phone's menu panel), `--spacing-topbar`, `--container-content` | `styles/tokens/scales.css` |
 | The left menu's pages | `NAV` (and `PLANNED`) | `components/AppShell.tsx` |
 | The map's land, water, borders, roads and labels | `--map-land`, `--map-water`, `--map-border`, `--map-road`, `--map-label`, `--map-label-halo`, per theme | `styles/tokens/themes.css` |
 
@@ -27,7 +27,7 @@ After a colour change, `pnpm --filter @grain/web test` checks that text still me
 
 ## Colour roles
 
-Neutral: `background`/`foreground` (page and body text), `card` and `popover` (raised surfaces), `muted`/`muted-foreground` (quiet fills, secondary text), `accent` (hover and selection), `primary` and `secondary` (filled buttons), `border`, `input`, `ring` (keyboard focus), `sidebar-*`, `overlay`.
+Neutral: `background`/`foreground` (surfaces and body text), `page` (the light grey behind the frame's white cards and rail, F-426; the night theme's page is its `background`), `card` and `popover` (raised surfaces), `muted`/`muted-foreground` (quiet fills, secondary text), `accent` (hover and selection), `primary` and `secondary` (filled buttons), `border`, `input`, `ring` (keyboard focus), `sidebar-*`, `overlay`.
 
 Status and trading roles, each with five tokens: `<role>` (text, icons, dots), `<role>-subtle` (tinted background), `<role>-border`, `<role>-solid` (filled background) and `<role>-solid-foreground` (text on it). `bid` and `offer` also have `<role>-accent`, the bright border of a hovered order-book box.
 
@@ -88,8 +88,8 @@ App-level pieces in `components/`: `AppShell` (left menu, top bar, page frame), 
 
 ## Layout
 
-- **Left menu:** the GSS logo slot and name at the top (with a yellow **Demo** tag beside the name while demo data is on), then the pages. A page may show a count beside its name (`counts` on `AppShell`; Follow-ups: the person's own overdue or due today), a `danger` badge with the full phrase in the link's accessible name. Planned pages (scenarios) are listed greyed out under "Coming next" and are not links. Below 1024 px the menu folds into a panel opened from the top bar.
-- **Top bar:** a connection dot (green when the server answers; red with the words "Server unreachable" when it does not) and the profile icon, which opens "Signed in as", the **Demo data** switch, the Dark mode switch and Sign out. If the server rejects the session, a red notice appears at the top of the page and the profile icon gets a red dot.
+- **Left menu (F-426, after the frame drawing):** on a wide screen a slim rail of icons (`--spacing-rail`, white on the grey `page`): the mark, linking home, then Home, Map and Team, each named for screen readers and on hover, the current one filled in `accent`; a count is a small `danger` badge on the icon, with the full phrase in the link's name. Below 1024 px the menu folds into a panel opened from the top bar, with the pages' names written out.
+- **Top bar:** white, with "Open the map" (primary) on a wide screen, so the map is one click away from every page, then a connection dot (green when the server answers; red with the words "Server unreachable" when it does not) and the profile icon, which opens "Signed in as", the **Demo data** switch, the Dark mode switch and Sign out. If the server rejects the session, a red notice appears at the top of the page and the profile icon gets a red dot.
 - **Home (F-426, 2026-12-03):** the page at `/`, inside the menu: `PageHeader` with "Open the map" as its one primary action, then "Start from", the fixed library of map starting points (`lib/mapStarts.ts`) as cards in a grid (one column on a phone), each a link to `/map?start=<key>` with its name, one line of what the map then shows, and the layers it turns on as outline badges. The map reads `start` once, applies it as the Ask the map bar applies its settings, and drops it from the address. Saved maps, alerts and figures join the page as each is built (the owner: "What works now, grow it"). Its reference is GitHub's home, with Felt's look.
 - **Pages:** each starts with `PageHeader` (an `<h1>`, a description and actions), up to 1,408 px wide (`--container-content`). The Workspace is the exception: its `<h1>` is for screen readers only, so the map starts at the top (owner's decision).
 - **Demo data:** the profile menu's Demo data switch (`lib/demo.ts`, kept in this browser under `gss.demo`, off until turned on) decides whether the Workspace shows the made-up data of `data/synthetic.ts` or GSS's live bids and offers (`lib/workspaceQuotes.ts`); the two are never mixed. The Demo tag beside GSS is the label for it; pages carry no demo notes of their own.

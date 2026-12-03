@@ -10,6 +10,7 @@ describe('HomePage', () => {
   it('opens the map in one click', () => {
     render(<HomePage />);
     expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+    // On a phone the page has the button; on a wide screen the top bar has it (AppShell).
     expect(screen.getByRole('link', { name: 'Open the map' })).toHaveAttribute('href', '/map');
   });
 
@@ -21,11 +22,12 @@ describe('HomePage', () => {
       MAP_STARTS.map((s) => `/map?start=${s.key}`),
     );
     expect(links[0]).toHaveTextContent(/^Duvernay/);
-    expect(links[0]).toHaveTextContent('Wells & licences');
+    expect(links[0]).toHaveTextContent(/every well in its area/);
   });
 
   it('shows nothing that is not built yet', () => {
     render(<HomePage />);
     expect(screen.queryByText(/Your maps|alerts|New in your areas/i)).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 });
