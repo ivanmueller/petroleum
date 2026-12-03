@@ -265,17 +265,22 @@ function problem(command) {
   if (/graphql/i.test(text) && LABEL_MUTATION.test(text.replace(/["'\\`]/g, ''))) return LABEL_RULE;
   const labelApi = labelApiProblem(text);
   if (labelApi) return labelApi;
-  // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
-  const flat = text.replace(/\\\n/g, '');
   // F-411-D1-02: the same command with PowerShell's continued lines joined (a backtick, then the end
   // of the line). Read beside the Bash reading, never instead of it, so it only adds refusals.
   const joined = text.replace(/`[ \t]*\r?\n/g, ' ');
   // F-411-R1-02: a quoted path to the program (`& "C:\Program Files\GitHub CLI\gh.exe" pr edit …`)
-  // read as plain `gh`, so the program and its arguments stay one piece.
+  // read as plain `gh`, so the program and its arguments stay one piece. Built only after the
+  // checks above, which refuse most writes before this slower pass (F-415-D1-02).
   const program = joined.replace(
     /["']?(?:[A-Za-z]:)?[^"'\n;&|`]*[\\/]gh(?:\.exe)?["']?(?=\s)/gi,
     'gh',
   );
+  // F-415: the whole-command API rules read that program reading too, since dropping a quoted
+  // path's backslashes joins its last folder to `gh.exe` and hides the `gh api`.
+  const programProblem = commentProblem(program) ?? labelApiProblem(program);
+  if (programProblem) return programProblem;
+  // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
+  const flat = text.replace(/\\\n/g, '');
   const pieces = [];
   for (const source of [flat, joined, program]) {
     pieces.push(...source.split(/[;&|()\n`]|\$\(/).map((piece) => piece.replace(/["'\\]/g, '')));
