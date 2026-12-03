@@ -46,7 +46,7 @@ describe('merge workflows', () => {
   // F-437-D1-01: the repository is public, so a fork's pull request could bring a review register of
   // its own making. The first step fails the check for any branch not in this repository, before the
   // pull request is checked out or anything of it is read.
-  test('the Merge policy fails first for a pull request from another repository', () => {
+  test('the Merge policy fails first for a pull request from another repository', (t) => {
     const text = workflows['merge-policy.yml'];
     const steps = /^ {4}steps:\n([\s\S]*)/m.exec(text)?.[1] ?? '';
     const first = /^ {6}- name: (.*)\n((?: {8}.*\n)*)/m.exec(steps);
@@ -57,6 +57,8 @@ describe('merge workflows', () => {
       .split('\n')
       .map((line) => line.replace(/^ {10}/, ''))
       .join('\n');
+    // The structure above is checked everywhere; the script is run where bash is (F-437-1-R1-01).
+    if (spawnSync('bash', ['-c', 'exit 0']).status !== 0) return t.skip('bash is not installed');
     // F-437-R1-01: a fork's pull request is also closed, so a check its own approved run reports
     // cannot help it merge. gh is a stand-in that records its arguments.
     const bin = mkdtempSync(join(tmpdir(), 'fork-guard-'));
