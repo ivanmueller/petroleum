@@ -2496,13 +2496,29 @@ describe('a review loop that ends (F-324)', () => {
     ];
     assert.equal(escalationShown({ findings: unrelated }, two), null);
     assert.equal(of(two, unrelated).state, 'may-merge');
+    // Only the finding it says it repeats counts, not another ID its Evidence mentions (round 3
+    // on F-389-R2-01): the same as the fixed one, distinct from the rejected one.
+    const mentions = [
+      { ...p1, id: 'F-900-R1-02', status: 'rejected', evidence: 'not so' },
+      { ...fixed, verified: 'R2' },
+      { ...again, evidence: 'The same as F-900-R1-01, distinct from F-900-R1-02' },
+    ];
+    assert.equal(escalationShown({ findings: mentions }, two), null);
+    assert.equal(of(two, mentions).state, 'may-merge');
+    // And the other way round: it repeats the rejected one and mentions the fixed one.
+    const repeatsRejected = [
+      mentions[0],
+      mentions[1],
+      { ...again, evidence: 'Unlike F-900-R1-01; the same as `F-900-R1-02`' },
+    ];
+    assert.equal(escalationShown({ findings: repeatsRejected }, two), '3');
     // An ID is matched whole: F-900-R1-011 does not name F-900-R1-01.
     assert.equal(
       escalationShown(
         {
           findings: [
             { ...p1, status: 'rejected', evidence: 'not so' },
-            { ...again, evidence: 'see F-900-R1-011' },
+            { ...again, evidence: 'the same as F-900-R1-011' },
           ],
         },
         disputed,
@@ -2513,8 +2529,8 @@ describe('a review loop that ends (F-324)', () => {
     assert.ok(
       of(disputed, [
         { ...fixed, verified: 'R2' },
-        { ...again, evidence: 'seen before' },
-      ]).blockers.some((b) => /is a duplicate and its Evidence names no finding/.test(b)),
+        { ...again, evidence: 'seen before, see F-900-R1-01' },
+      ]).blockers.some((b) => /is a duplicate and its Evidence does not say which finding/.test(b)),
     );
     // Within three rounds nothing changes: the rule is about a fourth and a fifth.
     assert.ok(

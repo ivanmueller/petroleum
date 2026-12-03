@@ -623,13 +623,18 @@ export const roundOfId = (id) => {
   return m ? (m[1] ?? m[2]) : null;
 };
 
-/** The other findings of the register that a finding's Evidence names by their IDs. */
-export const findingsNamed = (register, finding) =>
-  register.findings.filter(
-    (other) =>
-      other.id !== finding.id &&
-      new RegExp(`(^|[^A-Za-z0-9-])${other.id}(?![0-9])`).test(finding.evidence ?? ''),
+/**
+ * The finding of the register that a finding's Evidence says it repeats, or null: the one named in
+ * the clause "the same as <ID>" (the first such clause, the ID whole), and no other ID the Evidence
+ * happens to mention (F-389-R2-01, round 3).
+ */
+export const repeatedFinding = (register, finding) => {
+  const m = /\bthe same as\s+`?([A-Za-z0-9-]+-(?:D\d+|R\d+)-\d+)(?![0-9])/i.exec(
+    finding.evidence ?? '',
   );
+  if (!m || m[1] === finding.id) return null;
+  return register.findings.find((other) => other.id === m[1]) ?? null;
+};
 
 /**
  * The first code round at which the register itself shows the loop was escalated (F-389-R1-01), or
@@ -637,9 +642,10 @@ export const findingsNamed = (register, finding) =>
  * private; this is the part the evidence check can read:
  *   - the same serious fix found not fixed in two rounds running (the Findings column of both);
  *   - a disagreement, as the runner judges it (roundOutcome): a serious finding of that round set
- *     aside (duplicate, rejected or accepted) whose Evidence names a finding of an earlier round
- *     that stands rejected or accepted, whatever that one's severity (F-389-R2-01). The link is
- *     the ID in the Evidence, which a serious duplicate must give (registerOutcome).
+ *     aside (duplicate, rejected or accepted) that repeats a finding of an earlier round which
+ *     stands rejected or accepted, whatever that one's severity (F-389-R2-01). The link is the
+ *     clause "the same as <ID>" in its Evidence (repeatedFinding), which a serious duplicate
+ *     must give (registerOutcome); another ID mentioned there is not a link.
  */
 export function escalationShown(register, code) {
   const serious = (id) => {
@@ -661,9 +667,8 @@ export function escalationShown(register, code) {
         isSerious(f) &&
         roundOfId(f.id) === round &&
         ['duplicate', ...SET_ASIDE].includes(f.status) &&
-        findingsNamed(register, f).some(
-          (other) => SET_ASIDE.includes(other.status) && before(other),
-        ),
+        SET_ASIDE.includes(repeatedFinding(register, f)?.status ?? '') &&
+        before(repeatedFinding(register, f)),
     );
     if (recurring || disputed) return round;
   }
@@ -799,10 +804,10 @@ export function registerOutcome(register, { ownerApproved = false } = {}) {
       finding.status === 'duplicate' &&
       grave &&
       !blank(finding.evidence) &&
-      findingsNamed(register, finding).length === 0
+      repeatedFinding(register, finding) === null
     )
       blockers.push(
-        `${what} is a duplicate and its Evidence names no finding of this register: write the ID of the finding it repeats.`,
+        `${what} is a duplicate and its Evidence does not say which finding of this register it repeats: write "the same as <ID>".`,
       );
     if (finding.status === 'pre-existing') blockers.push(...preExistingProblems(register, finding));
     if (['deferred', 'accepted-limitation'].includes(finding.status) && grave) {
