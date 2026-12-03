@@ -206,7 +206,7 @@
   --muted: var(--ink-850);
   --muted-foreground: var(--ink-400);
   --faint-foreground: var(--ink-400);
-  --accent: var(--ink-850);
+  --accent: var(--ink-800); /* a step above card and popover, so hover and the active item show */
   --accent-foreground: var(--ink-50);
   --primary: var(--ink-50);
   --primary-foreground: var(--ink-900);

@@ -203,6 +203,14 @@ describe('colour tokens', () => {
     });
   }
 
+  it('marks hover and the active menu item apart from every surface (F-436)', () => {
+    for (const theme of [LIGHT, DARK]) {
+      for (const surface of ['background', 'card', 'popover']) {
+        expect(theme.get('accent'), `accent on ${surface}`).not.toBe(theme.get(surface));
+      }
+    }
+  });
+
   it('computes contrast like the WCAG reference values', () => {
     // Black on white is 21:1; Tailwind's neutral-500 (#737373) on white is 4.74:1. Black at
     // 50% over white blends (in gamma sRGB) to #808080, 3.95:1 against white.
