@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Database } from './db';
 import { createApp } from './index';
+import type { MapLayerView } from '@grain/domain';
 import type { MapLayerSource } from './map-layers-db';
 import {
   LayerRefusedError,
+  MAP_LAYERS_SCHEMA_VERSION,
   PETROLEUM_SCHEMA_VERSION,
   TooManyLayersError,
   type PetroleumFactory,
@@ -69,8 +71,6 @@ const source: MapLayerSource = {
 const details = {
   name: 'Agreements',
   sourceName: 'Synthetic publisher',
-  termsUrl: 'https://example.com/terms',
-  termsNote: 'Open licence.',
   colour: '#2f6baa',
   colourField: null,
   colours: [],
@@ -86,6 +86,7 @@ function admin() {
 }
 
 beforeEach(() => {
+  petroleum.schemaVersion.mockResolvedValue(MAP_LAYERS_SCHEMA_VERSION);
   service = (url) => {
     if (url.startsWith(`${SERVICE}?f=json`)) return Response.json(DESCRIPTION);
     if (url.includes('returnCountOnly=true')) return Response.json({ count: 42 });
@@ -139,6 +140,18 @@ describe('who may use the oil and gas layers', () => {
       requestId: expect.any(String) as string,
     });
     expect(petroleum.close).toHaveBeenCalled();
+  });
+
+  // F-432-R1-03: a page opened before F-432 reads terms as text; it is given empty ones.
+  it('gives each layer empty terms, for a page opened before they went', async () => {
+    petroleum.listLayers.mockResolvedValue([
+      { id: LAYER, name: 'Agreements' } as unknown as MapLayerView,
+    ]);
+    const res = await send('');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      layers: [{ id: LAYER, name: 'Agreements', termsUrl: '', termsNote: '' }],
+    });
   });
 
   it('refuses a person without a membership before the oil and gas database is opened', async () => {
@@ -391,20 +404,74 @@ describe('adding, changing and removing as an admin', () => {
     expect(petroleum.abort).not.toHaveBeenCalled();
   });
 
-  it('passes a terms link with capital letters on as typed', async () => {
-    const termsUrl = 'HTTPS://Example.COM/Terms';
+  // F-432: no terms are asked for; those a page opened before still sends are not kept.
+  it('keeps no terms an older page sends, added or changed', async () => {
+    const terms = { termsUrl: 'https://example.com/terms', termsNote: 'Open licence.' };
     const res = await send('', 'POST', {
       ...details,
-      termsUrl,
+      ...terms,
       source: 'web',
       url: SERVICE,
       wmsLayers: null,
     });
     expect(res.status).toBe(201);
-    expect(petroleum.createLayer).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ termsUrl }),
-    );
+    const [, sent] = petroleum.createLayer.mock.calls[0] ?? [];
+    expect(sent).toMatchObject({ name: 'Agreements' });
+    expect(sent).not.toHaveProperty('termsUrl');
+    expect(sent).not.toHaveProperty('termsNote');
+    petroleum.layerSource.mockResolvedValue(source);
+    const changed = await send(`/${LAYER}`, 'PATCH', {
+      ...details,
+      ...terms,
+      version: VERSION,
+      wmsLayers: null,
+      mapVisible: true,
+    });
+    expect(changed.status).toBe(200);
+    const [, , , changes] = petroleum.updateLayer.mock.calls[0] ?? [];
+    expect(changes).toMatchObject({ name: 'Agreements' });
+    expect(changes).not.toHaveProperty('termsUrl');
+    expect(changes).not.toHaveProperty('termsNote');
+  });
+
+  // F-432-R1-01: the version is asked before the admin role is read again, so a role removed
+  // while it is asked writes nothing.
+  it('reads the admin role again after the version, just before adding', async () => {
+    // The first ask is every oil and gas route's; the second, adding's own.
+    let asked = 0;
+    petroleum.schemaVersion.mockImplementation(() => {
+      asked += 1;
+      if (asked < 2) return Promise.resolve(MAP_LAYERS_SCHEMA_VERSION);
+      db.memberships.mockResolvedValue([
+        { organizationId: 'org-a', organizationName: 'Synthetic Org A', role: 'viewer' },
+      ]);
+      return Promise.resolve(MAP_LAYERS_SCHEMA_VERSION);
+    });
+    const res = await send('', 'POST', {
+      ...details,
+      source: 'web',
+      url: SERVICE,
+      wmsLayers: null,
+    });
+    expect(res.status).toBe(403);
+    expect(asked).toBe(2);
+    expect(petroleum.createLayer).not.toHaveBeenCalled();
+  });
+
+  // F-432: below the version that takes a layer without terms, nothing is written.
+  it('says "not ready" when adding a layer on a database below the map layers version', async () => {
+    petroleum.schemaVersion.mockResolvedValue(MAP_LAYERS_SCHEMA_VERSION - 1);
+    const res = await send('', 'POST', {
+      ...details,
+      source: 'web',
+      url: SERVICE,
+      wmsLayers: null,
+    });
+    expect(res.status).toBe(503);
+    expect(await code(res)).toBe('PETROLEUM_NOT_READY');
+    expect(petroleum.createLayer).not.toHaveBeenCalled();
+    // Reading and changing are not held by it.
+    expect((await send('')).status).toBe(200);
   });
 
   it('changes a layer, its default included, and needs the default sent', async () => {

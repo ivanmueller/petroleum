@@ -44,8 +44,6 @@ const rail: MapLayerView = {
   url: SERVICE,
   wmsLayers: null,
   sourceName: 'Synthetic publisher',
-  termsUrl: 'https://example.com/terms',
-  termsNote: 'Public domain.',
   colour: '#2f6baa',
   colourField: 'OWNER',
   colours: Array.from({ length: 10 }, (_, i) => [`R${String(i)}`, `#00000${String(i)}`]),
@@ -468,6 +466,23 @@ describe('Team → Map layers', () => {
     count: 302774,
   };
 
+  // F-432 (D1-02): a layer's terms are not shown, even from an answer that still carries them.
+  it('shows no terms for a layer, nor a source line', async () => {
+    const older = {
+      ...rail,
+      termsUrl: 'https://example.com/terms',
+      termsNote: 'Synthetic terms note.',
+    };
+    mockApi({ [LIST]: () => Response.json({ layers: [older, elevators] }) });
+    render(<MapLayerSettings session={SESSION} />);
+    expect(await screen.findByText('Synthetic rail lines')).toBeVisible();
+    expect(screen.queryByText(/Synthetic terms note/)).toBeNull();
+    expect(screen.queryByText(/Source:/)).toBeNull();
+    expect(
+      screen.queryAllByRole('link').some((a) => a.getAttribute('href') === older.termsUrl),
+    ).toBe(false);
+  });
+
   it('adds a web layer coloured by a field, each value its own colour', async () => {
     let layers: MapLayerView[] = [];
     const calls = mockApi({
@@ -508,14 +523,12 @@ describe('Team → Map layers', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Check' }));
     expect(await within(dialog).findByText(/Found: ArcGIS layer/)).toBeVisible();
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Synthetic Rail Lines');
-    expect(within(dialog).getByLabelText('What the terms allow')).toHaveValue('Public domain.');
+    // No terms are asked for, though the service states its copyright (F-432).
+    expect(within(dialog).queryByLabelText('What the terms allow')).toBeNull();
+    expect(within(dialog).queryByLabelText('Link to its terms of use')).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Add layer' })).toBeDisabled();
 
     await user.type(within(dialog).getByLabelText('Published by'), 'Synthetic publisher');
-    await user.type(
-      within(dialog).getByLabelText('Link to its terms of use'),
-      'https://example.com/terms',
-    );
     expect(within(dialog).getByLabelText('Colour')).toBeVisible();
     await choose(within(dialog).getByLabelText('Colour by'), 'OWNER');
     expect(await within(dialog).findByText(/2 values, each its own colour/)).toBeVisible();
@@ -530,8 +543,6 @@ describe('Team → Map layers', () => {
     expect(saved?.body).toEqual({
       name: 'Synthetic Rail Lines',
       sourceName: 'Synthetic publisher',
-      termsUrl: 'https://example.com/terms',
-      termsNote: 'Public domain.',
       colour: '#9ca3af',
       colourField: 'OWNER',
       colours: [
@@ -602,13 +613,6 @@ describe('Team → Map layers', () => {
       ),
     );
     await user.type(within(dialog).getByLabelText('Published by'), 'Synthetic publisher');
-    await user.type(
-      within(dialog).getByLabelText('Link to its terms of use'),
-      'https://example.com/terms',
-    );
-    const note = within(dialog).getByLabelText('What the terms allow');
-    await user.clear(note);
-    await user.type(note, 'Open licence.');
     await user.click(within(dialog).getByRole('button', { name: 'Add layer' }));
     await waitFor(() => {
       expect(
@@ -644,10 +648,6 @@ describe('Team → Map layers', () => {
     await user.type(within(dialog).getByLabelText('Web address'), SERVICE);
     await user.click(within(dialog).getByRole('button', { name: 'Check' }));
     await user.type(await within(dialog).findByLabelText('Published by'), 'P');
-    await user.type(
-      within(dialog).getByLabelText('Link to its terms of use'),
-      'https://example.com/t',
-    );
     await user.click(within(dialog).getByRole('button', { name: 'Add layer' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'The layer was added. Its zoomed-out view could not be prepared: The map service could not be reached.',
@@ -705,8 +705,6 @@ describe('Team → Map layers', () => {
       version: 'v1',
       name: 'Synthetic rail lines',
       sourceName: 'Synthetic publisher',
-      termsUrl: 'https://example.com/terms',
-      termsNote: 'Public domain.',
       wmsLayers: null,
       colour: '#9ca3af',
       colourField: 'OWNER',

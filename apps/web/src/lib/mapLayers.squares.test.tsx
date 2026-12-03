@@ -17,8 +17,6 @@ const base: MapLayerView = {
   url: 'https://services.example.com/rest/services/Land/MapServer/8',
   wmsLayers: null,
   sourceName: 'Synthetic publisher',
-  termsUrl: 'https://example.com/terms',
-  termsNote: 'Open licence.',
   colour: '#2f6baa',
   colourField: null,
   colours: [],
