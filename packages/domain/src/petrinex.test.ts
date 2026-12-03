@@ -7,6 +7,7 @@ import {
   petrinexMonths,
   PETRINEX_MOST_RECORD,
   PETRINEX_UNREAD,
+  PetrinexRecordError,
   petrinexRecords,
   petrinexThousandths,
   petrinexWellUwi,
@@ -132,62 +133,90 @@ describe('petrinexMonth', () => {
 
   // F-331-2-R1-01: a record with fewer fields than the header was cut short; its volume may be cut
   // too, so its well's month is held, never loaded with a smaller figure.
-  it('holds a well whose record was cut short, and refuses a record it cannot place', () => {
+  it('refuses a record cut short or too long, whoever it is, naming its line (F-379-5-D1-01)', () => {
     const OTHER = '00/02-06-065-03W4/0';
     const both = new Set([UWI, OTHER]);
     const whole = line('PROD', 'OIL', 'WI', WELL, '20');
-    // Cut after the first digit of the volume: 2 where the file said 20.
-    const cut = whole.slice(0, whole.indexOf(',20,') + 2);
-    const read = petrinexMonth(
-      [
-        HEADER,
-        line('PROD', 'OIL', 'WI', WELL, '10'),
-        cut,
-        line('PROD', 'OIL', 'WI', '100020606503W400', '77', '700'),
-      ],
-      '2026-08',
-      both,
-    );
-    expect(read.wells.has(UWI)).toBe(false);
-    expect([...read.held]).toEqual([UWI]);
-    expect(read.skipped).toBe(1);
-    expect(read.wells.get(OTHER)?.oil).toBe(77000);
-    // A record cut short that is not a looked-for well's production is passed over, as a whole one is.
     const fuel = line('FUEL', 'GAS', 'WI', WELL, '5');
     const elsewhere = line('PROD', 'OIL', 'WI', '100010101001W500', '9');
-    const passed = petrinexMonth(
-      [
-        HEADER,
-        line('PROD', 'OIL', 'WI', WELL, '10'),
-        fuel.slice(0, fuel.indexOf(',5,') + 2),
-        elsewhere.slice(0, elsewhere.indexOf(',9,') + 2),
-      ],
-      '2026-08',
-      both,
-    );
-    expect(passed.wells.get(UWI)?.oil).toBe(10000);
-    expect(passed.held.size).toBe(0);
-    // Cut before its well identifier, or with a field too many: it cannot be placed, and the
-    // error names no field of the file.
     const marker = 'MARKER';
-    const early = `2026-08,0001,${marker},ABBT0000001,2026-10-20,PROD,OIL`;
-    const extra = `${line('PROD', 'OIL', 'WI', WELL, '10')},${marker}`;
-    for (const bad of [early, extra]) {
-      expect(() => petrinexMonth([HEADER, bad], '2026-08', both)).toThrow(
-        "A record of the file does not have its header's fields.",
+    const cases = [
+      // Cut after the first digit of the volume: 2 where the file said 20.
+      whole.slice(0, whole.indexOf(',20,') + 2),
+      // Not a looked-for well's production: refused all the same.
+      fuel.slice(0, fuel.indexOf(',5,') + 2),
+      elsewhere.slice(0, elsewhere.indexOf(',9,') + 2),
+      `2026-08,0001,${marker},ABBT0000001,2026-10-20,PROD,OIL`,
+      `${line('PROD', 'OIL', 'WI', WELL, '10')},${marker}`,
+    ];
+    for (const bad of cases) {
+      const lines = [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), '', bad];
+      expect(() => petrinexMonth(lines, '2026-08', both)).toThrow(
+        "Line 4: a record without its header's fields.",
       );
       try {
-        petrinexMonth([HEADER, bad], '2026-08', both);
+        petrinexMonth(lines, '2026-08', both);
       } catch (error) {
+        expect(error).toBeInstanceOf(PetrinexRecordError);
+        expect((error as PetrinexRecordError).line).toBe(4);
         expect(String(error)).not.toContain(marker);
       }
     }
   });
 
+  it('refuses a record it cannot rule out as production, naming its line (F-379-5-D1-02)', () => {
+    const marker = '1MARKER';
+    const refusals: [string, string][] = [
+      [line('', 'OIL', 'WI', WELL, '5'), 'Line 3: a record without its activity.'],
+      [line('', 'OIL', '', WELL, '5'), 'Line 3: a record without its activity.'],
+      [line('PROD', 'OIL', '', WELL, '5'), 'Line 3: production without its type.'],
+      // A well identifier not in Petrinex's form may be a well looked for written another way.
+      [line('PROD', 'OIL', 'WI', marker, '5'), "Line 3: a well's production whose well identifier"],
+      [line('PROD', 'OIL', 'WI', '', '5'), "Line 3: a well's production whose well identifier"],
+      [line('PROD', 'STEAM', 'WI', '100020606503W412', '5'), "Line 3: a well's production"],
+    ];
+    for (const [bad, message] of refusals) {
+      const lines = [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), bad];
+      expect(() => petrinexMonth(lines, '2026-08', uwis)).toThrow(message);
+      expect(() => petrinexMonth(lines, '2026-08', uwis)).not.toThrow(marker);
+    }
+    // Another activity without a type, or of another type, is not a well's production.
+    const passed = petrinexMonth(
+      [
+        HEADER,
+        line('PROD', 'OIL', 'WI', WELL, '10'),
+        line('DISP', 'OIL', '', '0051211', '5'),
+        line('PROD', 'OIL', 'BT', 'ABBT0000001', '5'),
+      ],
+      '2026-08',
+      uwis,
+    );
+    expect(passed.wells.get(UWI)?.oil).toBe(10000);
+    expect(passed.held.size).toBe(0);
+  });
+
+  it('marks a well month unknown on a production line without its product, naming its line', () => {
+    const read = petrinexMonth(
+      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('PROD', '', 'WI', WELL, '5')],
+      '2026-08',
+      uwis,
+    );
+    expect(read.wells.has(UWI)).toBe(false);
+    expect([...read.held]).toEqual([UWI]);
+    expect(read.unreadLines).toEqual([{ line: 3, kind: 'product_blank' }]);
+    // Withheld and without a product, it cannot be told whose it is.
+    expect(() =>
+      petrinexMonth(
+        [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('PROD', '', 'WI', '***', '5')],
+        '2026-08',
+        uwis,
+      ),
+    ).toThrow("Line 3: a well's production with its well withheld");
+  });
+
   // F-340: each line that cannot be read is counted once, by why, and what is held does not change.
   it('counts each line that cannot be read by its kind', () => {
     const zero = Object.fromEntries(PETRINEX_UNREAD.map(([kind]) => [kind, 0]));
-    const whole = line('PROD', 'OIL', 'WI', WELL, '20');
     const cases: [string, string][] = [
       ['volume_blank', line('PROD', 'OIL', 'WI', WELL, '')],
       ['volume_negative', line('PROD', 'OIL', 'WI', WELL, '-3.25')],
@@ -223,7 +252,7 @@ describe('petrinexMonth', () => {
       ['hours_other', line('PROD', 'OIL', 'WI', WELL, '1', 'é')],
       // Bad in both: counted once, as its volume.
       ['volume_blank', line('PROD', 'OIL', 'WI', WELL, '', 'x')],
-      ['cut_short', whole.slice(0, whole.indexOf(',20,') + 2)],
+      ['product_blank', line('PROD', '', 'WI', WELL, '5')],
     ];
     for (const [kind, bad] of cases) {
       const read = petrinexMonth(
@@ -235,17 +264,8 @@ describe('petrinexMonth', () => {
       expect(read.skipped, kind).toBe(1);
       expect([...read.held], kind).toEqual([UWI]);
       expect(read.wells.has(UWI), kind).toBe(false);
+      expect(read.unreadLines, kind).toEqual([{ line: 3, kind }]);
     }
-    // F-340-D1-02: a record cut short counts whatever its product, and holds its well's month.
-    const steam = line('PROD', 'STEAM', 'WI', WELL, '30');
-    const cutSteam = petrinexMonth(
-      [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), steam.slice(0, steam.indexOf(',30,') + 2)],
-      '2026-08',
-      uwis,
-    );
-    expect(cutSteam.unread).toEqual({ ...zero, cut_short: 1 });
-    expect(cutSteam.skipped).toBe(1);
-    expect(cutSteam.wells.has(UWI)).toBe(false);
     // A whole line of another product is passed over, not counted.
     const otherProduct = petrinexMonth(
       [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('PROD', 'STEAM', 'WI', WELL, 'n/a')],
@@ -336,10 +356,14 @@ describe('petrinexMonth', () => {
   it("refuses a well's production whose well is withheld, whole or cut short", () => {
     const masked = line('PROD', 'OIL', 'WI', '***', '10');
     const cut = masked.slice(0, masked.indexOf(',10,') + 2);
-    for (const bad of [masked, cut]) {
+    for (const [bad, message] of [
+      [masked, "Line 3: a well's production with its well withheld"],
+      // Cut short, it is refused before its well is looked at (F-379-5-D1-01).
+      [cut, "Line 3: a record without its header's fields."],
+    ] as const) {
       expect(() =>
         petrinexMonth([HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), bad], '2026-08', uwis),
-      ).toThrow("A well's production in the file has its well withheld");
+      ).toThrow(message);
     }
     const disposition = petrinexMonth(
       [HEADER, line('PROD', 'OIL', 'WI', WELL, '10'), line('DISP', 'OIL', '', '***', '5')],
@@ -452,6 +476,21 @@ describe('petrinexMonth', () => {
     expect(wells.get(UWI)?.oil).toBe(30000);
     expect(skipped).toBe(0);
     expect(held.size).toBe(0);
+  });
+
+  it('names the line where a record it cannot take starts, blank lines counted (F-379-5-D1-03)', () => {
+    const records = [...petrinexRecords(['a,b', '', 'c,"d', 'e",f', 'g,h'])];
+    expect(records.map((r) => r.line)).toEqual([1, 3, 5]);
+    // A quoted field over two lines, then text after its closing quote: named by its first line.
+    expect(() => [...petrinexRecords(['a,b', '', 'c,"d', 'e"SECRET,f'])]).toThrow(
+      'Line 3: a record with text after a closing quote.',
+    );
+    expect(() => [...petrinexRecords(['a,b', '', '', 'c,"d', 'e'])]).toThrow(
+      'Line 4: a quote that never closes.',
+    );
+    expect(() => [
+      ...petrinexRecords(['a,b', '', `c,"${'x'.repeat(PETRINEX_MOST_RECORD)}`]),
+    ]).toThrow('Line 3: a record longer than any the reader takes.');
   });
 
   it('refuses text after a closing quote', () => {
