@@ -23,6 +23,16 @@
 // `comments` or `reviews` segment. That last check reads the command from the first `gh api` to its
 // end, quotes dropped, never cut (F-371-2-D1-01, R2-01: quoted text cuts the pieces): a method other
 // than GET or HEAD, or any body flag, anywhere in a command naming such an endpoint refuses it.
+//
+// And the owner's label (F-337, F-411): the label `owner-approved-merge` alone approves a governance
+// change or a migration, and on the owner's computer `gh` runs with the owner's own login, so GitHub
+// cannot tell Claude's label from the owner's. Refused: adding or removing a label with `gh pr edit`
+// or `gh issue edit` (with or without a number), a label on `gh pr create` or `gh issue create`, any
+// `gh label` command, `gh api` writing to a `labels` endpoint or updating an issue (`PATCH
+// issues/<n>` can replace a pull request's labels from a body this guard may not see,
+// F-411-D1-01), and a GraphQL mutation that can set labels. Each command is also read with
+// PowerShell's continued lines joined (a backtick at a line's end, F-411-D1-02) and with Windows
+// paths kept (`C:\…\gh.exe`); those readings only add refusals.
 import { readFileSync } from 'node:fs';
 
 const SCRIPT = 'node scripts/review-auto-merge.js <n>';
@@ -118,7 +128,29 @@ function apiProblem(rest) {
     return `asking for automatic merging directly; use \`${SCRIPT}\`, which checks the rules first.`;
   if (/(^|\/)pulls\/[^/]+\/merge\b|(^|\/)merges\b|(^|\/)merge-upstream\b/i.test(endpoint))
     return 'a merge through the API; Claude never merges.';
+  if (/(^|\/)labels(?![A-Za-z0-9_-])/i.test(endpoint)) return LABEL_RULE;
+  // F-411-D1-01: updating an issue (a pull request is one) can replace its labels from the body.
+  if (/(^|\/)issues\/[^/?#]+\/?(?:[?#]|$)/i.test(endpoint)) return LABEL_RULE;
   return null;
+}
+
+const LABEL_RULE =
+  "adding or removing a label; on the owner's computer GitHub cannot tell Claude's label from the owner's approval (F-337, F-411).";
+const PR_LABEL = new RegExp(`${PREFIX}(?:pr|issue)\\s+(edit|create)\\b(.*)$`, 'is');
+const GH_LABEL = new RegExp(`${PREFIX}label\\b`, 'i');
+const LABEL_MUTATION =
+  /\b(?:addLabelsToLabelable|removeLabelsFromLabelable|clearLabelsFromLabelable|createLabel|updateLabel|deleteLabel|updateIssue|updatePullRequest)\b/i;
+
+/** The label rule (F-411) on one piece; null when it holds. */
+function labelProblem(piece) {
+  if (GH_LABEL.test(piece)) return LABEL_RULE;
+  const edit = PR_LABEL.exec(piece);
+  if (!edit) return null;
+  const flags = edit[2];
+  if (edit[1].toLowerCase() === 'edit')
+    return /(^|\s)--(?:add|remove)-label(?:[=\s]|$)/i.test(flags) ? LABEL_RULE : null;
+  // `-l` takes a value, attached or not, so any group of short flags holding it is refused.
+  return /(^|\s)(?:--label(?:[=\s]|$)|-[A-Za-z]*l)/.test(flags) ? LABEL_RULE : null;
 }
 
 const PR_OR_ISSUE = new RegExp(`${PREFIX}(?:pr|issue)\\s+(comment|close|reopen)\\b(.*)$`, 'is');
@@ -130,6 +162,8 @@ function pieceProblem(piece) {
     // `-c` takes a value, attached or not (`-cDone.`, F-371-2-R1-03): any short group holding it.
     if (/(^|\s)(?:--comment|-[A-Za-z]*c)/.test(talk[2])) return COMMENT_RULE;
   }
+  const label = labelProblem(piece);
+  if (label) return label;
   const merge = PR_MERGE.exec(piece);
   if (merge) {
     const flags = merge[1];
@@ -188,6 +222,22 @@ function writes(rest) {
   return body || methods.some((method) => !READ_METHODS.has(method.toUpperCase()));
 }
 
+// F-411-R1-01: like the comment rule, the label rule for `gh api` reads the command from the first
+// `gh api` to its end, quotes dropped, never cut, and never picks out which word is the endpoint (a
+// quoted value with a space in it moved that pick). Any word that names an issue (whose update can
+// replace a pull request's labels) or a `labels` endpoint, beside any write, refuses the command.
+const ISSUE_OR_LABELS_WORD = /(^|\/)(?:issues\/[^/?#]+\/?(?:[?#].*)?|labels(?:[/?#].*)?)$/i;
+
+/** The label rule (F-411) for `gh api`, on the whole command; null when it holds. */
+function labelApiProblem(text) {
+  const flat = text.replace(/\\\n|`[ \t]*\r?\n/g, ' ').replace(/["'\\`]/g, '');
+  const first = flat.search(GH_API);
+  if (first === -1) return null;
+  const rest = flat.slice(first);
+  const words = rest.split(/[\s;&|<>()]+/).filter(Boolean);
+  return words.some((word) => ISSUE_OR_LABELS_WORD.test(word)) && writes(rest) ? LABEL_RULE : null;
+}
+
 /** The owner's comment rule (F-371-2), on the whole command; null when it holds. */
 function commentProblem(text) {
   const flat = text.replace(/\\\n/g, '').replace(/["'\\`]/g, '');
@@ -212,12 +262,34 @@ function problem(command) {
     /enablePullRequestAutoMerge|mergePullRequest|enqueuePullRequest|mergeBranch/i.test(text)
   )
     return `a GraphQL merge or automatic merge request; use \`${SCRIPT}\`.`;
+  if (/graphql/i.test(text) && LABEL_MUTATION.test(text.replace(/["'\\`]/g, ''))) return LABEL_RULE;
+  const labelApi = labelApiProblem(text);
+  if (labelApi) return labelApi;
+  // F-411-D1-02: the same command with PowerShell's continued lines joined (a backtick, then the end
+  // of the line). Read beside the Bash reading, never instead of it, so it only adds refusals.
+  const joined = text.replace(/`[ \t]*\r?\n/g, ' ');
+  // F-411-R1-02: a quoted path to the program (`& "C:\Program Files\GitHub CLI\gh.exe" pr edit …`)
+  // read as plain `gh`, so the program and its arguments stay one piece. Built only after the
+  // checks above, which refuse most writes before this slower pass (F-415-D1-02).
+  const program = joined.replace(
+    /["']?(?:[A-Za-z]:)?[^"'\n;&|`]*[\\/]gh(?:\.exe)?["']?(?=\s)/gi,
+    'gh',
+  );
+  // F-415: the whole-command API rules read that program reading too, since dropping a quoted
+  // path's backslashes joins its last folder to `gh.exe` and hides the `gh api`.
+  const programProblem = commentProblem(program) ?? labelApiProblem(program);
+  if (programProblem) return programProblem;
   // Each piece, cut at shell separators, quotes removed and backslashes dropped (`g\h`, `"gh"`).
   const flat = text.replace(/\\\n/g, '');
-  const commandPieces = flat.split(/[;&|()\n`]|\$\(/).map((piece) => piece.replace(/["'\\]/g, ''));
-  // The same, also cut at quote marks, so a command inside quotes (`bash -c "…"`) is a piece too.
-  const quotedPieces = flat.split(/[;&|()\n`"']|\$\(/).map((piece) => piece.replace(/\\/g, ''));
-  for (const piece of [...commandPieces, ...quotedPieces]) {
+  const pieces = [];
+  for (const source of [flat, joined, program]) {
+    pieces.push(...source.split(/[;&|()\n`]|\$\(/).map((piece) => piece.replace(/["'\\]/g, '')));
+    // The same, also cut at quote marks, so a command inside quotes (`bash -c "…"`) is a piece too.
+    pieces.push(...source.split(/[;&|()\n`"']|\$\(/).map((piece) => piece.replace(/\\/g, '')));
+    // And with backslashes as path separators (`C:\Tools\gh.exe pr edit …`), for the label rule.
+    pieces.push(...source.split(/[;&|()\n`"']|\$\(/).map((piece) => piece.replace(/\\/g, '/')));
+  }
+  for (const piece of pieces) {
     const found = pieceProblem(piece);
     if (found) return found;
   }

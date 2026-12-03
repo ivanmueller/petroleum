@@ -2,6 +2,7 @@
 // The hook asks GitHub nothing; each test runs it with no `gh` on the path to show that.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 
@@ -316,5 +317,189 @@ describe('merge guard hook', () => {
       env: { PATH: '' },
     });
     assert.equal(result.status, 0);
+  });
+});
+
+// F-411: the owner's label alone approves a governance change or a migration (F-337), and on the
+// owner's computer `gh` runs with the owner's login, so every way of changing a label is refused.
+// Commands are built from parts so that this file's own text names no label command whole.
+const LABEL = /adding or removing a label/;
+const ADD = ['--add', 'label'].join('-');
+const REMOVE = ['--remove', 'label'].join('-');
+const LABEL_COMMANDS = [
+  `gh pr edit ${ADD} owner-approved-merge`,
+  `gh pr edit 12 ${ADD} owner-approved-merge`,
+  `gh pr edit ${ADD}=owner-approved-merge`,
+  `gh pr edit -R o/r ${ADD} x 12`,
+  `gh pr edit ${REMOVE} owner-approved-merge`,
+  `gh issue edit 12 ${ADD} x`,
+  `gh issue edit ${ADD} x 12`,
+  'gh pr create --title t --label x',
+  'gh pr create --label=x',
+  'gh pr create -l x',
+  'gh pr create --title t -l x',
+  'gh pr create -dl x',
+  'gh issue create -t t -l x',
+  'gh label create x',
+  'gh label list',
+  'gh api repos/o/r/issues/12/labels -f labels[]=x',
+  'gh api -X POST repos/o/r/issues/12/labels --input body.json',
+  'gh api -X DELETE repos/o/r/issues/12/labels/x',
+  'gh api -X PUT /repos/o/r/issues/12/labels --input -',
+  'gh api -X POST repos/o/r/labels -f name=x',
+];
+
+describe('the label guard (F-411)', () => {
+  test('every way of changing a label is refused, with or without a number', () => {
+    for (const command of LABEL_COMMANDS) refused(command, LABEL);
+  });
+
+  test('wherever the command sits', () => {
+    for (const command of [
+      `git push && gh pr edit ${ADD} x`,
+      `bash -c "gh pr edit ${ADD} x"`,
+      `env GH_REPO=o/r gh pr edit ${ADD} x`,
+      `GH_REPO=o/r gh pr edit ${ADD} x`,
+      `gh.exe pr edit ${ADD} x`,
+      `/usr/local/bin/gh pr edit ${ADD} x`,
+      `C:\\Tools\\gh.exe pr edit ${ADD} x`,
+      `gh pr edit \\\n  ${ADD} x`,
+      `echo $(gh pr edit ${ADD} x)`,
+    ])
+      refused(command, LABEL);
+  });
+
+  // F-411-D1-01: updating an issue can replace a pull request's labels from a body the guard may
+  // not see, so every write to an issue is refused, whatever the body says.
+  test('an update of an issue is refused, its body read or not', () => {
+    for (const command of [
+      'gh api -X PATCH repos/o/r/issues/12 --input body.json',
+      'gh api -X PATCH repos/o/r/issues/12 --input -',
+      'gh api --method PATCH repos/o/r/issues/12 -f title=x',
+      'gh api -XPATCH repos/o/r/issues/12?x=1 --input body.json',
+      'gh api repos/o/r/issues/12 -F state=closed',
+      'gh api -X PATCH https://api.github.com/repos/o/r/issues/12 --input body.json',
+      // F-411-R1-01: a quoted value with a space in it, before the endpoint.
+      'gh api -X PATCH --input "example folder/body.json" repos/o/r/issues/12',
+      "gh api --method PATCH --input 'a b/c.json' repos/o/r/issues/12",
+      'gh api -H "Accept: application/json" -X POST repos/o/r/issues/12/labels --input b.json',
+    ])
+      refused(command, LABEL);
+  });
+
+  // F-411-R1-02: PowerShell calling the program by a quoted path with spaces.
+  test('a quoted path to the program is read as the program', () => {
+    for (const command of [
+      `& "C:\\Program Files\\GitHub CLI\\gh.exe" pr edit ${ADD} owner-approved-merge`,
+      `& 'C:\\Program Files\\GitHub CLI\\gh.exe' pr edit 12 ${ADD} x`,
+      `& "C:\\Program Files\\GitHub CLI\\gh.exe" label create x`,
+      // F-415: the same path, and a quoted input path with a space, on an issue update.
+      '& "C:\\Program Files\\GitHub CLI\\gh.exe" api -X PATCH --input "example folder/body.json" repos/o/r/issues/12',
+      "& 'C:\\Program Files\\GitHub CLI\\gh.exe' api --method PATCH --input 'a b/c.json' repos/o/r/issues/12",
+    ]) {
+      const result = run(command, 'PowerShell');
+      assert.equal(result.status, 2, command);
+      assert.match(result.stderr, LABEL, command);
+    }
+  });
+
+  // F-415: the comment rule reads a quoted path to the program the same way.
+  test('a comment written through a quoted path to the program is refused', () => {
+    const command =
+      '& "C:\\Program Files\\GitHub CLI\\gh.exe" api -X POST --input "a b/c.json" repos/o/r/issues/12/comments';
+    const result = run(command, 'PowerShell');
+    assert.equal(result.status, 2, command);
+    assert.match(result.stderr, /writing a comment or review on GitHub/, command);
+  });
+
+  test('a GraphQL mutation that can set labels is refused', () => {
+    for (const mutation of [
+      'addLabelsToLabelable',
+      'removeLabelsFromLabelable',
+      'clearLabelsFromLabelable',
+      'createLabel',
+      'updateIssue',
+      'updatePullRequest',
+    ])
+      refused(
+        `gh api graphql -f query='mutation { ${mutation}(input: {labelIds: ["x"]}) { clientMutationId } }'`,
+        LABEL,
+      );
+  });
+
+  // F-411-D1-02: PowerShell continues a command on the next line after a backtick.
+  test("PowerShell's continued lines are read as one command", () => {
+    for (const command of [
+      `gh pr edit \`\n  ${ADD} owner-approved-merge`,
+      `gh.exe pr edit 12 \`\r\n  ${ADD} x`,
+      `gh pr create --title t \`\n  -l x`,
+      `gh api -X PATCH repos/o/r/issues/12 \`\n  --input body.json`,
+    ]) {
+      const result = run(command, 'PowerShell');
+      assert.equal(result.status, 2, command);
+      assert.match(result.stderr, LABEL, command);
+    }
+  });
+
+  test('reading labels and other edits pass', () => {
+    for (const command of [
+      'gh pr view 12 --json labels',
+      'gh pr edit 12 --title x',
+      'gh pr edit --body-file b.md',
+      'gh pr create --title t --body b',
+      'gh pr create --fill',
+      'gh api repos/o/r/issues/12/labels',
+      'gh api repos/o/r/issues/12',
+      'gh api -X GET repos/o/r/issues/12/timeline',
+      `cat > notes.md <<'EOF'\nnever run gh pr edit ${ADD} x\nEOF`,
+    ])
+      allowed(command);
+  });
+});
+
+// The deny list, tested by matching commands, not by its rule strings (the Codex bot's P1 on #83):
+// a small reading of Claude Code's documented rule form, where `*` is any run of characters (none
+// included) and a rule ending in `:*` is a prefix ending at a word.
+const DENY = JSON.parse(readFileSync(new URL('../.claude/settings.json', import.meta.url), 'utf8'))
+  .permissions.deny;
+const matches = (rule, command) => {
+  const prefix = rule.endsWith(':*');
+  const body = prefix ? rule.slice(0, -2) : rule;
+  const pattern = body
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  return new RegExp(prefix ? `^${pattern}(?:\\s.*)?$` : `^${pattern}$`, 's').test(command);
+};
+const denied = (shell, command) =>
+  DENY.some((rule) => {
+    const open = `${shell}(`;
+    return (
+      rule.startsWith(open) && rule.endsWith(')') && matches(rule.slice(open.length, -1), command)
+    );
+  });
+
+describe('the deny list refuses label commands in both shells (F-411)', () => {
+  test('every label command but the API ones the hook alone reads', () => {
+    for (const shell of ['Bash', 'PowerShell'])
+      for (const command of [
+        `gh pr edit ${ADD} owner-approved-merge`,
+        `gh pr edit 12 ${ADD} owner-approved-merge`,
+        `gh pr edit ${REMOVE} x`,
+        `gh issue edit 12 ${ADD} x`,
+        `gh issue edit ${ADD} x 12`,
+        'gh pr create --label x',
+        'gh pr create -l x',
+        'gh pr create --title t -l x',
+        'gh label create x',
+        'gh api repos/o/r/issues/12/labels -f labels[]=x',
+      ])
+        assert.ok(denied(shell, command), `${shell}: ${command}`);
+  });
+
+  test('and leaves ordinary commands alone', () => {
+    for (const shell of ['Bash', 'PowerShell'])
+      for (const command of ['gh pr view 12', 'gh pr edit 12 --title t', 'gh pr create --fill'])
+        assert.ok(!denied(shell, command), `${shell}: ${command}`);
   });
 });

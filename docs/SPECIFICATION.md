@@ -25,7 +25,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 **What that asks of the screens:**
 
 1. **An area is the starting point.** Most questions are "in this area" or "around this thing". Drawing, searching for or picking an area (a township, a pipeline's corridor, a drawn shape, an operator's land) is the first act, and every layer and table answers for it.
-2. **Layers are read together.** The questions cross sources: land sales against pipelines, wells against geology, completions against production. A selected well, parcel or line shows what the other sources say about it, each with its source line.
+2. **Layers are read together.** The questions cross sources: land sales against pipelines, wells against geology, completions against production. A selected well, parcel or line shows what the other sources say about it, each with its date.
 3. **Comparing and ranking.** "Which wells did best" needs a table that filters and sorts by fields such as depth, lateral length, operator and production, beside the map, not only one well at a time.
 4. **The platform shows the evidence; it does not decide.** "The smartest place to drill" is answered by putting the right data side by side. A score or recommendation is a calculation: designed, reviewed as high risk and labelled as an estimate before it is ever shown (rule 1: no invented outcomes).
 
@@ -35,7 +35,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 1. **Home** (section 5): what changed since the last visit, in the person's saved areas and across the province.
 2. **The map**, one click away, on the area chosen: a saved area, a search (a location, a well, an operator, a land sale) or a shape drawn.
-3. **Layers** switched on from a list grouped by subject, each naming its source and date.
+3. **Layers** switched on from a list grouped by subject, each with its data's date.
 4. **A selection** (a well, a parcel, a pipeline) opens its details beside the map: what each source says about it, with links to the related records.
 5. **A table** of what is in the area, filtered and sorted, with each row tied to its place on the map.
 6. **Saved:** the area, a list or a note, private to the person's company, with alerts if wanted (section 7).
@@ -65,18 +65,18 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 ## 8. Exports
 
-**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its sources' lines and dates.
+**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its data's dates and warnings, and no data publisher's credit line, by the owner's choice (F-424); a map image keeps the base map's own credit (Mapbox, OpenStreetMap).
 
 ## 9. The data in version 1
 
-"Everything on the map for all of Alberta will be version 1 of our data and then we will expand into Sask." Nothing comes first or waits: every layer on the map today, for the whole province, once each section is reviewed and step 5 has widened its area. A layer fetched from a remote map service is shown only after its own governance change has switched that fetching on (rule 10). Each screen names its source and date in the publisher's own wording (rule 4; the feeds and their lines: plan, section 3.1). **Saskatchewan** is a later release: its sources and their terms are recorded first, then loaded and reviewed as Alberta's were.
+"Everything on the map for all of Alberta will be version 1 of our data and then we will expand into Sask." Nothing comes first or waits: every layer on the map today, for the whole province, once each section is reviewed and step 5 has widened its area. A layer fetched from a remote map service is shown only after its own governance change has switched that fetching on (rule 10). Each layer shows its data's date; no publisher's credit line is shown (rule 4, F-424). **Saskatchewan** is a later release: its sources and their terms are recorded first, then loaded and reviewed as Alberta's were.
 
 ## 10. The look
 
-- **References the owner named:** oil and gas tools (Enverus, GeoLogic, Novi Labs), financial terminals (Bloomberg Terminal), and well-made products outside the industry (Stripe, Figma). They are inspiration for density, clarity and polish: no name, logo, layout or artwork of theirs is copied.
+- **References the owner named:** oil and gas tools (Enverus, GeoLogic, Novi Labs), financial terminals (Bloomberg Terminal, dropped on 2026-12-03 for TradingView: `docs/DESIGN_REFERENCES.md`), and well-made products outside the industry (Stripe, Figma). They are inspiration for density, clarity and polish: no name, logo, layout or artwork of theirs is copied.
 - **What that suggests (proposed):** dense but calm data screens; numbers in tabular figures with units shown; status never by colour alone; fast keyboard use on desktop; a quiet frame that lets the map and the data lead.
 - **Light and night themes:** the tokens already carry both (`docs/DESIGN_SYSTEM.md`). **The owner, 2026-12-01:** light is the default; night is one switch away.
-- Kept through the redesign (plan, section 4.6): which thing a click picks first, what each colour means, each source line. Map colours become named roles as each map section is rebuilt.
+- Kept through the redesign (plan, section 4.6): which thing a click picks first, what each colour means, each layer's date. Map colours become named roles as each map section is rebuilt.
 
 ## 11. AI assistance
 

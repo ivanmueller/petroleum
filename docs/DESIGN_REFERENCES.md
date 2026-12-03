@@ -1,0 +1,253 @@
+# Design references (F-412)
+
+The products the design draws on, and how. Read the part needed before a screen or a component is drawn or built: find the piece in "Which reference for which piece", then read that reference's entry. `docs/SPECIFICATION.md` says what the product is for; `docs/DESIGN_SYSTEM.md` says what is already built; this file says where to look when neither has decided yet.
+
+**The list is the owner's (confirmed 2026-12-03).** Nine references, and Felt leads them ("How this file is used", point 2). Three are names of the specification's section 10 (Enverus, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon); Novi Labs took geoLOGIC's place on 2026-12-03 (the owner, F-418: its pictures are easier to come by). Bloomberg Terminal, the fourth name of section 10, was dropped on 2026-12-03 (the owner, F-419: TradingView is its newer form) and TradingView took its piece. "Considered and left out" says where geoLOGIC and Bloomberg went.
+
+## How this file is used
+
+1. **Each reference has one job.** The products disagree with one another. So each one is the authority for one part of the product and has no say in the others. Nobody averages them.
+2. **Felt leads the look** (the owner, 2026-12-03, F-419: "I am 100% most inspired by Felt"; most of the design is to come from it, with elements of the others added). Felt has the map as its own piece, and beyond that it sets the look and feel of the whole: how light and uncrowded a screen is, panels and cards that float over the content and close, how much is shown at once. Each other reference still decides its own piece (what a table does, what a chart does, what a record's page says), and that piece is then drawn to sit with Felt's look, not with its own product's. Where a question of look belongs to no reference's piece, Felt is looked at first.
+3. **The order when things disagree:** `AGENTS.md` and the specification; then `docs/DESIGN_SYSTEM.md` (what is built wins over what is admired); then the industry's convention, wherever the question is what something *means* (a symbol, a unit, a term, a chart's axes); then the reference that owns the piece; then Felt, for the look.
+4. **Ideas are taken, nothing else.** No name, logo, layout, artwork, icon, colour value or wording of theirs is copied into the product (specification, section 10). This file describes patterns in our own words and points at public pages. A picture of a reference's screen is for looking at, and is kept or shown only as "Pictures" below allows (F-417).
+5. **A pattern is decided once.** When a pattern from here is built, it becomes a component or a rule in `docs/DESIGN_SYSTEM.md`, and from then on that file is the answer. This file is for decisions not yet made.
+6. **The pull request says which.** A pull request for a new screen or component names the reference and the pattern it followed, or says why it followed none.
+7. **Nothing here is a fact about the data.** What a publisher's field means comes from the publisher's file (rule 6), never from how another product shows it.
+
+## Each reference's sources
+
+A reference is a company; under "Look at" it has **several sources**, each a public address with the one thing it is good for. Four kinds, in the order of how much they are worth:
+
+- **Its own design writing or public design system:** the reasons behind its choices, written to be read by others. The best source where one exists.
+- **Its help pages:** every screen and control shown and named, and they change slowly.
+- **The product itself,** where a public page or a free look exists.
+- **Its changelog, gallery or videos:** how a pattern looks in use, and what it changed its mind about.
+
+A session may open a listed address to study a pattern while it designs. It keeps no copied text and no file, and no image but a picture kept as "Pictures" below allows. An address marked **by a person** refuses automated reading: a session takes no picture of it; the owner looks, and tells the session what was seen or supplies a picture. The addresses were checked on 2026-12-03; one that has moved is corrected in the pull request that finds it. A source is added to an entry by any pull request that used it; a reference is added only by the rule under "Changing this file".
+
+## Pictures
+
+Pictures of the references' screens may be shown to a session and kept in Git (the owner, 2026-12-03, F-417). This is the one exception to rule 2 of `AGENTS.md`, and it is narrow.
+
+**Where.** In Git only under `docs/design/references/<reference>/`, each picture with its row in `docs/design/references/README.md`, which holds the form and the limits. In the chat, when a screen is being designed. Never under `apps/web/public/` or anywhere served or bundled with the app, and never in a pull request's description, a comment, a register, a plan or a log.
+
+**What a picture may show.** What the other product's screen shows: public or demonstration content, the wells, companies and land on a map or in a table of an oil and gas tool among it.
+
+**What it may not show,** whatever the product:
+- Anything from this platform's own database, or a screen of ours with loaded data. Our own screens are pictured with made-up records (rule 2, as before).
+- Private content of anyone's workspace or account: a private repository, issue, message, customer, payment, design file or saved work. A signed-in screen that the owner captures is pictured on public or demonstration content, or not at all, but as the paragraph on the owner's own captures below allows. What a company has itself published of its own product on the web is public content, whatever screen it shows.
+- Any key or token, in any picture.
+- In a picture that was not published by the product's company (one the owner captured behind a sign-in, above all): a person's name, e-mail address, picture or account, and any address of an internal system, but the owner's own name, picture and account as the paragraph on the owner's own captures allows.
+
+**A picture a company published of its own product** (on its site, in its help pages, in its own writing) is kept whole, as published, when it is taken from the company's public page or the owner says it was published (the owner, 2026-12-03, F-417-3: "the authentic experience of the platform"). Nothing in it is cropped, covered or redrawn: a person's name or account picture in the product's frame, or the browser around it, stays as the publisher showed it. Keys, tokens and this platform's own data are refused in it as in any picture.
+
+**A picture the owner captured of the owner's own account** (the owner, 2026-12-03, F-423) is kept whole, as captured, when the owner says so for that picture: a word for each picture, never a standing permission. The word covers, and the session asks for it in these terms when it is not plain: that the picture is kept in this repository; that everyone and everything given the repository can see it (its collaborators, GitHub, and the AI tools that work in it); that removing it later leaves it in Git's history for good; and that the owner may show whatever of a team's or another company's work is visible in it (a workbook's name and its small picture can reveal a confidential project even when the owner made it). What may then stay: the owner's own name, account picture and account, and the owner's own work in the product, saved or shared, with its names, small pictures and dates. Still refused in it, as in any picture: a key, token, password, sign-in, reset or share link, or session; anything from this platform's own database; another person's e-mail address or message; another person's private content that is not work the owner shows by that word; an address of an internal system. The row records it (`docs/design/references/README.md`, "Source"). Where the owner's word does not cover something in the picture, that part is cropped before the picture is first put in the chat or committed, or the picture is left out.
+
+**Who takes it.** A session captures only public pages that allow it. A picture from behind a sign-in comes only from the owner, who holds the subscription and answers for its terms, and who gives a picture the owner captured there already cleaned, but what the owner keeps by the paragraph above: what may not be shown is cropped out **before** the picture is first put in the chat or committed, because a picture once committed stays in Git's history even after it is replaced. A session that sees any of it in such a capture, or a key or token in any picture, says so and does not commit it.
+
+## Which reference for which piece
+
+| Piece | Reference | Second look |
+|---|---|---|
+| What an analyst expects to find, and what it is called | Enverus | Novi Labs |
+| Western Canadian convention: the survey grid, a well's identifier, Alberta's terms | No reference: the publisher's own files and wording (`AGENTS.md`, rules 4 and 6) | |
+| Well symbols, units, how production is read | Enverus | Novi Labs |
+| The same oil and gas content on an uncrowded screen: a well's page, a group of wells, an operator | Novi Labs | Enverus (what it means) |
+| The map itself: layer list, legend, drawing an area, a selection | Felt | Enverus |
+| The frame: menu, search, keyboard | Linear | |
+| How fast it feels: loading, moving between things | Linear | |
+| The side panels: opening, folding, resizing, several things selected | Figma | Felt |
+| What a record's panel or page says, and in what order | Stripe | |
+| Tables: filters, sorting, columns | Stripe | TradingView (a dense one) |
+| Empty, loading, error and "no value" states | Stripe | |
+| Explaining a term to someone outside the field | Stripe | |
+| Numbers, prices, dense comparison, small charts inside rows | TradingView | |
+| The look of the whole, where no piece's reference settles it | Felt | |
+| Full charts: production curves, price history, comparing series | TradingView | Enverus (what the axes mean) |
+| The home page, alerts and their email | GitHub | Linear |
+| A component's parts, sizes and states; spacing and type steps in the style sheet | Carbon | Stripe |
+| The phone version | Felt (map), Linear (lists) | |
+| Data dates | None: rule 4 of `AGENTS.md` | |
+
+## 1. Enverus (Prism): the industry's own conventions
+
+**Its job:** a person who has used an oil and gas tool finds what they expect, under the name they expect. It is the check on content and meaning, not on looks.
+
+**Take:**
+- One workspace where the map, a table and charts show the same set of wells, and a filter or a selection in one changes the others.
+- Filtering by the fields an analyst thinks in: operator, formation, dates, depth, lateral length, status.
+- A well's page built from every source about it: header, production, completion, geology.
+- Production read the way the industry reads it: rate against time, a logarithmic scale offered, oil, gas and water told apart the same way everywhere, cumulative beside rate.
+- Wells compared as a group against a group.
+
+**Leave:** the crowded toolbars and the learning curve; a screen that assumes a geologist (specification, section 2); any score or forecast shown as an answer (specification, section 3, point 4).
+
+**Look at:**
+- `enverus.com`, the product pages for Prism: what the workspace holds (by a person).
+- Its public demonstration videos: the map, table and charts working together (by a person).
+
+## 2. Novi Labs: the industry's content on an uncrowded screen
+
+**Its job:** how the content of an oil and gas tool is laid out when the screen is not crowded: a newer tool for the same analyst, to look at beside Enverus. Enverus says what belongs on the screen and what it is called; this one is a second example of it, and of how much can be left off. (It took geoLOGIC's place on 2026-12-03: the owner, F-418.)
+
+**Take:**
+- A well's page, a group of wells and an operator each set out plainly: a few figures first, then the chart, then the table.
+- A map, a chart and a table of the same wells with few controls in sight, and the rest one step away.
+- Wells and operators compared side by side on the same measures.
+
+**Leave:** every forecast, model, score or ranking shown as an answer (specification, section 3, point 4): its strength, and not ours to show. United States terms, units and identifiers where Alberta's differ: for those the publisher's own files and wording hold (`AGENTS.md`, rules 4 and 6).
+
+**Look at:**
+- `novilabs.com`: its product pages and the pictures of its screens on them.
+- `novilabs.com/blog`: its own writing, with charts and screens in use.
+
+## 3. Felt: the map, and the look of the whole
+
+**Its job:** every decision about the map as something a person handles: layers, legend, drawing, selecting, the phone. It also leads the look of the whole product ("How this file is used", point 2; the owner, 2026-12-03, F-419).
+
+**Take:**
+- The map fills the screen; everything else floats over it or sits beside it and can be closed.
+- One layer list that is also the legend: each layer's name, its symbol, a switch, and what its colours mean, in one place. Ours adds the source and date to each (rule 4).
+- Layers grouped by subject and folded, so thirty layers do not make a wall.
+- Drawing an area as a first-class act: a shape, a line with a distance around it, a named place. The specification makes the area the starting point (section 3, point 1).
+- A click opens a small card at once; the full details open from it. The map never waits for a panel.
+- A link holds the view: place, zoom, layers, selection.
+- The phone: the map with a sheet that slides up from the bottom.
+- Cards over the map, each one thing: a legend, one large figure, a small chart that also filters. Ours gives each its source and date (rule 4).
+- A light, uncrowded screen: few lines, soft edges, one thing emphasised at a time.
+
+**Leave:** comments and anything between people, until the specification asks for it; styling tools and editing of the data (ours is read only); anything that sends a layer to the browser from another company's service (the Worker fetches, never the browser).
+
+**Look at:**
+- `felt.com/explore`: public maps, to handle the layer list, the legend and a selection.
+- `help.felt.com`: each control named and shown, the legend and layer groups among them.
+- `felt.com/blog`: its own account of why the map tools work as they do.
+
+## 4. Linear: the frame, the keyboard and the speed
+
+**Its job:** everything around the content: the menu, search, shortcuts, and how fast it all feels. The specification makes speed a goal of its own (section 6).
+
+**Take:**
+- One search-and-command box, opened with one key from anywhere: a well, an operator, a township, a land sale, a saved area, a page, an action.
+- Every frequent act has a key, and the key is shown beside the act where it is offered.
+- A quiet frame: few colours, thin lines, one weight of emphasis per screen, so the data carries the colour.
+- A list on the left and the chosen thing on the right, with the arrow keys moving through the list.
+- Nothing blocks: the frame draws first, each part fills as it arrives, and a part that is late says so in its own place.
+- Movement is short and only where it explains a change (and none under the reduced-motion setting, as today).
+- A filter is a row of small tags that read as a sentence and are removed one at a time.
+
+**Leave:** showing a change before the server has confirmed it, for anything that is saved or computed (a wrong number shown for a moment is still a wrong number); the dark theme as the default (the owner: light).
+
+**Look at:**
+- `linear.app/method`: its principles, in its own words.
+- `linear.app/docs`: the command box, the shortcuts, filters and views, each shown.
+- `linear.app/changelog`: each change with a picture, so a pattern is seen in use.
+
+## 5. Figma: the side panels
+
+**Its job:** the panels beside the map as objects: how they open, fold, resize and behave when one thing, several things or nothing is selected. What a panel *says* about a record is Stripe's.
+
+**Take:**
+- The middle belongs to the work; a list on the left (ours: layers and saved areas), the chosen thing on the right (ours: its details).
+- The right panel always answers "what is selected": nothing selected shows the area's own summary, one thing shows its details, several show what they share and a count.
+- Sections that fold, each remembering whether it was open.
+- Panels that can be narrowed, widened or hidden with one key, giving the whole screen to the map.
+- A value that differs across the things selected says "mixed"; it never shows one of them as if it stood for all.
+
+**Leave:** editing (ours is read only); floating tool palettes; many people's cursors.
+
+**Look at:**
+- `help.figma.com`: the panels, each part named and shown.
+- `figma.com/blog`: its own account of how and why the panels were redesigned.
+
+## 6. Stripe (the Dashboard and the documentation): tables, records and plain words
+
+**Its job:** every table, what every record's page says, every state a screen can be in, and every explanation. The users include executives and bankers who do not know every field (specification, section 2).
+
+**Take:**
+- A table with filters above it, a count of what matched, sortable columns, columns a person can choose, and a row that opens the record.
+- A record's page in a fixed order: what it is and its status at the top, the key facts in a short list, then sections, then its history as a dated list. Ours ends each section with its data's date.
+- Identifiers shown whole, in a fixed-width face, with a copy button. Never shortened (rule 6).
+- A status is a word in a tag, with colour as the second signal.
+- Each state designed, not left over: empty ("nothing here yet, and here is how to start"), loading (the shape of what is coming), an error (what happened, what to do), and for us a fourth, **no value**: a missing value is a dash with its reason, never a zero (rule 6). The reason is the one the platform knows, and they are kept apart: the feed is not loaded yet, the load holds nothing for this record, or the publisher's own file says the value is withheld or not reported. "Not published" is said only when the source itself establishes it.
+- A term is explained where it stands: a short note on hover or focus, and a link to a longer page.
+- An export comes from the table as filtered, and says so.
+
+**Leave:** its gradients and marketing pages; anything about payments.
+
+**Look at:**
+- `docs.stripe.com/stripe-apps/design` and `docs.stripe.com/stripe-apps/components`: its own guidance for screens inside the Dashboard, and each component's parts and states.
+- `docs.stripe.com/dashboard/basics`: the Dashboard's tables, filters and record pages, shown.
+- `stripe.com/blog/accessible-color-systems`: how it built colours that keep their contrast, the method our tokens' tests already follow.
+
+## 7. TradingView: charts, numbers and prices
+
+**Its job:** every chart a person works with (production against time, a price's history, one well or product against another), and how numbers, prices and dense comparisons are set around it. The second part was Bloomberg Terminal's until 2026-12-03 (the owner, F-419). What the axes and the series *mean* is the industry's (Enverus).
+
+**Take:**
+- A crosshair that reads every series at the date under it, the values in a fixed place, not in a box that covers the line.
+- Zoom and pan by dragging and scrolling, a row of ranges (one year, five, all), and one act that returns to the whole.
+- Linear or logarithmic as one visible switch.
+- A second series laid over the first for comparing, each named in the chart with its unit, each switched off from its name.
+- The chart never redraws from nothing: more history arrives at the edge as a person pans.
+- A gap in the data is a gap in the line, never a line drawn through it or down to zero (rule 6).
+- Numbers right-aligned in tabular figures, the same decimals down a column, the unit in the heading, the date of the figure always in sight.
+- Density as a courtesy to the expert, where the expert works: many rows, little padding, no decoration, and everything aligned so the eye runs down a column.
+- A change shown with a sign and a word or an arrow as well as a colour.
+- Small charts inside rows for the trend, with the full chart one click away.
+- Several panels side by side for comparing, each with its own title and date.
+
+**Leave:** drawing tools, indicators and anything that forecasts; the crowded toolbars; its social feed; trading from the chart; the dark background as the default (the owner: light); density on the phone.
+
+**Look at:**
+- `tradingview.com/chart`: the chart itself, to handle.
+- `tradingview.com/support`: each control named and shown.
+- `tradingview.github.io/lightweight-charts`: its open chart library's documentation, where each behaviour is described exactly. (Using the library would be a dependency, a decision of its own; this is for reading.)
+- Second look for a chart that must explain itself in a report or an export, with its title, unit and date: `academy.datawrapper.de`.
+
+## 8. GitHub (notifications): the home page and alerts
+
+**Its job:** "what changed since I was last here" for the things a person follows, on the home page, in alerts and in their email (specification, sections 5 and 7). A saved area is to us what a watched repository is there.
+
+**Take:**
+- One list of what is new, grouped by the thing followed (ours: by saved area), newest first, each line opening the thing itself (ours: on the map).
+- Each line says why it is there: a new licence, a transfer, a land sale parcel.
+- Read and unread are told apart; a line or a whole group is cleared with one act, and "done" can be undone.
+- Following is chosen per thing and per kind of event, in the place where the thing is saved.
+- The email says the same as the list and no more, each line linking to the same place; one setting turns it off.
+- The count beside the menu's entry is of unread things only.
+
+**Leave:** discussion, mentions and anything between people; a feed of what strangers did.
+
+**Look at:**
+- `docs.github.com/en/subscriptions-and-notifications`: the inbox, its filters, following and the email, each shown.
+- `primer.style`: its public design system, for the parts of a list, a count and an empty inbox.
+
+## 9. Carbon (IBM's design system): components and the style sheet
+
+**Its job:** how a component is put together before it is styled: its parts, its sizes, every state it can be in, and the steps of spacing and type behind the style sheet. It is published to be drawn from, and the interface's typeface (IBM Plex) is from the same house. What the tokens are called and what the colours are stays ours (`docs/DESIGN_SYSTEM.md`).
+
+**Take:**
+- Each component described the same way before it is built: its parts named, its sizes, and its states (resting, hover, focus, pressed, disabled, read only, invalid, loading), so none is forgotten.
+- Three heights for controls and rows (compact, regular, roomy) from one scale, so a dense table and a form use the same pieces.
+- Spacing and type as a short ladder of steps, with a stated use for each step.
+- For each component, its keyboard keys and what a screen reader hears, written down with it.
+- When to use a component and when not, in a line each.
+
+**Leave:** its colours, themes and icons (ours are in the tokens); its code packages (a dependency is a decision of its own); the look of an IBM product.
+
+**Look at:**
+- `carbondesignsystem.com/components/overview/components`: every component, each with its usage, style and accessibility pages.
+- `carbondesignsystem.com/components/data-table/usage`: the table's parts, row heights and states.
+- `carbondesignsystem.com/elements/spacing/overview`: the spacing ladder and its uses.
+- `carbondesignsystem.com/guidelines/accessibility/overview`: its accessibility guidance.
+- `carbondesignsystem.com/patterns/overview`: patterns built from several components (filtering, empty states, loading).
+
+## Considered and left out
+
+- **geoLOGIC (geoSCOUT):** a reference until 2026-12-03, for Western Canadian convention: the survey grid as a layer, search by a legal land description, land and wells on one map, the basin's own words. Dropped at the owner's word (F-418) because pictures of its screens are hard to come by; Novi Labs took its place with another job. Western Canadian convention now has no reference and is checked against the publisher's own files and wording. To look at again if its pictures can be had.
+- **Bloomberg Terminal:** a reference until 2026-12-03, for numbers, prices and density. Dropped at the owner's word (F-419): it is dated, and TradingView is a newer form of the same thing with a better-made screen. TradingView took its piece, and its patterns that still hold (numbers aligned, a change with its sign, small charts in rows, panels side by side) moved to TradingView's entry. Its pictures were removed with it.
+
+## Changing this file
+
+A reference is added, dropped or given another job by a pull request of its own with the owner's word in its item. There is no fixed number (the owner, 2026-12-03). The rule is **one job per reference:** a new one comes in only with a piece no other reference holds, or by taking a piece over from the one that held it, and the table above is changed in the same pull request.
