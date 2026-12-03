@@ -270,12 +270,12 @@ function problem(command) {
   const joined = text.replace(/`[ \t]*\r?\n/g, ' ');
   // F-411-R1-02: a quoted path to the program (`& "C:\Program Files\GitHub CLI\gh.exe" pr edit …`)
   // read as plain `gh`, so the program and its arguments stay one piece. Built only after the
-  // checks above, which refuse most writes before this slower pass (F-412-D1-02).
+  // checks above, which refuse most writes before this slower pass (F-415-D1-02).
   const program = joined.replace(
     /["']?(?:[A-Za-z]:)?[^"'\n;&|`]*[\\/]gh(?:\.exe)?["']?(?=\s)/gi,
     'gh',
   );
-  // F-412: the whole-command API rules read that program reading too, since dropping a quoted
+  // F-415: the whole-command API rules read that program reading too, since dropping a quoted
   // path's backslashes joins its last folder to `gh.exe` and hides the `gh api`.
   const programProblem = commentProblem(program) ?? labelApiProblem(program);
   if (programProblem) return programProblem;

@@ -393,7 +393,7 @@ describe('the label guard (F-411)', () => {
       `& "C:\\Program Files\\GitHub CLI\\gh.exe" pr edit ${ADD} owner-approved-merge`,
       `& 'C:\\Program Files\\GitHub CLI\\gh.exe' pr edit 12 ${ADD} x`,
       `& "C:\\Program Files\\GitHub CLI\\gh.exe" label create x`,
-      // F-412: the same path, and a quoted input path with a space, on an issue update.
+      // F-415: the same path, and a quoted input path with a space, on an issue update.
       '& "C:\\Program Files\\GitHub CLI\\gh.exe" api -X PATCH --input "example folder/body.json" repos/o/r/issues/12',
       "& 'C:\\Program Files\\GitHub CLI\\gh.exe' api --method PATCH --input 'a b/c.json' repos/o/r/issues/12",
     ]) {
@@ -403,7 +403,7 @@ describe('the label guard (F-411)', () => {
     }
   });
 
-  // F-412: the comment rule reads a quoted path to the program the same way.
+  // F-415: the comment rule reads a quoted path to the program the same way.
   test('a comment written through a quoted path to the program is refused', () => {
     const command =
       '& "C:\\Program Files\\GitHub CLI\\gh.exe" api -X POST --input "a b/c.json" repos/o/r/issues/12/comments';
