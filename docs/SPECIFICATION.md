@@ -65,7 +65,7 @@ A land and market analysis platform for oil and gas: every public source an anal
 
 ## 8. Exports
 
-**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its data's dates and warnings; no credit line, by the owner's choice (F-424).
+**"Early on in the build process but not right away."** Covered by the owner's permission (`docs/DECISIONS.md`, 2026-11-26). An export is a new feature, never cosmetic. **The owner, 2026-12-01:** first a table as a spreadsheet, then the map as an image, then a selection's details as a PDF report, each carrying its data's dates and warnings, and no data publisher's credit line, by the owner's choice (F-424); a map image keeps the base map's own credit (Mapbox, OpenStreetMap).
 
 ## 9. The data in version 1
 
