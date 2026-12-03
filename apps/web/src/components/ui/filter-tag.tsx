@@ -4,7 +4,8 @@ import { cn } from '../../lib/utils';
 
 /**
  * One filter, read as a sentence and removed on its own (F-425; Linear: a filter is a row of
- * small tags, each field, how, value, with its own remove button). The value may be pressed to
+ * small tags, each field, how, value, with its own remove button). Nothing clips it, so the
+ * buttons' focus outline shows whole. The value may be pressed to
  * change it when `onEdit` is given. A row of them sits in `FilterTags`.
  */
 export function FilterTag({
@@ -30,7 +31,7 @@ export function FilterTag({
     <span
       data-slot="filter-tag"
       className={cn(
-        'inline-flex h-7 max-w-full items-stretch overflow-hidden rounded-control border bg-card text-xs shadow-xs',
+        'inline-flex h-7 max-w-full items-stretch rounded-control border bg-card text-xs shadow-xs',
         className,
       )}
     >
@@ -54,7 +55,7 @@ export function FilterTag({
         type="button"
         onClick={onRemove}
         aria-label={`Remove filter: ${sentence}`}
-        className="flex w-7 shrink-0 items-center justify-center border-l text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="flex w-7 shrink-0 items-center justify-center rounded-r-control border-l text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         <X className="size-3.5" aria-hidden="true" />
       </button>
