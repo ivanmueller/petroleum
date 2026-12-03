@@ -98,6 +98,18 @@ describe('the list of every licence', () => {
     });
   });
 
+  it("refuses a licence in another of the list's forms that cannot be read (F-379-6-D1-02)", () => {
+    const other = (text: string) => text.replace('W 0500001', 'W 0500001A');
+    expect(readAerLicenceListLine(other(line('x', '-116.4')))).toEqual({
+      kind: 'refused',
+      reason: 'point',
+    });
+    expect(readAerLicenceListLine(other(line('53.5', '-116.4', '99-12-055-05W5')))).toEqual({
+      kind: 'refused',
+      reason: 'location',
+    });
+  });
+
   it("passes over a licence in another of the list's forms, read whole", () => {
     for (const number of ['W 0500001A', 'WB0002835', 'W 05000011']) {
       expect(readAerLicenceListLine(line('53.5', '-116.4').replace('W 0500001', number))).toEqual({

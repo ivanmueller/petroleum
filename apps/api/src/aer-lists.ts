@@ -424,7 +424,11 @@ export async function readLicenceList(
     if (read.kind === 'refused') refused.push({ line: number, reason: read.reason });
     else if (read.kind === 'row') {
       const n = read.row.licenceNumber;
-      if (wanted.has(n) && !found.has(n) && !unplaced.has(n)) found.set(n, read.row);
+      // A point after a line with none is kept (F-379-6-R1-03).
+      if (wanted.has(n) && !found.has(n)) {
+        found.set(n, read.row);
+        unplaced.delete(n);
+      }
     } else if (read.kind === 'unplaced' && wanted.has(read.licenceNumber)) {
       if (!found.has(read.licenceNumber)) unplaced.add(read.licenceNumber);
     }
@@ -447,15 +451,18 @@ export async function readLicenceList(
       }
       const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
       rest = lines.pop() ?? '';
-      for (const line of lines) take(line);
-      if (seen.header === false) {
-        await reader.cancel().catch(() => undefined);
-        return { kind: 'refused', reason: 'another header' };
-      }
-      if (found.size + unplaced.size === wanted.size) {
-        // Every licence wanted is read: the rest of the list is not needed.
-        await reader.cancel().catch(() => undefined);
-        return done(false);
+      for (const line of lines) {
+        take(line);
+        if (seen.header === false) {
+          await reader.cancel().catch(() => undefined);
+          return { kind: 'refused', reason: 'another header' };
+        }
+        // Every licence wanted is found: the rest of the list is not needed. Checked after each
+        // line, so where the download's pieces fall changes nothing (F-379-6-R1-02).
+        if (found.size === wanted.size) {
+          await reader.cancel().catch(() => undefined);
+          return done(false);
+        }
       }
     }
   } catch {

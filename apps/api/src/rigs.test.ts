@@ -284,6 +284,35 @@ describe('the list of every licence', () => {
 });
 
 describe('the list of every licence, lines it cannot read (F-379-6)', () => {
+  it("reads the same whatever the download's pieces (F-379-6-R1-02)", async () => {
+    const text = [
+      HEADER,
+      'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'W 0500002,too,few',
+    ].join('\r\n');
+    for (const piece of [1, 7, 37, 4096]) {
+      const list = await readLicenceList(new Set(['0500001']), () =>
+        Promise.resolve(streamed(text, piece)),
+      );
+      expect(list, String(piece)).toMatchObject({
+        kind: 'ok',
+        whole: false,
+        refused: [],
+        found: [{ licenceNumber: '0500001' }],
+      });
+    }
+  });
+
+  it('keeps a point that comes after a line with none (F-379-6-R1-03)', async () => {
+    const text = [
+      HEADER,
+      'W 0500001,Example Energy Ltd.(A1XX),,,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+      'W 0500001,Example Energy Ltd.(A1XX),53.5,-116.4,10-12-055-05W5,280,J,Issued,03 Jan 2026,N,',
+    ].join('\r\n');
+    const list = await readLicenceList(new Set(['0500001']), () => Promise.resolve(streamed(text)));
+    expect(list).toMatchObject({ kind: 'ok', unplaced: [], found: [{ latitude: 53.5 }] });
+  });
+
   it('reads every line whole, a wanted licence or not, and names each it cannot read', async () => {
     const text = [
       HEADER,

@@ -124,8 +124,7 @@ export function readAerLicenceListLine(line: string): AerLicenceListLine {
   }
   const number = fields[0]?.trim() ?? '';
   if (!ANY_LICENCE.test(number)) return { kind: 'refused', reason: 'licence' };
-  const seven = SEVEN_DIGITS.exec(number)?.[1] ?? null;
-  if (seven === null) return { kind: 'other' };
+  // Every line is read whole, in whatever form its licence is (F-379-6-D1-02).
   const [, company, lat, lon, surface, , , status] = fields.map((f) => f.trim());
   if ((lat !== '' && !COORDINATE.test(lat ?? '')) || (lon !== '' && !COORDINATE.test(lon ?? ''))) {
     return { kind: 'refused', reason: 'point' };
@@ -133,6 +132,8 @@ export function readAerLicenceListLine(line: string): AerLicenceListLine {
   if (surface !== '' && parseAtsLsd(surface ?? '') === null) {
     return { kind: 'refused', reason: 'location' };
   }
+  const seven = SEVEN_DIGITS.exec(number)?.[1] ?? null;
+  if (seven === null) return { kind: 'other' };
   // Not given: unknown, so not placed (a value missing is never zero). The list writes 0 and 0,
   // with no surface location, for 272 licences on 2026-12-03: outside Alberta, so not placed.
   if (lat === '' || lon === '' || surface === '') return { kind: 'unplaced', licenceNumber: seven };
