@@ -67,7 +67,7 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 | The home page, alerts and their email | GitHub | Linear |
 | A component's parts, sizes and states; spacing and type steps in the style sheet | Carbon | Stripe |
 | The phone version | Felt (map), Linear (lists) | |
-| Source lines and dates | None: rule 4 of `AGENTS.md` | |
+| Data dates | None: rule 4 of `AGENTS.md` | |
 
 ## 1. Enverus (Prism): the industry's own conventions
 
@@ -166,7 +166,7 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 
 **Take:**
 - A table with filters above it, a count of what matched, sortable columns, columns a person can choose, and a row that opens the record.
-- A record's page in a fixed order: what it is and its status at the top, the key facts in a short list, then sections, then its history as a dated list. Ours ends each section with its source line.
+- A record's page in a fixed order: what it is and its status at the top, the key facts in a short list, then sections, then its history as a dated list. Ours ends each section with its data's date.
 - Identifiers shown whole, in a fixed-width face, with a copy button. Never shortened (rule 6).
 - A status is a word in a tag, with colour as the second signal.
 - Each state designed, not left over: empty ("nothing here yet, and here is how to start"), loading (the shape of what is coming), an error (what happened, what to do), and for us a fourth, **no value**: a missing value is a dash with its reason, never a zero (rule 6). The reason is the one the platform knows, and they are kept apart: the feed is not loaded yet, the load holds nothing for this record, or the publisher's own file says the value is withheld or not reported. "Not published" is said only when the source itself establishes it.
@@ -203,7 +203,7 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 - `tradingview.com/chart`: the chart itself, to handle.
 - `tradingview.com/support`: each control named and shown.
 - `tradingview.github.io/lightweight-charts`: its open chart library's documentation, where each behaviour is described exactly. (Using the library would be a dependency, a decision of its own; this is for reading.)
-- Second look for a chart that must explain itself in a report or an export, with its title, unit and source line: `academy.datawrapper.de`.
+- Second look for a chart that must explain itself in a report or an export, with its title, unit and date: `academy.datawrapper.de`.
 
 ## 8. GitHub (notifications): the home page and alerts
 
