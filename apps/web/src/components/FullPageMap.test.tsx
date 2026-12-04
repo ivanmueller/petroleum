@@ -31,6 +31,18 @@ vi.mock('./FacilityMap', () => ({
       <p>{`Asked again: ${String(props.layersRetry ?? 0)}`}</p>
       <p>{`Outlines: ${[...new Set((props.formations?.outlines.features ?? []).map((f) => String(f.properties?.key)))].join(' ') || 'none'}`}</p>
       <p>{`Rigs drawn: ${String(props.rigs?.points.features.length ?? 'off')}`}</p>
+      <p>
+        {`Sale parcels drawn: ${
+          props.landSales
+            ? (['area', 'dot'] as const)
+                .map(
+                  (part) =>
+                    `${String(props.landSales?.parcels.features.filter((f) => f.properties?.part === part).length)} ${part}`,
+                )
+                .join(', ')
+            : 'off'
+        }`}
+      </p>
       <button type="button" onClick={() => props.onLayersStale?.('missing')}>
         A picture is refused
       </button>
@@ -42,6 +54,14 @@ vi.mock('./FacilityMap', () => ({
         onClick={() => props.onViewChange?.({ west: -115, south: 50, east: -110, north: 54 }, 7)}
       >
         Move the map
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          props.onViewChange?.({ west: -114.2, south: 54.1, east: -113.8, north: 54.3 }, 10)
+        }
+      >
+        Zoom in close
       </button>
     </div>
   ),
@@ -1158,5 +1178,80 @@ describe('FullPageMap', () => {
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     (await screen.findByRole('button', { name: 'Refuse the token' })).click();
     expect(await screen.findByText(/Mapbox refused the token/)).toBeInTheDocument();
+  });
+});
+
+// F-457: the owner, 2026-12-04, "the land sale squares must show again". Switched on, the sales'
+// parcels reach the map: as dots for every right, and close in as their outlines (F-312). Every
+// parcel, buyer and price is made up.
+describe('land sales on the map (F-457)', () => {
+  const SQUARE = [
+    [
+      [
+        [-114.1, 54.2],
+        [-114.0, 54.2],
+        [-114.0, 54.25],
+        [-114.1, 54.25],
+        [-114.1, 54.2],
+      ],
+    ],
+  ];
+  const sale = (shape: number[][][][], centre?: [number, number]) => ({
+    id: '00000000-0000-4000-8000-00000000c0a1',
+    saleDate: '2026-11-04',
+    contractNo: 'A0001',
+    contractType: 'LEASE',
+    region: 'PLAINS',
+    hectares: '256.0000',
+    zone: null,
+    land: '51806024',
+    inexact: false,
+    status: 'ACCEPTED',
+    bonus: '56888.32',
+    dollarsPerHectare: '222.22',
+    buyers: 'EXAMPLE LAND LTD. 100%',
+    shape,
+    ...(centre ? { centre } : {}),
+  });
+  const answer = (parcels: ReturnType<typeof sale>[]) =>
+    Response.json({
+      source: {
+        name: 'Synthetic sales',
+        loadedAt: '2026-11-05T12:00:00Z',
+        firstSale: '2026-11-04',
+        lastSale: '2026-11-04',
+      },
+      truncated: false,
+      documents: {},
+      parcels,
+    });
+
+  it('draws the parcels once Land sales is on, as dots, then close in as outlines', async () => {
+    const calls = mockApi({ [LIST]: listOf(), ...noLegend });
+    const answered = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      const path = input.replace(/^\/api\/v1/, '');
+      if (path.startsWith('/petroleum/land-sales/dots?')) {
+        calls.push({ method: 'GET', path, headers: new Headers(), body: undefined });
+        // The parcels come in pieces, the newest sales first: the sale is in the first alone.
+        const newest = new URLSearchParams(path.split('?')[1]).get('since') === '2021-01-01';
+        return Promise.resolve(answer(newest ? [sale([], [-114.05, 54.22])] : []));
+      }
+      if (path.startsWith('/petroleum/land-sales?')) {
+        calls.push({ method: 'GET', path, headers: new Headers(), body: undefined });
+        return Promise.resolve(answer([sale(SQUARE)]));
+      }
+      return answered(input, init);
+    });
+    const user = userEvent.setup();
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    const card = await screen.findByRole('complementary', { name: 'Map menu' });
+    expect(screen.getByText('Sale parcels drawn: off')).toBeInTheDocument();
+    await user.click(within(card).getByRole('switch', { name: 'Land sales' }));
+    expect(await screen.findByText('Sale parcels drawn: 0 area, 1 dot')).toBeInTheDocument();
+    expect(calls.some((c) => c.path.startsWith('/petroleum/land-sales/dots?'))).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Zoom in close' }));
+    expect(await screen.findByText('Sale parcels drawn: 1 area, 1 dot')).toBeInTheDocument();
+    expect(calls.some((c) => c.path.startsWith('/petroleum/land-sales?'))).toBe(true);
   });
 });
