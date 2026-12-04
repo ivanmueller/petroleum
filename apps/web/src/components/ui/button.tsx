@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import { cn } from '../../lib/utils';
 
 export const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-dense font-medium whitespace-nowrap transition-colors duration-(--duration-instant) select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-sm font-medium whitespace-nowrap transition-colors select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -13,20 +13,16 @@ export const buttonVariants = cva(
         primary: 'bg-primary text-primary-foreground hover:bg-primary/85',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/70',
         outline:
-          'border border-input bg-card shadow-xs hover:bg-accent hover:text-accent-foreground',
+          'border border-input bg-background shadow-xs hover:bg-accent hover:text-accent-foreground',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         /** Deletes or undoes something. */
         danger: 'bg-danger-solid text-danger-solid-foreground hover:bg-danger-solid/90',
       },
       size: {
-        /** Compact, 28 px: map panels, tables, toolbars. */
-        sm: 'h-7 px-2.5 text-xs',
-        /** Regular, 32 px: forms and pages. */
-        md: 'h-8 px-3',
-        /** Roomy, 40 px: the phone, where a touch target is 40 or more. */
-        lg: 'h-10 px-4 text-sm',
-        icon: 'size-8',
-        'icon-sm': 'size-7',
+        sm: 'h-8 px-3',
+        md: 'h-9 px-4',
+        icon: 'size-9',
+        'icon-sm': 'size-8',
       },
     },
     defaultVariants: { variant: 'primary', size: 'md' },

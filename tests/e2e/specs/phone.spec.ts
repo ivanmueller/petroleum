@@ -1,26 +1,17 @@
 import { expect, test } from '@playwright/test';
 
-test('moves between pages with the tabs along the bottom, under a header with search (F-444)', async ({
-  page,
-}) => {
-  // The home page: Team's table is wider than a phone today, which widens the whole page.
-  await page.goto('/');
-  const banner = page.getByRole('banner');
-  await expect(banner.getByRole('status')).toHaveText('Connected to the server');
+test('opens the menu from the top bar and closes it after choosing a page', async ({ page }) => {
+  await page.goto('/team');
+  // The left menu is folded away on a phone; the top bar keeps the dot and profile icon.
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Connected to the server');
   await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
-  await expect(banner.getByRole('button', { name: 'Search' })).toBeVisible();
 
-  const tabs = page.getByRole('navigation', { name: 'Main' });
-  await expect(tabs.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
-  // Along the bottom of the screen.
-  const viewport = page.viewportSize();
-  const box = await tabs.boundingBox();
-  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeCloseTo(viewport?.height ?? 0, 0);
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const panel = page.getByRole('dialog', { name: 'Menu' });
+  await expect(panel.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await panel.getByRole('link', { name: 'Map' }).click();
 
-  await tabs.getByRole('link', { name: 'Map' }).click();
-  await expect(page).toHaveURL(/\/map$/);
-  await expect(tabs.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
-
-  await banner.getByRole('button', { name: 'Search' }).click();
-  await expect(page.getByRole('combobox', { name: 'Search' })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(panel).toBeHidden();
 });

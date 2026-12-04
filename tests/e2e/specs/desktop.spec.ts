@@ -1,21 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-test('opens the home page in the frame, and the map at /map in the same frame (F-426, F-444)', async ({
-  page,
-}) => {
+test('opens the map at the home page, filling the window without the menu', async ({ page }) => {
   await page.goto('/');
-  const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('heading', { name: 'Start from' })).toBeVisible();
-  await page.getByRole('link', { name: 'Open the map' }).click();
-  await expect(page).toHaveURL(/\/map$/);
   await expect(page.getByRole('main')).toBeVisible();
-  // The frame stays around the map (F-444): the left menu and the top bar.
-  await expect(nav.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
 });
 
-test('keeps the menu on the left under a top bar with search, the status and the person (F-444)', async ({
+test('keeps the menu on the left and only a status dot and profile icon on top', async ({
   page,
 }) => {
   await page.goto('/team');
@@ -23,57 +14,17 @@ test('keeps the menu on the left under a top bar with search, the status and the
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
-  await expect(nav.getByRole('link')).toHaveCount(3);
-  for (const name of ['Home', 'Map', 'Team'])
-    await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
-  // The left menu, 220 px, at the left edge under the 44 px bar.
+  await expect(nav.getByRole('link')).toHaveText(['Map', 'Team']);
   const navBox = await nav.boundingBox();
-  expect(navBox?.x).toBe(0);
-  expect(navBox?.width).toBe(220);
-  expect(navBox?.y).toBe(44);
-  await expect(page.getByRole('heading', { name: 'Saved areas' })).toBeVisible();
-  // The page in a panel beside it.
-  const mainBox = await page.getByRole('main').boundingBox();
-  expect(mainBox?.x).toBe(220);
-
-  const banner = page.getByRole('banner');
-  await expect(banner.getByRole('button', { name: 'Search' })).toBeVisible();
-  await expect(banner.getByRole('button', { name: 'Keys' })).toBeVisible();
+  expect(navBox?.x).toBeLessThan(40);
+  await expect(page.getByRole('button', { name: 'Open menu' })).toBeHidden();
 
   // The connection dot speaks to screen readers only while all is well.
-  const status = banner.getByRole('status');
+  const status = page.getByRole('banner').getByRole('status');
   await expect(status).toHaveText('Connected to the server');
   await expect(status.getByText('Server unreachable')).toHaveCount(0);
   await expect(page.getByText(/Signed in/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
-});
-
-test('opens search with "/" and Ctrl+K, goes to a page, and lists the keys with "?" (F-444)', async ({
-  page,
-}) => {
-  await page.goto('/team');
-  await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
-
-  await page.keyboard.press('/');
-  const box = page.getByRole('combobox', { name: 'Search' });
-  await expect(box).toBeFocused();
-  await box.fill('home');
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/$/);
-  await expect(box).toHaveCount(0);
-
-  await page.keyboard.press('Control+k');
-  await expect(page.getByRole('combobox', { name: 'Search' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-
-  await page.keyboard.press('Shift+?');
-  await expect(page.getByRole('dialog', { name: 'Keys' })).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  await page.keyboard.press('g');
-  await page.keyboard.press('m');
-  await expect(page).toHaveURL(/\/map$/);
 });
 
 test('switches to the night theme with one switch and keeps it after a reload', async ({

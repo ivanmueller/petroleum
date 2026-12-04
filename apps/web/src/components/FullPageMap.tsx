@@ -5,23 +5,10 @@ import {
   type MapAskAnswer,
   type MapSettings,
 } from '@grain/domain';
-import {
-  Layers as LayersIcon,
-  PanelLeftClose,
-  PanelRight,
-  Settings,
-  TriangleAlert,
-} from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CircleCheck, Minus, Plus, Settings, TriangleAlert, Waves } from 'lucide-react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 
 import { sendJson } from '../lib/api';
-import { useKept } from '../lib/keptPick';
-import { mergeWellLegs } from '../lib/st37Map';
-import { useMapKeys } from '../lib/frameKeys';
-import { useLetterKeys } from '../lib/letterKeys';
-import { mapStart } from '../lib/mapStarts';
-import { useMediaQuery } from '../lib/useMediaQuery';
-import { setSearchParams } from '../lib/router';
 import { LayerApiContext, petroleumLayers } from '../lib/layerApi';
 import {
   BASEMAPS,
@@ -32,6 +19,7 @@ import {
 } from '../lib/mapbox';
 import { useTheme } from '../lib/theme';
 import { OPERATOR_OTHER, topOperators } from '../lib/operatorColours';
+import { cn } from '../lib/utils';
 import type { DirectorySession } from '../lib/session';
 import { AskMapBar } from './AskMapBar';
 import { AskSparkle } from './AskSparkle';
@@ -56,9 +44,8 @@ import { PipelinePanel, PipelineTip } from './PipelinePanel';
 import { usePipelines, type PipelineEntry } from './Pipelines';
 import { useLand, type LandPick } from './Land';
 import { LandPanel, LandTip } from './LandPanel';
-import { DetailsDock } from './MapPanel';
 import { saleDay, useLandSales, type LandSalesSnapshot } from './LandSales';
-import { Fold, LayerGroup, SIDE_LABEL } from './MapSide';
+import { SIDE_ACCENT, SIDE_LABEL } from './MapSide';
 import { RigPanel, RigTip } from './RigPanel';
 import { useRigs, type RigsSnapshot } from './Rigs';
 import { St37Panel, St37Tip } from './St37Panel';
@@ -128,40 +115,8 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   // A clicked well's panel stays open on the right, to choose a leg on it (F-258), while the
   // well is loaded.
   const [clicked, setClicked] = useState<St37Hover | null>(null);
-  // Each click on a thing: a click shows its details again, the same thing too (F-440-2-R1-03).
-  const [clicks, setClicks] = useState(0);
-  // The wells it found, kept while it is chosen: a narrower or moved map can load an answer
-  // without them (F-440-2-D1-01).
-  const clickedId = clicked
-    ? `${clicked.uwis.join(',')}@${String(clicked.x)},${String(clicked.y)}`
-    : null;
-  const keptWell = useKept(clickedId, clicked?.uwis ?? [], (uwi) => wells.byUwi.get(uwi));
-  const clickedLicences = (clicked?.uwis ?? [])
-    .map((uwi) => keptWell(uwi)?.licenceNumber)
-    .filter((licence): licence is string => licence !== undefined);
-  // A licence's legs: an answer for a smaller area can hold only some of them, so what came is
-  // merged into what was found, never put in its place (F-440-2-R1-01).
-  const keptLegs = useKept(
-    clickedId,
-    clickedLicences,
-    (licence) => wells.legsOf.get(licence),
-    mergeWellLegs,
-  );
-  const kept = clicked && keptWell(clicked.uwis[0] ?? '') ? clicked : null;
-  const locked = kept ? (keptWell(kept.uwis[0] ?? '')?.licenceNumber ?? null) : null;
-  // What the well's panel reads: only the wells of the click and the legs of their licences.
-  const clickedWells = new Map(
-    (clicked?.uwis ?? []).flatMap((uwi) => {
-      const well = keptWell(uwi);
-      return well ? [[uwi, well] as const] : [];
-    }),
-  );
-  const clickedLegs = new Map(
-    clickedLicences.flatMap((licence) => {
-      const legs = keptLegs(licence);
-      return legs ? [[licence, legs] as const] : [];
-    }),
-  );
+  const kept = clicked && wells.byUwi.has(clicked.uwis[0] ?? '') ? clicked : null;
+  const locked = kept ? (wells.byUwi.get(kept.uwis[0] ?? '')?.licenceNumber ?? null) : null;
   // Land held today, under the wells (F-241); a click on land with no well opens its card.
   const land = useLand(session.organization.id, session.token);
   const [landPick, setLandPick] = useState<LandPick | null>(null);
@@ -196,11 +151,10 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   };
   // A click whose topmost shape is a facility opens the facility's panel; a pipeline, the
   // pipeline's; else the land's.
-  const facilityKey = landPick?.keys[0]?.startsWith('facility:') === true ? landPick.keys[0] : null;
-  const keptFacility = useKept(facilityKey, facilityKey ? [facilityKey] : [], (key) =>
-    facilities.byKey.get(key),
-  );
-  const facilityPicked = facilityKey ? (keptFacility(facilityKey) ?? null) : null;
+  const facilityPicked =
+    landPick?.keys[0]?.startsWith('facility:') === true
+      ? (facilities.byKey.get(landPick.keys[0]) ?? null)
+      : null;
   const pipelineOpen = landPick?.keys[0]?.startsWith('pipeline:') === true ? pipelinePicked : null;
   const rigPicked =
     landPick?.keys[0]?.startsWith('rig:') === true
@@ -318,82 +272,11 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   const admin = session.organization.role === 'org_admin';
   const tone = theme === 'dark' || basemap === 'satellite' ? 'dark' : 'light';
 
-  // The Layers panel (F-267, F-427): its sections open one at a time. On a narrow screen it
-  // starts hidden, so the map is seen first.
+  // The side card (F-267): its sections open one at a time, and the legend leads with the one
+  // open. On a narrow screen the card starts folded, so the map is seen first.
   const [section, setSection] = useState<SideSection | null>('wells');
   const [folded, setFolded] = useState(startsFolded);
-  // What is selected shows in a column docked on the right from 768 px (F-440, direction A);
-  // with nothing selected the column is not there. Details (`]`) hides it while the selection
-  // stays; a new selection shows it again.
-  const docked = useMediaQuery('(min-width: 768px)', false);
-  const [dock, setDock] = useState<HTMLElement | null>(null);
-  const [detailsHidden, setDetailsHidden] = useState(false);
-  // Where the map's area is too narrow for both columns and a map, the one opened last stays
-  // (F-440-2-D1-02), on a resize too.
-  const [lastOpened, setLastOpened] = useState<'legend' | 'details'>('details');
-  const [area, setArea] = useState<HTMLElement | null>(null);
-  const areaWidth = useWidth(area);
-  // The Layers panel's groups (F-427): the ones the person opened, and the group of the section
-  // open, whoever opened it (start, Ask, Jump to), so its filters are seen (F-427-D2-04).
-  const [groupsOpen, setGroupsOpen] = useState<ReadonlySet<string>>(
-    () => new Set([LAYER_GROUPS[0]?.title ?? '']),
-  );
-  const [referenceOpen, setReferenceOpen] = useState(true);
-  // A section opened from elsewhere opens its group, and the group stays open after the section
-  // closes (state adjusted during render, as React advises).
-  const [seenSection, setSeenSection] = useState(section);
-  if (section !== seenSection) {
-    setSeenSection(section);
-    const holder = LAYER_GROUPS.find((g) => section !== null && g.sections.includes(section));
-    if (holder && !groupsOpen.has(holder.title))
-      setGroupsOpen(new Set(groupsOpen).add(holder.title));
-  }
-  const groupShown = (group: LayerGroupDef) =>
-    groupsOpen.has(group.title) || (section !== null && group.sections.includes(section));
-  const toggleGroup = (group: LayerGroupDef) => {
-    if (groupShown(group)) {
-      const next = new Set(groupsOpen);
-      next.delete(group.title);
-      setGroupsOpen(next);
-      if (section !== null && group.sections.includes(section)) setSection(null);
-    } else {
-      setGroupsOpen(new Set(groupsOpen).add(group.title));
-    }
-  };
-  // A starting point from the home page (F-426): `?start=<key>` is read once, its settings
-  // applied through applyAll as the Ask the map bar's are, and the parameter removed without a
-  // new history entry, so a reload, Back or a copied address opens the map as it is by default
-  // (F-426-D1-04). An unknown key is ignored. A move to a play waits for the plays to load with
-  // the wells; if they come without it, the map stays where it is. Both are applied in a
-  // microtask after the render that found them, as the Ask bar's answer is applied after its
-  // render: the address is outside React, and the settings change many sections at once.
-  const started = useRef(false);
-  const startPlay = useRef<string | null>(null);
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    const params = new URLSearchParams(window.location.search);
-    if (!params.has('start')) return;
-    const start = mapStart(params.get('start'));
-    setSearchParams({ start: null });
-    if (!start) return;
-    const { goTo: play, ...rest } = start.settings;
-    startPlay.current = play ?? null;
-    queueMicrotask(() => {
-      applyAll(rest);
-    });
-    // Once, on the first render: applyAll is a new function each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    if (startPlay.current === null || wells.formations.length === 0) return;
-    const play = wells.formations.find((f) => f.key === startPlay.current);
-    startPlay.current = null;
-    if (play)
-      queueMicrotask(() => {
-        goTo([play.area.west, play.area.south, play.area.east, play.area.north]);
-      });
-  }, [wells.formations, goTo]);
+  const [legendOpen, setLegendOpen] = useState(true);
   const openOnly = (name: SideSection) => () => {
     setSection((before) => (before === name ? null : name));
   };
@@ -409,63 +292,6 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
       .filter((at): at is string => at !== null)
       .sort()
       .at(-1) ?? null;
-
-  // What the right column shows, as one key: a new one shows the column again.
-  const selection = kept
-    ? `well:${clickedId ?? ''}`
-    : landPick
-      ? `pick:${landPick.keys.join(',')}`
-      : grid.pick
-        ? `grid:${String(grid.pick.lon)},${String(grid.pick.lat)}`
-        : null;
-  const shownFor = selection === null ? null : `${selection}#${String(clicks)}`;
-  const [seenSelection, setSeenSelection] = useState(shownFor);
-  if (shownFor !== seenSelection) {
-    setSeenSelection(shownFor);
-    if (shownFor !== null) {
-      setDetailsHidden(false);
-      setLastOpened('details');
-    }
-  }
-  const [letters] = useLetterKeys();
-  const bothFit = areaWidth === null || areaWidth >= bothColumnsPx();
-  const detailsWanted = docked && selection !== null && !detailsHidden;
-  const squeezed = docked && !bothFit && detailsWanted && !folded;
-  const legendShown = !folded && !(squeezed && lastOpened === 'details');
-  const detailsShown = detailsWanted && !(squeezed && lastOpened === 'legend');
-  const toggleLegend = () => {
-    if (legendShown) {
-      setFolded(true);
-    } else {
-      setFolded(false);
-      setLastOpened('legend');
-    }
-  };
-  const toggleDetails = () => {
-    if (selection === null || !docked) return;
-    if (detailsShown) {
-      setDetailsHidden(true);
-    } else {
-      setDetailsHidden(false);
-      setLastOpened('details');
-    }
-  };
-  // Esc from the map or the page closes what is selected, as the panel's own Esc does
-  // (F-440-2-R1-04); the panel's keys and a dialog's are their own.
-  const closeSelection = (): boolean => {
-    if (selection === null) return false;
-    if (kept) setClicked(null);
-    else if (landPick) pickLand(null);
-    else grid.clearPick();
-    document.getElementById('main')?.focus();
-    return true;
-  };
-  useMapKeys(letters, (act) => {
-    if (act === 'close') return closeSelection();
-    if (act === 'legend') toggleLegend();
-    else toggleDetails();
-    return true;
-  });
 
   if (mapbox.status !== 'ok' || refused) {
     const text = refused
@@ -484,166 +310,168 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   // the map: their legends make way for the operators'.
   const ownColours = (name: SideSection) =>
     byOperator === null || !['wells', 'facilities', 'pipelines', 'land'].includes(name);
-  // What a layer's colours mean, beneath its section in the Layers panel (F-427: the legend
-  // lives with its layer, no box of its own). Prices draws nothing on the map, so has none.
-  const legendOf = (name: SideSection): React.ReactNode =>
-    name === 'sales'
-      ? sales.legend()
-      : name === 'land'
-        ? land.legend()
-        : name === 'facilities'
-          ? facilities.legend()
-          : name === 'pipelines'
-            ? pipelines.legend()
-            : name === 'rigs'
-              ? rigs.legend()
-              : name === 'formations'
-                ? formations.legend(tone)
-                : name === 'geology'
-                  ? geology.legend()
-                  : name === 'wells'
-                    ? wells.legend(tone)
-                    : null;
-  const sectionOf = (name: SideSection): React.ReactNode => {
-    const open = section === name;
-    const onToggle = openOnly(name);
-    switch (name) {
-      case 'sales':
-        return sales.section({ open, onToggle, goTo });
-      case 'land':
-        return land.section({ open, onToggle });
-      case 'facilities':
-        return facilities.section({ open, onToggle });
-      case 'pipelines':
-        return pipelines.section({ open, onToggle });
-      case 'rigs':
-        return rigs.section({ open, onToggle });
-      case 'wells':
-        return wells.section({ open, onToggle, tone, goTo });
-      case 'formations':
-        return formations.section({ open, onToggle, tone });
-      case 'prices':
-        return prices.section({ open, onToggle });
-      case 'geology':
-        return geology.section({ open, onToggle });
-    }
-  };
-  const isOn = (name: SideSection): boolean => {
-    switch (name) {
-      case 'wells':
-        return wells.on;
-      case 'formations':
-        return formations.settings.on === true;
-      case 'sales':
-        return sales.settings.on === true;
-      case 'land':
-        return land.settings.on === true;
-      case 'facilities':
-        return facilities.settings.on === true;
-      case 'pipelines':
-        return pipelines.settings.on === true;
-      case 'rigs':
-        return rigs.settings.on === true;
-      case 'geology':
-        return geology.settings.on === true;
-      case 'prices':
-        return prices.settings.on === true;
-    }
-  };
+  const legends = sideOrder(section)
+    .filter(ownColours)
+    .map((name) => ({
+      name,
+      node:
+        name === 'sales'
+          ? sales.legend()
+          : name === 'land'
+            ? land.legend()
+            : name === 'facilities'
+              ? facilities.legend()
+              : name === 'pipelines'
+                ? pipelines.legend()
+                : name === 'rigs'
+                  ? rigs.legend()
+                  : name === 'formations'
+                    ? formations.legend(tone)
+                    : name === 'geology'
+                      ? geology.legend()
+                      : wells.legend(tone),
+    }));
+  // Beside the card, or at the map's edge while the card is folded.
+  const beside = folded ? 'left-3' : 'left-3 md:left-[23.25rem]';
+  // A clicked feature's panel open on the right (St37Panel, LandPanel, GridPanel and the rest).
+  const rightPanel = [kept, landPick, grid.pick, facilityPicked, pipelineOpen, rigPicked].some(
+    (open) => open !== null,
+  );
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <h1 className="sr-only">Alberta oil and gas map</h1>
-      {/* The map's tools in a row across its top (F-440, direction A): the legend's switch first,
-          so it is never pushed off a narrow phone (F-440-2-D1-03); the map's style, the other
-          services' layers and Ask the map; at the right, the details' switch. The row wraps. */}
-      <div
-        role="toolbar"
-        aria-label="Map tools"
-        className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b bg-card px-2 py-1"
-      >
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-pressed={legendShown}
-          aria-keyshortcuts={letters ? '[' : undefined}
-          onClick={toggleLegend}
-        >
-          <LayersIcon aria-hidden="true" />
-          Layers
-        </Button>
-        <SegmentedControl
-          label="Map style"
-          options={(Object.keys(BASEMAPS) as Basemap[]).map((key) => ({
-            value: key,
-            label: BASEMAPS[key].label,
-          }))}
-          value={basemap}
-          onChange={setBasemap}
-        />
-        <MapLayersButton state={layers} label="More layers" />
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={asking}
-          onClick={() => {
-            setAsking((open) => !open);
+    <div
+      className={cn(
+        'relative h-full overflow-hidden bg-muted',
+        // The map's bottom-left corner (the attribution "i") clear of the open card (F-301).
+        !folded && 'md:[--map-left-inset:22.5rem]',
+      )}
+    >
+      <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading map…</p>}>
+        <FacilityMap
+          token={mapbox.token}
+          basemap={basemap}
+          theme={theme}
+          pins={NO_PINS}
+          selectedId={null}
+          start={CANADA}
+          scale
+          paper
+          onSelect={() => undefined}
+          overlays={layers.overlays}
+          authToken={session.token}
+          st37={wellsView}
+          onSt37Hover={setHover}
+          onSt37Click={(found) => {
+            if (found) grid.clearPick();
+            setClicked(found);
           }}
-        >
-          <AskSparkle className="text-highlight" />
-          Ask the map
-        </Button>
-        {docked && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto"
-            aria-pressed={detailsShown}
-            aria-keyshortcuts={letters ? ']' : undefined}
-            disabled={selection === null}
-            onClick={toggleDetails}
-          >
-            <PanelRight aria-hidden="true" />
-            Details
-          </Button>
-        )}
-      </div>
-      <div ref={setArea} className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* The legend (F-427's Layers panel; F-440, direction A): each layer's section with its
-              own legend beneath it, gathered into groups. From 768 px a column docked on the left,
-              the map's full height; below, a card over the map. Folded, it stays mounted and is
-              only hidden, so a legend asking the server for its picture is not cut off
-              (F-427-D2-01). */}
-        <aside
-          aria-label="Layers"
-          hidden={!legendShown}
-          className="z-20 flex flex-col overflow-hidden max-md:absolute max-md:inset-y-3 max-md:left-3 max-md:w-layers max-md:max-w-[calc(100%-1.5rem)] max-md:rounded-floating max-md:bg-popover max-md:text-popover-foreground max-md:shadow-md md:w-layers md:shrink-0 md:border-r md:bg-card"
-        >
-          <div className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
-            <h2 className="grow text-base font-semibold">Layers</h2>
-            {/* Admins only; the API refuses everyone else whatever the page shows. */}
-            {admin && (
-              <Dialog>
-                <DialogTrigger asChild>
-                  <Button size="icon-sm" variant="ghost" aria-label="Map settings">
-                    <Settings aria-hidden="true" />
-                  </Button>
-                </DialogTrigger>
-                <DialogContent
-                  title="Map settings"
-                  description="The layers of the oil and gas map. Only admins see this."
-                  className="max-w-2xl"
-                >
-                  {/* The map reads its list again after each change (F-247-2-D1-03). */}
-                  <MapLayerSettings session={session} onChanged={layers.reload} />
-                </DialogContent>
-              </Dialog>
-            )}
-            <Button size="icon-sm" variant="ghost" aria-label="Hide layers" onClick={toggleLegend}>
-              <PanelLeftClose aria-hidden="true" />
+          st37Locked={locked}
+          land={landView}
+          landSales={sales.view}
+          grid={grid.view}
+          gridTownships={grid.townships}
+          onEmptyClick={grid.identify}
+          facilities={facilitiesView}
+          pipelines={pipelinesView}
+          rigs={rigs.view}
+          formations={formations.view}
+          geology={geology.view}
+          geologyTipAt={geology.tipAt}
+          onLandClick={pickLand}
+          onLandHover={setLandHover}
+          landHover={hoverShape}
+          hoverBox={
+            hover ? (
+              <St37Tip hover={hover} byUwi={wells.byUwi} legsOf={wells.legsOf} />
+            ) : landHover?.startsWith('facility:') ? (
+              <FacilityTip facility={facilities.byKey.get(landHover) ?? null} />
+            ) : landHover?.startsWith('pipeline:') ? (
+              <PipelineTip pipeline={pipelines.byKey.get(landHover) ?? null} />
+            ) : landHover?.startsWith('rig:') ? (
+              <RigTip move={rigs.byKey.get(landHover) ?? null} />
+            ) : (
+              <LandTip landKey={landHover} land={land} sales={sales} />
+            )
+          }
+          fitTo={fitTo}
+          onViewChange={(bbox, zoom) => {
+            camera.current = bbox;
+            layers.onViewChange(bbox, zoom);
+            wells.onViewChange(bbox);
+            land.onViewChange(bbox, zoom);
+            sales.onViewChange(bbox, zoom);
+            grid.onViewChange(bbox, zoom);
+            facilities.onViewChange(bbox, zoom);
+            pipelines.onViewChange(bbox, zoom);
+            rigs.onViewChange(bbox, zoom);
+          }}
+          onOverlayClick={layers.setPicked}
+          onLayersStale={layers.onStale}
+          layersRetry={layers.retry}
+          onTokenRefused={() => {
+            setRefused(true);
+          }}
+        />
+        {/* Shown with the map itself, so it never covers the loading message (F-238-R1-02). */}
+        {folded ? (
+          <div className="absolute top-3 left-3 z-20 flex items-center gap-2 rounded-card border bg-card/95 py-1.5 pr-1.5 pl-3 shadow-xs">
+            <span className="text-sm font-semibold">Alberta oil and gas</span>
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label="Show the menu"
+              onClick={() => {
+                setFolded(false);
+              }}
+            >
+              <Plus aria-hidden="true" />
             </Button>
           </div>
-          <div className="flex min-h-0 grow flex-col overflow-y-auto">
-            <div className="flex flex-col gap-3 px-4 py-3">
+        ) : (
+          <aside
+            aria-label="Map menu"
+            // Flush with the page's left edge, top and bottom (the owner, 2026-11-24, F-305).
+            className="absolute inset-y-0 left-0 z-20 flex w-[22.5rem] max-w-full flex-col overflow-y-auto border-r bg-card/95 shadow-md"
+          >
+            <div className="flex flex-col gap-3 px-4 pt-4 pb-4">
+              <div className="flex items-center gap-2">
+                <span className={`${SIDE_LABEL} grow`}>Oil and gas</span>
+                {/* Admins only; the API refuses everyone else whatever the page shows. */}
+                {admin && (
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button size="sm" variant="outline">
+                        <Settings aria-hidden="true" />
+                        Settings
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent
+                      title="Map settings"
+                      description="The layers of the oil and gas map. Only admins see this."
+                      className="max-w-2xl"
+                    >
+                      {/* The map reads its list again after each change (F-247-2-D1-03). */}
+                      <MapLayerSettings session={session} onChanged={layers.reload} />
+                    </DialogContent>
+                  </Dialog>
+                )}
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  aria-label="Hide the menu"
+                  onClick={() => {
+                    setFolded(true);
+                  }}
+                >
+                  <Minus aria-hidden="true" />
+                </Button>
+              </div>
+              <div>
+                <h1 className="text-xl font-semibold tracking-tight">Alberta oil and gas</h1>
+                <p className="text-[0.8125rem] text-muted-foreground">
+                  Crown land sales, who holds the land, wells, rigs and production
+                </p>
+              </div>
               <OperatorPicker
                 organizationId={session.organization.id}
                 token={session.token}
@@ -662,48 +490,29 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                   onChange={setColourBy}
                 />
               </div>
-              {byOperator !== null && (
-                <div role="group" aria-label="Operators in view" className="text-xs">
-                  <p className={SIDE_LABEL}>Operators in view</p>
-                  {byOperator.length === 0 ? (
-                    <p className="mt-1.5 text-muted-foreground">
-                      None yet: switch on wells, facilities or pipelines, and zoom in.
-                    </p>
-                  ) : (
-                    <ul className="mt-2 flex flex-col gap-1">
-                      {[...byOperator, null].map((o) => (
-                        <li key={o?.key ?? 'other'} className="flex items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="size-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: o?.colour ?? OPERATOR_OTHER }}
-                          />
-                          <span className="grow truncate">{o?.name ?? 'Every other operator'}</span>
-                          {o && (
-                            <span className="text-muted-foreground tabular-nums">
-                              {o.count.toLocaleString('en-CA')}
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {land.view !== null && (
-                    <p className="mt-1.5 text-muted-foreground">
-                      Crown land by its holder’s name, matched to the operators by name.
-                    </p>
-                  )}
-                </div>
-              )}
-              <Fold label="Jump to">
+              <div className="flex flex-wrap items-center gap-2">
+                <MapLayersButton state={layers} />
+                <SegmentedControl
+                  label="Map style"
+                  options={(Object.keys(BASEMAPS) as Basemap[]).map((key) => ({
+                    value: key,
+                    label: BASEMAPS[key].label,
+                  }))}
+                  value={basemap}
+                  onChange={setBasemap}
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <p className={SIDE_LABEL}>Jump to</p>
                 <div className="grid grid-cols-2 gap-2">
                   <JumpButton
                     title="Next sale"
                     note={
                       sales.nextSale
-                        ? `${saleDay(sales.nextSale.date)}, ${sales.nextSale.parcels.toLocaleString('en-CA')} ${sales.nextSale.parcels === 1 ? 'parcel' : 'parcels'}`
+                        ? `${saleDay(sales.nextSale.date)} · ${sales.nextSale.parcels.toLocaleString('en-CA')} ${sales.nextSale.parcels === 1 ? 'parcel' : 'parcels'}`
                         : 'none posted'
                     }
+                    mark={<span className="size-2 rounded-full bg-[#d9541e]" />}
                     disabled={sales.nextSale === null}
                     onClick={() => {
                       if (!sales.nextSale) return;
@@ -715,9 +524,10 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                     title="Last sale"
                     note={
                       sales.lastSale
-                        ? `${saleDay(sales.lastSale.date)}, ${sales.lastSale.sold.toLocaleString('en-CA')} sold`
+                        ? `${saleDay(sales.lastSale.date)} · ${sales.lastSale.sold.toLocaleString('en-CA')} sold`
                         : 'none held'
                     }
+                    mark={<CircleCheck className="size-3.5 text-[#d9541e]" />}
                     disabled={sales.lastSale === null}
                     onClick={() => {
                       if (!sales.lastSale) return;
@@ -725,11 +535,14 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                       sales.showSale(sales.lastSale.date, goTo);
                     }}
                   />
+                </div>
+                <div className="flex flex-wrap gap-2">
                   {Object.values(LAND_RIGHTS).map((play) => (
                     <JumpButton
                       key={play.key}
                       title={play.name}
                       note="past year"
+                      mark={<Waves className="size-3.5 text-muted-foreground" />}
                       onClick={() => {
                         setSection('sales');
                         sales.showPastYear(play.key);
@@ -743,293 +556,271 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                     />
                   ))}
                 </div>
-              </Fold>
-            </div>
-            {LAYER_GROUPS.map((group) => (
-              <LayerGroup
-                key={group.title}
-                title={group.title}
-                open={groupShown(group)}
-                onToggle={() => {
-                  toggleGroup(group);
-                }}
-                on={group.sections.filter(isOn).length}
-                of={group.sections.length}
-              >
-                {group.sections.map((name) => {
-                  const legend = ownColours(name) ? legendOf(name) : null;
-                  return (
-                    <div key={name}>
-                      {sectionOf(name)}
-                      {legend !== null && legend !== undefined && legend !== false && (
-                        <div className="px-4 pb-2 pl-13 text-xs">{legend}</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </LayerGroup>
-            ))}
-            {/* The township grid and the other services' layers that are on (F-271, F-139). */}
-            <LayerGroup
-              title="Reference"
-              open={referenceOpen}
-              onToggle={() => {
-                setReferenceOpen((before) => !before);
-              }}
-              on={(grid.on ? 1 : 0) + layers.layers.filter((l) => layers.chosen.has(l.id)).length}
-              of={1 + layers.layers.length}
-            >
-              <div className="flex flex-col gap-3 px-4 pt-1 pb-3 pl-10 text-xs">
-                <div>{grid.legend()}</div>
-                <MapLayersLegend state={layers} />
               </div>
-            </LayerGroup>
-          </div>
-          {/* What each layer shows, how current it is and its warnings (F-307). No licence or
-                terms wording (F-424). */}
-          <div className="shrink-0 border-t px-4 py-2.5 text-xs">
-            <Dialog>
-              <DialogTrigger asChild>
-                <button
-                  type="button"
-                  className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                >
-                  About the data
-                  {updated ? `, updated ${formatAlberta(updated, { weekday: false })}` : ''}
-                </button>
-              </DialogTrigger>
-              <DialogContent
-                title="About the map's data"
-                description="What each layer shows, how current it is, and what to keep in mind."
-                className="max-w-2xl"
+            </div>
+            {sales.section({ open: section === 'sales', onToggle: openOnly('sales'), goTo })}
+            {land.section({ open: section === 'land', onToggle: openOnly('land') })}
+            {facilities.section({
+              open: section === 'facilities',
+              onToggle: openOnly('facilities'),
+            })}
+            {pipelines.section({
+              open: section === 'pipelines',
+              onToggle: openOnly('pipelines'),
+            })}
+            {rigs.section({ open: section === 'rigs', onToggle: openOnly('rigs') })}
+            {wells.section({
+              open: section === 'wells',
+              onToggle: openOnly('wells'),
+              tone,
+              goTo,
+            })}
+            {formations.section({
+              open: section === 'formations',
+              onToggle: openOnly('formations'),
+              tone,
+            })}
+            {prices.section({ open: section === 'prices', onToggle: openOnly('prices') })}
+            {geology.section({ open: section === 'geology', onToggle: openOnly('geology') })}
+            {/* Ask the map at the menu's foot (the owner, 2026-11-24, F-306): a small pill
+                (F-307) whose outline is traced in the accent colour every few seconds (F-308); it
+                slides its panel out beside the menu. */}
+            <div className="sticky bottom-0 mt-auto flex justify-center border-t bg-card/95 py-2.5">
+              <button
+                type="button"
+                aria-expanded={asking}
+                onClick={() => {
+                  setAsking((open) => !open);
+                }}
+                className={cn(
+                  'relative flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] font-medium shadow-xs transition hover:-translate-y-px hover:shadow-sm',
+                  asking ? 'bg-muted' : 'bg-card',
+                )}
+                style={{ borderColor: `${SIDE_ACCENT}40` }}
               >
-                <div className="flex max-h-[60vh] flex-col gap-1.5 overflow-y-auto text-xs text-muted-foreground">
-                  {sales.about()}
-                  {land.about()}
-                  {wells.about()}
-                  {facilities.about()}
-                  {pipelines.about()}
-                  {rigs.about()}
-                  {formations.about()}
-                  {grid.about()}
-                  {prices.about()}
-                  {geology.about()}
-                </div>
-              </DialogContent>
-            </Dialog>
-          </div>
-        </aside>
-        {/* The map takes the room the columns leave, and redraws when it changes. */}
-        <div className="relative min-w-0 flex-1 overflow-hidden bg-muted">
-          <DetailsDock value={docked ? dock : null}>
-            <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading map…</p>}>
-              <FacilityMap
-                token={mapbox.token}
-                basemap={basemap}
-                theme={theme}
-                pins={NO_PINS}
-                selectedId={null}
-                start={CANADA}
-                scale
-                paper
-                onSelect={() => undefined}
-                overlays={layers.overlays}
-                authToken={session.token}
-                st37={wellsView}
-                onSt37Hover={setHover}
-                onSt37Click={(found) => {
-                  if (found) {
-                    grid.clearPick();
-                    setClicks((n) => n + 1);
-                  }
-                  setClicked(found);
-                }}
-                st37Locked={locked}
-                land={landView}
-                landSales={sales.view}
-                grid={grid.view}
-                gridTownships={grid.townships}
-                onEmptyClick={grid.identify}
-                facilities={facilitiesView}
-                pipelines={pipelinesView}
-                rigs={rigs.view}
-                formations={formations.view}
-                geology={geology.view}
-                geologyTipAt={geology.tipAt}
-                onLandClick={(pick) => {
-                  if (pick) setClicks((n) => n + 1);
-                  pickLand(pick);
-                }}
-                onLandHover={setLandHover}
-                landHover={hoverShape}
-                hoverBox={
-                  hover ? (
-                    <St37Tip hover={hover} byUwi={wells.byUwi} legsOf={wells.legsOf} />
-                  ) : landHover?.startsWith('facility:') ? (
-                    <FacilityTip facility={facilities.byKey.get(landHover) ?? null} />
-                  ) : landHover?.startsWith('pipeline:') ? (
-                    <PipelineTip pipeline={pipelines.byKey.get(landHover) ?? null} />
-                  ) : landHover?.startsWith('rig:') ? (
-                    <RigTip move={rigs.byKey.get(landHover) ?? null} />
-                  ) : (
-                    <LandTip landKey={landHover} land={land} sales={sales} />
-                  )
-                }
-                fitTo={fitTo}
-                onViewChange={(bbox, zoom) => {
-                  camera.current = bbox;
-                  layers.onViewChange(bbox, zoom);
-                  wells.onViewChange(bbox);
-                  land.onViewChange(bbox, zoom);
-                  sales.onViewChange(bbox, zoom);
-                  grid.onViewChange(bbox, zoom);
-                  facilities.onViewChange(bbox, zoom);
-                  pipelines.onViewChange(bbox, zoom);
-                  rigs.onViewChange(bbox, zoom);
-                }}
-                onOverlayClick={layers.setPicked}
-                onLayersStale={layers.onStale}
-                layersRetry={layers.retry}
-                onTokenRefused={() => {
-                  setRefused(true);
-                }}
-              />
-            </Suspense>
-            {/* The Ask the map panel (F-306): at the map's left edge, beside the legend. */}
-            {asking && (
-              <AskMapBar
-                autoFocus
-                // Its foot clear of the base map's logo and credit, which Mapbox's terms require
-                // (F-427-R1-01).
-                className="absolute top-3 bottom-16 left-3 z-30 w-96 max-w-[calc(100%-1.5rem)] animate-drawer-in"
-                onClose={() => {
-                  setAsking(false);
-                }}
-                askClaude={(text) =>
-                  sendJson<MapAskAnswer>(
-                    `/petroleum/ask?organization_id=${encodeURIComponent(session.organization.id)}`,
-                    session.token,
-                    'POST',
-                    { text },
-                  )
-                }
-                onApply={(settings, place) => {
-                  setBefore(snapshot());
-                  // A place named moves the map last, over a play's area.
-                  applyAll(place ? { ...settings, camera: place.bounds } : settings);
-                }}
-                canUndo={before !== null}
-                onUndo={() => {
-                  if (before) applyAll(before);
-                  setBefore(null);
-                }}
-              />
-            )}
-            {/* Below the zoom buttons and the distance bar, top right (F-139, F-301). */}
-            <MapLayersPanel state={layers} side="right" className="md:top-28" />
-            <LandPanel
-              // A panel of its own for each click: it starts on the first piece of land under it.
-              key={landPick ? `land:${landPick.keys.join(',')}` : 'land'}
-              pick={kept || facilityPicked || pipelineOpen || rigPicked ? null : landPick}
-              land={land}
-              sales={sales}
-              goTo={goTo}
-              onClose={() => {
-                pickLand(null);
-              }}
-            />
-            {/* A square of the grid a click on nothing else named (F-271). */}
-            {!kept && !landPick && (
-              <GridPanel pick={grid.pick} goTo={goTo} onClose={grid.clearPick} />
-            )}
-            <FacilityPanel
-              facility={kept ? null : facilityPicked}
-              fileDate={facilities.fileDate}
-              goTo={goTo}
-              onClose={() => {
-                pickLand(null);
-              }}
-            />
-            <PipelinePanel
-              key={pipelineOpen ? pipelineOpen.key : 'pipeline'}
-              pipeline={kept ? null : pipelineOpen}
-              member={{ organizationId: session.organization.id, token: session.token }}
-              fileDate={pipelines.fileDate}
-              goTo={goTo}
-              onClose={() => {
-                pickLand(null);
-              }}
-            />
-            <RigPanel
-              move={kept ? null : rigPicked}
-              movesOf={rigs.movesOf}
-              goTo={goTo}
-              onClose={() => {
-                pickLand(null);
-              }}
-            />
-            <St37Panel
-              // A panel of its own for each click: the leg clicked is the one it starts on (F-258).
-              key={kept ? `${kept.uwis[0] ?? ''}@${String(kept.x)},${String(kept.y)}` : 'well'}
-              pick={kept}
-              onClose={() => {
-                setClicked(null);
-              }}
-              byUwi={clickedWells}
-              legsOf={clickedLegs}
-              member={{ organizationId: session.organization.id, token: session.token }}
-              goTo={goTo}
-            />
-            <PickedFeatureCard state={layers} token={session.token} className="left-3" />
-          </DetailsDock>
-        </div>
-        {/* What is selected (F-440, direction A): a column docked on the right from 768 px, the
-            panels drawn into it. Not there while it holds nothing. */}
-        <div
-          ref={setDock}
-          hidden={!detailsShown}
-          className="hidden w-details shrink-0 flex-col overflow-hidden border-l bg-card empty:hidden md:flex"
+                <svg
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-px size-[calc(100%+2px)] overflow-visible"
+                >
+                  <rect
+                    x="0.75"
+                    y="0.75"
+                    rx="16"
+                    ry="16"
+                    pathLength={100}
+                    className="animate-trace [width:calc(100%-1.5px)] [height:calc(100%-1.5px)]"
+                    fill="none"
+                    stroke={SIDE_ACCENT}
+                    strokeWidth={1.5}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <AskSparkle className="size-3.5" style={{ color: SIDE_ACCENT }} />
+                Ask the map
+              </button>
+            </div>
+          </aside>
+        )}
+      </Suspense>
+      {/* The Ask the map panel, sliding out from behind the menu (F-306); over the map on a
+          phone, where the menu takes the width. */}
+      {asking && !folded && (
+        <AskMapBar
+          autoFocus
+          className="absolute inset-y-0 left-0 z-30 w-[24rem] max-w-full animate-drawer-in md:left-[22.5rem] md:z-[15]"
+          onClose={() => {
+            setAsking(false);
+          }}
+          askClaude={(text) =>
+            sendJson<MapAskAnswer>(
+              `/petroleum/ask?organization_id=${encodeURIComponent(session.organization.id)}`,
+              session.token,
+              'POST',
+              { text },
+            )
+          }
+          onApply={(settings, place) => {
+            setBefore(snapshot());
+            // A place named moves the map last, over a play's area.
+            applyAll(place ? { ...settings, camera: place.bounds } : settings);
+          }}
+          canUndo={before !== null}
+          onUndo={() => {
+            if (before) applyAll(before);
+            setBefore(null);
+          }}
         />
+      )}
+      {/* Below the zoom buttons and the distance bar, top right (F-139, F-301). */}
+      <MapLayersPanel state={layers} side="right" className="md:top-28" />
+      <LandPanel
+        // A panel of its own for each click: it starts on the first piece of land under it.
+        key={landPick ? `land:${landPick.keys.join(',')}` : 'land'}
+        pick={kept || facilityPicked || pipelineOpen || rigPicked ? null : landPick}
+        land={land}
+        sales={sales}
+        goTo={goTo}
+        onClose={() => {
+          pickLand(null);
+        }}
+      />
+      {/* A square of the grid a click on nothing else named (F-271). */}
+      {!kept && !landPick && <GridPanel pick={grid.pick} goTo={goTo} onClose={grid.clearPick} />}
+      <FacilityPanel
+        facility={kept ? null : facilityPicked}
+        fileDate={facilities.fileDate}
+        goTo={goTo}
+        onClose={() => {
+          pickLand(null);
+        }}
+      />
+      <PipelinePanel
+        key={pipelineOpen ? pipelineOpen.key : 'pipeline'}
+        pipeline={kept ? null : pipelineOpen}
+        member={{ organizationId: session.organization.id, token: session.token }}
+        fileDate={pipelines.fileDate}
+        goTo={goTo}
+        onClose={() => {
+          pickLand(null);
+        }}
+      />
+      <RigPanel
+        move={kept ? null : rigPicked}
+        movesOf={rigs.movesOf}
+        goTo={goTo}
+        onClose={() => {
+          pickLand(null);
+        }}
+      />
+      <St37Panel
+        // A panel of its own for each click: the leg clicked is the one it starts on (F-258).
+        key={kept ? `${kept.uwis[0] ?? ''}@${String(kept.x)},${String(kept.y)}` : 'well'}
+        pick={kept}
+        onClose={() => {
+          setClicked(null);
+        }}
+        byUwi={wells.byUwi}
+        legsOf={wells.legsOf}
+        member={{ organizationId: session.organization.id, token: session.token }}
+        goTo={goTo}
+      />
+      <PickedFeatureCard state={layers} token={session.token} className={beside} />
+      {/* One legend, bottom right, its foot level with the card's (the owner, 2026-11-24,
+          F-301): what the open section's colours mean first, then the other sections', then the
+          map layers that are on. It moves left of the Layers panel or a clicked feature's panel
+          rather than sit under them, and with many layers on it scrolls within the space it has
+          (F-247-2-R13-02). Always there: the township grid's switch is in it (F-271). */}
+      <div
+        role="group"
+        aria-label="Legend"
+        className={cn(
+          'absolute z-10 flex max-h-[calc(100%-9rem)] w-64 max-w-[calc(100%-1.5rem)] flex-col overflow-y-auto border bg-card/95 text-xs shadow-xs',
+          // Flush in the bottom-right corner (the owner, 2026-11-24, F-305); beside a panel on
+          // the right, it moves left of it rather than sit under it.
+          rightPanel
+            ? 'right-3 bottom-3 rounded-card md:right-[27.75rem]'
+            : layers.panelOpen
+              ? 'right-3 bottom-3 rounded-card md:right-[19.5rem]'
+              : 'right-0 bottom-0 rounded-tl-card border-r-0 border-b-0',
+          !folded && 'hidden md:flex',
+          // On a phone a clicked shape's details take the bottom of the map (F-247-2-R3-02).
+          layers.picked !== null && 'max-md:hidden',
+        )}
+      >
+        <button
+          type="button"
+          aria-expanded={legendOpen}
+          aria-label={legendOpen ? 'Hide the legend' : 'Show the legend'}
+          onClick={() => {
+            setLegendOpen((before) => !before);
+          }}
+          className={cn(
+            'z-10 rounded-sm px-1.5 leading-none text-muted-foreground hover:bg-muted hover:text-foreground',
+            legendOpen ? 'absolute top-2.5 right-2' : 'flex items-center gap-2 p-2.5',
+          )}
+        >
+          {legendOpen ? '−' : 'Legend +'}
+        </button>
+        {legendOpen && (
+          <div className="flex flex-col divide-y [&>*]:px-3 [&>*]:py-2.5">
+            {byOperator !== null && (
+              <div role="group" aria-label="Operators in view">
+                <p className="font-medium text-foreground">Operators in view</p>
+                {byOperator.length === 0 ? (
+                  <p className="mt-1.5 text-muted-foreground">
+                    None yet: switch on wells, facilities or pipelines, and zoom in.
+                  </p>
+                ) : (
+                  <ul className="mt-2 flex flex-col gap-1">
+                    {[...byOperator, null].map((o) => (
+                      <li key={o?.key ?? 'other'} className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: o?.colour ?? OPERATOR_OTHER }}
+                        />
+                        <span className="grow truncate">{o?.name ?? 'Every other operator'}</span>
+                        {o && (
+                          <span className="text-muted-foreground tabular-nums">
+                            {o.count.toLocaleString('en-CA')}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {land.view !== null && (
+                  <p className="mt-1.5 text-muted-foreground">
+                    Crown land by its holder’s name, matched to the operators by name.
+                  </p>
+                )}
+              </div>
+            )}
+            {legends.map(
+              (legend) => legend.node !== null && <div key={legend.name}>{legend.node}</div>,
+            )}
+            <MapLayersLegend state={layers} />
+            <div>{grid.legend()}</div>
+            {/* What each layer shows, how current it is and its warnings (F-307: out of the
+                menu). No licence or terms wording (F-424); the layer list takes this over when
+                the map is rebuilt (F-427). */}
+            <div>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <button
+                    type="button"
+                    className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  >
+                    About the data
+                    {updated ? ` · updated ${formatAlberta(updated, { weekday: false })}` : ''}
+                  </button>
+                </DialogTrigger>
+                <DialogContent
+                  title="About the map's data"
+                  description="What each layer shows, how current it is, and what to keep in mind."
+                  className="max-w-2xl"
+                >
+                  <div className="flex max-h-[60vh] flex-col gap-1.5 overflow-y-auto text-xs text-muted-foreground">
+                    {sales.about()}
+                    {land.about()}
+                    {wells.about()}
+                    {facilities.about()}
+                    {pipelines.about()}
+                    {rigs.about()}
+                    {formations.about()}
+                    {grid.about()}
+                    {prices.about()}
+                    {geology.about()}
+                  </div>
+                </DialogContent>
+              </Dialog>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 }
-
-/** The width an element has, watched; null where it cannot be watched. */
-function useWidth(element: HTMLElement | null): number | null {
-  const [width, setWidth] = useState<number | null>(null);
-  useEffect(() => {
-    if (!element || typeof ResizeObserver !== 'function') return;
-    const watcher = new ResizeObserver(() => {
-      setWidth(element.clientWidth);
-    });
-    // It reports the first size as soon as it watches.
-    watcher.observe(element);
-    return () => {
-      watcher.disconnect();
-    };
-  }, [element]);
-  return width;
-}
-
-/**
- * The least width for both columns and a map between them: the legend's and the details' widths,
- * read from their tokens (17 and 20 rem as drawn, F-440-2-R1-05), and 22 rem of map.
- */
-function bothColumnsPx(): number {
-  const root = getComputedStyle(document.documentElement);
-  const rem = parseFloat(root.fontSize) || 16;
-  const width = (token: string, fallback: number) => {
-    const value = root.getPropertyValue(token).trim();
-    const number = parseFloat(value);
-    if (!Number.isFinite(number)) return fallback * rem;
-    return value.endsWith('px') ? number : number * rem;
-  };
-  return width('--spacing-layers', 17) + width('--spacing-details', 20) + MAP_LEAST_REM * rem;
-}
-
-/** The least width the map keeps between the two columns. */
-const MAP_LEAST_REM = 22;
 
 type SideSection =
   | 'sales'
@@ -1042,22 +833,25 @@ type SideSection =
   | 'prices'
   | 'geology';
 
-interface LayerGroupDef {
-  title: string;
-  sections: SideSection[];
+/** The sections' legends in order: the open one first, the rest as the card lists them. */
+export function sideOrder(open: SideSection | null): SideSection[] {
+  // Prices draws nothing on the map, so it has no legend: never among them.
+  const all: SideSection[] = [
+    'sales',
+    'land',
+    'facilities',
+    'pipelines',
+    'rigs',
+    'wells',
+    'formations',
+    'geology',
+  ];
+  return open === null || !all.includes(open)
+    ? all
+    : [open, ...all.filter((name) => name !== open)];
 }
 
-/** The Layers panel's groups, by subject (F-427; Felt: layers grouped and folded). */
-export const LAYER_GROUPS: readonly LayerGroupDef[] = [
-  { title: 'Wells and licences', sections: ['wells', 'formations'] },
-  { title: 'Land', sections: ['sales', 'land'] },
-  { title: 'Facilities and pipelines', sections: ['facilities', 'pipelines'] },
-  { title: 'Drilling', sections: ['rigs'] },
-  { title: 'Geology', sections: ['geology'] },
-  { title: 'Prices', sections: ['prices'] },
-];
-
-/** Whether the Layers panel starts hidden: on a screen too narrow to show it beside the map. */
+/** Whether the card starts folded: on a screen too narrow to show it beside the map. */
 function startsFolded(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
 }
@@ -1066,11 +860,13 @@ function startsFolded(): boolean {
 function JumpButton({
   title,
   note,
+  mark,
   disabled,
   onClick,
 }: {
   title: string;
   note: string;
+  mark: React.ReactNode;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -1079,9 +875,14 @@ function JumpButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex flex-col items-start rounded-control border bg-card px-3 py-2 text-left transition-colors duration-(--duration-instant) hover:bg-accent disabled:opacity-60 disabled:hover:bg-card"
+      className="flex flex-col items-start rounded-lg border bg-card px-3 py-2 text-left shadow-xs hover:bg-muted disabled:opacity-60 disabled:hover:bg-card"
     >
-      <span className="text-dense font-medium">{title}</span>
+      <span className="flex items-center gap-1.5 text-sm font-semibold">
+        <span aria-hidden="true" className="flex items-center">
+          {mark}
+        </span>
+        {title}
+      </span>
       <span className="text-xs text-muted-foreground">{note}</span>
     </button>
   );

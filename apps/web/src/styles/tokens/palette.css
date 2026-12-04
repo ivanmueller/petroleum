@@ -6,110 +6,46 @@
  * and another for the dark theme. Changing a ramp here changes every role built on it.
  *
  * Values are OKLCH (lightness 0–1, chroma, hue): equal steps look equally far apart, which keeps
- * the ramps even and the contrast predictable. The older ramps, apart from leaf and coral, match Tailwind CSS v4's
+ * the ramps even and the contrast predictable. Apart from slate, leaf and coral, they match Tailwind CSS v4's
  * palette (MIT), so they are well tested. tokens.test.ts checks text contrast against WCAG AA
  * for every role.
  *
- * The design system of F-436 adds ink (the neutral), petrol (the accent), the four status
- * ramps and the eight data colours. The older ramps below them (blue to indigo) serve only the
- * other platform's copied screens (bids, offers, grain families, Claude's drafts) until step 2
- * of the plan removes them.
+ * There is no brand colour yet. When one is chosen, add its ramp here and point roles at it in
+ * themes.css; the neutral and status ramps stay as they are.
  */
 :root {
   --white: oklch(1 0 0);
   --black: oklch(0 0 0);
 
-  /*
-   * Ink: the neutral of the whole interface (F-436). A grey with a faint blue-ink cast (hue
-   * 255), so white panels sit cleanly on the page and the map's colours stay the loudest thing on
-   * screen. Light theme: 0 to 300 for surfaces and lines, 500 and darker for text. Night theme:
-   * 950 to 800 for surfaces, 400 and lighter for text.
-   */
-  --ink-25: oklch(0.988 0.002 255);
-  --ink-50: oklch(0.972 0.003 255);
-  --ink-100: oklch(0.952 0.004 255);
-  --ink-150: oklch(0.93 0.005 255);
-  --ink-200: oklch(0.905 0.006 255);
-  --ink-300: oklch(0.86 0.008 255);
-  --ink-400: oklch(0.72 0.011 255);
-  --ink-500: oklch(0.565 0.013 255);
-  --ink-600: oklch(0.5 0.014 255);
-  --ink-700: oklch(0.41 0.015 255);
-  --ink-800: oklch(0.31 0.015 255);
-  --ink-850: oklch(0.265 0.015 255);
-  --ink-900: oklch(0.225 0.014 255);
-  --ink-925: oklch(0.2 0.013 255);
-  --ink-950: oklch(0.175 0.012 255);
-
-  /* Petrol: the one accent (F-436), kept for links, switches and boxes that are on, the edge of
-     what is selected, and the keyboard focus ring. Also the ramp for amounts on a map or chart. */
-  --petrol-50: oklch(0.972 0.014 240);
-  --petrol-100: oklch(0.94 0.03 240);
-  --petrol-200: oklch(0.88 0.06 240);
-  --petrol-300: oklch(0.78 0.09 240);
-  --petrol-400: oklch(0.68 0.11 240);
-  --petrol-500: oklch(0.58 0.125 240);
-  --petrol-600: oklch(0.5 0.12 240);
-  --petrol-700: oklch(0.43 0.1 240);
-  --petrol-800: oklch(0.36 0.08 240);
-
-  /* The status ramps (F-436), built at the same lightness steps so no status shouts louder
-     than another: pine (success), amber (caution), ember (warning), brick (danger). */
-  --pine-50: oklch(0.97 0.018 152);
-  --pine-200: oklch(0.88 0.06 152);
-  --pine-300: oklch(0.8 0.09 152);
-  --pine-400: oklch(0.76 0.12 152);
-  --pine-500: oklch(0.66 0.12 152);
-  --pine-600: oklch(0.56 0.12 152);
-  --pine-700: oklch(0.49 0.12 152);
-  --pine-800: oklch(0.42 0.12 152);
-  --amber-50: oklch(0.97 0.019 75);
-  --amber-200: oklch(0.88 0.065 75);
-  --amber-300: oklch(0.8 0.098 75);
-  --amber-400: oklch(0.76 0.13 75);
-  --amber-500: oklch(0.66 0.13 75);
-  --amber-600: oklch(0.56 0.13 75);
-  --amber-700: oklch(0.49 0.13 75);
-  --amber-800: oklch(0.42 0.13 75);
-  --ember-50: oklch(0.97 0.022 48);
-  --ember-200: oklch(0.88 0.075 48);
-  --ember-300: oklch(0.8 0.112 48);
-  --ember-400: oklch(0.76 0.15 48);
-  --ember-500: oklch(0.66 0.15 48);
-  --ember-600: oklch(0.56 0.15 48);
-  --ember-700: oklch(0.49 0.15 48);
-  --ember-800: oklch(0.42 0.15 48);
-  --brick-50: oklch(0.97 0.026 25);
-  --brick-200: oklch(0.88 0.085 25);
-  --brick-300: oklch(0.8 0.128 25);
-  --brick-400: oklch(0.76 0.17 25);
-  --brick-500: oklch(0.66 0.17 25);
-  --brick-600: oklch(0.56 0.17 25);
-  --brick-700: oklch(0.49 0.17 25);
-  --brick-800: oklch(0.42 0.17 25);
+  /* Neutral grey, with no tint: the light theme is built from it. */
+  --gray-50: oklch(0.985 0 0);
+  --gray-100: oklch(0.97 0 0);
+  --gray-200: oklch(0.922 0 0);
+  --gray-300: oklch(0.87 0 0);
+  --gray-400: oklch(0.708 0 0);
+  --gray-500: oklch(0.556 0 0);
+  --gray-600: oklch(0.439 0 0);
+  --gray-700: oklch(0.371 0 0);
+  --gray-800: oklch(0.269 0 0);
+  --gray-900: oklch(0.205 0 0);
+  --gray-950: oklch(0.145 0 0);
 
   /*
-   * Data colours (F-436): eight categories in a fixed order, for map layers and chart series.
-   * Checked for colour-blind separation between neighbours and for normal vision, light against
-   * white and night against the dark surface. A ninth category is "Other", in ink grey. Never a
-   * status colour.
+   * Slate: a cool blue-grey, the night theme's surfaces. Built for this app from the owner's
+   * reference (a dark map dashboard): 900 is its panel colour (#252c36), 800 its raised card
+   * (#313842), 700 its map land (#3c4652). Same hue throughout, so the steps stay even.
    */
-  --category-1: oklch(0.53 0.13 252);
-  --category-2: oklch(0.66 0.16 52);
-  --category-3: oklch(0.6 0.11 192);
-  --category-4: oklch(0.5 0.12 38);
-  --category-5: oklch(0.72 0.13 85);
-  --category-6: oklch(0.55 0.18 350);
-  --category-7: oklch(0.63 0.14 128);
-  --category-8: oklch(0.48 0.15 295);
-  --category-night-1: oklch(0.64 0.13 252);
-  --category-night-2: oklch(0.69 0.15 52);
-  --category-night-3: oklch(0.68 0.11 192);
-  --category-night-4: oklch(0.56 0.12 32);
-  --category-night-5: oklch(0.695 0.13 88);
-  --category-night-6: oklch(0.65 0.17 350);
-  --category-night-7: oklch(0.69 0.14 128);
-  --category-night-8: oklch(0.62 0.14 295);
+  --slate-50: oklch(0.984 0.003 257.3);
+  --slate-100: oklch(0.967 0.006 257.3);
+  --slate-200: oklch(0.925 0.01 257.3);
+  --slate-300: oklch(0.865 0.014 257.3);
+  --slate-400: oklch(0.775 0.018 257.3);
+  --slate-500: oklch(0.62 0.021 257.3);
+  --slate-600: oklch(0.5 0.022 257.3);
+  --slate-700: oklch(0.39 0.024 257.3);
+  --slate-800: oklch(0.338 0.021 257.3);
+  --slate-900: oklch(0.291 0.021 257.3);
+  --slate-950: oklch(0.245 0.019 257.3);
 
   /* Blue: information, links, focus. */
   --blue-50: oklch(0.97 0.014 254.604);

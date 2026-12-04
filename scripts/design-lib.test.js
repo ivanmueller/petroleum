@@ -280,7 +280,8 @@ test('the real token style sheet gives every family something to compare with', 
     tokens.faces.includes('IBM Plex Sans Variable') && tokens.faces.includes('IBM Plex Mono'),
   );
   assert.ok(tokens.type.every((t) => t.lineHeight !== null));
-  assert.ok(tokens.radii.some((r) => r.name === 'control' && r.px === 4));
-  assert.ok(tokens.layout.some((l) => l.name === 'layers' && l.px === 272));
+  // The token sheet as F-457 restored it (apps/web before 2026-12-03).
+  assert.ok(tokens.radii.some((r) => r.name === 'base' && r.px === 8));
+  assert.ok(tokens.layout.some((l) => l.name === 'sidebar' && l.px === 240));
   assert.ok(tokens.colours.some((c) => c.name === 'card' && c.variable === '--card'));
 });

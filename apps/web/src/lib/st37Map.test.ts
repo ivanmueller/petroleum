@@ -7,11 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { DETAIL_FULL, DETAIL_GONE, fadeIn } from './mapDetail';
 import {
   highlightSt37,
-  mergeWellLegs,
   ST37_HOVER_FROM,
   ST37_LAYERS,
   st37Features,
-  st37Legs,
   st37ZoneFeatures,
   syncSt37,
   type St37MapWell,
@@ -305,18 +303,5 @@ describe('syncSt37', () => {
     syncSt37(map, { ...view, zones: null }, 'light');
     expect(sources.has('st37-zones')).toBe(false);
     expect(layers.has(ST37_LAYERS.zones)).toBe(false);
-  });
-});
-
-// F-440-2-R2-01: a newer answer that brings only a secondary leg never makes it the main one.
-describe('mergeWellLegs', () => {
-  it('keeps the main leg first after a partial answer, then an empty one', () => {
-    const main = { ...WELL, uwi: '00/09-07-030-26W4/0', statusClass: 'producing' as const };
-    const second = { ...WELL, uwi: '02/09-07-030-26W4/0', statusClass: 'licensed' as const };
-    const found = st37Legs([second, main]).get(WELL.licenceNumber) ?? [];
-    expect(found.map((l) => l.uwi)).toEqual([main.uwi, second.uwi]);
-    const partial = mergeWellLegs(found, [{ ...second }]);
-    expect(partial.map((l) => l.uwi)).toEqual([main.uwi, second.uwi]);
-    expect(mergeWellLegs(partial, []).map((l) => l.uwi)).toEqual([main.uwi, second.uwi]);
   });
 });

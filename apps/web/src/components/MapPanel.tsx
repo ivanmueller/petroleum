@@ -1,6 +1,4 @@
 import { X } from 'lucide-react';
-import { createContext, useContext } from 'react';
-import { createPortal } from 'react-dom';
 
 import { cn } from '../lib/utils';
 
@@ -15,10 +13,7 @@ const LABEL = 'text-[0.6875rem] font-medium tracking-wider text-muted-foreground
 /** The box at the pointer. The map places and moves it (FacilityMap's `hoverBox`). */
 export function MapTip({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      role="status"
-      className="w-64 rounded-floating border bg-card px-3 py-2.5 text-sm shadow-md"
-    >
+    <div role="status" className="w-64 rounded-card border bg-card px-3 py-2.5 text-sm shadow-md">
       {children}
     </div>
   );
@@ -35,16 +30,8 @@ export function TipHead({ title, aside }: { title: string; aside?: string | null
 }
 
 /**
- * Where the panel goes on a wide screen: the column docked on the right of the map (F-440,
- * direction A). Null on a phone, or outside the map page: the panel then floats over the map.
- */
-export const DetailsDock = createContext<HTMLElement | null>(null);
-
-/**
  * The panel on the right of the map: a heading (a small line above a large title), a close
- * button, and whatever sections its content brings. Docked in the map's right column on a wide
- * screen (`DetailsDock`), it fills the column and scrolls in it; on a phone it floats over the
- * map. Esc closes it, and the keyboard then goes to the page's content.
+ * button, and whatever sections its content brings. It scrolls within the map's height.
  */
 export function MapPanel({
   label,
@@ -63,33 +50,11 @@ export function MapPanel({
   onClose: () => void;
   children: React.ReactNode;
 }) {
-  const dock = useContext(DetailsDock);
-  const close = () => {
-    onClose();
-    // The panel is gone with its close button: the keyboard goes to the page, not the window.
-    document.getElementById('main')?.focus();
-  };
-  const panel = (
+  return (
     <aside
       role="dialog"
       aria-label={label}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
-        // Not a key from a box drawn elsewhere, such as the enlarged view, which closes itself
-        // (F-440-2-R1-04).
-        if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target))
-          return;
-        // Nor from a box of its own inside it, such as the enlarged 3D view (F-440-2-R1-04).
-        if (event.target.closest('[role="dialog"]') !== event.currentTarget) return;
-        event.preventDefault();
-        close();
-      }}
-      className={cn(
-        'flex flex-col overflow-y-auto bg-card text-sm',
-        dock
-          ? 'min-h-0 w-full flex-1'
-          : 'absolute top-3 right-3 z-30 max-h-[calc(100%-3.5rem)] w-details max-w-[calc(100%-1.5rem)] animate-panel-in rounded-floating border shadow-lg',
-      )}
+      className="absolute top-3 right-3 z-30 flex max-h-[calc(100%-3.5rem)] w-[26rem] max-w-[calc(100%-1.5rem)] animate-panel-in flex-col overflow-y-auto rounded-card border bg-card text-sm shadow-lg"
     >
       <header className="flex items-start gap-3 px-5 pt-4">
         <div className="min-w-0 grow">
@@ -102,7 +67,7 @@ export function MapPanel({
         <button
           type="button"
           aria-label="Close"
-          onClick={close}
+          onClick={onClose}
           className="shrink-0 rounded-md border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X aria-hidden="true" className="size-4" />
@@ -111,7 +76,6 @@ export function MapPanel({
       <div className="flex flex-col px-5 pb-4">{children}</div>
     </aside>
   );
-  return dock ? createPortal(panel, dock) : panel;
 }
 
 /** A part of the panel under a small heading, a line above it. */

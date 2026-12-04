@@ -13,10 +13,4 @@ describe('cn', () => {
     expect(cn('text-sm text-muted-foreground', 'text-danger')).toBe('text-sm text-danger');
     expect(cn('text-xs text-foreground', 'text-lg')).toBe('text-foreground text-lg');
   });
-
-  it('reads the dense step as a font size (F-436)', () => {
-    expect(cn('text-dense', 'text-primary-foreground')).toBe('text-dense text-primary-foreground');
-    expect(cn('text-dense text-foreground', 'text-xs')).toBe('text-foreground text-xs');
-    expect(cn('rounded-card', 'rounded-floating')).toBe('rounded-floating');
-  });
 });

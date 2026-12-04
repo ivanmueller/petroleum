@@ -5,7 +5,6 @@ import type {
   GeoJSONSource,
   Map as MapboxMap,
 } from 'mapbox-gl';
-import { mergeLegs } from './keptPick';
 import { DETAIL_FULL, DETAIL_GONE, fadeIn } from './mapDetail';
 import { operatorColourExpression, type OperatorColour } from './operatorColours';
 
@@ -190,17 +189,9 @@ export function st37Legs(wells: readonly St37MapWell[]): Map<string, St37MapWell
 }
 
 /**
- * A licence's legs as a newer answer brings them, merged by UWI into those found before, the main
- * one first again (F-440-2-R1-01, F-440-2-R2-01).
+ * A licence's legs, the main one first, by the same order as `st37Legs` (F-440-2-R2-01; carried
+ * alone into the restored map for the production total of F-452, F-457).
  */
-export function mergeWellLegs(
-  kept: readonly St37MapWell[],
-  now: readonly St37MapWell[],
-): St37MapWell[] {
-  return rankLegs(mergeLegs(kept, now));
-}
-
-/** A licence's legs, the main one first, by the same order as `st37Legs` (F-440-2-R2-01). */
 export function rankLegs(legs: readonly St37MapWell[]): St37MapWell[] {
   return [...legs].sort(byMainLeg);
 }

@@ -11,9 +11,6 @@ interface FakeMap {
   sources: Map<string, unknown>;
   layers: { id: string; source?: string }[];
   tilesPending: boolean;
-  /** West, south, east, north: what the map shows. */
-  bounds: [number, number, number, number];
-  resized: number;
   fire: (type: string) => void;
 }
 const maps = vi.hoisted(() => [] as FakeMap[]);
@@ -24,8 +21,6 @@ vi.mock('mapbox-gl', () => {
     sources = new Map<string, unknown>();
     layers: { id: string; source?: string }[] = [];
     tilesPending = false;
-    bounds: [number, number, number, number] = [-115, 50, -110, 54];
-    resized = 0;
     private readonly handlers = new Map<string, (() => void)[]>();
 
     constructor() {
@@ -43,21 +38,6 @@ vi.mock('mapbox-gl', () => {
     }
     fire(type: string) {
       for (const handler of this.handlers.get(type) ?? []) handler();
-    }
-    resize() {
-      this.resized += 1;
-    }
-    getBounds() {
-      const [west, south, east, north] = this.bounds;
-      return {
-        getWest: () => west,
-        getSouth: () => south,
-        getEast: () => east,
-        getNorth: () => north,
-      };
-    }
-    getZoom() {
-      return 7;
     }
     isStyleLoaded() {
       return !this.tilesPending;
@@ -117,13 +97,9 @@ function drawn(map: FakeMap): string[] {
   return [...map.sources.keys()].filter((id) => id.includes(LAYER));
 }
 
-function mapWith(
-  overlays: readonly MapOverlay[],
-  onViewChange?: (bbox: { west: number; east: number } | null) => void,
-) {
+function mapWith(overlays: readonly MapOverlay[]) {
   return (
     <FacilityMap
-      {...(onViewChange && { onViewChange })}
       token="pk.synthetic"
       basemap="map"
       theme="light"
@@ -162,76 +138,5 @@ describe('FacilityMap and its map layers', () => {
     // And back on, pictures still loading.
     rerender(mapWith([pictures]));
     expect(drawn(map)).toHaveLength(1);
-  });
-});
-
-// F-440-2-D1-04: the map's box narrows or widens with the columns docked beside it, the window
-// unchanged. The map is fitted to it and reports what it now shows, as after a pan.
-describe('FacilityMap in a box that changes size', () => {
-  it('fits itself to the box and reports the new view', () => {
-    let size = { width: 800, height: 400 };
-    const watching: { callback: (() => void) | null } = { callback: null };
-    let disconnected = false;
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        constructor(callback: () => void) {
-          watching.callback = callback;
-        }
-        observe() {
-          return undefined;
-        }
-        disconnect() {
-          disconnected = true;
-        }
-      },
-    );
-    const width = vi
-      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-      .mockImplementation(() => size.width);
-    const height = vi
-      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-      .mockImplementation(() => size.height);
-    try {
-      const views: { west: number; east: number }[] = [];
-      const { unmount } = render(
-        mapWith([], (bbox) => {
-          if (bbox) views.push({ west: bbox.west, east: bbox.east });
-        }),
-      );
-      const map = maps[0];
-      const resizeNow = watching.callback;
-      if (!map || !resizeNow) throw new Error('No map, or its box is not watched.');
-      // Before the map has loaded, it is only fitted: its load reports the first view.
-      size = { width: 700, height: 400 };
-      act(resizeNow);
-      expect(map.resized).toBe(1);
-      expect(views).toEqual([]);
-      act(() => {
-        map.fire('load');
-      });
-      expect(views).toEqual([{ west: -115, east: -110 }]);
-
-      // A column opens beside it: narrower, it shows less.
-      size = { width: 500, height: 400 };
-      map.bounds = [-114, 50, -111, 54];
-      act(resizeNow);
-      expect(map.resized).toBe(2);
-      expect(views.at(-1)).toEqual({ west: -114, east: -111 });
-      // The same size again asks for nothing.
-      act(resizeNow);
-      expect(map.resized).toBe(2);
-      expect(views).toHaveLength(2);
-
-      unmount();
-      act(() => {
-        map.fire('remove');
-      });
-      expect(disconnected).toBe(true);
-    } finally {
-      width.mockRestore();
-      height.mockRestore();
-      vi.unstubAllGlobals();
-    }
   });
 });

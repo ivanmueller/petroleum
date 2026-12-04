@@ -201,14 +201,7 @@ export function useMapLayers(
 }
 
 /** The Layers button: opens and closes the Layers panel over the map. */
-export function MapLayersButton({
-  state,
-  label = 'Layers',
-}: {
-  state: MapLayersState;
-  /** Its words: on the oil and gas map, where the Layers panel is its own (F-427), "More layers". */
-  label?: string;
-}) {
+export function MapLayersButton({ state }: { state: MapLayersState }) {
   const count = state.layers.filter((layer) => state.chosen.has(layer.id)).length;
   return (
     <Button
@@ -220,8 +213,7 @@ export function MapLayersButton({
       }}
     >
       <Layers aria-hidden="true" />
-      {label}
-      {count > 0 ? ` (${String(count)})` : ''}
+      Layers{count > 0 ? ` (${String(count)})` : ''}
     </Button>
   );
 }
@@ -546,7 +538,7 @@ export function MapLayersPanel({
       aria-label="Map layers"
       className={cn(
         // Below the zoom buttons (10 px from the top, two 29 px buttons).
-        'absolute top-20 bottom-3 z-10 flex w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-floating border bg-card text-sm shadow-md',
+        'absolute top-20 bottom-3 z-10 flex w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-card border bg-card text-sm shadow-md',
         side === 'left' ? 'left-3' : 'right-3',
         className,
       )}
@@ -797,7 +789,7 @@ export function PickedFeatureCard({
     <section
       aria-label="Map layer details"
       className={cn(
-        'absolute bottom-3 z-10 z-10 flex max-h-[60%] w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-floating border bg-card text-sm shadow-md',
+        'absolute bottom-3 z-10 z-10 flex max-h-[60%] w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-card border bg-card text-sm shadow-md',
         className ?? 'left-3',
       )}
     >
