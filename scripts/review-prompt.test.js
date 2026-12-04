@@ -281,14 +281,21 @@ describe('the review prompt', () => {
           normal.text,
           /runs only when the pull request's tier is high or governance .* it is normal/,
         );
+        // The same paths with the register alone raised to governance: allowed (F-445-R1-02).
+        stated('governance');
+        const raised = runIn(withState(['checkpoint']), '--id', 'F-900', '--mode', 'final');
+        assert.equal(raised.code, 0, raised.text);
+        assert.match(raised.text, /the tier is now governance \(F-445\)/);
       } finally {
+        git('checkout', '-q', '--', 'docs/reviews/F-900.md');
         git('switch', '-q', 'change');
       }
-      // High by its paths, though the register states less.
+      // High by its paths, though the register states less; an accented path, which Git quotes
+      // unless asked for NUL-separated names (F-445-R1-01).
       git('switch', '-q', '-c', 'raised-by-paths', base);
       commit(
         {
-          'scripts/load.js': 'export const load = 1;\n',
+          'apps/api/src/café.ts': 'export const load = 1;\n',
           'docs/reviews/F-900.md':
             '# Review register: F-900 — test\n\n- Risk tier: normal\n- Status: open\n',
         },
