@@ -62,7 +62,7 @@ The floor every screen meets is unchanged by the brief (`.claude/skills/frontend
 
 ## The tokens' colours
 
-The scales were built from the references' published guides and are decided. **The colour values are not** (the owner, 2026-12-04, F-442): the neutral, the accent, the status ramps and the data colours were tested for contrast and colour blindness, and never judged as a look beside the references. They are used as they are until a screen's chosen direction changes them: a direction may carry its own palette, worked out from the study and drawn beside the current one, and the owner chooses ("A screen's design record", part 5).
+The type, spacing, heights and motion scales were built from the references' published guides and are decided. **The colour values are not,** nor the rounding and elevation values (the last paragraph of this section). The colour values first (the owner, 2026-12-04, F-442): the neutral, the accent, the status ramps and the data colours were tested for contrast and colour blindness, and never judged as a look beside the references. They are used as they are until a screen's chosen direction changes them: a direction may carry its own palette, worked out from the study and drawn beside the current one, and the owner chooses ("A screen's design record", part 5).
 
 No direction changes: what each colour means (the status roles; a well's colour, which stays the industry's; a data colour and its legend from one definition); that a status colour is never a data colour, and a status is never told by colour alone; that components use roles, never a colour value; text contrast WCAG AA in the light and night themes, as the tokens' tests hold it; that neighbouring data colours can be told apart with and without colour blindness; and point 4, no colour value of a reference's.
 
@@ -146,14 +146,14 @@ Until a script checks it (F-439), this holds by the rule alone.
 **Its job:** every decision about the map as something a person handles and shapes: layers, legend, drawing, selecting, the data in view, the phone. The owner (2026-12-04): Felt is the best there is at how a map is customized and how data sits in it. Its look is not ours ("The look").
 
 **Take:**
-- The map fills the screen; everything else floats over it or sits beside it and can be closed.
+- The map fills the screen; everything else sits beside it or over it and can be closed. Whether a panel is docked or floats is "The look"'s to say, not Felt's.
 - One layer list that is also the legend: each layer's name, its symbol, a switch, and what its colours mean, in one place. Ours adds to each its data's date and warnings, and no publisher's credit (rule 4, F-424).
 - Layers grouped by subject and folded, so thirty layers do not make a wall.
 - Drawing an area as a first-class act: a shape, a line with a distance around it, a named place. The specification makes the area the starting point (section 3, point 1).
 - A click opens a small card at once; the full details open from it. The map never waits for a panel.
 - A link holds the view: place, zoom, layers, selection.
 - The phone: the map with a sheet that slides up from the bottom.
-- Cards over the map, each one thing: a legend, one large figure, a small chart that also filters. Ours gives each its data's date and warnings, and no publisher's credit (rule 4, F-424).
+- Each thing shown with the map is one thing: a legend, one large figure, a small chart that also filters; placed as "The look" says. Ours gives each its data's date and warnings, and no publisher's credit (rule 4, F-424).
 - The legend as a working panel, not a key: beside each category how many there are, as a figure and a small bar; under a field of numbers a small chart of its spread that also filters; a second tab that lists the layers alone, to order them and switch them on and off.
 - The map's tools gathered in one bar, each a short menu whose items carry their key: draw, add, measure and work on layers, add a figure or chart, settings.
 - The base map chosen from small pictures of each, with its labels switched on or off.
