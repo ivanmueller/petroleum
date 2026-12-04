@@ -71,7 +71,8 @@
    */
   --spacing: 0.25rem;
   --spacing-sidebar: 13.75rem; /* the left menu under the top bar (F-444) */
-  --spacing-layers: 22.5rem; /* the map's floating Layers panel (F-427) */
+  --spacing-layers: 17rem; /* the map's legend, 272 px, docked on the left from 768 px (F-440, direction A) */
+  --spacing-details: 20rem; /* the map's details, 320 px, docked on the right from 768 px (F-440, direction A) */
   --spacing-topbar: 2.75rem; /* the bar across the top, the phone's header too (F-444) */
   --spacing-search: 27.5rem; /* the search box in the middle of the top bar (F-444) */
   --spacing-tabbar: 3.5rem; /* the phone's tabs along the bottom (F-444) */

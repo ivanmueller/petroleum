@@ -669,6 +669,29 @@ export default function FacilityMap(props: FacilityMapProps) {
     };
     instance.on('load', report);
     instance.on('moveend', report);
+    // The map's box changes size with the panels docked beside it (F-440), with the window
+    // unchanged. Mapbox redraws only on a window resize, so the box is watched here: the map is
+    // fitted to it and the new view reported, as after a pan (F-440-2-D1-04). Before the map has
+    // loaded, only fitted: its load reports the first view.
+    let loaded = false;
+    instance.on('load', () => {
+      loaded = true;
+    });
+    if (typeof ResizeObserver === 'function') {
+      let width = element.clientWidth;
+      let height = element.clientHeight;
+      const watcher = new ResizeObserver(() => {
+        if (element.clientWidth === width && element.clientHeight === height) return;
+        width = element.clientWidth;
+        height = element.clientHeight;
+        instance.resize();
+        if (loaded) report();
+      });
+      watcher.observe(element);
+      instance.on('remove', () => {
+        watcher.disconnect();
+      });
+    }
     // Also after a basemap or theme change, which replaces the whole style.
     instance.on('style.load', () => {
       styleReady.current = true;

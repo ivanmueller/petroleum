@@ -16,6 +16,10 @@ describe('FullPageMap while the map is downloading', () => {
     mockApi({});
     render(<FullPageMap session={SESSION} mapbox={{ status: 'ok', token: 'pk.synthetic' }} />);
     expect(await screen.findByText('Loading map…')).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Map style' })).not.toBeInTheDocument();
+    // The tools sit in their row above the map's box since F-440, never over the message.
+    const loading = screen.getByText('Loading map…');
+    const tools = screen.getByRole('toolbar', { name: 'Map tools' });
+    expect(loading.parentElement?.contains(tools)).toBe(false);
+    expect(tools.contains(loading)).toBe(false);
   });
 });
