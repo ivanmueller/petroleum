@@ -8,7 +8,11 @@ const CI = Boolean(process.env.CI);
 // It is known by the script's name, which pnpm passes on every system, so the command needs no
 // `VAR=value` prefix that the Windows shell cannot run (F-434). `E2E_LOOK=1` still works for a
 // direct `playwright test`.
-const LOOK = Boolean(process.env.E2E_LOOK) || process.env.npm_lifecycle_event === 'look';
+// `pnpm look:map` (F-443) is the same run, refused unless the map is drawn (look.spec.ts).
+const LOOK =
+  Boolean(process.env.E2E_LOOK) ||
+  process.env.npm_lifecycle_event === 'look' ||
+  process.env.npm_lifecycle_event === 'look:map';
 
 // Signs a synthetic user in with password + TOTP and saves the session.
 const SETUP = { name: 'setup', testMatch: ['auth.setup.ts'] };

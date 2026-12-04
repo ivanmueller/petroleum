@@ -2,6 +2,8 @@
 
 One file for each screen that is redesigned, `docs/design/screens/<screen>.md` (`map.md`, `home.md`): what was studied in the design references before the screen was drawn, what it was decided to offer, what the owner chose, and, once it is built, where each of its components came from. `docs/DESIGN_REFERENCES.md`, "A screen's design record", says when each part is written and why; this file is the form.
 
+A pull request that builds a screen names its record in its register: `- Design record: docs/design/screens/<screen>.md (finishes the screen)` or `(in part)` (the `codex-review` skill, section 0).
+
 The rules of `docs/DESIGN_REFERENCES.md` hold in a record too. A picture is named by its file (`felt/layer-list-with-legend.png`) and never put into the record. Ideas are taken, nothing else: a record describes a pattern in our own words. Nothing in a reference is a fact about the data. A record holds no real record (a well, a company, a person, a price): examples are made up.
 
 A component used by several screens (a table, a side panel) is studied in the record of the first screen that needs it, and later records point there.
@@ -48,7 +50,7 @@ What it can do; which thing a click picks first; what each colour means; each la
 
 ## 5. Directions
 
-Each direction in a few lines: what leads the screen, where each piece sits, what opens from where, what it took from which reference, and the palette it is drawn in (the tokens' as they are, or one from the study: `docs/DESIGN_REFERENCES.md`, "The tokens' colours"). Then, before any code: the direction the owner chose, with its date, and the scope as decided.
+Each direction in a few lines: what leads the screen, where each piece sits, what opens from where, what it took from which reference, and the palette it is drawn in (the tokens' as they are, or one from the study: `docs/DESIGN_REFERENCES.md`, "The tokens' colours"). Then, before any code: the direction the owner chose, on a line of its own that the evidence check reads (F-439), `- Chosen: <the direction, in a few words> (the owner, YYYY-MM-DD)`, and the scope as decided.
 
 Departures from the chosen direction found when the build is compared with it: each put right, or agreed with the owner, with its date.
 

@@ -206,11 +206,111 @@ describe('the review prompt', () => {
 
   // Section 7, test 6.
   test('a second full review of the same pull request is refused', () => {
-    for (const mode of ['final', 'checkpoint']) {
+    // A final after a checkpoint is the one exception, for a raised tier (F-445, the next test).
+    for (const mode of ['checkpoint']) {
       const { code, text, prompt } = run('--id', 'F-900', '--mode', mode);
       assert.equal(code, 2, text);
       assert.match(text, /REFUSED: F-900 already has its full review \(round 1, checkpoint\)/);
       assert.equal(prompt, null);
+    }
+  });
+
+  // F-445: a final review after a checkpoint, once, when the tier has risen to high or governance.
+  test('a final review after a checkpoint runs when the tier is high or governance, once', () => {
+    const withState = (rounds) => {
+      const dir = fresh();
+      mkdirSync(join(dir, 'F-900'), { recursive: true });
+      writeFileSync(
+        join(dir, 'F-900', 'state.json'),
+        JSON.stringify({
+          rounds: rounds.map((mode, i) => ({
+            round: String(i + 1),
+            mode,
+            base: i === 0 ? base : first,
+            reviewed: first,
+            status: 'completed',
+            issues: 0,
+          })),
+        }),
+      );
+      return dir;
+    };
+    const stated = (tier) =>
+      writeFileSync(
+        join(repo, 'docs/reviews/F-900.md'),
+        `# Review register: F-900 — test\n\n- Risk tier: ${tier}\n- Status: open\n`,
+      );
+    try {
+      // The register states governance: allowed, as the next round, from the merge base.
+      stated('governance');
+      const after = runIn(
+        withState(['checkpoint', 'rereview']),
+        '--id',
+        'F-900',
+        '--mode',
+        'final',
+      );
+      assert.equal(after.code, 0, after.text);
+      assert.match(after.text, /DRY RUN: round 3, final/);
+      assert.match(after.text, /the tier is now governance \(F-445\)/);
+      assert.deepEqual(diffCommands(after.prompt), [
+        `git diff ${base} ${head} -- . ':(exclude)docs/reviews/F-900.md'`,
+      ]);
+      // Once: a final already ran.
+      const twice = runIn(withState(['checkpoint', 'final']), '--id', 'F-900', '--mode', 'final');
+      assert.equal(twice.code, 2, twice.text);
+      assert.match(twice.text, /already has its full review \(round 2, final\)/);
+      // A second checkpoint is still refused, whatever the tier.
+      const checkpoint = runIn(withState(['checkpoint']), '--id', 'F-900', '--mode', 'checkpoint');
+      assert.equal(checkpoint.code, 2, checkpoint.text);
+      // Normal by its paths and its register: refused, saying why.
+      git('checkout', '-q', '--', 'docs/reviews/F-900.md');
+      git('switch', '-q', '-c', 'normal-tier', base);
+      commit(
+        {
+          'src/a.js': 'export const a = 4;\n',
+          'docs/reviews/F-900.md':
+            '# Review register: F-900 — test\n\n- Risk tier: normal\n- Status: open\n',
+        },
+        'normal',
+      );
+      try {
+        const normal = runIn(withState(['checkpoint']), '--id', 'F-900', '--mode', 'final');
+        assert.equal(normal.code, 2, normal.text);
+        assert.match(
+          normal.text,
+          /runs only when the pull request's tier is high or governance .* it is normal/,
+        );
+        // The same paths with the register alone raised to governance: allowed (F-445-R1-02).
+        stated('governance');
+        const raised = runIn(withState(['checkpoint']), '--id', 'F-900', '--mode', 'final');
+        assert.equal(raised.code, 0, raised.text);
+        assert.match(raised.text, /the tier is now governance \(F-445\)/);
+      } finally {
+        git('checkout', '-q', '--', 'docs/reviews/F-900.md');
+        git('switch', '-q', 'change');
+      }
+      // High by its paths, though the register states less; an accented path, which Git quotes
+      // unless asked for NUL-separated names (F-445-R1-01).
+      git('switch', '-q', '-c', 'raised-by-paths', base);
+      commit(
+        {
+          'apps/api/src/café.ts': 'export const load = 1;\n',
+          'docs/reviews/F-900.md':
+            '# Review register: F-900 — test\n\n- Risk tier: normal\n- Status: open\n',
+        },
+        'a loader',
+      );
+      try {
+        const paths = runIn(withState(['checkpoint']), '--id', 'F-900', '--mode', 'final');
+        assert.equal(paths.code, 0, paths.text);
+        assert.match(paths.text, /the tier is now high \(F-445\)/);
+      } finally {
+        git('checkout', '-q', '--', '.');
+        git('switch', '-q', 'change');
+      }
+    } finally {
+      git('checkout', '-q', '--', 'docs/reviews/F-900.md');
     }
   });
 
@@ -279,6 +379,77 @@ describe('the review prompt', () => {
       head,
     );
     assert.match(named.text, new RegExp(`DRY RUN: round D2, design, —\\.\\.${head}`));
+  });
+
+  // F-439: the design record a screen's pull request names, read from the register at the
+  // reviewed commit, never from the working tree.
+  test("a screen's design record, or its fix, reaches a code review from the reviewed commit", () => {
+    const registerWith = (line) =>
+      [
+        '# Review register: F-900 — test',
+        '',
+        `- Design record: ${line}`,
+        '- Status: open',
+        '',
+      ].join('\n');
+    git('switch', '-q', '-c', 'screen', head);
+    try {
+      commit(
+        {
+          'apps/web/src/components/Layers.tsx': 'export const Layers = 1;\n',
+          'apps/web/src/components/Layers.test.tsx': '// a test\n',
+          'docs/reviews/F-900.md': registerWith('docs/design/screens/map.md (finishes the screen)'),
+        },
+        'a screen',
+      );
+      // The working tree says otherwise: the prompt keeps to the commit.
+      writeFileSync(
+        join(repo, 'docs/reviews/F-900.md'),
+        registerWith('none, a fix: something else'),
+      );
+      for (const [dir, mode] of [
+        [fresh(), 'final'],
+        [privateDir, 'rereview'],
+      ]) {
+        const { code, text, prompt } = runIn(dir, '--id', 'F-900', '--mode', mode);
+        assert.equal(code, 0, text);
+        assert.match(prompt, /SCREEN\. The register at [0-9a-f]{40} names the design record/);
+        assert.match(prompt, /^- docs\/design\/screens\/map\.md \(finishes the screen\)$/m);
+        assert.match(prompt, /part 5 \(the direction the owner chose/);
+        assert.doesNotMatch(prompt, /something else/);
+        if (mode === 'rereview') {
+          assert.match(prompt, /where the code this diff changed departs/);
+          assert.match(prompt, /a component this diff adds or changes that part 6 does not list/);
+        } else assert.match(prompt, /a named record unrelated to what changed/);
+      }
+      git('checkout', '-q', '--', 'docs/reviews/F-900.md');
+      commit({ 'docs/reviews/F-900.md': registerWith('none, a fix: a "wrong" label') }, 'a fix');
+      const fix = runIn(fresh(), '--id', 'F-900', '--mode', 'checkpoint');
+      assert.match(fix.prompt, /SCREEN FIX\. .*"a \\"wrong\\" label"/);
+      assert.match(fix.prompt, /that is a redesign, with its design record/);
+      commit(
+        { 'docs/reviews/F-900.md': '# Review register: F-900 — test\n\n- Status: open\n' },
+        'no line',
+      );
+      const none = runIn(fresh(), '--id', 'F-900', '--mode', 'checkpoint');
+      assert.match(
+        none.prompt,
+        /changes apps\/web\/src\/components\/Layers\.tsx and its register at [0-9a-f]{40} names no design record/,
+      );
+      assert.doesNotMatch(none.prompt, /Layers\.test\.tsx and/);
+      writeFileSync(join(root, 'plan.md'), 'A made-up plan.\n');
+      const plan = run('--id', 'F-900', '--mode', 'design', '--plan', join(root, 'plan.md'));
+      assert.doesNotMatch(plan.prompt, /SCREEN/);
+    } finally {
+      git('checkout', '-q', '--', '.');
+      git('switch', '-q', 'change');
+    }
+  });
+
+  // The full review of a pull request that touches no screen says nothing of one.
+  test('a pull request with no screen gets no screen scope', () => {
+    const { prompt } = runIn(fresh(), '--id', 'F-900', '--mode', 'final');
+    assert.doesNotMatch(prompt, /SCREEN/);
   });
 
   // F-318-D1-03: the file left out is the one the evidence check takes as the register.
