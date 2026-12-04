@@ -4,7 +4,7 @@ One file for each screen that is redesigned, `docs/design/screens/<screen>.md` (
 
 A pull request that builds a screen names its record in its register: `- Design record: docs/design/screens/<screen>.md (finishes the screen)` or `(in part)` (the `codex-review` skill, section 0).
 
-The rules of `docs/DESIGN_REFERENCES.md` hold in a record too. A picture is named by its file (`felt/layer-list-with-legend.png`) and never put into the record. Ideas are taken, nothing else: a record describes a pattern in our own words. Nothing in a reference is a fact about the data. A record holds no real record (a well, a company, a person, a price): examples are made up.
+The rules of `docs/DESIGN_REFERENCES.md` hold in a record too. A picture is named by its file (`felt/layer-list-with-legend.png`) and never put into the record. A screen follows its anchor picture closely and takes nothing that is the other product's own (point 4): a record describes a pattern in our own words. Nothing in a reference is a fact about the data. A record holds no real record (a well, a company, a person, a price): examples are made up.
 
 A component used by several screens (a table, a side panel) is studied in the record of the first screen that needs it, and later records point there.
 
@@ -16,9 +16,14 @@ A component used by several screens (a table, a side panel) is studied in the re
 - Item: F-<n>
 - Job: <what a person comes to this screen to do, from the specification, with its section>
 
-## 1. Study
+## 1. Anchor picture and study
 
 Written from the references' entries and pictures, before the old screen's code is read.
+
+| Anchor picture (file) | For | What is followed | Read from it: text sizes and weight, row heights, spacing, panel widths, where colour is used | The owner's agreement, with its date |
+|---|---|---|---|---|
+
+One for the screen, at most one more for each large piece. Agreed before anything is drawn.
 
 | Piece | Reference (second look) | Pictures looked at | How the reference organizes it | Taken | Left |
 |---|---|---|---|---|---|
@@ -50,9 +55,11 @@ What it can do; which thing a click picks first; what each colour means; each la
 
 ## 5. Directions
 
-Each direction in a few lines: what leads the screen, where each piece sits, what opens from where, what it took from which reference, and the palette it is drawn in (the tokens' as they are, or one from the study: `docs/DESIGN_REFERENCES.md`, "The tokens' colours"). Then, before any code: the direction the owner chose, on a line of its own that the evidence check reads (F-439), `- Chosen: <the direction, in a few words> (the owner, YYYY-MM-DD)`, and the scope as decided.
+Each direction in a few lines: what leads the screen, where each piece sits, what opens from where, what it took from which reference, and the palette and type it is drawn in (the tokens' as they are, or read from the anchor: `docs/DESIGN_REFERENCES.md`, "The tokens' colours"). Each was shown to the owner beside its anchor picture, in one picture. Then, before any code: the direction the owner chose, on a line of its own that the evidence check reads (F-439), `- Chosen: <the direction, in a few words> (the owner, YYYY-MM-DD)`, and the scope as decided.
 
 Departures from the chosen direction found when the build is compared with it: each put right, or agreed with the owner, with its date.
+
+The built screen beside its anchor picture and the chosen drawing, shown to the owner: `- Close enough to its anchor, and plainly our own: <the owner's words> (the owner, YYYY-MM-DD)`. The screen is not done before this line is filled; part 6's last column says what makes it our own.
 
 ## 6. Where each component came from
 
