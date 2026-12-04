@@ -79,6 +79,8 @@ The look of a screen is its anchor picture's (the owner, 2026-12-04, F-419-3). T
 
 **What no palette changes:** what each colour means (the status roles; a well's colour, which stays the industry's; a data colour and its legend from one definition); that a status colour is never a data colour, and a status is never told by colour alone; that pieces use roles, never a raw value; text contrast WCAG AA, glass panels included over any part of the map; that neighbouring data colours can be told apart with and without colour blindness; and point 4, no colour value of a reference's. A colour the board lacks (a well's status, a warning, a range of land sales) is drawn in the mock-up, checked against these rules and agreed with the owner there.
 
+**The checks a colour change passes** (F-443; F-455-D1-03). In `apps/web`, a fix that changes a colour passes the tokens' tests there (`apps/web/src/styles/tokens.test.ts`: text contrast, neighbouring data colours apart with and without colour blindness, the map's land, water and borders apart, in both themes) and compares the map's pictures before and after (`pnpm look:map`). In the new app, the tokens' first pull request, and every later change of a colour, passes equivalent tests of its own, written with it: text contrast of every role, glass panels' text and keyboard focus over light and dark parts of the map, neighbouring data colours apart with and without colour blindness, and the base map's land, water and borders apart; and it compares the rendered screens before and after, saying in its description what changed.
+
 ## A screen, from the mock-up to the build
 
 Each screen of the new app is made in this order (the owner, 2026-12-04, F-438 and F-455; the procedure is `.claude/skills/frontend/SKILL.md`). The screen's item holds each step's outcome with its date.
@@ -86,12 +88,12 @@ Each screen of the new app is made in this order (the owner, 2026-12-04, F-438 a
 1. **The anchor picture, then the study.** One picture from the library for the screen ("The look"), and at most one more for each large piece of it, agreed with the owner before anything is drawn. From it are read the sizes and weight of text, row heights, spacing, the width of panels and where colour is used. Then each piece: its reference from the table below, that reference's entry, and the pictures found by the piece's tags; written down, how the reference organizes the piece and what is taken and left.
 2. **Scope,** from the references, the specification and the owner's recorded decisions: what is drawn now, drawn now and built later, or left out with its reason. What the backend serves is read from its routes; the old screens are not read for it.
 3. **Questions for the owner,** asked together, once, in plain words, each with a recommendation.
-4. **The mock-up,** live on a canvas, with made-up records only, in "The palette", drawn beside its anchor. The session looks at the two side by side and puts right what plainly differs, then shows the owner and waits. The owner approves it, or asks for changes until it is approved.
-5. **The build,** only on the owner's "build it", in the new app, matching the approved mock-up.
+4. **The mock-up,** live on a canvas, with made-up records only, in "The palette", drawn beside its anchor. The session looks at the two side by side and puts right what plainly differs, then shows the owner and waits. The owner approves it, or asks for changes until it is approved. The item records the canvas's link, the version approved and the date; a later change is approved again.
+5. **The build,** only on the owner's "build it", recorded in the item in the owner's words with its date and scope, in the new app, matching the approved mock-up.
 6. **Compared:** the built screen beside the approved mock-up and its anchor. It is not done until the owner says it matches.
 7. **Where each component came from:** every component of the built screen, its reference, the picture, what was taken, and what is our own or differs and why, in the screen's item and in the chat.
 
-**The evidence check** (F-439) holds a pull request that changes `apps/web`'s screens or components to a named design record or to the declaration of a fix; since F-455 only fixes are made there. It does not yet look at the new app, whose first pull request extends it (F-455, open point 2).
+**The evidence check** (F-439) holds a pull request that changes `apps/web`'s screens or components to a named design record or to the declaration of a fix; since F-455 only fixes are made there. It does not yet look at the new app: a governance pull request of its own extends it to the new app's folder, with its tests, and merges before any screen there (F-455, open point 2).
 
 ## Which reference for which piece
 

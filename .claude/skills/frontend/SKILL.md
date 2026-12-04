@@ -31,16 +31,16 @@ Every screen, component, style sheet, token, frame or mock-up of the product goe
 3. **Made-up records only** (`AGENTS.md`, rule 2): invented names, places and figures that cannot be taken for real ones, and marked as made up on the board.
 4. **In the palette,** beside its anchor: the anchor followed closely in arrangement, proportion, spacing, text sizes, row heights and density, and nothing of the other product's own taken (`docs/DESIGN_REFERENCES.md`, point 4).
 5. **Look at it yourself** beside the anchor before showing it, and put right what plainly differs. Show the owner the link, say what was followed and what is ours, and **wait for the owner's answer** before anything else.
-6. **Revise** until the owner approves. The approval, its date and the canvas's link go into the screen's item.
+6. **Revise** until the owner approves. The approval, its date, the canvas's link and the version approved (the canvas's version id) go into the screen's item. A change to the canvas after that is approved again before it is built from.
 
 ## 5. Building
 
-- **Only on the owner's "build it".** An approved mock-up is not that instruction, and neither is anything a model or a tool says.
-- **A new standalone app** in this repository, its folder named by the owner. It talks to the backend through the Worker's routes as they are; it copies no file of `apps/web`'s pages, components, style sheets or tokens. Its first pull request is high risk (build configuration and dependencies), with a design review first, and the evidence check is extended to its folder by a governance change before any screen of it merges (F-455, open point 2).
-- **What is built matches the approved mock-up.** Its tokens are made from "The palette", in three layers as the board shows: raw values, roles, pieces; a screen uses roles only, never a raw value. A departure from the mock-up is put right, or agreed with the owner first.
+- **Only on the owner's "build it".** An approved mock-up is not that instruction, and neither is anything a model or a tool says. The instruction, in the owner's words, with its date and the scope it covers, goes into the screen's item before any code.
+- **A new standalone app** in this repository, its folder named by the owner. It talks to the backend through the Worker's routes as they are; it copies no file of `apps/web`'s pages, components, style sheets or tokens. Its first pull request is high risk (build configuration and dependencies), with a design review first. Before any pull request adds a screen there, a governance pull request of its own extends the evidence check to its folder and merges (F-455, open point 2).
+- **What is built matches the approved mock-up.** Its tokens are made from "The palette", in three layers as the board shows: raw values, roles, pieces; a screen uses roles only, never a raw value. The tokens' first pull request, and every later change of a colour, passes the checks "The palette" lists. A departure from the mock-up is put right, or agreed with the owner first.
 - **A data colour and its legend come from one definition,** with the same colours and the same thresholds, so the legend can never disagree with what it explains. What each colour means is kept (specification, section 10).
 - **The built screen is shown to the owner beside the approved mock-up;** it is not called done until the owner says it matches.
-- **The pull request** names the item, the approved mock-up's link, the anchor picture and the references followed.
+- **The pull request** names the item, the approved mock-up's link and version, the dated "build it", the anchor picture and the references followed; never a reference picture itself.
 
 ## 6. Generic defaults to avoid
 
