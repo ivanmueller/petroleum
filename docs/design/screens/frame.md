@@ -92,7 +92,7 @@ Scope as decided: as part 2, with the direction above.
 
 ## 6. Where each component came from
 
-Written when parts 2 and 3 were built (pull requests 141 and 142). What is not built yet is listed in `docs/items/F-444.md`, "Still to do".
+Written when parts 2 and 3 were built (pull requests 141 and 142). What is not built yet is listed in F-444's item file, under "Still to do".
 
 | Component | Reference | Picture | Taken | Our own |
 |---|---|---|---|---|
