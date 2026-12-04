@@ -9,9 +9,11 @@ import {
   ST37_3D_MAX_NEARBY,
   ST37_3D_NEARBY_KM,
   ST37_3D_SCHEMA_VERSION,
+  ST37_MAX_LEGS,
   ST37_MAX_WELLS,
   ST37_SCHEMA_VERSION,
   st37Answer,
+  st37LicenceAnswer,
   st37LoadZones,
   st37Well3dAnswer,
 } from './st37';
@@ -249,6 +251,83 @@ describe('GET /api/v1/petroleum/st37/wells', () => {
       expect.objectContaining({ organizationId: 'org-a', role: 'viewer' }),
       { west: -114, south: 53, east: -113, north: 54 },
       ST37_MAX_WELLS,
+    );
+  });
+});
+
+// Every leg of one licence, for the well's panel (F-451). Made-up wells only.
+describe('st37LicenceAnswer', () => {
+  it('gives every leg, and says when a licence holds more than it gives', () => {
+    const legs = [well('00/01-01-001-01W4/0'), well('02/01-01-001-01W4/0')];
+    expect(st37LicenceAnswer('0509395', legs)).toEqual({
+      licence: '0509395',
+      truncated: false,
+      legs,
+    });
+    const many = Array.from({ length: ST37_MAX_LEGS + 1 }, (_, i) =>
+      well(`00/01-01-001-01W4/${String(i)}`),
+    );
+    const cut = st37LicenceAnswer('0509395', many);
+    expect(cut.truncated).toBe(true);
+    expect(cut.legs).toHaveLength(ST37_MAX_LEGS);
+  });
+});
+
+describe('GET /api/v1/petroleum/st37/licence', () => {
+  const app = createApp(openDatabase, { petroleum: openPetroleum, petroleumReadyCacheMs: 0 });
+  const path = '/api/v1/petroleum/st37/licence?licence=0509395';
+  const viewer = () => {
+    grain.memberships.mockResolvedValue([
+      { organizationId: 'org-a', organizationName: 'Synthetic Org A', role: 'viewer' },
+    ]);
+  };
+
+  it('refuses the signed-out without any database', async () => {
+    const res = await app.request(path, {}, env);
+    expect(res.status).toBe(401);
+    expect(openPetroleum).not.toHaveBeenCalled();
+  });
+
+  it('refuses a non-member without opening the oil and gas database', async () => {
+    grain.memberships.mockResolvedValueOnce([]);
+    const res = await app.request(path, { headers: AUTH }, env);
+    expect(res.status).toBe(403);
+    expect(openPetroleum).not.toHaveBeenCalled();
+  });
+
+  it('refuses what is not a licence before any database', async () => {
+    for (const bad of ['', 'abc', '0509395;drop', '1234567890'])
+      expect(
+        (
+          await app.request(
+            `/api/v1/petroleum/st37/licence?licence=${encodeURIComponent(bad)}`,
+            { headers: AUTH },
+            env,
+          )
+        ).status,
+      ).toBe(400);
+    expect(openPetroleum).not.toHaveBeenCalled();
+  });
+
+  it('waits for its migration', async () => {
+    viewer();
+    petroleum.schemaVersion.mockResolvedValue(ST37_SCHEMA_VERSION - 1);
+    const res = await app.request(path, { headers: AUTH }, env);
+    expect(res.status).toBe(503);
+    expect(petroleum.st37Licence).not.toHaveBeenCalled();
+  });
+
+  it('gives a viewer every leg of the licence, asked as that member', async () => {
+    viewer();
+    const legs = [well('00/09-07-030-26W4/0'), well('02/09-07-030-26W4/0')];
+    petroleum.st37Licence.mockResolvedValue(legs);
+    const res = await app.request(path, { headers: AUTH }, env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ licence: '0509395', truncated: false, legs });
+    expect(petroleum.st37Licence).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org-a', role: 'viewer' }),
+      '0509395',
+      ST37_MAX_LEGS,
     );
   });
 });

@@ -23,6 +23,9 @@ export const ST37_3D_MAX_NEARBY = 120;
 /** At most this many wells per answer; a view holding more is drawn from the first ones. */
 export const ST37_MAX_WELLS = 20_000;
 
+/** At most this many legs of one licence in an answer (F-451); more is said, never cut quietly. */
+export const ST37_MAX_LEGS = 100;
+
 export const ST37_SOURCE_NAME = 'Alberta Energy Regulator, ST37 List of Wells in Alberta';
 /** Named beside the AER when a formation was loaded: its licences come from Petrinex's file. */
 export const ST37_LICENCE_SOURCE_NAME =
@@ -114,6 +117,16 @@ export function st37Answer(
     truncated,
     wells: truncated ? rows.slice(0, ST37_MAX_WELLS) : rows,
   };
+}
+
+/**
+ * Every leg loaded under one licence (F-451), for the well's panel: its production total and
+ * royalty estimate add up the whole well, which the map's answers, each for one area, cannot
+ * promise. Each leg carries its play; the dates stay with the map's layer.
+ */
+export function st37LicenceAnswer(licence: string, rows: readonly St37WellRow[]) {
+  const truncated = rows.length > ST37_MAX_LEGS;
+  return { licence, truncated, legs: truncated ? rows.slice(0, ST37_MAX_LEGS) : [...rows] };
 }
 
 /**

@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { st37Legs, type St37MapWell } from '../lib/st37Map';
+import { mockApi, ORG, SESSION } from '../test/api';
 import { st37Bounds, St37Panel, St37Tip } from './St37Panel';
 
 // A well's box at the pointer and its panel on the right of the map (F-265). Made-up wells only.
@@ -184,10 +185,15 @@ describe('St37Panel', () => {
     expect(leg).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('starts on the leg clicked on the map, unless it is the main one (F-258)', () => {
+  it('starts on the leg clicked on the map, unless it is the main one (F-258)', async () => {
     const first = well('00/09-07-030-26W4/0', { statusClass: 'abandoned' });
     const second = well('00/09-07-030-26W4/2');
     const wells = [first, second];
+    // The licence's list, read for the whole well's total (F-451).
+    mockApi({
+      'GET /petroleum/st37/licence?organization_id=org-a&licence=0509395': () =>
+        Response.json({ licence: '0509395', truncated: false, legs: wells }),
+    });
     const panel = (clicked: string) => (
       <St37Panel
         pick={{ uwis: [clicked], x: 10, y: 10 }}
@@ -200,7 +206,7 @@ describe('St37Panel', () => {
     const other = render(panel(first.uwi));
     expect(screen.getByRole('button', { name: /26W4\/0/ })).toHaveAttribute('aria-pressed', 'true');
     // Its own production comes under the well's, which stays.
-    expect(screen.getByText(/Production of all legs together/)).toBeInTheDocument();
+    expect(await screen.findByText(/Production of all 2 legs together/)).toBeInTheDocument();
     expect(
       screen.getByRole('group', { name: 'Production of leg 00/09-07-030-26W4/0' }),
     ).toBeInTheDocument();
@@ -211,6 +217,7 @@ describe('St37Panel', () => {
       'false',
     );
     expect(screen.queryByRole('group', { name: /Production of leg/ })).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it('shows the plan of a well not drilled yet, and that the line is not the drilled path', () => {
@@ -262,5 +269,92 @@ describe('St37Panel', () => {
     expect(container).toBeEmptyDOMElement();
     rerender(<St37Panel pick={{ uwis: ['gone'], x: 1, y: 1 }} byUwi={byUwi} onClose={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+// F-451: the well's production total and royalty estimate add up every leg of its licence, read
+// from the server, never only the legs the map's answers happened to hold.
+describe('St37Panel and the whole well', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const member = { organizationId: ORG.id, token: SESSION.token };
+  const [A, B, C] = ['00/09-07-030-26W4/0', '02/09-07-030-26W4/0', '03/09-07-030-26W4/0'];
+  const legA = well(A);
+  const legB = well(B, { statusClass: 'abandoned', statusFluid: null });
+  const legC = well(C, { surface: [-113.9, 53.5] });
+  const LICENCE = `GET /petroleum/st37/licence?organization_id=${ORG.id}&licence=0509395`;
+  /** The wells whose production was asked for. */
+  const asked = (calls: { path: string }[]) =>
+    [
+      ...new Set(
+        calls
+          .filter((c) => c.path.startsWith('/petroleum/production/well?'))
+          .map((c) => new URLSearchParams(c.path.split('?')[1]).get('uwi') ?? ''),
+      ),
+    ].sort();
+  // The map found two of the licence's three legs; the third was never in any of its answers.
+  const panel = () => (
+    <St37Panel
+      pick={{ uwis: [A], x: 10, y: 10 }}
+      byUwi={new Map([legA, legB].map((w) => [w.uwi, w]))}
+      legsOf={st37Legs([legA, legB])}
+      member={member}
+      onClose={vi.fn()}
+    />
+  );
+
+  it('adds up all three legs once the licence’s list has come', async () => {
+    const calls = mockApi({
+      [LICENCE]: () =>
+        Response.json({ licence: '0509395', truncated: false, legs: [legA, legB, legC] }),
+    });
+    render(panel());
+    expect(await screen.findByText(/Production of all 3 legs together/)).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Legs of this well' }).children).toHaveLength(3);
+    await waitFor(() => {
+      expect(asked(calls)).toEqual([A, B, C].sort());
+    });
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+  });
+
+  it('waits for the list, then says what it adds up when the list cannot be read', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const calls = mockApi({
+      [LICENCE]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    render(panel());
+    expect(await screen.findByText('Reading the well’s legs…')).toBeInTheDocument();
+    expect(screen.getByText('Royalty: reading the well’s legs…')).toBeInTheDocument();
+    expect(asked(calls)).toEqual([]);
+    answer(Response.json({ error: { code: 'X', message: 'x' } }, { status: 500 }));
+    expect(
+      await screen.findByText(/Production of the 2 legs found on the map, together; other legs/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Production of all/)).toBeNull();
+    expect(
+      screen.getByText(/The royalty estimate adds up every leg of the well/),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(asked(calls)).toEqual([A, B].sort());
+    });
+  });
+
+  it('takes a cut list, or one about another licence, as not read', async () => {
+    for (const body of [
+      { licence: '0509395', truncated: true, legs: [legA, legB, legC] },
+      { licence: '0509396', truncated: false, legs: [legA, legB, legC] },
+      { licence: '0509395', truncated: false, legs: [legB, legC] },
+    ]) {
+      mockApi({ [LICENCE]: () => Response.json(body) });
+      const { unmount } = render(panel());
+      expect(await screen.findByText(/found on the map/)).toBeInTheDocument();
+      expect(screen.queryByText(/Production of all/)).toBeNull();
+      unmount();
+      vi.unstubAllGlobals();
+    }
   });
 });

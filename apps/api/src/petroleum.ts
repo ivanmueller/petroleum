@@ -44,9 +44,11 @@ import {
   ST37_3D_MAX_NEARBY,
   ST37_3D_NEARBY_KM,
   ST37_3D_SCHEMA_VERSION,
+  ST37_MAX_LEGS,
   ST37_MAX_WELLS,
   ST37_SCHEMA_VERSION,
   st37Answer,
+  st37LicenceAnswer,
   st37LoadZones,
   st37Well3dAnswer,
 } from './st37';
@@ -649,6 +651,41 @@ export function petroleumRoutes(
           );
         }
         return keptJson(c, st37Answer(loads, zones, wells));
+      });
+    });
+  });
+
+  // /petroleum/st37/licence?licence=: every leg loaded under one licence (F-451), for the well's
+  // panel, whose production total and royalty estimate add up the whole well. Membership first,
+  // as above. JSON for the panel only, never another format (the AER's terms, docs/DECISIONS.md
+  // 2026-11-19).
+  routes.get('/st37/licence', (c) => {
+    c.header('Cache-Control', 'no-store');
+    const asked = parseLicence(c.req.query('licence'));
+    if (typeof asked === 'string') return apiError(c, 400, 'VALIDATION_FAILED', asked);
+    return withDatabase(c, openDatabase, async (db, ctx) => {
+      const membership = membershipOf(c, await db.memberships(ctx.userId));
+      if (membership === null) return apiError(c, 403, 'FORBIDDEN', NOT_A_MEMBER);
+      return withPetroleum(c, openPetroleum, async (petroleum) => {
+        if ((await petroleum.schemaVersion()) < ST37_SCHEMA_VERSION) {
+          return apiError(
+            c,
+            503,
+            'PETROLEUM_NOT_READY',
+            'The oil and gas database is being updated. Try again in a few minutes.',
+          );
+        }
+        const rows = await petroleum.st37Licence(
+          {
+            userId: ctx.userId,
+            organizationId: membership.organizationId,
+            role: membership.role,
+            requestId: ctx.requestId,
+          },
+          asked.licence,
+          ST37_MAX_LEGS,
+        );
+        return keptJson(c, st37LicenceAnswer(asked.licence, rows));
       });
     });
   });
