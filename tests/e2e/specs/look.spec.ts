@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+
 import { expect, test } from '@playwright/test';
 
 /**
@@ -6,13 +8,22 @@ import { expect, test } from '@playwright/test';
  * compare"), in the light and the night theme (F-443), each picture named for its theme. It
  * asserts nothing about pixels: it fails only when a screen does not load. Run with
  * `pnpm look`, which builds the current checkout first and starts its own server. The pictures go
- * to `tests/e2e/look/` and are never committed; they show only the synthetic records of the local
+ * to `tests/e2e/look/<commit>/` and are never committed; they show only the synthetic records of the local
  * test database (AGENTS.md, rule 2).
  *
  * Without a Mapbox token (as in CI and the documented local setup) the map shows its "not set
  * up" notice in place of the map; a map screen is compared only on a build that has the
  * token, and the picture's name says which (`-no-map`).
  */
+/**
+ * Each run's pictures in a folder of the commit drawn (F-443-1-D1-02), so that a change of colour
+ * values keeps its pictures before (on main) and after (on its branch) side by side; "-changed" when
+ * the working tree differs from that commit.
+ */
+const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+const RUN = `${git('rev-parse', '--short=7', 'HEAD')}${git('status', '--porcelain', '--untracked-files=no') ? '-changed' : ''}`;
+const DIR = `look/${RUN}`;
+
 /** `pnpm look:map` (F-443): a picture of the map's "not set up" notice fails the run. */
 const MAP_REQUIRED = process.env.npm_lifecycle_event === 'look:map';
 
@@ -103,7 +114,7 @@ async function useTheme(page: import('@playwright/test').Page, theme: ThemeName)
 }
 
 const picture = (name: string, viewport: string, theme: ThemeName) =>
-  `look/${name}-${viewport}-${theme === 'dark' ? 'night' : 'light'}.png`;
+  `${DIR}/${name}-${viewport}-${theme === 'dark' ? 'night' : 'light'}.png`;
 
 for (const theme of THEMES) {
   for (const screen of SCREENS) {
@@ -206,7 +217,7 @@ test('keeps the map tools and About the data in reach at 768 px (F-427)', async 
     await tools.getByRole('button', { name, exact: true }).click({ trial: true });
   await tools.getByRole('button', { name: /^More layers/ }).click({ trial: true });
   await page.locator('.mapboxgl-ctrl-attrib-button').click({ trial: true, timeout: 5_000 });
-  await page.screenshot({ path: 'look/map-768.png', animations: 'disabled', caret: 'hide' });
+  await page.screenshot({ path: `${DIR}/map-768.png`, animations: 'disabled', caret: 'hide' });
 });
 
 // F-427-R1-01, R1-02: on the narrowest phone the map's tools wrap rather than run off the
@@ -238,6 +249,6 @@ test('fits the map tools at 320 px and keeps the map credit clear of Ask (F-427)
     if (!panel || !credit) throw new Error('not drawn');
     expect(panel.y + panel.height).toBeLessThanOrEqual(credit.y);
   }
-  await page.screenshot({ path: 'look/map-320-ask.png', animations: 'disabled', caret: 'hide' });
+  await page.screenshot({ path: `${DIR}/map-320-ask.png`, animations: 'disabled', caret: 'hide' });
   await page.locator('.mapboxgl-ctrl-attrib-button').click({ trial: true, timeout: 5_000 });
 });
