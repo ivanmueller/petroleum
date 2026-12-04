@@ -77,9 +77,10 @@
   --container-content: 88rem;
 
   /*
-   * Corner rounding (F-436), set by what a thing is rather than one value scaled everywhere:
-   * 4 px for tags and boxes, 6 for controls, 8 for cards and tables in a page, 12 for what
-   * floats over the content (panels over the map, dialogs, the phone's sheet).
+   * Corner rounding (F-436; firmer in F-444, the owner's chosen frame, 2026-12-04), set by what a
+   * thing is rather than one value scaled everywhere: 4 px for controls, tags and boxes, 6 for
+   * panels, cards and tables in a page and for menus, 8 for what floats over the content (cards
+   * over the map, dialogs, the phone's sheet).
    */
   --radius-xs: 0.125rem;
   --radius-sm: 0.25rem;
@@ -89,38 +90,36 @@
   --radius-2xl: 1rem;
   --radius-full: 9999px;
   /* Per component: change one of these to restyle just that kind of element. */
-  --radius-control: var(--radius-md); /* buttons, inputs, selects, nav items */
+  --radius-control: var(--radius-sm); /* buttons, inputs, selects, nav items */
   --radius-inset: max(0px, calc(var(--radius-control) - 0.125rem)); /* inside a control */
   --radius-badge: var(--radius-sm); /* badges, tags, checkboxes */
-  --radius-card: var(--radius-lg); /* cards and tables in a page */
-  --radius-popover: var(--radius-lg); /* menus and popovers */
-  --radius-floating: var(--radius-xl); /* panels and cards over the map */
-  --radius-dialog: var(--radius-xl); /* dialogs and the phone's sheet */
+  --radius-card: var(--radius-md); /* panels, cards and tables in a page */
+  --radius-popover: var(--radius-md); /* menus and popovers */
+  --radius-floating: var(--radius-lg); /* cards over the map */
+  --radius-dialog: var(--radius-lg); /* dialogs and the phone's sheet */
 
   /*
-   * Elevation (F-436): what floats, and how far. A card in the page is flat: a line, no shadow.
-   * Shadows are tinted with ink (themes.css, --shadow-colour and --shadow-opacity-*).
-   *   xs  resting: buttons, inputs, the chosen segment
-   *   sm  a resting control under the pointer
-   *   md  floating: panels and cards over the map
+   * Elevation (F-436; F-444): only what floats has a shadow. Anything attached to the page, a
+   * control, a card, a docked panel, is flat: a thin line and no shadow (the look brief, F-419-2).
+   * Shadows are tinted with ink (themes.css, --shadow-colour and --shadow-opacity-*), and kept
+   * tight: a fine ring and a short fall, not a soft haze.
+   *   xs  none: resting controls are flat (kept as a name until the classes are gone)
+   *   sm  none: a control under the pointer changes colour, not height
+   *   md  floating: cards over the map
    *   lg  overlay: menus, pop-up cards, popovers
    *   xl  modal: dialogs, the phone's sheet
    */
-  --shadow-xs: 0 1px 2px 0 oklch(var(--shadow-colour) / var(--shadow-opacity-xs));
-  --shadow-sm:
-    0 1px 3px 0 oklch(var(--shadow-colour) / var(--shadow-opacity-sm)),
-    0 1px 2px -1px oklch(var(--shadow-colour) / var(--shadow-opacity-sm));
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
   --shadow-md:
     0 0 0 1px oklch(var(--shadow-colour) / var(--shadow-opacity-xs)),
-    0 2px 4px 0 oklch(var(--shadow-colour) / var(--shadow-opacity-xs)),
-    0 8px 24px -4px oklch(var(--shadow-colour) / var(--shadow-opacity-md));
+    0 4px 12px -2px oklch(var(--shadow-colour) / var(--shadow-opacity-md));
   --shadow-lg:
     0 0 0 1px oklch(var(--shadow-colour) / var(--shadow-opacity-sm)),
-    0 4px 8px 0 oklch(var(--shadow-colour) / var(--shadow-opacity-xs)),
-    0 16px 32px -8px oklch(var(--shadow-colour) / var(--shadow-opacity-lg));
+    0 6px 16px -4px oklch(var(--shadow-colour) / var(--shadow-opacity-lg));
   --shadow-xl:
     0 0 0 1px oklch(var(--shadow-colour) / var(--shadow-opacity-sm)),
-    0 24px 56px -12px oklch(var(--shadow-colour) / var(--shadow-opacity-xl));
+    0 16px 40px -12px oklch(var(--shadow-colour) / var(--shadow-opacity-xl));
   /* Not a shadow but an edge: the 2 px accent line on the left of a selected row (F-436). */
   --shadow-selected: inset 2px 0 0 0 var(--highlight);
 
