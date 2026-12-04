@@ -573,6 +573,211 @@ describe('review evidence check', () => {
     });
   });
 
+  // F-455-2: the new app's screens name the screen's item, whose "## Design record" holds the
+  // approved mock-up and the owner's "build it", and, to finish the screen, the owner's "matches".
+  describe('a screen of the new app and its item (F-455-2)', () => {
+    const ITEM = 'docs/items/F-901.md';
+    const SCREEN = 'apps/console/src/screens/Workspace.tsx';
+    const MOCKUP =
+      '- Mock-up: https://claude.ai/artifact/AbC_12-x, version 1796420467-7053 (approved by the owner, 2026-12-04)';
+    const BUILD =
+      '- Build it: "Build it: the workspace (version 1796420467-7053)." (the owner, 2026-12-04; scope: the workspace)';
+    const item = (lines = [MOCKUP, BUILD], extra = '') =>
+      [
+        '# F-901: A made-up screen',
+        '',
+        '- Status: Under way',
+        '- Tier: High',
+        '',
+        'Prose.',
+        '',
+        '## Design record',
+        '',
+        ...lines,
+        '',
+        extra,
+      ].join('\n');
+    let base;
+    before(() => {
+      branch('consolebase');
+      base = commit({ 'apps/console/README.md': 'x\n' }, 'the new app');
+    });
+    const withLine = (text, line) =>
+      line === null ? text : text.replace('- Status:', `- Design record: ${line}\n- Status:`);
+    /** `files` and the register with `line` at c1, reviewed; then `later` and the register at the head. */
+    function reviewed(name, files, line, { later = {}, after = line } = {}) {
+      git('switch', '-q', '-c', name, base);
+      const open = withLine(register({ reviews: [], status: 'open' }), line);
+      const c1 = commit({ ...files, 'docs/reviews/F-900.md': open }, 'change');
+      const reviews = [{ round: '1', mode: 'checkpoint', base, reviewed: c1, result: 'approve' }];
+      const laterFiles = typeof later === 'function' ? later(c1) : later;
+      const head = commit(
+        { ...laterFiles, 'docs/reviews/F-900.md': withLine(register({ reviews }), after) },
+        'register',
+      );
+      return { ...evaluate({ base, head }), c1 };
+    }
+    const text = (outcome) => outcome.blockers.join('\n');
+
+    test("the new app's tiers by path, before its first code", () => {
+      for (const path of [
+        'apps/console/public/a.json',
+        'apps/console/src/api/client.ts',
+        'apps/console/src/auth/session.ts',
+        'apps/console/src/map/source.ts',
+        'apps/console/package.json',
+      ])
+        assert.equal(fileTier(path), 'high', path);
+      for (const path of [SCREEN, 'apps/console/src/help/map.md', 'apps/console/index.html'])
+        assert.equal(fileTier(path), 'normal', path);
+    });
+
+    test("every file of the new app's source is a screen, Markdown too; tests are not", () => {
+      for (const [name, path] of [
+        ['c-tsx', SCREEN],
+        ['c-page', 'apps/console/index.html'],
+        ['c-md', 'apps/console/src/help/map.md'],
+      ]) {
+        // Alone, with no register: never the documents-only exemption (D1-03).
+        git('switch', '-q', '-c', `${name}-alone`, base);
+        const alone = evaluate({ base, head: commit({ [path]: 'x\n' }, 'only that') });
+        assert.notEqual(alone.evidence, 'not-needed', path);
+        const outcome = reviewed(name, { [path]: 'x\n' }, null);
+        assert.match(text(outcome), /has no "- Design record:" line/, path);
+      }
+      const testOnly = reviewed('c-test', { 'apps/console/src/screens/W.test.tsx': 'x\n' }, null);
+      assert.doesNotMatch(text(testOnly), /Design record/);
+    });
+
+    test('a complete item stands as the record; a screens record does not for the new app', () => {
+      const good = reviewed('c-good', { [SCREEN]: 'x\n', [ITEM]: item() }, `${ITEM} (in part)`);
+      assert.deepEqual(good.blockers, []);
+      assert.equal(good.evidence, 'complete');
+      const old = reviewed(
+        'c-oldkind',
+        { [SCREEN]: 'x\n' },
+        'docs/design/screens/map.md (in part)',
+      );
+      assert.match(text(old), /names no screen's item as its design record/);
+      const missing = reviewed('c-missing', { [SCREEN]: 'x\n' }, `${ITEM} (in part)`);
+      assert.match(text(missing), /does not exist/);
+    });
+
+    test('the part, a mock-up, a "build it", their forms and dates', () => {
+      const cases = [
+        [
+          'c-nopart',
+          item([MOCKUP, BUILD]).replace('## Design record', '## Notes'),
+          /has no "## Design record" part/,
+        ],
+        ['c-nomock', item([BUILD]), /no "- Mock-up:" line/],
+        ['c-nobuild', item([MOCKUP]), /no "- Build it:" line/],
+        ['c-badform', item([MOCKUP.replace(', version', ' version'), BUILD]), /is not in the form/],
+        [
+          'c-baddate',
+          item([MOCKUP, BUILD.replace('2026-12-04;', '2026-02-30;')]),
+          /not a real date/,
+        ],
+        [
+          'c-early',
+          item([MOCKUP.replace('2026-12-04', '2026-12-05'), BUILD]),
+          /older than the latest approval/,
+        ],
+        ['c-fenced', item(['```', MOCKUP, BUILD, '```']), /no "- Mock-up:" line/],
+        ['c-comment', item([`<!-- ${MOCKUP} -->`, BUILD]), /no "- Mock-up:" line/],
+      ];
+      for (const [name, record, expected] of cases)
+        assert.match(
+          text(reviewed(name, { [SCREEN]: 'x\n', [ITEM]: record }, `${ITEM} (in part)`)),
+          expected,
+          name,
+        );
+      const curly = reviewed(
+        'c-curly',
+        {
+          [SCREEN]: 'x\n',
+          [ITEM]: item([MOCKUP, BUILD.replace('"', '“').replace('." (', '.” (')]),
+        },
+        `${ITEM} (in part)`,
+      );
+      assert.deepEqual(curly.blockers, []);
+    });
+
+    test('the item changes freely after the review, but not its mock-up or "build it" (D1-02 of F-455)', () => {
+      const prose = reviewed('c-prose', { [SCREEN]: 'x\n', [ITEM]: item() }, `${ITEM} (in part)`, {
+        later: { [ITEM]: item(undefined, 'More prose, added later.') },
+      });
+      assert.deepEqual(prose.blockers, []);
+      const scope = reviewed('c-scope', { [SCREEN]: 'x\n', [ITEM]: item() }, `${ITEM} (in part)`, {
+        later: { [ITEM]: item([MOCKUP, BUILD.replace('scope: the workspace', 'scope: less')]) },
+      });
+      assert.match(text(scope), /design record docs\/items\/F-901\.md changed after review 1/);
+    });
+
+    test("finishing the screen needs the owner's matches, at a commit the screen has not left (D1-02)", () => {
+      const none = reviewed(
+        'c-fin-none',
+        { [SCREEN]: 'x\n', [ITEM]: item() },
+        `${ITEM} (finishes the screen)`,
+      );
+      assert.match(text(none), /needs one "- Matches the mock-up:/);
+      const matches = (commit, date = '2026-12-05') =>
+        `- Matches the mock-up: ${commit} (the owner, ${date})`;
+      // Signed off after the review, at the reviewed commit: accepted.
+      const good = reviewed(
+        'c-fin-good',
+        { [SCREEN]: 'x\n', [ITEM]: item() },
+        `${ITEM} (finishes the screen)`,
+        {
+          later: (c1) => ({ [ITEM]: item([MOCKUP, BUILD, matches(c1)]) }),
+        },
+      );
+      assert.deepEqual(good.blockers, []);
+      const early = reviewed(
+        'c-fin-early',
+        { [SCREEN]: 'x\n', [ITEM]: item() },
+        `${ITEM} (finishes the screen)`,
+        {
+          later: (c1) => ({ [ITEM]: item([MOCKUP, BUILD, matches(c1, '2026-12-03')]) }),
+        },
+      );
+      assert.match(text(early), /older than the "build it"/);
+      const stranger = reviewed(
+        'c-fin-stranger',
+        { [SCREEN]: 'x\n', [ITEM]: item() },
+        `${ITEM} (finishes the screen)`,
+        {
+          later: { [ITEM]: item([MOCKUP, BUILD, matches('a'.repeat(40))]) },
+        },
+      );
+      assert.match(text(stranger), /not a commit of this pull request's history/);
+      // The owner compared c1; the screen changed after: compare again.
+      git('switch', '-q', '-c', 'c-fin-moved', base);
+      const line = `${ITEM} (finishes the screen)`;
+      const c1 = commit(
+        {
+          [SCREEN]: 'x\n',
+          [ITEM]: item(),
+          'docs/reviews/F-900.md': withLine(register({ reviews: [], status: 'open' }), line),
+        },
+        'screen',
+      );
+      const c2 = commit(
+        { [SCREEN]: 'y\n', [ITEM]: item([MOCKUP, BUILD, matches(c1)]) },
+        'changed after',
+      );
+      const reviews = [{ round: '1', mode: 'checkpoint', base, reviewed: c2, result: 'approve' }];
+      const head = commit(
+        { 'docs/reviews/F-900.md': withLine(register({ reviews }), line) },
+        'register',
+      );
+      assert.match(
+        text(evaluate({ base, head })),
+        /the screen changed after the commit the owner compared/,
+      );
+    });
+  });
+
   describe('the base branch taken in after the last review (F-373)', () => {
     let n = 0;
     /**

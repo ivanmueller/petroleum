@@ -326,6 +326,10 @@ const HIGH = [
   /^apps\/web\/src\/auth\//,
   /^apps\/web\/src\/lib\/(api|supabase|useMe|useApiResource|layerApi|mapLayers|mapLayerPrepare|mapbox|download|wellRoyalty)\.(?!.*test\.)/,
   /^apps\/web\/src\/components\/(FacilityMap|WellRoyalty)\.tsx$/,
+  // The new app (F-455-2), before its first code: files served without sign-in; its sign-in, its
+  // calls to the Worker and what it keeps and drops at sign-out; and the map's requests.
+  /^apps\/console\/public\//,
+  /^apps\/console\/src\/(api|auth|map)\//,
   // The tests that hold safeguards: the API's routing and sign-in, its database access as the API
   // role (organization isolation, denials), and the browser tests' setup and configuration.
   /^apps\/api\/src\/(index|auth|members|logins|respond|db)\.test\.ts$/,
@@ -379,6 +383,9 @@ const NORMAL = [
     !isItemPath(path),
   /^docs\/reviews\//,
   /\.css$/,
+  // Every screen path of the new app, Markdown included, so none takes the documents-only
+  // exemption before the screen check (F-455-2-D1-03).
+  (path) => isConsoleScreenPath(path),
 ];
 // Cosmetic: CI and a look at the result, no Codex round. Ordinary documents only.
 const COSMETIC = [/\.md$/];
@@ -599,20 +606,27 @@ export function parseRegister(text) {
 
 // A screen's pull request and its design record (F-439; docs/DESIGN_REFERENCES.md, "A screen's
 // design record"). The paths of a screen or a component: every file under the web app's pages and
-// components, and the app's entry, which picks the page and its frame; tests apart, in either of
-// the two names they take.
-export const isScreenPath = (path) =>
-  (/^apps\/web\/src\/(pages|components)\//.test(path) || path === 'apps/web/src/App.tsx') &&
+// components, and the app's entry, which picks the page and its frame; and in the new app (F-455-2),
+// every file of its source and its page, until its structure exists; tests apart, in either of the
+// two names they take.
+export const isConsoleScreenPath = (path) =>
+  (/^apps\/console\/src\//.test(path) || path === 'apps/console/index.html') &&
   !/\.test\.tsx?$/.test(path);
+export const isScreenPath = (path) =>
+  ((/^apps\/web\/src\/(pages|components)\//.test(path) || path === 'apps/web/src/App.tsx') &&
+    !/\.test\.tsx?$/.test(path)) ||
+  isConsoleScreenPath(path);
 
 const RECORD_PATH = /^docs\/design\/screens\/(?!README\.md$)[a-z0-9-]+\.md$/;
 const RECORD_ENTRY = /^(\S+) \((finishes the screen|in part)\)$/;
 const FIX_LINE = /^none, a fix: (\S.*)$/;
 
 /**
- * The register's "- Design record:" line: `{ fix: <reason> }`, or `{ records: [{ path, finishes }] }`
- * from "docs/design/screens/<screen>.md (finishes the screen | in part)", several separated by
- * "; ". Anything else is `{ problem }`.
+ * The register's "- Design record:" line: `{ fix: <reason> }`, or `{ records: [{ path, finishes,
+ * kind }] }` from "<record> (finishes the screen | in part)", several separated by "; ", where a
+ * record is a screen's design record, docs/design/screens/<screen>.md (kind 'screens', apps/web),
+ * or the screen's item, docs/items/F-<n>.md (kind 'item', the new app: F-455-2). Anything else is
+ * `{ problem }`.
  */
 export function parseDesignLine(line) {
   const fix = FIX_LINE.exec(line);
@@ -620,13 +634,17 @@ export function parseDesignLine(line) {
   const records = [];
   for (const entry of line.split('; ').map((part) => part.trim())) {
     const match = RECORD_ENTRY.exec(entry);
-    if (!match || !RECORD_PATH.test(match[1]))
+    if (!match || !(RECORD_PATH.test(match[1]) || ITEM_PATH.test(match[1])))
       return {
-        problem: `"- Design record: ${line}" is not "none, a fix: <reason>" or "docs/design/screens/<screen>.md (finishes the screen | in part)", several separated by "; ".`,
+        problem: `"- Design record: ${line}" is not "none, a fix: <reason>" or "<record> (finishes the screen | in part)", several separated by "; ", a record being docs/design/screens/<screen>.md or the screen's item, docs/items/F-<n>.md.`,
       };
     if (records.some((record) => record.path === match[1]))
       return { problem: `"- Design record:" names ${match[1]} twice.` };
-    records.push({ path: match[1], finishes: match[2] === 'finishes the screen' });
+    records.push({
+      path: match[1],
+      finishes: match[2] === 'finishes the screen',
+      kind: ITEM_PATH.test(match[1]) ? 'item' : 'screens',
+    });
   }
   return { records };
 }
@@ -636,6 +654,11 @@ export function parseDesignLine(line) {
  * and fenced blocks left out: a draft or an example there counts for nothing (F-439-R1-03).
  */
 function recordSection(text, number) {
+  return markdownPart(text, (line) => line.startsWith(`## ${number}. `));
+}
+
+/** The lines under the first heading `isHeading` accepts, to the next "## ", as recordSection reads them. */
+function markdownPart(text, isHeading) {
   const lines = [];
   let fence = null;
   for (const line of text.replace(/<!--[\s\S]*?(-->|$)/g, '').split(/\r?\n/)) {
@@ -658,7 +681,7 @@ function recordSection(text, number) {
     }
     lines.push(line);
   }
-  const start = lines.findIndex((line) => line.startsWith(`## ${number}. `));
+  const start = lines.findIndex(isHeading);
   if (start < 0) return null;
   const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
   return lines.slice(start + 1, end < 0 ? lines.length : end);
@@ -735,6 +758,123 @@ export function designRecordProblems(path, text, { finishes }) {
 }
 
 const blank = (cell) => !cell || cell === '—' || cell === '-';
+
+// A screen's item as its design record (F-455-2; docs/DESIGN_REFERENCES.md, "A screen, from the
+// mock-up to the build"): in its part "## Design record", the mock-up the owner approved, the
+// owner's "build it", and, for the pull request that finishes the screen, the owner's word that the
+// built screen, at a named commit, matches the mock-up.
+const MOCKUP_LINE =
+  /^- Mock-up: https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]+, version [0-9]+-[0-9]+ \(approved by the owner, (\d{4}-\d{2}-\d{2})\)$/;
+const BUILD_LINE = /^- Build it: ["“](\S.*)["”] \(the owner, (\d{4}-\d{2}-\d{2}); scope: (\S.*)\)$/;
+const MATCHES_LINE = /^- Matches the mock-up: ([0-9a-f]{40}) \(the owner, (\d{4}-\d{2}-\d{2})\)$/;
+const ITEM_RECORD_KINDS = [
+  [
+    '- Mock-up:',
+    MOCKUP_LINE,
+    '- Mock-up: https://claude.ai/artifact/<id>, version <version> (approved by the owner, YYYY-MM-DD)',
+  ],
+  [
+    '- Build it:',
+    BUILD_LINE,
+    '- Build it: "<the owner\'s words>" (the owner, YYYY-MM-DD; scope: <what it covers>)',
+  ],
+  [
+    '- Matches the mock-up:',
+    MATCHES_LINE,
+    '- Matches the mock-up: <the 40-character commit compared> (the owner, YYYY-MM-DD)',
+  ],
+];
+
+/**
+ * The item's "## Design record" part, read: `{ found, mockups, builds, matches, problems }`, each
+ * list holding the lines' matches; `problems` the form's faults (a line of one of the three kinds
+ * not in its form, or a date that is not a real one). HTML comments and fenced blocks count for
+ * nothing, as in a screen's record.
+ */
+export function parseItemRecord(text) {
+  const part = markdownPart(text, (line) => line.trimEnd() === '## Design record');
+  const out = { found: part !== null, mockups: [], builds: [], matches: [], problems: [] };
+  for (const raw of part ?? []) {
+    const line = raw.trim();
+    for (const [start, form, shape] of ITEM_RECORD_KINDS) {
+      if (!line.startsWith(start)) continue;
+      const match = form.exec(line);
+      if (!match) out.problems.push(`"${line}" is not in the form "${shape}".`);
+      else {
+        const date = form === BUILD_LINE ? match[2] : form === MOCKUP_LINE ? match[1] : match[2];
+        if (!realDate(date)) out.problems.push(`"${line}": ${date} is not a real date.`);
+        else
+          (form === MOCKUP_LINE
+            ? out.mockups
+            : form === BUILD_LINE
+              ? out.builds
+              : out.matches
+          ).push({ line, date, commit: form === MATCHES_LINE ? match[1] : undefined });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * What the code was checked against: the item's Mock-up and Build it lines, sorted, one string; null
+ * without the part. The Matches line is the owner's verdict given after the review and is left out
+ * (F-455-2): it is checked against the commit it names instead.
+ */
+export function itemRecordKey(text) {
+  if (text === null) return null;
+  const record = parseItemRecord(text);
+  if (!record.found) return null;
+  return [...record.mockups, ...record.builds]
+    .map((entry) => entry.line)
+    .sort()
+    .join('\n');
+}
+
+const latest = (entries) =>
+  entries
+    .map((entry) => entry.date)
+    .sort()
+    .at(-1);
+
+/**
+ * What a screen's item lacks as its design record, git apart: the part, a Mock-up line and a Build
+ * it line in their forms, the "build it" not older than the latest approval; for the pull request
+ * that finishes the screen, one Matches line not older than the "build it". Whether the commit it
+ * names matches the head is review-gate.js's to check.
+ */
+export function itemRecordProblems(path, text, { finishes }) {
+  const record = parseItemRecord(text);
+  if (!record.found) return [`${path} has no "## Design record" part.`];
+  const problems = record.problems.map((problem) => `${path}, its design record: ${problem}`);
+  if (record.mockups.length === 0)
+    problems.push(
+      `${path}, its design record: no "- Mock-up:" line: no code before the owner has approved a mock-up.`,
+    );
+  if (record.builds.length === 0)
+    problems.push(
+      `${path}, its design record: no "- Build it:" line: no code before the owner's "build it".`,
+    );
+  if (
+    record.mockups.length &&
+    record.builds.length &&
+    latest(record.builds) < latest(record.mockups)
+  )
+    problems.push(
+      `${path}, its design record: the owner's "build it" (${latest(record.builds)}) is older than the latest approval of the mock-up (${latest(record.mockups)}): it does not cover that version.`,
+    );
+  if (finishes) {
+    if (record.matches.length !== 1)
+      problems.push(
+        `${path}, its design record: the pull request that finishes the screen needs one "- Matches the mock-up: <commit> (the owner, YYYY-MM-DD)" line${record.matches.length ? ', not several' : ''}.`,
+      );
+    else if (record.builds.length && record.matches[0].date < latest(record.builds))
+      problems.push(
+        `${path}, its design record: the owner's "matches" (${record.matches[0].date}) is older than the "build it" (${latest(record.builds)}).`,
+      );
+  }
+  return problems;
+}
 
 /**
  * The successful code review named in a fixed finding's Verified column (`R2` or `2`), if it is

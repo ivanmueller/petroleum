@@ -446,6 +446,74 @@ describe('the review prompt', () => {
     }
   });
 
+  // F-455-2: the new app's screen names its item; a verification after the item's "build it"
+  // changed reads the screen code again, though the diff does not change it (D1-01).
+  test("a screen's item reaches a code review, and a changed record sends a verification back to the code", () => {
+    const registerWith = (line) =>
+      [
+        '# Review register: F-900 — test',
+        '',
+        `- Design record: ${line}`,
+        '- Status: open',
+        '',
+      ].join('\n');
+    const item = (scope) =>
+      [
+        '# F-901: A made-up screen',
+        '',
+        '- Status: Under way',
+        '- Tier: High',
+        '',
+        '## Design record',
+        '',
+        '- Mock-up: https://claude.ai/artifact/AbC, version 1-2 (approved by the owner, 2026-12-04)',
+        `- Build it: "Build it." (the owner, 2026-12-04; scope: ${scope})`,
+        '',
+      ].join('\n');
+    git('switch', '-q', '-c', 'console-screen', head);
+    try {
+      const c1 = commit(
+        {
+          'apps/console/src/screens/Workspace.tsx': 'export const W = 1;\n',
+          'docs/items/F-901.md': item('the workspace'),
+          'docs/reviews/F-900.md': registerWith('docs/items/F-901.md (in part)'),
+        },
+        'a screen of the new app',
+      );
+      const full = runIn(fresh(), '--id', 'F-900', '--mode', 'final');
+      assert.equal(full.code, 0, full.text);
+      assert.match(
+        full.prompt,
+        /SCREEN OF THE NEW APP\. The register at [0-9a-f]{40} names the screen's item/,
+      );
+      assert.match(full.prompt, /^- docs\/items\/F-901\.md \(in part\)$/m);
+      assert.match(full.prompt, /a named item unrelated to what changed/);
+      assert.doesNotMatch(full.prompt, /part 5 \(the direction/);
+      assert.doesNotMatch(full.prompt, /THE DESIGN RECORD CHANGED/);
+      // A full review at c1, then only the item's scope changes.
+      const dir = fresh();
+      mkdirSync(join(dir, 'F-900'), { recursive: true });
+      writeFileSync(
+        join(dir, 'F-900', 'state.json'),
+        JSON.stringify({
+          rounds: [
+            { round: '1', mode: 'final', base, reviewed: c1, status: 'completed', issues: 0 },
+          ],
+        }),
+      );
+      const same = runIn(dir, '--id', 'F-900', '--mode', 'rereview');
+      assert.doesNotMatch(same.prompt, /THE DESIGN RECORD CHANGED/);
+      commit({ 'docs/items/F-901.md': item('the workspace, without Save') }, 'scope narrowed');
+      const moved = runIn(dir, '--id', 'F-900', '--mode', 'rereview');
+      assert.equal(moved.code, 0, moved.text);
+      assert.match(moved.prompt, /THE DESIGN RECORD CHANGED since [0-9a-f]{40}/);
+      assert.match(moved.prompt, /^- apps\/console\/src\/screens\/Workspace\.tsx$/m);
+    } finally {
+      git('checkout', '-q', '--', '.');
+      git('switch', '-q', 'change');
+    }
+  });
+
   // The full review of a pull request that touches no screen says nothing of one.
   test('a pull request with no screen gets no screen scope', () => {
     const { prompt } = runIn(fresh(), '--id', 'F-900', '--mode', 'final');
