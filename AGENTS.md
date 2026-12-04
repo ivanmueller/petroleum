@@ -83,7 +83,7 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 
 ## Read by task
 
-- **Current:** `docs/HANDOFF.md`, `docs/FEATURES.md`, `docs/DECISIONS.md`, `docs/PETROLEUM_SPLIT_PLAN.md`, `docs/AI_WORKFLOW.md`, `docs/reviews/README.md`; look and feel, tokens and components: `docs/DESIGN_SYSTEM.md`.
+- **Current:** `docs/HANDOFF.md`, `docs/FEATURES.md`, `docs/DECISIONS.md`, `docs/PETROLEUM_SPLIT_PLAN.md`, `docs/AI_WORKFLOW.md`, `docs/reviews/README.md`; look and feel, tokens and components: `docs/DESIGN_SYSTEM.md`; a screen's design, drawn from the references before the old screen is read (F-438): `docs/DESIGN_REFERENCES.md` and its record in `docs/design/screens/`.
 - **History, searched only:** `docs/FEATURES_OIL_GAS.md` (how each oil and gas feature was built, and the owner's answers, in the other repository), the review registers in `docs/reviews/` copied from it, and `git log`.
 - **Came with the copy, describe the other platform, and go or are rewritten in step 2:** `README.md`, `MASTER_PROJECT_SPECIFICATION.md`, and in `docs/`: `PRODUCT.md`, `ARCHITECTURE.md`, `DATA_MODEL.md`, `API.md`, `TRADING_RULES.md`, `ACCEPTANCE_TESTS.md`, `BUILD_PLAN.md`, `AI_CODING_SYSTEM.md`, `REFERENCES.md`, `HANDOFF_HISTORY.md`, `FEATURES_DONE.md`. Their oil and gas parts (`DATA_MODEL.md`, `API.md`) still describe the copied code; where any of them disagrees with this file, this file holds.
 

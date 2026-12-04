@@ -1,24 +1,27 @@
 ---
 name: frontend
-description: Follow before drawing, designing or building any screen, component, style sheet or design token of the web app (apps/web), or a frame or mock-up of the product. Finds the piece's design reference and pictures, keeps to the tokens, and avoids generic defaults.
+description: Follow before drawing, designing or building any screen, component, style sheet or design token of the web app (apps/web), or a frame or mock-up of the product. Starts from the design references and the screen's design record, not from the screen that is there; keeps to the tokens, and avoids generic defaults.
 ---
 
-# Drawing and building the front end (F-420)
+# Drawing and building the front end (F-420, F-438)
 
 Every screen, component, style sheet, token, frame or mock-up of the product goes through the steps below, in this order. This file adds no rule of its own about what the product is or how it looks: it says where those are decided and in what order they are read. It points to sections by name and copies none of them, so it cannot drift from them.
 
 ## 1. What decides
 
-The order when two sources disagree is `docs/DESIGN_REFERENCES.md`, "How this file is used", point 3: `AGENTS.md` and `docs/SPECIFICATION.md` first, then what is built (`docs/DESIGN_SYSTEM.md`), then the industry's convention for what a thing means, then the reference that owns the piece, then Felt for the look. Nothing in a reference or a picture is a fact about the data (point 7): what a publisher's field means comes from the publisher's file.
+The order when two sources disagree is `docs/DESIGN_REFERENCES.md`, "How this file is used", point 3: `AGENTS.md` and `docs/SPECIFICATION.md` first, then what the redesign keeps and the tokens, then the industry's convention for what a thing means, then the reference that owns the piece, then Felt for the look. **The screen that is there today decides nothing about layout, grouping, order or what a screen offers** (the same point; the owner, 2026-12-04): a redesign is drawn from the references, not polished from the old screen. Nothing in a reference or a picture is a fact about the data (point 7): what a publisher's field means comes from the publisher's file.
 
-## 2. Before a piece is drawn or built
+## 2. Before a screen is drawn or built
 
-1. **Is it built already?** Read `docs/DESIGN_SYSTEM.md` ("Components", "Rules for new screens" and the part for the piece). A built component or recorded rule is the answer; use it (point 5 of `docs/DESIGN_REFERENCES.md`).
-2. **Find the piece** in `docs/DESIGN_REFERENCES.md`, "Which reference for which piece": its reference and its second look.
-3. **Read that reference's entry** in the same file: its job, Take, Leave. Read the second look's entry when the table names one.
-4. **Find its pictures.** Search `docs/design/references/README.md` for the tags of the piece (the list is under "Finding a picture"; for example `side-panel`, `table`, `legend`, `histogram`), and open the matching pictures to look at them, those of the owning reference first. Each row's Take and Leave say what to follow in that picture. The Enverus pictures the owner gave are examples of what such tools show, not a look to follow (the note under "Finding a picture").
-5. **If no picture carries the tag,** say in the thread which tag has none, and carry on from the reference's entry. Do not ask the owner for pictures.
-6. **Write down,** before drawing, the piece, the reference and the pattern taken, and the picture files looked at. They go into the pull request (section 10).
+The order is `docs/DESIGN_REFERENCES.md`, "A screen's design record"; the record's form is `docs/design/screens/README.md`. Steps 1 to 6 are done in the thread before any code.
+
+1. **Does the screen have its design record** (`docs/design/screens/<screen>.md`)? If it does, with the owner's choice in it, build from it; a new component adds its rows to it by steps 2 to 4. If not, start one, and do not open the old screen's code yet.
+2. **Study each piece.** Find the piece in `docs/DESIGN_REFERENCES.md`, "Which reference for which piece": its reference and its second look. Read that reference's entry: its job, Take, Leave; the second look's when the table names one. Search `docs/design/references/README.md` for the piece's tags (the list is under "Finding a picture"; for example `side-panel`, `filters`, `legend`, `table`) and open the matching pictures, those of the owning reference first. Each row's Take and Leave say what to follow in that picture. Write down how the reference organizes the piece. The Enverus pictures the owner gave are examples of what such tools show, not a look to follow (the note under "Finding a picture"). If no picture carries the tag, say which tag has none, and carry on from the reference's entry and its listed addresses; do not ask the owner for pictures.
+3. **Set the scope from the references and the specification:** what the references offer a person for this screen's job, and what the specification and the owner's recorded decisions say the screen holds, each drawn and built now, drawn now and built by a tracker item, or left out with a reason. "Not built" is not a reason.
+4. **Then read the old screen, once,** for what must be kept: what it can do, which thing a click picks first, what each colour means, each layer's date, the data's warnings. Not its layout.
+5. **Ask the owner** what the references do not settle, together, once, in plain words, each question with a recommendation. Do not guess, and do not fill a gap from the old screen.
+6. **Draw two or three directions** from the study, at least one that does not start from today's layout; the owner chooses, and the chosen direction and the scope as decided are written into the record before any code.
+7. **A component that is built already** is the answer only where `docs/DESIGN_SYSTEM.md` names the reference it followed and its design record (point 5 of `docs/DESIGN_REFERENCES.md`). Otherwise it is redrawn from its reference with its screen. The tokens are used as they are (section 4).
 
 ## 3. The direction
 
@@ -73,10 +76,11 @@ A screen is not called done until it has been drawn and looked at beside its ref
 
 1. Add the screen to the list in `tests/e2e/specs/look.spec.ts`, with what shows it has loaded (never a fixed wait).
 2. Run `pnpm look`. It builds the current checkout, starts its own server (it refuses one already running) and saves a picture of each screen, desktop and phone, in `tests/e2e/look/`. It needs the local database of the browser tests (`README.md`, "Browser tests"); the pictures show only that database's made-up records and are never committed. Without a Mapbox token the home page shows its "not set up" notice in place of the map, and the picture's name ends `-no-map`: a map screen is compared only on a build with the token.
-3. Open each picture, and beside it the reference pictures found by the piece's tags (section 2, step 4).
-4. Write down what matches the reference's Take, what differs, and what in the Leave column was avoided. A difference from the Take is fixed, or said why it stays.
-5. The pull request names the pictures compared with and gives that account (section 10).
+3. Open each picture, and beside it the reference pictures found by the piece's tags (section 2, step 2).
+4. Write down what matches the reference's Take, what differs, and what in the Leave column was avoided. A difference from the Take is fixed, or said why it stays. Compare the screen with the chosen direction in its record too: a departure is put right, or agreed with the owner and recorded.
+5. Fill the record's last part, "Where each component came from": every component of the screen, its reference, the picture, what was taken, what is our own. Give the owner the same in the chat, in plain words, when the screen is done.
+6. The pull request names the pictures compared with and gives that account (section 10).
 
 ## 10. The pull request
 
-A pull request for a screen or a component says, as `docs/DESIGN_REFERENCES.md`, point 6, requires: the piece; the reference and the pattern it followed, or why it followed none; and the picture files it was compared with, by name, with what matched and what differed (section 9). A tag with no picture is named there too.
+A pull request for a screen or a component says, as `docs/DESIGN_REFERENCES.md`, point 6, requires: the screen's design record; the piece; the reference and the pattern it followed, or why it followed none; and the picture files it was compared with, by name, with what matched and what differed (section 9). A tag with no picture is named there too.
