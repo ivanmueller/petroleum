@@ -9,11 +9,12 @@ Standing facts every task respects:
 - **No connection to the other platform, ever:** not its names, addresses, Worker, databases, sign-in, keys or secrets. The copied files that still name them are the ones switched off, or are rewritten in step 2.
 - **Everything in the copy counts as unreviewed** until its review section is done (the audits below). "It was already there" excuses nothing in the data layer.
 - **The platform serves one person, the owner, until the owner ends that** (owner-only mode, below).
+- **A new front end** (F-455): no old screen, component or mock-up is reused; old code serves the backend only. Each screen is first a live canvas mock-up on made-up records, for the owner's approval; code only on the owner's "build it", in a new standalone app. Palette "1. Neutral", glass panels on the map, until the owner changes it.
 - **The process is strict:** Codex reviews, four tiers, the owner's approval for governance. There is no light process here.
 
 ## Mission
 
-A land and market analysis platform for oil and gas, Alberta first: wells, production, land held and land sales, facilities, pipelines, operators, the regulator's daily lists, geology, prices, frac data and royalty estimates, on one map, from the files that governments and regulators publish. The lasting value is the data: loaders that read each source correctly, the calculations, and the database behind them, history included. The screens came with the copy as a working prototype and are redesigned after the data layer is reviewed. There is no product specification yet; one is written before the redesign (plan, section 3.3).
+A land and market analysis platform for oil and gas, Alberta first: wells, production, land held and land sales, facilities, pipelines, operators, the regulator's daily lists, geology, prices, frac data and royalty estimates, on one map, from the files that governments and regulators publish. The lasting value is the data: loaders that read each source correctly, the calculations, and the database behind them, history included.
 
 ## Intended architecture
 
@@ -75,7 +76,7 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 
 ## Sessions, models and tokens
 
-- Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are short and read at the start, with the list of open items (`node scripts/guard-items.js`); an item's file is read when the task is that item. Everything under "History" below is searched for the part needed, never read whole.
+- Read only what the task needs. `docs/HANDOFF.md` and `docs/FEATURES.md` are short and read at the start, with the list of open items (`node scripts/guard-items.js`); an item's file is read when the task is that item.
 - One change per session; the owner starts the next with `/clear` or `/start`.
 - **In a Claude Code project** (`docs/AI_WORKFLOW.md` §11.10): three lanes, backend, frontend and governance (F-388), one item per thread at a time, on its own branch, under the same process; only one change of the merge rules open at a time, in the governance lane; only the coordinator edits `docs/HANDOFF.md`, `docs/FEATURES.md` and `docs/CHANGELOG.md` and gives item numbers. A thread applies none of `.claude/settings.json`, so §11.10's list of what a thread never does holds there by the rule alone; a thread asks for a merge only with `scripts/review-auto-merge.js` (F-387).
 - `/start` ends by recommending a model: **Sonnet** for documents, tests, styles and screens on a reviewed contract; **Opus** for the database, sign-in, loaders, calculations, the gate and planning. Only the owner switches the model.
@@ -83,7 +84,7 @@ The full rules are `docs/AI_WORKFLOW.md` §11.5 to §11.8; the exact procedure i
 
 ## Read by task
 
-- **Current:** `docs/HANDOFF.md`, `docs/FEATURES.md`, `docs/DECISIONS.md`, `docs/PETROLEUM_SPLIT_PLAN.md`, `docs/AI_WORKFLOW.md`, `docs/reviews/README.md`; look and feel, tokens and components: `docs/DESIGN_SYSTEM.md`.
+- **Current:** `docs/HANDOFF.md`, `docs/FEATURES.md`, `docs/DECISIONS.md`, `docs/PETROLEUM_SPLIT_PLAN.md`, `docs/AI_WORKFLOW.md`, `docs/reviews/README.md`; the front end: the `frontend` skill.
 - **History, searched only:** `docs/FEATURES_OIL_GAS.md` (how each oil and gas feature was built, and the owner's answers, in the other repository), the review registers in `docs/reviews/` copied from it, and `git log`.
 - **Came with the copy, describe the other platform, and go or are rewritten in step 2:** `README.md`, `MASTER_PROJECT_SPECIFICATION.md`, and in `docs/`: `PRODUCT.md`, `ARCHITECTURE.md`, `DATA_MODEL.md`, `API.md`, `TRADING_RULES.md`, `ACCEPTANCE_TESTS.md`, `BUILD_PLAN.md`, `AI_CODING_SYSTEM.md`, `REFERENCES.md`, `HANDOFF_HISTORY.md`, `FEATURES_DONE.md`. Their oil and gas parts (`DATA_MODEL.md`, `API.md`) still describe the copied code; where any of them disagrees with this file, this file holds.
 
