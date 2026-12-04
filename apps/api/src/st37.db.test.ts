@@ -243,4 +243,38 @@ describe('the ST37 wells as petro_api', () => {
       await db.close();
     }
   });
+  // F-452: every leg of one licence, wherever its surface hole lies, for the well's panel.
+  it('reads every leg of a licence, wherever it lies, and says when there are more', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const legs = ['00/03-01-125-01W6/0', '02/03-01-125-01W6/0', '00/04-30-124-02W6/0'];
+    const other = '00/05-01-125-01W6/0';
+    const all = [...legs, other];
+    try {
+      await admin`delete from petro.st37_wells where uwi in ${admin(all)}`;
+      await admin`
+        insert into petro.st37_wells (uwi, licence_number, licensee, status_class,
+          surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
+        values
+          (${legs[0] ?? ''}, '0999101', 'Example Energy Ltd.', 'producing',
+           -119.9, 59.95, -119.91, 59.95),
+          (${legs[1] ?? ''}, '0999101', 'Example Energy Ltd.', 'producing',
+           -119.9, 59.95, -119.92, 59.95),
+          (${legs[2] ?? ''}, '0999101', 'Example Energy Ltd.', 'licensed',
+           -119.5, 59.5, -119.5, 59.5),
+          (${other}, '0999102', 'Example Energy Ltd.', 'producing',
+           -119.9, 59.95, -119.93, 59.95)`;
+
+      const found = await db.st37Licence(member(), '0999101', 10);
+      expect(found.map((w) => w.uwi)).toEqual([...legs].sort());
+      expect(found.every((w) => w.licenceNumber === '0999101')).toBe(true);
+      // One more than the limit comes back, so the route can say the licence holds more.
+      expect(await db.st37Licence(member(), '0999101', 1)).toHaveLength(2);
+      expect(await db.st37Licence(member(), '0999199', 10)).toEqual([]);
+    } finally {
+      await admin`delete from petro.st37_wells where uwi in ${admin(all)}`;
+      await admin.end();
+      await db.close();
+    }
+  });
 });
