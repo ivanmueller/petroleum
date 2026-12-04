@@ -83,31 +83,64 @@ const SCREENS: {
  * no request to Mapbox that failed.
  */
 function watchMapbox(page: import('@playwright/test').Page) {
-  const seen = { style: 0, tiles: 0, failed: [] as string[] };
-  page.on('response', (response) => {
-    const url = new URL(response.url());
-    if (url.hostname !== 'api.mapbox.com') return;
-    if (!response.ok()) seen.failed.push(`${String(response.status())} ${url.pathname}`);
-    else if (url.pathname.startsWith('/styles/')) seen.style += 1;
-    else if (/\.(?:mvt|pbf|png|jpg|webp)$/.test(url.pathname)) seen.tiles += 1;
+  const seen = { style: 0, tiles: 0, pending: 0, failed: [] as string[] };
+  const mapbox = (request: import('@playwright/test').Request) =>
+    new URL(request.url()).hostname === 'api.mapbox.com';
+  page.on('request', (request) => {
+    if (mapbox(request)) seen.pending += 1;
+  });
+  // Counted once the whole body has arrived, not at its headers (F-443-1-R1-02).
+  page.on('requestfinished', (request) => {
+    if (!mapbox(request)) return;
+    seen.pending -= 1;
+    void request.response().then((response) => {
+      const path = new URL(request.url()).pathname;
+      if (!response?.ok()) seen.failed.push(`${String(response?.status())} ${path}`);
+      else if (path.startsWith('/styles/')) seen.style += 1;
+      else if (/\.(?:mvt|pbf|png|jpg|webp)$/.test(path)) seen.tiles += 1;
+    });
   });
   page.on('requestfailed', (request) => {
-    const url = new URL(request.url());
-    if (url.hostname === 'api.mapbox.com') seen.failed.push(`failed ${url.pathname}`);
+    if (!mapbox(request)) return;
+    seen.pending -= 1;
+    seen.failed.push(`failed ${new URL(request.url()).pathname}`);
   });
   return seen;
 }
 
-/** A drawn map (F-443-1-R1-02): its canvas, a quiet network, and Mapbox's style and tiles arrived. */
+/**
+ * A drawn map (F-443-1-R1-02): its canvas; Mapbox's style and some tiles arrived whole, nothing
+ * failed and nothing still on its way for half a second; then two frames, so that what arrived
+ * is painted.
+ */
 async function mapDrawn(
   page: import('@playwright/test').Page,
   mapbox: ReturnType<typeof watchMapbox>,
 ): Promise<void> {
   await expect(page.locator('canvas.mapboxgl-canvas')).toBeVisible({ timeout: 15_000 });
-  await page.waitForLoadState('networkidle', { timeout: 30_000 });
+  let quietSince = 0;
+  await expect
+    .poll(
+      () => {
+        const ready = mapbox.style > 0 && mapbox.tiles > 0 && mapbox.pending === 0;
+        if (!ready) quietSince = 0;
+        else quietSince ||= Date.now();
+        return mapbox.failed.length > 0 || (ready && Date.now() - quietSince >= 500);
+      },
+      { message: "the base map's style and tiles", timeout: 30_000, intervals: [100] },
+    )
+    .toBe(true);
   expect(mapbox.failed, 'requests to Mapbox that failed').toEqual([]);
-  expect(mapbox.style, "the base map's style").toBeGreaterThan(0);
-  expect(mapbox.tiles, "the base map's tiles").toBeGreaterThan(0);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
 }
 
 /**
@@ -146,11 +179,7 @@ for (const theme of THEMES) {
       );
       await page.evaluate(() => document.fonts.ready);
       const noMap = (await page.getByText('The map is not set up yet').count()) > 0;
-      if (screen.path === '/map' && !noMap) {
-        expect(mapbox.failed, 'requests to Mapbox that failed').toEqual([]);
-        expect(mapbox.style, "the base map's style").toBeGreaterThan(0);
-        expect(mapbox.tiles, "the base map's tiles").toBeGreaterThan(0);
-      }
+      if (screen.path === '/map' && !noMap) await mapDrawn(page, mapbox);
       const viewport = testInfo.project.name.replace(/^look-/, '');
       await page.screenshot({
         path: picture(
