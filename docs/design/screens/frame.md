@@ -92,4 +92,22 @@ Scope as decided: as part 2, with the direction above.
 
 ## 6. Where each component came from
 
-_Written when the frame is built._
+Written when parts 2 and 3 were built (pull requests 141 and 142). What is not built yet is listed in F-444's item file, under "Still to do".
+
+| Component | Reference | Picture | Taken | Our own |
+|---|---|---|---|---|
+| The bar across the top (`AppShell.tsx`) | Figma's bar; B | `figma/whole-editor-with-layers-left-and-properties-right.jpg` | One bar on the window's ground, 44 pixels, across the whole width; no shadow, no line under it on a wide screen | Its four columns: the logo above the menu, the page's name, search in the middle, the server's state, the keys and the person at the right |
+| The logo's place and the product's name | the owner, 2026-12-04 | none | — | A placeholder mark, 24 by 24, and the name, linking home; the Demo badge beside them while demo data is on |
+| The page's name in the bar | A's header row, moved up (the owner's choice) | `linear/issues-in-three-groups-with-side-tree.jpg` | The page's name in the bar's second column, in semibold | The map's path ("Map › [area]") waits for areas (F-440) |
+| Search in the middle, and its box (`FrameSearch.tsx`) | B's search bar; Linear's search | `linear/search-recent-items.jpg` | A wide box in the middle of the bar showing its key; one box opened from anywhere, a list moved with the arrow keys, Enter to open | Until the map's search (F-440) it finds the pages and the list of keys; a line says what comes later. Recent items wait for things to search |
+| The left menu (`Sidebar`) | Linear's sidebar; A | `linear/issues-in-three-groups-with-side-tree.jpg`, `linear/project-overview-with-progress-chart.jpg` | A labelled menu on the window's ground, 220 pixels, rows 28 pixels, the icon muted and the current page on the accent ground in medium weight; the person's own things as a group under a small heading | Team stays while it exists; Alerts wait for their page; "Saved areas" says none yet until the map's Save area (F-440) |
+| The page's panel | Linear | `linear/project-overview-with-progress-chart.jpg` | One panel with a thin border and a 6 pixel radius set into the frame | On the map the panel holds the map edge to edge |
+| The person at the top right (`ProfileMenu.tsx`) | B | none: no picture shows a profile menu | The person's mark, name and company together at the right of the bar | Initials in place of a photo; the company shown only once the server has answered for the session in force (part 3); the menu's items kept from today's frame (section 3) |
+| The keys button and the list of keys | Linear | none: `linear.app/docs` is the entry's source | A list of keys on "?", each act with its keys as key caps | The Single-key shortcuts switch in the person's menu (WCAG 2.1.4); the map's keys are added with the map (F-440) |
+| The keyboard (`frameKeys.ts`) | Linear | none | "/" and Ctrl+K for search, G then H or M to go, "?" for the list, Esc to close | The single keys never act while a person types, or inside a dialog or menu; Ctrl+K opens search from a text box too, but not inside a dialog. When search or the list of keys is closed, the keyboard goes back where it was; when a page is chosen in search, it goes to that page's content |
+| The server's state | today's frame | none | — | Kept as it was (section 3) |
+| The phone's header | B's phone top | none of the references' phone pictures shows it | The logo, the page's name and search, the person at the right | The area's menu waits for saved areas (F-440) |
+| The phone's tabs (`TabBar`) | A's phone bottom; Felt's phone | `felt/phone-and-tablet-with-form-over-the-map.jpg` | Tabs along the foot, an icon over each name, the current one marked by a line above it and in bold, not by colour alone | Home, Map and Team for now; Saved and Alerts take their places when they are built |
+| Corners and shadows (PR 139) | the look brief; Linear | the Linear pictures above | 4 pixels on controls, 6 on panels, 8 on what floats; no shadow on what is attached | — |
+
+The look pictures compared after each part: `pnpm look`'s frame pictures (home, team, map, the open menu, search and the list of keys, light and night), each against the Linear and Figma pictures named above. They matched in the bar on the window's ground, the menu's tight rows and the bordered panel; they differ in the bar's height (44 pixels, Linear has none) and in the initials in place of a photo.
