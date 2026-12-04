@@ -237,7 +237,7 @@ function measureInPage(input: {
         style.borderTopRightRadius,
         style.borderBottomRightRadius,
         style.borderBottomLeftRadius,
-      ].map((value) => (value.includes('%') ? 9999 : px(value))),
+      ],
       colours,
       shadow: style.boxShadow,
     });

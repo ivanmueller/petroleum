@@ -9,6 +9,7 @@ import {
   lengthPx,
   parseColour,
   parseTokens,
+  radiusPx,
   report,
   shadowIsNothing,
 } from './design-lib.js';
@@ -187,6 +188,32 @@ test('a line height that is not its step’s own is reported', () => {
     result.raw.map((r) => [r.family, r.value]),
     [['line height', '24px on sm']],
   );
+});
+
+test('a line height that is not a length is reported, not passed over (F-453-BOT-01)', () => {
+  const result = classify(
+    [element({ type: { size: 14, lineHeight: null, weight: 400, family: 'IBM Plex Sans' } })],
+    allowed(),
+  );
+  assert.deepEqual(
+    result.raw.map((r) => [r.family, r.value]),
+    [['line height', 'not a length on sm']],
+  );
+});
+
+test('a corner given as a percentage is worked out, not taken as full (F-453-BOT-02)', () => {
+  const box = { width: 200, height: 100 };
+  assert.equal(radiusPx('10%', box), 10);
+  assert.equal(radiusPx('50%', box), 50);
+  assert.equal(radiusPx('4px', box), 4);
+  assert.equal(radiusPx('10% 20%', box), 10);
+  assert.equal(radiusPx(6, box), 6);
+  assert.equal(radiusPx('calc(1px + 2%)', box), null);
+  const raw = (radii) => classify([element({ box, radii })], allowed()).raw.map((r) => r.value);
+  assert.deepEqual(raw(['10%']), ['10px']);
+  assert.deepEqual(raw(['4%']), []);
+  assert.deepEqual(raw(['50%', '9999px']), []);
+  assert.deepEqual(raw(['calc(1px + 2%)']), ['calc(1px + 2%)']);
 });
 
 test('zero, a named layout size, a full corner and a see-through colour are never raw', () => {

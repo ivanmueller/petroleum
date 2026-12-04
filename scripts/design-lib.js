@@ -112,6 +112,19 @@ export function parseColour(value) {
 }
 
 /**
+ * A corner's radius in pixels, as the browser computed it: a length, or a percentage of the box
+ * (its first value, of the shorter side: a corner at or past half of that is round, "full").
+ * A number is taken as pixels; anything else is not read.
+ */
+export function radiusPx(value, box) {
+  if (typeof value === 'number') return value;
+  const first = String(value).trim().split(/\s+/)[0] ?? '';
+  const percent = /^(\d*\.?\d+)%$/.exec(first);
+  if (percent) return (Number(percent[1]) / 100) * Math.min(box.width, box.height);
+  return lengthPx(first);
+}
+
+/**
  * A shadow every layer of which is see-through draws nothing: the style sheet's ring and shadow
  * layers are always present in the computed value, empty until a class fills one.
  */
@@ -166,7 +179,10 @@ export function classify(elements, allowed) {
       if (!step) flag('text size', `${round(size)}px`, where, 'not a step of the type ladder');
       else {
         count('text size', `${step.name} (${round(size)}px)`);
-        if (lineHeight !== null && step.lineHeight !== null && !near(step.lineHeight, lineHeight))
+        // A line height that is not a length (`normal`) is the face's own, not a step's: reported.
+        if (lineHeight === null)
+          flag('line height', `not a length on ${step.name}`, where, 'for example `normal`');
+        else if (step.lineHeight !== null && !near(step.lineHeight, lineHeight))
           flag(
             'line height',
             `${round(lineHeight)}px on ${step.name}`,
@@ -197,8 +213,13 @@ export function classify(elements, allowed) {
       else flag('control height', `${round(height)}px`, where, 'controls are 28, 32 or 40 high');
     }
     const shorter = Math.min(element.box.width, element.box.height);
-    for (const px of new Set(element.radii ?? [])) {
-      if (px === null || near(px, 0)) continue;
+    for (const value of new Set(element.radii ?? [])) {
+      const px = radiusPx(value, element.box);
+      if (px === null) {
+        flag('corner', String(value), where, 'not read as a length');
+        continue;
+      }
+      if (near(px, 0)) continue;
       if (px >= shorter / 2 - TOLERANCE) count('corner', 'full');
       else {
         const radius = allowed.radii.find((r) => near(r.px, px));
