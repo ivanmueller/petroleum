@@ -2,7 +2,8 @@ import { ST37_STATUS_LABELS } from '@grain/domain';
 import { useState } from 'react';
 
 import type { MapBounds } from '../lib/mapbox';
-import { ST37_COLOURS, type St37MapWell } from '../lib/st37Map';
+import { useLicenceLegs } from '../lib/licenceLegs';
+import { rankLegs, ST37_COLOURS, type St37MapWell } from '../lib/st37Map';
 import type { St37Hover } from './FacilityMap';
 import { MapPanel, MapTip, PanelBadge, PanelSection, PanelTiles } from './MapPanel';
 import { WellProduction } from './Production';
@@ -149,11 +150,25 @@ export function St37Panel({
   // clicked on the map, unless it is the main one), none, or the leg clicked on the panel. The
   // map page gives each click a panel of its own (a key), so a new click starts afresh.
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
-  if (!pick) return null;
-  const [first] = pick.uwis;
+  const [first] = pick?.uwis ?? [];
   const pointed = first === undefined ? undefined : byUwi.get(first);
-  if (!pointed) return null;
-  const legs = legsOf?.get(pointed.licenceNumber) ?? [pointed];
+  // Every leg of the licence, from the server (F-452): the map's answers, each for one area,
+  // cannot promise the whole well, which its production total and royalty estimate add up.
+  const whole = useLicenceLegs(member, pointed?.licenceNumber ?? null);
+  if (!pick || !pointed) return null;
+  const complete =
+    whole !== null &&
+    whole !== 'failed' &&
+    !whole.truncated &&
+    whole.legs.some((leg) => leg.uwi === pointed.uwi) &&
+    // Whole only when every leg came with a play's load, which takes each licence whole; a
+    // rectangle's load takes wells by place, and can hold part of a licence (F-452-R1-01).
+    whole.legs.every((leg) => typeof leg.formation === 'string' && leg.formation !== '')
+      ? rankLegs(whole.legs)
+      : null;
+  // Until then, or if it cannot be read, the legs the map found.
+  const legs = complete ?? legsOf?.get(pointed.licenceNumber) ?? [pointed];
+  const reading = complete === null && whole === null;
   const well = legs[0] ?? pointed;
   const others = otherWells(pick.uwis, byUwi, well.licenceNumber);
   const alone =
@@ -273,17 +288,33 @@ export function St37Panel({
       )}
       {member && well.statusClass !== 'licensed' && (
         <PanelSection title="Production">
-          {legs.length > 1 && (
-            <p className="text-xs text-muted-foreground">
-              Production of all legs together. Click a leg, on the map or above, for its own below.
-            </p>
+          {reading ? (
+            <p className="text-xs text-muted-foreground">Reading the well’s legs…</p>
+          ) : (
+            <>
+              {complete === null ? (
+                <p className="text-xs text-muted-foreground" data-partial-legs>
+                  {`The well’s full list of legs is not known. Production of the ${
+                    legs.length === 1 ? 'one leg' : `${String(legs.length)} legs`
+                  } found on the map${
+                    legs.length === 1 ? '' : ', together'
+                  }; other legs of this licence may lie outside the area loaded.`}
+                </p>
+              ) : (
+                legs.length > 1 && (
+                  <p className="text-xs text-muted-foreground">
+                    {`Production of all ${String(legs.length)} legs together. Click a leg, on the map or above, for its own below.`}
+                  </p>
+                )
+              )}
+              <WellProduction
+                uwis={legs.map((leg) => leg.uwi)}
+                organizationId={member.organizationId}
+                token={member.token}
+                interactive
+              />
+            </>
           )}
-          <WellProduction
-            uwis={legs.map((leg) => leg.uwi)}
-            organizationId={member.organizationId}
-            token={member.token}
-            interactive
-          />
           {alone && (
             <div aria-label={`Production of leg ${alone.uwi}`} role="group">
               <p className="mt-2 text-xs text-muted-foreground">
@@ -311,14 +342,22 @@ export function St37Panel({
       )}
       {member && well.statusClass !== 'licensed' && (
         <PanelSection title="Crown royalty (estimate)">
-          <WellRoyalty
-            well={well}
-            uwis={legs.map((leg) => leg.uwi)}
-            legs={legs}
-            licence={well.licenceNumber}
-            organizationId={member.organizationId}
-            token={member.token}
-          />
+          {complete ? (
+            <WellRoyalty
+              well={well}
+              uwis={complete.map((leg) => leg.uwi)}
+              legs={complete}
+              licence={well.licenceNumber}
+              organizationId={member.organizationId}
+              token={member.token}
+            />
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {reading
+                ? 'Royalty: reading the well’s legs…'
+                : 'The royalty estimate adds up every leg of the well, and its full list of legs is not known.'}
+            </p>
+          )}
         </PanelSection>
       )}
       {others > 0 && (

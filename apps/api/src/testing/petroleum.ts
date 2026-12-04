@@ -66,6 +66,7 @@ export function fakePetroleum() {
       Promise.resolve({ loads: [], wells: [] }),
     ),
     st37Drilled: vi.fn<PetroleumDatabase['st37Drilled']>(() => Promise.resolve([])),
+    st37Licence: vi.fn<PetroleumDatabase['st37Licence']>(() => Promise.resolve([])),
     st37FieldFind: vi.fn<PetroleumDatabase['st37FieldFind']>(() =>
       Promise.resolve({ field: null, pool: null, wells: 0, bounds: null }),
     ),

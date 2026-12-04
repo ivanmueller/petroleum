@@ -105,6 +105,11 @@ export interface St37Database {
    */
   st37Drilled(ctx: PetroleumContext, formation: string): Promise<ZoneWell[]>;
   /**
+   * Members (F-452): every leg loaded under one licence, wherever its surface hole lies, by UWI,
+   * at most `limit + 1` (one more tells the caller it was cut).
+   */
+  st37Licence(ctx: PetroleumContext, licence: string, limit: number): Promise<St37WellRow[]>;
+  /**
    * Members (F-254 part 3b): the AER's field named as typed (its exact name, any case; else the
    * one field whose name starts so), the pool of that name in it when one is asked for, and how
    * many loaded wells lie in them with the box around their surface and bottom holes.
@@ -188,6 +193,38 @@ async function asMember(tx: postgres.TransactionSql, ctx: PetroleumContext) {
                   set_config('petro.request_id', ${ctx.requestId}, true)`;
 }
 
+/** A well's row as the map and the well's panel read it. */
+function wellRow(r: WellDbRow): St37WellRow {
+  return {
+    uwi: r.uwi,
+    licenceNumber: r.licence_number,
+    wellName: r.well_name,
+    licensee: r.licensee,
+    statusClass: r.status_class,
+    statusFluid: r.status_fluid,
+    statusType: r.status_type,
+    spudDate: r.spud_date,
+    totalDepthM: num(r.total_depth_m),
+    trueVerticalDepthM: num(r.true_vertical_depth_m),
+    surface: [Number(r.surface_longitude), Number(r.surface_latitude)],
+    bottom: [Number(r.bottom_longitude), Number(r.bottom_latitude)],
+    path: r.path,
+    licenceDate: r.licence_date,
+    plannedOperation: r.planned_operation,
+    plannedFormation: r.planned_formation,
+    plannedDepthM: num(r.planned_depth_m),
+    plannedBottom:
+      r.planned_bottom_longitude !== null && r.planned_bottom_latitude !== null
+        ? [Number(r.planned_bottom_longitude), Number(r.planned_bottom_latitude)]
+        : null,
+    formation: r.formation,
+    fieldCode: r.field_code,
+    fieldName: r.field_name,
+    poolCode: r.pool_code,
+    poolName: r.pool_name,
+  };
+}
+
 export function st37Queries(sql: postgres.Sql): St37Database {
   return {
     st37Wells(ctx, box, limit) {
@@ -242,34 +279,7 @@ export function st37Queries(sql: postgres.Sql): St37Database {
               ),
             }))
             .sort((a, b) => Number(b.id) - Number(a.id)),
-          wells: rows.map((r) => ({
-            uwi: r.uwi,
-            licenceNumber: r.licence_number,
-            wellName: r.well_name,
-            licensee: r.licensee,
-            statusClass: r.status_class,
-            statusFluid: r.status_fluid,
-            statusType: r.status_type,
-            spudDate: r.spud_date,
-            totalDepthM: num(r.total_depth_m),
-            trueVerticalDepthM: num(r.true_vertical_depth_m),
-            surface: [Number(r.surface_longitude), Number(r.surface_latitude)],
-            bottom: [Number(r.bottom_longitude), Number(r.bottom_latitude)],
-            path: r.path,
-            licenceDate: r.licence_date,
-            plannedOperation: r.planned_operation,
-            plannedFormation: r.planned_formation,
-            plannedDepthM: num(r.planned_depth_m),
-            plannedBottom:
-              r.planned_bottom_longitude !== null && r.planned_bottom_latitude !== null
-                ? [Number(r.planned_bottom_longitude), Number(r.planned_bottom_latitude)]
-                : null,
-            formation: r.formation,
-            fieldCode: r.field_code,
-            fieldName: r.field_name,
-            poolCode: r.pool_code,
-            poolName: r.pool_name,
-          })),
+          wells: rows.map(wellRow),
         };
       });
     },
@@ -382,6 +392,27 @@ export function st37Queries(sql: postgres.Sql): St37Database {
               ? [Number(box.west), Number(box.south), Number(box.east), Number(box.north)]
               : null,
         };
+      });
+    },
+    st37Licence(ctx, licence, limit) {
+      return sql.begin(async (tx) => {
+        await asMember(tx, ctx);
+        const rows = await tx<WellDbRow[]>`
+          select w.uwi, w.licence_number, w.well_name, w.licensee, w.status_class,
+                 w.status_fluid, w.status_type, w.spud_date::text as spud_date, w.total_depth_m,
+                 w.true_vertical_depth_m, w.surface_longitude, w.surface_latitude,
+                 w.bottom_longitude, w.bottom_latitude, w.path,
+                 w.licence_date::text as licence_date, w.planned_operation, w.planned_formation,
+                 w.planned_depth_m, w.planned_bottom_longitude, w.planned_bottom_latitude,
+                 w.formation, w.field_code, f.name as field_name, w.pool_code,
+                 p.name as pool_name
+          from petro.st37_wells w
+          left join petro.fields f on f.field_code = w.field_code
+          left join petro.pools p on p.field_code = w.field_code and p.pool_code = w.pool_code
+          where w.licence_number = ${licence}
+          order by w.uwi
+          limit ${limit + 1}`;
+        return rows.map(wellRow);
       });
     },
     st37Drilled(ctx, formation) {
