@@ -5,7 +5,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
-    "look": "playwright test"
+    "look": "playwright test",
+    "look:map": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",
