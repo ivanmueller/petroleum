@@ -59,6 +59,7 @@ import {
   registerBlockers,
   STRONG_TIERS,
   isConsoleScreenPath,
+  isFrozenBoardPath,
   isItemPath,
   isTrackerFile,
   itemRecordKey,
@@ -495,6 +496,17 @@ function standingBlockers(mergeBase, head, files) {
     if (isItemPath(path) && fileAt(mergeBase, path) !== null && fileAt(head, path) === null)
       blockers.push(
         `${path} is on the base branch and removed: an item's file is kept, its status says when it is done.`,
+      );
+  // An approved board, frozen (docs/design/console/README.md; F-456-2-D1-02): only ever added. A new
+  // version is a new file, so what a screen was reviewed and compared against never changes.
+  for (const path of files)
+    if (
+      isFrozenBoardPath(path) &&
+      fileAt(mergeBase, path) !== null &&
+      fileAt(head, path) !== fileAt(mergeBase, path)
+    )
+      blockers.push(
+        `${path} is on the base branch and changed or removed: an approved board is frozen; a new version is a new file.`,
       );
   if (files.includes(CARRIED_PATH)) {
     const before = parseCarried(

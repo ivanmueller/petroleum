@@ -609,6 +609,8 @@ export function parseRegister(text) {
 // components, and the app's entry, which picks the page and its frame; and in the new app (F-455-2),
 // every file of its source and its page, until its structure exists; tests apart, in either of the
 // two names they take.
+/** An approved board of the new app, frozen in the repository (F-456-2): only ever added. */
+export const isFrozenBoardPath = (path) => /^docs\/design\/console\/[^/]+\.html$/.test(path);
 export const isConsoleScreenPath = (path) =>
   (/^apps\/console\/src\//.test(path) || path === 'apps/console/index.html') &&
   !/\.test\.tsx?$/.test(path);
@@ -764,7 +766,7 @@ const blank = (cell) => !cell || cell === '—' || cell === '-';
 // owner's "build it", and, for the pull request that finishes the screen, the owner's word that the
 // built screen, at a named commit, matches the mock-up.
 const MOCKUP_LINE =
-  /^- Mock-up: https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]+, version [0-9]+-[0-9]+ \(approved by the owner, (\d{4}-\d{2}-\d{2})\)$/;
+  /^- Mock-up: https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]+, version [0-9]+-[0-9a-f]+ \(approved by the owner, (\d{4}-\d{2}-\d{2})\)$/;
 const BUILD_LINE = /^- Build it: ["“](\S.*)["”] \(the owner, (\d{4}-\d{2}-\d{2}); scope: (\S.*)\)$/;
 const MATCHES_LINE = /^- Matches the mock-up: ([0-9a-f]{40}) \(the owner, (\d{4}-\d{2}-\d{2})\)$/;
 const ITEM_RECORD_KINDS = [
