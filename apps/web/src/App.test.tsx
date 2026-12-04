@@ -148,16 +148,50 @@ describe('signed-in user', () => {
     expect(screen.getByRole('button', { name: 'Account' })).toHaveTextContent('AS');
   });
 
-  it('shows the person’s name beside the picture on a wide screen (F-444)', async () => {
+  it('shows the person and the company beside the picture on a wide screen (F-444)', async () => {
     setWide();
     mockMe(Response.json(ALICE));
     render(
       <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
     );
 
-    const button = await screen.findByRole('button', { name: 'Account, Alice S.' });
-    expect(button).toHaveTextContent('ASAlice S.');
-    // The company is not shown yet (F-314's check of the frame; F-444's next change).
+    const button = await screen.findByRole('button', {
+      name: 'Account, Alice S., Synthetic Org A',
+    });
+    expect(button).toHaveTextContent('ASAlice S.Synthetic Org A');
+    // Nowhere else in the frame or the page.
+    expect(screen.getAllByText('Synthetic Org A')).toHaveLength(1);
+  });
+
+  it('hides the company while a new session is being checked, and after it fails (F-444-3-D1-01)', async () => {
+    setWide();
+    let answer: (response: Response) => void = () => undefined;
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url !== '/api/v1/me') return Promise.resolve(Response.json({ status: 'ok' }));
+      const auth = new Headers(init?.headers).get('Authorization');
+      if (auth === 'Bearer token-1') return Promise.resolve(Response.json(ALICE));
+      return new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const signOut = vi.fn();
+    const { rerender } = render(
+      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut }} />,
+    );
+    expect(await screen.findByText('Synthetic Org A')).toBeInTheDocument();
+
+    // The session's token is refreshed; its check has not answered yet.
+    rerender(<App account={{ email: 'session@example.test', accessToken: 'token-2', signOut }} />);
+    expect(screen.queryByText('Synthetic Org A')).not.toBeInTheDocument();
+    // It fails: still no company.
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+    answer(Response.json({ error: { code: 'MFA_REQUIRED' } }, { status: 403 }));
+    await waitFor(() => {
+      expect(screen.getByText(/could not confirm your session/)).toBeInTheDocument();
+    });
     expect(screen.queryByText('Synthetic Org A')).not.toBeInTheDocument();
   });
 
@@ -170,12 +204,13 @@ describe('signed-in user', () => {
     await user.click(await screen.findByRole('button', { name: 'Account' }));
     const menu = await screen.findByRole('menu');
     expect(await within(menu).findByText('Alice S.')).toBeInTheDocument();
-    // One organization only: the menu names the person, not the company.
+    // The person and their company (F-444), never the email.
     expect(within(menu).getByText(/^Signed in as/).parentElement).toHaveTextContent(
-      /^Signed in as Alice S\.$/,
+      /^Signed in as Alice S\.Synthetic Org A$/,
     );
     expect(screen.queryByText(/example\.test/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Synthetic Org A')).not.toBeInTheDocument();
+    // On a phone the company is in the menu only, not beside the picture.
+    expect(screen.getAllByText('Synthetic Org A')).toHaveLength(1);
 
     await user.click(within(menu).getByRole('menuitem', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
