@@ -70,10 +70,11 @@
    * 32 px (h-8) in forms, roomy 40 px (h-10) on a phone, where a touch target is 40 or more.
    */
   --spacing: 0.25rem;
-  --spacing-sidebar: 15rem;
-  --spacing-rail: 3.5rem; /* the slim menu of icons on a wide screen (F-426) */
+  --spacing-sidebar: 13.75rem; /* the left menu under the top bar (F-444) */
   --spacing-layers: 22.5rem; /* the map's floating Layers panel (F-427) */
-  --spacing-topbar: 3.5rem;
+  --spacing-topbar: 2.75rem; /* the bar across the top, the phone's header too (F-444) */
+  --spacing-search: 27.5rem; /* the search box in the middle of the top bar (F-444) */
+  --spacing-tabbar: 3.5rem; /* the phone's tabs along the bottom (F-444) */
   --container-content: 88rem;
 
   /*

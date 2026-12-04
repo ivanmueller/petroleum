@@ -91,7 +91,7 @@ export function App({ account }: { account?: Account }) {
   }
 
   const page =
-    // The map in the app frame (F-427): the rail beside it, the map filling the rest.
+    // The map in the app frame (F-427, F-444): the map filling the page's panel.
     route.page === 'map' ? (
       member((session) => <FullPageMap session={session} />)
     ) : route.page === 'home' ? (

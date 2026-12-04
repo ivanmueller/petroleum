@@ -18,8 +18,8 @@ export function HomePage() {
         <h1 id="home-heading" className="text-2xl font-semibold tracking-tight">
           Home
         </h1>
-        {/* On a wide screen the top bar has it. */}
-        <Button asChild className="lg:hidden">
+        {/* The map one click away (F-426), on every screen since the top bar no longer has it (F-444). */}
+        <Button asChild>
           <Link href="/map">
             <MapIcon aria-hidden="true" />
             Open the map

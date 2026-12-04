@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +14,19 @@ function mockHealth(response: Response | Error) {
   return fetchMock;
 }
 
+/** A wide screen (1024 px and more) with the light theme, as a desktop browser reports it. */
+function setWide() {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      matches: query === '(min-width: 1024px)',
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }),
+  });
+}
+
 function setViewport(matches: boolean) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -26,7 +39,7 @@ function setViewport(matches: boolean) {
   });
 }
 
-// The menu and top bar are on every page but the map, which fills the window: Team here.
+// The frame is on every page, the map's too: Team here.
 beforeEach(() => {
   window.history.replaceState(null, '', '/team');
   mockHealth(Response.json({ status: 'ok', service: 'api' }));
@@ -114,7 +127,7 @@ describe('signed-in user', () => {
     document.documentElement.className = '';
   });
 
-  it('shows only a profile icon until it is opened', async () => {
+  it('shows only the picture on a phone until it is opened', async () => {
     const fetchMock = mockMe(Response.json(ALICE));
     render(
       <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
@@ -129,6 +142,21 @@ describe('signed-in user', () => {
     });
     expect(screen.queryByText(/Signed in/)).not.toBeInTheDocument();
     expect(screen.queryByText('Alice S.')).not.toBeInTheDocument();
+    // Her initials stand in for a picture.
+    expect(screen.getByRole('button', { name: 'Account' })).toHaveTextContent('AS');
+  });
+
+  it('shows the person’s name beside the picture on a wide screen (F-444)', async () => {
+    setWide();
+    mockMe(Response.json(ALICE));
+    render(
+      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
+    );
+
+    const button = await screen.findByRole('button', { name: 'Account, Alice S.' });
+    expect(button).toHaveTextContent('ASAlice S.');
+    // The company is not shown yet (F-314's check of the frame; F-444's next change).
+    expect(screen.queryByText('Synthetic Org A')).not.toBeInTheDocument();
   });
 
   it('opens to the name confirmed by the API, never the email, and signs out', async () => {
@@ -281,15 +309,15 @@ describe('navigation', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('marks the current page and opens the map from the menu', async () => {
+  it('marks the current page and opens the map from the tabs along the bottom (F-444)', async () => {
     render(<App />);
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
-    // Home, the map and Team, as icons named for screen readers (F-426): the other platform's pages are gone.
+    // Home, the map and Team (F-426): the other platform's pages are gone.
     expect(
       within(nav)
         .getAllByRole('link')
-        .map((link) => link.getAttribute('aria-label')),
+        .map((link) => link.textContent),
     ).toEqual(['Home', 'Map', 'Team']);
 
     await userEvent.click(within(nav).getByRole('link', { name: 'Map' }));
@@ -297,13 +325,24 @@ describe('navigation', () => {
     expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
 
-  // F-427: the map sits in the frame, beside the menu, with no top bar on a wide screen.
+  it('puts the left menu under the top bar on a wide screen, and the tabs away (F-444)', () => {
+    setWide();
+    render(<App />);
+    expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(1);
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page');
+    expect(within(screen.getByRole('banner')).getByText('Team')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Saved areas' })).toBeInTheDocument();
+  });
+
+  // F-444: the map sits in the frame's panel, with the menu and the top bar.
   it('shows the full-page map at /map, in the frame, for signed-in members only (F-238)', () => {
     window.history.replaceState(null, '', '/map');
     render(<App />);
     expect(window.location.pathname).toBe('/map');
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
 
@@ -312,50 +351,78 @@ describe('navigation', () => {
     expect(screen.getAllByRole('link', { name: 'Petroleum' })[0]).toHaveAttribute('href', '/');
   });
 
-  it('opens the menu as a panel on narrow screens and closes it after choosing', async () => {
-    setViewport(false);
+  it('opens search with "/" and with Ctrl+K, and goes to the page chosen (F-444)', async () => {
+    setWide();
+    mockMe(Response.json(ALICE));
     const user = userEvent.setup();
-    render(<App />);
+    render(
+      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
+    );
+    await screen.findByRole('button', { name: /^Account/ });
 
-    await user.click(screen.getByRole('button', { name: 'Open menu' }));
-    const panel = screen.getByRole('dialog', { name: 'Menu' });
-    await user.click(within(panel).getByRole('link', { name: 'Team' }));
+    await user.keyboard('/');
+    const box = screen.getByRole('combobox', { name: 'Search' });
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue('');
+    await user.type(box, 'ho');
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Home']);
+    await user.keyboard('{Enter}');
+    expect(window.location.pathname).toBe('/');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
+    // Ctrl+K opens it afresh; the arrow keys move down the list: Home, Map, Team.
+    await user.keyboard('{Control>}k{/Control}');
+    expect(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('');
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
     expect(window.location.pathname).toBe('/team');
+    await user.keyboard('{Control>}k{/Control}{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('keeps the phone menu closed after the window widens and narrows again', async () => {
-    // A viewport whose width can change mid-test, telling listeners as a browser would.
-    let wide = false;
-    const listeners = new Set<() => void>();
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: (query: string) => ({
-        get matches() {
-          return query === '(min-width: 1024px)' && wide;
-        },
-        media: query,
-        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
-        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
-      }),
-    });
-    const resize = (next: boolean) => {
-      wide = next;
-      act(() => {
-        for (const listener of [...listeners]) listener();
-      });
-    };
+  it('lists the keys with "?", and goes home with G then H (F-444)', async () => {
+    setWide();
+    mockMe(Response.json(ALICE));
+    const user = userEvent.setup();
+    render(
+      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
+    );
+    await screen.findByRole('button', { name: /^Account/ });
+
+    await user.keyboard('?');
+    const keys = screen.getByRole('dialog', { name: 'Keys' });
+    expect(within(keys).getByText('Go to the home page')).toBeInTheDocument();
+    // Keys pressed while the list is open are not the frame's.
+    await user.keyboard('gh');
+    expect(window.location.pathname).toBe('/team');
+    await user.keyboard('{Escape}');
+
+    await user.keyboard('gh');
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('leaves typing alone: "/" and G in a text box are only text (F-444)', async () => {
+    setWide();
+    mockMe(Response.json(ALICE));
+    const user = userEvent.setup();
+    const { container } = render(
+      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
+    );
+    await screen.findByRole('button', { name: /^Account/ });
+    const field = document.createElement('input');
+    container.append(field);
+    field.focus();
+
+    await user.keyboard('/gh');
+    expect(field).toHaveValue('/gh');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/team');
+  });
+
+  it('has no search box or keys for a visitor who is not signed in', async () => {
     const user = userEvent.setup();
     render(<App />);
-
-    await user.click(screen.getByRole('button', { name: 'Open menu' }));
-    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeInTheDocument();
-
-    resize(true);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    // Narrowing again must not bring the panel back by itself (Codex review).
-    resize(false);
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
+    await user.keyboard('/');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

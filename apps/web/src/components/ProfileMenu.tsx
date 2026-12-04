@@ -1,7 +1,8 @@
-import { CircleUserRound, FlaskConical, LogOut, Moon } from 'lucide-react';
+import { ChevronDown, CircleUserRound, FlaskConical, LogOut, Moon } from 'lucide-react';
 
 import { useDemoData } from '../lib/demo';
 import { useTheme } from '../lib/theme';
+import { cn } from '../lib/utils';
 import type { MeState } from '../lib/useMe';
 import { Button } from './ui/button';
 import {
@@ -22,27 +23,65 @@ export interface ProfileUser {
   token?: string;
 }
 
+/** "Ivan M." gives "IM"; a single name its first letter; none gives null. */
+export function initials(name: string | null): string | null {
+  if (!name) return null;
+  const letters = name
+    .split(/\s+/)
+    .map((part) => Array.from(part)[0] ?? '')
+    .filter((letter) => /\p{L}/u.test(letter))
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+  return letters || null;
+}
+
 /**
- * The profile icon in the top bar, opening who is signed in, the Demo data and Dark mode
- * switches, and sign-out.
+ * The person's menu at the right of the top bar (F-444, the owner's choice: the picture, the name
+ * and the company, as in direction B; the company comes in its own change, F-444's record, part
+ * 6): opens who is signed in, the Demo data and Dark mode switches, and sign-out. Until people
+ * have pictures, their initials stand in. On a phone only the picture shows.
  */
-export function ProfileMenu({ name, check, onSignOut }: ProfileUser) {
+export function ProfileMenu({
+  name,
+  check,
+  onSignOut,
+  showName = false,
+}: ProfileUser & {
+  /** Beside the picture, the name: the top bar of a wide screen. */
+  showName?: boolean;
+}) {
   const [theme, setTheme] = useTheme();
   const [demo, setDemo] = useDemoData();
   const problem = check === 'error';
+  const letters = initials(name);
+  // Spoken as shown: the name on screen is in the button's name.
+  const label = [
+    `Account${problem ? ': session not confirmed' : ''}`,
+    ...(showName && name ? [name] : []),
+  ].join(', ');
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="relative rounded-full">
-            <CircleUserRound aria-hidden="true" className="size-5!" />
-            <span className="sr-only">Account{problem && ': session not confirmed'}</span>
-            {problem && (
-              <span
-                aria-hidden="true"
-                className="absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-background"
-              />
+          <Button
+            variant="ghost"
+            aria-label={label}
+            className={cn('relative h-9 gap-2 px-1 text-left font-normal', showName && 'pr-2')}
+          >
+            <span
+              aria-hidden="true"
+              className="relative flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-foreground"
+            >
+              {letters ?? <CircleUserRound className="size-4" />}
+              {problem && (
+                <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-danger ring-2 ring-page" />
+              )}
+            </span>
+            {showName && name && (
+              <span className="max-w-44 truncate text-dense font-medium">{name}</span>
             )}
+            {showName && <ChevronDown aria-hidden="true" className="text-muted-foreground" />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
@@ -54,7 +93,9 @@ export function ProfileMenu({ name, check, onSignOut }: ProfileUser) {
                 <span className="block font-medium">{name}</span>
               </p>
             ) : (
-              <p className="text-sm font-medium">Signed in</p>
+              <p className="text-sm">
+                <span className="block font-medium">Signed in</span>
+              </p>
             )}
           </div>
           <DropdownMenuSeparator />
