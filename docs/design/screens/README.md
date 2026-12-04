@@ -1,5 +1,7 @@
 # Design records of the screens (F-438)
 
+**Withdrawn for new screens** (the owner, 2026-12-04, F-455): a screen of the new app is drawn as a live mock-up on a canvas and recorded in its item (`docs/DESIGN_REFERENCES.md`, "A screen, from the mock-up to the build"). This form and the records beside it (`map.md`, `frame.md`, `look/`) are history of `apps/web` and nothing in them is reused.
+
 One file for each screen that is redesigned, `docs/design/screens/<screen>.md` (`map.md`, `home.md`): what was studied in the design references before the screen was drawn, what it was decided to offer, what the owner chose, and, once it is built, where each of its components came from. `docs/DESIGN_REFERENCES.md`, "A screen's design record", says when each part is written and why; this file is the form.
 
 A pull request that builds a screen names its record in its register: `- Design record: docs/design/screens/<screen>.md (finishes the screen)` or `(in part)` (the `codex-review` skill, section 0).

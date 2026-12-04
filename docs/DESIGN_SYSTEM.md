@@ -1,6 +1,8 @@
 # Design system
 
-How the web app looks, and where to change it. The code lives in `apps/web/src/styles/` (tokens) and `apps/web/src/components/ui/` (components).
+How the web app (`apps/web`) looks, and where to change it. The code lives in `apps/web/src/styles/` (tokens) and `apps/web/src/components/ui/` (components).
+
+**Not reused** (the owner, 2026-12-04, F-455; `AGENTS.md`, "The front end"): nothing recorded here is a pattern, token or component for the new app, which is drawn first as a mock-up on a canvas and built in a new app in "1. Neutral" (`docs/DESIGN_REFERENCES.md`, "The palette"). This file stays the record of `apps/web`, which gets fixes only until the new app replaces it.
 
 ## Where to change what
 
@@ -105,7 +107,7 @@ App-level pieces in `components/`: `AppShell` (left menu, top bar, page frame), 
 
 ## Rules for new screens
 
-- Before a new screen, component, style sheet or token is drawn or built, follow `.claude/skills/frontend/SKILL.md` (F-420, F-438), whatever tool draws it: it says what to read and in what order. In short: the screen's design record first (`docs/DESIGN_REFERENCES.md`, "A screen's design record"), written from the references before the old screen is read. Once built, the pattern is recorded here with the reference it followed and its design record, and only then is this file the answer for that piece ("How this file is used", point 5, of that file). The tokens' spacing, heights and motion are the answer already (F-436); their colour, rounding and elevation values and their type face and sizes are used as they are until a screen's chosen direction changes them (that file, "The tokens' colours", F-442, F-419-2, F-419-3). A screen is drawn and built beside its anchor picture, agreed with the owner first (that file's "The look").
+- Before a screen, component, style sheet or token is drawn or built, follow `.claude/skills/frontend/SKILL.md` (F-420, F-438, F-455), whatever tool draws it. A new screen is drawn first as a live mock-up on a canvas and built only on the owner's "build it", in the new app, never here. The rules below hold for a fix in `apps/web`.
 - Use roles (`bg-card`, `text-muted-foreground`, `text-danger`), never palette steps or raw colour values; the night theme then works for free.
 - Use the components above before writing new styles; add a component when a pattern repeats.
 - Keyboard focus shows the same ring everywhere (set in `styles/base.css`); do not remove outlines.
