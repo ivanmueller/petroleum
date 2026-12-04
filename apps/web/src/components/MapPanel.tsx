@@ -77,7 +77,10 @@ export function MapPanel({
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         // Not a key from a box drawn elsewhere, such as the enlarged view, which closes itself
         // (F-440-2-R1-04).
-        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+        if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target))
+          return;
+        // Nor from a box of its own inside it, such as the enlarged 3D view (F-440-2-R1-04).
+        if (event.target.closest('[role="dialog"]') !== event.currentTarget) return;
         event.preventDefault();
         close();
       }}

@@ -15,7 +15,8 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { sendJson } from '../lib/api';
-import { mergeLegs, useKept } from '../lib/keptPick';
+import { useKept } from '../lib/keptPick';
+import { mergeWellLegs } from '../lib/st37Map';
 import { useMapKeys } from '../lib/frameKeys';
 import { useLetterKeys } from '../lib/letterKeys';
 import { mapStart } from '../lib/mapStarts';
@@ -144,7 +145,7 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
     clickedId,
     clickedLicences,
     (licence) => wells.legsOf.get(licence),
-    mergeLegs,
+    mergeWellLegs,
   );
   const kept = clicked && keptWell(clicked.uwis[0] ?? '') ? clicked : null;
   const locked = kept ? (keptWell(kept.uwis[0] ?? '')?.licenceNumber ?? null) : null;
