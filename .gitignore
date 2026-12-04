@@ -24,3 +24,4 @@ petroleum/supabase/.temp/
 # Downloaded sources of the Grains reference (scripts/check-grains.js --fetch)
 .grain-sources/
 tests/e2e/look/
+tests/e2e/design-out/
