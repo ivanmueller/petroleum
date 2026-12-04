@@ -579,7 +579,7 @@ describe('review evidence check', () => {
     const ITEM = 'docs/items/F-901.md';
     const SCREEN = 'apps/console/src/screens/Workspace.tsx';
     const MOCKUP =
-      '- Mock-up: https://claude.ai/artifact/AbC_12-x, version 1796420467-7053 (approved by the owner, 2026-12-04)';
+      '- Mock-up: https://claude.ai/artifact/AbC_12-x, version 1796422605-a18d (approved by the owner, 2026-12-04)';
     const BUILD =
       '- Build it: "Build it: the workspace (version 1796420467-7053)." (the owner, 2026-12-04; scope: the workspace)';
     const item = (lines = [MOCKUP, BUILD], extra = '') =>
@@ -618,6 +618,31 @@ describe('review evidence check', () => {
       return { ...evaluate({ base, head }), c1 };
     }
     const text = (outcome) => outcome.blockers.join('\n');
+
+    test('an approved board, frozen, is only ever added (F-456-2-D1-02)', () => {
+      const BOARD = 'docs/design/console/map-1-a.dc.html';
+      git('switch', '-q', '-c', 'board-base', base);
+      const withBoard = commit({ [BOARD]: '<p>board</p>\n' }, 'a frozen board');
+      git('switch', '-q', '-c', 'board-edit', withBoard);
+      const edited = commit({ [BOARD]: '<p>changed</p>\n' }, 'edited');
+      assert.match(
+        text(evaluate({ base: withBoard, head: edited })),
+        /an approved board is frozen/,
+      );
+      git('switch', '-q', '-c', 'board-gone', withBoard);
+      git('rm', '-q', BOARD);
+      git('commit', '-q', '-m', 'removed');
+      assert.match(
+        text(evaluate({ base: withBoard, head: git('rev-parse', 'HEAD') })),
+        /an approved board is frozen/,
+      );
+      git('switch', '-q', '-c', 'board-new', withBoard);
+      const added = commit(
+        { 'docs/design/console/map-2-b.dc.html': '<p>v2</p>\n' },
+        'a new version',
+      );
+      assert.doesNotMatch(text(evaluate({ base: withBoard, head: added })), /frozen/);
+    });
 
     test("the new app's tiers by path, before its first code", () => {
       for (const path of [
@@ -673,6 +698,7 @@ describe('review evidence check', () => {
         ['c-nomock', item([BUILD]), /no "- Mock-up:" line/],
         ['c-nobuild', item([MOCKUP]), /no "- Build it:" line/],
         ['c-badform', item([MOCKUP.replace(', version', ' version'), BUILD]), /is not in the form/],
+        ['c-badversion', item([MOCKUP.replace('a18d', 'a18x'), BUILD]), /is not in the form/],
         [
           'c-baddate',
           item([MOCKUP, BUILD.replace('2026-12-04;', '2026-02-30;')]),

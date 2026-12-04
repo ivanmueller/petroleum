@@ -6,3 +6,5 @@ apps/web/src/data/lane-regions.json
 apps/web/public/grid/alberta-townships.json
 # Built by scripts/build-geology-grids.js, one line on purpose: reformatted they would be far larger.
 apps/web/public/geology/*.geojson
+# Frozen copies of approved canvas boards (F-456-2), kept byte for byte as the canvas served them.
+docs/design/console/*.html
