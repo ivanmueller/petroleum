@@ -2,13 +2,13 @@
 
 The products the design draws on, and how. Read the part needed before a screen or a component is drawn or built: find the piece in "Which reference for which piece", then read that reference's entry. `docs/SPECIFICATION.md` says what the product is for; this file says where the design of each piece comes from; `docs/DESIGN_SYSTEM.md` records the tokens and what has been built from here.
 
-**The list is the owner's (confirmed 2026-12-03).** Nine references, and Felt leads them ("How this file is used", point 2). Three are names of the specification's section 10 (Enverus, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon); Novi Labs took geoLOGIC's place on 2026-12-03 (the owner, F-418: its pictures are easier to come by). Bloomberg Terminal, the fourth name of section 10, was dropped on 2026-12-03 (the owner, F-419: TradingView is its newer form) and TradingView took its piece. "Considered and left out" says where geoLOGIC and Bloomberg went.
+**The list is the owner's (confirmed 2026-12-03).** Nine references; none leads the look, which is our own ("The look"; the owner, 2026-12-04). Three are names of the specification's section 10 (Enverus, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon); Novi Labs took geoLOGIC's place on 2026-12-03 (the owner, F-418: its pictures are easier to come by). Bloomberg Terminal, the fourth name of section 10, was dropped on 2026-12-03 (the owner, F-419: TradingView is its newer form) and TradingView took its piece. "Considered and left out" says where geoLOGIC and Bloomberg went.
 
 ## How this file is used
 
 1. **Each reference has one job.** The products disagree with one another. So each one is the authority for one part of the product and has no say in the others. Nobody averages them.
-2. **Felt leads the look** (the owner, 2026-12-03, F-419: "I am 100% most inspired by Felt"; most of the design is to come from it, with elements of the others added). Felt has the map as its own piece, and beyond that it sets the look and feel of the whole: how light and uncrowded a screen is, panels and cards that float over the content and close, how much is shown at once. Each other reference still decides its own piece (what a table does, what a chart does, what a record's page says), and that piece is then drawn to sit with Felt's look, not with its own product's. Where a question of look belongs to no reference's piece, Felt is looked at first.
-3. **The order when things disagree** (the owner, 2026-12-04, F-438: the references lead the redesign, not the screens that were there before them): `AGENTS.md` and the specification; then what the redesign keeps (specification, section 10: which thing a click picks first, what each colour means, each layer's date; the data's warnings, rule 4) and the tokens' scales (type, spacing, heights, rounding, elevation, motion: `docs/DESIGN_SYSTEM.md`, F-436); then the industry's convention, wherever the question is what something *means* (a symbol, a unit, a term, a chart's axes); then the reference that owns the piece; then Felt, for the look. **The screens that came with the copy, and the home page and map frame built on them (F-426, F-427), decide nothing** about a screen's layout, grouping or order, or about what it offers: they are the list of what the product can do today and of what must be kept ("A screen's design record", part 3).
+2. **No one reference leads the look** (the owner, 2026-12-04, F-419-2: drawn under "Felt leads the look", the frame came out too soft and airy for the corporate people who will use it; wanted is "corporate, but a better user interface", with what each reference does best taken from it and made one thing of our own). The look is the brief under "The look" below. Each reference still decides how its own piece works (what a table does, what a chart does, how the map is handled), and that piece is drawn in the brief's look, not in its own product's. Felt keeps the map.
+3. **The order when things disagree** (the owner, 2026-12-04, F-438: the references lead the redesign, not the screens that were there before them): `AGENTS.md` and the specification; then what the redesign keeps (specification, section 10: which thing a click picks first, what each colour means, each layer's date; the data's warnings, rule 4) and the tokens' scales (type, spacing, heights, motion: `docs/DESIGN_SYSTEM.md`, F-436); then the industry's convention, wherever the question is what something *means* (a symbol, a unit, a term, a chart's axes); then the reference that owns the piece; then the look brief ("The look"). **The screens that came with the copy, and the home page and map frame built on them (F-426, F-427), decide nothing** about a screen's layout, grouping or order, or about what it offers: they are the list of what the product can do today and of what must be kept ("A screen's design record", part 3).
 4. **Ideas are taken, nothing else.** No name, logo, layout, artwork, icon, colour value or wording of theirs is copied into the product (specification, section 10). This file describes patterns in our own words and points at public pages. A picture of a reference's screen is for looking at, and is kept or shown only as "Pictures" below allows (F-417).
 5. **A pattern is decided once, when it is built from a design record.** A component or a rule in `docs/DESIGN_SYSTEM.md` is the answer for its piece from then on only where that file names the reference it followed and the screen's design record that studied it. A component without both is used as it is until its screen is redone, and is then redrawn from its reference or replaced: being built is no reason to keep it.
 6. **The pull request says which.** A pull request for a new screen or component names the screen's design record, the reference and the pattern it followed, or says why it followed none.
@@ -45,13 +45,30 @@ Pictures of the references' screens may be shown to a session and kept in Git (t
 
 **Who takes it.** A session captures only public pages that allow it. A picture from behind a sign-in comes only from the owner, who holds the subscription and answers for its terms, and who gives a picture the owner captured there already cleaned, but what the owner keeps by the paragraph above: what may not be shown is cropped out **before** the picture is first put in the chat or committed, because a picture once committed stays in Git's history even after it is replaced. A session that sees any of it in such a capture, or a key or token in any picture, says so and does not commit it.
 
+## The look
+
+The brief every screen is drawn in (the owner, 2026-12-04, F-419-2: Linear for the finish; the light theme standard, with dark the option; compact in working areas; corners and shadows firmer, with some softness kept). It is ours, in our own words, and takes one thing from each reference.
+
+- **The finish is Linear's kind:** crisp, tight, restrained and quick. Few colours, thin lines, one emphasis on a screen.
+- **Structure that shows.** A panel is docked to an edge with a thin border, and is resized and folded there (Figma). Tools sit in a toolbar, views in tabs. Only what really floats is drawn floating: a menu, a pop-up card on the map, a dialog, the phone's sheet.
+- **Compact where the work is done:** map panels, tables, charts and filters use the tokens' compact height and dense text size. Ordinary pages (home, settings, forms) use the regular ones, and the phone the roomy one (Carbon's three heights; `docs/DESIGN_SYSTEM.md`, "Scales").
+- **Dense where analysts work:** many figures on the screen without a click (TradingView, Enverus), and a page or a record that is read at a glance (Stripe).
+- **Edges firm, not hard.** Corners are slightly rounded: never square, and never fully round but for a thing that is so by its kind (a switch, a tag). What is attached to the page has a line and no shadow. What floats keeps a soft shadow.
+- **Colour held back:** neutral greys, strong contrast of text, one accent used sparingly. Colour belongs to the data.
+- **Simple, not sparse.** No decoration; and nothing a person can do is hidden behind a click only so that a screen looks clean.
+- **Light is the standard theme,** night one switch away (specification, section 10).
+
+The floor every screen meets is unchanged by the brief (`.claude/skills/frontend/SKILL.md`, section 7): compact is the tokens' compact size and nothing smaller, and no data date or warning is dropped to make a screen denser.
+
 ## The tokens' colours
 
-The scales were built from the references' published guides and are decided. **The colour values are not** (the owner, 2026-12-04, F-442): the neutral, the accent, the status ramps and the data colours were tested for contrast and colour blindness, and never judged as a look beside the references. They are used as they are until a screen's chosen direction changes them: a direction may carry its own palette, worked out from the study and drawn beside the current one, and the owner chooses ("A screen's design record", part 5).
+The type, spacing, heights and motion scales were built from the references' published guides and are decided. **The colour values are not,** nor the rounding and elevation values (the last paragraph of this section). The colour values first (the owner, 2026-12-04, F-442): the neutral, the accent, the status ramps and the data colours were tested for contrast and colour blindness, and never judged as a look beside the references. They are used as they are until a screen's chosen direction changes them: a direction may carry its own palette, worked out from the study and drawn beside the current one, and the owner chooses ("A screen's design record", part 5).
 
 No direction changes: what each colour means (the status roles; a well's colour, which stays the industry's; a data colour and its legend from one definition); that a status colour is never a data colour, and a status is never told by colour alone; that components use roles, never a colour value; text contrast WCAG AA in the light and night themes, as the tokens' tests hold it; that neighbouring data colours can be told apart with and without colour blindness; and point 4, no colour value of a reference's.
 
 A chosen palette is made in the tokens by a pull request of its own, reviewed as every style sheet is, with the reason for each choice written in `docs/DESIGN_SYSTEM.md`. New values reach every deployed screen at once, so that pull request: passes the tokens' tests (`apps/web/src/styles/tokens.test.ts`), which hold text contrast, neighbouring data colours apart with and without colour blindness, and the map's land, water and borders apart, in both themes and in the oil and gas map's own light colours (`PAPER_MAP`, `apps/web/src/lib/mapbox.ts`, which a palette changes too if it changes the map) (F-443), and records their new figures in `docs/DESIGN_SYSTEM.md`; and looks at the pictures of `pnpm look:map` in both themes, before and after the change (each run keeps its pictures in `tests/e2e/look/<commit>/`, so main's and the branch's stand side by side; the drawn map, which is light only for now, so its pictures are light: the command is `pnpm look` refused on a build without a Mapbox token, whose map is only its notice, and when Mapbox's style or tiles did not arrive; a status, a selection and keyboard focus, in the `states` pictures), and says in its description what it looked at and what changed.
+
+**Corners and shadows are open in the same way** (the owner, 2026-12-04, F-419-2): the tokens' rounding and elevation values were chosen under the softer look, so a direction may be drawn with the firmer ones "The look" asks for, and the owner chooses. They become token values in a pull request of its own, reviewed as every style sheet is, with the look pictures of the screens as they stand compared before and after. Keyboard focus stays visible throughout. This does not wait for F-443, which is about colours.
 
 ## A screen's design record
 
@@ -85,7 +102,7 @@ Until a script checks it (F-439), this holds by the rule alone.
 | Empty, loading, error and "no value" states | Stripe | |
 | Explaining a term to someone outside the field | Stripe | |
 | Numbers, prices, dense comparison, small charts inside rows | TradingView | |
-| The look of the whole, where no piece's reference settles it | Felt | |
+| The look of the whole, where no piece's reference settles it | The look brief ("The look"), Linear looked at first | |
 | Full charts: production curves, price history, comparing series | TradingView | Enverus (what the axes mean) |
 | The home page, alerts and their email | GitHub | Linear |
 | A component's parts, sizes and states; spacing and type steps in the style sheet | Carbon | Stripe |
@@ -124,22 +141,25 @@ Until a script checks it (F-439), this holds by the rule alone.
 - `novilabs.com`: its product pages and the pictures of its screens on them.
 - `novilabs.com/blog`: its own writing, with charts and screens in use.
 
-## 3. Felt: the map, and the look of the whole
+## 3. Felt: the map
 
-**Its job:** every decision about the map as something a person handles: layers, legend, drawing, selecting, the phone. It also leads the look of the whole product ("How this file is used", point 2; the owner, 2026-12-03, F-419).
+**Its job:** every decision about the map as something a person handles and shapes: layers, legend, drawing, selecting, the data in view, the phone. The owner (2026-12-04): Felt is the best there is at how a map is customized and how data sits in it. Its look is not ours ("The look").
 
 **Take:**
-- The map fills the screen; everything else floats over it or sits beside it and can be closed.
+- The map fills the screen; everything else sits beside it or over it and can be closed. Whether a panel is docked or floats is "The look"'s to say, not Felt's.
 - One layer list that is also the legend: each layer's name, its symbol, a switch, and what its colours mean, in one place. Ours adds to each its data's date and warnings, and no publisher's credit (rule 4, F-424).
 - Layers grouped by subject and folded, so thirty layers do not make a wall.
 - Drawing an area as a first-class act: a shape, a line with a distance around it, a named place. The specification makes the area the starting point (section 3, point 1).
 - A click opens a small card at once; the full details open from it. The map never waits for a panel.
 - A link holds the view: place, zoom, layers, selection.
 - The phone: the map with a sheet that slides up from the bottom.
-- Cards over the map, each one thing: a legend, one large figure, a small chart that also filters. Ours gives each its data's date and warnings, and no publisher's credit (rule 4, F-424).
-- A light, uncrowded screen: few lines, soft edges, one thing emphasised at a time.
+- Each thing shown with the map is one thing: a legend, one large figure, a small chart that also filters; placed as "The look" says. Ours gives each its data's date and warnings, and no publisher's credit (rule 4, F-424).
+- The legend as a working panel, not a key: beside each category how many there are, as a figure and a small bar; under a field of numbers a small chart of its spread that also filters; a second tab that lists the layers alone, to order them and switch them on and off.
+- The map's tools gathered in one bar, each a short menu whose items carry their key: draw, add, measure and work on layers, add a figure or chart, settings.
+- The base map chosen from small pictures of each, with its labels switched on or off.
+- The table as a drawer under the map, for the chosen layer: all its rows or only those in view, with search and download in its own bar.
 
-**Leave:** comments and anything between people, until the specification asks for it; styling tools and editing of the data (ours is read only); anything that sends a layer to the browser from another company's service (the Worker fetches, never the browser).
+**Leave:** comments and anything between people, until the specification asks for it; styling tools and editing of the data (ours is read only); anything that sends a layer to the browser from another company's service (the Worker fetches, never the browser); its airy look: wide margins, large soft corners, every panel floating ("The look").
 
 **Look at:**
 - `felt.com/explore`: public maps, to handle the layer list, the legend and a selection.
@@ -148,7 +168,7 @@ Until a script checks it (F-439), this holds by the rule alone.
 
 ## 4. Linear: the frame, the keyboard and the speed
 
-**Its job:** everything around the content: the menu, search, shortcuts, and how fast it all feels. The specification makes speed a goal of its own (section 6).
+**Its job:** everything around the content: the menu, search, shortcuts, and how fast it all feels. The specification makes speed a goal of its own (section 6). It is also looked at first for the finish of the whole ("The look").
 
 **Take:**
 - One search-and-command box, opened with one key from anywhere: a well, an operator, a township, a land sale, a saved area, a page, an action.

@@ -98,6 +98,18 @@ function watchMapbox(page: import('@playwright/test').Page) {
   return seen;
 }
 
+/** A drawn map (F-443-1-R1-02): its canvas, a quiet network, and Mapbox's style and tiles arrived. */
+async function mapDrawn(
+  page: import('@playwright/test').Page,
+  mapbox: ReturnType<typeof watchMapbox>,
+): Promise<void> {
+  await expect(page.locator('canvas.mapboxgl-canvas')).toBeVisible({ timeout: 15_000 });
+  await page.waitForLoadState('networkidle', { timeout: 30_000 });
+  expect(mapbox.failed, 'requests to Mapbox that failed').toEqual([]);
+  expect(mapbox.style, "the base map's style").toBeGreaterThan(0);
+  expect(mapbox.tiles, "the base map's tiles").toBeGreaterThan(0);
+}
+
 /**
  * Both themes (F-443). The theme is chosen as the profile menu's Dark mode switch saves it, in
  * this browser's storage before the page's own scripts run, so the page paints in it from the
@@ -200,6 +212,7 @@ test('keeps the map tools and About the data in reach at 768 px (F-427)', async 
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'look-desktop', 'one width is enough');
   await page.setViewportSize({ width: 768, height: 900 });
+  const mapbox = watchMapbox(page);
   await page.goto('/map');
   const noMap = page.getByText('The map is not set up yet');
   const layers = page.getByRole('complementary', { name: 'Layers' });
@@ -217,6 +230,7 @@ test('keeps the map tools and About the data in reach at 768 px (F-427)', async 
     await tools.getByRole('button', { name, exact: true }).click({ trial: true });
   await tools.getByRole('button', { name: /^More layers/ }).click({ trial: true });
   await page.locator('.mapboxgl-ctrl-attrib-button').click({ trial: true, timeout: 5_000 });
+  await mapDrawn(page, mapbox);
   await page.screenshot({ path: `${DIR}/map-768.png`, animations: 'disabled', caret: 'hide' });
 });
 
@@ -227,6 +241,7 @@ test('fits the map tools at 320 px and keeps the map credit clear of Ask (F-427)
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'look-desktop', 'one width is enough');
   await page.setViewportSize({ width: 320, height: 640 });
+  const mapbox = watchMapbox(page);
   await page.goto('/map');
   const noMap = page.getByText('The map is not set up yet');
   const show = page.getByRole('button', { name: 'Show layers' });
@@ -249,6 +264,7 @@ test('fits the map tools at 320 px and keeps the map credit clear of Ask (F-427)
     if (!panel || !credit) throw new Error('not drawn');
     expect(panel.y + panel.height).toBeLessThanOrEqual(credit.y);
   }
+  await mapDrawn(page, mapbox);
   await page.screenshot({ path: `${DIR}/map-320-ask.png`, animations: 'disabled', caret: 'hide' });
   await page.locator('.mapboxgl-ctrl-attrib-button').click({ trial: true, timeout: 5_000 });
 });
