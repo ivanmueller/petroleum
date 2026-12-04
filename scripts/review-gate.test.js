@@ -472,6 +472,69 @@ describe('review evidence check', () => {
       assert.match(noReason.blockers.join('\n'), /is not "none, a fix/);
     });
 
+    test('a draft in a comment or a fence counts for nothing (F-439-R1-03)', () => {
+      const commented = reviewed(
+        'rec-comment',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ chosen: '<!-- - Chosen: A (the owner, 2026-12-04) -->' }),
+        },
+        `${RECORD} (in part)`,
+      );
+      assert.match(commented.blockers.join('\n'), /no "- Chosen:/);
+      const fenced = reviewed(
+        'rec-fence',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ chosen: '```\n- Chosen: A (the owner, 2026-12-04)\n```' }),
+        },
+        `${RECORD} (in part)`,
+      );
+      assert.match(fenced.blockers.join('\n'), /no "- Chosen:/);
+      const noHeader = reviewed(
+        'rec-noheader',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]:
+            record().replace(/\| Component \|[^\n]*\n\|[-|]+\|\n/, '| a | b |\n| c | d |\n') +
+            ROW +
+            '\n',
+        },
+        `${RECORD} (finishes the screen)`,
+      );
+      assert.match(noHeader.blockers.join('\n'), /no table with the form's header/);
+    });
+
+    test('a record changed after the review, by main taken in, needs a verification (F-439-R1-01)', () => {
+      git('switch', '-q', '-c', 'rec-main-base', base);
+      const withRecord = commit({ [RECORD]: record() }, 'the record');
+      git('switch', '-q', '-c', 'rec-main-screen', withRecord);
+      const line = `${RECORD} (in part)`;
+      const c1 = commit(
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          'docs/reviews/F-900.md': withLine(register({ reviews: [], status: 'open' }), line),
+        },
+        'screen',
+      );
+      const reviews = [
+        { round: '1', mode: 'checkpoint', base: withRecord, reviewed: c1, result: 'approve' },
+      ];
+      commit({ 'docs/reviews/F-900.md': withLine(register({ reviews }), line) }, 'register');
+      git('switch', '-q', 'rec-main-base');
+      const moved = commit(
+        { [RECORD]: record({ chosen: '- Chosen: another direction (the owner, 2026-12-05)' }) },
+        'the owner chose again',
+      );
+      git('switch', '-q', 'rec-main-screen');
+      git('merge', '-q', '--no-edit', moved);
+      const outcome = evaluate({ base: moved, head: git('rev-parse', 'HEAD') });
+      assert.match(
+        outcome.blockers.join('\n'),
+        /design record docs\/design\/screens\/map\.md changed after review 1/,
+      );
+    });
+
     test('the line is the one the last review read', () => {
       const changed = reviewed(
         'line-changed',

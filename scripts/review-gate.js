@@ -572,6 +572,15 @@ function designBlockers(mergeBase, head, files, register) {
   if (last && known(last.reviewed)) {
     const then = fileAt(last.reviewed, register.registerPath ?? '');
     const reviewedLine = then === null ? null : (parseRegister(then).designLine ?? null);
+    // A record changed since that review, on the branch or by main taken in (F-439-R1-01): the
+    // direction the code was checked against is not the one at the head.
+    for (const record of design.records ?? []) {
+      const then = fileAt(last.reviewed, record.path);
+      if (then !== fileAt(head, record.path))
+        blockers.push(
+          `The design record ${record.path} changed after review ${last.round} (${last.reviewed}), here or on the base branch: a verification must read the code against it.`,
+        );
+    }
     if (reviewedLine !== designLine)
       blockers.push(
         `The register's "- Design record:" line is not the one review ${last.round} read at ${last.reviewed} (${reviewedLine === null ? 'none there' : `"${reviewedLine}"`}): commit it before a review, and a verification must read a change of it.`,

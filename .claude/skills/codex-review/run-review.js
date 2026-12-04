@@ -572,7 +572,7 @@ if (mode !== 'design' && !audit) {
         .join('\n') +
       `\nRead each at ${sha}: part 2 (the scope as decided), part 5 (the direction the owner chose, and the departures agreed since) and part 6, though no diff changes them. Report as a finding (P2): ` +
       (verification
-        ? 'where the code this diff changed departs from the chosen direction or the scope without a recorded agreement, or where this diff changes the declaration or a record so that it no longer fits the code.'
+        ? 'where the code this diff changed departs from the chosen direction or the scope without a recorded agreement; where this diff changes the declaration or a record so that it no longer fits the code; and, for a screen marked "finishes the screen", a component this diff adds or changes that part 6 does not list.'
         : 'what this pull request builds that departs from the chosen direction or the scope without a recorded agreement; a screen or component it changes that no named record covers (a record may cover a component shared with another screen when it says so); a named record unrelated to what changed; a completion that does not hold ("finishes the screen" with a component of the screen missing from part 6, or scope still to build that no tracker item names; "in part" when nothing of the scope is left).');
   } else if (design?.fix !== undefined) {
     scope +=

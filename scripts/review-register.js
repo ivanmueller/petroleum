@@ -631,14 +631,29 @@ export function parseDesignLine(line) {
   return { records };
 }
 
-/** The lines of a record's section, from its "## <n>." heading to the next "## ". */
+/**
+ * The lines of a record's section, from its "## <n>." heading to the next "## ", with HTML comments
+ * and fenced blocks left out: a draft or an example there counts for nothing (F-439-R1-03).
+ */
 function recordSection(text, number) {
-  const lines = text.split(/\r?\n/);
+  const lines = text
+    .replace(/<!--[\s\S]*?(-->|$)/g, '')
+    .replace(/^(```|~~~)[\s\S]*?(^\1|(?![\s\S]))/gm, '')
+    .split(/\r?\n/);
   const start = lines.findIndex((line) => line.startsWith(`## ${number}. `));
   if (start < 0) return null;
   const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
   return lines.slice(start + 1, end < 0 ? lines.length : end);
 }
+
+const COMPONENT_COLUMNS = [
+  'Component',
+  'File',
+  'Reference',
+  'Picture',
+  'What was taken',
+  'What is our own, or differs, and why',
+];
 
 const realDate = (date) => {
   const day = new Date(`${date}T00:00:00Z`);
@@ -664,9 +679,8 @@ export function designRecordProblems(path, text, { finishes }) {
   else if (!chosen.every((match) => realDate(match[1])))
     problems.push(`${path}, part 5: the owner's choice has no real date.`);
   if (finishes) {
-    const rows = (recordSection(text, 6) ?? [])
+    const table = (recordSection(text, 6) ?? [])
       .filter((line) => /^\|/.test(line.trim()))
-      .slice(2)
       .map((line) =>
         line
           .trim()
@@ -674,11 +688,25 @@ export function designRecordProblems(path, text, { finishes }) {
           .split('|')
           .map((cell) => cell.trim()),
       );
-    if (rows.length === 0)
+    // The form's own header and separator, then one six-cell row a component (F-439-R1-03).
+    const headed =
+      table[0]?.join('|') === COMPONENT_COLUMNS.join('|') &&
+      table[1]?.length === COMPONENT_COLUMNS.length &&
+      table[1].every((cell) => /^:?-{3,}:?$/.test(cell));
+    const rows = headed ? table.slice(2) : [];
+    if (!headed)
+      problems.push(
+        `${path}, part 6: no table with the form's header (${COMPONENT_COLUMNS.join(' | ')}).`,
+      );
+    else if (rows.length === 0)
       problems.push(
         `${path}, part 6: the pull request that finishes the screen lists where each component came from.`,
       );
-    else if (rows.some((cells) => cells.length < 6 || cells.some((cell) => blank(cell))))
+    else if (
+      rows.some(
+        (cells) => cells.length !== COMPONENT_COLUMNS.length || cells.some((cell) => blank(cell)),
+      )
+    )
       problems.push(`${path}, part 6: a component's row has an empty cell.`);
   }
   return problems;

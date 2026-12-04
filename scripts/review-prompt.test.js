@@ -317,8 +317,10 @@ describe('the review prompt', () => {
         assert.match(prompt, /^- docs\/design\/screens\/map\.md \(finishes the screen\)$/m);
         assert.match(prompt, /part 5 \(the direction the owner chose/);
         assert.doesNotMatch(prompt, /something else/);
-        if (mode === 'rereview') assert.match(prompt, /where the code this diff changed departs/);
-        else assert.match(prompt, /a named record unrelated to what changed/);
+        if (mode === 'rereview') {
+          assert.match(prompt, /where the code this diff changed departs/);
+          assert.match(prompt, /a component this diff adds or changes that part 6 does not list/);
+        } else assert.match(prompt, /a named record unrelated to what changed/);
       }
       git('checkout', '-q', '--', 'docs/reviews/F-900.md');
       commit({ 'docs/reviews/F-900.md': registerWith('none, a fix: a "wrong" label') }, 'a fix');
