@@ -358,9 +358,7 @@ const allocation = withLock((state) => {
         const paths = from
           ? // NUL-separated, as the evidence check reads them: Git quotes an accented path
             // otherwise, and the quote would hide its prefix from the tiers (F-445-R1-01).
-            git('diff', '--name-only', '-z', '--no-renames', from, sha)
-              .split('\0')
-              .filter(Boolean)
+            git('diff', '--name-only', '-z', '--no-renames', from, sha).split('\0').filter(Boolean)
           : [];
         raised = higherTier(changeTier(paths).tier, parseRegister(registerText).tier ?? 'cosmetic');
       }
