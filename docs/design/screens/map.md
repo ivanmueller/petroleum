@@ -74,10 +74,10 @@ Read from the old map once, after 1 and 2 (`apps/web/src/components/FullPageMap.
 
 | Question | Recommendation | The owner's answer, with its date |
 |---|---|---|
-| 1. Which direction (A, B or C), and in which palette? | A's three docked panels, with B's area summary as what the right panel shows when nothing is selected (question 4); the current palette, since the study palette waits for F-443 | |
+| 1. Which direction (A, B or C), and in which palette? | A's three docked panels, with B's area summary as what the right panel shows when nothing is selected (question 4); the current palette, since the study palette waits for F-443 | A (the owner, 2026-12-04, choosing A over A with B's area summary) |
 | 2. A click: a small card on the map at once and the details in the right panel, or the details only? | Both: the card at once beside the thing (Felt; the map never waits), the details in the right panel as they load | |
 | 3. The table: docked under the map (A, B), or a tab of the right column (C)? | Under the map, closed until asked for, so the details stay beside it | |
-| 4. With nothing chosen, should the right side show the area's summary (counts, operators ranked, spud years), or stay empty for the map? | The summary, drawn as B's left panel: the four figures with their dates, wells by spud year, operators ranked | |
+| 4. With nothing chosen, should the right side show the area's summary (counts, operators ranked, spud years), or stay empty for the map? | The summary, drawn as B's left panel: the four figures with their dates, wells by spud year, operators ranked | Nothing: "I don't think there should be anything when nothing's clicked" (the owner, 2026-12-04). Read as: the right panel is closed until something is clicked, and the map takes its room |
 | 5. Prices draw nothing on the map. Keep them in the layer list, or move them to their own card reached from the frame (and the home page)? | Their own card, out of the layer list | |
 | 6. Ask the map, once it is switched on: its own button, or a mode of the search box? | A mode of the search box | |
 
@@ -92,7 +92,7 @@ Drawn on the design canvas "Map directions" (the owner's private link, given in 
 
 **The study palette (direction B):** as first drawn, a warm stone neutral for the frame and panels and a deep teal accent for selection and focus, the status ramps and data colours as they are. Sketch values only; worked out and checked for contrast only if chosen, and made tokens only after F-443.
 
-The direction chosen, with its date, and the scope as decided: _to be written when the owner chooses._
+- Chosen: A, three docked panels, in the current palette; with nothing selected the right panel is closed and the map takes its room (the owner, 2026-12-04). Questions 2, 3, 5 and 6 are still open.
 
 ## 6. Where each component came from
 
