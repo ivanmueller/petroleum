@@ -313,6 +313,266 @@ describe('review evidence check', () => {
 
   // F-373: a branch that takes the base branch in (to be up to date) keeps its review. Only the
   // pull request's own change after the last review needs a round.
+  // F-439: a screen's pull request names its design record, or says it is a fix.
+  describe("a screen's design record (F-439)", () => {
+    const RECORD = 'docs/design/screens/map.md';
+    const record = ({
+      chosen = '- Chosen: the map leads (the owner, 2026-12-04)',
+      rows = [],
+    } = {}) =>
+      [
+        '# Design record: the map',
+        '',
+        '## 5. Directions',
+        '',
+        'Direction A, B.',
+        ...(chosen ? [chosen] : []),
+        '',
+        '## 6. Where each component came from',
+        '',
+        '| Component | File | Reference | Picture | What was taken | What is our own, or differs, and why |',
+        '|---|---|---|---|---|---|',
+        ...rows,
+        '',
+      ].join('\n');
+    const ROW = '| Layers | components/Layers.tsx | Felt | felt/a.png | the list | our groups |';
+    let base;
+    before(() => {
+      branch('screenbase');
+      base = commit(
+        { 'apps/web/src/components/Old.tsx': 'export const Old = 1;\n' },
+        'a component',
+      );
+    });
+    const withLine = (text, line) =>
+      line === null ? text : text.replace('- Status:', `- Design record: ${line}\n- Status:`);
+    /** A branch from the base: `files`, the register with `line` committed with them, then reviewed. */
+    function reviewed(name, files, line, { after = line } = {}) {
+      git('switch', '-q', '-c', name, base);
+      const open = withLine(register({ reviews: [], status: 'open' }), line);
+      const c1 = commit({ ...files, 'docs/reviews/F-900.md': open }, 'change');
+      const reviews = [{ round: '1', mode: 'checkpoint', base, reviewed: c1, result: 'approve' }];
+      const head = commit(
+        { 'docs/reviews/F-900.md': withLine(register({ reviews }), after) },
+        'register',
+      );
+      return evaluate({ base, head });
+    }
+    const design = (outcome) =>
+      outcome.blockers.filter((b) => /[Dd]esign record|Chosen|part [56]|a fix|screen/.test(b));
+
+    test('a screen changed with no line is refused; tests and lib/ are not screens', () => {
+      const none = reviewed('screen-noline', { 'apps/web/src/pages/MapPage.tsx': 'x\n' }, null);
+      assert.match(none.blockers.join('\n'), /has no "- Design record:" line/);
+      const app = reviewed('screen-app', { 'apps/web/src/App.tsx': 'x\n' }, null);
+      assert.match(app.blockers.join('\n'), /has no "- Design record:" line/);
+      for (const [name, path] of [
+        ['screen-test-ts', 'apps/web/src/components/Old.test.ts'],
+        ['screen-test-tsx', 'apps/web/src/components/New.test.tsx'],
+        ['screen-lib', 'apps/web/src/lib/x.ts'],
+      ]) {
+        const outcome = reviewed(name, { [path]: 'x\n' }, null);
+        assert.deepEqual(design(outcome), [], path);
+        assert.equal(outcome.evidence, 'complete', path);
+      }
+    });
+
+    test("a named record must exist and hold the owner's choice, with a real date", () => {
+      const missing = reviewed(
+        'rec-missing',
+        { 'apps/web/src/components/Old.tsx': 'y\n' },
+        `${RECORD} (in part)`,
+      );
+      assert.match(missing.blockers.join('\n'), /does not exist/);
+      const unchosen = reviewed(
+        'rec-unchosen',
+        { 'apps/web/src/components/Old.tsx': 'y\n', [RECORD]: record({ chosen: null }) },
+        `${RECORD} (in part)`,
+      );
+      assert.match(unchosen.blockers.join('\n'), /no "- Chosen:/);
+      const badDate = reviewed(
+        'rec-baddate',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ chosen: '- Chosen: A (the owner, 2026-02-30)' }),
+        },
+        `${RECORD} (in part)`,
+      );
+      assert.match(badDate.blockers.join('\n'), /no real date/);
+      const readme = reviewed(
+        'rec-readme',
+        { 'apps/web/src/components/Old.tsx': 'y\n' },
+        'docs/design/screens/README.md (in part)',
+      );
+      assert.match(readme.blockers.join('\n'), /is not "none, a fix/);
+      const good = reviewed(
+        'rec-good',
+        { 'apps/web/src/components/Old.tsx': 'y\n', [RECORD]: record() },
+        `${RECORD} (in part)`,
+      );
+      assert.deepEqual(good.blockers, []);
+      assert.equal(good.evidence, 'complete');
+    });
+
+    test('the pull request that finishes a screen fills part 6', () => {
+      const empty = reviewed(
+        'fin-empty',
+        { 'apps/web/src/components/Old.tsx': 'y\n', [RECORD]: record() },
+        `${RECORD} (finishes the screen)`,
+      );
+      assert.match(empty.blockers.join('\n'), /part 6: the pull request that finishes/);
+      const gap = reviewed(
+        'fin-gap',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ rows: ['| Layers | x | Felt |  | a | b |'] }),
+        },
+        `${RECORD} (finishes the screen)`,
+      );
+      assert.match(gap.blockers.join('\n'), /empty cell/);
+      const filled = reviewed(
+        'fin-filled',
+        { 'apps/web/src/components/Old.tsx': 'y\n', [RECORD]: record({ rows: [ROW] }) },
+        `${RECORD} (finishes the screen)`,
+      );
+      assert.deepEqual(filled.blockers, []);
+    });
+
+    test('a fix edits; it never adds, removes or moves a screen or a component', () => {
+      const edit = reviewed(
+        'fix-edit',
+        { 'apps/web/src/components/Old.tsx': 'y\n' },
+        'none, a fix: a wrong label',
+      );
+      assert.deepEqual(edit.blockers, []);
+      const added = reviewed(
+        'fix-add',
+        { 'apps/web/src/components/New.tsx': 'y\n' },
+        'none, a fix: a wrong label',
+      );
+      assert.match(added.blockers.join('\n'), /Declared a fix, but adds, removes or moves/);
+      git('switch', '-q', '-c', 'fix-remove', base);
+      git('rm', '-q', 'apps/web/src/components/Old.tsx');
+      const open = withLine(register({ reviews: [], status: 'open' }), 'none, a fix: unused');
+      const c1 = commit({ 'docs/reviews/F-900.md': open }, 'remove');
+      const reviews = [{ round: '1', mode: 'checkpoint', base, reviewed: c1, result: 'approve' }];
+      const head = commit(
+        { 'docs/reviews/F-900.md': withLine(register({ reviews }), 'none, a fix: unused') },
+        'register',
+      );
+      assert.match(
+        evaluate({ base, head }).blockers.join('\n'),
+        /Declared a fix, but adds, removes or moves.*Old\.tsx/,
+      );
+      const noReason = reviewed(
+        'fix-noreason',
+        { 'apps/web/src/components/Old.tsx': 'y\n' },
+        'none, a fix:',
+      );
+      assert.match(noReason.blockers.join('\n'), /is not "none, a fix/);
+    });
+
+    test('a draft in a comment or a fence counts for nothing (F-439-R1-03)', () => {
+      const commented = reviewed(
+        'rec-comment',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ chosen: '<!-- - Chosen: A (the owner, 2026-12-04) -->' }),
+        },
+        `${RECORD} (in part)`,
+      );
+      assert.match(commented.blockers.join('\n'), /no "- Chosen:/);
+      const fenced = reviewed(
+        'rec-fence',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ chosen: '```\n- Chosen: A (the owner, 2026-12-04)\n```' }),
+        },
+        `${RECORD} (in part)`,
+      );
+      assert.match(fenced.blockers.join('\n'), /no "- Chosen:/);
+      const noHeader = reviewed(
+        'rec-noheader',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]:
+            record().replace(/\| Component \|[^\n]*\n\|[-|]+\|\n/, '| a | b |\n| c | d |\n') +
+            ROW +
+            '\n',
+        },
+        `${RECORD} (finishes the screen)`,
+      );
+      assert.match(noHeader.blockers.join('\n'), /no table with the form's header/);
+      // Round 2: a fence indented by three spaces, and a table broken by blank lines.
+      const indented = reviewed(
+        'rec-indented',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ chosen: '   ```\n- Chosen: A (the owner, 2026-12-04)\n   ```' }),
+        },
+        `${RECORD} (in part)`,
+      );
+      assert.match(indented.blockers.join('\n'), /no "- Chosen:/);
+      const broken = reviewed(
+        'rec-broken',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ rows: [ROW] }).replace(
+            /(\| Component \|[^\n]*)\n(\|[-|]+\|)\n/,
+            '$1\n\n$2\n\n',
+          ),
+        },
+        `${RECORD} (finishes the screen)`,
+      );
+      assert.match(broken.blockers.join('\n'), /no table with the form's header/);
+    });
+
+    test('a record changed after the review, by main taken in, needs a verification (F-439-R1-01)', () => {
+      git('switch', '-q', '-c', 'rec-main-base', base);
+      const withRecord = commit({ [RECORD]: record() }, 'the record');
+      git('switch', '-q', '-c', 'rec-main-screen', withRecord);
+      const line = `${RECORD} (in part)`;
+      const c1 = commit(
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          'docs/reviews/F-900.md': withLine(register({ reviews: [], status: 'open' }), line),
+        },
+        'screen',
+      );
+      const reviews = [
+        { round: '1', mode: 'checkpoint', base: withRecord, reviewed: c1, result: 'approve' },
+      ];
+      commit({ 'docs/reviews/F-900.md': withLine(register({ reviews }), line) }, 'register');
+      git('switch', '-q', 'rec-main-base');
+      const moved = commit(
+        { [RECORD]: record({ chosen: '- Chosen: another direction (the owner, 2026-12-05)' }) },
+        'the owner chose again',
+      );
+      git('switch', '-q', 'rec-main-screen');
+      git('merge', '-q', '--no-edit', moved);
+      const outcome = evaluate({ base: moved, head: git('rev-parse', 'HEAD') });
+      assert.match(
+        outcome.blockers.join('\n'),
+        /design record docs\/design\/screens\/map\.md changed after review 1/,
+      );
+    });
+
+    test('the line is the one the last review read', () => {
+      const changed = reviewed(
+        'line-changed',
+        { 'apps/web/src/components/Old.tsx': 'y\n', [RECORD]: record() },
+        'none, a fix: a wrong label',
+        { after: `${RECORD} (in part)` },
+      );
+      assert.match(changed.blockers.join('\n'), /is not the one review 1 read/);
+      // Written into the register only after the review: the review never read it.
+      const late = reviewed('line-late', { 'apps/web/src/components/Old.tsx': 'y\n' }, null, {
+        after: 'none, a fix: a wrong label',
+      });
+      assert.match(late.blockers.join('\n'), /none there/);
+    });
+  });
+
   describe('the base branch taken in after the last review (F-373)', () => {
     let n = 0;
     /**

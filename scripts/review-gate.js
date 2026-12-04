@@ -47,7 +47,9 @@ import {
   higherTier,
   isAuditRegisterPath,
   isDocument,
+  designRecordProblems,
   isRegisterPath,
+  isScreenPath,
   LOCK_PATH,
   lockState,
   OWNER_MERGE_LABEL,
@@ -529,6 +531,64 @@ const AUDIT_COMPANIONS = ['docs/FEATURES.md', 'docs/HANDOFF.md', 'docs/CHANGELOG
  * from; switching to it is a governance change, and under it the database checks and the unlock
  * check below still hold.
  */
+/**
+ * A screen's pull request and its design record (F-439; docs/DESIGN_REFERENCES.md, "A screen's
+ * design record"). A pull request that changes a screen or a component says in its register which
+ * record it builds, or that it is a fix; the record holds the owner's choice, and the pull request
+ * that finishes a screen, where each component came from. The line is the one the last code review
+ * read: changed after it, a verification must read it, as a changed file would need one. Whether
+ * what was built follows the record, and whether a fix is one, are Codex's to judge (run-review.js).
+ */
+function designBlockers(mergeBase, head, files, register) {
+  const blockers = [];
+  const screens = files.filter(isScreenPath);
+  const { design, designLine } = register;
+  if (screens.length && designLine === null)
+    blockers.push(
+      `Changes a screen or a component (${screens.join(', ')}) and its register has no "- Design record:" line: name the screen's design record (docs/design/screens/<screen>.md (finishes the screen | in part)), or "none, a fix: <reason>".`,
+    );
+  if (!design || design.problem) return blockers; // none, or reported with the register's problems
+  if (design.fix !== undefined) {
+    const status = git(['diff', '--name-status', '--no-renames', '-z', mergeBase, head]).split(
+      '\0',
+    );
+    const addedOrRemoved = [];
+    for (let i = 0; i + 1 < status.length; i += 2)
+      if (/^[AD]/.test(status[i]) && isScreenPath(status[i + 1]))
+        addedOrRemoved.push(status[i + 1]);
+    if (addedOrRemoved.length)
+      blockers.push(
+        `Declared a fix, but adds, removes or moves a screen or a component (${addedOrRemoved.join(', ')}): that is a redesign, with its design record.`,
+      );
+  } else {
+    for (const record of design.records) {
+      const text = fileAt(head, record.path);
+      if (text === null)
+        blockers.push(`The design record ${record.path} does not exist at ${head}.`);
+      else blockers.push(...designRecordProblems(record.path, text, record));
+    }
+  }
+  const last = codeReviewChain(register).at(-1);
+  if (last && known(last.reviewed)) {
+    const then = fileAt(last.reviewed, register.registerPath ?? '');
+    const reviewedLine = then === null ? null : (parseRegister(then).designLine ?? null);
+    // A record changed since that review, on the branch or by main taken in (F-439-R1-01): the
+    // direction the code was checked against is not the one at the head.
+    for (const record of design.records ?? []) {
+      const then = fileAt(last.reviewed, record.path);
+      if (then !== fileAt(head, record.path))
+        blockers.push(
+          `The design record ${record.path} changed after review ${last.round} (${last.reviewed}), here or on the base branch: a verification must read the code against it.`,
+        );
+    }
+    if (reviewedLine !== designLine)
+      blockers.push(
+        `The register's "- Design record:" line is not the one review ${last.round} read at ${last.reviewed} (${reviewedLine === null ? 'none there' : `"${reviewedLine}"`}): commit it before a review, and a verification must read a change of it.`,
+      );
+  }
+  return blockers;
+}
+
 export const PROCESS = 'strict';
 
 export function evaluate({ base, head, ownerApprovedExtraRound = false, process = 'strict' }) {
@@ -693,7 +753,10 @@ export function evaluate({ base, head, ownerApprovedExtraRound = false, process 
     return { ...result, evidence: 'incomplete' };
   }
   result.register = registers[0];
-  const register = parseRegister(git(['show', `${head}:${registers[0]}`]));
+  const register = {
+    ...parseRegister(git(['show', `${head}:${registers[0]}`])),
+    registerPath: registers[0],
+  };
   // The register may state a higher tier than the paths give (the tier Codex's review found): the
   // pull request is then held to it. It can never lower the paths' tier.
   if (register.tier && higherTier(tier, register.tier) !== tier) {
@@ -704,6 +767,8 @@ export function evaluate({ base, head, ownerApprovedExtraRound = false, process 
   // policy's to establish from GitHub's own records (scripts/review-approval.js, F-376), never a
   // label named by an event or a caller.
   result.blockers.push(...registerBlockers(register, { ownerApproved: ownerApprovedExtraRound }));
+
+  result.blockers.push(...designBlockers(mergeBase, head, files, register));
 
   // A fix counts only if the review that verified it saw the fix commit (F-149-D1-02). A fix that
   // is not serious needs no verdict of its own (F-324), but a round must still have read it: its

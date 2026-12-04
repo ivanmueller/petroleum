@@ -281,6 +281,77 @@ describe('the review prompt', () => {
     assert.match(named.text, new RegExp(`DRY RUN: round D2, design, —\\.\\.${head}`));
   });
 
+  // F-439: the design record a screen's pull request names, read from the register at the
+  // reviewed commit, never from the working tree.
+  test("a screen's design record, or its fix, reaches a code review from the reviewed commit", () => {
+    const registerWith = (line) =>
+      [
+        '# Review register: F-900 — test',
+        '',
+        `- Design record: ${line}`,
+        '- Status: open',
+        '',
+      ].join('\n');
+    git('switch', '-q', '-c', 'screen', head);
+    try {
+      commit(
+        {
+          'apps/web/src/components/Layers.tsx': 'export const Layers = 1;\n',
+          'apps/web/src/components/Layers.test.tsx': '// a test\n',
+          'docs/reviews/F-900.md': registerWith('docs/design/screens/map.md (finishes the screen)'),
+        },
+        'a screen',
+      );
+      // The working tree says otherwise: the prompt keeps to the commit.
+      writeFileSync(
+        join(repo, 'docs/reviews/F-900.md'),
+        registerWith('none, a fix: something else'),
+      );
+      for (const [dir, mode] of [
+        [fresh(), 'final'],
+        [privateDir, 'rereview'],
+      ]) {
+        const { code, text, prompt } = runIn(dir, '--id', 'F-900', '--mode', mode);
+        assert.equal(code, 0, text);
+        assert.match(prompt, /SCREEN\. The register at [0-9a-f]{40} names the design record/);
+        assert.match(prompt, /^- docs\/design\/screens\/map\.md \(finishes the screen\)$/m);
+        assert.match(prompt, /part 5 \(the direction the owner chose/);
+        assert.doesNotMatch(prompt, /something else/);
+        if (mode === 'rereview') {
+          assert.match(prompt, /where the code this diff changed departs/);
+          assert.match(prompt, /a component this diff adds or changes that part 6 does not list/);
+        } else assert.match(prompt, /a named record unrelated to what changed/);
+      }
+      git('checkout', '-q', '--', 'docs/reviews/F-900.md');
+      commit({ 'docs/reviews/F-900.md': registerWith('none, a fix: a "wrong" label') }, 'a fix');
+      const fix = runIn(fresh(), '--id', 'F-900', '--mode', 'checkpoint');
+      assert.match(fix.prompt, /SCREEN FIX\. .*"a \\"wrong\\" label"/);
+      assert.match(fix.prompt, /that is a redesign, with its design record/);
+      commit(
+        { 'docs/reviews/F-900.md': '# Review register: F-900 — test\n\n- Status: open\n' },
+        'no line',
+      );
+      const none = runIn(fresh(), '--id', 'F-900', '--mode', 'checkpoint');
+      assert.match(
+        none.prompt,
+        /changes apps\/web\/src\/components\/Layers\.tsx and its register at [0-9a-f]{40} names no design record/,
+      );
+      assert.doesNotMatch(none.prompt, /Layers\.test\.tsx and/);
+      writeFileSync(join(root, 'plan.md'), 'A made-up plan.\n');
+      const plan = run('--id', 'F-900', '--mode', 'design', '--plan', join(root, 'plan.md'));
+      assert.doesNotMatch(plan.prompt, /SCREEN/);
+    } finally {
+      git('checkout', '-q', '--', '.');
+      git('switch', '-q', 'change');
+    }
+  });
+
+  // The full review of a pull request that touches no screen says nothing of one.
+  test('a pull request with no screen gets no screen scope', () => {
+    const { prompt } = runIn(fresh(), '--id', 'F-900', '--mode', 'final');
+    assert.doesNotMatch(prompt, /SCREEN/);
+  });
+
   // F-318-D1-03: the file left out is the one the evidence check takes as the register.
   test('an ID that names another record under docs/reviews/ is refused', () => {
     for (const id of ['ACCEPTED', 'README', 'CARRIED'])
