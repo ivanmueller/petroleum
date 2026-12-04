@@ -96,6 +96,8 @@ Drawn on the design canvas "Map directions" (the owner's private link, given in 
 - Question 6 is still open.
 - **The frame looks soft** (the owner, 2026-12-04): "with Linear, the black, it's very sharp. For some reason with us right now, it still looks soft around the edges", not a fan of the grey margin around the page's panel. Drawn on the canvas as "A, sharper frame": no grey margin, the page white to the window's edges, the top bar and the left menu each set off by one firmer line, the ink darker. Not approved as drawn: the menu and the top bar should be a slightly different colour (the owner, 2026-12-04). Drawn again with them on a light tint and a firmer one; the owner chose the light tint: the left menu and the top bar on the `page` colour, each set off by one `border` line, the page white and flush to the window's edges with no margin or rounded border. A change to the frame (F-444's), built as its own item before this one's code.
 
+- Chosen: the map as it stood before 2026-12-03 (before #123), keeping #124, #129 and #147; the docked panels of direction A reverted (F-457) (the owner, 2026-12-04)
+
 ## 6. Where each component came from
 
 _Written as the map is built, part by part._

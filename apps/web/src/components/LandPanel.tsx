@@ -16,7 +16,6 @@ import {
   type LandSaleState,
 } from '../lib/landSalesMap';
 import type { MapBounds } from '../lib/mapbox';
-import { useKept } from '../lib/keptPick';
 import {
   landAgreementName,
   landBounds,
@@ -407,14 +406,9 @@ export function LandPanel({
   // The piece shown in full: the first under the click until another is chosen below. The
   // map page gives each click a panel of its own (a key), so a new click starts afresh.
   const [chosen, setChosen] = useState<string | null>(null);
-  // Each piece as the layers hold it now, or as it was when found: a narrower or moved map can
-  // load an answer without it, and the panel keeps what was clicked (F-440-2-D1-01).
-  const found = useKept(pick ? pick.keys.join(',') : null, pick?.keys ?? [], (key) =>
-    landEntry(key, land, sales),
-  );
   if (!pick) return null;
   const entries = pick.keys
-    .map((key) => found(key) ?? null)
+    .map((key) => landEntry(key, land, sales))
     .filter((entry): entry is LandEntry => entry !== null);
   const lead = entries.find((entry) => entry.key === chosen) ?? entries[0];
   if (!lead) return null;

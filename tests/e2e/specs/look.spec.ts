@@ -11,8 +11,8 @@ import { expect, test } from '@playwright/test';
  * to `tests/e2e/look/<commit>/` and are never committed; they show only the synthetic records of the local
  * test database (AGENTS.md, rule 2).
  *
- * Without a Mapbox token (as in CI and the documented local setup) the map shows its "not set
- * up" notice in place of the map; a map screen is compared only on a build that has the
+ * Without a Mapbox token (as in CI and the documented local setup) the home page, the map, shows
+ * its "not set up" notice in place of the map; a map screen is compared only on a build that has the
  * token, and the picture's name says which (`-no-map`).
  */
 /**
@@ -30,40 +30,32 @@ const MAP_REQUIRED = process.env.npm_lifecycle_event === 'look:map';
 const SCREENS: {
   name: string;
   path: string;
+  /** The page is the oil and gas map: its picture waits for the base map (F-443). */
+  map?: true;
   /** Shown in the light theme whatever the choice (`useLightOnly`, lib/theme.ts). */
   lightOnly?: true;
   ready: (page: import('@playwright/test').Page) => Promise<void>;
 }[] = [
   {
+    // The home page is the full-page map (as before 2026-12-03, F-457).
     name: 'home',
     path: '/',
-    ready: async (page) => {
-      await expect(page.getByRole('heading', { name: 'Start from' })).toBeVisible({
-        timeout: 15_000,
-      });
-    },
-  },
-  {
-    name: 'map',
-    path: '/map',
+    map: true,
     // The oil and gas map is light only for now (the owner, 2026-11-20).
     lightOnly: true,
     ready: async (page) => {
       const noMap = page.getByText('The map is not set up yet');
-      // The legend: open on a desktop, hidden behind the tools' Layers on a phone (F-427, F-440).
+      // The map's own menu: open on a desktop (its heading), folded on a phone (its button).
       const mapMenu = page
-        .getByRole('complementary', { name: 'Layers' })
-        .or(page.getByRole('toolbar', { name: 'Map tools' }));
+        .getByRole('heading', { name: 'Alberta oil and gas', level: 1 })
+        .or(page.getByRole('button', { name: 'Show the menu' }));
       await expect(noMap.or(mapMenu).first()).toBeVisible({ timeout: 15_000 });
       if ((await noMap.count()) > 0) {
         // A change of colour values is looked at on the drawn map, never its notice (F-443).
         expect(MAP_REQUIRED, 'pnpm look:map needs a build with a Mapbox token').toBe(false);
         return;
       }
-      // With a token: the map's canvas, then no request for half a second, so the style and the
-      // first tiles have arrived before the picture is taken (F-421-R1-02).
       await expect(page.locator('canvas.mapboxgl-canvas')).toBeVisible({ timeout: 15_000 });
-      await page.waitForLoadState('networkidle', { timeout: 30_000 });
     },
   },
   {
@@ -179,14 +171,10 @@ for (const theme of THEMES) {
       );
       await page.evaluate(() => document.fonts.ready);
       const noMap = (await page.getByText('The map is not set up yet').count()) > 0;
-      if (screen.path === '/map' && !noMap) await mapDrawn(page, mapbox);
+      if (screen.map && !noMap) await mapDrawn(page, mapbox);
       const viewport = testInfo.project.name.replace(/^look-/, '');
       await page.screenshot({
-        path: picture(
-          `${screen.name}${noMap && screen.path === '/map' ? '-no-map' : ''}`,
-          viewport,
-          theme,
-        ),
+        path: picture(`${screen.name}${noMap && screen.map ? '-no-map' : ''}`, viewport, theme),
         fullPage: true,
         animations: 'disabled',
         caret: 'hide',
@@ -233,16 +221,15 @@ for (const theme of THEMES) {
   });
 }
 
-// F-444: what the frame opens, in each theme: the person's menu with its switches (F-444-D1-01:
-// the switch's knob has no shadow), the search box, and the list of keys.
+// F-443: the person's menu with its switches, in each theme, one on and one off.
 for (const theme of THEMES) {
-  test(`draws the frame's menu, search and keys, ${theme === 'dark' ? 'night' : 'light'} theme`, async ({
+  test(`draws the person's menu, ${theme === 'dark' ? 'night' : 'light'} theme`, async ({
     page,
   }, testInfo) => {
     const viewport = testInfo.project.name.replace(/^look-/, '');
     await useTheme(page, theme);
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Start from' })).toBeVisible({
+    await page.goto('/team');
+    await expect(page.getByRole('table', { name: 'Team members' })).toBeVisible({
       timeout: 15_000,
     });
     await page.evaluate(() => document.fonts.ready);
@@ -257,96 +244,12 @@ for (const theme of THEMES) {
       'true',
     );
     await page.screenshot({
-      path: picture('frame-menu', viewport, theme),
+      path: picture('menu', viewport, theme),
       animations: 'disabled',
       caret: 'hide',
     });
     await menu.getByRole('menuitemcheckbox', { name: 'Demo data' }).click();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
-
-    await page.getByRole('banner').getByRole('button', { name: 'Search' }).click();
-    await expect(page.getByRole('combobox', { name: 'Search' })).toBeFocused();
-    await page.screenshot({
-      path: picture('frame-search', viewport, theme),
-      animations: 'disabled',
-      caret: 'hide',
-    });
-    await page.keyboard.press('Escape');
-
-    if (viewport === 'desktop') {
-      await page.keyboard.press('Shift+?');
-      await expect(page.getByRole('dialog', { name: 'Keys' })).toBeVisible();
-      await page.screenshot({
-        path: picture('frame-keys', viewport, theme),
-        animations: 'disabled',
-        caret: 'hide',
-      });
-    }
   });
 }
-
-// F-427-D2-02: at 768 px, the narrowest width with the legend docked beside the map, the map's
-// tools sit clear of it, in their row above (F-440), and both they and About the data can be
-// reached. Only with a
-// Mapbox token, as the map's other pictures.
-test('keeps the map tools and About the data in reach at 768 px (F-427)', async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== 'look-desktop', 'one width is enough');
-  await page.setViewportSize({ width: 768, height: 900 });
-  const mapbox = watchMapbox(page);
-  await page.goto('/map');
-  const noMap = page.getByText('The map is not set up yet');
-  const layers = page.getByRole('complementary', { name: 'Layers' });
-  await expect(noMap.or(layers).first()).toBeVisible({ timeout: 15_000 });
-  test.skip((await noMap.count()) > 0, 'needs a Mapbox token');
-  const tools = page.getByRole('toolbar', { name: 'Map tools' });
-  await expect(tools).toBeVisible();
-  const panel = await layers.boundingBox();
-  const bar = await tools.boundingBox();
-  if (!panel || !bar) throw new Error('not drawn');
-  expect(bar.y + bar.height).toBeLessThanOrEqual(panel.y);
-  expect(bar.x + bar.width).toBeLessThanOrEqual(768);
-  await layers.getByRole('button', { name: /About the data/ }).click({ trial: true });
-  for (const name of ['Map', 'Satellite', 'Ask the map'])
-    await tools.getByRole('button', { name, exact: true }).click({ trial: true });
-  await tools.getByRole('button', { name: /^More layers/ }).click({ trial: true });
-  await page.locator('.mapboxgl-ctrl-attrib-button').click({ trial: true, timeout: 5_000 });
-  await mapDrawn(page, mapbox);
-  await page.screenshot({ path: `${DIR}/map-768.png`, animations: 'disabled', caret: 'hide' });
-});
-
-// F-427-R1-01, R1-02: on the narrowest phone the map's tools wrap rather than run off the
-// screen, and the Ask panel leaves the base map's logo and credit uncovered.
-test('fits the map tools at 320 px and keeps the map credit clear of Ask (F-427)', async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== 'look-desktop', 'one width is enough');
-  await page.setViewportSize({ width: 320, height: 640 });
-  const mapbox = watchMapbox(page);
-  await page.goto('/map');
-  const noMap = page.getByText('The map is not set up yet');
-  const tools = page.getByRole('toolbar', { name: 'Map tools' });
-  await expect(noMap.or(tools).first()).toBeVisible({ timeout: 15_000 });
-  test.skip((await noMap.count()) > 0, 'needs a Mapbox token');
-  for (const button of await tools.getByRole('button').all()) {
-    const box = await button.boundingBox();
-    if (!box) throw new Error('not drawn');
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(320);
-    await button.click({ trial: true });
-  }
-  await tools.getByRole('button', { name: 'Ask the map' }).click();
-  const ask = page.getByRole('region', { name: 'Ask the map panel' });
-  await expect(ask).toBeVisible();
-  const panel = await ask.boundingBox();
-  for (const control of ['.mapboxgl-ctrl-logo', '.mapboxgl-ctrl-attrib-button']) {
-    const credit = await page.locator(control).boundingBox();
-    if (!panel || !credit) throw new Error('not drawn');
-    expect(panel.y + panel.height).toBeLessThanOrEqual(credit.y);
-  }
-  await mapDrawn(page, mapbox);
-  await page.screenshot({ path: `${DIR}/map-320-ask.png`, animations: 'disabled', caret: 'hide' });
-  await page.locator('.mapboxgl-ctrl-attrib-button').click({ trial: true, timeout: 5_000 });
-});

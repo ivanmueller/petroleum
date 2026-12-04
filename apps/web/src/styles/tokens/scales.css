@@ -16,33 +16,24 @@
   --text-*: initial;
 
   /*
-   * Typography (F-436). IBM Plex Sans for the interface, made for dense enterprise data, with
-   * tabular figures wherever numbers line up; IBM Plex Mono for identifiers only, whole and never
-   * cut. Open source (SIL OFL) and served with the app. Three weights: 400, 500, 600.
+   * Typography. IBM Plex Sans for the interface, with tabular figures where numbers line up
+   * (prices, quantities); Figtree for prices per tonne (the owner's choice of 2026-10-28, an
+   * open lookalike of the font in their reference); IBM Plex Mono for codes and identifiers.
+   * All are open-source (SIL OFL) and served with the app, not from Google. Swap the first
+   * name to change font.
    */
   --font-sans:
     'IBM Plex Sans Variable', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif,
     'Apple Color Emoji', 'Segoe UI Emoji';
+  --font-price: 'Figtree Variable', 'Figtree', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  /*
-   * The type ladder (F-436), each step with its use; line heights on the 4 px grid.
-   *   2xs    11/16  chart axes only
-   *   xs     12/16  dates, help, units, table headings
-   *   dense  13/20  map panels, tables, menus, compact controls: where analysts work
-   *   sm     14/20  body text and forms (the default, set in base.css)
-   *   base   16/24  section headings
-   *   lg     18/28  kept for the screens built before F-436; not for new ones
-   *   xl     20/28  dialog and record titles
-   *   2xl    24/32  the page title, one per page
-   *   3xl    32/40  one headline figure on a card
-   */
+  /* Font sizes with their line heights. Body text is `sm` (14 px), set in base.css; `2xs`
+     (11 px) is for dense labels such as the order book's column headings. */
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
-  --text-dense: 0.8125rem;
-  --text-dense--line-height: 1.25rem;
   --text-sm: 0.875rem;
   --text-sm--line-height: 1.25rem;
   --text-base: 1rem;
@@ -53,85 +44,56 @@
   --text-xl--line-height: 1.75rem;
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 2rem;
-  --text-2xl--letter-spacing: -0.01em;
-  --text-3xl: 2rem;
-  --text-3xl--line-height: 2.5rem;
-  --text-3xl--letter-spacing: -0.015em;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
 
   /*
-   * Spacing on a 4 px grid: `p-1` is 4 px, `p-4` 16 px, `gap-6` 24 px. The ladder (F-436), each
-   * step with its use: 0.5 (2 px) icon to its count; 1 inside tags, label to field; 2 between
-   * controls in a row; 3 table cell sides, dense panel padding; 4 card padding, between fields;
-   * 5 between cards in a grid; 6 page margin on a phone; 8 between sections; 10 page margin on
-   * desktop; 12 above a page title; 16 empty states. Layout sizes are named so the frame lines
-   * up everywhere.
-   *
-   * Heights for controls and table rows: compact 28 px (h-7) in map panels and tables, regular
-   * 32 px (h-8) in forms, roomy 40 px (h-10) on a phone, where a touch target is 40 or more.
+   * Spacing on a 4 px grid: `p-1` is 4 px, `p-4` 16 px, `gap-6` 24 px. Prefer 1, 1.5, 2, 3, 4,
+   * 6, 8, 12 and 16. Layout sizes are named so the sidebar and top bar line up everywhere.
    */
   --spacing: 0.25rem;
-  --spacing-sidebar: 13.75rem; /* the left menu under the top bar (F-444) */
-  --spacing-layers: 17rem; /* the map's legend, 272 px, docked on the left from 768 px (F-440, direction A) */
-  --spacing-details: 20rem; /* the map's details, 320 px, docked on the right from 768 px (F-440, direction A) */
-  --spacing-topbar: 2.75rem; /* the bar across the top, the phone's header too (F-444) */
-  --spacing-search: 27.5rem; /* the search box in the middle of the top bar (F-444) */
-  --spacing-tabbar: 3.5rem; /* the phone's tabs along the bottom (F-444) */
+  --spacing-sidebar: 15rem;
+  --spacing-topbar: 3.5rem;
   --container-content: 88rem;
 
   /*
-   * Corner rounding (F-436; firmer in F-444, the owner's chosen frame, 2026-12-04), set by what a
-   * thing is rather than one value scaled everywhere: 4 px for controls, tags and boxes, 6 for
-   * panels, cards and tables in a page and for menus, 8 for what floats over the content (cards
-   * over the map, dialogs, the phone's sheet).
+   * Corner rounding. Every radius is a multiple of --radius-base, so changing that one value
+   * makes the whole app rounder or squarer (0 gives square corners everywhere).
    */
-  --radius-xs: 0.125rem;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
+  --radius-base: 0.5rem;
+  --radius-xs: calc(var(--radius-base) * 0.25);
+  --radius-sm: calc(var(--radius-base) * 0.5);
+  --radius-md: calc(var(--radius-base) * 0.75);
+  --radius-lg: var(--radius-base);
+  --radius-xl: calc(var(--radius-base) * 1.5);
+  --radius-2xl: calc(var(--radius-base) * 2);
   --radius-full: 9999px;
   /* Per component: change one of these to restyle just that kind of element. */
-  --radius-control: var(--radius-sm); /* buttons, inputs, selects, nav items */
+  --radius-control: var(--radius-md); /* buttons, inputs, selects, nav items */
   --radius-inset: max(0px, calc(var(--radius-control) - 0.125rem)); /* inside a control */
-  --radius-badge: var(--radius-sm); /* badges, tags, checkboxes */
-  --radius-card: var(--radius-md); /* panels, cards and tables in a page */
-  --radius-popover: var(--radius-md); /* menus and popovers */
-  --radius-floating: var(--radius-lg); /* cards over the map */
-  --radius-dialog: var(--radius-lg); /* dialogs and the phone's sheet */
+  --radius-badge: var(--radius-sm); /* badges and tags */
+  --radius-card: var(--radius-xl); /* cards, panels, tables */
+  --radius-popover: var(--radius-lg); /* menus and popovers */
+  --radius-dialog: var(--radius-xl); /* dialogs and drawers */
 
   /*
-   * Elevation (F-436; F-444): only what floats has a shadow. Anything attached to the page, a
-   * control, a card, a docked panel, is flat: a thin line and no shadow (the look brief, F-419-2).
-   * Shadows are tinted with ink (themes.css, --shadow-colour and --shadow-opacity-*), and kept
-   * tight: a fine ring and a short fall, not a soft haze.
-   *   xs  none: resting controls are flat (kept as a name until the classes are gone)
-   *   sm  none: a control under the pointer changes colour, not height
-   *   md  floating: cards over the map
-   *   lg  overlay: menus, pop-up cards, popovers
-   *   xl  modal: dialogs, the phone's sheet
+   * Four shadows, from flat to floating. How dark each one is lives in themes.css
+   * (--shadow-opacity-*), because the night theme needs darker shadows.
+   *   xs  cards, inputs, outline buttons
+   *   sm  raised on hover
+   *   md  menus and popovers
+   *   lg  drawers and dialogs
    */
-  --shadow-xs: 0 0 #0000;
-  --shadow-sm: 0 0 #0000;
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / var(--shadow-opacity-xs));
+  --shadow-sm:
+    0 1px 3px 0 oklch(0 0 0 / var(--shadow-opacity-sm)),
+    0 1px 2px -1px oklch(0 0 0 / var(--shadow-opacity-sm));
   --shadow-md:
-    0 0 0 1px oklch(var(--shadow-colour) / var(--shadow-opacity-xs)),
-    0 4px 12px -2px oklch(var(--shadow-colour) / var(--shadow-opacity-md));
+    0 4px 8px -2px oklch(0 0 0 / var(--shadow-opacity-md)),
+    0 2px 4px -2px oklch(0 0 0 / var(--shadow-opacity-sm));
   --shadow-lg:
-    0 0 0 1px oklch(var(--shadow-colour) / var(--shadow-opacity-sm)),
-    0 6px 16px -4px oklch(var(--shadow-colour) / var(--shadow-opacity-lg));
-  --shadow-xl:
-    0 0 0 1px oklch(var(--shadow-colour) / var(--shadow-opacity-sm)),
-    0 16px 40px -12px oklch(var(--shadow-colour) / var(--shadow-opacity-xl));
-  /* Not a shadow but an edge: the 2 px accent line on the left of a selected row (F-436). */
-  --shadow-selected: inset 2px 0 0 0 var(--highlight);
-
-  /*
-   * Motion (F-436): short, and only to show what changed; none under the reduced-motion setting.
-   * Things arrive with ease-enter and leave faster with ease-exit. The durations are custom
-   * properties below (--duration-*), used as `duration-(--duration-quick)`.
-   */
-  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
-  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    0 12px 24px -6px oklch(0 0 0 / var(--shadow-opacity-lg)),
+    0 4px 8px -4px oklch(0 0 0 / var(--shadow-opacity-sm));
 }
 
 /* Colour roles from themes.css as Tailwind colours. `inline` keeps them switching with the theme. */
@@ -140,7 +102,6 @@
   --color-black: var(--black);
 
   --color-background: var(--background);
-  --color-page: var(--page);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -148,7 +109,6 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-faint-foreground: var(--faint-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-primary: var(--primary);
@@ -158,9 +118,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-highlight: var(--highlight);
-  --color-highlight-foreground: var(--highlight-foreground);
-  --color-highlight-subtle: var(--highlight-subtle);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -230,23 +187,10 @@
   --color-claude-mark: var(--claude-mark);
   --color-claude-subtle: var(--claude-subtle);
   --color-claude-border: var(--claude-border);
-
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-chart-6: var(--chart-6);
-  --color-chart-7: var(--chart-7);
-  --color-chart-8: var(--chart-8);
 }
 
-/* Stacking order, used as `z-(--z-popover)`; and the motion durations (F-436). */
+/* Stacking order, used as `z-(--z-popover)`. */
 :root {
-  --duration-instant: 90ms; /* hover and pressed colours */
-  --duration-quick: 160ms; /* menus, tooltips, pop-up cards */
-  --duration-panel: 240ms; /* side panels, the table drawer, the phone's sheet */
-
   --z-topbar: 20;
   --z-sidebar: 30;
   /* The live call box in the bottom right corner (2026-11-03): above the page and sidebar,

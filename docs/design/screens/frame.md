@@ -91,6 +91,8 @@ The owner's words: "I definitely like option A so keep that exact structure with
 
 Scope as decided: as part 2, with the direction above.
 
+- Chosen: the frame and home as they stood before 2026-12-03 (before #123): the full-page map as the home page, keeping #124, #129 and #147; direction A reverted (F-457) (the owner, 2026-12-04)
+
 ## 6. Where each component came from
 
 Written when parts 2 and 3 were built (pull requests 141 and 142). What is not built yet is listed in F-444's item file, under "Still to do".

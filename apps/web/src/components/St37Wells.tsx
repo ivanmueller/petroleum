@@ -27,6 +27,7 @@ import {
   Fold,
   LegendTitle,
   MapSection,
+  SIDE_ACCENT,
   SIDE_INPUT,
   SIDE_LABEL,
   SIDE_SELECT,
@@ -432,7 +433,8 @@ export function useSt37Wells(organizationId: string, token: string): St37State {
       {answer?.source.area && (
         <button
           type="button"
-          className="self-start text-dense font-medium text-highlight underline-offset-2 hover:underline"
+          className="self-start text-[0.8125rem] font-medium underline-offset-2 hover:underline"
+          style={{ color: SIDE_ACCENT }}
           onClick={() => {
             const a = answer.source.area;
             if (a) goTo([a.west, a.south, a.east, a.north]);

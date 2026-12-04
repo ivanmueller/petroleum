@@ -19,11 +19,6 @@ export type MeState =
       /** Signed in with a temporary password: the app asks for their own first. */
       mustChangePassword: boolean;
       organizations: MeOrganization[];
-      /**
-       * The token and version this answer is for. While a newer token or version is being
-       * checked, the previous answer is kept; `confirms` tells whether it is still current.
-       */
-      answered: { token: string; version: number };
     }
   | { status: 'error' };
 
@@ -86,7 +81,6 @@ export function useMe(accessToken: string | null, version = 0): MeState {
                   body !== null &&
                   (body as Record<string, unknown>).mustChangePassword === true,
                 organizations: readOrganizations(body),
-                answered: { token: accessToken, version },
               }
             : { status: 'error' },
         );
@@ -100,21 +94,4 @@ export function useMe(accessToken: string | null, version = 0): MeState {
   }, [accessToken, version]);
 
   return state;
-}
-
-/**
- * Whether `me` answered for this token and version: a value shown only once the server has
- * confirmed it for the session in force, not carried from the one before (F-444-3-D1-01).
- */
-export function confirms(
-  me: MeState,
-  accessToken: string | undefined,
-  version: number,
-): me is Extract<MeState, { status: 'ok' }> {
-  return (
-    me.status === 'ok' &&
-    accessToken !== undefined &&
-    me.answered.token === accessToken &&
-    me.answered.version === version
-  );
 }
