@@ -71,6 +71,16 @@ describe('the frame keys (F-444)', () => {
   });
 });
 
+describe('the single-key shortcuts turned off (F-444-R1-02)', () => {
+  it('leaves only Ctrl+K', () => {
+    expect(frameAct(press('/'), false, false)).toBeNull();
+    expect(frameAct(press('?'), false, false)).toBeNull();
+    expect(frameAct(press('g'), false, false)).toBeNull();
+    expect(frameAct(press('h'), true, false)).toBeNull();
+    expect(frameAct(press('k', { ctrlKey: true }), false, false)).toBe('search');
+  });
+});
+
 describe('initials (F-444)', () => {
   it('takes the first letter of up to two names', () => {
     expect(initials('Ivan M.')).toBe('IM');

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App';
 import { setDemoData } from './lib/demo';
+import { setLetterKeys } from './lib/letterKeys';
 import { setThemePreference } from './lib/theme';
 
 function mockHealth(response: Response | Error) {
@@ -50,6 +51,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, 'matchMedia');
   setDemoData(false);
+  setLetterKeys(true);
 });
 
 describe('App shell', () => {
@@ -264,6 +266,7 @@ describe('signed-in user', () => {
     expect(screen.getAllByRole('menuitemcheckbox').map((item) => item.textContent)).toEqual([
       'Demo data',
       'Dark mode',
+      'Single-key shortcuts',
     ]);
     const toggle = screen.getByRole('menuitemcheckbox', { name: 'Demo data' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -400,6 +403,68 @@ describe('navigation', () => {
     expect(window.location.pathname).toBe('/');
   });
 
+  it('gives the keyboard back where it was when search or the keys close (F-444-R1-01)', async () => {
+    setWide();
+    mockMe(Response.json(ALICE));
+    const user = userEvent.setup();
+    render(
+      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
+    );
+    const account = await screen.findByRole('button', { name: /^Account/ });
+
+    // Opened by its key: back to the control that had the focus.
+    account.focus();
+    await user.keyboard('{Control>}k{/Control}');
+    expect(screen.getByRole('combobox', { name: 'Search' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(account).toHaveFocus();
+    });
+
+    // Opened by its button: back to the button.
+    const keys = screen.getByRole('button', { name: 'Keys' });
+    await user.click(keys);
+    expect(screen.getByRole('dialog', { name: 'Keys' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(keys).toHaveFocus();
+    });
+
+    // A page chosen in search: the new page's content.
+    await user.click(screen.getByRole('button', { name: /^Search/ }));
+    await user.type(screen.getByRole('combobox', { name: 'Search' }), 'home{Enter}');
+    expect(window.location.pathname).toBe('/');
+    await waitFor(() => {
+      expect(document.getElementById('main')).toHaveFocus();
+    });
+  });
+
+  it('turns the single-key shortcuts off, keeping Ctrl+K (F-444-R1-02)', async () => {
+    setWide();
+    mockMe(Response.json(ALICE));
+    const user = userEvent.setup();
+    render(
+      <App account={{ email: 'session@example.test', accessToken: 'token-1', signOut: vi.fn() }} />,
+    );
+    await user.click(await screen.findByRole('button', { name: /^Account/ }));
+    const toggle = screen.getByRole('menuitemcheckbox', { name: 'Single-key shortcuts' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await user.click(toggle);
+    expect(window.localStorage.getItem('gss.letter-keys')).toBe('off');
+    await user.keyboard('{Escape}');
+
+    document.body.focus();
+    await user.keyboard('/?gh');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/team');
+    await user.keyboard('{Control>}k{/Control}');
+    expect(screen.getByRole('combobox', { name: 'Search' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('button', { name: 'Keys' }));
+    expect(screen.getByText(/Single-key shortcuts are off/)).toBeInTheDocument();
+  });
+
   it('leaves typing alone: "/" and G in a text box are only text (F-444)', async () => {
     setWide();
     mockMe(Response.json(ALICE));
@@ -421,7 +486,7 @@ describe('navigation', () => {
   it('has no search box or keys for a visitor who is not signed in', async () => {
     const user = userEvent.setup();
     render(<App />);
-    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Search/ })).not.toBeInTheDocument();
     await user.keyboard('/');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

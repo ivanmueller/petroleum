@@ -7,10 +7,11 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { useDemoData } from '../lib/demo';
 import { useFrameKeys } from '../lib/frameKeys';
+import { useLetterKeys } from '../lib/letterKeys';
 import { cn } from '../lib/utils';
 import { Link, navigate } from '../lib/router';
 import type { ApiHealth } from '../lib/useApiHealth';
@@ -185,9 +186,41 @@ export function AppShell({
   const signedIn = user !== undefined;
   const page = NAV.find((item) => item.id === current);
 
-  useFrameKeys(signedIn && !searchOpen && !keysOpen, (act) => {
-    if (act === 'search') setSearchOpen(true);
-    else if (act === 'keys') setKeysOpen(true);
+  const [letters] = useLetterKeys();
+  // Where the keyboard was when search or the list of keys opened, to go back to when it closes;
+  // after a page was chosen in search, the new page's content instead (F-444-R1-01).
+  const returnTo = useRef<HTMLElement | null>(null);
+  const toPage = useRef(false);
+
+  function remember() {
+    const active = document.activeElement;
+    returnTo.current = active instanceof HTMLElement ? active : null;
+  }
+  function openSearch() {
+    remember();
+    setSearchOpen(true);
+  }
+  function openKeys() {
+    remember();
+    setKeysOpen(true);
+  }
+  function go(href: string) {
+    toPage.current = true;
+    navigate(href);
+  }
+  function restoreFocus(event: Event) {
+    event.preventDefault();
+    if (toPage.current) {
+      toPage.current = false;
+      document.getElementById('main')?.focus();
+    } else if (returnTo.current?.isConnected) {
+      returnTo.current.focus();
+    }
+  }
+
+  useFrameKeys(signedIn && !searchOpen && !keysOpen, letters, (act) => {
+    if (act === 'search') openSearch();
+    else if (act === 'keys') openKeys();
     else navigate(act === 'home' ? '/' : '/map');
   });
 
@@ -197,13 +230,14 @@ export function AppShell({
       label,
       Icon,
       run: () => {
-        navigate(href);
+        go(href);
       },
     })),
     {
       id: 'keys',
       label: 'Keys',
       Icon: Keyboard,
+      // From search to the keys, the keyboard goes back where it was before search opened.
       run: () => {
         setKeysOpen(true);
       },
@@ -248,10 +282,9 @@ export function AppShell({
           (wide ? (
             <button
               type="button"
+              aria-label="Search"
               aria-keyshortcuts="/ Control+K Meta+K"
-              onClick={() => {
-                setSearchOpen(true);
-              }}
+              onClick={openSearch}
               className="flex h-7.5 items-center gap-2 rounded-control border bg-card px-2.5 text-left text-dense text-muted-foreground transition-colors duration-(--duration-instant) hover:text-foreground"
             >
               <Search aria-hidden="true" className="size-3.5 shrink-0" />
@@ -259,14 +292,7 @@ export function AppShell({
               <Kbd className="ml-auto">/</Kbd>
             </button>
           ) : (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-10"
-              onClick={() => {
-                setSearchOpen(true);
-              }}
-            >
+            <Button variant="ghost" size="icon" className="size-10" onClick={openSearch}>
               <Search aria-hidden="true" className="size-5!" />
               <span className="sr-only">Search</span>
             </Button>
@@ -274,14 +300,7 @@ export function AppShell({
         <div className="flex items-center justify-end gap-1.5">
           <ConnectionStatus health={health} />
           {signedIn && wide && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-keyshortcuts="?"
-              onClick={() => {
-                setKeysOpen(true);
-              }}
-            >
+            <Button variant="ghost" size="icon-sm" aria-keyshortcuts="?" onClick={openKeys}>
               <Keyboard aria-hidden="true" />
               <span className="sr-only">Keys</span>
             </Button>
@@ -326,8 +345,18 @@ export function AppShell({
       {!wide && <TabBar current={current} counts={counts} />}
       {signedIn && (
         <>
-          <FrameSearch open={searchOpen} onOpenChange={setSearchOpen} entries={entries} />
-          <KeysList open={keysOpen} onOpenChange={setKeysOpen} />
+          <FrameSearch
+            open={searchOpen}
+            onOpenChange={setSearchOpen}
+            entries={entries}
+            onCloseAutoFocus={restoreFocus}
+          />
+          <KeysList
+            open={keysOpen}
+            onOpenChange={setKeysOpen}
+            letters={letters}
+            onCloseAutoFocus={restoreFocus}
+          />
         </>
       )}
     </div>

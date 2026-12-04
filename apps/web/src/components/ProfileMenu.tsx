@@ -1,6 +1,7 @@
-import { ChevronDown, CircleUserRound, FlaskConical, LogOut, Moon } from 'lucide-react';
+import { ChevronDown, CircleUserRound, FlaskConical, Keyboard, LogOut, Moon } from 'lucide-react';
 
 import { useDemoData } from '../lib/demo';
+import { useLetterKeys } from '../lib/letterKeys';
 import { useTheme } from '../lib/theme';
 import { cn } from '../lib/utils';
 import type { MeState } from '../lib/useMe';
@@ -40,7 +41,8 @@ export function initials(name: string | null): string | null {
  * The person's menu at the right of the top bar (F-444, the owner's choice: the picture, the name
  * and the company, as in direction B; the company comes in its own change, F-444's record, part
  * 6): opens who is signed in, the Demo data and Dark mode switches, and sign-out. Until people
- * have pictures, their initials stand in. On a phone only the picture shows.
+ * have pictures, their initials stand in. The Single-key shortcuts switch turns off the frame's
+ * keys of one character (F-444-R1-02). On a phone only the picture shows.
  */
 export function ProfileMenu({
   name,
@@ -53,8 +55,9 @@ export function ProfileMenu({
 }) {
   const [theme, setTheme] = useTheme();
   const [demo, setDemo] = useDemoData();
+  const [letters, setLetters] = useLetterKeys();
   const problem = check === 'error';
-  const letters = initials(name);
+  const mark = initials(name);
   // Spoken as shown: the name on screen is in the button's name.
   const label = [
     `Account${problem ? ': session not confirmed' : ''}`,
@@ -73,7 +76,7 @@ export function ProfileMenu({
               aria-hidden="true"
               className="relative flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-foreground"
             >
-              {letters ?? <CircleUserRound className="size-4" />}
+              {mark ?? <CircleUserRound className="size-4" />}
               {problem && (
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-danger ring-2 ring-page" />
               )}
@@ -116,6 +119,16 @@ export function ProfileMenu({
           >
             <Moon aria-hidden="true" />
             Dark mode
+          </DropdownMenuSwitchItem>
+          {/* WCAG 2.1.4: the keys of one character can be turned off (F-444-R1-02). */}
+          <DropdownMenuSwitchItem
+            checked={letters}
+            onSelect={() => {
+              setLetters(!letters);
+            }}
+          >
+            <Keyboard aria-hidden="true" />
+            Single-key shortcuts
           </DropdownMenuSwitchItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onSignOut}>

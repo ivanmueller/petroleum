@@ -37,10 +37,13 @@ export function FrameSearch({
   open,
   onOpenChange,
   entries,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entries: readonly SearchEntry[];
+  /** Where the keyboard goes when it closes (the caller knows what opened it). */
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -87,6 +90,7 @@ export function FrameSearch({
         <DialogPrimitive.Overlay className="fixed inset-0 z-(--z-overlay) bg-overlay" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={onCloseAutoFocus}
           className="fixed top-16 left-1/2 z-(--z-overlay) flex max-h-[70dvh] w-[calc(100%-2rem)] max-w-search -translate-x-1/2 flex-col overflow-y-auto rounded-dialog border bg-popover text-popover-foreground shadow-xl outline-none"
         >
           <DialogPrimitive.Title className="sr-only">Search</DialogPrimitive.Title>
@@ -149,13 +153,18 @@ export function FrameSearch({
 export function KeysList({
   open,
   onOpenChange,
+  letters,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Whether the single-key shortcuts are on (the profile menu's switch). */
+  letters: boolean;
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Keys" className="max-w-sm">
+      <DialogContent title="Keys" className="max-w-sm" onCloseAutoFocus={onCloseAutoFocus}>
         <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 text-dense">
           {FRAME_KEYS.map(({ keys, does }) => (
             <div key={does} className="contents">
@@ -175,6 +184,11 @@ export function KeysList({
             </div>
           ))}
         </dl>
+        <p className="text-xs text-muted-foreground">
+          {letters
+            ? 'The single keys ("/", "?", G then H or M) can be turned off in your menu, under Single-key shortcuts.'
+            : 'Single-key shortcuts are off; only Ctrl+K and Esc work. Turn them on in your menu.'}
+        </p>
       </DialogContent>
     </Dialog>
   );

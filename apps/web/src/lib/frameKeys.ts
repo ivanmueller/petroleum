@@ -43,11 +43,13 @@ function keysBelongTo(target: EventTarget | null): boolean {
  * The act a key press asks for, or null. `afterG` is whether G was pressed alone within
  * SEQUENCE_MS before. Ctrl+K (Cmd+K on a Mac) works in a text box too; the other keys only outside
  * one and without Ctrl, Alt or Cmd, so typing and the browser's own keys are untouched. None works
- * while a dialog has the focus.
+ * while a dialog has the focus. With `letters` off, only Ctrl+K (the profile menu's Single-key
+ * shortcuts switch, WCAG 2.1.4).
  */
 export function frameAct(
   event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'target'>,
   afterG: boolean,
+  letters = true,
 ): FrameAct | 'g' | null {
   const key = event.key;
   const control = event.ctrlKey || event.metaKey;
@@ -60,6 +62,8 @@ export function frameAct(
     return 'search';
   }
   if (control || event.altKey) return null;
+  // The single-key shortcuts, unless the person turned them off (F-444-R1-02).
+  if (!letters) return null;
   if (keysBelongTo(event.target)) return null;
   if (afterG) {
     if (key === 'h' || key === 'H') return 'home';
@@ -76,7 +80,7 @@ export function frameAct(
  * the map has already handled (`defaultPrevented`) is left alone, and nothing is listened for
  * while one of the frame's own boxes is open (the caller turns `enabled` off).
  */
-export function useFrameKeys(enabled: boolean, onAct: (act: FrameAct) => void) {
+export function useFrameKeys(enabled: boolean, letters: boolean, onAct: (act: FrameAct) => void) {
   const act = useRef(onAct);
   useEffect(() => {
     act.current = onAct;
@@ -87,7 +91,7 @@ export function useFrameKeys(enabled: boolean, onAct: (act: FrameAct) => void) {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat || event.isComposing) return;
       const afterG = event.timeStamp - gAt <= SEQUENCE_MS;
-      const result = frameAct(event, afterG);
+      const result = frameAct(event, afterG, letters);
       if (result === 'g') {
         gAt = event.timeStamp;
         return;
@@ -101,5 +105,5 @@ export function useFrameKeys(enabled: boolean, onAct: (act: FrameAct) => void) {
     return () => {
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [enabled]);
+  }, [enabled, letters]);
 }
