@@ -212,7 +212,7 @@ export function MapLayersButton({
   const count = state.layers.filter((layer) => state.chosen.has(layer.id)).length;
   return (
     <Button
-      variant={state.panelOpen ? 'secondary' : 'outline'}
+      variant={state.panelOpen ? 'secondary' : 'ghost'}
       size="sm"
       aria-expanded={state.panelOpen}
       onClick={() => {

@@ -8,6 +8,7 @@ import { mockApi, ORG, SESSION } from '../test/api';
 import { setLetterKeys } from '../lib/letterKeys';
 import { choose } from '../test/select';
 import type { FacilityMapProps } from './FacilityMap';
+import { FrameTools } from './AppShell';
 import { CANADA, FullPageMap, LAYER_GROUPS } from './FullPageMap';
 import { TOWNSHIP_FILE } from './TownshipGrid';
 
@@ -1282,8 +1283,9 @@ describe('FullPageMap', () => {
   });
 });
 
-// F-440, part 2 (direction A): the legend docked on the left, what is selected on the right.
-describe('the map’s docked columns (F-440)', () => {
+// F-440: the legend on the left, what is selected on the right; first docked columns (part 2,
+// direction A), then boxes over the map (drawn again beside the map's anchor).
+describe('the map’s legend and details boxes (F-440)', () => {
   /** A screen of this width, as matchMedia answers it. */
   function screenOf(width: number) {
     vi.stubGlobal('matchMedia', (query: string) => {
@@ -1394,6 +1396,45 @@ describe('the map’s docked columns (F-440)', () => {
     expect(details()).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(screen.getByRole('button', { name: 'Click a parcel' }));
     expect(details()).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  // F-440, drawn again beside the map's anchor: one bar across the top with the tools in its
+  // middle, the legend and the details in boxes over the map.
+  it('draws its tools in the frame’s top bar where the frame offers it, and in its own row elsewhere', async () => {
+    screenOf(1440);
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    const bar = document.createElement('div');
+    document.body.append(bar);
+    const { unmount } = render(
+      <FrameTools value={bar}>
+        <FullPageMap session={SESSION} mapbox={MAPBOX} />
+      </FrameTools>,
+    );
+    await screen.findByText('Stand-in map: map, 0 pins');
+    const tools = screen.getByRole('toolbar', { name: 'Map tools' });
+    expect(bar).toContainElement(tools);
+    expect(within(tools).getByRole('button', { name: 'Layers' })).toBeInTheDocument();
+    expect(within(tools).getByRole('button', { name: 'Details' })).toBeInTheDocument();
+    unmount();
+    bar.remove();
+
+    const page = render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    await screen.findByText('Stand-in map: map, 0 pins');
+    expect(page.container).toContainElement(screen.getByRole('toolbar', { name: 'Map tools' }));
+  });
+
+  it('keeps the legend and the details in boxes over the map, clear of its zoom buttons', async () => {
+    screenOf(1440);
+    const panel = await pickASquare();
+    const legend = screen.getByRole('complementary', { name: 'Layers' });
+    expect(legend).toHaveClass('absolute', 'left-3', 'rounded-floating', 'shadow-md');
+    expect(panel.parentElement).toHaveClass('rounded-floating', 'shadow-md');
+    expect(panel.parentElement?.parentElement).toHaveClass('absolute', 'right-3');
+    // The zoom buttons move left by the details box's width while it shows (base.css).
+    const map = document.querySelector<HTMLElement>('.map-page');
+    expect(map?.style.getPropertyValue('--map-right-inset')).toContain('--spacing-details');
+    await userEvent.click(details());
+    expect(map?.style.getPropertyValue('--map-right-inset')).toBe('0px');
   });
 
   it('floats the details over the map on a phone', async () => {

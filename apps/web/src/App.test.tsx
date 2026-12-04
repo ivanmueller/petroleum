@@ -384,6 +384,40 @@ describe('navigation', () => {
     expect(screen.getByText('Sign in to see the map.')).toBeInTheDocument();
   });
 
+  // F-440, the map's frame drawn again beside its anchor (the owner, 2026-12-04): on a wide screen
+  // the map page has no left menu; the pages and the saved areas open from the name in the bar.
+  it('folds the left menu into the top bar on the map page of a wide screen (F-440)', async () => {
+    setWide();
+    window.history.replaceState(null, '', '/map');
+    render(<App />);
+    expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(1);
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(screen.getByRole('banner')).toContainElement(nav);
+    expect(within(nav).queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Saved areas' })).toBeNull();
+
+    await userEvent.click(
+      within(nav).getByRole('button', { name: 'Petroleum: pages and saved areas' }),
+    );
+    const menu = screen.getByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Home', 'Map', 'Team']);
+    expect(within(menu).getByRole('menuitem', { name: 'Map' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(menu).getByText('Saved areas')).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Team' }));
+    expect(window.location.pathname).toBe('/team');
+    // Every other page keeps its left menu.
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Team' }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
   it('names the platform and links home from the logo', () => {
     render(<App />);
     expect(screen.getAllByRole('link', { name: 'Petroleum' })[0]).toHaveAttribute('href', '/');

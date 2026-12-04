@@ -1,4 +1,5 @@
 import {
+  ChevronDown,
   CircleAlert,
   House,
   Keyboard,
@@ -7,7 +8,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { createContext, useRef, useState, type ReactNode } from 'react';
 
 import { useDemoData } from '../lib/demo';
 import { useFrameKeys } from '../lib/frameKeys';
@@ -23,6 +24,21 @@ import { ProfileMenu, type ProfileUser } from './ProfileMenu';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Callout } from './ui/callout';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
+
+/**
+ * Where the map page draws its tools on a wide screen: the middle of the top bar (F-440, the
+ * map's anchor: one bar across the top with the tools in its middle). Null on every other page
+ * and below 1024 px, where the map keeps its tools in a row of its own.
+ */
+export const FrameTools = createContext<HTMLElement | null>(null);
 
 export type NavSection = 'home' | 'map' | 'team';
 
@@ -112,9 +128,66 @@ function Sidebar({ current, counts }: { current: NavSection | null; counts: NavC
       <h2 className="mt-3 flex h-7 items-center px-2 text-xs font-normal text-muted-foreground">
         Saved areas
       </h2>
-      <p className="px-2 text-xs text-muted-foreground">
-        None yet. An area is saved from the map once its Save area is built.
-      </p>
+      <p className="px-2 text-xs text-muted-foreground">{SAVED_AREAS_NONE}</p>
+    </nav>
+  );
+}
+
+const SAVED_AREAS_NONE = 'None yet. An area is saved from the map once its Save area is built.';
+
+/**
+ * The left menu folded into the top bar, on the map page of a wide screen (F-440; the owner,
+ * 2026-12-04: the map's anchor has no left menu): the logo's place and the product's name open
+ * the pages and the saved areas.
+ */
+function PagesMenu({ current, counts }: { current: NavSection | null; counts: NavCounts }) {
+  const [demo] = useDemoData();
+  return (
+    <nav aria-label="Main" className="flex min-w-0 items-center gap-2">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="w-auto gap-2 px-1 text-dense">
+            <BrandMark className="size-6 [&>svg]:size-3.5" />
+            <span className="font-semibold">Petroleum</span>
+            <span className="sr-only">: pages and saved areas</span>
+            <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-60">
+          {NAV.map(({ id, href, label, Icon }) => {
+            const count = counts[id] ?? 0;
+            return (
+              <DropdownMenuItem key={id} asChild>
+                <Link
+                  href={href}
+                  aria-current={current === id ? 'page' : undefined}
+                  aria-label={countLabel(label, count)}
+                  className="aria-[current=page]:font-medium"
+                >
+                  <Icon aria-hidden="true" />
+                  {label}
+                  {count > 0 && (
+                    <Badge variant="danger" className="ml-auto" aria-hidden="true">
+                      {count}
+                    </Badge>
+                  )}
+                </Link>
+              </DropdownMenuItem>
+            );
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>Saved areas</DropdownMenuLabel>
+          <p className="px-2 pb-2 text-xs text-muted-foreground">{SAVED_AREAS_NONE}</p>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {demo && (
+        <Badge
+          variant="caution"
+          title="Demo data is on: the workspace shows made-up sellers, buyers and prices. Turn it off in the profile menu."
+        >
+          Demo
+        </Badge>
+      )}
     </nav>
   );
 }
@@ -183,6 +256,10 @@ export function AppShell({
 }) {
   // Tailwind's `lg`: from here the left menu and the full top bar; below it the phone's frame.
   const wide = useMediaQuery('(min-width: 1024px)', false);
+  // The map page of a wide screen (F-440): one white bar with the map's tools in its middle, no
+  // left menu, the map to the window's edges.
+  const bar = wide && fullBleed;
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const signedIn = user !== undefined;
@@ -261,63 +338,99 @@ export function AppShell({
       >
         Skip to content
       </a>
-      <header
-        className={cn(
-          'sticky top-0 z-(--z-topbar) flex h-topbar shrink-0 items-center gap-1 bg-page',
-          wide
-            ? 'grid grid-cols-[var(--spacing-sidebar)_1fr_minmax(0,var(--spacing-search))_1fr] gap-0 border-b pr-2.5'
-            : 'border-b bg-card pr-1 pl-3',
-        )}
-      >
-        <div className={cn('flex items-center', wide && 'px-3.5')}>
-          <BrandLink withName={wide} />
-        </div>
-        <p
+      {bar ? (
+        <header className="sticky top-0 z-(--z-topbar) grid h-topbar shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b bg-card px-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <PagesMenu current={current} counts={counts} />
+            <p className="min-w-0 truncate text-dense text-muted-foreground">{page?.label}</p>
+          </div>
+          <div ref={setTools} className="flex min-w-0 items-center justify-center" />
+          <div className="flex items-center justify-end gap-1">
+            {signedIn && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-keyshortcuts={letters ? '/ Control+K Meta+K' : 'Control+K Meta+K'}
+                onClick={openSearch}
+              >
+                <Search aria-hidden="true" />
+                <span className="sr-only">Search</span>
+              </Button>
+            )}
+            {signedIn && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                {...(letters && { 'aria-keyshortcuts': '?' })}
+                onClick={openKeys}
+              >
+                <Keyboard aria-hidden="true" />
+                <span className="sr-only">Keys</span>
+              </Button>
+            )}
+            <ConnectionStatus health={health} />
+            {user && <ProfileMenu {...user} showName />}
+          </div>
+        </header>
+      ) : (
+        <header
           className={cn(
-            'min-w-0 truncate text-dense font-semibold',
-            wide ? 'pl-2' : 'flex-1 pl-2 text-sm',
+            'sticky top-0 z-(--z-topbar) flex h-topbar shrink-0 items-center gap-1 bg-page',
+            wide
+              ? 'grid grid-cols-[var(--spacing-sidebar)_1fr_minmax(0,var(--spacing-search))_1fr] gap-0 border-b pr-2.5'
+              : 'border-b bg-card pr-1 pl-3',
           )}
         >
-          {page?.label}
-        </p>
-        {signedIn &&
-          (wide ? (
-            <button
-              type="button"
-              aria-label="Search"
-              // The keys shown are the ones that work: "/" only while single-key shortcuts are on.
-              aria-keyshortcuts={letters ? '/ Control+K Meta+K' : 'Control+K Meta+K'}
-              onClick={openSearch}
-              className="flex h-7.5 items-center gap-2 rounded-control border bg-card px-2.5 text-left text-dense text-muted-foreground transition-colors duration-(--duration-instant) hover:text-foreground"
-            >
-              <Search aria-hidden="true" className="size-3.5 shrink-0" />
-              Search
-              <Kbd className="ml-auto">{letters ? '/' : 'Ctrl K'}</Kbd>
-            </button>
-          ) : (
-            <Button variant="ghost" size="icon" className="size-10" onClick={openSearch}>
-              <Search aria-hidden="true" className="size-5!" />
-              <span className="sr-only">Search</span>
-            </Button>
-          ))}
-        <div className="flex items-center justify-end gap-1.5">
-          <ConnectionStatus health={health} />
-          {signedIn && wide && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              {...(letters && { 'aria-keyshortcuts': '?' })}
-              onClick={openKeys}
-            >
-              <Keyboard aria-hidden="true" />
-              <span className="sr-only">Keys</span>
-            </Button>
-          )}
-          {user && <ProfileMenu {...user} showName={wide} />}
-        </div>
-      </header>
+          <div className={cn('flex items-center', wide && 'px-3.5')}>
+            <BrandLink withName={wide} />
+          </div>
+          <p
+            className={cn(
+              'min-w-0 truncate text-dense font-semibold',
+              wide ? 'pl-2' : 'flex-1 pl-2 text-sm',
+            )}
+          >
+            {page?.label}
+          </p>
+          {signedIn &&
+            (wide ? (
+              <button
+                type="button"
+                aria-label="Search"
+                // The keys shown are the ones that work: "/" only while single-key shortcuts are on.
+                aria-keyshortcuts={letters ? '/ Control+K Meta+K' : 'Control+K Meta+K'}
+                onClick={openSearch}
+                className="flex h-7.5 items-center gap-2 rounded-control border bg-card px-2.5 text-left text-dense text-muted-foreground transition-colors duration-(--duration-instant) hover:text-foreground"
+              >
+                <Search aria-hidden="true" className="size-3.5 shrink-0" />
+                Search
+                <Kbd className="ml-auto">{letters ? '/' : 'Ctrl K'}</Kbd>
+              </button>
+            ) : (
+              <Button variant="ghost" size="icon" className="size-10" onClick={openSearch}>
+                <Search aria-hidden="true" className="size-5!" />
+                <span className="sr-only">Search</span>
+              </Button>
+            ))}
+          <div className="flex items-center justify-end gap-1.5">
+            <ConnectionStatus health={health} />
+            {signedIn && wide && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                {...(letters && { 'aria-keyshortcuts': '?' })}
+                onClick={openKeys}
+              >
+                <Keyboard aria-hidden="true" />
+                <span className="sr-only">Keys</span>
+              </Button>
+            )}
+            {user && <ProfileMenu {...user} showName={wide} />}
+          </div>
+        </header>
+      )}
       <div className={cn('flex flex-1', fullBleed && 'min-h-0')}>
-        {wide && <Sidebar current={current} counts={counts} />}
+        {wide && !bar && <Sidebar current={current} counts={counts} />}
         <main
           id="main"
           tabIndex={-1}
@@ -346,7 +459,7 @@ export function AppShell({
                 </p>
               </Callout>
             )}
-            {children}
+            <FrameTools value={bar ? tools : null}>{children}</FrameTools>
           </div>
         </main>
       </div>

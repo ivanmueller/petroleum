@@ -73,7 +73,7 @@ export function ProfileMenu({
           <Button
             variant="ghost"
             aria-label={label}
-            className={cn('relative h-9 gap-2 px-1 text-left font-normal', showName && 'pr-2')}
+            className={cn('relative h-8 gap-2 px-1 text-left font-normal', showName && 'pr-2')}
           >
             <span
               aria-hidden="true"

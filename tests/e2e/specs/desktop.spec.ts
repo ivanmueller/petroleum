@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('opens the home page in the frame, and the map at /map in the same frame (F-426, F-444)', async ({
+test('opens the home page in the frame, and the map at /map under the same top bar (F-426, F-444, F-440)', async ({
   page,
 }) => {
   await page.goto('/');
@@ -10,9 +10,18 @@ test('opens the home page in the frame, and the map at /map in the same frame (F
   await page.getByRole('link', { name: 'Open the map' }).click();
   await expect(page).toHaveURL(/\/map$/);
   await expect(page.getByRole('main')).toBeVisible();
-  // The frame stays around the map (F-444): the left menu and the top bar.
-  await expect(nav.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('banner')).toBeVisible();
+  // The frame stays around the map (F-444), its left menu folded into the top bar (F-440, the
+  // map's anchor): the pages open from the name at the bar's left.
+  const banner = page.getByRole('banner');
+  await expect(banner).toBeVisible();
+  await expect(banner.getByRole('toolbar', { name: 'Map tools' })).toBeVisible();
+  await banner.getByRole('button', { name: /^Petroleum/ }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByText('Saved areas')).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Home' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('keeps the menu on the left under a top bar with search, the status and the person (F-444)', async ({

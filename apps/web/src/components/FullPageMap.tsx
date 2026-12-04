@@ -12,13 +12,25 @@ import {
   Settings,
   TriangleAlert,
 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
+import { createPortal } from 'react-dom';
 
 import { sendJson } from '../lib/api';
 import { useKept } from '../lib/keptPick';
 import { mergeWellLegs } from '../lib/st37Map';
 import { useMapKeys } from '../lib/frameKeys';
 import { useLetterKeys } from '../lib/letterKeys';
+import { cn } from '../lib/utils';
 import { mapStart } from '../lib/mapStarts';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { setSearchParams } from '../lib/router';
@@ -33,6 +45,7 @@ import {
 import { useTheme } from '../lib/theme';
 import { OPERATOR_OTHER, topOperators } from '../lib/operatorColours';
 import type { DirectorySession } from '../lib/session';
+import { FrameTools } from './AppShell';
 import { AskMapBar } from './AskMapBar';
 import { AskSparkle } from './AskSparkle';
 import type { St37Hover } from './FacilityMap';
@@ -322,14 +335,14 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   // starts hidden, so the map is seen first.
   const [section, setSection] = useState<SideSection | null>('wells');
   const [folded, setFolded] = useState(startsFolded);
-  // What is selected shows in a column docked on the right from 768 px (F-440, direction A);
-  // with nothing selected the column is not there. Details (`]`) hides it while the selection
-  // stays; a new selection shows it again.
+  // What is selected shows in a box over the map's right side from 768 px (F-440, drawn again
+  // beside the map's anchor); with nothing selected the box is not there. Details (`]`) hides it
+  // while the selection stays; a new selection shows it again.
   const docked = useMediaQuery('(min-width: 768px)', false);
   const [dock, setDock] = useState<HTMLElement | null>(null);
   const [detailsHidden, setDetailsHidden] = useState(false);
-  // Where the map's area is too narrow for both columns and a map, the one opened last stays
-  // (F-440-2-D1-02), on a resize too.
+  // Where the map's area is too narrow for both boxes and a map between them, the one opened
+  // last stays (F-440-2-D1-02), on a resize too.
   const [lastOpened, setLastOpened] = useState<'legend' | 'details'>('details');
   const [area, setArea] = useState<HTMLElement | null>(null);
   const areaWidth = useWidth(area);
@@ -428,6 +441,8 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
     }
   }
   const [letters] = useLetterKeys();
+  // The middle of the frame's top bar on a wide screen; null elsewhere (the tools' own row).
+  const bar = useContext(FrameTools);
   const bothFit = areaWidth === null || areaWidth >= bothColumnsPx();
   const detailsWanted = docked && selection !== null && !detailsHidden;
   const squeezed = docked && !bothFit && detailsWanted && !folded;
@@ -550,73 +565,80 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
         return prices.settings.on === true;
     }
   };
+  // The map's tools (F-440): on a wide screen in the middle of the frame's top bar, as in the
+  // map's anchor; elsewhere a row across the map's top, which wraps. The legend's switch first, so
+  // it is never pushed off a narrow phone (F-440-2-D1-03); the map's style, the other services'
+  // layers and Ask the map; last, the details' switch.
+  const tools = (
+    <div
+      role="toolbar"
+      aria-label="Map tools"
+      className={cn(
+        'flex items-center gap-1',
+        !bar && 'min-h-10 shrink-0 flex-wrap border-b bg-card px-2 py-1',
+      )}
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-pressed={legendShown}
+        aria-keyshortcuts={letters ? '[' : undefined}
+        onClick={toggleLegend}
+      >
+        <LayersIcon aria-hidden="true" />
+        Layers
+      </Button>
+      <SegmentedControl
+        label="Map style"
+        options={(Object.keys(BASEMAPS) as Basemap[]).map((key) => ({
+          value: key,
+          label: BASEMAPS[key].label,
+        }))}
+        value={basemap}
+        onChange={setBasemap}
+      />
+      <MapLayersButton state={layers} label="More layers" />
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-expanded={asking}
+        onClick={() => {
+          setAsking((open) => !open);
+        }}
+      >
+        <AskSparkle className="text-highlight" />
+        Ask the map
+      </Button>
+      {docked && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn(!bar && 'ml-auto')}
+          aria-pressed={detailsShown}
+          aria-keyshortcuts={letters ? ']' : undefined}
+          disabled={selection === null}
+          onClick={toggleDetails}
+        >
+          <PanelRight aria-hidden="true" />
+          Details
+        </Button>
+      )}
+    </div>
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <h1 className="sr-only">Alberta oil and gas map</h1>
-      {/* The map's tools in a row across its top (F-440, direction A): the legend's switch first,
-          so it is never pushed off a narrow phone (F-440-2-D1-03); the map's style, the other
-          services' layers and Ask the map; at the right, the details' switch. The row wraps. */}
-      <div
-        role="toolbar"
-        aria-label="Map tools"
-        className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b bg-card px-2 py-1"
-      >
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-pressed={legendShown}
-          aria-keyshortcuts={letters ? '[' : undefined}
-          onClick={toggleLegend}
-        >
-          <LayersIcon aria-hidden="true" />
-          Layers
-        </Button>
-        <SegmentedControl
-          label="Map style"
-          options={(Object.keys(BASEMAPS) as Basemap[]).map((key) => ({
-            value: key,
-            label: BASEMAPS[key].label,
-          }))}
-          value={basemap}
-          onChange={setBasemap}
-        />
-        <MapLayersButton state={layers} label="More layers" />
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={asking}
-          onClick={() => {
-            setAsking((open) => !open);
-          }}
-        >
-          <AskSparkle className="text-highlight" />
-          Ask the map
-        </Button>
-        {docked && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto"
-            aria-pressed={detailsShown}
-            aria-keyshortcuts={letters ? ']' : undefined}
-            disabled={selection === null}
-            onClick={toggleDetails}
-          >
-            <PanelRight aria-hidden="true" />
-            Details
-          </Button>
-        )}
-      </div>
+      {bar ? createPortal(tools, bar) : tools}
       <div ref={setArea} className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* The legend (F-427's Layers panel; F-440, direction A): each layer's section with its
-              own legend beneath it, gathered into groups. From 768 px a column docked on the left,
-              the map's full height; below, a card over the map. Folded, it stays mounted and is
-              only hidden, so a legend asking the server for its picture is not cut off
-              (F-427-D2-01). */}
+        {/* The legend (F-427's Layers panel; F-440, drawn again beside the map's anchor): each
+              layer's section with its own legend beneath it, gathered into groups, in a box over
+              the map's left side, as tall as what it holds and never over the base map's credit at
+              the map's foot, which Mapbox's terms require. Folded, it stays mounted and is only
+              hidden, so a legend asking the server for its picture is not cut off (F-427-D2-01). */}
         <aside
           aria-label="Layers"
           hidden={!legendShown}
-          className="z-20 flex flex-col overflow-hidden max-md:absolute max-md:inset-y-3 max-md:left-3 max-md:w-layers max-md:max-w-[calc(100%-1.5rem)] max-md:rounded-floating max-md:bg-popover max-md:text-popover-foreground max-md:shadow-md md:w-layers md:shrink-0 md:border-r md:bg-card"
+          className="absolute top-3 left-3 z-20 flex max-h-[calc(100%-4.75rem)] w-layers max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-floating bg-popover text-popover-foreground shadow-md"
         >
           <div className="flex h-12 shrink-0 items-center gap-1 border-b pr-2 pl-4">
             <h2 className="grow text-base font-semibold">Layers</h2>
@@ -786,7 +808,7 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
             </LayerGroup>
           </div>
           {/* What each layer shows, how current it is and its warnings (F-307). No licence or
-                terms wording (F-424). */}
+              terms wording (F-424). */}
           <div className="shrink-0 border-t px-4 py-2.5 text-xs">
             <Dialog>
               <DialogTrigger asChild>
@@ -819,8 +841,17 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
             </Dialog>
           </div>
         </aside>
-        {/* The map takes the room the columns leave, and redraws when it changes. */}
-        <div className="relative min-w-0 flex-1 overflow-hidden bg-muted">
+        {/* The map fills the page under the top bar (the anchor: the map to the window's edges).
+            Its zoom buttons and distance bar sit at its foot on the right, moved clear of the
+            details box by its width while it shows (`map-page`, base.css). */}
+        <div
+          className="map-page relative min-w-0 flex-1 overflow-hidden bg-muted"
+          style={
+            {
+              '--map-right-inset': detailsShown ? 'calc(var(--spacing-details) + 0.75rem)' : '0px',
+            } as CSSProperties
+          }
+        >
           <DetailsDock value={docked ? dock : null}>
             <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading map…</p>}>
               <FacilityMap
@@ -925,8 +956,7 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                 }}
               />
             )}
-            {/* Below the zoom buttons and the distance bar, top right (F-139, F-301). */}
-            <MapLayersPanel state={layers} side="right" className="md:top-28" />
+            <MapLayersPanel state={layers} side="right" />
             <LandPanel
               // A panel of its own for each click: it starts on the first piece of land under it.
               key={landPick ? `land:${landPick.keys.join(',')}` : 'land'}
@@ -983,13 +1013,16 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
             <PickedFeatureCard state={layers} token={session.token} className="left-3" />
           </DetailsDock>
         </div>
-        {/* What is selected (F-440, direction A): a column docked on the right from 768 px, the
-            panels drawn into it. Not there while it holds nothing. */}
-        <div
-          ref={setDock}
-          hidden={!detailsShown}
-          className="hidden w-details shrink-0 flex-col overflow-hidden border-l bg-card empty:hidden md:flex"
-        />
+        {/* What is selected (F-440, drawn again beside the map's anchor): a box over the map's
+            right side from 768 px, the panels drawn into it, as tall as what it holds. Not there
+            while it holds nothing. */}
+        <div className="pointer-events-none absolute top-3 right-3 bottom-3 z-30 hidden flex-col md:flex">
+          <div
+            ref={setDock}
+            hidden={!detailsShown}
+            className="pointer-events-auto flex max-h-full w-details flex-col overflow-hidden rounded-floating bg-popover text-popover-foreground shadow-md empty:hidden"
+          />
+        </div>
       </div>
     </div>
   );

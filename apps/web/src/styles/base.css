@@ -70,6 +70,22 @@
 .mapboxgl-map .mapboxgl-ctrl-bottom-left {
   left: var(--map-left-inset, 0px);
 }
+/* The whole-page map (F-440, its anchor's frame): the zoom buttons and the distance bar sit at the
+   map's foot on the right, side by side, clear of the details box over the map's right side; the
+   page sets --map-right-inset to that box's width while it shows. Mapbox adds them to its
+   top-right corner; only the corner is moved. */
+.map-page .mapboxgl-map .mapboxgl-ctrl-top-right {
+  top: auto;
+  right: var(--map-right-inset, 0px);
+  bottom: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
+}
+.map-page .mapboxgl-map .mapboxgl-ctrl-top-right .mapboxgl-ctrl {
+  float: none;
+  margin: 0 calc(var(--spacing) * 3) calc(var(--spacing) * 3) 0;
+}
 /* On a phone the distance bar would sit under the Ask bar: the zoom buttons are enough there. */
 @media (max-width: 767px) {
   .mapboxgl-map .mapboxgl-ctrl-top-right .mapboxgl-ctrl-scale {
