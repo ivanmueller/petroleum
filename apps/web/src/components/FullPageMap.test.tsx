@@ -1,10 +1,11 @@
 import type { LayerInspection, MapLayerView } from '@grain/domain';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearApiCache } from '../lib/useApiResource';
 import { mockApi, ORG, SESSION } from '../test/api';
+import { setLetterKeys } from '../lib/letterKeys';
 import { choose } from '../test/select';
 import type { FacilityMapProps } from './FacilityMap';
 import { CANADA, FullPageMap, LAYER_GROUPS } from './FullPageMap';
@@ -42,6 +43,15 @@ vi.mock('./FacilityMap', () => ({
         onClick={() => props.onViewChange?.({ west: -115, south: 50, east: -110, north: 54 }, 7)}
       >
         Move the map
+      </button>
+      <button
+        type="button"
+        onClick={() => props.onViewChange?.({ west: -114, south: 52, east: -113, north: 53 }, 12)}
+      >
+        Zoom in close
+      </button>
+      <button type="button" onClick={() => props.onEmptyClick?.(-113.5, 52.5)}>
+        Click an empty place
       </button>
     </div>
   ),
@@ -204,9 +214,8 @@ describe('the side card (F-267)', () => {
     const calls = mockApi({ [LIST]: listOf(), ...noLegend });
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     const card = await screen.findByRole('complementary', { name: 'Layers' });
-    expect(
-      within(card).getByRole('heading', { name: 'Alberta oil and gas map' }),
-    ).toBeInTheDocument();
+    // The page's heading stays while the legend is folded (F-440).
+    expect(screen.getByRole('heading', { name: 'Alberta oil and gas map' })).toBeInTheDocument();
     for (const title of ['Land', 'Facilities and pipelines', 'Drilling']) {
       await openGroup(card, title);
     }
@@ -268,10 +277,10 @@ describe('the side card (F-267)', () => {
       'aria-pressed',
       'false',
     );
-    // Folded, the card leaves the map; a button brings it back.
+    // Folded, the card leaves the map; the toolbar's Layers brings it back.
     await userEvent.click(within(card).getByRole('button', { name: 'Hide layers' }));
     expect(screen.queryByRole('complementary', { name: 'Layers' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Show layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Layers' }));
     expect(screen.getByRole('complementary', { name: 'Layers' })).toBeInTheDocument();
   });
 
@@ -417,7 +426,7 @@ describe('the side card (F-267)', () => {
     await userEvent.click(within(card).getByRole('button', { name: 'Hide layers' }));
     expect(screen.queryByRole('complementary', { name: 'Layers' })).toBeNull();
     answer(Response.json({ entries: [{ label: 'Synthetic township', image: null }] }));
-    await userEvent.click(screen.getByRole('button', { name: 'Show layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Layers' }));
     expect(await within(card).findByText('Synthetic township')).toBeVisible();
     expect(calls.filter((c) => c.path.includes('/legend'))).toHaveLength(1);
   });
@@ -1267,5 +1276,159 @@ describe('FullPageMap', () => {
     render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
     (await screen.findByRole('button', { name: 'Refuse the token' })).click();
     expect(await screen.findByText(/Mapbox refused the token/)).toBeInTheDocument();
+  });
+});
+
+// F-440, part 2 (direction A): the legend docked on the left, what is selected on the right.
+describe('the map’s docked columns (F-440)', () => {
+  /** A screen of this width, as matchMedia answers it. */
+  function screenOf(width: number) {
+    vi.stubGlobal('matchMedia', (query: string) => {
+      const min = /min-width: (\d+)px/.exec(query);
+      const max = /max-width: (\d+)px/.exec(query);
+      const matches =
+        (min ? width >= Number(min[1]) : true) && (max ? width <= Number(max[1]) : true);
+      return {
+        matches,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      };
+    });
+  }
+
+  /** The map page in the frame's content, and a grid square picked (it asks the province). */
+  async function pickASquare() {
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(
+      <main id="main" tabIndex={-1}>
+        <FullPageMap session={SESSION} mapbox={MAPBOX} />
+      </main>,
+    );
+    await screen.findByText('Stand-in map: map, 0 pins');
+    await userEvent.click(screen.getByRole('button', { name: 'Zoom in close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Click an empty place' }));
+    return screen.findByRole('dialog', { name: 'Land location' });
+  }
+
+  const details = () => screen.getByRole('button', { name: 'Details' });
+
+  it('has no details column with nothing selected, then docks what is picked on the right', async () => {
+    screenOf(1440);
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    const { unmount } = render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    await screen.findByText('Stand-in map: map, 0 pins');
+    expect(details()).toBeDisabled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    unmount();
+
+    const panel = await pickASquare();
+    expect(panel.parentElement).toHaveClass('w-details');
+    expect(panel).not.toHaveClass('absolute');
+    expect(details()).toBeEnabled();
+    expect(details()).toHaveAttribute('aria-pressed', 'true');
+    // Both columns at once, where they fit beside the map.
+    expect(screen.getByRole('complementary', { name: 'Layers' })).toBeVisible();
+  });
+
+  it('hides and shows the details, by its button and by "]", and folds the legend with "["', async () => {
+    screenOf(1440);
+    await pickASquare();
+    await userEvent.click(details());
+    expect(screen.queryByRole('dialog', { name: 'Land location' })).toBeNull();
+    expect(details()).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(details());
+    expect(screen.getByRole('dialog', { name: 'Land location' })).toBeVisible();
+
+    await userEvent.click(document.body);
+    await userEvent.keyboard(']');
+    expect(screen.queryByRole('dialog', { name: 'Land location' })).toBeNull();
+    await userEvent.keyboard(']');
+    expect(screen.getByRole('dialog', { name: 'Land location' })).toBeVisible();
+    await userEvent.keyboard('[[');
+    expect(screen.queryByRole('complementary', { name: 'Layers' })).toBeNull();
+    await userEvent.keyboard('[[');
+    expect(screen.getByRole('complementary', { name: 'Layers' })).toBeVisible();
+
+    // Not while typing, and not with the single-key shortcuts off.
+    const operator = screen.getByRole('combobox', { name: /operator/i });
+    await userEvent.type(operator, '[[');
+    expect(screen.getByRole('complementary', { name: 'Layers' })).toBeVisible();
+    await userEvent.click(document.body);
+    setLetterKeys(false);
+    await userEvent.keyboard('[[');
+    expect(screen.getByRole('complementary', { name: 'Layers' })).toBeVisible();
+    setLetterKeys(true);
+  });
+
+  it('gives the keyboard to the page when the details close', async () => {
+    screenOf(1440);
+    const panel = await pickASquare();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('main'));
+    expect(details()).toBeDisabled();
+  });
+
+  it('floats the details over the map on a phone', async () => {
+    screenOf(390);
+    const panel = await pickASquare();
+    expect(panel).toHaveClass('absolute');
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+  });
+
+  // F-440-2-D1-02: where both columns and a map do not fit, the one opened last stays.
+  it('keeps one column at a time where both do not fit, on a resize too', async () => {
+    screenOf(1100);
+    let width = 1000;
+    let report: (() => void) | null = null;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          report = callback;
+        }
+        observe() {
+          report?.();
+        }
+        disconnect() {
+          return undefined;
+        }
+      },
+    );
+    const clientWidth = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(() => width);
+    try {
+      await pickASquare();
+      const layers = () => screen.queryByRole('complementary', { name: 'Layers' });
+      // The details were opened last: the legend makes way.
+      expect(layers()).toBeNull();
+      expect(screen.getByRole('button', { name: 'Layers' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      // The legend asked for: the details make way, their selection kept.
+      await userEvent.click(screen.getByRole('button', { name: 'Layers' }));
+      expect(layers()).toBeVisible();
+      expect(screen.queryByRole('dialog', { name: 'Land location' })).toBeNull();
+      expect(details()).toHaveAttribute('aria-pressed', 'false');
+      // Wider, both fit.
+      width = 1400;
+      act(() => {
+        report?.();
+      });
+      expect(layers()).toBeVisible();
+      expect(screen.getByRole('dialog', { name: 'Land location' })).toBeVisible();
+      // Narrower again: the one opened last, the legend, stays.
+      width = 1000;
+      act(() => {
+        report?.();
+      });
+      expect(layers()).toBeVisible();
+      expect(screen.queryByRole('dialog', { name: 'Land location' })).toBeNull();
+    } finally {
+      clientWidth.mockRestore();
+    }
   });
 });

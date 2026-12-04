@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { initials } from '../components/ProfileMenu';
-import { frameAct } from './frameKeys';
+import { frameAct, mapAct } from './frameKeys';
 
 function press(
   key: string,
@@ -78,6 +78,28 @@ describe('the single-key shortcuts turned off (F-444-R1-02)', () => {
     expect(frameAct(press('g'), false, false)).toBeNull();
     expect(frameAct(press('h'), true, false)).toBeNull();
     expect(frameAct(press('k', { ctrlKey: true }), false, false)).toBe('search');
+  });
+});
+
+describe('the map page’s keys (F-440, part 2)', () => {
+  it('folds the legend with "[" and hides the details with "]"', () => {
+    expect(mapAct(press('['), true)).toBe('legend');
+    expect(mapAct(press(']'), true)).toBe('details');
+    expect(mapAct(press('/'), true)).toBeNull();
+  });
+
+  it('keeps to the frame’s rules: not while typing, in a dialog, with Ctrl, Alt or Cmd, or turned off', () => {
+    const box = element('<input type="text">', 'input');
+    expect(mapAct(press('[', {}, box), true)).toBeNull();
+    const inDialog = element('<div role="dialog"><button>x</button></div>', 'button');
+    expect(mapAct(press(']', {}, inDialog), true)).toBeNull();
+    expect(mapAct(press('[', { ctrlKey: true }), true)).toBeNull();
+    expect(mapAct(press('[', { altKey: true }), true)).toBeNull();
+    expect(mapAct(press(']', { metaKey: true }), true)).toBeNull();
+    expect(mapAct(press('['), false)).toBeNull();
+    // A switch takes no text: the keys work from it.
+    const toggle = element('<input type="checkbox">', 'input');
+    expect(mapAct(press('[', {}, toggle), true)).toBe('legend');
   });
 });
 

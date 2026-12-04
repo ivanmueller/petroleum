@@ -50,10 +50,10 @@ const SCREENS: {
     lightOnly: true,
     ready: async (page) => {
       const noMap = page.getByText('The map is not set up yet');
-      // The Layers panel: open on a desktop, hidden behind its button on a phone (F-427).
+      // The legend: open on a desktop, hidden behind the tools' Layers on a phone (F-427, F-440).
       const mapMenu = page
         .getByRole('complementary', { name: 'Layers' })
-        .or(page.getByRole('button', { name: 'Show layers' }));
+        .or(page.getByRole('toolbar', { name: 'Map tools' }));
       await expect(noMap.or(mapMenu).first()).toBeVisible({ timeout: 15_000 });
       if ((await noMap.count()) > 0) {
         // A change of colour values is looked at on the drawn map, never its notice (F-443).
@@ -286,8 +286,9 @@ for (const theme of THEMES) {
   });
 }
 
-// F-427-D2-02: at 768 px, the narrowest width with the Layers panel beside the map, the map's
-// tools sit clear of the panel, and both they and About the data can be reached. Only with a
+// F-427-D2-02: at 768 px, the narrowest width with the legend docked beside the map, the map's
+// tools sit clear of it, in their row above (F-440), and both they and About the data can be
+// reached. Only with a
 // Mapbox token, as the map's other pictures.
 test('keeps the map tools and About the data in reach at 768 px (F-427)', async ({
   page,
@@ -305,7 +306,7 @@ test('keeps the map tools and About the data in reach at 768 px (F-427)', async 
   const panel = await layers.boundingBox();
   const bar = await tools.boundingBox();
   if (!panel || !bar) throw new Error('not drawn');
-  expect(bar.x).toBeGreaterThanOrEqual(panel.x + panel.width);
+  expect(bar.y + bar.height).toBeLessThanOrEqual(panel.y);
   expect(bar.x + bar.width).toBeLessThanOrEqual(768);
   await layers.getByRole('button', { name: /About the data/ }).click({ trial: true });
   for (const name of ['Map', 'Satellite', 'Ask the map'])
@@ -326,10 +327,9 @@ test('fits the map tools at 320 px and keeps the map credit clear of Ask (F-427)
   const mapbox = watchMapbox(page);
   await page.goto('/map');
   const noMap = page.getByText('The map is not set up yet');
-  const show = page.getByRole('button', { name: 'Show layers' });
-  await expect(noMap.or(show).first()).toBeVisible({ timeout: 15_000 });
-  test.skip((await noMap.count()) > 0, 'needs a Mapbox token');
   const tools = page.getByRole('toolbar', { name: 'Map tools' });
+  await expect(noMap.or(tools).first()).toBeVisible({ timeout: 15_000 });
+  test.skip((await noMap.count()) > 0, 'needs a Mapbox token');
   for (const button of await tools.getByRole('button').all()) {
     const box = await button.boundingBox();
     if (!box) throw new Error('not drawn');

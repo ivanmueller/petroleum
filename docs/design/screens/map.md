@@ -98,4 +98,6 @@ Drawn on the design canvas "Map directions" (the owner's private link, given in 
 
 ## 6. Where each component came from
 
-_Written when the map is built._
+_Written as the map is built, part by part._
+
+- Part 2: the row of tools across the map's top, the legend docked on the left and the details docked on the right, from direction A as chosen above, in the frame's own tokens and lines (`--spacing-layers`, `--spacing-details`, `border`, `card`); nothing copied from a reference picture. The rest of direction A (the passing card that can be clicked, the area summary, the table, filters as tags, search, drawing, Copy link) comes in later parts.
