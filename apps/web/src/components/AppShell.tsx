@@ -283,13 +283,14 @@ export function AppShell({
             <button
               type="button"
               aria-label="Search"
-              aria-keyshortcuts="/ Control+K Meta+K"
+              // The keys shown are the ones that work: "/" only while single-key shortcuts are on.
+              aria-keyshortcuts={letters ? '/ Control+K Meta+K' : 'Control+K Meta+K'}
               onClick={openSearch}
               className="flex h-7.5 items-center gap-2 rounded-control border bg-card px-2.5 text-left text-dense text-muted-foreground transition-colors duration-(--duration-instant) hover:text-foreground"
             >
               <Search aria-hidden="true" className="size-3.5 shrink-0" />
               Search
-              <Kbd className="ml-auto">/</Kbd>
+              <Kbd className="ml-auto">{letters ? '/' : 'Ctrl K'}</Kbd>
             </button>
           ) : (
             <Button variant="ghost" size="icon" className="size-10" onClick={openSearch}>
@@ -300,7 +301,12 @@ export function AppShell({
         <div className="flex items-center justify-end gap-1.5">
           <ConnectionStatus health={health} />
           {signedIn && wide && (
-            <Button variant="ghost" size="icon-sm" aria-keyshortcuts="?" onClick={openKeys}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              {...(letters && { 'aria-keyshortcuts': '?' })}
+              onClick={openKeys}
+            >
               <Keyboard aria-hidden="true" />
               <span className="sr-only">Keys</span>
             </Button>

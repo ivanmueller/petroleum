@@ -461,6 +461,12 @@ describe('navigation', () => {
     expect(screen.getByRole('combobox', { name: 'Search' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
 
+    // The frame shows only the keys that work (F-444-R2-01).
+    const search = screen.getByRole('button', { name: 'Search' });
+    expect(search).toHaveAttribute('aria-keyshortcuts', 'Control+K Meta+K');
+    expect(search).toHaveTextContent('Ctrl K');
+    expect(screen.getByRole('button', { name: 'Keys' })).not.toHaveAttribute('aria-keyshortcuts');
+
     await user.click(screen.getByRole('button', { name: 'Keys' }));
     expect(screen.getByText(/Single-key shortcuts are off/)).toBeInTheDocument();
   });
