@@ -32,7 +32,7 @@ Search this file for a tag (`bubble-chart`, `filter-values`) to find every pictu
 - **Subject:** `wells`, `operators`, `prices`, `power` (electricity and renewables).
 - **Background:** `light`, `dark`.
 
-**Where a row's Take has a panel, a card or a legend floating over the map,** what is taken is how it behaves (it is one thing, it closes, the legend and the layer list are one); whether ours is docked or floats is decided by `docs/DESIGN_REFERENCES.md`, "The look" (the owner, 2026-12-04, F-419-2), and a docked panel is no departure from such a picture.
+**Where a row's Take has a panel, a card or a legend floating over the map,** what is taken is how it behaves (it is one thing, it closes, the legend and the layer list are one); and where ours sits is decided in the screen's record, beside its anchor picture (`docs/DESIGN_REFERENCES.md`, "The look"; the owner, 2026-12-04, F-419-3).
 
 **The pictures the owner gave of Enverus** (the owner, 2026-12-03) are examples of what such tools put on a screen, to find when a like piece is built. They are not a look to follow and our design is not held to them; their rows describe and do not judge.
 
