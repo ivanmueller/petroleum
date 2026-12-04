@@ -8,7 +8,7 @@ import { FullPageMap } from './components/FullPageMap';
 import { Link, matchRoute, usePath, type Route } from './lib/router';
 import type { DirectorySession } from './lib/session';
 import { useApiHealth } from './lib/useApiHealth';
-import { useMe } from './lib/useMe';
+import { confirms, useMe } from './lib/useMe';
 import { useLightOnly } from './lib/theme';
 import { HomePage } from './pages/HomePage';
 import { TeamPage } from './pages/TeamPage';
@@ -119,6 +119,10 @@ export function App({ account }: { account?: Account }) {
           check: me.status,
           onSignOut: account.signOut,
           token: account.accessToken,
+          // The person's company (F-444), only as the server confirmed it for this session.
+          company: confirms(me, account.accessToken, meVersion)
+            ? (me.organizations[0]?.name ?? null)
+            : null,
         },
       })}
     >

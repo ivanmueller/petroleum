@@ -22,6 +22,11 @@ export interface ProfileUser {
   onSignOut: () => void;
   /** The signed-in person's token, for their own settings. */
   token?: string;
+  /**
+   * The person's company (their organization), beside them in the top bar and in the menu
+   * (F-444, the owner's choice, question 5); null until the server has confirmed it.
+   */
+  company?: string | null;
 }
 
 /** "Ivan M." gives "IM"; a single name its first letter; none gives null. */
@@ -39,9 +44,8 @@ export function initials(name: string | null): string | null {
 
 /**
  * The person's menu at the right of the top bar (F-444, the owner's choice: the picture, the name
- * and the company, as in direction B; the company comes in its own change, F-444's record, part
- * 6): opens who is signed in, the Demo data and Dark mode switches, and sign-out. Until people
- * have pictures, their initials stand in. The Single-key shortcuts switch turns off the frame's
+ * and the company, as in direction B): opens who is signed in and their company, the Demo data
+ * and Dark mode switches, and sign-out. Until people have pictures, their initials stand in. The Single-key shortcuts switch turns off the frame's
  * keys of one character (F-444-R1-02). On a phone only the picture shows.
  */
 export function ProfileMenu({
@@ -49,8 +53,9 @@ export function ProfileMenu({
   check,
   onSignOut,
   showName = false,
+  company = null,
 }: ProfileUser & {
-  /** Beside the picture, the name: the top bar of a wide screen. */
+  /** Beside the picture, the name and the company: the top bar of a wide screen. */
   showName?: boolean;
 }) {
   const [theme, setTheme] = useTheme();
@@ -58,11 +63,9 @@ export function ProfileMenu({
   const [letters, setLetters] = useLetterKeys();
   const problem = check === 'error';
   const mark = initials(name);
-  // Spoken as shown: the name on screen is in the button's name.
-  const label = [
-    `Account${problem ? ': session not confirmed' : ''}`,
-    ...(showName && name ? [name] : []),
-  ].join(', ');
+  // Spoken as shown: the name and company on screen are in the button's name.
+  const shown = showName ? [name, company].filter((part) => part !== null) : [];
+  const label = [`Account${problem ? ': session not confirmed' : ''}`, ...shown].join(', ');
   return (
     <>
       <DropdownMenu>
@@ -81,8 +84,13 @@ export function ProfileMenu({
                 <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-danger ring-2 ring-page" />
               )}
             </span>
-            {showName && name && (
-              <span className="max-w-44 truncate text-dense font-medium">{name}</span>
+            {showName && (name !== null || company !== null) && (
+              <span className="flex max-w-44 min-w-0 flex-col leading-4">
+                {name && <span className="truncate text-dense font-medium">{name}</span>}
+                {company && (
+                  <span className="truncate text-2xs text-muted-foreground">{company}</span>
+                )}
+              </span>
             )}
             {showName && <ChevronDown aria-hidden="true" className="text-muted-foreground" />}
           </Button>
@@ -94,6 +102,7 @@ export function ProfileMenu({
               <p className="text-sm">
                 <span className="block text-xs text-muted-foreground">Signed in as</span>{' '}
                 <span className="block font-medium">{name}</span>
+                {company && <span className="block text-xs text-muted-foreground">{company}</span>}
               </p>
             ) : (
               <p className="text-sm">
