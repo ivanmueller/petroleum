@@ -194,7 +194,7 @@ For each section: Codex audits the files as they stand (4.5); every confirmed fi
 
 **Step 5: the data made fit for a product** (the owner's decisions, section 6): all of Alberta instead of one formation's box; months of production kept once loaded; the limits that came from the free plan removed. Each is built on a loader that has already been reviewed, as its own reviewed change.
 
-**Step 6: the redesign.** A short specification (3.3), then the new design agreed with the owner: the page's frame, the tokens' values, the components. The screens are then rebuilt in it one section at a time, each reviewed as new code; an old screen stays as the working reference until its replacement is in (4.6).
+**Step 6: the redesign.** A short specification (3.3), then the new design agreed with the owner: the page's frame, the tokens' values, the components. The screens are then rebuilt in it one section at a time, each reviewed as new code; an old screen stays in use until its replacement is in, as the list of what must be kept and not as a layout to follow: each screen is drawn from the design references first (4.6; the owner, 2026-12-04, F-438).
 
 **Step 7: people.** After step 4 at the earliest, by the governance action of 4.1; whether before or after the redesign is the owner's choice. The Worker then gets the secret that lets it make logins, and the owner adds each approved person.
 
@@ -238,7 +238,7 @@ As `docs/AI_WORKFLOW.md` §11.5 and §11.6 describe it, with the four tiers and 
 
 - **After the transfer** (the owner asked whether to redesign at the start or once the current version is across). Three reasons: moving and redesigning together means two unknowns at once, so a fault cannot be told from an intention; the design needs the platform running with real data in its panels; and it should follow what an analyst does in a session, which the specification (3.3) will say.
 - **What comes over at the start** is the way the tokens are organized (`palette.css` → `themes.css` → `scales.css`), `components/ui/` and the contrast tests. Grain's colour roles (`bid`, `offer`, `grain-*`) go in the strip, once the map no longer draws grain's pins.
-- **The redesign itself:** the frame first (navigation, where Team and Settings live, how panels sit around the map), then the tokens' values and the components, then the screens one section at a time. Kept through it: which thing a click picks first, what each colour means, each source line.
+- **The redesign itself:** the frame first (navigation, where Team and Settings live, how panels sit around the map), then the tokens' values and the components, then the screens one section at a time. Kept through it: which thing a click picks first, what each colour means, each layer's date and the data's warnings ("each source line" until F-424: no publisher's credit line is shown since). The old screens' layout, grouping and scope are not kept: each screen starts from its design record (`docs/DESIGN_REFERENCES.md`, "A screen's design record"; the owner, 2026-12-04, F-438).
 - **Map colours become roles** as each map section is rebuilt. Today they are hex values in `st37Map.ts`, `landMap.ts`, `landSalesMap.ts`, `pipelinesMap.ts`, `operatorColours.ts` and `geologyMap.ts`; the map page is forced light. Named roles are what make a night theme and a consistent legend possible.
 
 ### 4.7 Grain after the split

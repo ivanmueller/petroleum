@@ -106,7 +106,7 @@ App-level pieces in `components/`: `AppShell` (left menu, top bar, page frame), 
 
 ## Rules for new screens
 
-- Before a new screen, component, style sheet or token is drawn or built, follow `.claude/skills/frontend/SKILL.md` (F-420), whatever tool draws it: it says what to read and in what order. In short: read its row in `docs/DESIGN_REFERENCES.md` (the products the design draws on, one job each) and name in the pull request the pattern followed. Once built, the pattern is recorded here, and this file is the answer from then on.
+- Before a new screen, component, style sheet or token is drawn or built, follow `.claude/skills/frontend/SKILL.md` (F-420, F-438), whatever tool draws it: it says what to read and in what order. In short: the screen's design record first (`docs/DESIGN_REFERENCES.md`, "A screen's design record"), written from the references before the old screen is read. Once built, the pattern is recorded here with the reference it followed and its design record, and only then is this file the answer for that piece ("How this file is used", point 5, of that file). The tokens are the answer already (F-436).
 - Use roles (`bg-card`, `text-muted-foreground`, `text-danger`), never palette steps or raw colour values; the night theme then works for free.
 - Use the components above before writing new styles; add a component when a pattern repeats.
 - Keyboard focus shows the same ring everywhere (set in `styles/base.css`); do not remove outlines.

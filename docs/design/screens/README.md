@@ -1,0 +1,61 @@
+# Design records of the screens (F-438)
+
+One file for each screen that is redesigned, `docs/design/screens/<screen>.md` (`map.md`, `home.md`): what was studied in the design references before the screen was drawn, what it was decided to offer, what the owner chose, and, once it is built, where each of its components came from. `docs/DESIGN_REFERENCES.md`, "A screen's design record", says when each part is written and why; this file is the form.
+
+The rules of `docs/DESIGN_REFERENCES.md` hold in a record too. A picture is named by its file (`felt/layer-list-with-legend.png`) and never put into the record. Ideas are taken, nothing else: a record describes a pattern in our own words. Nothing in a reference is a fact about the data. A record holds no real record (a well, a company, a person, a price): examples are made up.
+
+A component used by several screens (a table, a side panel) is studied in the record of the first screen that needs it, and later records point there.
+
+## The form
+
+```markdown
+# Design record: <the screen>
+
+- Item: F-<n>
+- Job: <what a person comes to this screen to do, from the specification, with its section>
+
+## 1. Study
+
+Written from the references' entries and pictures, before the old screen's code is read.
+
+| Piece | Reference (second look) | Pictures looked at | How the reference organizes it | Taken | Left |
+|---|---|---|---|---|---|
+
+A tag with no picture is named here.
+
+## 2. Scope
+
+What the references offer a person for this job, and what the specification and the owner's recorded decisions say the screen holds, whether or not the old screen had it.
+
+| What a person can do | Seen in, or asked for by | Today | Decision | Reason |
+|---|---|---|---|---|
+
+Today: works, partly, or not built. Decision: drawn and built now; drawn now and built by F-<n>; or left out. "Not built" is not a reason.
+
+## 3. Kept from the old screen
+
+Read from the old screen once, after 1 and 2.
+
+| Kept | Where it is today |
+|---|---|
+
+What it can do; which thing a click picks first; what each colour means; each layer's date; the data's warnings.
+
+## 4. Questions for the owner
+
+| Question | Recommendation | The owner's answer, with its date |
+|---|---|---|
+
+## 5. Directions
+
+Each direction in a few lines: what leads the screen, where each piece sits, what opens from where, what it took from which reference. Then, before any code: the direction the owner chose, with its date, and the scope as decided.
+
+Departures from the chosen direction found when the build is compared with it: each put right, or agreed with the owner, with its date.
+
+## 6. Where each component came from
+
+Written when the screen is built, and given to the owner in the chat in plain words.
+
+| Component | File | Reference | Picture | What was taken | What is our own, or differs, and why |
+|---|---|---|---|---|---|
+```
