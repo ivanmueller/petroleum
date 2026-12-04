@@ -503,6 +503,28 @@ describe('review evidence check', () => {
         `${RECORD} (finishes the screen)`,
       );
       assert.match(noHeader.blockers.join('\n'), /no table with the form's header/);
+      // Round 2: a fence indented by three spaces, and a table broken by blank lines.
+      const indented = reviewed(
+        'rec-indented',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ chosen: '   ```\n- Chosen: A (the owner, 2026-12-04)\n   ```' }),
+        },
+        `${RECORD} (in part)`,
+      );
+      assert.match(indented.blockers.join('\n'), /no "- Chosen:/);
+      const broken = reviewed(
+        'rec-broken',
+        {
+          'apps/web/src/components/Old.tsx': 'y\n',
+          [RECORD]: record({ rows: [ROW] }).replace(
+            /(\| Component \|[^\n]*)\n(\|[-|]+\|)\n/,
+            '$1\n\n$2\n\n',
+          ),
+        },
+        `${RECORD} (finishes the screen)`,
+      );
+      assert.match(broken.blockers.join('\n'), /no table with the form's header/);
     });
 
     test('a record changed after the review, by main taken in, needs a verification (F-439-R1-01)', () => {
