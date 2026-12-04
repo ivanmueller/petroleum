@@ -61,7 +61,7 @@ The look of a screen is its anchor picture's (the owner, 2026-12-04, F-419-3). T
 
 **What holds whatever the anchor shows:** light is the standard theme, night one switch away (specification, section 10). The floor every screen meets (`.claude/skills/frontend/SKILL.md`, section 7). Each layer's date and the data's warnings stay (rule 4). Nothing a person can do is hidden only so that a screen looks like its picture. What each colour means is kept.
 
-**The frame, approved before this rule** (F-444, its record's chosen direction, and F-450): its approval stands on every page. Whether the left menu stays, folds or moves into the top bar on the map screen, whose anchor has no such menu, is a question for the owner in the map's record (F-440); however it is answered, the pages, the saved areas and search stay reachable from the map. Until it is answered the map is compared with its anchor inside the frame as built.
+**Directions the owner chose before this rule stand as built until the owner decides otherwise.** The frame (F-444, its record's chosen direction, and F-450): its approval stands on every page. The map (F-440, `docs/design/screens/map.md`): direction A, three docked panels, chosen on 2026-12-04 from drawings made under the withdrawn brief. The map's starting drawing differs from both: its legend and details float over the map as in the anchor, and the frame's left menu is folded into the top bar, since the anchor has none. Whether the map keeps direction A, or is drawn again beside its anchor, and what the left menu does on the map, are questions for the owner, put in the map's record with the starting drawing beside what is built; however they are answered, the pages, the saved areas and search stay reachable from the map. Until they are answered the map is built on as its record says, and compared with its anchor for everything the record leaves open: the sizes and weight of text, rows, spacing, colour and the base map.
 
 **If the library has no picture that fits a screen,** the session says so and asks the owner for one, or proposes a public page to capture. It does not draw from words.
 
@@ -155,7 +155,7 @@ The evidence check holds what it can (F-439): a pull request that changes a scre
 **Its job:** every decision about the map as something a person handles and shapes: layers, legend, drawing, selecting, the data in view, the phone. The owner (2026-12-04): Felt is the best there is at how a map is customized and how data sits in it. Its whole map screen is the map screen's anchor picture ("The look", F-419-3).
 
 **Take:**
-- The map fills the screen; everything else sits beside it or over it and can be closed. On the map screen they float over the map as in the anchor picture (F-419-3).
+- The map fills the screen; everything else sits beside it or over it and can be closed. Where a panel sits on the map screen is decided in the map's record, beside its anchor picture (F-419-3).
 - One layer list that is also the legend: each layer's name, its symbol, a switch, and what its colours mean, in one place. Ours adds to each its data's date and warnings, and no publisher's credit (rule 4, F-424).
 - Layers grouped by subject and folded, so thirty layers do not make a wall.
 - Drawing an area as a first-class act: a shape, a line with a distance around it, a named place. The specification makes the area the starting point (section 3, point 1).
