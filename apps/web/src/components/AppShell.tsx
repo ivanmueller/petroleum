@@ -73,14 +73,15 @@ function BrandLink({ withName }: { withName: boolean }) {
 }
 
 /**
- * The left menu of a wide screen (F-444, direction A; Linear's sidebar, on the window's ground):
+ * The left menu of a wide screen (F-444, direction A; Linear's sidebar, on the window's ground,
+ * set off from the page by one line, F-450):
  * the pages, then the saved areas, which arrive with the map's Save area.
  */
 function Sidebar({ current, counts }: { current: NavSection | null; counts: NavCounts }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky top-topbar flex h-[calc(100dvh-var(--spacing-topbar))] w-sidebar shrink-0 flex-col gap-px overflow-y-auto px-2 pt-0.5 pb-2"
+      className="sticky top-topbar flex h-[calc(100dvh-var(--spacing-topbar))] w-sidebar shrink-0 flex-col gap-px overflow-y-auto border-r px-2 pt-1.5 pb-2"
     >
       <ul className="flex flex-col gap-px">
         {NAV.map(({ id, href, label, Icon }) => {
@@ -159,8 +160,9 @@ function TabBar({ current, counts }: { current: NavSection | null; counts: NavCo
 /**
  * The frame around every signed-in page (F-444, the owner's choice of 2026-12-04; the design
  * record `docs/design/screens/frame.md`). From 1024 px: a bar across the top on the window's
- * ground (the logo and name, the page's name, search in the middle, the keys, the server's state
- * and the person), the left menu under it, and the page in one panel with a thin border. Below
+ * tinted ground (the logo and name, the page's name, search in the middle, the keys, the server's
+ * state and the person), the left menu under it on the same ground, each set off by one line, and
+ * the page white and flush to the window's edges (F-450, the owner's choice of 2026-12-04). Below
  * 1024 px: a header (the logo, the page's name, search, the person) and tabs along the bottom.
  */
 export function AppShell({
@@ -263,7 +265,7 @@ export function AppShell({
         className={cn(
           'sticky top-0 z-(--z-topbar) flex h-topbar shrink-0 items-center gap-1 bg-page',
           wide
-            ? 'grid grid-cols-[var(--spacing-sidebar)_1fr_minmax(0,var(--spacing-search))_1fr] gap-0 pr-2.5'
+            ? 'grid grid-cols-[var(--spacing-sidebar)_1fr_minmax(0,var(--spacing-search))_1fr] gap-0 border-b pr-2.5'
             : 'border-b bg-card pr-1 pl-3',
         )}
       >
@@ -320,8 +322,8 @@ export function AppShell({
           id="main"
           tabIndex={-1}
           className={cn(
+            // White and flush to the window's edges, under the bar and beside the menu (F-450).
             'flex min-w-0 flex-1 flex-col bg-card outline-none',
-            wide && 'mr-1.5 mb-1.5 rounded-card border',
             fullBleed && 'min-h-0 overflow-hidden',
           )}
         >
