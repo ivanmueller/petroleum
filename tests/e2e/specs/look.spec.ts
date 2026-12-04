@@ -67,6 +67,27 @@ const SCREENS: {
 ];
 
 /**
+ * What Mapbox answered while a map was drawn (F-443-D1-02): a canvas and a quiet network are not
+ * enough, since a style that failed leaves both. A drawn map has its style and some tiles, and
+ * no request to Mapbox that failed.
+ */
+function watchMapbox(page: import('@playwright/test').Page) {
+  const seen = { style: 0, tiles: 0, failed: [] as string[] };
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    if (url.hostname !== 'api.mapbox.com') return;
+    if (!response.ok()) seen.failed.push(`${String(response.status())} ${url.pathname}`);
+    else if (url.pathname.startsWith('/styles/')) seen.style += 1;
+    else if (/\.(?:mvt|pbf|png|jpg|webp)$/.test(url.pathname)) seen.tiles += 1;
+  });
+  page.on('requestfailed', (request) => {
+    const url = new URL(request.url());
+    if (url.hostname === 'api.mapbox.com') seen.failed.push(`failed ${url.pathname}`);
+  });
+  return seen;
+}
+
+/**
  * Both themes (F-443). The theme is chosen as the profile menu's Dark mode switch saves it, in
  * this browser's storage before the page's own scripts run, so the page paints in it from the
  * first frame; the device's setting is set to match, for anything that reads that.
@@ -94,6 +115,7 @@ for (const theme of THEMES) {
         'light only: its night picture would be its light one',
       );
       await useTheme(page, theme);
+      const mapbox = watchMapbox(page);
       await page.goto(screen.path);
       await screen.ready(page);
       await expect(page.locator('html')).toHaveClass(
@@ -101,6 +123,11 @@ for (const theme of THEMES) {
       );
       await page.evaluate(() => document.fonts.ready);
       const noMap = (await page.getByText('The map is not set up yet').count()) > 0;
+      if (screen.path === '/map' && !noMap) {
+        expect(mapbox.failed, 'requests to Mapbox that failed').toEqual([]);
+        expect(mapbox.style, "the base map's style").toBeGreaterThan(0);
+        expect(mapbox.tiles, "the base map's tiles").toBeGreaterThan(0);
+      }
       const viewport = testInfo.project.name.replace(/^look-/, '');
       await page.screenshot({
         path: picture(

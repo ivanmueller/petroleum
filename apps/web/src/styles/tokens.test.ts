@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { encodeSrgb, oklchToLinearRgb, type Rgb } from '../lib/colour';
+import { PAPER_MAP } from '../lib/mapbox';
 
 // Checks the colour tokens themselves: both themes define the same roles, every role points
 // at a palette colour, and text stays readable (WCAG 2.2 AA) in the light and night themes.
@@ -287,6 +288,11 @@ const ANY_TWO_NORMAL = 15;
 const MAP_SURFACES = ['map-land', 'map-water', 'map-border'] as const;
 const MAP_SURFACES_LEAST = 3;
 
+/** "#rrggbb" to linear sRGB. */
+function fromHex(hex: string): Rgb {
+  return [1, 3, 5].map((at) => decode(Number.parseInt(hex.slice(at, at + 2), 16) / 255)) as Rgb;
+}
+
 describe('colour tokens', () => {
   it('defines the same roles in the light and night themes', () => {
     expect([...DARK.keys()].sort()).toEqual([...LIGHT.keys()].sort());
@@ -358,6 +364,24 @@ describe('colour tokens', () => {
       }
     });
   }
+
+  // The oil and gas map's light base map is drawn in PAPER_MAP (lib/mapbox.ts), not the light
+  // theme's map tokens (F-443-D1-01): its land, water and borders are held to the same floor.
+  it("keeps the oil and gas map's paper land, water and borders apart (F-443)", () => {
+    const paper = { land: PAPER_MAP.land, water: PAPER_MAP.water, border: PAPER_MAP.border };
+    const names = Object.keys(paper) as (keyof typeof paper)[];
+    for (const [eye, matrix] of VISION) {
+      for (const [index, surface] of names.entries()) {
+        for (const other of names.slice(index + 1)) {
+          const [a, b] = [fromHex(paper[surface]), fromHex(paper[other])];
+          expect(
+            deltaE2000(toLab(simulate(a, matrix)), toLab(simulate(b, matrix))),
+            `paper ${surface} and ${other}, ${eye}`,
+          ).toBeGreaterThanOrEqual(MAP_SURFACES_LEAST);
+        }
+      }
+    }
+  });
 
   it('marks hover and the active menu item apart from every surface (F-436)', () => {
     for (const theme of [LIGHT, DARK]) {
