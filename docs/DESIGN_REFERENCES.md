@@ -112,11 +112,11 @@ The evidence check holds what it can (F-439): a pull request that changes a scre
 | The look of a screen | Its anchor picture ("The look"; "A screen's design record", part 1) | |
 | Full charts: production curves, price history, comparing series | TradingView | Enverus (what the axes mean) |
 | The home page, alerts and their email | GitHub | Linear |
-
-**This table says whose piece decides how a thing works and what it holds. How a screen looks is its anchor picture's** ("The look"), whichever reference owns its pieces: the home page holds what GitHub's entry gives it and looks like Linear's list. Where a large piece has an anchor of its own, that anchor decides the look inside the piece, and the screen's anchor decides how the pieces are arranged around it.
 | A component's parts, sizes and states; spacing and type steps in the style sheet | Carbon | Stripe |
 | The phone version | Felt (map), Linear (lists) | |
 | Data dates | None: rule 4 of `AGENTS.md` | |
+
+**This table says whose piece decides how a thing works and what it holds. How a screen looks is its anchor picture's** ("The look"), whichever reference owns its pieces: the home page holds what GitHub's entry gives it and looks like Linear's list. Where a large piece has an anchor of its own, that anchor decides the look inside the piece, and the screen's anchor decides how the pieces are arranged around it.
 
 ## 1. Enverus (Prism): the industry's own conventions
 
