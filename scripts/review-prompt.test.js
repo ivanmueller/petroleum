@@ -510,6 +510,7 @@ describe('the review prompt', () => {
       assert.match(moved.prompt, /THE DESIGN RECORD CHANGED since [0-9a-f]{40}/);
       assert.match(moved.prompt, /^- apps\/console\/src\/screens\/Workspace\.tsx$/m);
       assert.match(moved.prompt, /"in part" when the whole scope is built/);
+      assert.match(moved.prompt, /left unbuilt that no tracker item names, or "in part"/);
     } finally {
       git('checkout', '-q', '--', '.');
       git('switch', '-q', 'change');
