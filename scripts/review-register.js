@@ -590,7 +590,98 @@ export function parseRegister(text) {
         `Finding ${finding.id}: status "${finding.status}" is not one of ${STATUSES.join(', ')}.`,
       );
   }
-  return { id, status, tier, reviews, findings, problems };
+  // A screen's pull request says which design record it builds (F-439).
+  const designLine = oneLine(text, 'Design record', problems);
+  const design = designLine === null ? null : parseDesignLine(designLine);
+  if (design?.problem) problems.push(design.problem);
+  return { id, status, tier, reviews, findings, problems, designLine, design };
+}
+
+// A screen's pull request and its design record (F-439; docs/DESIGN_REFERENCES.md, "A screen's
+// design record"). The paths of a screen or a component: every file under the web app's pages and
+// components, and the app's entry, which picks the page and its frame; tests apart, in either of
+// the two names they take.
+export const isScreenPath = (path) =>
+  (/^apps\/web\/src\/(pages|components)\//.test(path) || path === 'apps/web/src/App.tsx') &&
+  !/\.test\.tsx?$/.test(path);
+
+const RECORD_PATH = /^docs\/design\/screens\/(?!README\.md$)[a-z0-9-]+\.md$/;
+const RECORD_ENTRY = /^(\S+) \((finishes the screen|in part)\)$/;
+const FIX_LINE = /^none, a fix: (\S.*)$/;
+
+/**
+ * The register's "- Design record:" line: `{ fix: <reason> }`, or `{ records: [{ path, finishes }] }`
+ * from "docs/design/screens/<screen>.md (finishes the screen | in part)", several separated by
+ * "; ". Anything else is `{ problem }`.
+ */
+export function parseDesignLine(line) {
+  const fix = FIX_LINE.exec(line);
+  if (fix) return { fix: fix[1].trim() };
+  const records = [];
+  for (const entry of line.split('; ').map((part) => part.trim())) {
+    const match = RECORD_ENTRY.exec(entry);
+    if (!match || !RECORD_PATH.test(match[1]))
+      return {
+        problem: `"- Design record: ${line}" is not "none, a fix: <reason>" or "docs/design/screens/<screen>.md (finishes the screen | in part)", several separated by "; ".`,
+      };
+    if (records.some((record) => record.path === match[1]))
+      return { problem: `"- Design record:" names ${match[1]} twice.` };
+    records.push({ path: match[1], finishes: match[2] === 'finishes the screen' });
+  }
+  return { records };
+}
+
+/** The lines of a record's section, from its "## <n>." heading to the next "## ". */
+function recordSection(text, number) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.startsWith(`## ${number}. `));
+  if (start < 0) return null;
+  const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  return lines.slice(start + 1, end < 0 ? lines.length : end);
+}
+
+const realDate = (date) => {
+  const day = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === date;
+};
+
+/**
+ * What a design record lacks for the pull request that names it: the owner's choice in part 5
+ * ("- Chosen: <direction> (the owner, YYYY-MM-DD)"), and, for the one that finishes the screen,
+ * part 6 with at least one component and no row with an empty cell.
+ */
+export function designRecordProblems(path, text, { finishes }) {
+  const problems = [];
+  const directions = recordSection(text, 5);
+  const chosen = (directions ?? [])
+    .map((line) => /^- Chosen: \S.* \(the owner, (\d{4}-\d{2}-\d{2})\)$/.exec(line.trim()))
+    .filter(Boolean);
+  if (!directions) problems.push(`${path} has no "## 5. Directions" part.`);
+  else if (chosen.length === 0)
+    problems.push(
+      `${path}, part 5: no "- Chosen: <direction> (the owner, YYYY-MM-DD)" line: no code before the owner has chosen a direction.`,
+    );
+  else if (!chosen.every((match) => realDate(match[1])))
+    problems.push(`${path}, part 5: the owner's choice has no real date.`);
+  if (finishes) {
+    const rows = (recordSection(text, 6) ?? [])
+      .filter((line) => /^\|/.test(line.trim()))
+      .slice(2)
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^\||\|$/g, '')
+          .split('|')
+          .map((cell) => cell.trim()),
+      );
+    if (rows.length === 0)
+      problems.push(
+        `${path}, part 6: the pull request that finishes the screen lists where each component came from.`,
+      );
+    else if (rows.some((cells) => cells.length < 6 || cells.some((cell) => blank(cell))))
+      problems.push(`${path}, part 6: a component's row has an empty cell.`);
+  }
+  return problems;
 }
 
 const blank = (cell) => !cell || cell === '—' || cell === '-';

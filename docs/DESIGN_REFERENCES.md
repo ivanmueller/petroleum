@@ -66,7 +66,7 @@ Each screen is redesigned in this order (the owner, 2026-12-04, F-438), and its 
 7. **Look and compare** with the same pictures, and with the chosen direction (`.claude/skills/frontend/SKILL.md`, "Look and compare"). A departure from the chosen direction is put right, or agreed with the owner and recorded with its date.
 8. **Where each component came from.** Every component of the finished screen: its reference, the picture, what was taken, and what is our own or differs and why. It is committed in the record with the pull request that finishes the screen, and given to the owner in the chat in plain words.
 
-Until a script checks it (F-439), this holds by the rule alone.
+The evidence check holds what it can (F-439): a pull request that changes a screen or a component (`apps/web/src/pages/`, `apps/web/src/components/`, `apps/web/src/App.tsx`, tests apart) names in its register the record it builds and whether it finishes the screen, or declares itself a fix, which adds, removes and moves nothing; a named record holds the owner's choice with its date, and the one that finishes the screen lists where each component came from (part 6 of the form); the line is the one Codex's last review read. Codex is given the record and judges the rest: whether what was built follows the chosen direction and the scope, whether every screen touched is covered, whether a completion holds, and whether a fix is one.
 
 ## Which reference for which piece
 
