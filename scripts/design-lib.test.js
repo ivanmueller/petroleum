@@ -20,6 +20,9 @@ const SCALES = readFileSync(
 
 const CSS = `
 @theme {
+  --font-sans:
+    'IBM Plex Sans Variable', 'IBM Plex Sans', ui-sans-serif, sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
   --text-*: initial;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
@@ -145,6 +148,7 @@ test('each kind of raw value is reported with where it is', () => {
     'colour',
     'control height',
     'corner',
+    'face',
     'gap',
     'padding',
     'shadow',
@@ -152,6 +156,26 @@ test('each kind of raw value is reported with where it is', () => {
     'weight',
   ]);
   assert.ok(result.raw.every((r) => r.where[0] === 'aside[Layers] > button'));
+});
+
+test('a type face that is not ours is reported; ours are not (F-453-R1-01)', () => {
+  const text = (family) => element({ type: { size: 14, lineHeight: 20, weight: 400, family } });
+  assert.deepEqual(
+    classify([text('Arial')], allowed()).raw.map((r) => [r.family, r.value]),
+    [['face', 'Arial']],
+  );
+  assert.deepEqual(
+    classify([text('IBM Plex Sans Variable'), text('IBM Plex Mono')], allowed()).raw,
+    [],
+  );
+  assert.deepEqual(parseTokens(CSS).faces, [
+    'IBM Plex Sans Variable',
+    'IBM Plex Sans',
+    'ui-sans-serif',
+    'sans-serif',
+    'IBM Plex Mono',
+    'monospace',
+  ]);
 });
 
 test('a line height that is not its step’s own is reported', () => {
@@ -225,6 +249,9 @@ test('an unknown piece is refused with the list; none asked means all', () => {
 test('the real token style sheet gives every family something to compare with', () => {
   const tokens = parseTokens(SCALES);
   assert.ok(tokens.type.length >= 8);
+  assert.ok(
+    tokens.faces.includes('IBM Plex Sans Variable') && tokens.faces.includes('IBM Plex Mono'),
+  );
   assert.ok(tokens.type.every((t) => t.lineHeight !== null));
   assert.ok(tokens.radii.some((r) => r.name === 'control' && r.px === 4));
   assert.ok(tokens.layout.some((l) => l.name === 'layers' && l.px === 272));

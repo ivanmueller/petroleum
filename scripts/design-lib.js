@@ -43,7 +43,7 @@ function declarations(css) {
 }
 
 /**
- * What the token style sheet (scales.css) allows: type steps with their line heights, corner
+ * What the token style sheet (scales.css) allows: the type faces, type steps with their line heights, corner
  * radii, named layout sizes, and each colour role with the theme variable it stands for. A value
  * written as `var(--other)` takes that one's value; one that needs arithmetic (`calc`, `max`) is
  * listed under `skipped`, never guessed.
@@ -61,6 +61,13 @@ export function parseTokens(css) {
   const layout = [];
   const colours = [];
   const skipped = [];
+  // The type faces (F-436): every family named in the interface's and the identifiers' stacks.
+  const faces = ['--font-sans', '--font-mono'].flatMap((name) =>
+    (all.get(name) ?? '')
+      .split(',')
+      .map((family) => family.trim().replace(/^["']|["']$/g, ''))
+      .filter(Boolean),
+  );
   for (const [name, raw] of all) {
     const value = resolve(raw);
     if (/^--text-[a-z0-9]+$/.test(name)) {
@@ -82,7 +89,7 @@ export function parseTokens(css) {
       else skipped.push(name);
     }
   }
-  return { type, radii, layout, colours, skipped };
+  return { type, radii, layout, colours, faces, skipped };
 }
 
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE;
@@ -169,7 +176,8 @@ export function classify(elements, allowed) {
       }
       if (FONT_WEIGHTS.includes(weight)) count('weight', String(weight));
       else flag('weight', String(weight), where, 'the face has 400, 500 and 600');
-      count('face', family);
+      if (allowed.faces.includes(family)) count('face', family);
+      else flag('face', family, where, 'not one of the type faces');
     }
     for (const [side, px] of Object.entries(element.spacing ?? {})) {
       if (px === null || near(px, 0)) continue;
