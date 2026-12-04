@@ -189,7 +189,7 @@ describe('St37Panel', () => {
     const first = well('00/09-07-030-26W4/0', { statusClass: 'abandoned' });
     const second = well('00/09-07-030-26W4/2');
     const wells = [first, second];
-    // The licence's list, read for the whole well's total (F-451).
+    // The licence's list, read for the whole well's total (F-452).
     mockApi({
       'GET /petroleum/st37/licence?organization_id=org-a&licence=0509395': () =>
         Response.json({
@@ -276,7 +276,7 @@ describe('St37Panel', () => {
   });
 });
 
-// F-451: the well's production total and royalty estimate add up every leg of its licence, read
+// F-452: the well's production total and royalty estimate add up every leg of its licence, read
 // from the server, never only the legs the map's answers happened to hold.
 describe('St37Panel and the whole well', () => {
   afterEach(() => {
@@ -353,7 +353,7 @@ describe('St37Panel and the whole well', () => {
       { licence: '0509395', truncated: true, legs: [legA, legB, legC] },
       { licence: '0509396', truncated: false, legs: [legA, legB, legC] },
       { licence: '0509395', truncated: false, legs: [legB, legC] },
-      // F-451-R1-01: a leg loaded with a rectangle, by place: the licence may be held in part.
+      // F-452-R1-01: a leg loaded with a rectangle, by place: the licence may be held in part.
       { licence: '0509395', truncated: false, legs: [legA, legB, { ...legC, formation: null }] },
     ]) {
       mockApi({ [LICENCE]: () => Response.json(body) });

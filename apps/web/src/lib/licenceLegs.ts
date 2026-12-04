@@ -4,7 +4,7 @@ import { apiJson } from './api';
 import type { St37MapWell } from './st37Map';
 
 /**
- * Every leg loaded under one licence (F-451), read from the server for the well's panel: its
+ * Every leg loaded under one licence (F-452), read from the server for the well's panel: its
  * production total and royalty estimate add up the whole well, which the map's answers, each for
  * one area, cannot promise.
  */

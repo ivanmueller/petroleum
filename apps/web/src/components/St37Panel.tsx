@@ -152,7 +152,7 @@ export function St37Panel({
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const [first] = pick?.uwis ?? [];
   const pointed = first === undefined ? undefined : byUwi.get(first);
-  // Every leg of the licence, from the server (F-451): the map's answers, each for one area,
+  // Every leg of the licence, from the server (F-452): the map's answers, each for one area,
   // cannot promise the whole well, which its production total and royalty estimate add up.
   const whole = useLicenceLegs(member, pointed?.licenceNumber ?? null);
   if (!pick || !pointed) return null;
@@ -162,7 +162,7 @@ export function St37Panel({
     !whole.truncated &&
     whole.legs.some((leg) => leg.uwi === pointed.uwi) &&
     // Whole only when every leg came with a play's load, which takes each licence whole; a
-    // rectangle's load takes wells by place, and can hold part of a licence (F-451-R1-01).
+    // rectangle's load takes wells by place, and can hold part of a licence (F-452-R1-01).
     whole.legs.every((leg) => typeof leg.formation === 'string' && leg.formation !== '')
       ? rankLegs(whole.legs)
       : null;

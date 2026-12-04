@@ -243,7 +243,7 @@ describe('the ST37 wells as petro_api', () => {
       await db.close();
     }
   });
-  // F-451: every leg of one licence, wherever its surface hole lies, for the well's panel.
+  // F-452: every leg of one licence, wherever its surface hole lies, for the well's panel.
   it('reads every leg of a licence, wherever it lies, and says when there are more', async () => {
     const admin = postgres(ADMIN, { max: 1 });
     const db = postgresPetroleum(PETRO_URL);

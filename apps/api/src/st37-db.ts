@@ -105,7 +105,7 @@ export interface St37Database {
    */
   st37Drilled(ctx: PetroleumContext, formation: string): Promise<ZoneWell[]>;
   /**
-   * Members (F-451): every leg loaded under one licence, wherever its surface hole lies, by UWI,
+   * Members (F-452): every leg loaded under one licence, wherever its surface hole lies, by UWI,
    * at most `limit + 1` (one more tells the caller it was cut).
    */
   st37Licence(ctx: PetroleumContext, licence: string, limit: number): Promise<St37WellRow[]>;

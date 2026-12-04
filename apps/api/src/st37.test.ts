@@ -255,7 +255,7 @@ describe('GET /api/v1/petroleum/st37/wells', () => {
   });
 });
 
-// Every leg of one licence, for the well's panel (F-451). Made-up wells only.
+// Every leg of one licence, for the well's panel (F-452). Made-up wells only.
 describe('st37LicenceAnswer', () => {
   it('gives every leg, and says when a licence holds more than it gives', () => {
     const legs = [well('00/01-01-001-01W4/0'), well('02/01-01-001-01W4/0')];

@@ -23,7 +23,7 @@ export const ST37_3D_MAX_NEARBY = 120;
 /** At most this many wells per answer; a view holding more is drawn from the first ones. */
 export const ST37_MAX_WELLS = 20_000;
 
-/** At most this many legs of one licence in an answer (F-451); more is said, never cut quietly. */
+/** At most this many legs of one licence in an answer (F-452); more is said, never cut quietly. */
 export const ST37_MAX_LEGS = 100;
 
 export const ST37_SOURCE_NAME = 'Alberta Energy Regulator, ST37 List of Wells in Alberta';
@@ -120,7 +120,7 @@ export function st37Answer(
 }
 
 /**
- * Every leg loaded under one licence (F-451), for the well's panel: its production total and
+ * Every leg loaded under one licence (F-452), for the well's panel: its production total and
  * royalty estimate add up the whole well, which the map's answers, each for one area, cannot
  * promise. Each leg carries its play; the dates stay with the map's layer.
  */
