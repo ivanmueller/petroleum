@@ -13,6 +13,9 @@ import { expect, test } from '@playwright/test';
  * up" notice in place of the map; a map screen is compared only on a build that has the
  * token, and the picture's name says which (`-no-map`).
  */
+/** `pnpm look:map` (F-443): a picture of the map's "not set up" notice fails the run. */
+const MAP_REQUIRED = process.env.npm_lifecycle_event === 'look:map';
+
 const SCREENS: {
   name: string;
   path: string;
@@ -41,7 +44,11 @@ const SCREENS: {
         .getByRole('complementary', { name: 'Layers' })
         .or(page.getByRole('button', { name: 'Show layers' }));
       await expect(noMap.or(mapMenu).first()).toBeVisible({ timeout: 15_000 });
-      if ((await noMap.count()) > 0) return;
+      if ((await noMap.count()) > 0) {
+        // A change of colour values is looked at on the drawn map, never its notice (F-443).
+        expect(MAP_REQUIRED, 'pnpm look:map needs a build with a Mapbox token').toBe(false);
+        return;
+      }
       // With a token: the map's canvas, then no request for half a second, so the style and the
       // first tiles have arrived before the picture is taken (F-421-R1-02).
       await expect(page.locator('canvas.mapboxgl-canvas')).toBeVisible({ timeout: 15_000 });
