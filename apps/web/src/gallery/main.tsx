@@ -25,5 +25,14 @@ startThemeSync();
 createRoot(root).render(
   <StrictMode>
     <App account={FIXTURE_ACCOUNT} />
+    {/* Over every picture of this view: the app's own words name each feed's publisher, and
+        here nothing is a publisher's (F-451-R1-02). Small, and it takes no room, so the
+        screen's own sizes are as in production. */}
+    <div
+      data-fixture-notice
+      className="pointer-events-none fixed bottom-1 left-1/2 z-[2147483647] -translate-x-1/2 rounded-sm bg-black px-2 py-0.5 text-xs font-medium text-white"
+    >
+      Made-up records: not the AER's or any publisher's data
+    </div>
   </StrictMode>,
 );

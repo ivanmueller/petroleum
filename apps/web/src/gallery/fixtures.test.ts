@@ -109,6 +109,8 @@ describe('the app itself cannot reach the fixtures', () => {
     const refusal = entry.indexOf("import.meta.env.VITE_FIXTURE_VIEW !== 'yes'");
     expect(refusal).toBeGreaterThan(-1);
     expect(refusal).toBeLessThan(entry.indexOf('installFixtures()'));
+    // Every picture of the view says its records are made up (F-451-R1-02).
+    expect(entry).toMatch(/data-fixture-notice[\s\S]*Made-up records/);
     expect(readFileSync(join(SRC, '..', 'vite.gallery.config.ts'), 'utf8')).not.toMatch(/proxy/);
   });
 });
