@@ -160,7 +160,10 @@ export function St37Panel({
     whole !== null &&
     whole !== 'failed' &&
     !whole.truncated &&
-    whole.legs.some((leg) => leg.uwi === pointed.uwi)
+    whole.legs.some((leg) => leg.uwi === pointed.uwi) &&
+    // Whole only when every leg came with a play's load, which takes each licence whole; a
+    // rectangle's load takes wells by place, and can hold part of a licence (F-451-R1-01).
+    whole.legs.every((leg) => typeof leg.formation === 'string' && leg.formation !== '')
       ? rankLegs(whole.legs)
       : null;
   // Until then, or if it cannot be read, the legs the map found.
@@ -291,7 +294,7 @@ export function St37Panel({
             <>
               {complete === null ? (
                 <p className="text-xs text-muted-foreground" data-partial-legs>
-                  {`The well’s full list of legs could not be read. Production of the ${
+                  {`The well’s full list of legs is not known. Production of the ${
                     legs.length === 1 ? 'one leg' : `${String(legs.length)} legs`
                   } found on the map${
                     legs.length === 1 ? '' : ', together'
@@ -352,7 +355,7 @@ export function St37Panel({
             <p className="text-xs text-muted-foreground">
               {reading
                 ? 'Royalty: reading the well’s legs…'
-                : 'The royalty estimate adds up every leg of the well, and its full list of legs could not be read.'}
+                : 'The royalty estimate adds up every leg of the well, and its full list of legs is not known.'}
             </p>
           )}
         </PanelSection>

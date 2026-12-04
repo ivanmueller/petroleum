@@ -192,7 +192,11 @@ describe('St37Panel', () => {
     // The licence's list, read for the whole well's total (F-451).
     mockApi({
       'GET /petroleum/st37/licence?organization_id=org-a&licence=0509395': () =>
-        Response.json({ licence: '0509395', truncated: false, legs: wells }),
+        Response.json({
+          licence: '0509395',
+          truncated: false,
+          legs: wells.map((w) => ({ ...w, formation: 'duvernay' })),
+        }),
     });
     const panel = (clicked: string) => (
       <St37Panel
@@ -280,9 +284,10 @@ describe('St37Panel and the whole well', () => {
   });
   const member = { organizationId: ORG.id, token: SESSION.token };
   const [A, B, C] = ['00/09-07-030-26W4/0', '02/09-07-030-26W4/0', '03/09-07-030-26W4/0'];
-  const legA = well(A);
-  const legB = well(B, { statusClass: 'abandoned', statusFluid: null });
-  const legC = well(C, { surface: [-113.9, 53.5] });
+  // Loaded with a play, which takes each licence whole.
+  const legA = well(A, { formation: 'duvernay' });
+  const legB = well(B, { statusClass: 'abandoned', statusFluid: null, formation: 'duvernay' });
+  const legC = well(C, { surface: [-113.9, 53.5], formation: 'duvernay' });
   const LICENCE = `GET /petroleum/st37/licence?organization_id=${ORG.id}&licence=0509395`;
   /** The wells whose production was asked for. */
   const asked = (calls: { path: string }[]) =>
@@ -343,11 +348,13 @@ describe('St37Panel and the whole well', () => {
     });
   });
 
-  it('takes a cut list, or one about another licence, as not read', async () => {
+  it('takes a cut list, one about another licence, or one not loaded whole, as not read', async () => {
     for (const body of [
       { licence: '0509395', truncated: true, legs: [legA, legB, legC] },
       { licence: '0509396', truncated: false, legs: [legA, legB, legC] },
       { licence: '0509395', truncated: false, legs: [legB, legC] },
+      // F-451-R1-01: a leg loaded with a rectangle, by place: the licence may be held in part.
+      { licence: '0509395', truncated: false, legs: [legA, legB, { ...legC, formation: null }] },
     ]) {
       mockApi({ [LICENCE]: () => Response.json(body) });
       const { unmount } = render(panel());
