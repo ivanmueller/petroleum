@@ -9,7 +9,7 @@ Every screen, component, style sheet, token, frame or mock-up of the product goe
 
 ## 1. What decides
 
-The order when two sources disagree is `docs/DESIGN_REFERENCES.md`, "How this file is used", point 3: `AGENTS.md` and `docs/SPECIFICATION.md` first, then what the redesign keeps and the tokens, then the industry's convention for what a thing means, then the reference that owns the piece, then Felt for the look. **The screen that is there today decides nothing about layout, grouping, order or what a screen offers** (the same point; the owner, 2026-12-04): a redesign is drawn from the references, not polished from the old screen. Nothing in a reference or a picture is a fact about the data (point 7): what a publisher's field means comes from the publisher's file.
+The order when two sources disagree is `docs/DESIGN_REFERENCES.md`, "How this file is used", point 3: `AGENTS.md` and `docs/SPECIFICATION.md` first, then what the redesign keeps and the tokens' scales, then the industry's convention for what a thing means, then the reference that owns the piece, then Felt for the look. **The screen that is there today decides nothing about layout, grouping, order or what a screen offers** (the same point; the owner, 2026-12-04): a redesign is drawn from the references, not polished from the old screen. Nothing in a reference or a picture is a fact about the data (point 7): what a publisher's field means comes from the publisher's file.
 
 ## 2. Before a screen is drawn or built
 
@@ -21,7 +21,7 @@ The order is `docs/DESIGN_REFERENCES.md`, "A screen's design record"; the record
 4. **Then read the old screen, once,** for what must be kept: what it can do, which thing a click picks first, what each colour means, each layer's date, the data's warnings. Not its layout.
 5. **Ask the owner** what the references do not settle, together, once, in plain words, each question with a recommendation. Do not guess, and do not fill a gap from the old screen.
 6. **Draw two or three directions** from the study, at least one that does not start from today's layout; the owner chooses, and the chosen direction and the scope as decided are written into the record before any code.
-7. **A component that is built already** is the answer only where `docs/DESIGN_SYSTEM.md` names the reference it followed and its design record (point 5 of `docs/DESIGN_REFERENCES.md`). Otherwise it is redrawn from its reference with its screen. The tokens are used as they are (section 4).
+7. **A component that is built already** is the answer only where `docs/DESIGN_SYSTEM.md` names the reference it followed and its design record (point 5 of `docs/DESIGN_REFERENCES.md`). Otherwise it is redrawn from its reference with its screen. The tokens' scales are used as they are; their colour values too, until a chosen direction changes them (section 4).
 
 ## 3. The direction
 
@@ -30,6 +30,7 @@ The order is `docs/DESIGN_REFERENCES.md`, "A screen's design record"; the record
 ## 4. Tokens and components
 
 - **Interface styling uses the tokens only,** as `docs/DESIGN_SYSTEM.md`, "Rules for new screens", says: colour roles, type, spacing, radius, shadow and layers from `apps/web/src/styles/tokens/` through the Tailwind bridge. Never a palette step, a raw colour value, an arbitrary Tailwind value or an inline colour for interface styling.
+- **The colour values can be reopened, the roles cannot** (`docs/DESIGN_REFERENCES.md`, "The tokens' colours"; the owner, 2026-12-04): a direction may be drawn in a palette of its own from the study, beside the current one. If the owner chooses it, it becomes token values in a pull request of its own, never a colour written into a screen; what each colour means, the contrast and colour-blind checks and the rule above stay.
 - **Data encodings are kept together.** A colour or symbol that encodes a value on the map or in a chart (bands, ranges, statuses, categories) and its legend come from one shared definition, with the same colours and the same thresholds, so the legend can never disagree with what it explains. Where such colours live today outside the tokens, a change to one changes both in the same pull request; moving them into the tokens moves both together. What each colour means is kept through the redesign (`docs/SPECIFICATION.md`, section 10).
 - **Components before new styles:** `apps/web/src/components/ui` first; a new component when a pattern repeats.
 - **A new token or component** is added to the tokens and to `docs/DESIGN_SYSTEM.md` in the same pull request, so the design system stays the record of what is built.

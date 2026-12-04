@@ -48,7 +48,7 @@ What it can do; which thing a click picks first; what each colour means; each la
 
 ## 5. Directions
 
-Each direction in a few lines: what leads the screen, where each piece sits, what opens from where, what it took from which reference. Then, before any code: the direction the owner chose, with its date, and the scope as decided.
+Each direction in a few lines: what leads the screen, where each piece sits, what opens from where, what it took from which reference, and the palette it is drawn in (the tokens' as they are, or one from the study: `docs/DESIGN_REFERENCES.md`, "The tokens' colours"). Then, before any code: the direction the owner chose, with its date, and the scope as decided.
 
 Departures from the chosen direction found when the build is compared with it: each put right, or agreed with the owner, with its date.
 
