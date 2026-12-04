@@ -714,6 +714,87 @@ describe('review evidence check', () => {
       assert.match(text(scope), /design record docs\/items\/F-901\.md changed after review 1/);
     });
 
+    test('each app is held to its own record; a fix in the new app names its item (R1-02, R1-03)', () => {
+      git('switch', '-q', '-c', 'c-has-screen', base);
+      const withScreen = commit(
+        { [SCREEN]: 'x\n', 'apps/web/src/components/Old.tsx': 'x\n', [ITEM]: item() },
+        'screens exist',
+      );
+      const run = (name, files, line) => {
+        git('switch', '-q', '-c', name, withScreen);
+        const open = withLine(register({ reviews: [], status: 'open' }), line);
+        const c1 = commit({ ...files, 'docs/reviews/F-900.md': open }, 'change');
+        const reviews = [
+          { round: '1', mode: 'checkpoint', base: withScreen, reviewed: c1, result: 'approve' },
+        ];
+        const head = commit(
+          { 'docs/reviews/F-900.md': withLine(register({ reviews }), line) },
+          'register',
+        );
+        return text(evaluate({ base: withScreen, head }));
+      };
+      assert.match(
+        run('c-fix-edit', { [SCREEN]: 'y\n' }, 'none, a fix: a label'),
+        /names no screen's item as its design record/,
+      );
+      assert.match(
+        run('c-web-item', { 'apps/web/src/components/Old.tsx': 'y\n' }, `${ITEM} (in part)`),
+        /Changes apps\/web's screens.*names no design record of docs\/design\/screens\//,
+      );
+      const RECORD = 'docs/design/screens/map.md';
+      const record = [
+        '# Design record: the map',
+        '',
+        '## 5. Directions',
+        '',
+        '- Chosen: A (the owner, 2026-12-04)',
+        '',
+      ].join('\n');
+      assert.equal(
+        run(
+          'c-mixed',
+          { 'apps/web/src/components/Old.tsx': 'y\n', [SCREEN]: 'y\n', [RECORD]: record },
+          `${RECORD} (in part); ${ITEM} (in part)`,
+        ),
+        '',
+      );
+    });
+
+    test('a file of the new app brought in from main after the owner compared needs a new comparison (R1-01)', () => {
+      git('switch', '-q', '-c', 'c-shared-main', base);
+      const STYLE = 'apps/console/src/styles/shared.css';
+      const start = commit({ [STYLE]: 'a {}\n' }, 'a shared style');
+      git('switch', '-q', '-c', 'c-shared-pr', start);
+      const line = `${ITEM} (finishes the screen)`;
+      const c1 = commit(
+        {
+          [SCREEN]: 'x\n',
+          [ITEM]: item(),
+          'docs/reviews/F-900.md': withLine(register({ reviews: [], status: 'open' }), line),
+        },
+        'screen',
+      );
+      const reviews = [
+        { round: '1', mode: 'checkpoint', base: start, reviewed: c1, result: 'approve' },
+      ];
+      commit(
+        {
+          [ITEM]: item([MOCKUP, BUILD, `- Matches the mock-up: ${c1} (the owner, 2026-12-05)`]),
+          'docs/reviews/F-900.md': withLine(register({ reviews }), line),
+        },
+        'signed off',
+      );
+      git('switch', '-q', 'c-shared-main');
+      const moved = commit({ [STYLE]: 'a { color: red }\n' }, 'the style changed on main');
+      git('switch', '-q', 'c-shared-pr');
+      git('merge', '-q', '--no-edit', moved);
+      const outcome = evaluate({ base: moved, head: git('rev-parse', 'HEAD') });
+      assert.match(
+        text(outcome),
+        /the screen changed after the commit the owner compared.*apps\/console\/src\/styles\/shared\.css/,
+      );
+    });
+
     test("finishing the screen needs the owner's matches, at a commit the screen has not left (D1-02)", () => {
       const none = reviewed(
         'c-fin-none',

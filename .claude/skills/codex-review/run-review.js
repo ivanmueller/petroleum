@@ -622,8 +622,8 @@ if (mode !== 'design' && !audit) {
         .join('\n') +
       `\nRead each item at ${sha}, its part "## Design record": the approved mock-up (a canvas you cannot open), the owner's "build it" with its scope, and, when it finishes the screen, the commit the owner compared. Whether the look matches the mock-up is the owner's to judge, not yours. Report as a finding (P2): ` +
       (verification
-        ? 'where the code this diff changed is built outside the scope of the "build it", or a screen path this diff changes that no named item covers.'
-        : 'what this pull request builds outside the scope of the "build it"; a screen path of the new app it changes that no named item covers; a named item unrelated to what changed; for "finishes the screen", scope of the "build it" left unbuilt that no tracker item names.');
+        ? 'where the code this diff changed is built outside the scope of the "build it"; a screen path this diff changes that no named item covers; and a declaration that no longer holds: "finishes the screen" with scope of the "build it" left unbuilt, or "in part" when the whole scope is built.'
+        : 'what this pull request builds outside the scope of the "build it"; a screen path of the new app it changes that no named item covers; a named item unrelated to what changed; a completion that does not hold ("finishes the screen" with scope of the "build it" left unbuilt that no tracker item names; "in part" when the whole scope of the "build it" is built, which would skip the owner\'s comparison).');
   }
   if (recordMoved)
     scope +=

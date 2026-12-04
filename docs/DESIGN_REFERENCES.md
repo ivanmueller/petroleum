@@ -97,9 +97,9 @@ Each screen of the new app is made in this order (the owner, 2026-12-04, F-438 a
 
 - `- Mock-up: https://claude.ai/artifact/<id>, version <version> (approved by the owner, YYYY-MM-DD)`;
 - `- Build it: "<the owner's words>" (the owner, YYYY-MM-DD; scope: <what it covers>)`, not older than the latest approval;
-- for the pull request that finishes the screen, one `- Matches the mock-up: <the 40-character commit the owner compared> (the owner, YYYY-MM-DD)`, not older than the "build it": every screen path the pull request changes, and the two lines above, are the same at that commit as at the head, so a change after the owner compared needs the owner to compare again.
+- for the pull request that finishes the screen, one `- Matches the mock-up: <the 40-character commit the owner compared> (the owner, YYYY-MM-DD)`, not older than the "build it": every screen path the pull request changes, every file of `apps/console/` but its tests (a change brought in from `main` included), and the two lines above, are the same at that commit as at the head, so a change after the owner compared needs the owner to compare again.
 
-A change of the Mock-up or Build it lines after a review needs a verification, which reads the pull request's screen code against the new record; the rest of the item changes freely. Codex judges the scope; the owner judges the look. The new app's sign-in, its calls to the Worker (`src/auth/`, `src/api/`), its map requests (`src/map/`) and its `public/` are high risk by path.
+A fix there names its item too; a screen's item does not stand for `apps/web`'s screens. A change of the Mock-up or Build it lines after a review needs a verification, which reads the pull request's screen code against the new record; the rest of the item changes freely. Codex judges the scope; the owner judges the look. The new app's sign-in, its calls to the Worker (`src/auth/`, `src/api/`), its map requests (`src/map/`) and its `public/` are high risk by path.
 
 ## Which reference for which piece
 

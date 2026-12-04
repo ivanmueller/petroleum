@@ -488,6 +488,7 @@ describe('the review prompt', () => {
       );
       assert.match(full.prompt, /^- docs\/items\/F-901\.md \(in part\)$/m);
       assert.match(full.prompt, /a named item unrelated to what changed/);
+      assert.match(full.prompt, /"in part" when the whole scope of the "build it" is built/);
       assert.doesNotMatch(full.prompt, /part 5 \(the direction/);
       assert.doesNotMatch(full.prompt, /THE DESIGN RECORD CHANGED/);
       // A full review at c1, then only the item's scope changes.
@@ -508,6 +509,7 @@ describe('the review prompt', () => {
       assert.equal(moved.code, 0, moved.text);
       assert.match(moved.prompt, /THE DESIGN RECORD CHANGED since [0-9a-f]{40}/);
       assert.match(moved.prompt, /^- apps\/console\/src\/screens\/Workspace\.tsx$/m);
+      assert.match(moved.prompt, /"in part" when the whole scope is built/);
     } finally {
       git('checkout', '-q', '--', '.');
       git('switch', '-q', 'change');
