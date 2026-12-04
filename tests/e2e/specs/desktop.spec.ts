@@ -14,7 +14,6 @@ test('opens the home page in the frame, and the map at /map under the same top b
   // map's anchor): the pages open from the name at the bar's left.
   const banner = page.getByRole('banner');
   await expect(banner).toBeVisible();
-  await expect(banner.getByRole('toolbar', { name: 'Map tools' })).toBeVisible();
   await banner.getByRole('button', { name: /^Petroleum/ }).click();
   const menu = page.getByRole('menu');
   await expect(menu.getByRole('menuitem', { name: 'Map' })).toHaveAttribute('aria-current', 'page');

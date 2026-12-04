@@ -1046,8 +1046,9 @@ function useWidth(element: HTMLElement | null): number | null {
 }
 
 /**
- * The least width for both columns and a map between them: the legend's and the details' widths,
- * read from their tokens (17 and 20 rem as drawn, F-440-2-R1-05), and 22 rem of map.
+ * The least width for both boxes and a map between them: the legend's and the details' widths,
+ * read from their tokens (17 and 20 rem as drawn, F-440-2-R1-05), each box's distance from the
+ * map's edge (F-440-3-R1-03), and 22 rem of map.
  */
 function bothColumnsPx(): number {
   const root = getComputedStyle(document.documentElement);
@@ -1058,10 +1059,17 @@ function bothColumnsPx(): number {
     if (!Number.isFinite(number)) return fallback * rem;
     return value.endsWith('px') ? number : number * rem;
   };
-  return width('--spacing-layers', 17) + width('--spacing-details', 20) + MAP_LEAST_REM * rem;
+  return (
+    width('--spacing-layers', 17) +
+    width('--spacing-details', 20) +
+    (2 * BOX_EDGE_REM + MAP_LEAST_REM) * rem
+  );
 }
 
-/** The least width the map keeps between the two columns. */
+/** How far each box sits from the map's edge: `left-3` and `right-3`. */
+const BOX_EDGE_REM = 0.75;
+
+/** The least width the map keeps between the two boxes. */
 const MAP_LEAST_REM = 22;
 
 type SideSection =

@@ -1487,6 +1487,19 @@ describe('the map’s legend and details boxes (F-440)', () => {
       });
       expect(layers()).toBeVisible();
       expect(screen.getByRole('dialog', { name: 'Land location' })).toBeVisible();
+      // Each box sits 12 px from the map's edge: 272 + 320 + 24 + 352 px of map is the least
+      // (F-440-3-R1-03).
+      width = 968;
+      act(() => {
+        report?.();
+      });
+      expect(screen.getByRole('dialog', { name: 'Land location' })).toBeVisible();
+      width = 960;
+      act(() => {
+        report?.();
+      });
+      expect(layers()).toBeVisible();
+      expect(screen.queryByRole('dialog', { name: 'Land location' })).toBeNull();
       // Narrower again: the one opened last, the legend, stays.
       width = 900;
       act(() => {
