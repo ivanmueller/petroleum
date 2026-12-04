@@ -54,7 +54,7 @@ Severity rises from info to danger. Colour never carries meaning alone: statuses
 
 ## Scales
 
-The scales of F-436 follow principles from the references' own published guides (Carbon, GitHub's Primer, Stripe, Linear, Figma, Felt), with our own values; the token sheet that the owner approved gives each choice and its source.
+The scales of F-436 follow principles from the references' own published guides (Carbon, GitHub's Primer, Stripe, Linear, Figma, Felt), with our own values; the token sheet that the owner approved gives each choice and its source. That sheet is not kept in this repository (F-442): when a colour value is next chosen, the reason for it is written in this file, under "Colour roles".
 
 - **Type:** IBM Plex Sans for the interface and IBM Plex Mono for identifiers only, open source (SIL OFL) and served with the app; weights 400, 500 and 600. Sizes, each with its use: `2xs` 11/16 chart axes; `xs` 12/16 dates, help, units, table headings; `dense` 13/20 map panels, tables, menus and compact controls; `sm` 14/20 body and forms; `base` 16/24 section headings; `xl` 20/28 dialog and record titles; `2xl` 24/32 the page title; `3xl` 32/40 one headline figure. `lg` 18 is kept for the screens built before F-436 and not used in new ones. Inputs use 16 px on phones so the browser does not zoom in.
 - **Spacing:** a 4 px grid, eleven steps with a use each (`scales.css`): 2 px icon to its count, 4 inside tags, 8 between controls, 12 table cell sides, 16 card padding, 20 between cards, 24 phone margin, 32 between sections, 40 desktop margin, 48 above a page title, 64 empty states.
@@ -106,7 +106,7 @@ App-level pieces in `components/`: `AppShell` (left menu, top bar, page frame), 
 
 ## Rules for new screens
 
-- Before a new screen, component, style sheet or token is drawn or built, follow `.claude/skills/frontend/SKILL.md` (F-420, F-438), whatever tool draws it: it says what to read and in what order. In short: the screen's design record first (`docs/DESIGN_REFERENCES.md`, "A screen's design record"), written from the references before the old screen is read. Once built, the pattern is recorded here with the reference it followed and its design record, and only then is this file the answer for that piece ("How this file is used", point 5, of that file). The tokens are the answer already (F-436).
+- Before a new screen, component, style sheet or token is drawn or built, follow `.claude/skills/frontend/SKILL.md` (F-420, F-438), whatever tool draws it: it says what to read and in what order. In short: the screen's design record first (`docs/DESIGN_REFERENCES.md`, "A screen's design record"), written from the references before the old screen is read. Once built, the pattern is recorded here with the reference it followed and its design record, and only then is this file the answer for that piece ("How this file is used", point 5, of that file). The tokens' scales are the answer already (F-436); their colour values are used as they are until a screen's chosen direction changes them (that file, "The tokens' colours", F-442).
 - Use roles (`bg-card`, `text-muted-foreground`, `text-danger`), never palette steps or raw colour values; the night theme then works for free.
 - Use the components above before writing new styles; add a component when a pattern repeats.
 - Keyboard focus shows the same ring everywhere (set in `styles/base.css`); do not remove outlines.
