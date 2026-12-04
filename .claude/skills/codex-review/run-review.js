@@ -92,6 +92,7 @@ import {
   isRegisterPath,
   isScreenPath,
   isSerious,
+  STRONG_TIERS,
   nextReviewBase,
   parseAuditRegister,
   parseDesignLine,
@@ -345,11 +346,30 @@ const allocation = withLock((state) => {
     );
     if (!verdict.allowed) return { refused: `${id}: ${verdict.reason}.`, limit: true };
     allowedBecause = verdict.reason;
-    // One full review per pull request (F-324, R1): every later round is a verification.
-    if ((mode === 'final' || mode === 'checkpoint') && code.length > 0)
-      return {
-        refused: `${id} already has its full review (round ${code[0].round}, ${code[0].mode}): every later round is a verification (--mode rereview), which reads the fixes and what changed since.`,
-      };
+    // One full review per pull request (F-324, R1): every later round is a verification. One
+    // exception (F-445): a pull request whose full review was a checkpoint, and whose tier is now
+    // high or governance (by its paths, or the tier its register states, the higher), may have the
+    // final review that tier requires, once, within the same round limits.
+    if ((mode === 'final' || mode === 'checkpoint') && code.length > 0) {
+      const finalRan = code.find((r) => r.mode === 'final');
+      let raised = null;
+      if (mode === 'final' && !finalRan && !audit) {
+        const from = mergeBaseOf(sha);
+        const paths = from
+          ? git('diff', '--name-only', '--no-renames', from, sha).split('\n').filter(Boolean)
+          : [];
+        raised = higherTier(changeTier(paths).tier, parseRegister(registerText).tier ?? 'cosmetic');
+      }
+      if (!raised || !STRONG_TIERS.includes(raised))
+        return {
+          refused:
+            `${id} already has its full review (round ${(finalRan ?? code[0]).round}, ${(finalRan ?? code[0]).mode}): every later round is a verification (--mode rereview), which reads the fixes and what changed since.` +
+            (mode === 'final' && !finalRan
+              ? ` A final review after a checkpoint runs only when the pull request's tier is high or governance (its paths, or "- Risk tier:" in its register); it is ${raised ?? 'not known'}.`
+              : ''),
+        };
+      allowedBecause = `${allowedBecause ?? ''}${allowedBecause ? ' ' : ''}A final review after the checkpoint: the tier is now ${raised} (F-445).`;
+    }
   }
   // Each code review starts where the last completed one stopped, so the rounds form the chain
   // the evidence check requires (F-149-R1-02); the first starts at the merge base with main.

@@ -206,11 +206,104 @@ describe('the review prompt', () => {
 
   // Section 7, test 6.
   test('a second full review of the same pull request is refused', () => {
-    for (const mode of ['final', 'checkpoint']) {
+    // A final after a checkpoint is the one exception, for a raised tier (F-445, the next test).
+    for (const mode of ['checkpoint']) {
       const { code, text, prompt } = run('--id', 'F-900', '--mode', mode);
       assert.equal(code, 2, text);
       assert.match(text, /REFUSED: F-900 already has its full review \(round 1, checkpoint\)/);
       assert.equal(prompt, null);
+    }
+  });
+
+  // F-445: a final review after a checkpoint, once, when the tier has risen to high or governance.
+  test('a final review after a checkpoint runs when the tier is high or governance, once', () => {
+    const withState = (rounds) => {
+      const dir = fresh();
+      mkdirSync(join(dir, 'F-900'), { recursive: true });
+      writeFileSync(
+        join(dir, 'F-900', 'state.json'),
+        JSON.stringify({
+          rounds: rounds.map((mode, i) => ({
+            round: String(i + 1),
+            mode,
+            base: i === 0 ? base : first,
+            reviewed: first,
+            status: 'completed',
+            issues: 0,
+          })),
+        }),
+      );
+      return dir;
+    };
+    const stated = (tier) =>
+      writeFileSync(
+        join(repo, 'docs/reviews/F-900.md'),
+        `# Review register: F-900 — test\n\n- Risk tier: ${tier}\n- Status: open\n`,
+      );
+    try {
+      // The register states governance: allowed, as the next round, from the merge base.
+      stated('governance');
+      const after = runIn(
+        withState(['checkpoint', 'rereview']),
+        '--id',
+        'F-900',
+        '--mode',
+        'final',
+      );
+      assert.equal(after.code, 0, after.text);
+      assert.match(after.text, /DRY RUN: round 3, final/);
+      assert.match(after.text, /the tier is now governance \(F-445\)/);
+      assert.deepEqual(diffCommands(after.prompt), [
+        `git diff ${base} ${head} -- . ':(exclude)docs/reviews/F-900.md'`,
+      ]);
+      // Once: a final already ran.
+      const twice = runIn(withState(['checkpoint', 'final']), '--id', 'F-900', '--mode', 'final');
+      assert.equal(twice.code, 2, twice.text);
+      assert.match(twice.text, /already has its full review \(round 2, final\)/);
+      // A second checkpoint is still refused, whatever the tier.
+      const checkpoint = runIn(withState(['checkpoint']), '--id', 'F-900', '--mode', 'checkpoint');
+      assert.equal(checkpoint.code, 2, checkpoint.text);
+      // Normal by its paths and its register: refused, saying why.
+      git('checkout', '-q', '--', 'docs/reviews/F-900.md');
+      git('switch', '-q', '-c', 'normal-tier', base);
+      commit(
+        {
+          'src/a.js': 'export const a = 4;\n',
+          'docs/reviews/F-900.md':
+            '# Review register: F-900 — test\n\n- Risk tier: normal\n- Status: open\n',
+        },
+        'normal',
+      );
+      try {
+        const normal = runIn(withState(['checkpoint']), '--id', 'F-900', '--mode', 'final');
+        assert.equal(normal.code, 2, normal.text);
+        assert.match(
+          normal.text,
+          /runs only when the pull request's tier is high or governance .* it is normal/,
+        );
+      } finally {
+        git('switch', '-q', 'change');
+      }
+      // High by its paths, though the register states less.
+      git('switch', '-q', '-c', 'raised-by-paths', base);
+      commit(
+        {
+          'scripts/load.js': 'export const load = 1;\n',
+          'docs/reviews/F-900.md':
+            '# Review register: F-900 — test\n\n- Risk tier: normal\n- Status: open\n',
+        },
+        'a loader',
+      );
+      try {
+        const paths = runIn(withState(['checkpoint']), '--id', 'F-900', '--mode', 'final');
+        assert.equal(paths.code, 0, paths.text);
+        assert.match(paths.text, /the tier is now high \(F-445\)/);
+      } finally {
+        git('checkout', '-q', '--', '.');
+        git('switch', '-q', 'change');
+      }
+    } finally {
+      git('checkout', '-q', '--', 'docs/reviews/F-900.md');
     }
   });
 
