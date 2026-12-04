@@ -58,8 +58,12 @@ import {
   parseRegister,
   registerBlockers,
   STRONG_TIERS,
+  isConsoleScreenPath,
   isItemPath,
   isTrackerFile,
+  itemRecordKey,
+  itemRecordProblems,
+  parseItemRecord,
   trackerHolds,
   trackerIds,
   verifyingAudit,
@@ -532,6 +536,56 @@ const AUDIT_COMPANIONS = ['docs/FEATURES.md', 'docs/HANDOFF.md', 'docs/CHANGELOG
  * check below still hold.
  */
 /**
+ * The owner's word that the built screen matches the mock-up names the commit compared (F-455-2-D1-02):
+ * that commit is in the pull request's history, every screen path the pull request changes is the
+ * same there as at the head, and so are the item's Mock-up and Build it lines. A change after the
+ * comparison needs the owner to compare again.
+ */
+function matchesProblems(path, matches, head, screens) {
+  const { commit } = matches;
+  let known = true;
+  try {
+    git(['cat-file', '-e', `${commit}^{commit}`]);
+  } catch {
+    known = false;
+  }
+  if (!known || !isAncestor(commit, head))
+    return [
+      `${path}: the owner's "matches" names ${commit}, which is not a commit of this pull request's history.`,
+    ];
+  // Every screen path the pull request changes, and every file of the new app but its tests,
+  // whoever changed it: a shared file brought in from main changes what the owner saw (F-455-2-R1-01).
+  const app = git([
+    'diff',
+    '--name-only',
+    '-z',
+    '--no-renames',
+    commit,
+    head,
+    '--',
+    'apps/console/',
+  ])
+    .split('\0')
+    .filter((file) => file && !/\.test\.tsx?$/.test(file));
+  const changed = [
+    ...new Set([
+      ...screens.filter((screen) => fileAt(commit, screen) !== fileAt(head, screen)),
+      ...app,
+    ]),
+  ];
+  const problems = [];
+  if (changed.length)
+    problems.push(
+      `${path}: the screen changed after the commit the owner compared (${commit}): ${changed.join(', ')}. The owner compares again, and the "matches" line names the new commit.`,
+    );
+  if (itemRecordKey(fileAt(commit, path)) !== itemRecordKey(fileAt(head, path)))
+    problems.push(
+      `${path}: the approved mock-up or the "build it" changed after the commit the owner compared (${commit}).`,
+    );
+  return problems;
+}
+
+/**
  * A screen's pull request and its design record (F-439; docs/DESIGN_REFERENCES.md, "A screen's
  * design record"). A pull request that changes a screen or a component says in its register which
  * record it builds, or that it is a fix; the record holds the owner's choice, and the pull request
@@ -545,9 +599,26 @@ function designBlockers(mergeBase, head, files, register) {
   const { design, designLine } = register;
   if (screens.length && designLine === null)
     blockers.push(
-      `Changes a screen or a component (${screens.join(', ')}) and its register has no "- Design record:" line: name the screen's design record (docs/design/screens/<screen>.md (finishes the screen | in part)), or "none, a fix: <reason>".`,
+      `Changes a screen or a component (${screens.join(', ')}) and its register has no "- Design record:" line: name the screen's design record (docs/design/screens/<screen>.md, or for the new app the screen's item docs/items/F-<n>.md, with "(finishes the screen | in part)"), or "none, a fix: <reason>".`,
     );
   if (!design || design.problem) return blockers; // none, or reported with the register's problems
+  // Each app's screens are held to their own kind of record, whatever else the line names: the new
+  // app's to the screen's item, a fix included (F-455-2-R1-02); apps/web's to its screen's design
+  // record or a fix (F-455-2-R1-03).
+  const consoleScreens = screens.filter(isConsoleScreenPath);
+  const webScreens = screens.filter((path) => !isConsoleScreenPath(path));
+  if (consoleScreens.length && !(design.records ?? []).some((record) => record.kind === 'item'))
+    blockers.push(
+      `Changes the new app's screens (${consoleScreens.join(', ')}) and names no screen's item as its design record: name docs/items/F-<n>.md (finishes the screen | in part), whose "## Design record" holds the approved mock-up and the owner's "build it" (F-455-2). A fix there names its item too.`,
+    );
+  if (
+    webScreens.length &&
+    design.records &&
+    !design.records.some((record) => record.kind === 'screens')
+  )
+    blockers.push(
+      `Changes apps/web's screens (${webScreens.join(', ')}) and names no design record of docs/design/screens/ for them: a screen's item stands only for the new app.`,
+    );
   if (design.fix !== undefined) {
     const status = git(['diff', '--name-status', '--no-renames', '-z', mergeBase, head]).split(
       '\0',
@@ -565,7 +636,14 @@ function designBlockers(mergeBase, head, files, register) {
       const text = fileAt(head, record.path);
       if (text === null)
         blockers.push(`The design record ${record.path} does not exist at ${head}.`);
-      else blockers.push(...designRecordProblems(record.path, text, record));
+      else if (record.kind === 'item') {
+        const problems = itemRecordProblems(record.path, text, record);
+        blockers.push(...problems);
+        if (record.finishes && problems.length === 0)
+          blockers.push(
+            ...matchesProblems(record.path, parseItemRecord(text).matches[0], head, screens),
+          );
+      } else blockers.push(...designRecordProblems(record.path, text, record));
     }
   }
   const last = codeReviewChain(register).at(-1);
@@ -576,7 +654,13 @@ function designBlockers(mergeBase, head, files, register) {
     // direction the code was checked against is not the one at the head.
     for (const record of design.records ?? []) {
       const then = fileAt(last.reviewed, record.path);
-      if (then !== fileAt(head, record.path))
+      // An item is a record that changes freely; what the code was checked against is its Mock-up
+      // and Build it lines (F-455-2).
+      const differs =
+        record.kind === 'item'
+          ? itemRecordKey(then) !== itemRecordKey(fileAt(head, record.path))
+          : then !== fileAt(head, record.path);
+      if (differs)
         blockers.push(
           `The design record ${record.path} changed after review ${last.round} (${last.reviewed}), here or on the base branch: a verification must read the code against it.`,
         );

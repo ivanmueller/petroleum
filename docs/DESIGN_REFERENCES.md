@@ -93,7 +93,13 @@ Each screen of the new app is made in this order (the owner, 2026-12-04, F-438 a
 6. **Compared:** the built screen beside the approved mock-up and its anchor. It is not done until the owner says it matches.
 7. **Where each component came from:** every component of the built screen, its reference, the picture, what was taken, and what is our own or differs and why, in the screen's item and in the chat.
 
-**The evidence check** (F-439) holds a pull request that changes `apps/web`'s screens or components to a named design record or to the declaration of a fix; since F-455 only fixes are made there. It does not yet look at the new app: a governance pull request of its own extends it to the new app's folder, with its tests, and merges before any screen there (F-455, open point 2).
+**The evidence check** (F-439) holds a pull request that changes `apps/web`'s screens or components to a named design record or to the declaration of a fix; since F-455 only fixes are made there. **In the new app, `apps/console`** (F-455-2), every file of `apps/console/src/` and its `index.html` is a screen path (tests apart), and the record is the screen's item: the register says `- Design record: docs/items/F-<n>.md (in part)` or `(finishes the screen)`, and the item's part `## Design record` holds, each dated:
+
+- `- Mock-up: https://claude.ai/artifact/<id>, version <version> (approved by the owner, YYYY-MM-DD)`;
+- `- Build it: "<the owner's words>" (the owner, YYYY-MM-DD; scope: <what it covers>)`, not older than the latest approval;
+- for the pull request that finishes the screen, one `- Matches the mock-up: <the 40-character commit the owner compared> (the owner, YYYY-MM-DD)`, not older than the "build it": every screen path the pull request changes, every file of `apps/console/` but its tests (a change brought in from `main` included), and the two lines above, are the same at that commit as at the head, so a change after the owner compared needs the owner to compare again.
+
+A fix there names its item too; a screen's item does not stand for `apps/web`'s screens. A change of the Mock-up or Build it lines after a review needs a verification, which reads the pull request's screen code against the new record; the rest of the item changes freely. Codex judges the scope; the owner judges the look. The new app's sign-in, its calls to the Worker (`src/auth/`, `src/api/`), its map requests (`src/map/`) and its `public/` are high risk by path.
 
 ## Which reference for which piece
 
