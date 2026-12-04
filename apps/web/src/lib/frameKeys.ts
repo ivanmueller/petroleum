@@ -111,27 +111,33 @@ export function useFrameKeys(enabled: boolean, letters: boolean, onAct: (act: Fr
   }, [enabled, letters]);
 }
 
-/** The map page's own keys (F-440, part 2): fold the legend, hide the details. */
-export type MapAct = 'legend' | 'details';
+/** The map page's own keys (F-440, part 2): fold the legend, hide or close the details. */
+export type MapAct = 'legend' | 'details' | 'close';
 
 /**
  * The map's act a key press asks for, or null: by the same rules as the frame's single keys
  * (never while typing, inside a dialog, a menu or a list, with Ctrl, Alt or Cmd, or with the
- * single-key shortcuts turned off).
+ * single-key shortcuts turned off; Esc works with them off).
  */
 export function mapAct(
   event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'target'>,
   letters: boolean,
 ): MapAct | null {
-  if (!letters || event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (event.ctrlKey || event.metaKey || event.altKey) return null;
   if (keysBelongTo(event.target)) return null;
+  // Esc is no single-key shortcut: it works with them turned off.
+  if (event.key === 'Escape') return 'close';
+  if (!letters) return null;
   if (event.key === '[') return 'legend';
   if (event.key === ']') return 'details';
   return null;
 }
 
-/** Listens for the map's keys on the whole page while the map page is shown. */
-export function useMapKeys(letters: boolean, onAct: (act: MapAct) => void) {
+/**
+ * Listens for the map's keys on the whole page while the map page is shown. `onAct` says whether
+ * it did something; a key that did nothing is left to the browser.
+ */
+export function useMapKeys(letters: boolean, onAct: (act: MapAct) => boolean) {
   const act = useRef(onAct);
   useEffect(() => {
     act.current = onAct;
@@ -141,8 +147,7 @@ export function useMapKeys(letters: boolean, onAct: (act: MapAct) => void) {
       if (event.defaultPrevented || event.repeat || event.isComposing) return;
       const result = mapAct(event, letters);
       if (result === null) return;
-      event.preventDefault();
-      act.current(result);
+      if (act.current(result)) event.preventDefault();
     }
     document.addEventListener('keydown', onKeyDown);
     return () => {

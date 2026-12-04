@@ -15,7 +15,7 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { sendJson } from '../lib/api';
-import { useKept } from '../lib/keptPick';
+import { mergeLegs, useKept } from '../lib/keptPick';
 import { useMapKeys } from '../lib/frameKeys';
 import { useLetterKeys } from '../lib/letterKeys';
 import { mapStart } from '../lib/mapStarts';
@@ -127,6 +127,8 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   // A clicked well's panel stays open on the right, to choose a leg on it (F-258), while the
   // well is loaded.
   const [clicked, setClicked] = useState<St37Hover | null>(null);
+  // Each click on a thing: a click shows its details again, the same thing too (F-440-2-R1-03).
+  const [clicks, setClicks] = useState(0);
   // The wells it found, kept while it is chosen: a narrower or moved map can load an answer
   // without them (F-440-2-D1-01).
   const clickedId = clicked
@@ -136,7 +138,14 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
   const clickedLicences = (clicked?.uwis ?? [])
     .map((uwi) => keptWell(uwi)?.licenceNumber)
     .filter((licence): licence is string => licence !== undefined);
-  const keptLegs = useKept(clickedId, clickedLicences, (licence) => wells.legsOf.get(licence));
+  // A licence's legs: an answer for a smaller area can hold only some of them, so what came is
+  // merged into what was found, never put in its place (F-440-2-R1-01).
+  const keptLegs = useKept(
+    clickedId,
+    clickedLicences,
+    (licence) => wells.legsOf.get(licence),
+    mergeLegs,
+  );
   const kept = clicked && keptWell(clicked.uwis[0] ?? '') ? clicked : null;
   const locked = kept ? (keptWell(kept.uwis[0] ?? '')?.licenceNumber ?? null) : null;
   // What the well's panel reads: only the wells of the click and the legs of their licences.
@@ -408,10 +417,11 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
       : grid.pick
         ? `grid:${String(grid.pick.lon)},${String(grid.pick.lat)}`
         : null;
-  const [seenSelection, setSeenSelection] = useState(selection);
-  if (selection !== seenSelection) {
-    setSeenSelection(selection);
-    if (selection !== null) {
+  const shownFor = selection === null ? null : `${selection}#${String(clicks)}`;
+  const [seenSelection, setSeenSelection] = useState(shownFor);
+  if (shownFor !== seenSelection) {
+    setSeenSelection(shownFor);
+    if (shownFor !== null) {
       setDetailsHidden(false);
       setLastOpened('details');
     }
@@ -439,9 +449,21 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
       setLastOpened('details');
     }
   };
+  // Esc from the map or the page closes what is selected, as the panel's own Esc does
+  // (F-440-2-R1-04); the panel's keys and a dialog's are their own.
+  const closeSelection = (): boolean => {
+    if (selection === null) return false;
+    if (kept) setClicked(null);
+    else if (landPick) pickLand(null);
+    else grid.clearPick();
+    document.getElementById('main')?.focus();
+    return true;
+  };
   useMapKeys(letters, (act) => {
+    if (act === 'close') return closeSelection();
     if (act === 'legend') toggleLegend();
     else toggleDetails();
+    return true;
   });
 
   if (mapbox.status !== 'ok' || refused) {
@@ -815,7 +837,10 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                 st37={wellsView}
                 onSt37Hover={setHover}
                 onSt37Click={(found) => {
-                  if (found) grid.clearPick();
+                  if (found) {
+                    grid.clearPick();
+                    setClicks((n) => n + 1);
+                  }
                   setClicked(found);
                 }}
                 st37Locked={locked}
@@ -830,7 +855,10 @@ function OilAndGasMap({ session, mapbox }: { session: DirectorySession; mapbox: 
                 formations={formations.view}
                 geology={geology.view}
                 geologyTipAt={geology.tipAt}
-                onLandClick={pickLand}
+                onLandClick={(pick) => {
+                  if (pick) setClicks((n) => n + 1);
+                  pickLand(pick);
+                }}
                 onLandHover={setLandHover}
                 landHover={hoverShape}
                 hoverBox={
@@ -983,11 +1011,24 @@ function useWidth(element: HTMLElement | null): number | null {
   return width;
 }
 
-/** The least width for both columns and a map between them: 22.5 + 26 + 22 rem. */
+/**
+ * The least width for both columns and a map between them: the legend's and the details' widths,
+ * read from their tokens (17 and 20 rem as drawn, F-440-2-R1-05), and 22 rem of map.
+ */
 function bothColumnsPx(): number {
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  return (22.5 + 26 + 22) * rem;
+  const root = getComputedStyle(document.documentElement);
+  const rem = parseFloat(root.fontSize) || 16;
+  const width = (token: string, fallback: number) => {
+    const value = root.getPropertyValue(token).trim();
+    const number = parseFloat(value);
+    if (!Number.isFinite(number)) return fallback * rem;
+    return value.endsWith('px') ? number : number * rem;
+  };
+  return width('--spacing-layers', 17) + width('--spacing-details', 20) + MAP_LEAST_REM * rem;
 }
+
+/** The least width the map keeps between the two columns. */
+const MAP_LEAST_REM = 22;
 
 type SideSection =
   | 'sales'

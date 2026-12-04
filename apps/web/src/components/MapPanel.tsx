@@ -75,6 +75,9 @@ export function MapPanel({
       aria-label={label}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
+        // Not a key from a box drawn elsewhere, such as the enlarged view, which closes itself
+        // (F-440-2-R1-04).
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
         event.preventDefault();
         close();
       }}

@@ -101,6 +101,14 @@ describe('the map page’s keys (F-440, part 2)', () => {
     const toggle = element('<input type="checkbox">', 'input');
     expect(mapAct(press('[', {}, toggle), true)).toBe('legend');
   });
+
+  it('closes the details with Esc, the single keys off too, but not from a box or a dialog', () => {
+    expect(mapAct(press('Escape'), true)).toBe('close');
+    expect(mapAct(press('Escape'), false)).toBe('close');
+    expect(mapAct(press('Escape', {}, element('<input type="text">', 'input')), true)).toBeNull();
+    const inDialog = element('<div role="dialog"><button>x</button></div>', 'button');
+    expect(mapAct(press('Escape', {}, inDialog), true)).toBeNull();
+  });
 });
 
 describe('initials (F-444)', () => {

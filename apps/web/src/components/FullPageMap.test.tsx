@@ -53,6 +53,9 @@ vi.mock('./FacilityMap', () => ({
       <button type="button" onClick={() => props.onEmptyClick?.(-113.5, 52.5)}>
         Click an empty place
       </button>
+      <button type="button" onClick={() => props.onLandClick?.({ keys: ['sale:P1'], x: 5, y: 5 })}>
+        Click a parcel
+      </button>
     </div>
   ),
 }));
@@ -1370,6 +1373,29 @@ describe('the map’s docked columns (F-440)', () => {
     expect(details()).toBeDisabled();
   });
 
+  it('closes the details with Esc from the map, the keyboard then on the page', async () => {
+    screenOf(1440);
+    await pickASquare();
+    await userEvent.click(document.body);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Land location' })).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('main'));
+  });
+
+  // F-440-2-R1-03: a click on the thing shows its details again, the same thing too.
+  it('shows the details again on a second click of the same thing', async () => {
+    screenOf(1440);
+    mockApi({ [LIST]: listOf(), ...noLegend });
+    render(<FullPageMap session={SESSION} mapbox={MAPBOX} />);
+    await screen.findByText('Stand-in map: map, 0 pins');
+    await userEvent.click(screen.getByRole('button', { name: 'Click a parcel' }));
+    expect(details()).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(details());
+    expect(details()).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'Click a parcel' }));
+    expect(details()).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('floats the details over the map on a phone', async () => {
     screenOf(390);
     const panel = await pickASquare();
@@ -1380,7 +1406,7 @@ describe('the map’s docked columns (F-440)', () => {
   // F-440-2-D1-02: where both columns and a map do not fit, the one opened last stays.
   it('keeps one column at a time where both do not fit, on a resize too', async () => {
     screenOf(1100);
-    let width = 1000;
+    let width = 900;
     let report: (() => void) | null = null;
     vi.stubGlobal(
       'ResizeObserver',
@@ -1421,7 +1447,7 @@ describe('the map’s docked columns (F-440)', () => {
       expect(layers()).toBeVisible();
       expect(screen.getByRole('dialog', { name: 'Land location' })).toBeVisible();
       // Narrower again: the one opened last, the legend, stays.
-      width = 1000;
+      width = 900;
       act(() => {
         report?.();
       });
