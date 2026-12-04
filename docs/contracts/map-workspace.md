@@ -41,7 +41,7 @@ Not read by the workspace: layers added from another website (`/layers`, switche
 
 The wells whose surface hole is in the box (degrees; `west < east`, `south < north`), at most 20,000.
 
-- `source`: `name`, `loadedAt`, `sourceDate` (the date of the AER's file), `area`, `licenceSource`. These describe the **newest load of all the wells loaded**, wherever it lies, not the wells of this box: a box holding only wells of an older load still gets the newer load's date. So the layer shows it as the date of the newest load, not of the wells drawn; see G6.
+- `source`: `name`, `loadedAt`, `sourceDate` (the date of the AER's file), `area`, `licenceSource`. `loadedAt` and `sourceDate` are those of the **newest load of all the wells loaded**, wherever it lies, not of the wells of this box: a box holding only wells of an older load still gets the newer load's date. So the layer shows it as the date of the newest load, not of the wells drawn; see G6. `area` is the rectangle loaded beside the plays, whatever their dates, or null when there is none; it is not where the newest load lies. `licenceSource` is named when any play is loaded.
 - `formations`: each play loaded whole, with its totals; not used by the workspace.
 - `truncated`: boolean.
 - `wells[]`, the fields the workspace uses: `uwi`, `licenceNumber`, `wellName`, `licensee` (the board's "Operator"), `statusClass`, `spudDate` (`YYYY-MM-DD` or null), `totalDepthM`, `surface` (`[lon, lat]`), `path`, `fieldName`, `poolName`.
