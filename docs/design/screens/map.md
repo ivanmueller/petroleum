@@ -75,10 +75,10 @@ Read from the old map once, after 1 and 2 (`apps/web/src/components/FullPageMap.
 | Question | Recommendation | The owner's answer, with its date |
 |---|---|---|
 | 1. Which direction (A, B or C), and in which palette? | A's three docked panels, with B's area summary as what the right panel shows when nothing is selected (question 4); the current palette, since the study palette waits for F-443 | A (the owner, 2026-12-04, choosing A over A with B's area summary) |
-| 2. A click: a small card on the map at once and the details in the right panel, or the details only? | Both: the card at once beside the thing (Felt; the map never waits), the details in the right panel as they load | |
-| 3. The table: docked under the map (A, B), or a tab of the right column (C)? | Under the map, closed until asked for, so the details stay beside it | |
-| 4. With nothing chosen, should the right side show the area's summary (counts, operators ranked, spud years), or stay empty for the map? | The summary, drawn as B's left panel: the four figures with their dates, wells by spud year, operators ranked | Nothing: "I don't think there should be anything when nothing's clicked" (the owner, 2026-12-04). Read as: the right panel is closed until something is clicked, and the map takes its room |
-| 5. Prices draw nothing on the map. Keep them in the layer list, or move them to their own card reached from the frame (and the home page)? | Their own card, out of the layer list | |
+| 2. A click: a small card on the map at once and the details in the right panel, or the details only? | Both: the card at once beside the thing (Felt; the map never waits), the details in the right panel as they load | "When you hover there's a small pop-up card that's temporary. When you click the well or that card the details open" (the owner, 2026-12-04) |
+| 3. The table: docked under the map (A, B), or a tab of the right column (C)? | Under the map, closed until asked for, so the details stay beside it | Yes (the owner, 2026-12-04) |
+| 4. With nothing chosen, should the right side show the area's summary (counts, operators ranked, spud years), or stay empty for the map? | The summary, drawn as B's left panel: the four figures with their dates, wells by spud year, operators ranked | Nothing: "I don't think there should be anything when nothing's clicked" (the owner, 2026-12-04). Read as: the right panel is closed until something is clicked, and the map takes its room. The summary itself is kept, opened on demand and not open when the map loads: drawn as an "Area summary" button in the toolbar (the owner, 2026-12-04, "I kind of like it but I just think it should go somewhere else") |
+| 5. Prices draw nothing on the map. Keep them in the layer list, or move them to their own card reached from the frame (and the home page)? | Their own card, out of the layer list | Yes, later: not in this item (the owner, 2026-12-04) |
 | 6. Ask the map, once it is switched on: its own button, or a mode of the search box? | A mode of the search box | |
 
 ## 5. Directions
@@ -92,7 +92,8 @@ Drawn on the design canvas "Map directions" (the owner's private link, given in 
 
 **The study palette (direction B):** as first drawn, a warm stone neutral for the frame and panels and a deep teal accent for selection and focus, the status ramps and data colours as they are. Sketch values only; worked out and checked for contrast only if chosen, and made tokens only after F-443.
 
-- Chosen: A, three docked panels, in the current palette; with nothing selected the right panel is closed and the map takes its room (the owner, 2026-12-04). Questions 2, 3, 5 and 6 are still open.
+- Chosen: A, three docked panels, in the current palette; with nothing selected the right panel is closed and the map takes its room; a hover shows a passing card, a click on the thing or the card opens its details; the table under the map, closed until asked for; the area summary on demand from the toolbar; prices' own card later (the owner, 2026-12-04). Question 6 is still open.
+- **The frame looks soft** (the owner, 2026-12-04): "with Linear, the black, it's very sharp. For some reason with us right now, it still looks soft around the edges", not a fan of the grey margin around the page's panel. Drawn on the canvas as "A, sharper frame": no grey margin, the page white to the window's edges, the top bar and the left menu each set off by one firmer line, the ink darker. A change to the frame (F-444's), so its own item once the owner has looked.
 
 ## 6. Where each component came from
 
