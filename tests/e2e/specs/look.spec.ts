@@ -202,7 +202,7 @@ for (const theme of THEMES) {
   }, testInfo) => {
     test.skip(
       testInfo.project.name !== 'look-desktop',
-      "the rail, and its selection, are a wide screen's",
+      "the left menu, and its selection, are a wide screen's",
     );
     await useTheme(page, theme);
     await page.goto('/team');
@@ -230,6 +230,59 @@ for (const theme of THEMES) {
       animations: 'disabled',
       caret: 'hide',
     });
+  });
+}
+
+// F-444: what the frame opens, in each theme: the person's menu with its switches (F-444-D1-01:
+// the switch's knob has no shadow), the search box, and the list of keys.
+for (const theme of THEMES) {
+  test(`draws the frame's menu, search and keys, ${theme === 'dark' ? 'night' : 'light'} theme`, async ({
+    page,
+  }, testInfo) => {
+    const viewport = testInfo.project.name.replace(/^look-/, '');
+    await useTheme(page, theme);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Start from' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.evaluate(() => document.fonts.ready);
+
+    await page.getByRole('button', { name: /^Account/ }).click();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    // One switch on and one off in each picture: Demo data on, Dark mode as the theme has it.
+    await menu.getByRole('menuitemcheckbox', { name: 'Demo data' }).click();
+    await expect(menu.getByRole('menuitemcheckbox', { name: 'Demo data' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await page.screenshot({
+      path: picture('frame-menu', viewport, theme),
+      animations: 'disabled',
+      caret: 'hide',
+    });
+    await menu.getByRole('menuitemcheckbox', { name: 'Demo data' }).click();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+
+    await page.getByRole('banner').getByRole('button', { name: 'Search' }).click();
+    await expect(page.getByRole('combobox', { name: 'Search' })).toBeFocused();
+    await page.screenshot({
+      path: picture('frame-search', viewport, theme),
+      animations: 'disabled',
+      caret: 'hide',
+    });
+    await page.keyboard.press('Escape');
+
+    if (viewport === 'desktop') {
+      await page.keyboard.press('Shift+?');
+      await expect(page.getByRole('dialog', { name: 'Keys' })).toBeVisible();
+      await page.screenshot({
+        path: picture('frame-keys', viewport, theme),
+        animations: 'disabled',
+        caret: 'hide',
+      });
+    }
   });
 }
 
