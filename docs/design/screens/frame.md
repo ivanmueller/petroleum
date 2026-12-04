@@ -60,9 +60,9 @@ Read once, after 1 and 2 (`AppShell.tsx`, `ProfileMenu.tsx`, `ConnectionStatus.t
 | Question | Recommendation | The owner's answer, with its date |
 |---|---|---|
 | 1. Which direction? | A | A, with B's search bar and the person at the top right (the owner, 2026-12-04) |
-| 2. Corners and shadows as drawn (4 px on controls, 6 px on panels, a shadow only on what floats), firmer than today's tokens? | Yes; made token values by a pull request of their own | |
-| 3. Saved areas listed in the frame? | Yes | |
-| 4. The search key: "/" or Ctrl+K? | Both open the same box | |
+| 2. Corners and shadows as drawn (4 px on controls, 6 px on panels, a shadow only on what floats), firmer than today's tokens? | Yes; made token values by a pull request of their own | Yes (the owner, 2026-12-04, "Perfect") |
+| 3. Saved areas listed in the frame? | Yes | Yes, in the left menu (the owner, 2026-12-04) |
+| 4. The search key: "/" or Ctrl+K? | Both open the same box | Both (the owner, 2026-12-04) |
 | 5. The company's name in the frame? | In the person's menu only (A and C); beside the person in B, where the bar has room | At the top right, beside the person's picture, as in B (the owner, 2026-12-04) |
 | 6. On the phone: tabs along the bottom (A), a page menu (B), or a switcher of open tabs (C)? | Whichever goes with the direction chosen | B's top with A's bottom tabs (the owner, 2026-12-04) |
 
@@ -86,7 +86,7 @@ The owner's words: "I definitely like option A so keep that exact structure with
 - **The sidebar keeps A's structure** under the bar: Home, Map, Alerts, the saved areas with what is new in each, the data's latest load at its foot. Search and the person left it for the bar.
 - **The page** is A's bordered panel. On the map its first row is the toolbar, which now also holds Copy link and Save area (they were in the header row that moved up); then the docked legend, the map with the table under it, and the details. On the home page its first row is the tabs.
 - **The phone:** B's top (the logo 24 by 24, the area's name as a menu to change it, search, the person) and B's row of map tools; A's tabs along the bottom, with Saved in place of Search, since search is now at the top: Home, Map, Saved, Alerts; the sheet from the bottom.
-- Answers still open: questions 2, 3 and 4. Until answered, the recommendations are drawn.
+- The owner approved the chosen drawing and answered questions 2 to 4 with "Perfect" (2026-12-04).
 
 Scope as decided: as part 2, with the direction above.
 
