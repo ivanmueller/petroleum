@@ -59,12 +59,12 @@ Read once, after 1 and 2 (`AppShell.tsx`, `ProfileMenu.tsx`, `ConnectionStatus.t
 
 | Question | Recommendation | The owner's answer, with its date |
 |---|---|---|
-| 1. Which direction? | A | |
+| 1. Which direction? | A | A, with B's search bar and the person at the top right (the owner, 2026-12-04) |
 | 2. Corners and shadows as drawn (4 px on controls, 6 px on panels, a shadow only on what floats), firmer than today's tokens? | Yes; made token values by a pull request of their own | |
 | 3. Saved areas listed in the frame? | Yes | |
 | 4. The search key: "/" or Ctrl+K? | Both open the same box | |
-| 5. The company's name in the frame? | In the person's menu only (A and C); beside the person in B, where the bar has room | |
-| 6. On the phone: tabs along the bottom (A), a page menu (B), or a switcher of open tabs (C)? | Whichever goes with the direction chosen | |
+| 5. The company's name in the frame? | In the person's menu only (A and C); beside the person in B, where the bar has room | At the top right, beside the person's picture, as in B (the owner, 2026-12-04) |
+| 6. On the phone: tabs along the bottom (A), a page menu (B), or a switcher of open tabs (C)? | Whichever goes with the direction chosen | B's top with A's bottom tabs (the owner, 2026-12-04) |
 
 Keys proposed for the list: "/" or Ctrl+K search; G then H home; G then M map; "[" fold the left panel; "]" fold the right panel; T the table; D draw an area; M measure; Esc close what is on top; "?" the list of keys.
 
@@ -78,7 +78,17 @@ Drawn on the design canvas "Frame directions" (the owner's private link, given i
 - **B. Top bar, toolbar and status line.** No sidebar. One bar across the top, 40 pixels (Figma's bar, `figma/whole-editor-with-layers-left-and-properties-right.jpg`): the logo (24 by 24), Home, Map and Alerts as tabs, a wide search box with its key, Copy link and Save area on the map, the keys, the person and the company. Under it on the map a toolbar with the filters in force as tags (Felt's tool bar; Linear's tags, `linear/list-with-filter-tags.jpg`), the docked panels with tabs at their heads (Figma: "Legend / Layers / Saved areas" left, "Selected / The area" right), the table open under the map. A thin status line along the foot of every page (TradingView, `tradingview/chart-with-crosshair-and-watchlist.jpg`): the pointer's township, the scale, each layer's date, the server's state. Home: a list of the saved areas on the left and the chosen one's changes beside it, moved with the arrow keys (Linear, `linear/inbox-list-with-chosen-thread-beside-it.jpg`). Phone: the bar with the logo (24 by 24), a page menu, search, alerts and the person; a row of map tools; the sheet. **Resemblance to today's frame:** today's pages other than the map also have a bar across the top. B's bar comes from Figma's editor, holds the pages, search and the person, and is on every page including the map, where today's is hidden; today's icon rail is gone.
 - **C. Tabs of open work.** No sidebar and no page menu: a strip of tabs across the top on the window's ground, 38 pixels (TradingView's layout tabs, `tradingview/tabs-with-price-and-change-over-a-chart-header.jpg`; Figma's file tabs, `figma/whole-editor-with-layers-left-and-properties-right.jpg`). The logo (20 by 20) first, then Home and Alerts as fixed icon tabs, then each open map area and each opened record as its own tab with a cross, and "+" for a new map. Search ("Search or open"), the keys and the person at the right. The chosen tab joins the page below it; the map tab has its own toolbar (Copy link and Save area in it), the docked panels and the table. With nothing selected the right panel shows the area (Figma's rule, `docs/DESIGN_REFERENCES.md`, Figma). Home is the first tab: the saved areas, each opened in a tab, and what was opened recently. Phone: a header with the logo (24 by 24) and one button naming the tab in view and how many are open; the sheet.
 
-The direction chosen, with its date, and the scope as decided: _to be written when the owner chooses._
+- Chosen: A, with B's search bar and the person and company at the top right; on the phone B's top with A's bottom tabs (the owner, 2026-12-04)
+
+The owner's words: "I definitely like option A so keep that exact structure with a few additions: 1. I like where B has the search bar at the top and in the middle. Maybe we move the 'map saved area' part and have the search at the top. I like the profile photo and company in the top right corner. 2. On the phone I like the bottom section of option A but the top layout of option B so synergize them." Drawn as "Chosen" on the canvas, and shown to the owner before any code. Read as follows; the owner may correct any of it:
+
+- **A bar across the top, 44 pixels, on the window's ground:** the logo placeholder (24 by 24) and the product's name above the sidebar; then the page's path ("Map › [area]", "Home"), which moved up out of the page's own header row; the search box in the middle, 440 pixels, with its key (B); the keys ("?") and the person's menu at the right, showing the picture, the name and the company (B).
+- **The sidebar keeps A's structure** under the bar: Home, Map, Alerts, the saved areas with what is new in each, the data's latest load at its foot. Search and the person left it for the bar.
+- **The page** is A's bordered panel. On the map its first row is the toolbar, which now also holds Copy link and Save area (they were in the header row that moved up); then the docked legend, the map with the table under it, and the details. On the home page its first row is the tabs.
+- **The phone:** B's top (the logo 24 by 24, the area's name as a menu to change it, search, the person) and B's row of map tools; A's tabs along the bottom, with Saved in place of Search, since search is now at the top: Home, Map, Saved, Alerts; the sheet from the bottom.
+- Answers still open: questions 2, 3 and 4. Until answered, the recommendations are drawn.
+
+Scope as decided: as part 2, with the direction above.
 
 ## 6. Where each component came from
 
