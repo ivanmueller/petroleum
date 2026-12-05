@@ -6,17 +6,22 @@ import { TopBar } from './frame/TopBar';
 import { BaseMap, type MapHandle } from './map/BaseMap';
 import { mapToken, type BaseMapKind } from './map/baseMap';
 import { MapToolbar, ZoomControls } from './map/MapControls';
-import type { WellsSource } from './wells/answer';
+import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
 import type { WellFilter } from './wells/filters';
 import { LayersPanel } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
+import { usePickOnMap } from './wells/pick';
+import { madeUpProductionSource, type ProductionSource } from './wells/production';
 import { useWells } from './wells/useWells';
+import { WellPanel, type PickedWell } from './wells/WellPanel';
 import { WellsTable } from './wells/WellsTable';
 
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
 /** The wells read the made-up records until their switch to the route (the contract, section 1). */
 const WELLS: WellsSource = madeUpSource();
+/** The well's production, made up until its switch to the route, as the wells are. */
+const PRODUCTION: ProductionSource = madeUpProductionSource();
 
 /** Is the element on show, so that focus can go to it (a control hidden at phone width is not)? */
 export function isShown(el: HTMLElement | null | undefined): el is HTMLElement {
@@ -33,11 +38,13 @@ export function Workspace({
   onSignOut,
   mapboxToken = TOKEN,
   wellsSource = WELLS,
+  productionSource = PRODUCTION,
 }: {
   me: Me;
   onSignOut: () => void;
   mapboxToken?: string | null;
   wellsSource?: WellsSource;
+  productionSource?: ProductionSource;
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
   const [map, setMap] = useState<MapHandle | null>(null);
@@ -51,7 +58,11 @@ export function Workspace({
   const [wellsOn, setWellsOn] = useState(true);
   // The wells layer's filters (F-456-6): this page's memory only, never sent anywhere.
   const [filters, setFilters] = useState<WellFilter[]>([]);
-  const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters);
+  // The picked well (F-456-8): kept until the person closes its panel or picks another, whatever
+  // the map's later answers (the lesson of F-458); this page's memory only.
+  const [picked, setPicked] = useState<PickedWell | null>(null);
+  const pickedUwi = picked?.row.uwi ?? null;
+  const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
   const layerOperators = useMemo(
@@ -85,6 +96,54 @@ export function Workspace({
     setTableOpen(false);
   };
 
+  // Where the panel was opened from, and whether its heading takes the focus once drawn.
+  const panelOpener = useRef<HTMLElement | null>(null);
+  const panelHeading = useRef<HTMLHeadingElement | null>(null);
+  const [focusPanel, setFocusPanel] = useState(0);
+  useEffect(() => {
+    if (focusPanel > 0) panelHeading.current?.focus();
+  }, [focusPanel]);
+  const pick = useCallback(
+    (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement | null) => {
+      panelOpener.current = opener;
+      setPicked({
+        row,
+        source: from.source,
+        madeUp: wellsSource.madeUp,
+        oilMonth: wellsSource.oilMonth,
+      });
+      setFocusPanel((n) => n + 1);
+    },
+    [wellsSource],
+  );
+  // A click on a mark opens only a well among the rows held: the view's answer, then the whole
+  // layer where the source holds it. A mark of a well held nowhere does nothing.
+  const pickOnMap = useCallback(
+    (uwi: string) => {
+      for (const answer of [wells.state.phase === 'ready' ? wells.state : null, all]) {
+        const row = answer?.wells.find((w) => w.uwi === uwi);
+        if (answer && row) {
+          pick(row, answer, null);
+          return;
+        }
+      }
+    },
+    [wells.state, all, pick],
+  );
+  usePickOnMap(map?.layers ?? null, pickOnMap);
+  const closePanel = () => {
+    setPicked(null);
+    // Back to what opened it if on show, else the map or the note in its place, else the Layers
+    // panel's tab in force (F-456-8-D1-05).
+    const target = [
+      panelOpener.current,
+      document.querySelector<HTMLElement>('.stage .map, .stage .map-missing'),
+      document.querySelector<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]'),
+    ].find(isShown);
+    panelOpener.current = null;
+    target?.focus();
+  };
+
   const showNote = useCallback((text: string) => {
     setNote(text);
     if (timer.current) clearTimeout(timer.current);
@@ -104,7 +163,7 @@ export function Workspace({
       <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
       <div className="column">
         <TopBar me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
-        <main className="stage">
+        <main className={picked ? 'stage has-well' : 'stage'}>
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
             state={wells.state}
@@ -121,6 +180,22 @@ export function Workspace({
             onViewData={openTable}
             onNotBuilt={showNote}
           />
+          {picked && (
+            <WellPanel
+              key={picked.row.uwi}
+              picked={picked}
+              production={productionSource}
+              canZoom={!!map && picked.row.surface !== null}
+              zoomReason={!map ? 'The map cannot be shown' : 'This well has no location on the map'}
+              headingRef={panelHeading}
+              onZoom={() => {
+                const at = picked.row.surface;
+                if (map && at) map.zoomTo(at[0], at[1]);
+              }}
+              onNotBuilt={showNote}
+              onClose={closePanel}
+            />
+          )}
           <p className="note glass" role="status" hidden={note === null}>
             {note}
           </p>
@@ -148,6 +223,8 @@ export function Workspace({
             filters={filters}
             onRetry={wells.retry}
             onClose={closeTable}
+            picked={pickedUwi}
+            onPick={pick}
           />
         )}
       </div>

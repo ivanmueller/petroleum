@@ -8,8 +8,13 @@ import { MAP_STYLES, OPENING_VIEW, paintLight, type BaseMapKind } from './baseMa
 export interface MapHandle {
   zoomIn(): void;
   zoomOut(): void;
+  /** Flies to a point, close enough to see the well (F-456-8, Zoom to well). */
+  zoomTo(lon: number, lat: number): void;
   layers: LayerHost;
 }
+
+/** The zoom Zoom to well flies to, unless the map is already closer. */
+export const WELL_ZOOM = 13;
 
 /**
  * The one map component. Loads Mapbox only when there is a token, so without one (CI's checks,
@@ -71,8 +76,12 @@ export function BaseMap({
           onReady({
             zoomIn: () => m.zoomIn(),
             zoomOut: () => m.zoomOut(),
+            zoomTo: (lon, lat) => {
+              m.flyTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), WELL_ZOOM) });
+            },
             layers: {
               gl: m as unknown as WellsMap,
+              pick: m,
               isStyled: () => !gone && styled.current,
               onStyled(listener) {
                 onStyled.add(listener);
@@ -133,15 +142,17 @@ export function BaseMap({
 
   if (!token)
     return (
-      <div className="map-missing" role="note">
+      <div className="map-missing" role="note" tabIndex={-1}>
         The map cannot be shown: no map token.
       </div>
     );
   if (failed)
     return (
-      <div className="map-missing" role="note">
+      <div className="map-missing" role="note" tabIndex={-1}>
         The map could not be loaded. Reload the page to try again.
       </div>
     );
-  return <div ref={box} className="map" aria-label="Map" role="region" />;
+  // The map's region, and the note in its place, can take focus: where focus goes back to when the
+  // control that moved it is gone (F-456-8-D1-05).
+  return <div ref={box} className="map" aria-label="Map" role="region" tabIndex={-1} />;
 }

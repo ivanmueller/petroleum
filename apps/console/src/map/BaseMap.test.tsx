@@ -37,6 +37,9 @@ class FakeMap {
   zoomOut = vi.fn();
   setStyle = vi.fn();
   resize = vi.fn();
+  flyTo = vi.fn();
+  zoom = 6;
+  getZoom = () => this.zoom;
 }
 
 /** A stand-in for the browser's ResizeObserver: the test says when the box changed. */
@@ -116,6 +119,28 @@ describe('the base map', () => {
     cleanup();
     watch?.changed();
     expect(map.resize).not.toHaveBeenCalled();
+  });
+
+  it('Zoom to well flies to the well, never further out than the map already is (F-456-8)', async () => {
+    const onReady = vi.fn();
+    const map = await drawn(onReady);
+    act(() => {
+      map.fire('load');
+    });
+    const handle = onReady.mock.lastCall?.[0] as MapHandle;
+    handle.zoomTo(-114.5, 54.25);
+    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [-114.5, 54.25], zoom: 13 });
+    map.zoom = 15;
+    handle.zoomTo(-114.5, 54.25);
+    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [-114.5, 54.25], zoom: 15 });
+  });
+
+  it('the map, and the note in its place, can take focus (F-456-8-D1-05)', async () => {
+    await drawn(vi.fn());
+    expect(screen.getByRole('region', { name: 'Map' })).toHaveAttribute('tabindex', '-1');
+    cleanup();
+    render(<BaseMap token={null} kind="light" onReady={vi.fn()} />);
+    expect(screen.getByRole('note')).toHaveAttribute('tabindex', '-1');
   });
 
   it('without a token, says so and loads nothing from Mapbox', () => {

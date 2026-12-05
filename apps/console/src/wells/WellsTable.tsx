@@ -10,7 +10,7 @@ import { useRef, useState } from 'react';
 
 import { Icon, PATHS } from '../frame/icons';
 import { WELL_STATUS_COLOURS, WELL_STATUS_TAGS } from '../styles/tokens';
-import type { OilMonth, WellsAnswer } from './answer';
+import type { OilMonth, WellRow, WellsAnswer } from './answer';
 import type { WellFilter } from './filters';
 import { count, day, month, unit } from './format';
 import { wellsDate } from './legendParts';
@@ -69,6 +69,8 @@ export function WellsTable({
   filters,
   onRetry,
   onClose,
+  picked = null,
+  onPick,
 }: {
   state: WellsState;
   on: boolean;
@@ -81,6 +83,10 @@ export function WellsTable({
   filters: readonly WellFilter[];
   onRetry: () => void;
   onClose: () => void;
+  /** The UWI of the well whose panel is open, marked in its row (F-456-8). */
+  picked?: string | null;
+  /** Opens the well's panel; the answer the row came from goes with it (F-456-8-D1-03). */
+  onPick?: (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement) => void;
 }) {
   const [chosen, setMode] = useState<TableMode>(all ? 'all' : 'view');
   const mode: TableMode = all ? chosen : 'view';
@@ -249,8 +255,22 @@ export function WellsTable({
                 const tag = WELL_STATUS_TAGS[w.statusClass];
                 const oil = oilMonth ? oilOf(w, oilMonth) : null;
                 return (
-                  <tr key={w.uwi}>
-                    <td className="mono">{w.uwi}</td>
+                  <tr key={w.uwi} aria-current={w.uwi === picked ? 'true' : undefined}>
+                    <td className="mono">
+                      {onPick ? (
+                        <button
+                          type="button"
+                          className="uwi-button mono"
+                          onClick={(e) => {
+                            onPick(w, body.answer, e.currentTarget);
+                          }}
+                        >
+                          {w.uwi}
+                        </button>
+                      ) : (
+                        w.uwi
+                      )}
+                    </td>
                     <td>
                       <span
                         className="status-tag"

@@ -1340,3 +1340,180 @@ p {
     width: auto;
   }
 }
+
+/* The well's panel (F-456-8; the board: a glass panel at the map's top right). */
+
+.well-panel {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 320px;
+  max-height: calc(100% - 72px);
+  overflow: auto;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  z-index: 11;
+}
+
+.well-panel > * {
+  /* In a short panel (a phone) the parts keep their height and the panel scrolls. */
+  flex-shrink: 0;
+}
+
+.well-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 8px 8px 16px;
+}
+
+.well-panel-title {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.well-panel-title h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.well-panel-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+.well-panel .panel-tabs {
+  margin-top: 8px;
+}
+
+.well-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 16px 12px;
+}
+
+.well-facts {
+  margin: 0;
+}
+
+.well-facts > div {
+  min-height: 32px;
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  align-items: center;
+  border-bottom: 1px solid var(--divider-on-glass);
+}
+
+.well-facts dt {
+  color: var(--text-quiet);
+}
+
+.well-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chart-title {
+  font-weight: 500;
+}
+
+.oil-chart {
+  height: 96px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.oil-slot {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.oil-bar {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--chart-bar);
+}
+
+.oil-bar.preliminary {
+  background: var(--chart-preliminary);
+  box-shadow: inset 0 0 0 1px var(--chart-preliminary-edge);
+}
+
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+.well-panel-actions {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px 16px;
+  margin-top: auto;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* The picked well's row in the table, as the board marks it. */
+.wells-table tbody tr[aria-current='true'] {
+  background: var(--line);
+}
+
+.wells-table tbody tr[aria-current='true'] td:first-child {
+  box-shadow: inset 3px 0 0 var(--selected);
+}
+
+.uwi-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line-strong);
+}
+
+.wells-table tbody tr[aria-current='true'] .uwi-button {
+  font-weight: 600;
+  text-decoration-color: var(--selected);
+}
+
+/* At phone width the well's panel takes the Layers place, which, with the layer's editor, is
+   hidden (and out of the tab order) while it is open (F-456-8-D1-04). */
+@media (max-width: 760px) {
+  .well-panel {
+    left: 8px;
+    right: 8px;
+    top: 8px;
+    bottom: 80px;
+    width: auto;
+    max-height: none;
+  }
+
+  .stage.has-well .layers-panel,
+  .stage.has-well .edit-layer {
+    display: none;
+  }
+}

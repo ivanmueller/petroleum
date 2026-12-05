@@ -24,11 +24,34 @@ export interface WellsMap {
   addSource(id: string, source: { type: 'geojson'; data: FeatureCollection }): void;
   getLayer(id: string): unknown;
   addLayer(layer: Record<string, unknown>): void;
+  setLayoutProperty(layer: string, name: string, value: unknown): void;
+}
+
+/** A click or a pointer on the wells' layer, as Mapbox gives it: the features under the pointer. */
+export interface LayerEvent {
+  features?: { properties?: Record<string, unknown> | null }[];
+}
+
+/** The part of Mapbox's map that picking a well uses (F-456-8). */
+export interface PickMap {
+  on(
+    type: 'click' | 'mouseenter' | 'mouseleave',
+    layer: string,
+    listener: (e: LayerEvent) => void,
+  ): unknown;
+  off(
+    type: 'click' | 'mouseenter' | 'mouseleave',
+    layer: string,
+    listener: (e: LayerEvent) => void,
+  ): unknown;
+  getCanvas(): { style: { cursor: string } };
 }
 
 /** What the base map hands the layers once it has loaded (map/BaseMap.tsx). */
 export interface LayerHost {
   gl: WellsMap;
+  /** Picking a well on the map (F-456-8). */
+  pick: PickMap;
   /** True while the current style is loaded and the map may be written to. */
   isStyled(): boolean;
   /** Called after each style load (a change of map type); returns the way to stop. */
@@ -64,8 +87,23 @@ export function toFeatures(wells: readonly WellRow[]): FeatureCollection {
   };
 }
 
-/** Draws these wells, replacing what was drawn; an empty list clears the map. */
-export function drawWells(map: WellsMap, wells: readonly WellRow[]): void {
+/** The picked well's mark is drawn larger, as the board draws it (F-456-8). */
+export const PICKED_SIZE = 1.6;
+
+/** The marks' size: the picked well's larger, every other well's as drawn. */
+export function iconSize(picked: string | null): unknown {
+  return picked === null ? 1 : ['case', ['==', ['get', 'uwi'], picked], PICKED_SIZE, 1];
+}
+
+/**
+ * Draws these wells, replacing what was drawn; an empty list clears the map. `picked` is the UWI
+ * of the well whose panel is open, drawn larger.
+ */
+export function drawWells(
+  map: WellsMap,
+  wells: readonly WellRow[],
+  picked: string | null = null,
+): void {
   for (const status of ST37_STATUS_CLASSES) {
     const id = markImageId(status);
     const image = MARKS.get(status);
@@ -87,8 +125,10 @@ export function drawWells(map: WellsMap, wells: readonly WellRow[]): void {
           ...ST37_STATUS_CLASSES.flatMap((s) => [s, markImageId(s)]),
           '',
         ],
+        'icon-size': iconSize(picked),
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
     });
+  else map.setLayoutProperty(WELLS_LAYER, 'icon-size', iconSize(picked));
 }

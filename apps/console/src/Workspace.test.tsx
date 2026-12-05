@@ -99,3 +99,89 @@ describe('the table in the workspace (F-456-7)', () => {
     expect(screen.queryByText('Loading the wells in view…')).toBeNull();
   });
 });
+
+describe('the well’s panel in the workspace (F-456-8)', () => {
+  const firstUwi = () => within(screen.getByRole('table')).getAllByRole('button')[0];
+
+  it('a UWI in the table opens the well’s panel, marks its row, and the heading takes the focus', async () => {
+    onShow(false);
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    const uwi = button.textContent;
+    await userEvent.click(button);
+    const panel = screen.getByRole('region', { name: uwi });
+    expect(panel).toBeVisible();
+    expect(within(panel).getByRole('heading', { name: uwi })).toHaveFocus();
+    expect(button.closest('tr')).toHaveAttribute('aria-current', 'true');
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
+  });
+
+  it('stays open when the Wells layer is switched off, until the person closes it (F-458’s lesson)', async () => {
+    onShow(false);
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('switch', { name: /Wells/ }));
+    expect(screen.getByRole('button', { name: 'Close the well' })).toBeVisible();
+  });
+
+  it('Close returns the focus to the UWI that opened it', async () => {
+    onShow(false);
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('button', { name: 'Close the well' }));
+    expect(screen.queryByRole('button', { name: 'Close the well' })).toBeNull();
+    expect(button).toHaveFocus();
+    expect(document.querySelector('.stage')).not.toHaveClass('has-well');
+  });
+
+  it('with the table closed and no map, Close goes to the note in the map’s place (F-456-8-D1-05)', async () => {
+    onShow(false);
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close the well' }));
+    expect(screen.getByText('The map cannot be shown: no map token.')).toHaveFocus();
+  });
+
+  it('without a map, Zoom to well is off and says why', async () => {
+    onShow(false);
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    const zoom = screen.getByRole('button', { name: 'Zoom to well' });
+    expect(zoom).toBeDisabled();
+    expect(zoom).toHaveAttribute('title', 'The map cannot be shown');
+  });
+
+  it('Open the record says the well’s page is not built', async () => {
+    onShow(false);
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('button', { name: 'Open the record' }));
+    expect(screen.getByRole('status')).toHaveTextContent('The well’s page is not built yet.');
+  });
+
+  it('picking another well replaces the panel, back on Overview', async () => {
+    onShow(false);
+    show();
+    const [a, b] = within(screen.getByRole('table')).getAllByRole('button');
+    if (!a || !b) throw new Error('no rows');
+    await userEvent.click(a);
+    await userEvent.click(screen.getByRole('tab', { name: 'Production' }));
+    await userEvent.click(b);
+    expect(screen.getByRole('heading', { name: b.textContent })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(a.closest('tr')).not.toHaveAttribute('aria-current');
+  });
+});
