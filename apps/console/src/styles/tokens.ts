@@ -177,6 +177,13 @@ export const GRID_SWATCH_EDGE = RAW.grey500;
 /** A well mark's two rings: the white ring and the thin black edge outside it. */
 export const WELL_MARK_RINGS = { inner: RAW.grey0, edge: RAW.grey950 } as const;
 
+/** A lit leg's ink, a surface dot's white edge, and the colour of a status not known (F-475-3). */
+export const WELL_LEG_COLOURS = {
+  ink: RAW.grey950,
+  edge: RAW.grey0,
+  unknown: RAW.grey500,
+} as const;
+
 /** The Light base map's own colours, set on Mapbox's Light style (map/baseMap.ts). */
 export const BASE_MAP_LIGHT = {
   land: RAW.mapLand,

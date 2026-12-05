@@ -11,6 +11,7 @@ import { LayerMenu } from './LayerMenu';
 import { applyFilters, isEmpty, type WellFilter } from './filters';
 import { count, day, month, unit } from './format';
 import { StatusMark, wellsDate } from './legendParts';
+import type { LegsSummary, WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
 export { menuPlace } from './LayerMenu';
@@ -33,7 +34,12 @@ function Legend({
   madeUp,
   received,
   onRetry,
+  display,
+  legs,
 }: {
+  display: WellsDisplay;
+  /** What the legs came to when drawn (F-475-3), or null. */
+  legs: LegsSummary | null;
   /** With a ready answer, `wells` holds the wells the filters let through. */
   state: WellsState;
   madeUp: boolean;
@@ -65,6 +71,11 @@ function Legend({
             </button>
           </p>
         )}
+        {state.phase === 'ready' && display.showAs === 'legs' && legs && legs.omitted > 0 && (
+          <p className="small quiet">
+            Legs are drawn for the first wells loaded; {count(legs.omitted)} are shown as dots.
+          </p>
+        )}
         {state.phase === 'ready' && (
           <ul className="legend-rows" aria-label="Wells by status, in view">
             {statusCounts(state.wells).map(({ status, count: n }) => (
@@ -74,6 +85,13 @@ function Legend({
                 <span className="num quiet">{count(n)}</span>
               </li>
             ))}
+            {display.showAs === 'legs' && display.planned && legs && legs.planned > 0 && (
+              <li>
+                <span className="planned-swatch" aria-hidden="true" />
+                <span>Planned line</span>
+                <span className="num quiet">{count(legs.planned)}</span>
+              </li>
+            )}
           </ul>
         )}
       </div>
@@ -260,7 +278,14 @@ export function LayersPanel({
   landSales,
   tab: shownTab,
   onTab,
+  display,
+  onDisplay,
+  legs,
 }: {
+  /** How the wells are drawn (F-475-3), its change, and what the legs came to. */
+  display: WellsDisplay;
+  onDisplay: (next: WellsDisplay) => void;
+  legs: LegsSummary | null;
   state: WellsState;
   madeUp: boolean;
   oilMonth: OilMonth | undefined;
@@ -350,6 +375,8 @@ export function LayersPanel({
               madeUp={madeUp}
               received={state.phase === 'ready' && narrowed ? state.wells.length : null}
               onRetry={onRetry}
+              display={display}
+              legs={legs}
             />
             <LandSalesLegend layer={landSales} />
             <PipelinesLegend layer={pipelines} />
@@ -392,6 +419,8 @@ export function LayersPanel({
           filters={filters}
           onFilters={onFilters}
           layerOperators={layerOperators}
+          display={display}
+          onDisplay={onDisplay}
           onNotBuilt={onNotBuilt}
           onClose={() => {
             closed.current = true;

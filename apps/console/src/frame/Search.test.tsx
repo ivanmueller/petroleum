@@ -20,6 +20,9 @@ const well = (n: number, over: Partial<WellRow> = {}): WellRow => ({
   path: null,
   fieldName: null,
   poolName: null,
+  bottom: null,
+  plannedBottom: null,
+  poolCode: null,
   ...over,
 });
 

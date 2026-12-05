@@ -15,6 +15,9 @@ const well = (uwi: string, patch: Partial<WellRow> = {}): WellRow => ({
   path: null,
   fieldName: null,
   poolName: null,
+  bottom: null,
+  plannedBottom: null,
+  poolCode: null,
   ...patch,
 });
 

@@ -7,6 +7,7 @@ import type { WellRow } from './answer';
 import type { WellFilter } from './filters';
 import { LayersPanel } from './LayersPanel';
 import { MADE_UP_SOURCE_META } from './madeUp';
+import { DEFAULT_DISPLAY, type LegsSummary, type WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
 const well = (uwi: string, over: Partial<WellRow> = {}): WellRow => ({
@@ -21,6 +22,9 @@ const well = (uwi: string, over: Partial<WellRow> = {}): WellRow => ({
   path: null,
   fieldName: null,
   poolName: null,
+  bottom: null,
+  plannedBottom: null,
+  poolCode: null,
   ...over,
 });
 
@@ -45,7 +49,13 @@ function Harness({
   seen,
   layerOperators,
   onViewData,
+  legs = null,
+  seenDisplay,
+  initialDisplay = DEFAULT_DISPLAY,
 }: {
+  initialDisplay?: WellsDisplay;
+  legs?: LegsSummary | null;
+  seenDisplay?: (d: WellsDisplay) => void;
   state: WellsState;
   initial?: WellFilter[];
   onNotBuilt?: (t: string) => void;
@@ -54,8 +64,15 @@ function Harness({
   onViewData?: (opener: HTMLElement | null) => void;
 }) {
   const [filters, setFilters] = useState<WellFilter[]>(initial);
+  const [display, setDisplay] = useState<WellsDisplay>(initialDisplay);
   return (
     <LayersPanel
+      display={display}
+      onDisplay={(d) => {
+        seenDisplay?.(d);
+        setDisplay(d);
+      }}
+      legs={legs}
       state={state}
       madeUp
       oilMonth={undefined}
@@ -322,5 +339,89 @@ describe('the layer’s editor (F-456-6)', () => {
     expect(within(region()).getByText(/\(made up\)$/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
     expect(within(region()).getByText(/\(made up\)$/)).toBeVisible();
+  });
+});
+
+describe('how the wells are drawn (F-475-3)', () => {
+  const open = async (props: Parameters<typeof Harness>[0]) => {
+    const user = userEvent.setup();
+    render(<Harness {...props} />);
+    await user.click(screen.getByRole('tab', { name: 'Layers' }));
+    await user.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    return user;
+  };
+
+  it('offers Dots and Legs, Dots chosen, and the Planned lines switch only under Legs', async () => {
+    const seen = vi.fn();
+    const user = await open({ state: ready([well('a')]), seenDisplay: seen });
+    expect(screen.getByRole('button', { name: 'Dots' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Legs' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('switch', { name: 'Planned lines' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Legs' }));
+    expect(seen).toHaveBeenLastCalledWith({ showAs: 'legs', planned: true });
+    expect(screen.getByRole('button', { name: 'Legs' })).toHaveAttribute('aria-pressed', 'true');
+    const planned = screen.getByRole('switch', { name: 'Planned lines' });
+    expect(planned).toHaveAttribute('aria-checked', 'true');
+    await user.click(planned);
+    expect(seen).toHaveBeenLastCalledWith({ showAs: 'legs', planned: false });
+    expect(screen.getByRole('switch', { name: 'Planned lines' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    await user.click(screen.getByRole('button', { name: 'Dots' }));
+    expect(seen).toHaveBeenLastCalledWith({ showAs: 'dots', planned: false });
+    expect(screen.queryByRole('switch', { name: 'Planned lines' })).toBeNull();
+  });
+
+  it('the legend names a planned line by its geometry, only under Legs with the switch on', () => {
+    const wells = [well('a', { statusClass: 'drilling' })];
+    const legs = { paths: 0, planned: 1_234, omitted: 0 };
+    const { unmount } = render(<Harness state={ready(wells)} legs={legs} />);
+    expect(screen.queryByText('Planned line')).toBeNull();
+    unmount();
+    render(
+      <Harness
+        state={ready(wells)}
+        legs={legs}
+        initialDisplay={{ showAs: 'legs', planned: true }}
+      />,
+    );
+    expect(screen.getByText('Planned line')).toBeInTheDocument();
+    expect(screen.getByText('1,234')).toBeInTheDocument();
+    // It says nothing of the well's status: a drilling well may have a plan (D1-04).
+    expect(screen.queryByText(/not drilled yet/i)).toBeNull();
+  });
+
+  it('no planned line is listed with Planned lines off or none drawn', () => {
+    const wells = [well('a')];
+    const { unmount } = render(
+      <Harness
+        state={ready(wells)}
+        legs={{ paths: 1, planned: 0, omitted: 0 }}
+        initialDisplay={{ showAs: 'legs', planned: true }}
+      />,
+    );
+    expect(screen.queryByText('Planned line')).toBeNull();
+    unmount();
+    render(
+      <Harness
+        state={ready(wells)}
+        legs={{ paths: 1, planned: 4, omitted: 0 }}
+        initialDisplay={{ showAs: 'legs', planned: false }}
+      />,
+    );
+    expect(screen.queryByText('Planned line')).toBeNull();
+  });
+
+  it('says so when the budget left legs as dots', () => {
+    render(
+      <Harness
+        state={ready([well('a')])}
+        legs={{ paths: 5, planned: 0, omitted: 2 }}
+        initialDisplay={{ showAs: 'legs', planned: true }}
+      />,
+    );
+    expect(screen.getByText(/2 are shown as dots/)).toBeInTheDocument();
   });
 });

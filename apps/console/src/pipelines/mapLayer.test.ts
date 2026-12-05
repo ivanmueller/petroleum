@@ -40,11 +40,15 @@ describe('the pipelines on the map (F-456-10)', () => {
     const first = new FakeHost();
     drawWells(first.gl, []);
     drawPipelines(first.gl, [LINE]);
-    expect(first.order).toEqual([PIPELINES_LAYER, WELLS_LAYER]);
+    expect(first.order.slice(0, 2)).toEqual([PIPELINES_LAYER, WELLS_LAYER]);
+    // Every layer of the wells, the legs' and the lit leg's too, is above the pipelines.
+    expect(first.order.every((id) => id === PIPELINES_LAYER || id.startsWith('wells-'))).toBe(true);
+    expect(first.order.filter((id) => id !== PIPELINES_LAYER)).toHaveLength(first.order.length - 1);
     const second = new FakeHost();
     drawPipelines(second.gl, [LINE]);
     drawWells(second.gl, []);
-    expect(second.order).toEqual([PIPELINES_LAYER, WELLS_LAYER]);
+    expect(second.order.slice(0, 2)).toEqual([PIPELINES_LAYER, WELLS_LAYER]);
+    expect(second.order.indexOf(PIPELINES_LAYER)).toBe(0);
   });
 
   it('an empty list clears the lines and adds no second layer', () => {

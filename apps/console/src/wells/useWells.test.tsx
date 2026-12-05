@@ -4,7 +4,13 @@ import { describe, expect, it } from 'vitest';
 import type { Box, WellRow, WellsAnswer, WellsSource } from './answer';
 import type { WellFilter } from './filters';
 import { MADE_UP_SOURCE_META } from './madeUp';
-import { WELLS_SOURCE, type LayerHost, type WellsMap } from './mapLayer';
+import {
+  WELLS_LAYER,
+  WELLS_SOURCE,
+  type LayerHost,
+  type WellsDisplay,
+  type WellsMap,
+} from './mapLayer';
 import { mergeAnswers, useWells } from './useWells';
 
 const well = (uwi: string, lon = -114): WellRow => ({
@@ -19,6 +25,9 @@ const well = (uwi: string, lon = -114): WellRow => ({
   path: null,
   fieldName: null,
   poolName: null,
+  bottom: null,
+  plannedBottom: null,
+  poolCode: null,
 });
 
 const answer = (wells: WellRow[], truncated = false): WellsAnswer => ({
@@ -37,6 +46,8 @@ class FakeHost implements LayerHost {
   images = new Set<string>();
   data: { features: unknown[] } | null = null;
   layer = false;
+  layers = new Set<string>();
+  others = new Map<string, { features: unknown[] }>();
   /** The marks' size as last set (F-456-8). */
   size: unknown = null;
   pick: LayerHost['pick'] = {
@@ -60,24 +71,37 @@ class FakeHost implements LayerHost {
       this.images.add(id);
     },
     getSource: (id) =>
-      id === WELLS_SOURCE && this.data
-        ? {
-            setData: (d: { features: unknown[] }) => {
-              this.data = d;
-            },
-          }
-        : undefined,
-    addSource: (_id, s) => {
-      this.data = s.data as { features: unknown[] };
+      id === WELLS_SOURCE
+        ? this.data
+          ? {
+              setData: (d: { features: unknown[] }) => {
+                this.data = d;
+              },
+            }
+          : undefined
+        : this.others.has(id)
+          ? {
+              setData: (d: { features: unknown[] }) => {
+                this.others.set(id, d);
+              },
+            }
+          : undefined,
+    addSource: (id, s) => {
+      if (id === WELLS_SOURCE) this.data = s.data as { features: unknown[] };
+      else this.others.set(id, s.data as { features: unknown[] });
     },
-    getLayer: () => (this.layer ? {} : undefined),
+    getLayer: (id: string) => (this.layers.has(id) ? {} : undefined),
     addLayer: (layer) => {
+      this.layers.add(layer.id as string);
       this.layer = true;
-      this.size = (layer.layout as Record<string, unknown>)['icon-size'];
+      if (layer.id === WELLS_LAYER)
+        this.size = (layer.layout as Record<string, unknown>)['icon-size'];
     },
-    setLayoutProperty: (_layer, _name, value) => {
-      this.size = value;
+    setLayoutProperty: (layer, name, value) => {
+      if (layer === WELLS_LAYER && name === 'icon-size') this.size = value;
     },
+    setFilter: () => undefined,
+    setPaintProperty: () => undefined,
   };
   isStyled = () => this.styled;
   onStyled(l: () => void) {
@@ -96,6 +120,8 @@ class FakeHost implements LayerHost {
     this.images.clear();
     this.data = null;
     this.layer = false;
+    this.layers.clear();
+    this.others.clear();
   }
   styleLoaded() {
     this.styled = true;
@@ -148,7 +174,7 @@ describe('what the wells layer keeps (the plan’s one rule)', () => {
     await flush();
     expect(result.current.state.phase).toBe('ready');
     expect(host.drawn()).toBe(2);
-    expect(host.images.size).toBe(7);
+    expect(host.images.size).toBe(8); // the seven marks and the lit leg’s square
   });
 
   it('a move clears the view before at once, and its late answer is never drawn (D1-01)', async () => {
@@ -391,5 +417,43 @@ describe('the picked well on the map (F-456-8)', () => {
       host.styleLoaded();
     });
     expect(host.size).toEqual(['case', ['==', ['get', 'uwi'], 'a'], 1.6, 1]);
+  });
+});
+
+describe('how the wells are drawn (F-475-3)', () => {
+  it('a change of the way redraws from memory and asks for nothing', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { result, rerender } = renderHook(
+      ({ display }: { display: WellsDisplay }) => useWells(host, source, true, [], null, display),
+      { initialProps: { display: { showAs: 'dots', planned: true } } },
+    );
+    asked[0]?.resolve(answer([well('a'), well('b')]));
+    await flush();
+    expect(host.drawn()).toBe(2);
+    expect(result.current.legs).toEqual({ paths: 0, planned: 0, omitted: 0 });
+    rerender({ display: { showAs: 'legs', planned: true } });
+    // The dots layer's source is emptied and the legs source holds a dot per well.
+    expect(host.drawn()).toBe(0);
+    expect(host.others.get('wells-legs')?.features).toHaveLength(2);
+    expect(asked).toHaveLength(1);
+    rerender({ display: { showAs: 'dots', planned: true } });
+    expect(host.drawn()).toBe(2);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('the legs’ summary is dropped when the layer goes off', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const display: WellsDisplay = { showAs: 'legs', planned: true };
+    const { result, rerender } = renderHook(
+      ({ on }: { on: boolean }) => useWells(host, source, on, [], null, display),
+      { initialProps: { on: true } },
+    );
+    asked[0]?.resolve(answer([well('a')]));
+    await flush();
+    expect(result.current.legs).not.toBeNull();
+    rerender({ on: false });
+    expect(result.current.legs).toBeNull();
   });
 });

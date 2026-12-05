@@ -102,3 +102,26 @@ export function drawMark(status: St37StatusClass): MarkImage {
 export const MARKS: ReadonlyMap<St37StatusClass, MarkImage> = new Map(
   ST37_STATUS_CLASSES.map((s) => [s, drawMark(s)]),
 );
+
+/** The id of the square that marks a lit leg's surface hole (F-475-3). */
+export const SQUARE_IMAGE_ID = 'well-surface-square';
+
+/** An 11-unit black square with a white edge, as the old map's lit surface hole. */
+export function drawSquare(): MarkImage {
+  const size = 11 * MARK_PIXEL_RATIO;
+  const edge = 1.5 * MARK_PIXEL_RATIO;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y += 1)
+    for (let x = 0; x < size; x += 1) {
+      const i = (y * size + x) * 4;
+      const rim = x < edge || y < edge || x >= size - edge || y >= size - edge;
+      const v = rim ? 255 : 17;
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  return { width: size, height: size, data };
+}
+
+export const SQUARE: MarkImage = drawSquare();

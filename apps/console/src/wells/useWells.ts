@@ -15,6 +15,9 @@
 //   redraws from memory and asks for nothing; they never reach a request. The state keeps every
 //   drawable well of the answer, and the panel filters them with the same function, so the map
 //   and the legend cannot disagree.
+// - How the wells are drawn (F-475-3: dots or legs, planned lines) is a setting like the filters: a
+//   change redraws from memory and asks for nothing. What the legs came to (planned lines drawn,
+//   legs left to their dots by the vertex budget) is kept for the legend and cleared with the points.
 // - The picked well (F-456-8) is drawn larger; a change of it redraws from memory, asking for
 //   nothing.
 
@@ -24,7 +27,13 @@ import { WELLS_LIMIT, type WellRow, type WellsAnswer, type WellsSource } from '.
 import { viewBoxes } from './box';
 import { drawable } from './counts';
 import { applyFilters, type WellFilter } from './filters';
-import { drawWells, type LayerHost } from './mapLayer';
+import {
+  DEFAULT_DISPLAY,
+  drawWells,
+  type LayerHost,
+  type LegsSummary,
+  type WellsDisplay,
+} from './mapLayer';
 
 export type WellsState =
   | { phase: 'off' }
@@ -68,9 +77,11 @@ export function useWells(
   on: boolean,
   filters: readonly WellFilter[] = NO_FILTERS,
   picked: string | null = null,
+  display: WellsDisplay = DEFAULT_DISPLAY,
 ) {
   const [state, setState] = useState<WellsState>({ phase: on ? 'no-map' : 'off' });
   const [attempt, setAttempt] = useState(0);
+  const [legs, setLegs] = useState<LegsSummary | null>(null);
   const retry = useCallback(() => {
     setAttempt((n) => n + 1);
   }, []);
@@ -78,16 +89,19 @@ export function useWells(
   const filtersRef = useRef(filters);
   const repaint = useRef<(() => void) | null>(null);
   const pickedRef = useRef(picked);
+  const displayRef = useRef(display);
   useEffect(() => {
     filtersRef.current = filters;
     pickedRef.current = picked;
+    displayRef.current = display;
     repaint.current?.();
-  }, [filters, picked]);
+  }, [filters, picked, display]);
 
   useEffect(() => {
     if (!on) {
       setState({ phase: 'off' });
-      if (host?.isStyled()) drawWells(host.gl, []);
+      setLegs(null);
+      if (host?.isStyled()) drawWells(host.gl, [], null, displayRef.current);
       return;
     }
     if (!host) {
@@ -98,8 +112,18 @@ export function useWells(
     let controller: AbortController | null = null;
     let shown: WellRow[] = [];
     const paint = () => {
-      if (host.isStyled())
-        drawWells(host.gl, applyFilters(filtersRef.current, shown), pickedRef.current);
+      if (!host.isStyled()) return;
+      const made = drawWells(
+        host.gl,
+        applyFilters(filtersRef.current, shown),
+        pickedRef.current,
+        displayRef.current,
+      );
+      setLegs((prev) =>
+        prev?.paths === made.paths && prev.planned === made.planned && prev.omitted === made.omitted
+          ? prev
+          : made,
+      );
     };
     repaint.current = paint;
     const ask = () => {
@@ -155,9 +179,9 @@ export function useWells(
       controller?.abort();
       host.gl.off('moveend', ask);
       stopStyled();
-      if (host.isStyled()) drawWells(host.gl, []);
+      if (host.isStyled()) drawWells(host.gl, [], null, displayRef.current);
     };
   }, [host, source, on, attempt]);
 
-  return { state, retry };
+  return { state, retry, legs };
 }

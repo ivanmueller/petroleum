@@ -23,6 +23,12 @@ export interface WellRow {
   totalDepthM: number | null;
   surface: [number, number] | null;
   path: [number, number][] | null;
+  /** The bottom hole the publisher gives, or null: a marker presented as one is drawn here only. */
+  bottom: [number, number] | null;
+  /** Where a well with no drilled path is planned to end, or null: never a line to nowhere. */
+  plannedBottom: [number, number] | null;
+  /** The pool's code, which with `poolName` names the pool (F-475-5); null when not given. */
+  poolCode: number | null;
   fieldName: string | null;
   poolName: string | null;
 }

@@ -23,6 +23,8 @@ describe('the open workspaces', () => {
       name: UNTITLED,
       saved: false,
       wellsOn: false,
+      wellsShowAs: 'dots',
+      wellsPlanned: true,
       pipesOn: false,
       salesOn: false,
       filters: [],
@@ -108,6 +110,20 @@ describe('the open workspaces', () => {
     s = editLayers(s, (w) => ({ pipesOn: !w.pipesOn }));
     expect(activeOf(s)).toMatchObject({ pipesOn: true, saved: false });
     expect(s.list[0]?.saved).toBe(true);
+  });
+
+  it('how the wells are drawn is kept with the workspace, and a change of it is not saved (F-475-3)', () => {
+    let s = saveWorkspace(addWorkspace(saveWorkspace(initialWorkspaces())));
+    s = editLayers(s, () => ({ wellsShowAs: 'legs' }));
+    expect(activeOf(s)).toMatchObject({ wellsShowAs: 'legs', wellsPlanned: true, saved: false });
+    expect(s.list[0]).toMatchObject({ wellsShowAs: 'dots', saved: true });
+    const saved = saveWorkspace(s);
+    expect(activeOf(editLayers(saved, () => ({ wellsPlanned: false })))).toMatchObject({
+      wellsPlanned: false,
+      saved: false,
+    });
+    // A new workspace starts with the defaults, whatever the one in force chose.
+    expect(activeOf(addWorkspace(s))).toMatchObject({ wellsShowAs: 'dots', wellsPlanned: true });
   });
 
   it('a change that changes nothing keeps it saved', () => {

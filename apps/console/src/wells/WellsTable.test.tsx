@@ -21,6 +21,9 @@ const well = (uwi: string, over: Partial<WellRow> = {}): WellRow => ({
   path: null,
   fieldName: null,
   poolName: null,
+  bottom: null,
+  plannedBottom: null,
+  poolCode: null,
   ...over,
 });
 

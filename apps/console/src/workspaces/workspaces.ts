@@ -5,12 +5,17 @@
 
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
+import type { ShowAs } from '../wells/mapLayer';
 import type { PickedWell } from '../wells/WellPanel';
 
 /** A workspace's layers: what Save keeps, and what a change of marks as not saved. */
 export interface WorkspaceLayers {
   wellsOn: boolean;
   filters: WellFilter[];
+  /** How the wells are drawn (F-475-3): a dot each, or each leg's line. */
+  wellsShowAs: ShowAs;
+  /** Under Legs, the planned lines. */
+  wellsPlanned: boolean;
   pipesOn: boolean;
   salesOn: boolean;
 }
@@ -51,6 +56,8 @@ function open(next: number, layers: WorkspaceLayers): OpenWorkspace {
 const NEW_LAYERS: WorkspaceLayers = {
   wellsOn: false,
   filters: [],
+  wellsShowAs: 'dots',
+  wellsPlanned: true,
   pipesOn: false,
   salesOn: false,
 };
@@ -98,6 +105,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
   return (
     a.wellsOn === b.wellsOn &&
     a.filters === b.filters &&
+    a.wellsShowAs === b.wellsShowAs &&
+    a.wellsPlanned === b.wellsPlanned &&
     a.pipesOn === b.pipesOn &&
     a.salesOn === b.salesOn
   );

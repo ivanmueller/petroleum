@@ -82,6 +82,7 @@ function generate(): { wells: WellRow[]; oil: Map<string, number | null> } {
       st === 'licensed'
         ? null
         : `${String(year)}-${pad(1 + Math.floor(next() * 12), 2)}-${pad(1 + Math.floor(next() * 28), 2)}`;
+    let pool: (typeof POOLS)[number];
     wells.push({
       uwi,
       licenceNumber: `X${pad(10_000 + i, 6)}`,
@@ -92,14 +93,66 @@ function generate(): { wells: WellRow[]; oil: Map<string, number | null> } {
       totalDepthM: st === 'licensed' ? null : Math.round(600 + next() * 3400),
       surface: [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5],
       path: null,
+      bottom: null,
+      plannedBottom: null,
       fieldName: pick(FIELDS),
-      poolName: pick(POOLS),
+      // The pool is picked here, in the order of the first build, so no other value moves.
+      poolName: (pool = pick(POOLS)),
+      poolCode: POOLS.indexOf(pool) + 1001,
     });
     // A line for every well: oil where it produces, one in ten of those unknown to show an
     // incomplete total; none reported (0) for every other well.
     oil.set(uwi, st === 'producing' ? (next() < 0.1 ? null : Math.round(20 + next() * 480)) : 0);
   }
+  addLegs(wells);
   return { wells, oil };
+}
+
+const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
+
+/**
+ * Legs for the made-up wells (F-475-3), from a generator of their own so no other value of a row
+ * moves. Most wells with a drilled history get a bent path of four vertices a few kilometres long
+ * and its bottom hole; a licensed or drilling well has no path and, mostly, a planned bottom hole
+ * well over 300 m from its surface hole (the loader's rule, `st37NeedsPlan`); a well with a plan is
+ * never given a path. Invented geometry only.
+ */
+function addLegs(wells: WellRow[]): void {
+  const next = seeded(9001);
+  wells.forEach((w, i) => {
+    const at = w.surface;
+    if (!at) return;
+    const angle = next() * 2 * Math.PI;
+    const reach = 0.012 + next() * 0.04;
+    const bend = (next() - 0.5) * 1.2;
+    const pending = w.statusClass === 'licensed' || w.statusClass === 'drilling';
+    const end: [number, number] = [
+      round5(at[0] + Math.cos(angle) * reach * 1.6),
+      round5(at[1] + Math.sin(angle) * reach),
+    ];
+    if (pending) {
+      // One in five of them has no plan to show.
+      if (i % 5 !== 0) w.plannedBottom = end;
+      return;
+    }
+    if (i % 4 === 0) return;
+    const turn = angle + bend;
+    const mid: [number, number] = [
+      round5(at[0] + Math.cos(angle) * reach * 0.8),
+      round5(at[1] + Math.sin(angle) * reach * 0.5),
+    ];
+    const last: [number, number] = [
+      round5(mid[0] + Math.cos(turn) * reach * 0.8),
+      round5(mid[1] + Math.sin(turn) * reach * 0.5),
+    ];
+    w.path = [
+      at,
+      [round5(at[0] + (mid[0] - at[0]) * 0.5), round5(at[1] + (mid[1] - at[1]) * 0.5)],
+      mid,
+      last,
+    ];
+    w.bottom = last;
+  });
 }
 
 const MADE_UP = generate();
