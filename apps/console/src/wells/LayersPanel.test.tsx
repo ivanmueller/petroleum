@@ -247,4 +247,24 @@ describe('the layer’s editor (F-456-6)', () => {
     expect(screen.queryByRole('region', { name: 'Wells' })).toBeNull();
     expect(screen.getByRole('button', { name: 'More for Wells' })).toHaveFocus();
   });
+
+  it('with another filter on, the spud count names what it is of (F-456-6-R1-01)', async () => {
+    render(<Harness state={ready()} initial={[{ kind: 'status', values: ['suspended'] }]} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Spud date/ }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'From' }), '2020');
+    // b and c are suspended; only b has a real spud date of 2020 or later.
+    expect(screen.getByText(/1 of 2\s+wells that pass the other filters\./)).toBeVisible();
+    expect(screen.getByText('Counts are of the wells that pass the other filters.')).toBeVisible();
+  });
+
+  it('every page of the editor keeps the date and the made-up label (F-456-6-R1-02)', async () => {
+    render(<Harness state={ready()} initial={[{ kind: 'status', values: [] }]} />);
+    await openEditor();
+    const region = () => screen.getByRole('region', { name: /Wells|Status/ });
+    expect(within(region()).getByText(/\(made up\)$/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    expect(within(region()).getByText(/\(made up\)$/)).toBeVisible();
+  });
 });

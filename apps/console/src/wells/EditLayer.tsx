@@ -13,6 +13,7 @@ import {
   emptyFilter,
   fieldName,
   filterText,
+  isEmpty,
   operatorOptions,
   poolFor,
   removeFilter,
@@ -76,6 +77,8 @@ export function EditLayer({
   };
 
   const status = ready ? (ready.truncated ? CUT : null) : NOT_READY;
+  /** True when another filter narrows the wells a page's counts are taken over. */
+  const others = (kind: FilterKind) => filters.some((f) => f.kind !== kind && !isEmpty(f));
   const title = page === 'layer' ? 'Wells' : page === 'add' ? 'Add a filter' : fieldName(page);
 
   return (
@@ -153,9 +156,6 @@ export function EditLayer({
                 Add a filter
               </button>
             </div>
-            {state.phase === 'ready' && (
-              <span className="small quiet">{wellsDate(state, madeUp)}</span>
-            )}
           </>
         )}
 
@@ -184,10 +184,14 @@ export function EditLayer({
         {filter && (
           <>
             {status && <p className="small quiet">{status}</p>}
+            {ready && others(filter.kind) && (
+              <p className="small quiet">Counts are of the wells that pass the other filters.</p>
+            )}
             {filter.kind === 'spud' ? (
               <SpudPage
                 filter={filter}
                 pool={ready ? poolFor('spud', filters, wells) : null}
+                narrowed={others('spud')}
                 years={yearOptions(thisYear, wells, [filter.from, filter.to])}
                 onChange={(f) => {
                   onFilters(setFilter(filters, f));
@@ -230,6 +234,10 @@ export function EditLayer({
             </button>
           </>
         )}
+        {/* The date and the made-up label stay beside every count (F-456-6-R1-02). */}
+        {state.phase === 'ready' && page !== 'add' && (
+          <span className="small quiet">{wellsDate(state, madeUp)}</span>
+        )}
       </div>
     </section>
   );
@@ -238,12 +246,15 @@ export function EditLayer({
 function SpudPage({
   filter,
   pool,
+  narrowed,
   years,
   onChange,
 }: {
   filter: Extract<WellFilter, { kind: 'spud' }>;
   /** The wells the other filters let through, or null while no answer is held. */
   pool: readonly WellRow[] | null;
+  /** Another filter narrows the pool, so it is not every well received (F-456-6-R1-01). */
+  narrowed: boolean;
   years: number[];
   onChange: (f: WellFilter) => void;
 }) {
@@ -283,7 +294,8 @@ function SpudPage({
       )}
       {n && (
         <p className="small quiet num">
-          {count(n.kept)} of {count(n.of)} wells received.{' '}
+          {count(n.kept)} of {count(n.of)}{' '}
+          {narrowed ? 'wells that pass the other filters.' : 'wells received.'}{' '}
           {n.noYear > 0 &&
             `${count(n.noYear)} have no spud date (a well not yet drilled has none), so a year leaves them out.`}
         </p>
