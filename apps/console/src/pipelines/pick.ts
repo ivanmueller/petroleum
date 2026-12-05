@@ -6,6 +6,7 @@
 
 import { useEffect, useRef } from 'react';
 
+import { setHover } from '../map/hover';
 import { WELLS_LAYER, type LayerEvent, type LayerHost } from '../wells/mapLayer';
 import { PIPELINES_LAYER } from './mapLayer';
 
@@ -35,10 +36,10 @@ export function usePickSegment(host: LayerHost | null, onPick: (id: number) => v
       if (id !== null) latest.current(id);
     };
     const enter = () => {
-      pick.getCanvas().style.cursor = 'pointer';
+      setHover(pick.getCanvas(), PIPELINES_LAYER, true);
     };
     const leave = () => {
-      pick.getCanvas().style.cursor = '';
+      setHover(pick.getCanvas(), PIPELINES_LAYER, false);
     };
     pick.on('click', PIPELINES_LAYER, click);
     pick.on('mouseenter', PIPELINES_LAYER, enter);

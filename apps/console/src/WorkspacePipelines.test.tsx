@@ -170,13 +170,18 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     expect(screen.queryByRole('region', { name: line.line })).toBeNull();
   });
 
-  it('kept when the layer is switched off, until closed', async () => {
+  it('kept when the layer is switched off, with its load’s date, until closed (F-456-10-R1-01)', async () => {
     show();
     const line = await switchOn();
     clickLine(line.id);
     await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('switch', { name: 'Show Pipelines' }));
-    expect(screen.getByRole('region', { name: line.line })).toBeVisible();
+    const panel = screen.getByRole('region', { name: line.line });
+    expect(panel).toBeVisible();
+    // Its date stays with it, the layer's row and legend no longer showing it (F-456-10-R1-01).
+    expect(
+      within(panel).getByText('File of 15 Jan 2026, loaded 16 Jan 2026 (made up)'),
+    ).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Close the segment' }));
     expect(screen.queryByRole('region', { name: line.line })).toBeNull();
   });

@@ -7,6 +7,7 @@ import { useRef } from 'react';
 
 import { day, dayOf } from '../wells/format';
 import { LayerMenu } from '../wells/LayerMenu';
+import type { PipelineLoad } from './answer';
 import type { PipelinesState } from './usePipelines';
 
 /** What the workspace hands the Layers panel for the Pipelines layer. */
@@ -18,14 +19,19 @@ export interface PipelinesLayer {
   onRetry: () => void;
 }
 
+/** A load's date line: the publisher's file and the load, named apart. */
+export function loadDate(load: PipelineLoad, madeUp: boolean): string {
+  const { fileDate, loadedAt } = load;
+  const loaded = `loaded ${dayOf(loadedAt)}`;
+  const line = fileDate ? `File of ${day(fileDate)}, ${loaded}` : `Loaded ${dayOf(loadedAt)}`;
+  return madeUp ? `${line} (made up)` : line;
+}
+
 /** The layer's date line, from its load; null when there is no answer to date it. */
 export function pipelinesDate(state: PipelinesState, madeUp: boolean): string | null {
   if (state.phase !== 'ready') return null;
   if (state.load === null) return 'No pipeline was loaded';
-  const { fileDate, loadedAt } = state.load;
-  const loaded = `loaded ${dayOf(loadedAt)}`;
-  const line = fileDate ? `File of ${day(fileDate)}, ${loaded}` : `Loaded ${dayOf(loadedAt)}`;
-  return madeUp ? `${line} (made up)` : line;
+  return loadDate(state.load, madeUp);
 }
 
 function waiting(state: PipelinesState): string | null {

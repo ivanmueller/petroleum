@@ -7,6 +7,8 @@
 import type { RefObject } from 'react';
 
 import { Icon, PATHS } from '../frame/icons';
+import type { PipelineLoad } from './answer';
+import { loadDate } from './LayerParts';
 
 /** The picked segment, as the map's answer gave it. */
 export interface PickedSegment {
@@ -14,6 +16,8 @@ export interface PickedSegment {
   /** Its licence and line ("X1234-1"). */
   line: string;
   madeUp: boolean;
+  /** The load the line was drawn from: its date stays with it (F-456-10-R1-01). */
+  load: PipelineLoad;
 }
 
 export function SegmentPanel({
@@ -46,6 +50,7 @@ export function SegmentPanel({
           <h2 id="segment-panel-title" className="mono" ref={headingRef} tabIndex={-1}>
             {picked.line}
           </h2>
+          <span className="small quiet">{loadDate(picked.load, picked.madeUp)}</span>
         </div>
         <button type="button" className="ib" aria-label="Close the segment" onClick={onClose}>
           <Icon d={PATHS.close} size={14} box={10} />

@@ -190,13 +190,18 @@ export function Workspace({
   // A click on a line opens only a segment among the lines held for the view (F-456-10).
   const pickSegment = useCallback(
     (id: number) => {
-      const line =
-        pipelines.state.phase === 'ready' ? pipelines.state.lines.find((l) => l.id === id) : null;
-      if (!line) return;
+      const held = pipelines.state.phase === 'ready' ? pipelines.state : null;
+      const line = held?.lines.find((l) => l.id === id);
+      if (!held?.load || !line) return;
       panelOpener.current = null;
       setEditorLast(false);
       setPicked(null);
-      setSegment({ id: line.id, line: line.line, madeUp: pipelinesSource.madeUp });
+      setSegment({
+        id: line.id,
+        line: line.line,
+        madeUp: pipelinesSource.madeUp,
+        load: held.load,
+      });
       setFocusPanel((n) => n + 1);
     },
     [pipelines.state, pipelinesSource],

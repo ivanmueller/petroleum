@@ -54,3 +54,20 @@ describe('picking a pipeline segment on the map (F-456-10)', () => {
     expect(host.pickListeners.size).toBe(0);
   });
 });
+
+describe('the pointer over the wells and the pipelines together (F-456-10-R1-02)', () => {
+  it('leaving a well’s mark on a line keeps the hand while the pointer is on the line', async () => {
+    const { usePickOnMap } = await import('../wells/pick');
+    const host = new FakeHost();
+    renderHook(() => {
+      usePickOnMap(host, vi.fn());
+      usePickSegment(host, vi.fn());
+    });
+    host.fire('mouseenter', PIPELINES_LAYER, {});
+    host.fire('mouseenter', WELLS_LAYER, {});
+    host.fire('mouseleave', WELLS_LAYER, {});
+    expect(host.canvas.style.cursor).toBe('pointer');
+    host.fire('mouseleave', PIPELINES_LAYER, {});
+    expect(host.canvas.style.cursor).toBe('');
+  });
+});
