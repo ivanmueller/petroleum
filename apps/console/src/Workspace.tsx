@@ -183,18 +183,23 @@ export function Workspace({
       );
   }, [map, picked]);
   // A well picked in the search flies the map once its panel is drawn, so the panel's box is known
-  // (F-456-9). Each pick asks once; a later pick replaces it.
-  const [flyAsked, setFlyAsked] = useState(0);
-  const flown = useRef(0);
+  // (F-456-9). The flight waits for the map while it loads, and is dropped when the well is closed
+  // or another is picked (F-456-9-R1-01).
+  const [flyFor, setFlyFor] = useState<string | null>(null);
   useEffect(() => {
-    if (flyAsked === flown.current) return;
-    flown.current = flyAsked;
+    if (flyFor === null) return;
+    if (pickedUwi !== flyFor) {
+      setFlyFor(null);
+      return;
+    }
+    if (!map) return;
+    setFlyFor(null);
     flyToPicked();
-  }, [flyAsked, flyToPicked]);
+  }, [flyFor, pickedUwi, map, flyToPicked]);
   const pickFromSearch = useCallback(
     (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement | null) => {
       pick(row, from, opener);
-      setFlyAsked((n) => n + 1);
+      setFlyFor(row.uwi);
     },
     [pick],
   );

@@ -1,7 +1,7 @@
 // The top bar's search in the workspace (F-456-9), with a stand-in for the base map so a pick's
 // flight can be seen. Made-up records only.
 
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,13 +37,20 @@ const handle: MapHandle = {
   },
 };
 
+// The map is handed over at once, unless a test holds it back to hand it over later.
+const mapGate: { hold: boolean; give: (() => void) | null } = { hold: false, give: null };
+
 vi.mock('./map/BaseMap', async (original) => {
   const real = await original<typeof import('./map/BaseMap')>();
   return {
     ...real,
     BaseMap: ({ onReady }: { onReady: (m: MapHandle) => void }) => {
       useEffect(() => {
-        onReady(handle);
+        if (mapGate.hold)
+          mapGate.give = () => {
+            onReady(handle);
+          };
+        else onReady(handle);
       }, [onReady]);
       return <div className="map" tabIndex={-1} />;
     },
@@ -55,6 +62,8 @@ if (!me) throw new Error('the made-up account does not parse');
 
 const fetchSpy = vi.fn();
 beforeEach(() => {
+  mapGate.hold = false;
+  mapGate.give = null;
   zoomTo.mockReset();
   fetchSpy.mockReset();
   vi.stubGlobal('fetch', fetchSpy);
@@ -86,6 +95,32 @@ describe('the search in the workspace (F-456-9)', () => {
     expect(zoomTo).toHaveBeenCalledTimes(1);
     expect(zoomTo.mock.calls[0]?.slice(0, 2)).toEqual(first.surface);
     expect(box()).toHaveValue('');
+  });
+
+  it('a well picked while the map loads is flown to once the map is ready (F-456-9-R1-01)', async () => {
+    mapGate.hold = true;
+    show();
+    await userEvent.type(box(), first.licenceNumber);
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('region', { name: first.uwi })).toBeVisible();
+    expect(zoomTo).not.toHaveBeenCalled();
+    act(() => {
+      mapGate.give?.();
+    });
+    expect(zoomTo).toHaveBeenCalledTimes(1);
+    expect(zoomTo.mock.calls[0]?.slice(0, 2)).toEqual(first.surface);
+  });
+
+  it('a waiting flight is dropped when the well is closed before the map is ready', async () => {
+    mapGate.hold = true;
+    show();
+    await userEvent.type(box(), first.licenceNumber);
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Close the well' }));
+    act(() => {
+      mapGate.give?.();
+    });
+    expect(zoomTo).not.toHaveBeenCalled();
   });
 
   it('Close goes back to the search field that opened the well', async () => {
