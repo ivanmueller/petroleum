@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { Icon, PATHS } from '../frame/icons';
+import { GridSetting, type GridSettingProps } from '../grid/GridSetting';
 import type { BaseMapKind } from './baseMap';
 import type { MapHandle } from './BaseMap';
 import { askWhereIAm, type WhereIAm } from './whereIAm';
@@ -18,13 +19,20 @@ const KINDS: { kind: BaseMapKind; name: string }[] = [
 ];
 
 /**
- * The map tools at the bottom (F7, the map type of F5), as the board draws them. Select is the
- * tool in force; the Table button opens and closes the table (F-456-7); the other tools and Add a
- * layer are not built yet and say so.
+ * The map tools at the bottom (F7), as the board draws them. Select is the tool in force; the Table
+ * button opens and closes the table (F-456-7); the other tools and Add a layer are not built yet and
+ * say so. Map settings (F-468, the map type of F5 renamed) opens Light and Satellite and, under them,
+ * the Township grid's switch.
+ *
+ * Map settings and the keyboard (F-468-D1-02): opening it moves the focus to the base map chosen, so
+ * forward Tab reaches Light, Satellite, then the grid's switch; choosing a base map closes it, and so
+ * does Escape inside it, the focus back on Map settings. It is not modal; the grid's switch leaves it
+ * open.
  */
 export function MapToolbar({
   kind,
   onKind,
+  grid,
   tableOpen,
   tableButton,
   onTable,
@@ -32,31 +40,59 @@ export function MapToolbar({
 }: {
   kind: BaseMapKind;
   onKind: (kind: BaseMapKind) => void;
+  grid: GridSettingProps;
   tableOpen: boolean;
   tableButton: RefObject<HTMLButtonElement | null>;
   onTable: () => void;
   onNotBuilt: (what: string) => void;
 }) {
-  const [typesOpen, setTypesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const chosen = useRef<HTMLButtonElement>(null);
+  // Opened: the focus goes into it, on the base map chosen.
+  const [focusIn, setFocusIn] = useState(0);
+  useEffect(() => {
+    if (focusIn > 0) chosen.current?.focus();
+  }, [focusIn]);
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    settingsButton.current?.focus();
+  };
   return (
     <div className="toolbar">
-      {typesOpen && (
-        <div className="glass map-types" role="group" aria-label="Map type">
-          {KINDS.map((choice) => (
-            <button
-              key={choice.kind}
-              type="button"
-              className="map-type"
-              aria-pressed={kind === choice.kind}
-              onClick={() => {
-                onKind(choice.kind);
-                setTypesOpen(false);
-              }}
-            >
-              <span className={`thumb thumb-${choice.kind}`} />
-              <span>{choice.name}</span>
-            </button>
-          ))}
+      {settingsOpen && (
+        <div
+          id="map-settings"
+          className="glass map-settings"
+          role="group"
+          aria-label="Map settings"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              closeSettings();
+            }
+          }}
+        >
+          <div className="map-types">
+            {KINDS.map((choice) => (
+              <button
+                key={choice.kind}
+                ref={kind === choice.kind ? chosen : undefined}
+                type="button"
+                className="map-type"
+                aria-pressed={kind === choice.kind}
+                onClick={() => {
+                  onKind(choice.kind);
+                  closeSettings();
+                }}
+              >
+                <span className={`thumb thumb-${choice.kind}`} />
+                <span>{choice.name}</span>
+              </button>
+            ))}
+          </div>
+          <span className="map-settings-divider" aria-hidden="true" />
+          <GridSetting {...grid} />
         </div>
       )}
       <div className="glass tools" role="toolbar" aria-label="Map tools">
@@ -88,13 +124,20 @@ export function MapToolbar({
           <Icon d={PATHS.addLayer} />
         </button>
         <button
+          ref={settingsButton}
           type="button"
           className="ib"
-          aria-label="Map type"
-          title="Map type"
-          aria-expanded={typesOpen}
+          aria-label="Map settings"
+          title="Map settings"
+          aria-expanded={settingsOpen}
+          aria-controls={settingsOpen ? 'map-settings' : undefined}
           onClick={() => {
-            setTypesOpen((o) => !o);
+            if (settingsOpen) {
+              setSettingsOpen(false);
+            } else {
+              setSettingsOpen(true);
+              setFocusIn((n) => n + 1);
+            }
           }}
         >
           <Icon d={PATHS.mapType} />

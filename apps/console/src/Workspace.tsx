@@ -113,6 +113,9 @@ export function Workspace({
   gridSource?: GridSource;
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
+  // The Township grid (F-468): a setting of the map, beside its kind, on at start; shared by every
+  // workspace, never saved with one, its change never a change to save. This page's memory only.
+  const [gridOn, setGridOn] = useState(true);
   const [map, setMap] = useState<MapHandle | null>(null);
   // The map could not start (no token, or its first style refused): no view will ever come.
   const [mapFailed, setMapFailed] = useState(false);
@@ -135,15 +138,14 @@ export function Workspace({
         })),
       );
     };
-  // The Wells layer and its filters (F-456-6). The Pipelines layer (F-456-10) and the Land sales
-  // layer (F-456-11) are off at start (the owner, 2026-12-05); the Township grid layer (F-456-12)
-  // is on in the first workspace, as the board draws it.
-  const { wellsOn, filters, pipesOn, salesOn, gridOn } = ws;
+  // The Wells layer and its filters (F-456-6), the Pipelines layer (F-456-10) and the Land sales
+  // layer (F-456-11): every one off in a new workspace, the page's first included (F-468; the
+  // owner, 2026-12-05), so none asks for anything until the person switches it on.
+  const { wellsOn, filters, pipesOn, salesOn } = ws;
   const setWellsOn = layer('wellsOn');
   const setFilters = layer('filters');
   const setPipesOn = layer('pipesOn');
   const setSalesOn = layer('salesOn');
-  const setGridOn = layer('gridOn');
   // The picked well (F-456-8): kept until the person closes its panel or picks another, whatever
   // the map's later answers (the lesson of F-458). A picked segment or parcel is held as the picked
   // well is; the well, the segment and the parcel share the panel's place, one at a time. Each
@@ -177,8 +179,8 @@ export function Workspace({
     () => (all ? [...new Set(drawable(all.wells).map((w) => w.licensee))] : undefined),
     [all],
   );
-  // The table (F-456-7): open as the board draws it; this page's memory only.
-  const [tableOpen, setTableOpen] = useState(true);
+  // The table (F-456-7): closed at start (F-468; the owner, 2026-12-05); this page's memory only.
+  const [tableOpen, setTableOpen] = useState(false);
   const tableButton = useRef<HTMLButtonElement>(null);
   const tableOpener = useRef<HTMLElement | null>(null);
   const refocus = useRef(false);
@@ -480,15 +482,6 @@ export function Workspace({
               },
               onRetry: landSales.retry,
             }}
-            grid={{
-              state: grid.state,
-              madeUp: gridSource.madeUp,
-              on: gridOn,
-              onToggle: () => {
-                setGridOn((v) => !v);
-              },
-              onRetry: grid.retry,
-            }}
             filters={filters}
             onFilters={setFilters}
             onToggle={() => {
@@ -539,6 +532,15 @@ export function Workspace({
           <MapToolbar
             kind={kind}
             onKind={setKind}
+            grid={{
+              state: grid.state,
+              madeUp: gridSource.madeUp,
+              on: gridOn,
+              onToggle: () => {
+                setGridOn((v) => !v);
+              },
+              onRetry: grid.retry,
+            }}
             tableOpen={tableOpen}
             tableButton={tableButton}
             onTable={() => {

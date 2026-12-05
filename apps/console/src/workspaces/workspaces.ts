@@ -13,7 +13,6 @@ export interface WorkspaceLayers {
   filters: WellFilter[];
   pipesOn: boolean;
   salesOn: boolean;
-  gridOn: boolean;
 }
 
 /** What is picked in a workspace (the board's `sel`): kept with it, never a change to save. */
@@ -45,18 +44,20 @@ function open(next: number, layers: WorkspaceLayers): OpenWorkspace {
   return { id: `w${String(next)}`, name: UNTITLED, saved: false, ...layers, ...NO_PICK };
 }
 
-/** A new workspace, as the board's: Wells on and nothing else, no filters, nothing picked. */
+/**
+ * A new workspace, the page's first included (F-468; the owner, 2026-12-05): every layer off, no
+ * filters, nothing picked. The Township grid is not a layer but a map setting (Workspace.tsx).
+ */
 const NEW_LAYERS: WorkspaceLayers = {
-  wellsOn: true,
+  wellsOn: false,
   filters: [],
   pipesOn: false,
   salesOn: false,
-  gridOn: false,
 };
 
-/** The page's start: one untitled workspace with the layers on as before tabs were built. */
+/** The page's start: one untitled, empty workspace. */
 export function initialWorkspaces(): Workspaces {
-  const first = open(1, { ...NEW_LAYERS, gridOn: true });
+  const first = open(1, NEW_LAYERS);
   return { list: [first], active: first.id, next: 2, savedOnce: false };
 }
 
@@ -98,8 +99,7 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.wellsOn === b.wellsOn &&
     a.filters === b.filters &&
     a.pipesOn === b.pipesOn &&
-    a.salesOn === b.salesOn &&
-    a.gridOn === b.gridOn
+    a.salesOn === b.salesOn
   );
 }
 

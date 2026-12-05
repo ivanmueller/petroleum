@@ -70,6 +70,21 @@ const switchFor = (name: RegExp) => screen.getByRole('switch', { name });
 const openLayers = async () => {
   await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
 };
+/** Wells switched on in the workspace in force (off in every new one, F-468), back on the Legend. */
+const wellsOn = async () => {
+  await openLayers();
+  await userEvent.click(switchFor(/Wells/));
+  await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+};
+/** Wells on and the table opened (closed at the page's start, F-468). */
+const wellsAndTable = async () => {
+  await wellsOn();
+  await userEvent.click(
+    within(screen.getByRole('toolbar', { name: 'Map tools' })).getByRole('button', {
+      name: 'Table',
+    }),
+  );
+};
 
 describe('the workspace tabs (F-456-14)', () => {
   it('start with one untitled workspace, its changes not saved', () => {
@@ -81,19 +96,49 @@ describe('the workspace tabs (F-456-14)', () => {
     expect(save()).toBeEnabled();
   });
 
-  it('New workspace opens a tab in force, with Wells on and the other layers off, and takes the focus', async () => {
+  it('the first workspace and a new one start with every layer off, the grid not among them (F-468)', async () => {
     show();
     await openLayers();
-    expect(switchFor(/Township grid/)).toBeChecked();
+    const panel = screen.getByRole('region', { name: 'Legend and layers' });
+    expect(within(panel).getAllByRole('switch')).toHaveLength(3);
+    expect(switchFor(/Wells/)).not.toBeChecked();
+    expect(switchFor(/Pipelines/)).not.toBeChecked();
+    expect(switchFor(/Land sales/)).not.toBeChecked();
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
     expect(tabs()).toHaveLength(2);
     expect(selected()).toBe(tabs()[1]);
     expect(selected()).toHaveFocus();
     await openLayers();
-    expect(switchFor(/Wells/)).toBeChecked();
-    expect(switchFor(/Township grid/)).not.toBeChecked();
+    expect(within(panel).getAllByRole('switch')).toHaveLength(3);
+    expect(switchFor(/Wells/)).not.toBeChecked();
     expect(switchFor(/Pipelines/)).not.toBeChecked();
     expect(switchFor(/Land sales/)).not.toBeChecked();
+  });
+
+  it('switching Wells on, in the first workspace or a new one, opens no well’s details (F-469-R1-01)', async () => {
+    show();
+    await wellsOn();
+    expect(document.querySelector('.well-panel')).toBeNull();
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await wellsOn();
+    // The well's panel, and the segment's or parcel's in its place, share the class.
+    expect(document.querySelector('.well-panel')).toBeNull();
+  });
+
+  it('the Township grid is shared by the workspaces and is never a change to save (F-468)', async () => {
+    show();
+    await userEvent.click(save());
+    await userEvent.click(screen.getByRole('button', { name: 'Map settings' }));
+    const grid = screen.getByRole('switch', { name: 'Township grid' });
+    expect(grid).toBeChecked();
+    await userEvent.click(grid);
+    expect(grid).not.toBeChecked();
+    expect(save()).toHaveTextContent('Saved');
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    expect(screen.getByRole('switch', { name: 'Township grid' })).not.toBeChecked();
+    await userEvent.click(tabs()[0] ?? document.body);
+    expect(screen.getByRole('switch', { name: 'Township grid' })).not.toBeChecked();
+    expect(save()).toHaveTextContent('Saved');
   });
 
   it('each workspace keeps its own layers: a change in one is not in the other, and comes back', async () => {
@@ -107,7 +152,6 @@ describe('the workspace tabs (F-456-14)', () => {
     await userEvent.click(first);
     await openLayers();
     expect(switchFor(/Pipelines/)).not.toBeChecked();
-    expect(switchFor(/Township grid/)).toBeChecked();
     await userEvent.click(second);
     await openLayers();
     expect(switchFor(/Pipelines/)).toBeChecked();
@@ -140,6 +184,7 @@ describe('the workspace tabs (F-456-14)', () => {
 
   it('picking a well is not a change to save, and the pick stays with its workspace', async () => {
     show();
+    await wellsAndTable();
     await userEvent.click(save());
     const uwi = firstUwi().textContent;
     await userEvent.click(firstUwi());
@@ -195,6 +240,7 @@ describe('the workspace tabs (F-456-14)', () => {
     width.narrow = true;
     show();
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await wellsAndTable();
     await userEvent.click(firstUwi());
     await openLayers();
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
@@ -217,9 +263,11 @@ describe('the workspace tabs (F-456-14)', () => {
       },
     };
     show(held);
+    await wellsAndTable();
     const uwi = firstUwi().textContent;
     await userEvent.click(firstUwi());
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await wellsOn();
     await userEvent.click(firstUwi());
     await userEvent.click(screen.getByRole('tab', { name: 'Production' }));
     const asked = signals.length;
@@ -234,11 +282,13 @@ describe('the workspace tabs (F-456-14)', () => {
 
   it('closing a panel brought back by a switch does not focus a row another workspace picked (F-456-14-D1-03)', async () => {
     show();
+    await wellsAndTable();
     const rows = within(screen.getByRole('table')).getAllByRole('button');
     const [a] = rows;
     if (!a) throw new Error('no row');
     await userEvent.click(a);
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await wellsOn();
     const b = within(screen.getByRole('table')).getAllByRole('button')[1];
     if (!b) throw new Error('no second row');
     await userEvent.click(b);

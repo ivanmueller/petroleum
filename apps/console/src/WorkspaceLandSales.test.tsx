@@ -87,12 +87,8 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
     show();
     await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     const switches = screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'));
-    expect(switches).toEqual([
-      'Show Wells',
-      'Show Land sales',
-      'Show Pipelines',
-      'Show Township grid',
-    ]);
+    // The Township grid is a map setting, not a layer (F-468).
+    expect(switches).toEqual(['Show Wells', 'Show Land sales', 'Show Pipelines']);
     expect(screen.getByRole('switch', { name: 'Show Land sales' })).toHaveAttribute(
       'aria-checked',
       'false',
@@ -120,10 +116,14 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
   it('with Land sales the only layer on, the legend shows it and no “no layer” line (F-456-11-D1-01)', async () => {
     show();
     await switchOn();
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    // Wells is off at start (F-468).
+    expect(screen.getByRole('switch', { name: 'Show Wells' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
     await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
     expect(screen.getByRole('heading', { name: 'Land sales' })).toBeVisible();
-    expect(screen.queryByText('No layer is shown. Open Layers to add one.')).toBeNull();
+    expect(screen.queryByText(/No layer is (on|shown)/)).toBeNull();
   });
 
   it('More for Land sales: its menu is the one its button controls (F-456-11-D1-03); each item not built yet', async () => {

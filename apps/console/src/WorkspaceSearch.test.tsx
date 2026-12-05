@@ -139,6 +139,8 @@ describe('the search in the workspace (F-456-9)', () => {
 
   it('picking an operator filters the Wells layer to it and keeps the other filters', async () => {
     show();
+    // The table is closed at start (F-468).
+    await userEvent.click(screen.getByRole('button', { name: 'Table' }));
     await userEvent.type(box(), operator);
     const option = screen.getByRole('option', {
       name: new RegExp(operator.replace('.', '\\.')),
@@ -157,8 +159,8 @@ describe('the search in the workspace (F-456-9)', () => {
   it('switches the Wells layer on when an operator is picked with it off', async () => {
     show();
     await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    // Off at start (F-468).
     const toggle = screen.getByRole('switch', { name: 'Show Wells' });
-    await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     await userEvent.type(box(), operator);
     await userEvent.keyboard('{ArrowDown}');

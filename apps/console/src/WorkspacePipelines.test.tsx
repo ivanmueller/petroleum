@@ -85,7 +85,8 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
       'aria-checked',
       'false',
     );
-    expect(screen.getAllByText('Hidden')).toHaveLength(2);
+    // Wells, Land sales and Pipelines: every layer off at start (F-468).
+    expect(screen.getAllByText('Hidden')).toHaveLength(3);
     expect(host.current.features(PIPELINES_SOURCE)).toEqual([]);
     await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
     expect(screen.queryByRole('heading', { name: 'Pipelines' })).toBeNull();
@@ -110,10 +111,14 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
   it('with Wells off and Pipelines on, the legend shows Pipelines and no “no layer” line', async () => {
     show();
     await switchOn();
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    // Wells is off at start (F-468).
+    expect(screen.getByRole('switch', { name: 'Show Wells' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
     await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
     expect(screen.getByRole('heading', { name: 'Pipelines' })).toBeVisible();
-    expect(screen.queryByText('No layer is shown. Open Layers to add one.')).toBeNull();
+    expect(screen.queryByText(/No layer is (on|shown)/)).toBeNull();
   });
 
   it('More for Pipelines: each item says it is not built yet', async () => {

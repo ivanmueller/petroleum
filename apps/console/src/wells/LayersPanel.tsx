@@ -1,7 +1,6 @@
 import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
-import { GridLegend, GridRow, type GridLayer } from '../grid/LayerParts';
 import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
 import { WELL_STATUS_COLOURS } from '../styles/tokens';
@@ -173,14 +172,12 @@ function Layers({
   onNotBuilt,
   pipelines,
   landSales,
-  grid,
 }: {
   state: WellsState;
   madeUp: boolean;
   on: boolean;
   pipelines: PipelinesLayer;
   landSales: LandSalesLayer;
-  grid: GridLayer;
   opener: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
   onEdit: () => void;
@@ -227,7 +224,6 @@ function Layers({
       </div>
       <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />
       <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />
-      <GridRow layer={grid} onNotBuilt={onNotBuilt} />
       <button
         type="button"
         className="add-layer"
@@ -262,7 +258,6 @@ export function LayersPanel({
   onNotBuilt,
   pipelines,
   landSales,
-  grid,
   tab: shownTab,
   onTab,
 }: {
@@ -274,8 +269,6 @@ export function LayersPanel({
   pipelines: PipelinesLayer;
   /** The Land sales layer (F-456-11), the same. */
   landSales: LandSalesLayer;
-  /** The Township grid layer (F-456-12), the same. */
-  grid: GridLayer;
   filters: readonly WellFilter[];
   onFilters: (next: WellFilter[]) => void;
   onToggle: () => void;
@@ -360,15 +353,14 @@ export function LayersPanel({
             />
             <LandSalesLegend layer={landSales} />
             <PipelinesLegend layer={pipelines} />
-            <GridLegend layer={grid} />
             {legendState.phase === 'ready' && (
               <Figures state={legendState} oilMonth={oilMonth} filtered={narrowed} />
             )}
+            {/* The Township grid is a map setting, not a layer (F-468): it does not count here. */}
             {state.phase === 'off' &&
               pipelines.state.phase === 'off' &&
-              landSales.state.phase === 'off' &&
-              grid.state.phase === 'off' && (
-                <p className="quiet">No layer is shown. Open Layers to add one.</p>
+              landSales.state.phase === 'off' && (
+                <p className="quiet">No layer is on. Switch one on in Layers, or add one.</p>
               )}
           </div>
         ) : (
@@ -379,7 +371,6 @@ export function LayersPanel({
               on={on}
               pipelines={pipelines}
               landSales={landSales}
-              grid={grid}
               opener={opener}
               onToggle={onToggle}
               onEdit={() => {
