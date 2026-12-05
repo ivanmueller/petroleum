@@ -96,11 +96,11 @@ export const ROLES = {
 } as const;
 
 /**
- * The liquid glass (F-469; the owner, 2026-12-05): its white over each base map, 22 % on Light (F-472) and
+ * The liquid glass (F-469; the owner, 2026-12-05): its white over each base map, 30 % on Light (F-474) and
  * 86 % over the darker Satellite picture, so quiet text and the preliminary bar's edge keep their
  * contrast over a black picture with no blur at all (F-469-D1-01).
  */
-export const GLASS_ALPHA = { light: 0.22, satellite: 0.86 } as const;
+export const GLASS_ALPHA = { light: 0.3, satellite: 0.86 } as const;
 export const GLASS_BLUR_PX = 16;
 /** What the glass does to the map behind it: blurred, more colour, brighter (the board). */
 export const GLASS_FILTER = `blur(${String(GLASS_BLUR_PX)}px) saturate(2.2) brightness(1.1) contrast(1.05)`;
