@@ -138,7 +138,7 @@ describe('the glass as built (F-469)', () => {
     expect(rule('.glass')).toContain('backdrop-filter: var(--glass-filter)');
     expect(rule('.sat .glass')).toContain('background: var(--glass-satellite)');
     const props = cssProperties();
-    expect(props['--glass']).toContain(`0.4)`);
+    expect(props['--glass']).toContain(`${String(GLASS_ALPHA.light)})`);
     expect(props['--glass-satellite']).toContain(`${String(GLASS_ALPHA.satellite)})`);
   });
 });
