@@ -1,0 +1,258 @@
+// The workspace tabs and Save in the top bar (F3; F-456-14), on the made-up records, with no map.
+
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { parseMe } from './api/me';
+import { ME } from './test/fakeAuth';
+import type { ProductionSource } from './wells/production';
+import { ONE_PANEL, Workspace } from './Workspace';
+import { SAVED_IN_PAGE_NOTE } from './workspaces/workspaces';
+
+const me = parseMe(ME('a'));
+if (!me) throw new Error('the made-up account does not parse');
+
+/** A stand-in for the browser's width query: narrow means the editor and the well share a place. */
+const width = {
+  narrow: false,
+  query(q: string) {
+    return {
+      get matches() {
+        return q === ONE_PANEL && width.narrow;
+      },
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+  },
+};
+
+beforeEach(() => {
+  width.narrow = false;
+  vi.stubGlobal('matchMedia', (q: string) => width.query(q));
+  // jsdom lays nothing out: everything counts as on show, except what the style sheet hides when
+  // the well's panel holds the shared place.
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const hidden = this.closest('[hidden]') !== null;
+    return (hidden ? [] : [new DOMRect(0, 0, 10, 10)]) as unknown as DOMRectList;
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const show = (production?: ProductionSource) => {
+  render(
+    <Workspace
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken={null}
+      {...(production ? { productionSource: production } : {})}
+    />,
+  );
+};
+
+const bar = () => within(screen.getByRole('tablist', { name: 'Workspaces' }));
+const tabs = () => bar().getAllByRole('tab');
+const selected = () => tabs().find((t) => t.getAttribute('aria-selected') === 'true');
+const save = () => screen.getByRole('button', { name: /^Save/ });
+const firstUwi = () => {
+  const b = within(screen.getByRole('table')).getAllByRole('button')[0];
+  if (!b) throw new Error('no row');
+  return b;
+};
+const switchFor = (name: RegExp) => screen.getByRole('switch', { name });
+const openLayers = async () => {
+  await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+};
+
+describe('the workspace tabs (F-456-14)', () => {
+  it('start with one untitled workspace, its changes not saved', () => {
+    show();
+    expect(tabs()).toHaveLength(1);
+    expect(selected()).toHaveTextContent('Untitled workspace');
+    expect(within(tabs()[0] ?? document.body).getByLabelText('changes not saved')).toBeVisible();
+    expect(save()).toHaveTextContent('Save');
+    expect(save()).toBeEnabled();
+  });
+
+  it('New workspace opens a tab in force, with Wells on and the other layers off, and takes the focus', async () => {
+    show();
+    await openLayers();
+    expect(switchFor(/Township grid/)).toBeChecked();
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    expect(tabs()).toHaveLength(2);
+    expect(selected()).toBe(tabs()[1]);
+    expect(selected()).toHaveFocus();
+    await openLayers();
+    expect(switchFor(/Wells/)).toBeChecked();
+    expect(switchFor(/Township grid/)).not.toBeChecked();
+    expect(switchFor(/Pipelines/)).not.toBeChecked();
+    expect(switchFor(/Land sales/)).not.toBeChecked();
+  });
+
+  it('each workspace keeps its own layers: a change in one is not in the other, and comes back', async () => {
+    show();
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await openLayers();
+    await userEvent.click(switchFor(/Pipelines/));
+    expect(switchFor(/Pipelines/)).toBeChecked();
+    const [first, second] = tabs();
+    if (!first || !second) throw new Error('two tabs');
+    await userEvent.click(first);
+    await openLayers();
+    expect(switchFor(/Pipelines/)).not.toBeChecked();
+    expect(switchFor(/Township grid/)).toBeChecked();
+    await userEvent.click(second);
+    await openLayers();
+    expect(switchFor(/Pipelines/)).toBeChecked();
+  });
+
+  it('Save turns to Saved and the dot goes; a change brings both back', async () => {
+    show();
+    await userEvent.click(save());
+    expect(save()).toHaveTextContent('Saved');
+    expect(save()).toBeDisabled();
+    expect(within(selected() ?? document.body).queryByLabelText('changes not saved')).toBeNull();
+    await openLayers();
+    await userEvent.click(switchFor(/Pipelines/));
+    expect(save()).toHaveTextContent('Save');
+    expect(save()).toBeEnabled();
+    expect(within(selected() ?? document.body).getByLabelText('changes not saved')).toBeVisible();
+  });
+
+  it('the first Save of the page says it is kept in this page only; a later one says nothing', async () => {
+    show();
+    await userEvent.click(save());
+    expect(screen.getByRole('status')).toHaveTextContent(SAVED_IN_PAGE_NOTE);
+    expect(SAVED_IN_PAGE_NOTE).toMatch(/this page only/);
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    // Hide the first note, then save the second workspace.
+    screen.getByRole('status').textContent = '';
+    await userEvent.click(save());
+    expect(screen.getByRole('status')).not.toHaveTextContent(SAVED_IN_PAGE_NOTE);
+  });
+
+  it('picking a well is not a change to save, and the pick stays with its workspace', async () => {
+    show();
+    await userEvent.click(save());
+    const uwi = firstUwi().textContent;
+    await userEvent.click(firstUwi());
+    expect(screen.getByRole('region', { name: uwi })).toBeVisible();
+    expect(save()).toHaveTextContent('Saved');
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    expect(screen.queryByRole('region', { name: uwi })).toBeNull();
+    await userEvent.click(tabs()[0] ?? document.body);
+    expect(screen.getByRole('region', { name: uwi })).toBeVisible();
+  });
+
+  it('closing the tab in force hands over to the one before, which takes the focus', async () => {
+    show();
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    const middle = tabs()[1];
+    await userEvent.click(middle ?? document.body);
+    const closes = bar().getAllByRole('button', { name: 'Close Untitled workspace' });
+    await userEvent.click(closes[1] ?? document.body);
+    expect(tabs()).toHaveLength(2);
+    expect(selected()).toBe(tabs()[0]);
+    expect(selected()).toHaveFocus();
+  });
+
+  it('closing the only tab leaves one new untitled workspace', async () => {
+    show();
+    await openLayers();
+    await userEvent.click(switchFor(/Pipelines/));
+    await userEvent.click(bar().getByRole('button', { name: 'Close Untitled workspace' }));
+    expect(tabs()).toHaveLength(1);
+    expect(selected()).toHaveFocus();
+    await openLayers();
+    expect(switchFor(/Pipelines/)).not.toBeChecked();
+  });
+
+  it('All workspaces still says it is not built', async () => {
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'All workspaces' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Workspaces are not built yet.');
+  });
+
+  it('the layer’s editor closes on a switch of workspace', async () => {
+    show();
+    await openLayers();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    expect(document.querySelector('.edit-layer')).not.toBeNull();
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    expect(document.querySelector('.edit-layer')).toBeNull();
+  });
+
+  it('closing a tab not in force leaves the editor of the one in force on show (F-456-14-D1-01)', async () => {
+    width.narrow = true;
+    show();
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await userEvent.click(firstUwi());
+    await openLayers();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
+    const closes = bar().getAllByRole('button', { name: 'Close Untitled workspace' });
+    await userEvent.click(closes[0] ?? document.body);
+    expect(screen.getByRole('heading', { name: 'Wells' })).toBeVisible();
+    expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
+  });
+
+  it('the same well in two workspaces keeps no Production state across a switch (F-456-14-D1-02)', async () => {
+    const signals: AbortSignal[] = [];
+    const held: ProductionSource = {
+      madeUp: true,
+      wellProduction: (_uwi, signal) => {
+        signals.push(signal);
+        // Never answers: a request left pending, as a slow answer would be.
+        return new Promise(() => undefined);
+      },
+    };
+    show(held);
+    const uwi = firstUwi().textContent;
+    await userEvent.click(firstUwi());
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await userEvent.click(firstUwi());
+    await userEvent.click(screen.getByRole('tab', { name: 'Production' }));
+    const asked = signals.length;
+    expect(asked).toBeGreaterThan(0);
+    await userEvent.click(tabs()[0] ?? document.body);
+    // The first workspace's panel for the same well is on Overview, and the request it never made
+    // is abandoned.
+    expect(screen.getByRole('region', { name: uwi })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(signals[asked - 1]?.aborted).toBe(true);
+  });
+
+  it('closing a panel brought back by a switch does not focus a row another workspace picked (F-456-14-D1-03)', async () => {
+    show();
+    const rows = within(screen.getByRole('table')).getAllByRole('button');
+    const [a] = rows;
+    if (!a) throw new Error('no row');
+    await userEvent.click(a);
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    const b = within(screen.getByRole('table')).getAllByRole('button')[1];
+    if (!b) throw new Error('no second row');
+    await userEvent.click(b);
+    await userEvent.click(tabs()[0] ?? document.body);
+    await userEvent.click(screen.getByRole('button', { name: 'Close the well' }));
+    const rowB = within(screen.getByRole('table')).getAllByRole('button')[1];
+    expect(rowB).not.toHaveFocus();
+  });
+
+  it('keeps nothing in the browser’s storage', async () => {
+    const local = vi.spyOn(Storage.prototype, 'setItem');
+    show();
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    await openLayers();
+    await userEvent.click(switchFor(/Pipelines/));
+    await userEvent.click(save());
+    expect(local).not.toHaveBeenCalled();
+  });
+});

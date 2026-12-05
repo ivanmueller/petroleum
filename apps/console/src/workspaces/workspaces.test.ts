@@ -1,0 +1,137 @@
+// The open workspaces (F-456-14): pure state, no records at all.
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  activeOf,
+  addWorkspace,
+  closeWorkspace,
+  editLayers,
+  initialWorkspaces,
+  saveWorkspace,
+  selectWorkspace,
+  setPick,
+  UNTITLED,
+} from './workspaces';
+
+describe('the open workspaces', () => {
+  it('start with one untitled workspace, not saved, Wells and the grid on', () => {
+    const s = initialWorkspaces();
+    expect(s.list).toHaveLength(1);
+    const w = activeOf(s);
+    expect(w).toMatchObject({
+      name: UNTITLED,
+      saved: false,
+      wellsOn: true,
+      gridOn: true,
+      pipesOn: false,
+      salesOn: false,
+      filters: [],
+      picked: null,
+      other: null,
+    });
+  });
+
+  it('a new one is in force, with Wells on and nothing else, as the board', () => {
+    const s = addWorkspace(initialWorkspaces());
+    expect(s.list).toHaveLength(2);
+    expect(activeOf(s)).toMatchObject({
+      id: s.list[1]?.id,
+      wellsOn: true,
+      gridOn: false,
+      pipesOn: false,
+      salesOn: false,
+      saved: false,
+    });
+  });
+
+  it('selects an open workspace; an unknown id changes nothing', () => {
+    const s = addWorkspace(initialWorkspaces());
+    const first = s.list[0]?.id ?? '';
+    expect(selectWorkspace(s, first).active).toBe(first);
+    expect(selectWorkspace(s, 'nope')).toBe(s);
+  });
+
+  it('closing the one in force hands over to the one before it', () => {
+    let s = addWorkspace(addWorkspace(initialWorkspaces()));
+    const [a, b, c] = s.list.map((w) => w.id);
+    s = selectWorkspace(s, b ?? '');
+    s = closeWorkspace(s, b ?? '');
+    expect(s.list.map((w) => w.id)).toEqual([a, c]);
+    expect(s.active).toBe(a);
+  });
+
+  it('closing the first one in force hands over to the next', () => {
+    let s = addWorkspace(initialWorkspaces());
+    const [a, b] = s.list.map((w) => w.id);
+    s = selectWorkspace(s, a ?? '');
+    s = closeWorkspace(s, a ?? '');
+    expect(s.active).toBe(b);
+  });
+
+  it('closing one not in force leaves the one in force', () => {
+    let s = addWorkspace(initialWorkspaces());
+    const [a, b] = s.list.map((w) => w.id);
+    s = closeWorkspace(s, a ?? '');
+    expect(s.active).toBe(b);
+    expect(s.list).toHaveLength(1);
+    expect(closeWorkspace(s, 'nope')).toBe(s);
+  });
+
+  it('closing the last one opens a new untitled one, with an id never used before', () => {
+    const s0 = initialWorkspaces();
+    const first = activeOf(s0).id;
+    const s = closeWorkspace(s0, first);
+    expect(s.list).toHaveLength(1);
+    expect(activeOf(s).id).not.toBe(first);
+    expect(activeOf(s)).toMatchObject({ name: UNTITLED, saved: false, wellsOn: true });
+  });
+
+  it('ids are never reused after a close and an add', () => {
+    let s = addWorkspace(initialWorkspaces());
+    const closed = s.list[1]?.id ?? '';
+    s = closeWorkspace(s, closed);
+    s = addWorkspace(s);
+    expect(s.list.map((w) => w.id)).not.toContain(closed);
+    expect(new Set(s.list.map((w) => w.id)).size).toBe(s.list.length);
+  });
+
+  it('a change to the layers marks only the one in force not saved', () => {
+    let s = saveWorkspace(addWorkspace(saveWorkspace(initialWorkspaces())));
+    s = editLayers(s, (w) => ({ pipesOn: !w.pipesOn }));
+    expect(activeOf(s)).toMatchObject({ pipesOn: true, saved: false });
+    expect(s.list[0]?.saved).toBe(true);
+  });
+
+  it('a change that changes nothing keeps it saved', () => {
+    const s = saveWorkspace(initialWorkspaces());
+    expect(editLayers(s, (w) => ({ wellsOn: w.wellsOn }))).toBe(s);
+  });
+
+  it('a pick is kept with the workspace and leaves it saved', () => {
+    let s = saveWorkspace(initialWorkspaces());
+    const other = {
+      key: 'segment:1',
+      kind: 'Pipeline segment',
+      title: 'Made-up line',
+      dates: [],
+      note: null,
+      madeUp: true,
+      closeLabel: 'Close the segment',
+    };
+    s = setPick(s, { other });
+    expect(activeOf(s)).toMatchObject({ saved: true, other });
+    s = addWorkspace(s);
+    expect(activeOf(s).other).toBeNull();
+    s = selectWorkspace(s, s.list[0]?.id ?? '');
+    expect(activeOf(s).other).toBe(other);
+  });
+
+  it('Save marks the one in force saved and records the first Save of the page', () => {
+    const s0 = initialWorkspaces();
+    expect(s0.savedOnce).toBe(false);
+    const s = saveWorkspace(s0);
+    expect(activeOf(s).saved).toBe(true);
+    expect(s.savedOnce).toBe(true);
+  });
+});
