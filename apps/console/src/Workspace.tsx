@@ -196,7 +196,8 @@ export function Workspace({
               // Where the editor and the well's panel cannot stand side by side (the style sheet's
               // 1,000 px), the editor asked for last takes the place: the well's panel closes
               // (F-456-8-R2-02).
-              if (picked && window.matchMedia?.(ONE_PANEL).matches) setPicked(null);
+              if (picked && 'matchMedia' in window && window.matchMedia(ONE_PANEL).matches)
+                setPicked(null);
             }}
             onNotBuilt={showNote}
           />
