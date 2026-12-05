@@ -1,6 +1,7 @@
 import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
+import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
 import { WELL_STATUS_COLOURS } from '../styles/tokens';
 import type { OilMonth } from './answer';
@@ -170,11 +171,13 @@ function Layers({
   onViewData,
   onNotBuilt,
   pipelines,
+  landSales,
 }: {
   state: WellsState;
   madeUp: boolean;
   on: boolean;
   pipelines: PipelinesLayer;
+  landSales: LandSalesLayer;
   opener: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
   onEdit: () => void;
@@ -219,6 +222,7 @@ function Layers({
           onNotBuilt={onNotBuilt}
         />
       </div>
+      <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />
       <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />
       <button
         type="button"
@@ -250,6 +254,7 @@ export function LayersPanel({
   onEditClose,
   onNotBuilt,
   pipelines,
+  landSales,
 }: {
   state: WellsState;
   madeUp: boolean;
@@ -257,6 +262,8 @@ export function LayersPanel({
   on: boolean;
   /** The Pipelines layer (F-456-10): its state, its switch and its Try again. */
   pipelines: PipelinesLayer;
+  /** The Land sales layer (F-456-11), the same. */
+  landSales: LandSalesLayer;
   filters: readonly WellFilter[];
   onFilters: (next: WellFilter[]) => void;
   onToggle: () => void;
@@ -331,13 +338,16 @@ export function LayersPanel({
               received={state.phase === 'ready' && narrowed ? state.wells.length : null}
               onRetry={onRetry}
             />
+            <LandSalesLegend layer={landSales} />
             <PipelinesLegend layer={pipelines} />
             {legendState.phase === 'ready' && (
               <Figures state={legendState} oilMonth={oilMonth} filtered={narrowed} />
             )}
-            {state.phase === 'off' && pipelines.state.phase === 'off' && (
-              <p className="quiet">No layer is shown. Open Layers to add one.</p>
-            )}
+            {state.phase === 'off' &&
+              pipelines.state.phase === 'off' &&
+              landSales.state.phase === 'off' && (
+                <p className="quiet">No layer is shown. Open Layers to add one.</p>
+              )}
           </div>
         ) : (
           <div role="tabpanel" id="pane-layers" aria-labelledby="tab-layers" className="panel-body">
@@ -346,6 +356,7 @@ export function LayersPanel({
               madeUp={madeUp}
               on={on}
               pipelines={pipelines}
+              landSales={landSales}
               opener={opener}
               onToggle={onToggle}
               onEdit={() => {

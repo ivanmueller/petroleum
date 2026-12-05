@@ -6,12 +6,17 @@ import { Search } from './frame/Search';
 import { TopBar } from './frame/TopBar';
 import { BaseMap, type MapHandle } from './map/BaseMap';
 import { mapToken, type BaseMapKind } from './map/baseMap';
+import { ComingSoonPanel, type PickedOther } from './map/ComingSoonPanel';
 import { freePadding } from './map/padding';
 import { MapToolbar, ZoomControls } from './map/MapControls';
+import type { LandSalesSource } from './landSales/answer';
+import { madeUpLandSalesSource } from './landSales/madeUp';
+import { usePickParcel } from './landSales/pick';
+import { useLandSales } from './landSales/useLandSales';
 import type { PipelinesSource } from './pipelines/answer';
 import { madeUpPipelinesSource } from './pipelines/madeUp';
+import { loadDate } from './pipelines/LayerParts';
 import { usePickSegment } from './pipelines/pick';
-import { SegmentPanel, type PickedSegment } from './pipelines/SegmentPanel';
 import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
@@ -22,6 +27,7 @@ import { usePickOnMap } from './wells/pick';
 import { madeUpProductionSource, type ProductionSource } from './wells/production';
 import { useWells } from './wells/useWells';
 import { WellPanel, type PickedWell } from './wells/WellPanel';
+import { day, dayOf } from './wells/format';
 import { WellsTable } from './wells/WellsTable';
 
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
@@ -31,6 +37,8 @@ const WELLS: WellsSource = madeUpSource();
 const PRODUCTION: ProductionSource = madeUpProductionSource();
 /** The pipelines, made up until their switch to the route (F-456-10; section D first). */
 const PIPELINES: PipelinesSource = madeUpPipelinesSource();
+/** The land sales, made up until their switch to the route (F-456-11; section E first). */
+const LAND_SALES: LandSalesSource = madeUpLandSalesSource();
 
 /** The widths at which the layer's editor and the well's panel share one place (app.css). */
 export const ONE_PANEL = '(max-width: 1000px)';
@@ -73,6 +81,7 @@ export function Workspace({
   wellsSource = WELLS,
   productionSource = PRODUCTION,
   pipelinesSource = PIPELINES,
+  landSalesSource = LAND_SALES,
 }: {
   me: Me;
   onSignOut: () => void;
@@ -80,6 +89,7 @@ export function Workspace({
   wellsSource?: WellsSource;
   productionSource?: ProductionSource;
   pipelinesSource?: PipelinesSource;
+  landSalesSource?: LandSalesSource;
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
   const [map, setMap] = useState<MapHandle | null>(null);
@@ -97,11 +107,13 @@ export function Workspace({
   // the map's later answers (the lesson of F-458); this page's memory only.
   const [picked, setPicked] = useState<PickedWell | null>(null);
   const pickedUwi = picked?.row.uwi ?? null;
-  // The Pipelines layer (F-456-10): off at start (the owner, 2026-12-05). The picked segment is held
-  // as the picked well is, until closed or replaced; the two share the panel's place, one at a time.
+  // The Pipelines layer (F-456-10) and the Land sales layer (F-456-11): off at start (the owner,
+  // 2026-12-05). A picked segment or parcel is held as the picked well is, until closed or
+  // replaced; the well, the segment and the parcel share the panel's place, one at a time.
   const [pipesOn, setPipesOn] = useState(false);
-  const [segment, setSegment] = useState<PickedSegment | null>(null);
-  const detailOpen = picked !== null || segment !== null;
+  const [salesOn, setSalesOn] = useState(false);
+  const [other, setOther] = useState<PickedOther | null>(null);
+  const detailOpen = picked !== null || other !== null;
   // Which of the well's panel and the layer's editor was opened last, kept apart from the width
   // (F-462-R2-01): true once the editor is opened with a well picked, until the editor closes or a
   // well is picked or closed. Where the two share one place (ONE_PANEL), the one opened last has
@@ -110,6 +122,7 @@ export function Workspace({
   const narrow = useNarrow();
   const wellAside = editorLast && narrow;
   const pipelines = usePipelines(map?.layers ?? null, pipelinesSource, pipesOn);
+  const landSales = useLandSales(map?.layers ?? null, landSalesSource, salesOn);
   const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
@@ -135,7 +148,7 @@ export function Workspace({
     ];
     const editor = document.getElementById('edit-layer-title');
     const well = document.getElementById('well-panel-title');
-    const seg = document.getElementById('segment-panel-title');
+    const seg = document.getElementById('other-panel-title');
     const target = [tableOpener.current, tableButton.current, ...tabs, editor, well, seg].find(
       isShown,
     );
@@ -161,7 +174,7 @@ export function Workspace({
     (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement | null) => {
       panelOpener.current = opener;
       setEditorLast(false);
-      setSegment(null);
+      setOther(null);
       setPicked({
         row,
         source: from.source,
@@ -196,17 +209,47 @@ export function Workspace({
       panelOpener.current = null;
       setEditorLast(false);
       setPicked(null);
-      setSegment({
-        id: line.id,
-        line: line.line,
+      setOther({
+        key: `segment:${String(line.id)}`,
+        kind: 'Pipeline segment',
+        title: line.line,
+        dates: [loadDate(held.load, pipelinesSource.madeUp)],
+        note: null,
         madeUp: pipelinesSource.madeUp,
-        load: held.load,
+        closeLabel: 'Close the segment',
       });
       setFocusPanel((n) => n + 1);
     },
     [pipelines.state, pipelinesSource],
   );
   usePickSegment(map?.layers ?? null, pickSegment);
+  // A click on a parcel opens only a parcel among those held (F-456-11), with its sale's date, its
+  // load's date and, for a parcel placed by its land, the warning that says so.
+  const pickParcel = useCallback(
+    (id: string) => {
+      const held = landSales.state.phase === 'ready' ? landSales.state : null;
+      const parcel = held?.parcels.find((p) => p.id === id);
+      const loadedAt = held?.source.loadedAt;
+      if (!parcel || !loadedAt) return;
+      // Its own sale's date, then its load's (the newest sale of the load is the layer's, not its).
+      const loaded = `Loaded ${dayOf(loadedAt)}${landSalesSource.madeUp ? ' (made up)' : ''}`;
+      panelOpener.current = null;
+      setEditorLast(false);
+      setPicked(null);
+      setOther({
+        key: `parcel:${parcel.id}`,
+        kind: 'Land sale parcel',
+        title: parcel.contractNo,
+        dates: [`Sale of ${day(parcel.saleDate)}`, loaded],
+        note: parcel.inexact ? 'Placed on the grid by its land, not drawn by the publisher.' : null,
+        madeUp: landSalesSource.madeUp,
+        closeLabel: 'Close the parcel',
+      });
+      setFocusPanel((n) => n + 1);
+    },
+    [landSales.state, landSalesSource],
+  );
+  usePickParcel(map?.layers ?? null, pickParcel);
   // The map flies to the picked well (Zoom to well, and a well picked in the search), to the middle
   // of the part of the map the panel leaves free. Only the map moves: the base map then loads its
   // tiles as on any move (F-456-9-D1-01).
@@ -245,7 +288,7 @@ export function Workspace({
   // Close: the focus moves once the panel has gone, when what it hid at phone width is back.
   const refocusPanel = useRef(false);
   useEffect(() => {
-    if (picked || segment || !refocusPanel.current) return;
+    if (picked || other || !refocusPanel.current) return;
     refocusPanel.current = false;
     // Back to what opened it if on show, else the map or the note in its place, else the Layers
     // panel's tab in force (F-456-8-D1-05).
@@ -256,12 +299,12 @@ export function Workspace({
     ].find(isShown);
     panelOpener.current = null;
     target?.focus();
-  }, [picked, segment]);
+  }, [picked, other]);
   const closePanel = () => {
     refocusPanel.current = true;
     setEditorLast(false);
     setPicked(null);
-    setSegment(null);
+    setOther(null);
   };
 
   const showNote = useCallback((text: string) => {
@@ -320,6 +363,15 @@ export function Workspace({
               },
               onRetry: pipelines.retry,
             }}
+            landSales={{
+              state: landSales.state,
+              madeUp: landSalesSource.madeUp,
+              on: salesOn,
+              onToggle: () => {
+                setSalesOn((v) => !v);
+              },
+              onRetry: landSales.retry,
+            }}
             filters={filters}
             onFilters={setFilters}
             onToggle={() => {
@@ -355,10 +407,10 @@ export function Workspace({
               hidden={wellAside}
             />
           )}
-          {segment && (
-            <SegmentPanel
-              key={segment.id}
-              picked={segment}
+          {other && (
+            <ComingSoonPanel
+              key={other.key}
+              picked={other}
               headingRef={panelHeading}
               onClose={closePanel}
               hidden={wellAside}

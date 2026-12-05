@@ -85,7 +85,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
       'aria-checked',
       'false',
     );
-    expect(screen.getByText('Hidden')).toBeVisible();
+    expect(screen.getAllByText('Hidden')).toHaveLength(2);
     expect(host.current.features(PIPELINES_SOURCE)).toEqual([]);
     await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
     expect(screen.queryByRole('heading', { name: 'Pipelines' })).toBeNull();
@@ -137,7 +137,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     const panel = screen.getByRole('region', { name: line.line });
     expect(within(panel).getByText('Coming soon.')).toBeVisible();
     expect(within(panel).getByText('Made-up records')).toBeVisible();
-    expect(document.getElementById('segment-panel-title')).toHaveFocus();
+    expect(document.getElementById('other-panel-title')).toHaveFocus();
     expect(document.querySelector('.stage')).toHaveClass('has-well');
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: line.line })).toBeNull();
@@ -149,7 +149,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     show();
     await switchOn();
     clickLine(999_999);
-    expect(document.getElementById('segment-panel-title')).toBeNull();
+    expect(document.getElementById('other-panel-title')).toBeNull();
   });
 
   it('the segment and the well share one place: picking one closes the other', async () => {
@@ -200,7 +200,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     clickLine(line.id);
     // The segment's panel is on show and the stage hides the editor (app.css, has-well).
     expect(document.querySelector('.stage')).toHaveClass('has-well');
-    expect(document.getElementById('segment-panel-title')).toHaveFocus();
+    expect(document.getElementById('other-panel-title')).toHaveFocus();
     await userEvent.click(screen.getByRole('button', { name: 'Close the segment' }));
     expect(document.querySelector('.stage')).not.toHaveClass('has-well');
     expect(document.querySelector('.edit-layer')).not.toBeNull();
@@ -224,7 +224,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     const editor = document.querySelector<HTMLElement>('.edit-layer');
     if (!editor) throw new Error('no editor');
     await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
-    expect(document.getElementById('segment-panel-title')).toHaveFocus();
+    expect(document.getElementById('other-panel-title')).toHaveFocus();
     expect(document.querySelector('.stage')).toHaveClass('has-well');
   });
 });
