@@ -45,12 +45,15 @@ export function BaseMap({
         });
         m.addControl(new mapboxgl.AttributionControl({ compact: false }), 'bottom-left');
         m.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+        let styled = false;
         m.on('style.load', () => {
+          styled = true;
           if (shown.current === 'light') paintLight(m);
         });
-        // The controls work only once the first style has loaded (F-456-4-R1-03). A failure before
-        // then (a token refused, the style unreachable) is said, not left as a blank map; a tile
-        // that fails later is Mapbox's to retry, and nothing of it is shown as data.
+        // The controls work only once the map has loaded (F-456-4-R1-03). A failure before the
+        // first style has loaded (a token refused, the style unreachable) is said, not left as a
+        // blank map; a tile or source that fails once the style is in is Mapbox's to retry, before
+        // the map's first load too (F-456-4-R2-02), and nothing of it is shown as data.
         let loaded = false;
         m.once('load', () => {
           if (gone) return;
@@ -61,7 +64,7 @@ export function BaseMap({
           });
         });
         m.on('error', () => {
-          if (gone || loaded) return;
+          if (gone || loaded || styled) return;
           gone = true;
           m.remove();
           map.current = null;

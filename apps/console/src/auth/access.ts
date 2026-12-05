@@ -90,6 +90,10 @@ export class AccessControl {
       this.invalidate({ kind: 'signed-out' });
       return;
     }
+    // While signing out, and after a sign-out that did not finish, nothing but a finished sign-out
+    // changes the screen: a routine event for the same session (Supabase sends one when the tab
+    // regains focus) must not reopen the workspace or hide Try again (F-456-4-R2-01).
+    if (this.access.kind === 'signing-out' || this.access.kind === 'sign-out-failed') return;
     const shown = this.access.kind === 'ready' ? this.access.me.id : null;
     const sameUser = shown !== null && session?.user.id === shown;
     // A refreshed token, or a sign-in event for the person already shown (Supabase sends one when

@@ -29,6 +29,8 @@ class FakeMap {
   remove() {
     this.removed = true;
   }
+  getLayer = vi.fn(() => undefined);
+  setPaintProperty = vi.fn();
   zoomIn = vi.fn();
   zoomOut = vi.fn();
   setStyle = vi.fn();
@@ -86,6 +88,22 @@ describe('the base map', () => {
     ).toBeVisible();
     expect(map.removed).toBe(true);
     expect(onReady).not.toHaveBeenCalledWith(expect.anything());
+  });
+
+  it('a tile that fails once the style is in, before the first load, leaves the map (F-456-4-R2-02)', async () => {
+    const onReady = vi.fn();
+    const map = await drawn(onReady);
+    act(() => {
+      map.fire('style.load');
+      map.fire('error');
+    });
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    expect(map.removed).toBe(false);
+    act(() => {
+      map.fire('load');
+    });
+    const handle = onReady.mock.lastCall?.[0] as MapHandle | null | undefined;
+    expect(typeof handle?.zoomIn).toBe('function');
   });
 
   it('a tile that fails after the map loaded leaves the map as it is', async () => {

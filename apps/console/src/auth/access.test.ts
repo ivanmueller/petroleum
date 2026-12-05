@@ -151,6 +151,23 @@ describe('Sign out (F-456-4-R1-01)', () => {
     await control.signOut();
     expect(control.current).toEqual({ kind: 'sign-out-failed' });
   });
+
+  it('after a failed sign-out, a routine event for the same session keeps the warning (F-456-4-R2-01)', async () => {
+    const fake = fakeAuth({ session: session('a') });
+    const askMe = vi.fn(() => Promise.resolve(ok('a')));
+    const control = new AccessControl(fake.auth, askMe, now);
+    control.start();
+    await control.check();
+    fake.raw.signOut.mockResolvedValueOnce({ error: new Error('500') } as never);
+    await control.signOut();
+    for (const event of ['SIGNED_IN', 'TOKEN_REFRESHED', 'INITIAL_SESSION', 'USER_UPDATED'])
+      fake.emit(event, session('a'));
+    await Promise.resolve();
+    expect(control.current).toEqual({ kind: 'sign-out-failed' });
+    expect(askMe).toHaveBeenCalledTimes(1);
+    fake.emit('SIGNED_OUT', null);
+    expect(control.current).toEqual({ kind: 'signed-out' });
+  });
 });
 
 describe('a change of session while the workspace is open', () => {
