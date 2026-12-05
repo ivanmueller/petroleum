@@ -52,7 +52,7 @@ export function LayerMenu({
   onViewData,
   onNotBuilt,
 }: {
-  name?: 'Wells' | 'Pipelines' | 'Land sales';
+  name?: 'Wells' | 'Pipelines' | 'Land sales' | 'Township grid';
   opener: RefObject<HTMLButtonElement | null>;
   onEdit?: () => void;
   onViewData?: () => void;

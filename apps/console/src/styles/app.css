@@ -1625,3 +1625,14 @@ p {
   background: var(--land-sale-fill);
   border: 1.5px solid var(--land-sale-edge);
 }
+
+/* The Township grid layer's square, in its row and its legend (F-456-12; the board: 12 × 12, a
+   1 px dashed edge). */
+.grid-swatch {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  justify-self: center;
+  box-sizing: border-box;
+  border: 1px dashed var(--grid-edge);
+}

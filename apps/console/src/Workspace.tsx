@@ -9,6 +9,9 @@ import { mapToken, type BaseMapKind } from './map/baseMap';
 import { ComingSoonPanel, type PickedOther } from './map/ComingSoonPanel';
 import { freePadding } from './map/padding';
 import { MapToolbar, ZoomControls } from './map/MapControls';
+import type { GridSource } from './grid/answer';
+import { madeUpGridSource } from './grid/madeUp';
+import { useGrid } from './grid/useGrid';
 import type { LandSalesSource } from './landSales/answer';
 import { madeUpLandSalesSource } from './landSales/madeUp';
 import { usePickParcel } from './landSales/pick';
@@ -39,6 +42,8 @@ const PRODUCTION: ProductionSource = madeUpProductionSource();
 const PIPELINES: PipelinesSource = madeUpPipelinesSource();
 /** The land sales, made up until their switch to the route (F-456-11; section E first). */
 const LAND_SALES: LandSalesSource = madeUpLandSalesSource();
+/** The township grid, made up until its switch to the route (F-456-12; last of the layers). */
+const GRID: GridSource = madeUpGridSource();
 
 /** The widths at which the layer's editor and the well's panel share one place (app.css). */
 export const ONE_PANEL = '(max-width: 1000px)';
@@ -82,6 +87,7 @@ export function Workspace({
   productionSource = PRODUCTION,
   pipelinesSource = PIPELINES,
   landSalesSource = LAND_SALES,
+  gridSource = GRID,
 }: {
   me: Me;
   onSignOut: () => void;
@@ -90,6 +96,7 @@ export function Workspace({
   productionSource?: ProductionSource;
   pipelinesSource?: PipelinesSource;
   landSalesSource?: LandSalesSource;
+  gridSource?: GridSource;
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
   const [map, setMap] = useState<MapHandle | null>(null);
@@ -112,6 +119,8 @@ export function Workspace({
   // replaced; the well, the segment and the parcel share the panel's place, one at a time.
   const [pipesOn, setPipesOn] = useState(false);
   const [salesOn, setSalesOn] = useState(false);
+  // The Township grid layer (F-456-12): on at start, as the board draws it.
+  const [gridOn, setGridOn] = useState(true);
   const [other, setOther] = useState<PickedOther | null>(null);
   const detailOpen = picked !== null || other !== null;
   // Which of the well's panel and the layer's editor was opened last, kept apart from the width
@@ -123,6 +132,7 @@ export function Workspace({
   const wellAside = editorLast && narrow;
   const pipelines = usePipelines(map?.layers ?? null, pipelinesSource, pipesOn);
   const landSales = useLandSales(map?.layers ?? null, landSalesSource, salesOn);
+  const grid = useGrid(map?.layers ?? null, gridSource, gridOn, kind);
   const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
@@ -371,6 +381,15 @@ export function Workspace({
                 setSalesOn((v) => !v);
               },
               onRetry: landSales.retry,
+            }}
+            grid={{
+              state: grid.state,
+              madeUp: gridSource.madeUp,
+              on: gridOn,
+              onToggle: () => {
+                setGridOn((v) => !v);
+              },
+              onRetry: grid.retry,
             }}
             filters={filters}
             onFilters={setFilters}
