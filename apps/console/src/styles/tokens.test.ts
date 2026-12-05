@@ -9,6 +9,7 @@ import {
   DATA_COLOURS,
   DATA_OTHER,
   GLASS_ALPHA,
+  GLASS_ALPHA_NO_FILTER,
   GLASS_PRESSED_ALPHA,
   GRID_COLOUR,
   GRID_DASH,
@@ -140,6 +141,28 @@ describe('the glass as built (F-469)', () => {
     const props = cssProperties();
     expect(props['--glass']).toContain(`${String(GLASS_ALPHA.light)})`);
     expect(props['--glass-satellite']).toContain(`${String(GLASS_ALPHA.satellite)})`);
+  });
+});
+
+describe('the glass where no backdrop filter applies (F-473)', () => {
+  const grounds = [
+    ...Object.entries(BASE_MAP_LIGHT).map(([name, c]) => [name, c] as const),
+    ['grid stroke', GRID_COLOUR.light] as const,
+  ];
+  for (const [name, colour] of grounds)
+    for (const text of TEXT_ROLES)
+      it(`${text} on the plain fill over the Light map's ${name}`, () => {
+        const glass = over(hex(ROLES.glass), GLASS_ALPHA_NO_FILTER, hex(colour));
+        expect(contrast(hex(ROLES[text]), glass)).toBeGreaterThanOrEqual(TEXT);
+      });
+
+  it('is more opaque than the filtered fill, and the sheet applies it only without the filter', () => {
+    expect(GLASS_ALPHA_NO_FILTER).toBeGreaterThan(GLASS_ALPHA.light);
+    expect(cssProperties()['--glass-no-filter']).toContain(`${String(GLASS_ALPHA_NO_FILTER)})`);
+    const css = readFileSync('src/styles/app.css', 'utf8');
+    const at = css.indexOf('@supports not ((backdrop-filter: blur(1px))');
+    expect(at).toBeGreaterThan(-1);
+    expect(css.slice(at, css.indexOf('\n}\n', at))).toContain('background: var(--glass-no-filter)');
   });
 });
 
