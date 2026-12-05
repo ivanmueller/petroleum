@@ -241,6 +241,9 @@ function Layers({
   );
 }
 
+/** The two tabs of the Layers panel. */
+export type PanelTab = 'legend' | 'layers';
+
 /** The legend and the layers, the glass panel at the map's top left (the board), and the layer's
  * editor beside it; at phone width the editor takes the panel's place (F-456-6-D1-01). */
 export function LayersPanel({
@@ -260,6 +263,8 @@ export function LayersPanel({
   pipelines,
   landSales,
   grid,
+  tab: shownTab,
+  onTab,
 }: {
   state: WellsState;
   madeUp: boolean;
@@ -284,8 +289,16 @@ export function LayersPanel({
   /** Told when the layer's editor closes (F-462). */
   onEditClose?: (() => void) | undefined;
   onNotBuilt: (text: string) => void;
+  /** Legend or Layers, where the workspace holds it, so a switch of workspace keeps it (F-456-14-R1-03). */
+  tab?: PanelTab | undefined;
+  onTab?: ((tab: PanelTab) => void) | undefined;
 }) {
-  const [tab, setTab] = useState<'legend' | 'layers'>('legend');
+  const [ownTab, setOwnTab] = useState<PanelTab>(shownTab ?? 'legend');
+  const tab = shownTab ?? ownTab;
+  const setTab = (next: PanelTab) => {
+    setOwnTab(next);
+    onTab?.(next);
+  };
   const [editing, setEditing] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);

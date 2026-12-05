@@ -1,0 +1,138 @@
+// The open workspaces of the top bar (F3; F-456-14): their tabs, which one is in force, and whether
+// each is saved. This page's memory only (the contract, G5): nothing here is stored in the browser,
+// put in the address or sent anywhere; a reload or a sign-out loses them all, until workspaces are
+// kept for the person's account (B-4).
+
+import type { PickedOther } from '../map/ComingSoonPanel';
+import type { WellFilter } from '../wells/filters';
+import type { PickedWell } from '../wells/WellPanel';
+
+/** A workspace's layers: what Save keeps, and what a change of marks as not saved. */
+export interface WorkspaceLayers {
+  wellsOn: boolean;
+  filters: WellFilter[];
+  pipesOn: boolean;
+  salesOn: boolean;
+  gridOn: boolean;
+}
+
+/** What is picked in a workspace (the board's `sel`): kept with it, never a change to save. */
+export interface WorkspacePick {
+  picked: PickedWell | null;
+  other: PickedOther | null;
+}
+
+export interface OpenWorkspace extends WorkspaceLayers, WorkspacePick {
+  id: string;
+  name: string;
+  saved: boolean;
+}
+
+export interface Workspaces {
+  list: OpenWorkspace[];
+  active: string;
+  /** The next id's number: ids are never reused within the page. */
+  next: number;
+  /** Whether Save was pressed before in this page (the note is shown on the first only). */
+  savedOnce: boolean;
+}
+
+export const UNTITLED = 'Untitled workspace';
+
+const NO_PICK: WorkspacePick = { picked: null, other: null };
+
+function open(next: number, layers: WorkspaceLayers): OpenWorkspace {
+  return { id: `w${String(next)}`, name: UNTITLED, saved: false, ...layers, ...NO_PICK };
+}
+
+/** A new workspace, as the board's: Wells on and nothing else, no filters, nothing picked. */
+const NEW_LAYERS: WorkspaceLayers = {
+  wellsOn: true,
+  filters: [],
+  pipesOn: false,
+  salesOn: false,
+  gridOn: false,
+};
+
+/** The page's start: one untitled workspace with the layers on as before tabs were built. */
+export function initialWorkspaces(): Workspaces {
+  const first = open(1, { ...NEW_LAYERS, gridOn: true });
+  return { list: [first], active: first.id, next: 2, savedOnce: false };
+}
+
+/** The workspace in force (the first, should the active id ever be missing). */
+export function activeOf(s: Workspaces): OpenWorkspace {
+  const found = s.list.find((w) => w.id === s.active) ?? s.list[0];
+  if (!found) throw new Error('no workspace is open');
+  return found;
+}
+
+export function addWorkspace(s: Workspaces): Workspaces {
+  const w = open(s.next, NEW_LAYERS);
+  return { ...s, list: [...s.list, w], active: w.id, next: s.next + 1 };
+}
+
+export function selectWorkspace(s: Workspaces, id: string): Workspaces {
+  return s.list.some((w) => w.id === id) && s.active !== id ? { ...s, active: id } : s;
+}
+
+/**
+ * Closes a workspace, as the board: the one before it takes over when it was in force; the last one
+ * closed is replaced by a new one. A workspace not open changes nothing.
+ */
+export function closeWorkspace(s: Workspaces, id: string): Workspaces {
+  const at = s.list.findIndex((w) => w.id === id);
+  if (at < 0) return s;
+  const rest = s.list.filter((w) => w.id !== id);
+  if (rest.length === 0) {
+    const w = open(s.next, NEW_LAYERS);
+    return { ...s, list: [w], active: w.id, next: s.next + 1 };
+  }
+  if (s.active !== id) return { ...s, list: rest };
+  const before = rest[Math.max(0, at - 1)] ?? rest[0];
+  return { ...s, list: rest, active: before?.id ?? s.active };
+}
+
+function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
+  return (
+    a.wellsOn === b.wellsOn &&
+    a.filters === b.filters &&
+    a.pipesOn === b.pipesOn &&
+    a.salesOn === b.salesOn &&
+    a.gridOn === b.gridOn
+  );
+}
+
+/** A change to the layers of the workspace in force: it is then not saved, unless nothing changed. */
+export function editLayers(
+  s: Workspaces,
+  change: (w: OpenWorkspace) => Partial<WorkspaceLayers>,
+): Workspaces {
+  const w = activeOf(s);
+  const next = { ...w, ...change(w) };
+  if (sameLayers(w, next)) return s;
+  return {
+    ...s,
+    list: s.list.map((x) => (x.id === w.id ? { ...next, saved: false } : x)),
+  };
+}
+
+/** What is picked in the workspace in force: kept with it, its saved state untouched. */
+export function setPick(s: Workspaces, change: Partial<WorkspacePick>): Workspaces {
+  const w = activeOf(s);
+  return { ...s, list: s.list.map((x) => (x.id === w.id ? { ...x, ...change } : x)) };
+}
+
+/** Save: the workspace in force is marked saved, in this page only (B-4 keeps it on the server). */
+export function saveWorkspace(s: Workspaces): Workspaces {
+  const w = activeOf(s);
+  return {
+    ...s,
+    savedOnce: true,
+    list: s.list.map((x) => (x.id === w.id ? { ...x, saved: true } : x)),
+  };
+}
+
+/** The note on the page's first Save: saving is in this page only (the owner, 2026-12-05). */
+export const SAVED_IN_PAGE_NOTE =
+  'Saved in this page only: a reload or sign-out loses it, until saving to your account is built.';

@@ -24,12 +24,25 @@ import { usePickSegment } from './pipelines/pick';
 import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
-import { setFilter, type WellFilter } from './wells/filters';
-import { LayersPanel } from './wells/LayersPanel';
+import { setFilter } from './wells/filters';
+import { LayersPanel, type PanelTab } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
 import { usePickOnMap } from './wells/pick';
 import { madeUpProductionSource, type ProductionSource } from './wells/production';
 import { useWells } from './wells/useWells';
+import {
+  activeOf,
+  addWorkspace,
+  closeWorkspace,
+  editLayers,
+  initialWorkspaces,
+  saveWorkspace,
+  SAVED_IN_PAGE_NOTE,
+  selectWorkspace,
+  setPick,
+  type WorkspaceLayers,
+  type Workspaces,
+} from './workspaces/workspaces';
 import { WellPanel, type PickedWell } from './wells/WellPanel';
 import { day, dayOf } from './wells/format';
 import { WellsTable } from './wells/WellsTable';
@@ -108,21 +121,44 @@ export function Workspace({
   }, []);
   const [note, setNote] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [wellsOn, setWellsOn] = useState(true);
-  // The wells layer's filters (F-456-6): this page's memory only, never sent anywhere.
-  const [filters, setFilters] = useState<WellFilter[]>([]);
+  // The open workspaces and their tabs (F3; F-456-14): this page's memory only, never stored or
+  // sent. Each holds its own layers and filters and its own pick; only the one in force reaches the
+  // layers below, so a workspace not in force asks for nothing and holds no answer.
+  const [spaces, setSpaces] = useState<Workspaces>(initialWorkspaces);
+  const ws = activeOf(spaces);
+  const layer =
+    <K extends keyof WorkspaceLayers>(key: K) =>
+    (next: WorkspaceLayers[K] | ((was: WorkspaceLayers[K]) => WorkspaceLayers[K])) => {
+      setSpaces((s) =>
+        editLayers(s, (w) => ({
+          [key]: typeof next === 'function' ? next(w[key]) : next,
+        })),
+      );
+    };
+  // The Wells layer and its filters (F-456-6). The Pipelines layer (F-456-10) and the Land sales
+  // layer (F-456-11) are off at start (the owner, 2026-12-05); the Township grid layer (F-456-12)
+  // is on in the first workspace, as the board draws it.
+  const { wellsOn, filters, pipesOn, salesOn, gridOn } = ws;
+  const setWellsOn = layer('wellsOn');
+  const setFilters = layer('filters');
+  const setPipesOn = layer('pipesOn');
+  const setSalesOn = layer('salesOn');
+  const setGridOn = layer('gridOn');
   // The picked well (F-456-8): kept until the person closes its panel or picks another, whatever
-  // the map's later answers (the lesson of F-458); this page's memory only.
-  const [picked, setPicked] = useState<PickedWell | null>(null);
+  // the map's later answers (the lesson of F-458). A picked segment or parcel is held as the picked
+  // well is; the well, the segment and the parcel share the panel's place, one at a time. Each
+  // workspace keeps its own (the board's `sel`); a pick is never a change to save.
+  const { picked, other } = ws;
+  // Legend or Layers: shared by the workspaces, so comparing two keeps the tab the person chose
+  // (F-456-14-R1-03); the editor still closes on a switch, the panel being keyed by the workspace.
+  const [panelTab, setPanelTab] = useState<PanelTab>('legend');
   const pickedUwi = picked?.row.uwi ?? null;
-  // The Pipelines layer (F-456-10) and the Land sales layer (F-456-11): off at start (the owner,
-  // 2026-12-05). A picked segment or parcel is held as the picked well is, until closed or
-  // replaced; the well, the segment and the parcel share the panel's place, one at a time.
-  const [pipesOn, setPipesOn] = useState(false);
-  const [salesOn, setSalesOn] = useState(false);
-  // The Township grid layer (F-456-12): on at start, as the board draws it.
-  const [gridOn, setGridOn] = useState(true);
-  const [other, setOther] = useState<PickedOther | null>(null);
+  const setPicked = useCallback((next: PickedWell | null) => {
+    setSpaces((s) => setPick(s, { picked: next }));
+  }, []);
+  const setOther = useCallback((next: PickedOther | null) => {
+    setSpaces((s) => setPick(s, { other: next }));
+  }, []);
   const detailOpen = picked !== null || other !== null;
   // Which of the well's panel and the layer's editor was opened last, kept apart from the width
   // (F-462-R2-01): true once the editor is opened with a well picked, until the editor closes or a
@@ -194,7 +230,7 @@ export function Workspace({
       });
       setFocusPanel((n) => n + 1);
     },
-    [wellsSource],
+    [wellsSource, setPicked, setOther],
   );
   // A click on a mark opens only a well among the rows held: the view's answer, then the whole
   // layer where the source holds it. A mark of a well held nowhere does nothing.
@@ -231,7 +267,7 @@ export function Workspace({
       });
       setFocusPanel((n) => n + 1);
     },
-    [pipelines.state, pipelinesSource],
+    [pipelines.state, pipelinesSource, setPicked, setOther],
   );
   usePickSegment(map?.layers ?? null, pickSegment);
   // A click on a parcel opens only a parcel among those held (F-456-11), with its sale's date, its
@@ -258,7 +294,7 @@ export function Workspace({
       });
       setFocusPanel((n) => n + 1);
     },
-    [landSales.state, landSalesSource],
+    [landSales.state, landSalesSource, setPicked, setOther],
   );
   usePickParcel(map?.layers ?? null, pickParcel);
   // The map flies to the picked well (Zoom to well, and a well picked in the search), to the middle
@@ -325,6 +361,18 @@ export function Workspace({
       setNote(null);
     }, 4000);
   }, []);
+  // A change of the workspace in force (F-456-14-D1-01, D1-03): the layer's editor closes, a
+  // pending flight is dropped and what opened a panel is forgotten, so closing a panel brought back
+  // by the switch falls back to the map; closing a workspace not in force changes none of these.
+  const changeSpaces = (next: Workspaces) => {
+    if (next.active !== spaces.active) {
+      setEditorLast(false);
+      setFlyFor(null);
+      panelOpener.current = null;
+    }
+    setSpaces(next);
+  };
+
   // Show where I am (F6; F-456-13): the map goes to the position, in the middle of the part every
   // open panel leaves free (F-456-13-D1-01); the position is used for this move only.
   const whereIAm = useCallback(
@@ -365,6 +413,27 @@ export function Workspace({
           me={me}
           onSignOut={onSignOut}
           onNotBuilt={showNote}
+          tabs={spaces.list.map((w) => ({
+            id: w.id,
+            name: w.name,
+            active: w.id === ws.id,
+            saved: w.saved,
+          }))}
+          saved={ws.saved}
+          onSelect={(id) => {
+            changeSpaces(selectWorkspace(spaces, id));
+          }}
+          onAdd={() => {
+            changeSpaces(addWorkspace(spaces));
+          }}
+          onClose={(id) => {
+            changeSpaces(closeWorkspace(spaces, id));
+          }}
+          onSave={() => {
+            // Saved in this page only, and the first Save says so (the owner, 2026-12-05).
+            if (!spaces.savedOnce) showNote(SAVED_IN_PAGE_NOTE);
+            setSpaces(saveWorkspace(spaces));
+          }}
           search={
             <Search
               layer={all}
@@ -386,6 +455,9 @@ export function Workspace({
         <main className={detailOpen && !wellAside ? 'stage has-well' : 'stage'}>
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
+            key={ws.id}
+            tab={panelTab}
+            onTab={setPanelTab}
             state={wells.state}
             madeUp={wellsSource.madeUp}
             oilMonth={wellsSource.oilMonth}
@@ -440,7 +512,7 @@ export function Workspace({
           />
           {picked && (
             <WellPanel
-              key={picked.row.uwi}
+              key={`${ws.id}:${picked.row.uwi}`}
               picked={picked}
               production={productionSource}
               canZoom={!!map && picked.row.surface !== null}
@@ -454,7 +526,7 @@ export function Workspace({
           )}
           {other && (
             <ComingSoonPanel
-              key={other.key}
+              key={`${ws.id}:${other.key}`}
               picked={other}
               headingRef={panelHeading}
               onClose={closePanel}

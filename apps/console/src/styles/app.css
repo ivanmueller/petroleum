@@ -381,6 +381,62 @@ p {
   min-width: 0;
 }
 
+/* A tab not in force, as the board: lighter weight, the quiet text colour. */
+.wt[data-active='false'] .wt-tab {
+  font-weight: 500;
+  color: var(--text-quiet);
+}
+
+/* A tab's close button, as the board: 20 by 20, corners of 4; shown on the tab in force, on hover
+   and whenever the focus is in its tab, so a keyboard always sees it. */
+.wt-x {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--text-quiet);
+  opacity: 0;
+  /* Not to be pressed while it cannot be seen (F-456-14-R1-02); the keyboard still reaches it. */
+  pointer-events: none;
+}
+
+.wt:hover .wt-x,
+.wt:focus-within .wt-x,
+.wt[data-active='true'] .wt-x {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* A touch screen has no hover: every tab's close button is shown, so none is pressed unseen. */
+@media (hover: none) {
+  .wt-x {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* The thin rule between two tabs, and before New workspace, as the board. */
+.wt + .wt::before,
+.wt + .addtab::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: 13px;
+  bottom: 13px;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+.wt + .addtab {
+  position: relative;
+  overflow: visible;
+}
+
+.wt + .addtab::before {
+  left: -5px;
+  top: 6px;
+  bottom: 6px;
+}
+
 .wt-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -664,8 +720,7 @@ p {
   .rail,
   .ctl,
   .srch,
-  .toolbar,
-  .tabs .addtab {
+  .toolbar {
     display: none !important;
   }
 
@@ -1549,6 +1604,16 @@ p {
 .button:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+/* Save once the workspace in force is saved, as the board: quiet, no frame, and at full strength
+   (its text keeps the quiet text colour's contrast, so it is not dimmed as a disabled button). */
+.button-saved,
+.button-saved:disabled {
+  border: 0;
+  background: transparent;
+  color: var(--text-quiet);
+  opacity: 1;
 }
 
 /* The picked well's row in the table, as the board marks it. */
