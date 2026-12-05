@@ -87,7 +87,12 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
     show();
     await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     const switches = screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'));
-    expect(switches).toEqual(['Show Wells', 'Show Land sales', 'Show Pipelines']);
+    expect(switches).toEqual([
+      'Show Wells',
+      'Show Land sales',
+      'Show Pipelines',
+      'Show Township grid',
+    ]);
     expect(screen.getByRole('switch', { name: 'Show Land sales' })).toHaveAttribute(
       'aria-checked',
       'false',

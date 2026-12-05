@@ -56,6 +56,8 @@ export const RAW = {
   mapGreen: '#DFE8D6',
   mapWater: '#BFD6E5',
   mapRoad: '#FFFFFF',
+  // The township grid's line on the Light map (the board).
+  mapGrid: '#BDC2B6',
   // The Satellite choice's small picture in the map type menu (the board).
   thumbSatelliteLand: '#56634B',
   thumbSatelliteWater: '#2D4757',
@@ -140,6 +142,19 @@ export const LAND_SALE_COLOUR = RAW.grey800;
 export const LAND_SALE_FILL_OPACITY = 0.08;
 export const LAND_SALE_DOT_EDGE = RAW.grey0;
 
+/**
+ * The township grid (F-456-12), as the board draws it: a thin dashed line, light grey on the Light
+ * map and faint white on the Satellite map, so it stays under every layer's own marks. The map's
+ * line reads these values; the row's and the legend's square read the dashed edge (`--grid-edge`).
+ */
+export const GRID_COLOUR = {
+  light: RAW.mapGrid,
+  satellite: 'rgba(255, 255, 255, 0.35)',
+} as const;
+export const GRID_WIDTH = 1;
+export const GRID_DASH = [3, 4] as const;
+export const GRID_SWATCH_EDGE = RAW.grey500;
+
 /** A well mark's two rings: the white ring and the thin black edge outside it. */
 export const WELL_MARK_RINGS = { inner: RAW.grey0, edge: RAW.grey950 } as const;
 
@@ -189,6 +204,7 @@ export function cssProperties(): Record<string, string> {
     '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.text, 0.22)}`,
     '--pipeline-line': PIPELINE_COLOUR,
     '--land-sale-edge': LAND_SALE_COLOUR,
+    '--grid-edge': GRID_SWATCH_EDGE,
     '--land-sale-fill': rgba(LAND_SALE_COLOUR, LAND_SALE_FILL_OPACITY),
     '--map-land': BASE_MAP_LIGHT.land,
     '--map-thumb-light': `linear-gradient(135deg, ${RAW.mapLand} 50%, ${RAW.mapWater} 50%)`,
