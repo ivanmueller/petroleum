@@ -9,6 +9,7 @@ import {
   DATA_COLOURS,
   DATA_OTHER,
   GLASS_ALPHA,
+  GLASS_PRESSED_ALPHA,
   GRID_COLOUR,
   GRID_DASH,
   GRID_SWATCH_EDGE,
@@ -41,9 +42,11 @@ const TEXT_ROLES = ['text', 'textQuiet'] as const;
 const OPAQUE_GROUNDS = ['ground', 'panel', 'tint'] as const;
 
 /**
- * What a glass panel's text actually sits on: the glass laid over the base map behind it. The
- * Light map's darkest parts are its colours as the board sets them (the 22 px blur spreads its thin
- * labels into the land around them); Satellite's darkest part is taken as near-black.
+ * What a glass panel's text actually sits on: the glass's white laid over the base map behind it.
+ * The Light map's darkest parts are its colours as the board sets them (the blur spreads its thin
+ * labels into the land around them); Satellite's darkest part is taken as black (F-469-D1-01). The
+ * plain fill is the floor: the blur's brightening and the shine only add light, and a browser with
+ * no backdrop filter shows the fill alone.
  */
 const GLASS_BACKDROPS: { name: string; glass: Srgb }[] = [
   ...Object.entries(BASE_MAP_LIGHT).map(([name, colour]) => ({
@@ -76,6 +79,54 @@ describe('text contrast (WCAG AA)', () => {
       it(`${text} on ${name}`, () => {
         expect(contrast(hex(ROLES[text]), glass)).toBeGreaterThanOrEqual(TEXT);
       });
+});
+
+describe('a row pressed or chosen on glass keeps its text (F-469-D1-02)', () => {
+  // A search result picked with the arrows, a layer menu item, the editor's rows: lit, not darkened.
+  for (const { name, glass } of GLASS_BACKDROPS)
+    for (const text of TEXT_ROLES)
+      it(`${text} on a pressed row on ${name}`, () => {
+        const pressed = over(hex(ROLES.glass), GLASS_PRESSED_ALPHA, glass);
+        expect(contrast(hex(ROLES[text]), pressed)).toBeGreaterThanOrEqual(TEXT);
+        expect(contrast(hex(ROLES.focus), pressed)).toBeGreaterThanOrEqual(NON_TEXT);
+      });
+
+  it('the rows on glass use the lit highlight, not the dark one', () => {
+    const css = readFileSync('src/styles/app.css', 'utf8');
+    for (const selector of [
+      ".search-option[aria-selected='true']",
+      ".layer-menu [role='menuitem']:focus-visible",
+      '.tick:hover',
+    ]) {
+      const at = css.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      expect(css.slice(at, css.indexOf('}', at)), selector).toContain('var(--pressed-on-glass)');
+    }
+  });
+});
+
+describe('the glass as built (F-469)', () => {
+  const css = readFileSync('src/styles/app.css', 'utf8');
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`);
+    expect(at, selector).toBeGreaterThan(-1);
+    return css.slice(at, css.indexOf('}', at));
+  };
+
+  it('is positioned and its own stacking context, so its rim sits on it', () => {
+    expect(rule('.glass')).toContain('position: relative');
+    expect(rule('.glass')).toContain('isolation: isolate');
+    expect(rule('.glass::before')).toContain('z-index: -1');
+  });
+
+  it('takes its fill, filter and edge from the tokens', () => {
+    expect(rule('.glass')).toContain('background: var(--glass)');
+    expect(rule('.glass')).toContain('backdrop-filter: var(--glass-filter)');
+    expect(rule('.sat .glass')).toContain('background: var(--glass-satellite)');
+    const props = cssProperties();
+    expect(props['--glass']).toContain(`0.4)`);
+    expect(props['--glass-satellite']).toContain(`${String(GLASS_ALPHA.satellite)})`);
+  });
 });
 
 describe('keyboard focus (3:1)', () => {

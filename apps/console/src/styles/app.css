@@ -97,11 +97,48 @@ p {
   opacity: 0.5;
 }
 
+/*
+ * The liquid glass (F-469; the owner, 2026-12-05): the map behind blurred, richer and brighter, a
+ * shine, a rim and a lift. Every glass element is positioned (by its own rule, or relative here),
+ * so its rim sits on it.
+ */
 .glass {
+  position: relative;
+  isolation: isolate;
   background: var(--glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.8);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.8);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-edge);
+}
+
+/* The rim: a 1 px ring, brightest at the top left and the bottom right. */
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: var(--glass-rim);
+  -webkit-mask:
+    var(--mask-fill) content-box,
+    var(--mask-fill);
+  -webkit-mask-composite: xor;
+  mask:
+    var(--mask-fill) content-box exclude,
+    var(--mask-fill);
+}
+
+/*
+ * A panel that scrolls would carry the ring away with its contents, leaving a bright line across
+ * them: there the inset rim of the edge alone draws it.
+ */
+.search-list.glass::before,
+.well-panel.glass::before,
+.edit-layer.glass::before,
+.layers-panel.glass::before {
+  content: none;
 }
 
 .sat .glass {
@@ -540,7 +577,7 @@ p {
 
 .search-option:hover,
 .search-option[aria-selected='true'] {
-  background: var(--pressed);
+  background: var(--pressed-on-glass);
 }
 
 .search-option[aria-selected='true'] {
@@ -1024,7 +1061,7 @@ p {
 
 .layer-menu [role='menuitem']:hover,
 .layer-menu [role='menuitem']:focus-visible {
-  background: var(--pressed);
+  background: var(--pressed-on-glass);
 }
 
 .edit-layer {
@@ -1156,7 +1193,7 @@ p {
 .fly-text-button:hover,
 .fly-remove:hover,
 .tick:hover {
-  background: var(--pressed);
+  background: var(--pressed-on-glass);
 }
 
 .fly-text-button {
