@@ -15,7 +15,7 @@ The board approved by the owner is `docs/design/console/map-workspace-1796422605
 ## The order
 
 1. **The shell on made-up records** (F-456, step 3 onwards): every feature marked "Drawn" below, exactly as the board shows it, on made-up records in the contract's shapes, deployed behind the same sign-in as the real app. The owner checks it on the web.
-2. **Real data, layer by layer:** wells (after B-2), the well's panel, pipelines, land sales, the township grid; each switched by its own pull request after the owner has checked the one before, and marked "under review" until its section's audit is signed off.
+2. **Real data, layer by layer:** B-2 first, then wells, the well's panel, pipelines, land sales, the township grid; each switched by its own pull request after the owner has checked the one before, and marked "under review" until its section's audit is signed off.
 3. **The features the data cannot feed yet:** each waits for its piece of backend (B-1 to B-5 below). Until it exists, the real screen leaves the feature out or says it is not available; the made-up records keep showing it as the board does.
 
 ## The shell
@@ -136,7 +136,7 @@ The board approved by the owner is `docs/design/console/map-workspace-1796422605
 
 ## The backend the features wait for
 
-Each is its own item and pull request, high risk, after the shell's real layers; none is built before the owner asks.
+Each is its own item and pull request, high risk; none is built before the owner asks. **B-2 comes first:** it is built before the wells layer is switched to real data, the first switch of the order. B-1, B-3, B-4 and B-5 come after the real layers are in.
 
 | | What | For | Section |
 |---|---|---|---|
