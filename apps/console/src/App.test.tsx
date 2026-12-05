@@ -111,34 +111,46 @@ describe('the workspace', () => {
       'aria-selected',
       'true',
     );
+    // Every layer is off at start (F-468).
+    expect(
+      within(panel).getByText('No layer is on. Switch one on in Layers, or add one.'),
+    ).toBeVisible();
+    await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
+    const wells = within(panel).getByRole('switch', { name: 'Show Wells' });
+    expect(wells).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(wells);
+    expect(wells).toHaveAttribute('aria-checked', 'true');
+    expect(within(panel).getByText('Waiting for the map')).toBeVisible();
+    await userEvent.click(within(panel).getByRole('tab', { name: 'Legend' }));
     expect(within(panel).getByText('The wells are drawn once the map has loaded.')).toBeVisible();
     await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
-    // The Wells row and the Township grid row (on at start, F-456-12) both wait.
-    expect(within(panel).getAllByText('Waiting for the map')).toHaveLength(2);
-    const wells = within(panel).getByRole('switch', { name: 'Show Wells' });
-    expect(wells).toHaveAttribute('aria-checked', 'true');
-    await userEvent.click(wells);
-    expect(wells).toHaveAttribute('aria-checked', 'false');
-    // The Township grid is on at start too (F-456-12): off, no layer is shown.
-    await userEvent.click(within(panel).getByRole('switch', { name: 'Show Township grid' }));
+    await userEvent.click(within(panel).getByRole('switch', { name: 'Show Wells' }));
     await userEvent.click(within(panel).getByRole('tab', { name: 'Legend' }));
-    expect(within(panel).getByText('No layer is shown. Open Layers to add one.')).toBeVisible();
+    expect(
+      within(panel).getByText('No layer is on. Switch one on in Layers, or add one.'),
+    ).toBeVisible();
     await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
     await userEvent.click(within(panel).getByRole('button', { name: 'Add a layer' }));
     expect(screen.getByRole('status')).toHaveTextContent('Adding a layer is not built yet.');
     expect(requests).toEqual(['/api/v1/me']);
   });
 
-  it('opens the map types, Light chosen first', async () => {
+  it('opens Map settings, Light chosen first and the Township grid on (F-468)', async () => {
     start({ session: session('a') });
-    await userEvent.click(await screen.findByRole('button', { name: 'Map type' }));
-    const types = screen.getByRole('group', { name: 'Map type' });
-    expect(within(types).getByRole('button', { name: 'Light' })).toHaveAttribute(
+    await userEvent.click(await screen.findByRole('button', { name: 'Map settings' }));
+    const settings = screen.getByRole('group', { name: 'Map settings' });
+    expect(within(settings).getByRole('button', { name: 'Light' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await userEvent.click(within(types).getByRole('button', { name: 'Satellite' }));
-    expect(screen.queryByRole('group', { name: 'Map type' })).toBeNull();
+    // No map without a token: the grid waits for it.
+    expect(within(settings).getByRole('switch', { name: 'Township grid' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(settings).getByText('Waiting for the map')).toBeVisible();
+    await userEvent.click(within(settings).getByRole('button', { name: 'Satellite' }));
+    expect(screen.queryByRole('group', { name: 'Map settings' })).toBeNull();
   });
 
   it('Sign out empties the screen first, then ends the shared session', async () => {

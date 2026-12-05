@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,18 +31,33 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const show = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken={null} />);
-};
 const tableButton = () =>
   within(screen.getByRole('toolbar', { name: 'Map tools' })).getByRole('button', {
     name: 'Table',
   });
+/** The workspace as the page starts it (F-468: every layer off, the table closed). */
+const start = () => {
+  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken={null} />);
+};
+/**
+ * The workspace with Wells switched on in Layers, back on the Legend tab, and the table opened by its
+ * button, as most of these tests begin (before F-468 the page started so).
+ */
+const show = () => {
+  start();
+  fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+  fireEvent.click(tableButton());
+};
 
 describe('the table in the workspace (F-456-7)', () => {
-  it('is open at first, as the board draws it, and the toolbar’s Table button closes and opens it', async () => {
+  it('is closed at first (F-468), and the toolbar’s Table button opens and closes it', async () => {
     onShow(false);
-    show();
+    start();
+    expect(screen.queryByRole('region', { name: 'Table' })).toBeNull();
+    expect(tableButton()).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(tableButton());
     expect(screen.getByRole('region', { name: 'Table' })).toBeVisible();
     expect(tableButton()).toHaveAttribute('aria-pressed', 'true');
     // The made-up records hold the whole layer, so the table opens on All.

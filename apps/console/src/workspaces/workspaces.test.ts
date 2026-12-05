@@ -15,30 +15,31 @@ import {
 } from './workspaces';
 
 describe('the open workspaces', () => {
-  it('start with one untitled workspace, not saved, Wells and the grid on', () => {
+  it('start with one untitled workspace, not saved, every layer off (F-468)', () => {
     const s = initialWorkspaces();
     expect(s.list).toHaveLength(1);
     const w = activeOf(s);
     expect(w).toMatchObject({
       name: UNTITLED,
       saved: false,
-      wellsOn: true,
-      gridOn: true,
+      wellsOn: false,
       pipesOn: false,
       salesOn: false,
       filters: [],
       picked: null,
       other: null,
     });
+    // The Township grid is a map setting, not a workspace's layer (F-468).
+    expect(w).not.toHaveProperty('gridOn');
   });
 
-  it('a new one is in force, with Wells on and nothing else, as the board', () => {
+  it('a new one is in force, with every layer off, as the board (F-468)', () => {
     const s = addWorkspace(initialWorkspaces());
     expect(s.list).toHaveLength(2);
     expect(activeOf(s)).toMatchObject({
       id: s.list[1]?.id,
-      wellsOn: true,
-      gridOn: false,
+      wellsOn: false,
+      filters: [],
       pipesOn: false,
       salesOn: false,
       saved: false,
@@ -84,7 +85,13 @@ describe('the open workspaces', () => {
     const s = closeWorkspace(s0, first);
     expect(s.list).toHaveLength(1);
     expect(activeOf(s).id).not.toBe(first);
-    expect(activeOf(s)).toMatchObject({ name: UNTITLED, saved: false, wellsOn: true });
+    expect(activeOf(s)).toMatchObject({
+      name: UNTITLED,
+      saved: false,
+      wellsOn: false,
+      pipesOn: false,
+      salesOn: false,
+    });
   });
 
   it('ids are never reused after a close and an add', () => {

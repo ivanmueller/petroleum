@@ -680,11 +680,45 @@ p {
   background: var(--divider-on-glass);
 }
 
-.map-types {
+/* Map settings (F-468; the board): Light and Satellite, a divider, then the Township grid's switch. */
+.map-settings {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 200px;
   padding: 8px;
   border-radius: 12px;
+}
+
+.map-types {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.map-settings-divider {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--divider-on-glass);
+}
+
+.map-setting-row {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 44px;
+  padding: 0 6px;
+}
+
+.map-setting-row .layer-text > :first-child {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.map-setting > p {
+  margin: 0;
+  padding: 0 6px 4px;
 }
 
 .map-type {
@@ -1743,8 +1777,8 @@ p {
   border: 1.5px solid var(--land-sale-edge);
 }
 
-/* The Township grid layer's square, in its row and its legend (F-456-12; the board: 12 × 12, a
-   1 px dashed edge). */
+/* The Township grid's square, in Map settings (F-456-12, F-468; the board: 12 × 12, a 1 px dashed
+   edge). */
 .grid-swatch {
   width: 12px;
   height: 12px;
