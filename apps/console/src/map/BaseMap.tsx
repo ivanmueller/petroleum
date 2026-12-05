@@ -19,10 +19,13 @@ export function BaseMap({
   token,
   kind,
   onReady,
+  onFailed,
 }: {
   token: string | null;
   kind: BaseMapKind;
   onReady: (handle: MapHandle | null) => void;
+  /** Told once the map has failed to start, so the layers stop waiting for it (F-456-7-R1-03). */
+  onFailed?: (() => void) | undefined;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapboxMap | null>(null);
@@ -36,6 +39,7 @@ export function BaseMap({
     if (!token || !box.current) return;
     const container = box.current;
     let gone = false;
+    let watch: ResizeObserver | null = null;
     void Promise.all([import('mapbox-gl'), import('mapbox-gl/dist/mapbox-gl.css')])
       .then(([{ default: mapboxgl }]) => {
         if (gone) return;
@@ -85,20 +89,33 @@ export function BaseMap({
           m.remove();
           map.current = null;
           setFailed(true);
+          onFailed?.();
         });
+        // Mapbox follows the window's size only; the table under the map changes the map's own
+        // box (F-456-7-D1-01). A resize ends with Mapbox's 'moveend', so the layers ask again for
+        // the view as it now is.
+        if (typeof ResizeObserver !== 'undefined') {
+          watch = new ResizeObserver(() => {
+            if (!gone) m.resize();
+          });
+          watch.observe(container);
+        }
         map.current = m;
       })
       .catch(() => {
-        if (!gone) setFailed(true);
+        if (gone) return;
+        setFailed(true);
+        onFailed?.();
       });
     return () => {
       gone = true;
+      watch?.disconnect();
       styled.current = false;
       onReady(null);
       map.current?.remove();
       map.current = null;
     };
-  }, [token, onReady]);
+  }, [token, onReady, onFailed]);
 
   useEffect(() => {
     const changed = shown.current !== kind;

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
-import { act, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseMap, type MapHandle } from './BaseMap';
 
@@ -36,6 +36,25 @@ class FakeMap {
   zoomIn = vi.fn();
   zoomOut = vi.fn();
   setStyle = vi.fn();
+  resize = vi.fn();
+}
+
+/** A stand-in for the browser's ResizeObserver: the test says when the box changed. */
+class FakeResizeObserver {
+  static all: FakeResizeObserver[] = [];
+  watched: Element[] = [];
+  constructor(private readonly callback: () => void) {
+    FakeResizeObserver.all.push(this);
+  }
+  observe(el: Element) {
+    this.watched.push(el);
+  }
+  disconnect() {
+    this.watched = [];
+  }
+  changed() {
+    if (this.watched.length > 0) this.callback();
+  }
 }
 
 vi.mock('mapbox-gl', () => ({
@@ -49,6 +68,12 @@ vi.mock('mapbox-gl/dist/mapbox-gl.css', () => ({}));
 
 beforeEach(() => {
   FakeMap.last = null;
+  FakeResizeObserver.all = [];
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 async function drawn(onReady: (handle: MapHandle | null) => void) {
@@ -62,6 +87,37 @@ async function drawn(onReady: (handle: MapHandle | null) => void) {
 }
 
 describe('the base map', () => {
+  it('follows its own box, not only the window: the table opening resizes it (F-456-7-D1-01)', async () => {
+    const map = await drawn(vi.fn());
+    const watch = FakeResizeObserver.all[0];
+    expect(watch?.watched).toEqual([screen.getByRole('region', { name: 'Map' })]);
+    watch?.changed();
+    expect(map.resize).toHaveBeenCalledOnce();
+  });
+
+  it('tells the workspace when it cannot start (F-456-7-R1-03)', async () => {
+    const onFailed = vi.fn();
+    render(<BaseMap token="pk.made-up" kind="light" onReady={vi.fn()} onFailed={onFailed} />);
+    await vi.waitFor(() => {
+      expect(FakeMap.last).not.toBeNull();
+    });
+    act(() => {
+      FakeMap.last?.fire('error');
+    });
+    expect(onFailed).toHaveBeenCalledOnce();
+    expect(
+      screen.getByText('The map could not be loaded. Reload the page to try again.'),
+    ).toBeVisible();
+  });
+
+  it('stops following its box when it goes', async () => {
+    const map = await drawn(vi.fn());
+    const watch = FakeResizeObserver.all[0];
+    cleanup();
+    watch?.changed();
+    expect(map.resize).not.toHaveBeenCalled();
+  });
+
   it('without a token, says so and loads nothing from Mapbox', () => {
     render(<BaseMap token={null} kind="light" onReady={vi.fn()} />);
     expect(screen.getByText('The map cannot be shown: no map token.')).toBeVisible();

@@ -14,6 +14,7 @@ import {
   SATELLITE_DARKEST,
   WELL_MARK_RINGS,
   WELL_STATUS_COLOURS,
+  WELL_STATUS_TAGS,
   cssProperties,
 } from './tokens';
 import { ST37_STATUS_CLASSES } from '@grain/domain';
@@ -137,6 +138,19 @@ describe('the seven well statuses (F-456-5-D1-06; the frozen board well-statuses
         contrast(c, hex(WELL_MARK_RINGS.edge)),
       );
       expect(best).toBeGreaterThanOrEqual(NON_TEXT);
+    });
+
+  for (const status of ST37_STATUS_CLASSES)
+    it(`${status}'s tag: its text on its ground, as the board draws it`, () => {
+      const board = readFileSync(
+        '../../docs/design/console/well-statuses-1796435451-7dc5.dc.html',
+        'utf8',
+      );
+      const tag = WELL_STATUS_TAGS[status];
+      expect(contrast(hex(tag.text), hex(tag.ground))).toBeGreaterThanOrEqual(TEXT);
+      expect(board).toMatch(
+        new RegExp(`k: '${status}'[^}]*bg: '${tag.ground}', fg: '${tag.text}'`),
+      );
     });
 
   it('the Preliminary tag’s text on its tint', () => {

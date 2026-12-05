@@ -141,6 +141,12 @@ export function madeUpSource(
   return {
     madeUp: true,
     oilMonth: MADE_UP_OIL_MONTH,
+    allWells: () => ({
+      source: MADE_UP_SOURCE_META,
+      formations: [],
+      truncated: wells.length > limit,
+      wells: wells.slice(0, limit),
+    }),
     wellsInBox(box, signal) {
       return new Promise((resolve, reject) => {
         if (signal.aborted) {

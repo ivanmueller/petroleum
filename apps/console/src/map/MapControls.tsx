@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 
 import { Icon, PATHS } from '../frame/icons';
 import type { BaseMapKind } from './baseMap';
@@ -18,16 +18,22 @@ const KINDS: { kind: BaseMapKind; name: string }[] = [
 
 /**
  * The map tools at the bottom (F7, the map type of F5), as the board draws them. Select is the
- * tool in force; the other tools, Add a layer and the table are built with the layers (F-456-5,
- * F-456-6) and until then say so.
+ * tool in force; the Table button opens and closes the table (F-456-7); the other tools and Add a
+ * layer are not built yet and say so.
  */
 export function MapToolbar({
   kind,
   onKind,
+  tableOpen,
+  tableButton,
+  onTable,
   onNotBuilt,
 }: {
   kind: BaseMapKind;
   onKind: (kind: BaseMapKind) => void;
+  tableOpen: boolean;
+  tableButton: RefObject<HTMLButtonElement | null>;
+  onTable: () => void;
   onNotBuilt: (what: string) => void;
 }) {
   const [typesOpen, setTypesOpen] = useState(false);
@@ -94,14 +100,13 @@ export function MapToolbar({
         </button>
         <span className="sep" aria-hidden="true" />
         <button
+          ref={tableButton}
           type="button"
           className="ib"
           aria-label="Table"
           title="Table"
-          aria-pressed={false}
-          onClick={() => {
-            onNotBuilt('The table is not built yet.');
-          }}
+          aria-pressed={tableOpen}
+          onClick={onTable}
         >
           <Icon d={PATHS.table} />
         </button>

@@ -33,6 +33,21 @@ export const RAW = {
   wellSuspended: '#B42318',
   wellAbandoned: '#4A4F57',
   wellLicensed: '#9AA1AB',
+  // Each status's tag in a panel or table: its ground and its text (the same board).
+  tagProducingGround: '#E3F1E8',
+  tagProducingText: '#176B45',
+  tagAwaitingGround: '#E6EEFB',
+  tagAwaitingText: '#1F4FB8',
+  tagDrillingGround: '#DFF5FC',
+  tagDrillingText: '#0B6A85',
+  tagInactiveGround: '#FBF1D9',
+  tagInactiveText: '#6B4B00',
+  tagSuspendedGround: '#FBE4E2',
+  tagSuspendedText: '#9A1D14',
+  tagAbandonedGround: '#EEEFF1',
+  tagAbandonedText: '#3A3F47',
+  tagLicensedGround: '#F4F4F4',
+  tagLicensedText: '#5E5E5E',
   // The "Preliminary" tag (the map workspace's board).
   amberTint: '#FBF1D9',
   amberText: '#6B4B00',
@@ -89,6 +104,17 @@ export const WELL_STATUS_COLOURS: Record<St37StatusClass, string> = {
   suspended: RAW.wellSuspended,
   abandoned: RAW.wellAbandoned,
   licensed: RAW.wellLicensed,
+};
+
+/** Each status's tag in a panel or table (the board of the seven statuses): its word on a tint. */
+export const WELL_STATUS_TAGS: Record<St37StatusClass, { ground: string; text: string }> = {
+  producing: { ground: RAW.tagProducingGround, text: RAW.tagProducingText },
+  awaiting: { ground: RAW.tagAwaitingGround, text: RAW.tagAwaitingText },
+  drilling: { ground: RAW.tagDrillingGround, text: RAW.tagDrillingText },
+  inactive: { ground: RAW.tagInactiveGround, text: RAW.tagInactiveText },
+  suspended: { ground: RAW.tagSuspendedGround, text: RAW.tagSuspendedText },
+  abandoned: { ground: RAW.tagAbandonedGround, text: RAW.tagAbandonedText },
+  licensed: { ground: RAW.tagLicensedGround, text: RAW.tagLicensedText },
 };
 
 /** A well mark's two rings: the white ring and the thin black edge outside it. */
