@@ -82,6 +82,12 @@ export const ROLES = {
   glass: RAW.grey0,
   preliminaryTint: RAW.amberTint,
   preliminaryText: RAW.amberText,
+  // The well's oil chart (F-456-8; the board): a month's bar, and a preliminary month's hatching.
+  chartBar: RAW.grey800,
+  chartPreliminary: RAW.grey400,
+  chartPreliminaryAlt: RAW.grey300,
+  /** The preliminary bar's edge, so its shape stands at 3:1 on the glass. */
+  chartPreliminaryEdge: RAW.grey500,
 } as const;
 
 /** The glass's opacity over each base map: more opaque over the darker Satellite picture (the board). */
@@ -154,6 +160,9 @@ export function cssProperties(): Record<string, string> {
     '--avatar': ROLES.avatar,
     '--preliminary-tint': ROLES.preliminaryTint,
     '--preliminary-text': ROLES.preliminaryText,
+    '--chart-preliminary': `repeating-linear-gradient(135deg, ${ROLES.chartPreliminary} 0 3px, ${ROLES.chartPreliminaryAlt} 3px 6px)`,
+    '--chart-bar': ROLES.chartBar,
+    '--chart-preliminary-edge': ROLES.chartPreliminaryEdge,
     '--pressed': rgba(ROLES.text, 0.08),
     '--divider-on-glass': rgba(ROLES.text, 0.12),
     '--glass': rgba(ROLES.glass, GLASS_ALPHA.light),

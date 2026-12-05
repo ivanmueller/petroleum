@@ -160,6 +160,14 @@ describe('the seven well statuses (F-456-5-D1-06; the frozen board well-statuses
   });
 });
 
+describe('the well’s oil chart (F-456-8): a bar’s shape at 3:1 on the glass', () => {
+  for (const { name, glass } of GLASS_BACKDROPS)
+    it(`a month's bar, and a preliminary bar's edge, on ${name}`, () => {
+      expect(contrast(hex(ROLES.chartBar), glass)).toBeGreaterThanOrEqual(NON_TEXT);
+      expect(contrast(hex(ROLES.chartPreliminaryEdge), glass)).toBeGreaterThanOrEqual(NON_TEXT);
+    });
+});
+
 describe("the base map's land and water apart, with and without colour blindness", () => {
   // Borders are Mapbox's own on both maps: the board does not colour them (map/baseMap.ts).
   for (const vision of VISIONS)

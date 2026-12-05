@@ -15,6 +15,8 @@
 //   redraws from memory and asks for nothing; they never reach a request. The state keeps every
 //   drawable well of the answer, and the panel filters them with the same function, so the map
 //   and the legend cannot disagree.
+// - The picked well (F-456-8) is drawn larger; a change of it redraws from memory, asking for
+//   nothing.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -65,6 +67,7 @@ export function useWells(
   source: WellsSource,
   on: boolean,
   filters: readonly WellFilter[] = NO_FILTERS,
+  picked: string | null = null,
 ) {
   const [state, setState] = useState<WellsState>({ phase: on ? 'no-map' : 'off' });
   const [attempt, setAttempt] = useState(0);
@@ -74,10 +77,12 @@ export function useWells(
   // The latest filters, read by every paint; and the paint of the view in force, if any.
   const filtersRef = useRef(filters);
   const repaint = useRef<(() => void) | null>(null);
+  const pickedRef = useRef(picked);
   useEffect(() => {
     filtersRef.current = filters;
+    pickedRef.current = picked;
     repaint.current?.();
-  }, [filters]);
+  }, [filters, picked]);
 
   useEffect(() => {
     if (!on) {
@@ -93,7 +98,8 @@ export function useWells(
     let controller: AbortController | null = null;
     let shown: WellRow[] = [];
     const paint = () => {
-      if (host.isStyled()) drawWells(host.gl, applyFilters(filtersRef.current, shown));
+      if (host.isStyled())
+        drawWells(host.gl, applyFilters(filtersRef.current, shown), pickedRef.current);
     };
     repaint.current = paint;
     const ask = () => {

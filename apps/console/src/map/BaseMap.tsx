@@ -2,14 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import type { Map as MapboxMap } from 'mapbox-gl';
 
 import type { LayerHost, WellsMap } from '../wells/mapLayer';
+import type { Padding } from './padding';
 import { MAP_STYLES, OPENING_VIEW, paintLight, type BaseMapKind } from './baseMap';
 
 /** What the workspace's controls and layers may do to the map. */
 export interface MapHandle {
   zoomIn(): void;
   zoomOut(): void;
+  /**
+   * Flies to a point, close enough to see the well (F-456-8, Zoom to well), in the middle of the
+   * part of the map the padding leaves free (F-456-8-R1-01).
+   */
+  zoomTo(lon: number, lat: number, padding?: Padding): void;
   layers: LayerHost;
 }
+
+/** The zoom Zoom to well flies to, unless the map is already closer. */
+export const WELL_ZOOM = 13;
 
 /**
  * The one map component. Loads Mapbox only when there is a token, so without one (CI's checks,
@@ -71,8 +80,18 @@ export function BaseMap({
           onReady({
             zoomIn: () => m.zoomIn(),
             zoomOut: () => m.zoomOut(),
+            zoomTo: (lon, lat, padding) => {
+              m.flyTo({
+                center: [lon, lat],
+                zoom: Math.max(m.getZoom(), WELL_ZOOM),
+                // Mapbox would keep the padding for every later move, after the panel has gone
+                // (F-456-8-R2-01).
+                ...(padding ? { padding, retainPadding: false } : {}),
+              });
+            },
             layers: {
               gl: m as unknown as WellsMap,
+              pick: m,
               isStyled: () => !gone && styled.current,
               onStyled(listener) {
                 onStyled.add(listener);
@@ -133,15 +152,17 @@ export function BaseMap({
 
   if (!token)
     return (
-      <div className="map-missing" role="note">
+      <div className="map-missing" role="note" tabIndex={-1}>
         The map cannot be shown: no map token.
       </div>
     );
   if (failed)
     return (
-      <div className="map-missing" role="note">
+      <div className="map-missing" role="note" tabIndex={-1}>
         The map could not be loaded. Reload the page to try again.
       </div>
     );
-  return <div ref={box} className="map" aria-label="Map" role="region" />;
+  // The map's region, and the note in its place, can take focus: where focus goes back to when the
+  // control that moved it is gone (F-456-8-D1-05).
+  return <div ref={box} className="map" aria-label="Map" role="region" tabIndex={-1} />;
 }

@@ -409,6 +409,7 @@ export function LayersPanel({
   onRetry,
   layerOperators,
   onViewData,
+  onEdit,
   onNotBuilt,
 }: {
   state: WellsState;
@@ -423,6 +424,8 @@ export function LayersPanel({
   layerOperators?: readonly (string | null)[] | undefined;
   /** Opens the table; it is given the button to return to, More for Wells. */
   onViewData?: ((opener: HTMLElement | null) => void) | undefined;
+  /** Told when the layer's editor opens (F-456-8-R2-02). */
+  onEdit?: (() => void) | undefined;
   onNotBuilt: (text: string) => void;
 }) {
   const [tab, setTab] = useState<'legend' | 'layers'>('legend');
@@ -497,6 +500,7 @@ export function LayersPanel({
               onToggle={onToggle}
               onEdit={() => {
                 setEditing(true);
+                onEdit?.();
               }}
               onViewData={() => {
                 onViewData?.(opener.current);

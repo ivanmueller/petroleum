@@ -223,3 +223,41 @@ describe('the Wells table', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
+
+describe('the Wells table opens the well’s panel (F-456-8)', () => {
+  it('a UWI is a button that names its row and the answer it came from; the picked row is marked', async () => {
+    const onPick = vi.fn();
+    const viewSource = { ...MADE_UP_SOURCE_META, loadedAt: '2026-02-01T00:00:00Z' };
+    render(
+      <WellsTable
+        state={{ phase: 'ready', source: viewSource, truncated: false, wells: VIEW }}
+        on
+        madeUp
+        oilMonth={OIL}
+        all={answer()}
+        filters={[]}
+        onRetry={vi.fn()}
+        onClose={vi.fn()}
+        picked="w2"
+        onPick={onPick}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'w1' }));
+    expect(onPick).toHaveBeenLastCalledWith(
+      VIEW[0],
+      expect.objectContaining({ source: MADE_UP_SOURCE_META }),
+      screen.getByRole('button', { name: 'w1' }),
+    );
+    expect(screen.getByRole('button', { name: 'w2' }).closest('tr')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'In view' }));
+    await userEvent.click(screen.getByRole('button', { name: 'w1' }));
+    expect(onPick).toHaveBeenLastCalledWith(
+      VIEW[0],
+      expect.objectContaining({ source: viewSource }),
+      expect.anything(),
+    );
+  });
+});

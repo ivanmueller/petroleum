@@ -37,6 +37,13 @@ class FakeHost implements LayerHost {
   images = new Set<string>();
   data: { features: unknown[] } | null = null;
   layer = false;
+  /** The marks' size as last set (F-456-8). */
+  size: unknown = null;
+  pick: LayerHost['pick'] = {
+    on: () => undefined,
+    off: () => undefined,
+    getCanvas: () => ({ style: { cursor: '' } }),
+  };
   gl: WellsMap = {
     getBounds: () => ({
       getWest: () => this.bounds.west,
@@ -62,8 +69,12 @@ class FakeHost implements LayerHost {
       this.data = s.data;
     },
     getLayer: () => (this.layer ? {} : undefined),
-    addLayer: () => {
+    addLayer: (layer) => {
       this.layer = true;
+      this.size = (layer.layout as Record<string, unknown>)['icon-size'];
+    },
+    setLayoutProperty: (_layer, _name, value) => {
+      this.size = value;
     },
   };
   isStyled = () => this.styled;
@@ -345,5 +356,38 @@ describe('the filters on the wells layer (F-456-6)', () => {
     await flush();
     expect(asked).toHaveLength(0);
     expect(host.drawn()).toBe(0);
+  });
+});
+
+describe('the picked well on the map (F-456-8)', () => {
+  it('is drawn larger, and a change of the pick redraws from memory, asking for nothing', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { rerender } = renderHook(
+      ({ picked }: { picked: string | null }) => useWells(host, source, true, [], picked),
+      { initialProps: { picked: null as string | null } },
+    );
+    asked[0]?.resolve(answer([well('a'), well('b')]));
+    await flush();
+    expect(host.size).toBe(1);
+    rerender({ picked: 'b' });
+    expect(host.size).toEqual(['case', ['==', ['get', 'uwi'], 'b'], 1.6, 1]);
+    expect(asked).toHaveLength(1);
+    rerender({ picked: null });
+    expect(host.size).toBe(1);
+  });
+
+  it('a new style draws the picked well larger again', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    renderHook(() => useWells(host, source, true, [], 'a'));
+    asked[0]?.resolve(answer([well('a')]));
+    await flush();
+    host.restyle();
+    host.size = null;
+    act(() => {
+      host.styleLoaded();
+    });
+    expect(host.size).toEqual(['case', ['==', ['get', 'uwi'], 'a'], 1.6, 1]);
   });
 });

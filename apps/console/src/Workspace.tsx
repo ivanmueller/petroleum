@@ -5,18 +5,27 @@ import { SideMenu } from './frame/SideMenu';
 import { TopBar } from './frame/TopBar';
 import { BaseMap, type MapHandle } from './map/BaseMap';
 import { mapToken, type BaseMapKind } from './map/baseMap';
+import { freePadding } from './map/padding';
 import { MapToolbar, ZoomControls } from './map/MapControls';
-import type { WellsSource } from './wells/answer';
+import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
 import type { WellFilter } from './wells/filters';
 import { LayersPanel } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
+import { usePickOnMap } from './wells/pick';
+import { madeUpProductionSource, type ProductionSource } from './wells/production';
 import { useWells } from './wells/useWells';
+import { WellPanel, type PickedWell } from './wells/WellPanel';
 import { WellsTable } from './wells/WellsTable';
 
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
 /** The wells read the made-up records until their switch to the route (the contract, section 1). */
 const WELLS: WellsSource = madeUpSource();
+/** The well's production, made up until its switch to the route, as the wells are. */
+const PRODUCTION: ProductionSource = madeUpProductionSource();
+
+/** The widths at which the layer's editor and the well's panel share one place (app.css). */
+export const ONE_PANEL = '(max-width: 1000px)';
 
 /** Is the element on show, so that focus can go to it (a control hidden at phone width is not)? */
 export function isShown(el: HTMLElement | null | undefined): el is HTMLElement {
@@ -33,11 +42,13 @@ export function Workspace({
   onSignOut,
   mapboxToken = TOKEN,
   wellsSource = WELLS,
+  productionSource = PRODUCTION,
 }: {
   me: Me;
   onSignOut: () => void;
   mapboxToken?: string | null;
   wellsSource?: WellsSource;
+  productionSource?: ProductionSource;
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
   const [map, setMap] = useState<MapHandle | null>(null);
@@ -51,7 +62,11 @@ export function Workspace({
   const [wellsOn, setWellsOn] = useState(true);
   // The wells layer's filters (F-456-6): this page's memory only, never sent anywhere.
   const [filters, setFilters] = useState<WellFilter[]>([]);
-  const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters);
+  // The picked well (F-456-8): kept until the person closes its panel or picks another, whatever
+  // the map's later answers (the lesson of F-458); this page's memory only.
+  const [picked, setPicked] = useState<PickedWell | null>(null);
+  const pickedUwi = picked?.row.uwi ?? null;
+  const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
   const layerOperators = useMemo(
@@ -69,11 +84,14 @@ export function Workspace({
     // Back to what opened the table, or to a control on show (F-456-7-D1-02): at phone width the
     // toolbar is hidden, so the panel's tab in force takes the focus; and where the layer's editor
     // has taken the panel's place, its heading (F-456-7-R1-01).
-    const tab = document.querySelector<HTMLElement>(
-      '.panel-tabs [role="tab"][aria-selected="true"]',
-    );
+    // With a well open (F-456-8-R1-02), the first tab in force that is on show, the well's panel's
+    // included, then the well's heading.
+    const tabs = [
+      ...document.querySelectorAll<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]'),
+    ];
     const editor = document.getElementById('edit-layer-title');
-    const target = [tableOpener.current, tableButton.current, tab, editor].find(isShown);
+    const well = document.getElementById('well-panel-title');
+    const target = [tableOpener.current, tableButton.current, ...tabs, editor, well].find(isShown);
     target?.focus();
   }, [tableOpen]);
   const openTable = (opener: HTMLElement | null) => {
@@ -83,6 +101,61 @@ export function Workspace({
   const closeTable = () => {
     refocus.current = true;
     setTableOpen(false);
+  };
+
+  // Where the panel was opened from, and whether its heading takes the focus once drawn.
+  const panelOpener = useRef<HTMLElement | null>(null);
+  const panelHeading = useRef<HTMLHeadingElement | null>(null);
+  const [focusPanel, setFocusPanel] = useState(0);
+  useEffect(() => {
+    if (focusPanel > 0) panelHeading.current?.focus();
+  }, [focusPanel]);
+  const pick = useCallback(
+    (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement | null) => {
+      panelOpener.current = opener;
+      setPicked({
+        row,
+        source: from.source,
+        madeUp: wellsSource.madeUp,
+        oilMonth: wellsSource.oilMonth,
+      });
+      setFocusPanel((n) => n + 1);
+    },
+    [wellsSource],
+  );
+  // A click on a mark opens only a well among the rows held: the view's answer, then the whole
+  // layer where the source holds it. A mark of a well held nowhere does nothing.
+  const pickOnMap = useCallback(
+    (uwi: string) => {
+      for (const answer of [wells.state.phase === 'ready' ? wells.state : null, all]) {
+        const row = answer?.wells.find((w) => w.uwi === uwi);
+        if (answer && row) {
+          pick(row, answer, null);
+          return;
+        }
+      }
+    },
+    [wells.state, all, pick],
+  );
+  usePickOnMap(map?.layers ?? null, pickOnMap);
+  // Close: the focus moves once the panel has gone, when what it hid at phone width is back.
+  const refocusPanel = useRef(false);
+  useEffect(() => {
+    if (picked || !refocusPanel.current) return;
+    refocusPanel.current = false;
+    // Back to what opened it if on show, else the map or the note in its place, else the Layers
+    // panel's tab in force (F-456-8-D1-05).
+    const target = [
+      panelOpener.current,
+      document.querySelector<HTMLElement>('.stage .map, .stage .map-missing'),
+      ...document.querySelectorAll<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]'),
+    ].find(isShown);
+    panelOpener.current = null;
+    target?.focus();
+  }, [picked]);
+  const closePanel = () => {
+    refocusPanel.current = true;
+    setPicked(null);
   };
 
   const showNote = useCallback((text: string) => {
@@ -104,7 +177,7 @@ export function Workspace({
       <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
       <div className="column">
         <TopBar me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
-        <main className="stage">
+        <main className={picked ? 'stage has-well' : 'stage'}>
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
             state={wells.state}
@@ -119,8 +192,41 @@ export function Workspace({
             onRetry={wells.retry}
             layerOperators={layerOperators}
             onViewData={openTable}
+            onEdit={() => {
+              // Where the editor and the well's panel cannot stand side by side (the style sheet's
+              // 1,000 px), the editor asked for last takes the place: the well's panel closes
+              // (F-456-8-R2-02).
+              if (picked && 'matchMedia' in window && window.matchMedia(ONE_PANEL).matches)
+                setPicked(null);
+            }}
             onNotBuilt={showNote}
           />
+          {picked && (
+            <WellPanel
+              key={picked.row.uwi}
+              picked={picked}
+              production={productionSource}
+              canZoom={!!map && picked.row.surface !== null}
+              zoomReason={!map ? 'The map cannot be shown' : 'This well has no location on the map'}
+              headingRef={panelHeading}
+              onZoom={() => {
+                const at = picked.row.surface;
+                const box = document.querySelector('.stage .map');
+                const panel = document.querySelector('.stage .well-panel');
+                if (map && at && box)
+                  map.zoomTo(
+                    at[0],
+                    at[1],
+                    freePadding(
+                      box.getBoundingClientRect(),
+                      panel?.getBoundingClientRect() ?? null,
+                    ),
+                  );
+              }}
+              onNotBuilt={showNote}
+              onClose={closePanel}
+            />
+          )}
           <p className="note glass" role="status" hidden={note === null}>
             {note}
           </p>
@@ -148,6 +254,8 @@ export function Workspace({
             filters={filters}
             onRetry={wells.retry}
             onClose={closeTable}
+            picked={pickedUwi}
+            onPick={pick}
           />
         )}
       </div>
