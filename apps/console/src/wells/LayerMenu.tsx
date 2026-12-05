@@ -33,9 +33,9 @@ export function menuPlace(button: HTMLElement): { left: number; top: number } {
   return { left, top };
 }
 
-/** The items of More for Pipelines (the board): none is built yet; the layer has no editor yet. */
-const PIPELINE_MENU_ITEMS: readonly [string, string | null][] = [
-  ['Edit the layer', 'Editing the Pipelines layer is not built yet.'],
+/** The items of More for a layer with no editor yet (the board): none is built yet. */
+const notBuiltItems = (name: string): readonly [string, string | null][] => [
+  ['Edit the layer', `Editing the ${name} layer is not built yet.`],
   ['Rename', 'Renaming a layer is not built yet.'],
   ['Zoom to the layer', 'Zooming to a layer is not built yet.'],
   ['Duplicate', 'Duplicating a layer is not built yet.'],
@@ -43,7 +43,8 @@ const PIPELINE_MENU_ITEMS: readonly [string, string | null][] = [
 ];
 
 /** "More for <layer>" and its menu (the board). For Wells: Edit the layer, View the data; the rest
- * are not built yet. For Pipelines (F-456-10): the board's items, none built yet. */
+ * are not built yet. For Pipelines (F-456-10) and Land sales (F-456-11): the board's items, none
+ * built yet. */
 export function LayerMenu({
   name = 'Wells',
   opener,
@@ -51,13 +52,14 @@ export function LayerMenu({
   onViewData,
   onNotBuilt,
 }: {
-  name?: 'Wells' | 'Pipelines';
+  name?: 'Wells' | 'Pipelines' | 'Land sales';
   opener: RefObject<HTMLButtonElement | null>;
   onEdit?: () => void;
   onViewData?: () => void;
   onNotBuilt: (text: string) => void;
 }) {
-  const menuId = `${name.toLowerCase()}-menu`;
+  // One word, so the button's aria-controls names this one element (F-456-11-D1-03).
+  const menuId = `${name.toLowerCase().replace(/\s+/g, '-')}-menu`;
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   // Drawn in the map's stage, outside the glass panel: its backdrop filter would hold a fixed
@@ -157,7 +159,7 @@ export function LayerMenu({
                 Edit the layer
               </button>
             )}
-            {(onEdit ? MENU_ITEMS : PIPELINE_MENU_ITEMS).map(([item, note]) => (
+            {(onEdit ? MENU_ITEMS : notBuiltItems(name)).map(([item, note]) => (
               <button
                 key={item}
                 type="button"

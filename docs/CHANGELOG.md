@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-11 (word for word), to keep the item under its size
+
+**F-456-10 (in part):** the Pipelines layer (F12), on made-up records in the route's shape: its row in Layers (a line in the layer's colour, its date, its switch, More for Pipelines with the board's items, none built yet), off at start, orange-red when on (the owner, 2026-12-05); the lines by square at the Worker's four levels, under the wells, each part drawn apart; its legend entry "A licensed pipeline" with its date. The squares of one view come from one load. A click on a line, where no well is under it, opens the well's panel's place saying the segment's panel is coming soon (the owner, 2026-12-05: drawn next, on a canvas first); nothing is asked of the segment route. A keyboard way to open a segment waits for that panel (F-464).
+
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-10 (word for word), to keep the item under its size
 
 **F-456-9 (in part):** the search in the top bar (F8), on made-up records: wells by UWI, licence or well name, and operators by name, over the whole Wells layer the page holds; at most 8 wells and 5 operators listed, with the totals; the layer's dates under the list. A well opens its panel and the map flies to it; an operator sets the layer's operator filter to it, the other filters kept, and switches the layer on. A found well the map cannot draw says why (no map, the layer off, a filter). The query never leaves the page. Place names are not searched, so the field says "wells, licences, operators", not the board's "places". Off on a source without the whole layer: a search on real data waits for B-3.

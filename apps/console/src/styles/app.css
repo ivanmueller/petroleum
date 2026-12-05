@@ -1613,3 +1613,15 @@ p {
   border-radius: 2px;
   background: var(--pipeline-line);
 }
+
+/* The Land sales layer's square, in its row and its legend (F-456-11; the board: 12 × 12, the
+   parcels' faint fill inside a 1.5 px edge). */
+.land-sale-swatch {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  justify-self: center;
+  box-sizing: border-box;
+  background: var(--land-sale-fill);
+  border: 1.5px solid var(--land-sale-edge);
+}

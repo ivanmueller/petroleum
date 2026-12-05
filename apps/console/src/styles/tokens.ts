@@ -130,6 +130,16 @@ export const WELL_STATUS_TAGS: Record<St37StatusClass, { ground: string; text: s
  */
 export const PIPELINE_COLOUR = DATA_COLOURS[0];
 
+/**
+ * The Land sales layer (F-456-11), as the board draws it: a parcel's edge in dark grey and its
+ * fill the same at 8% (the owner, 2026-12-05: off at start, dark grey); far out, a dot in the same
+ * grey with a white edge, so it shows on the Satellite map. The map, the row's swatch and the
+ * legend's swatch read these values.
+ */
+export const LAND_SALE_COLOUR = RAW.grey800;
+export const LAND_SALE_FILL_OPACITY = 0.08;
+export const LAND_SALE_DOT_EDGE = RAW.grey0;
+
 /** A well mark's two rings: the white ring and the thin black edge outside it. */
 export const WELL_MARK_RINGS = { inner: RAW.grey0, edge: RAW.grey950 } as const;
 
@@ -178,6 +188,8 @@ export function cssProperties(): Record<string, string> {
     '--glass-edge': `inset 0 0 0 1px ${rgba(ROLES.glass, 0.55)}, 0 0 0 1px ${rgba(ROLES.text, 0.06)}, 0 10px 30px -10px ${rgba(ROLES.text, 0.16)}`,
     '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.text, 0.22)}`,
     '--pipeline-line': PIPELINE_COLOUR,
+    '--land-sale-edge': LAND_SALE_COLOUR,
+    '--land-sale-fill': rgba(LAND_SALE_COLOUR, LAND_SALE_FILL_OPACITY),
     '--map-land': BASE_MAP_LIGHT.land,
     '--map-thumb-light': `linear-gradient(135deg, ${RAW.mapLand} 50%, ${RAW.mapWater} 50%)`,
     '--map-thumb-satellite': `linear-gradient(135deg, ${RAW.thumbSatelliteLand} 50%, ${RAW.thumbSatelliteWater} 50%)`,

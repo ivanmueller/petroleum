@@ -9,6 +9,9 @@ import {
   DATA_COLOURS,
   DATA_OTHER,
   GLASS_ALPHA,
+  LAND_SALE_COLOUR,
+  LAND_SALE_DOT_EDGE,
+  LAND_SALE_FILL_OPACITY,
   PIPELINE_COLOUR,
   RAW,
   ROLES,
@@ -226,6 +229,25 @@ describe('the Pipelines layer’s colour (F-456-10)', () => {
 
   it('a line stands at 3:1 on the Light map’s land', () => {
     expect(contrast(hex(PIPELINE_COLOUR), hex(BASE_MAP_LIGHT.land))).toBeGreaterThanOrEqual(
+      NON_TEXT,
+    );
+  });
+});
+
+describe('the Land sales layer’s colours (F-456-11)', () => {
+  it('is the board’s dark grey, its fill faint, one value for the map and the swatches', () => {
+    expect(LAND_SALE_COLOUR).toBe(RAW.grey800);
+    expect(LAND_SALE_FILL_OPACITY).toBeGreaterThan(0);
+    expect(LAND_SALE_FILL_OPACITY).toBeLessThanOrEqual(0.1);
+    expect(cssProperties()['--land-sale-edge']).toBe(LAND_SALE_COLOUR);
+    expect(cssProperties()['--land-sale-fill']).toMatch(/^rgba\(/);
+  });
+
+  it('an edge stands at 3:1 on the Light map’s land, and a dot’s ring on the dot', () => {
+    expect(contrast(hex(LAND_SALE_COLOUR), hex(BASE_MAP_LIGHT.land))).toBeGreaterThanOrEqual(
+      NON_TEXT,
+    );
+    expect(contrast(hex(LAND_SALE_COLOUR), hex(LAND_SALE_DOT_EDGE))).toBeGreaterThanOrEqual(
       NON_TEXT,
     );
   });
