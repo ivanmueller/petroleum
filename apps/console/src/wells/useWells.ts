@@ -11,12 +11,17 @@
 // - A failure clears the points and the counts and says so, with Try again.
 // - The answer is accepted whatever the map's style; the map is written only while a style is
 //   loaded, and each style load draws what is kept.
+// - The filters (F-456-6) choose which of the kept wells are drawn. A change of the filters
+//   redraws from memory and asks for nothing; they never reach a request. The state keeps every
+//   drawable well of the answer, and the panel filters them with the same function, so the map
+//   and the legend cannot disagree.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { WELLS_LIMIT, type WellRow, type WellsAnswer, type WellsSource } from './answer';
 import { viewBoxes } from './box';
 import { drawable } from './counts';
+import { applyFilters, type WellFilter } from './filters';
 import { drawWells, type LayerHost } from './mapLayer';
 
 export type WellsState =
@@ -51,14 +56,28 @@ export function mergeAnswers(answers: readonly WellsAnswer[]): {
   return { source: first.source, truncated, wells };
 }
 
+const NO_FILTERS: readonly WellFilter[] = [];
+
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 
-export function useWells(host: LayerHost | null, source: WellsSource, on: boolean) {
+export function useWells(
+  host: LayerHost | null,
+  source: WellsSource,
+  on: boolean,
+  filters: readonly WellFilter[] = NO_FILTERS,
+) {
   const [state, setState] = useState<WellsState>({ phase: on ? 'no-map' : 'off' });
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
     setAttempt((n) => n + 1);
   }, []);
+  // The latest filters, read by every paint; and the paint of the view in force, if any.
+  const filtersRef = useRef(filters);
+  const repaint = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    filtersRef.current = filters;
+    repaint.current?.();
+  }, [filters]);
 
   useEffect(() => {
     if (!on) {
@@ -74,8 +93,9 @@ export function useWells(host: LayerHost | null, source: WellsSource, on: boolea
     let controller: AbortController | null = null;
     let shown: WellRow[] = [];
     const paint = () => {
-      if (host.isStyled()) drawWells(host.gl, shown);
+      if (host.isStyled()) drawWells(host.gl, applyFilters(filtersRef.current, shown));
     };
+    repaint.current = paint;
     const ask = () => {
       generation += 1;
       const mine = generation;
@@ -125,6 +145,7 @@ export function useWells(host: LayerHost | null, source: WellsSource, on: boolea
     const stopStyled = host.onStyled(paint);
     return () => {
       generation += 1;
+      repaint.current = null;
       controller?.abort();
       host.gl.off('moveend', ask);
       stopStyled();

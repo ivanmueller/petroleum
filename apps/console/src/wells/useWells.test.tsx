@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type { Box, WellRow, WellsAnswer, WellsSource } from './answer';
+import type { WellFilter } from './filters';
 import { MADE_UP_SOURCE_META } from './madeUp';
 import { WELLS_SOURCE, type LayerHost, type WellsMap } from './mapLayer';
 import { mergeAnswers, useWells } from './useWells';
@@ -276,5 +277,73 @@ describe('one answer from a view’s boxes', () => {
       truncated: true,
       wells: [{ uwi: 'a' }],
     });
+  });
+});
+
+describe('the filters on the wells layer (F-456-6)', () => {
+  const suspended: WellFilter[] = [{ kind: 'status', values: ['suspended'] }];
+  const mixed = () => [well('a'), { ...well('b'), statusClass: 'suspended' as const }, well('c')];
+
+  it('a change of the filters redraws from memory and asks for nothing', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { result, rerender } = renderHook(
+      ({ filters }: { filters: WellFilter[] }) => useWells(host, source, true, filters),
+      { initialProps: { filters: [] as WellFilter[] } },
+    );
+    asked[0]?.resolve(answer(mixed()));
+    await flush();
+    expect(host.drawn()).toBe(3);
+    rerender({ filters: suspended });
+    expect(host.drawn()).toBe(1);
+    expect(asked).toHaveLength(1);
+    // The state keeps every well; the panel filters them with the same function.
+    expect(result.current.state.phase === 'ready' && result.current.state.wells).toHaveLength(3);
+    rerender({ filters: [] });
+    expect(host.drawn()).toBe(3);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('a move keeps the filters, and the new answer is drawn filtered', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    renderHook(() => useWells(host, source, true, suspended));
+    asked[0]?.resolve(answer(mixed()));
+    await flush();
+    expect(host.drawn()).toBe(1);
+    act(() => {
+      host.move({ west: -119, south: 50, east: -111, north: 59 });
+    });
+    expect(host.drawn()).toBe(0);
+    asked[1]?.resolve(answer([...mixed(), { ...well('d'), statusClass: 'suspended' as const }]));
+    await flush();
+    expect(host.drawn()).toBe(2);
+  });
+
+  it('a new style draws the filtered wells, with no request', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    renderHook(() => useWells(host, source, true, suspended));
+    asked[0]?.resolve(answer(mixed()));
+    await flush();
+    host.restyle();
+    act(() => {
+      host.styleLoaded();
+    });
+    expect(host.drawn()).toBe(1);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('a filter changed while the layer is off draws nothing and asks nothing', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { rerender } = renderHook(
+      ({ filters }: { filters: WellFilter[] }) => useWells(host, source, false, filters),
+      { initialProps: { filters: [] as WellFilter[] } },
+    );
+    rerender({ filters: suspended });
+    await flush();
+    expect(asked).toHaveLength(0);
+    expect(host.drawn()).toBe(0);
   });
 });

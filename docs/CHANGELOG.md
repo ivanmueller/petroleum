@@ -2,6 +2,12 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-6 (word for word), to keep the item under its size
+
+**The seven status colours (the owner, 2026-12-05, "Approve version 1796435451-7dc5").** A board of its own on the same canvas, "Well statuses, seven colours (made-up records)", frozen at `docs/design/console/well-statuses-1796435451-7dc5.dc.html`: each of the Worker's seven statuses with its colour, its mark (an open ring for licensed, not drilled; struck through for abandoned; a filled dot for the rest, each in a white ring inside a thin black edge) and its tag. The workspace's board (`project/Rail.dc.html`) is the same file in that version (SHA-256 as frozen); a later canvas version (1796435546-5415) changed only the canvas tool's own files. Approved as drawn, so the closest pair for a green-blind reader (producing and suspended) and drilling in light cyan stay as they are. The owner gave the "build it" for this version on 2026-12-05, and chose for F-456-5 the wells' points, their row in Layers and the legend with its counts; the filters, the table and the well's panel follow in pull requests of their own.
+
+**F-456-5 (in part):** the made-up wells on the map in the seven marks, the Wells row in Layers, the legend and its counts; the map's zero height fixed.
+
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-5 (word for word), to keep the item under its size
 
 **Approved again** (the owner, 2026-12-04, "Approve version 1796422605-a18d"): the canvas had moved on from version 1796420467-7053, first approved; and "Build it from version 1796422605-a18d". A later canvas version (1796424089-705a) changed only the canvas tool's own files, the board's file the same (SHA-256). The board is frozen at `docs/design/console/map-workspace-1796422605-a18d.dc.html` (F-456-2), and the build reads it there, not the canvas.
