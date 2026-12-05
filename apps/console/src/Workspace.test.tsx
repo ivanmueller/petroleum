@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -212,10 +212,31 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     expect(document.querySelector('.stage')).not.toHaveClass('has-well');
   });
 
+  /** A stand-in for the browser's width query: the test says when the window crosses 1,000 px. */
+  const width = {
+    narrow: true,
+    listeners: new Set<() => void>(),
+    query(q: string) {
+      return {
+        get matches() {
+          return q === ONE_PANEL && width.narrow;
+        },
+        addEventListener: (_t: string, l: () => void) => width.listeners.add(l),
+        removeEventListener: (_t: string, l: () => void) => width.listeners.delete(l),
+      };
+    },
+    set(narrow: boolean) {
+      width.narrow = narrow;
+      for (const l of [...width.listeners]) l();
+    },
+  };
+
   /** Opens a well from the table, then the layer's editor, at a width where they share one place. */
   const wellThenEditor = async (tab?: string) => {
     onShow(false);
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === ONE_PANEL }));
+    width.narrow = true;
+    width.listeners.clear();
+    vi.stubGlobal('matchMedia', (q: string) => width.query(q));
     show();
     const button = firstUwi();
     if (!button) throw new Error('no row');
@@ -253,6 +274,18 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
       'true',
     );
     expect(document.querySelector('.stage')).toHaveClass('has-well');
+    vi.unstubAllGlobals();
+  });
+
+  it('widening past 1,000 px with the panel aside brings it back beside the editor (F-462-R1-01)', async () => {
+    const button = await wellThenEditor();
+    act(() => {
+      width.set(false);
+    });
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('heading', { name: button.textContent })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Wells' })).toBeVisible();
+    expect(width.listeners.size).toBe(0);
     vi.unstubAllGlobals();
   });
 

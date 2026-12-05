@@ -69,6 +69,20 @@ export function Workspace({
   // The panel has given its place to the layer's editor, where the two share one (F-462): the pick
   // stays, its mark and its row too; the panel comes back when the editor closes.
   const [wellAside, setWellAside] = useState(false);
+  useEffect(() => {
+    // While aside, the width is followed: once the two fit side by side, the panel comes back
+    // beside the editor (F-462-R1-01).
+    if (!wellAside || !('matchMedia' in window)) return;
+    const query = window.matchMedia(ONE_PANEL);
+    const follow = () => {
+      if (!query.matches) setWellAside(false);
+    };
+    follow();
+    query.addEventListener('change', follow);
+    return () => {
+      query.removeEventListener('change', follow);
+    };
+  }, [wellAside]);
   const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
