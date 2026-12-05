@@ -1,0 +1,53 @@
+// Picking a pipeline segment on the map (F-456-10): a click on a line names its segment's id to
+// the workspace, which opens the segment's panel only for a line among those it holds. Which thing
+// a click picks first is kept through the redesign: the topmost, and the wells' marks are drawn
+// over the lines, so a click with a well's mark under it is the well's (wells/pick.ts) and does
+// nothing here. The pointer is a hand over a line. Nothing is asked of any source here.
+
+import { useEffect, useRef } from 'react';
+
+import { WELLS_LAYER, type LayerEvent, type LayerHost } from '../wells/mapLayer';
+import { PIPELINES_LAYER } from './mapLayer';
+
+/** The id of the first segment under the pointer, or null (anything but a positive integer). */
+export function segmentIdOf(e: LayerEvent): number | null {
+  const v = e.features?.[0]?.properties?.id;
+  return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null;
+}
+
+/** Whether a well's mark is drawn at the click's point, so the click is the well's. */
+export function wellUnder(host: LayerHost, e: LayerEvent): boolean {
+  if (!e.point || !host.gl.getLayer(WELLS_LAYER)) return false;
+  return host.pick.queryRenderedFeatures(e.point, { layers: [WELLS_LAYER] }).length > 0;
+}
+
+export function usePickSegment(host: LayerHost | null, onPick: (id: number) => void): void {
+  const latest = useRef(onPick);
+  useEffect(() => {
+    latest.current = onPick;
+  }, [onPick]);
+  useEffect(() => {
+    if (!host) return;
+    const { pick } = host;
+    const click = (e: LayerEvent) => {
+      if (wellUnder(host, e)) return;
+      const id = segmentIdOf(e);
+      if (id !== null) latest.current(id);
+    };
+    const enter = () => {
+      pick.getCanvas().style.cursor = 'pointer';
+    };
+    const leave = () => {
+      pick.getCanvas().style.cursor = '';
+    };
+    pick.on('click', PIPELINES_LAYER, click);
+    pick.on('mouseenter', PIPELINES_LAYER, enter);
+    pick.on('mouseleave', PIPELINES_LAYER, leave);
+    return () => {
+      pick.off('click', PIPELINES_LAYER, click);
+      pick.off('mouseenter', PIPELINES_LAYER, enter);
+      pick.off('mouseleave', PIPELINES_LAYER, leave);
+      leave();
+    };
+  }, [host]);
+}

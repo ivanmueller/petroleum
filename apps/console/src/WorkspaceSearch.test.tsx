@@ -21,6 +21,7 @@ const handle: MapHandle = {
   layers: {
     gl: {
       getBounds: () => null,
+      getZoom: () => 5,
       on: noop,
       off: noop,
       hasImage: () => false,
@@ -31,7 +32,12 @@ const handle: MapHandle = {
       addLayer: noop,
       setLayoutProperty: noop,
     },
-    pick: { on: noop, off: noop, getCanvas: () => ({ style: { cursor: '' } }) },
+    pick: {
+      on: noop,
+      off: noop,
+      getCanvas: () => ({ style: { cursor: '' } }),
+      queryRenderedFeatures: () => [],
+    },
     isStyled: () => false,
     onStyled: () => noop,
   },

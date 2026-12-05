@@ -2,6 +2,12 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-10 (word for word), to keep the item under its size
+
+**F-456-9 (in part):** the search in the top bar (F8), on made-up records: wells by UWI, licence or well name, and operators by name, over the whole Wells layer the page holds; at most 8 wells and 5 operators listed, with the totals; the layer's dates under the list. A well opens its panel and the map flies to it; an operator sets the layer's operator filter to it, the other filters kept, and switches the layer on. A found well the map cannot draw says why (no map, the layer off, a filter). The query never leaves the page. Place names are not searched, so the field says "wells, licences, operators", not the board's "places". Off on a source without the whole layer: a search on real data waits for B-3.
+
+**F-456-8 (in part):** the well's panel (F17), made up, opened from a mark or a UWI, kept until closed: Overview with its answer's dates; Production, months not read, unknown or not reported never drawn or counted; Zoom to well. Not built: Open the record, a licence's legs. F-462 follows.
+
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-9 (word for word), to keep the item under its size
 
 **F-456-7 (in part):** the Wells layer's table under the map, as the board draws it, on made-up records: the layer's rows, All (the whole layer, offered only by a source that holds it all: the made-up records) or In view (the map's answer), search over UWI, licence, well name and operator, at most 1,000 rows drawn with the full count said; columns Well, Status, Operator, Licence, Spud date, Total depth and the newest month's oil with "Preliminary" (left out on a source without it, gap G1). It follows the layer's filters and lists nothing while the layer is off; it carries the file and load dates and the made-up label. A zero oil is written 0, an unknown "—". "Download the rows" is an export, not built, and not drawn. The map now follows its own box, so opening the table asks again for the view; the editor offers the whole layer's operators. The well's panel follows.

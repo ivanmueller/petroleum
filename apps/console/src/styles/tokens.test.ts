@@ -9,6 +9,7 @@ import {
   DATA_COLOURS,
   DATA_OTHER,
   GLASS_ALPHA,
+  PIPELINE_COLOUR,
   RAW,
   ROLES,
   SATELLITE_DARKEST,
@@ -213,5 +214,19 @@ describe('the layers', () => {
     const colour = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i;
     const offenders = files.filter((f) => !allowed.has(f) && colour.test(readFileSync(f, 'utf8')));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('the Pipelines layer’s colour (F-456-10)', () => {
+  it('is the board’s colour for a new Pipelines layer, the first data colour, one value for the map and the swatches', () => {
+    expect(PIPELINE_COLOUR).toBe(RAW.data1);
+    expect(PIPELINE_COLOUR).toBe(DATA_COLOURS[0]);
+    expect(cssProperties()['--pipeline-line']).toBe(PIPELINE_COLOUR);
+  });
+
+  it('a line stands at 3:1 on the Light map’s land', () => {
+    expect(contrast(hex(PIPELINE_COLOUR), hex(BASE_MAP_LIGHT.land))).toBeGreaterThanOrEqual(
+      NON_TEXT,
+    );
   });
 });
