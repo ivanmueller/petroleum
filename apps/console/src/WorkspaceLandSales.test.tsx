@@ -13,6 +13,7 @@ import { MADE_UP_PARCELS } from './landSales/madeUp';
 import { PIPELINES_LAYER } from './pipelines/mapLayer';
 import { FakeHost } from './pipelines/testHost';
 import { ME } from './test/fakeAuth';
+import { day } from './wells/format';
 import { WELLS_LAYER } from './wells/mapLayer';
 import { MADE_UP_WELLS } from './wells/madeUp';
 import { Workspace } from './Workspace';
@@ -74,7 +75,8 @@ const clickParcel = (id: string, layer = LAND_SALES_DOTS) => {
   });
 };
 
-const exact = MADE_UP_PARCELS.find((p) => !p.inexact);
+// A parcel from a sale older than the load's newest (F-456-11-R1-01).
+const exact = MADE_UP_PARCELS.find((p) => !p.inexact && p.saleDate !== '2026-03-11');
 const placed = MADE_UP_PARCELS.find((p) => p.inexact);
 if (!exact || !placed) throw new Error('the made-up parcels lack a kind');
 const LAST = 'Sale of 11 Mar 2026, loaded 12 Mar 2026 (made up)';
@@ -134,14 +136,16 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
     );
   });
 
-  it('a click on a parcel opens it, coming soon, with its sale’s date and its load’s; Escape closes it', async () => {
+  it('a click on a parcel opens it, coming soon, with its own sale’s date and its load’s, not the newest sale (F-456-11-R1-01); Escape closes it', async () => {
     show();
     await switchOn();
     clickParcel(exact.id);
     const panel = screen.getByRole('region', { name: exact.contractNo });
     expect(within(panel).getByText('Land sale parcel')).toBeVisible();
     expect(within(panel).getByText('Coming soon.')).toBeVisible();
-    expect(within(panel).getByText(LAST)).toBeVisible();
+    expect(within(panel).getByText(`Sale of ${day(exact.saleDate)}`)).toBeVisible();
+    expect(within(panel).getByText('Loaded 12 Mar 2026 (made up)')).toBeVisible();
+    expect(within(panel).queryByText(LAST)).toBeNull();
     expect(within(panel).getByText('Made-up records')).toBeVisible();
     expect(within(panel).queryByText(PLACED)).toBeNull();
     expect(document.getElementById('other-panel-title')).toHaveFocus();

@@ -10,7 +10,6 @@ import { ComingSoonPanel, type PickedOther } from './map/ComingSoonPanel';
 import { freePadding } from './map/padding';
 import { MapToolbar, ZoomControls } from './map/MapControls';
 import type { LandSalesSource } from './landSales/answer';
-import { saleLoadDate } from './landSales/LayerParts';
 import { madeUpLandSalesSource } from './landSales/madeUp';
 import { usePickParcel } from './landSales/pick';
 import { useLandSales } from './landSales/useLandSales';
@@ -28,7 +27,7 @@ import { usePickOnMap } from './wells/pick';
 import { madeUpProductionSource, type ProductionSource } from './wells/production';
 import { useWells } from './wells/useWells';
 import { WellPanel, type PickedWell } from './wells/WellPanel';
-import { day } from './wells/format';
+import { day, dayOf } from './wells/format';
 import { WellsTable } from './wells/WellsTable';
 
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
@@ -230,8 +229,10 @@ export function Workspace({
     (id: string) => {
       const held = landSales.state.phase === 'ready' ? landSales.state : null;
       const parcel = held?.parcels.find((p) => p.id === id);
-      const loaded = held && saleLoadDate(held.source, landSalesSource.madeUp);
-      if (!parcel || !loaded) return;
+      const loadedAt = held?.source.loadedAt;
+      if (!parcel || !loadedAt) return;
+      // Its own sale's date, then its load's (the newest sale of the load is the layer's, not its).
+      const loaded = `Loaded ${dayOf(loadedAt)}${landSalesSource.madeUp ? ' (made up)' : ''}`;
       panelOpener.current = null;
       setEditorLast(false);
       setPicked(null);
