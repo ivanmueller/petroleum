@@ -50,6 +50,7 @@ export function EditLayer({
   onClose,
   onNotBuilt,
   thisYear = new Date().getFullYear(),
+  layerOperators,
 }: {
   state: WellsState;
   madeUp: boolean;
@@ -58,6 +59,8 @@ export function EditLayer({
   onClose: () => void;
   onNotBuilt: (text: string) => void;
   thisYear?: number;
+  /** Every operator of the whole layer, offered at 0 where the view holds none of its wells. */
+  layerOperators?: readonly (string | null)[] | undefined;
 }) {
   const [page, setPage] = useState<Page>('layer');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -211,10 +214,10 @@ export function EditLayer({
             ) : (
               <TickList<string | null>
                 label="Operator"
-                options={operatorOptions(
-                  ready ? poolFor('operator', filters, wells) : [],
-                  filter.values,
-                )}
+                options={operatorOptions(ready ? poolFor('operator', filters, wells) : [], [
+                  ...filter.values,
+                  ...(layerOperators ?? []),
+                ])}
                 chosen={filter.values}
                 counts={ready !== null}
                 onChange={(values) => {

@@ -43,11 +43,15 @@ function Harness({
   initial = [],
   onNotBuilt = () => undefined,
   seen,
+  layerOperators,
+  onViewData,
 }: {
   state: WellsState;
   initial?: WellFilter[];
   onNotBuilt?: (t: string) => void;
   seen?: (f: WellFilter[]) => void;
+  layerOperators?: (string | null)[];
+  onViewData?: (opener: HTMLElement | null) => void;
 }) {
   const [filters, setFilters] = useState<WellFilter[]>(initial);
   return (
@@ -63,6 +67,8 @@ function Harness({
       }}
       onToggle={() => undefined}
       onRetry={() => undefined}
+      layerOperators={layerOperators}
+      onViewData={onViewData}
       onNotBuilt={onNotBuilt}
     />
   );
@@ -179,6 +185,42 @@ describe('the layer’s editor (F-456-6)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove this filter' }));
     expect(seen).toHaveBeenLastCalledWith([]);
     expect(within(editor()).getByRole('heading', { name: 'Wells' })).toBeVisible();
+  });
+
+  it('offers the whole layer’s operators, at 0 where the view has none of their wells (F-456-7-D1-03)', async () => {
+    render(<Harness state={ready()} layerOperators={['Operator Cedar', 'Operator Alder']} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Operator/ }));
+    const list = screen.getByRole('group', { name: 'Operator' });
+    expect(
+      within(list)
+        .getAllByRole('checkbox')
+        .map((c) => c.closest('label')?.textContent),
+    ).toEqual(['Operator Alder2', 'Operator Birch1', 'Operator Cedar0', 'No operator named1']);
+  });
+
+  it('with no answer for the view, the whole layer’s operators can still be chosen (F-456-7-D1-03)', async () => {
+    const seen = vi.fn();
+    render(
+      <Harness state={{ phase: 'loading' }} layerOperators={['Operator Cedar']} seen={seen} />,
+    );
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Operator/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Operator Cedar/ }));
+    expect(seen).toHaveBeenLastCalledWith([{ kind: 'operator', values: ['Operator Cedar'] }]);
+  });
+
+  it('View the data opens the table, handing it More for Wells to return to (F-456-7)', async () => {
+    const onViewData = vi.fn();
+    render(<Harness state={ready()} onViewData={onViewData} />);
+    await userEvent.click(within(panel()).getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'View the data' }));
+    expect(onViewData).toHaveBeenCalledExactlyOnceWith(
+      screen.getByRole('button', { name: 'More for Wells' }),
+    );
   });
 
   it('every filter in use: none left to add', async () => {

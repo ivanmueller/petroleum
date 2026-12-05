@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-7 (word for word), to keep the item under its size
+
+**F-456-6 (in part):** the Wells layer's filters by spud date, status and operator (the owner, 2026-12-05: "Filters only"), in "Edit the layer" from the row's menu, as the board draws them; the map, the legend's counts, the oil total and the operators follow them, counted over the wells received for the view, never asked of the server. Kept in the page's memory only. The years offered run from this year to 1900 (the board's fixed fifteen would leave out older wells); at phone width the editor takes the panel's place. The table and the well's panel follow.
+
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-6 (word for word), to keep the item under its size
 
 **The seven status colours (the owner, 2026-12-05, "Approve version 1796435451-7dc5").** A board of its own on the same canvas, "Well statuses, seven colours (made-up records)", frozen at `docs/design/console/well-statuses-1796435451-7dc5.dc.html`: each of the Worker's seven statuses with its colour, its mark (an open ring for licensed, not drilled; struck through for abandoned; a filled dot for the rest, each in a white ring inside a thin black edge) and its tag. The workspace's board (`project/Rail.dc.html`) is the same file in that version (SHA-256 as frozen); a later canvas version (1796435546-5415) changed only the canvas tool's own files. Approved as drawn, so the closest pair for a green-blind reader (producing and suspended) and drilling in light cyan stay as they are. The owner gave the "build it" for this version on 2026-12-05, and chose for F-456-5 the wells' points, their row in Layers and the legend with its counts; the filters, the table and the well's panel follow in pull requests of their own.

@@ -36,6 +36,7 @@ export function BaseMap({
     if (!token || !box.current) return;
     const container = box.current;
     let gone = false;
+    let watch: ResizeObserver | null = null;
     void Promise.all([import('mapbox-gl'), import('mapbox-gl/dist/mapbox-gl.css')])
       .then(([{ default: mapboxgl }]) => {
         if (gone) return;
@@ -86,6 +87,15 @@ export function BaseMap({
           map.current = null;
           setFailed(true);
         });
+        // Mapbox follows the window's size only; the table under the map changes the map's own
+        // box (F-456-7-D1-01). A resize ends with Mapbox's 'moveend', so the layers ask again for
+        // the view as it now is.
+        if (typeof ResizeObserver !== 'undefined') {
+          watch = new ResizeObserver(() => {
+            if (!gone) m.resize();
+          });
+          watch.observe(container);
+        }
         map.current = m;
       })
       .catch(() => {
@@ -93,6 +103,7 @@ export function BaseMap({
       });
     return () => {
       gone = true;
+      watch?.disconnect();
       styled.current = false;
       onReady(null);
       map.current?.remove();

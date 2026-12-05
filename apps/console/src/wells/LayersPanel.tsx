@@ -157,10 +157,11 @@ function Figures({
   );
 }
 
-const NOT_BUILT_ITEMS: readonly [string, string][] = [
+/** The menu after Edit the layer, in the board's order; a note for each item not built yet. */
+const MENU_ITEMS: readonly [string, string | null][] = [
   ['Rename', 'Renaming a layer is not built yet.'],
   ['Zoom to the layer', 'Zooming to a layer is not built yet.'],
-  ['View the data', 'The table is not built yet.'],
+  ['View the data', null],
   ['Duplicate', 'Duplicating a layer is not built yet.'],
   ['Remove', 'Removing a layer is not built yet.'],
 ];
@@ -186,14 +187,17 @@ export function menuPlace(button: HTMLElement): { left: number; top: number } {
   return { left, top };
 }
 
-/** "More for Wells" and its menu (the board): Edit the layer; the rest are not built yet. */
+/** "More for Wells" and its menu (the board): Edit the layer, View the data; the rest are not
+ * built yet. */
 function LayerMenu({
   opener,
   onEdit,
+  onViewData,
   onNotBuilt,
 }: {
   opener: RefObject<HTMLButtonElement | null>;
   onEdit: () => void;
+  onViewData: () => void;
   onNotBuilt: (text: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -293,16 +297,17 @@ function LayerMenu({
             >
               Edit the layer
             </button>
-            {NOT_BUILT_ITEMS.map(([name, note]) => (
+            {MENU_ITEMS.map(([name, note]) => (
               <button
                 key={name}
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
-                className="quiet"
+                className={note === null ? undefined : 'quiet'}
                 onClick={() => {
                   close(true);
-                  onNotBuilt(note);
+                  if (note === null) onViewData();
+                  else onNotBuilt(note);
                 }}
               >
                 {name}
@@ -328,6 +333,7 @@ function Layers({
   opener,
   onToggle,
   onEdit,
+  onViewData,
   onNotBuilt,
 }: {
   state: WellsState;
@@ -336,6 +342,7 @@ function Layers({
   opener: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
   onEdit: () => void;
+  onViewData: () => void;
   onNotBuilt: (text: string) => void;
 }) {
   const sub = !on
@@ -369,7 +376,12 @@ function Layers({
             <span className="knob" />
           </span>
         </button>
-        <LayerMenu opener={opener} onEdit={onEdit} onNotBuilt={onNotBuilt} />
+        <LayerMenu
+          opener={opener}
+          onEdit={onEdit}
+          onViewData={onViewData}
+          onNotBuilt={onNotBuilt}
+        />
       </div>
       <button
         type="button"
@@ -395,6 +407,8 @@ export function LayersPanel({
   onFilters,
   onToggle,
   onRetry,
+  layerOperators,
+  onViewData,
   onNotBuilt,
 }: {
   state: WellsState;
@@ -405,6 +419,10 @@ export function LayersPanel({
   onFilters: (next: WellFilter[]) => void;
   onToggle: () => void;
   onRetry: () => void;
+  /** Every operator of the whole layer, where the source holds it all (F-456-7-D1-03). */
+  layerOperators?: readonly (string | null)[] | undefined;
+  /** Opens the table; it is given the button to return to, More for Wells. */
+  onViewData?: ((opener: HTMLElement | null) => void) | undefined;
   onNotBuilt: (text: string) => void;
 }) {
   const [tab, setTab] = useState<'legend' | 'layers'>('legend');
@@ -480,6 +498,9 @@ export function LayersPanel({
               onEdit={() => {
                 setEditing(true);
               }}
+              onViewData={() => {
+                onViewData?.(opener.current);
+              }}
               onNotBuilt={onNotBuilt}
             />
           </div>
@@ -491,6 +512,7 @@ export function LayersPanel({
           madeUp={madeUp}
           filters={filters}
           onFilters={onFilters}
+          layerOperators={layerOperators}
           onNotBuilt={onNotBuilt}
           onClose={() => {
             closed.current = true;

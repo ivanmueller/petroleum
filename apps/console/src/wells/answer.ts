@@ -64,4 +64,10 @@ export interface WellsSource {
   wellsInBox(box: Box, signal: AbortSignal): Promise<WellsAnswer>;
   /** Absent on a source that has no month of oil per well. */
   readonly oilMonth?: OilMonth;
+  /**
+   * The whole layer in one answer, for the table's "All" (F-456-7). Only a source that holds every
+   * well in memory gives it: the made-up records. The route answers one box at a time, so a source
+   * on the route leaves it out, and the table offers "In view" only.
+   */
+  allWells?(): WellsAnswer;
 }

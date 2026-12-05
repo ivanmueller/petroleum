@@ -1102,6 +1102,183 @@ p {
   accent-color: var(--action);
 }
 
+/* The table under the map (F16; F-456-7), as the board draws it. */
+.wells-table {
+  height: 248px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+.table-head {
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 0 12px;
+}
+
+.table-head-start,
+.table-head-end {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-head-end {
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.table-head-start .num {
+  white-space: nowrap;
+}
+
+.table-layer {
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.segmented {
+  display: flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--tint);
+}
+
+.segmented button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-quiet);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.segmented button:disabled {
+  cursor: not-allowed;
+}
+
+.table-search {
+  width: 220px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.table-date,
+.table-note {
+  margin: 0;
+  padding: 0 12px 6px;
+}
+
+.table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.wells-table table {
+  width: 100%;
+  min-width: 880px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.wells-table th {
+  height: 34px;
+  padding: 0 12px;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  box-shadow: inset 0 -1px 0 var(--line-strong);
+  color: var(--text-quiet);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.wells-table td {
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.wells-table th:first-child,
+.wells-table td:first-child {
+  padding-left: 16px;
+}
+
+.wells-table th:last-child,
+.wells-table td:last-child {
+  padding-right: 16px;
+}
+
+.wells-table .end {
+  text-align: right;
+}
+
+.wells-table tbody tr:hover {
+  background: var(--ground);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.table-message {
+  margin: 0;
+  padding: 16px;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1139,5 +1316,14 @@ p {
     bottom: 80px;
     width: auto;
     max-height: calc(50% - 40px);
+  }
+
+  /* The table keeps part of the height for the map at phone width (F-456-7). */
+  .wells-table {
+    height: 45%;
+  }
+
+  .table-search {
+    width: 120px;
   }
 }
