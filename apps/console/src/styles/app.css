@@ -395,12 +395,23 @@ p {
   border-radius: 4px;
   color: var(--text-quiet);
   opacity: 0;
+  /* Not to be pressed while it cannot be seen (F-456-14-R1-02); the keyboard still reaches it. */
+  pointer-events: none;
 }
 
 .wt:hover .wt-x,
 .wt:focus-within .wt-x,
 .wt[data-active='true'] .wt-x {
   opacity: 1;
+  pointer-events: auto;
+}
+
+/* A touch screen has no hover: every tab's close button is shown, so none is pressed unseen. */
+@media (hover: none) {
+  .wt-x {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /* The thin rule between two tabs, and before New workspace, as the board. */
@@ -709,8 +720,7 @@ p {
   .rail,
   .ctl,
   .srch,
-  .toolbar,
-  .tabs .addtab {
+  .toolbar {
     display: none !important;
   }
 

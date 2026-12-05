@@ -1,5 +1,7 @@
 // The workspace tabs and Save in the top bar (F3; F-456-14), on the made-up records, with no map.
 
+import { readFileSync } from 'node:fs';
+
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -254,5 +256,42 @@ describe('the workspace tabs (F-456-14)', () => {
     await userEvent.click(switchFor(/Pipelines/));
     await userEvent.click(save());
     expect(local).not.toHaveBeenCalled();
+  });
+
+  it('switching keeps the panel on Layers, and the editor still closes (F-456-14-R1-03)', async () => {
+    show();
+    await openLayers();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
+    expect(document.querySelector('.edit-layer')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Layers' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(tabs()[0] ?? document.body);
+    expect(screen.getByRole('tab', { name: 'Layers' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('the style sheet of the workspace tabs (F-456-14)', () => {
+  const css = readFileSync('src/styles/app.css', 'utf8');
+  const block = (start: string) => {
+    const at = css.indexOf(start);
+    if (at < 0) throw new Error(`no ${start}`);
+    let depth = 0;
+    for (let i = css.indexOf('{', at); i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1;
+      if (css[i] === '}') depth -= 1;
+      if (depth === 0) return css.slice(at, i + 1);
+    }
+    throw new Error(`${start} is not closed`);
+  };
+
+  it('keeps New workspace at phone width, as the board (F-456-14-R1-01)', () => {
+    expect(block('@media (max-width: 760px)')).not.toMatch(/addtab/);
+  });
+
+  it('a close button cannot be pressed while unseen, and a touch screen shows them all (F-456-14-R1-02)', () => {
+    expect(block('.wt-x {')).toMatch(/opacity: 0;[\s\S]*pointer-events: none;/);
+    const touch = block('@media (hover: none)');
+    expect(touch).toMatch(/\.wt-x[\s\S]*opacity: 1;[\s\S]*pointer-events: auto;/);
   });
 });

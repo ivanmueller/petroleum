@@ -25,7 +25,7 @@ import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
 import { setFilter } from './wells/filters';
-import { LayersPanel } from './wells/LayersPanel';
+import { LayersPanel, type PanelTab } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
 import { usePickOnMap } from './wells/pick';
 import { madeUpProductionSource, type ProductionSource } from './wells/production';
@@ -149,6 +149,9 @@ export function Workspace({
   // well is; the well, the segment and the parcel share the panel's place, one at a time. Each
   // workspace keeps its own (the board's `sel`); a pick is never a change to save.
   const { picked, other } = ws;
+  // Legend or Layers: shared by the workspaces, so comparing two keeps the tab the person chose
+  // (F-456-14-R1-03); the editor still closes on a switch, the panel being keyed by the workspace.
+  const [panelTab, setPanelTab] = useState<PanelTab>('legend');
   const pickedUwi = picked?.row.uwi ?? null;
   const setPicked = useCallback((next: PickedWell | null) => {
     setSpaces((s) => setPick(s, { picked: next }));
@@ -453,6 +456,8 @@ export function Workspace({
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
             key={ws.id}
+            tab={panelTab}
+            onTab={setPanelTab}
             state={wells.state}
             madeUp={wellsSource.madeUp}
             oilMonth={wellsSource.oilMonth}
