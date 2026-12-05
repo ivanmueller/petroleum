@@ -1323,7 +1323,20 @@ p {
     height: 45%;
   }
 
+  /* The search on its own line, wide enough to read (F-456-7-R1-02). */
+  .table-head {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding: 6px 8px 6px 12px;
+  }
+
+  .table-head-end {
+    flex: 1 1 100%;
+  }
+
   .table-search {
-    width: 120px;
+    flex: 1 1 auto;
+    width: auto;
   }
 }

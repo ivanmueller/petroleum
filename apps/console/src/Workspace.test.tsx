@@ -17,7 +17,7 @@ function onShow(phone: boolean) {
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (
     this: HTMLElement,
   ) {
-    const hidden = phone && this.closest('.toolbar') !== null;
+    const hidden = phone && this.closest('.toolbar, .layers-panel.has-editor') !== null;
     return (hidden ? [] : [new DOMRect(0, 0, 10, 10)]) as unknown as DOMRectList;
   });
 }
@@ -75,5 +75,27 @@ describe('the table in the workspace (F-456-7)', () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
     expect(screen.getByRole('tab', { name: 'Legend' })).toHaveFocus();
+  });
+
+  it('at phone width, with the layer’s editor in the panel’s place, Close goes to the editor (F-456-7-R1-01)', async () => {
+    onShow(true);
+    show();
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
+    expect(screen.getByRole('heading', { name: 'Wells' })).toHaveFocus();
+  });
+
+  it('without a map, In view says no well can be in view, not that it is loading (F-456-7-R1-03)', async () => {
+    onShow(false);
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'In view' }));
+    expect(
+      screen.getByText(
+        'The map cannot be shown, so no well is in view. Choose All to list the whole layer.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText('Loading the wells in view…')).toBeNull();
   });
 });

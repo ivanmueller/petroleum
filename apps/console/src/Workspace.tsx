@@ -41,6 +41,11 @@ export function Workspace({
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
   const [map, setMap] = useState<MapHandle | null>(null);
+  // The map could not start (no token, or its first style refused): no view will ever come.
+  const [mapFailed, setMapFailed] = useState(false);
+  const onMapFailed = useCallback(() => {
+    setMapFailed(true);
+  }, []);
   const [note, setNote] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [wellsOn, setWellsOn] = useState(true);
@@ -62,11 +67,13 @@ export function Workspace({
     if (tableOpen || !refocus.current) return;
     refocus.current = false;
     // Back to what opened the table, or to a control on show (F-456-7-D1-02): at phone width the
-    // toolbar is hidden, so the panel's tab in force takes the focus.
+    // toolbar is hidden, so the panel's tab in force takes the focus; and where the layer's editor
+    // has taken the panel's place, its heading (F-456-7-R1-01).
     const tab = document.querySelector<HTMLElement>(
       '.panel-tabs [role="tab"][aria-selected="true"]',
     );
-    const target = [tableOpener.current, tableButton.current, tab].find(isShown);
+    const editor = document.getElementById('edit-layer-title');
+    const target = [tableOpener.current, tableButton.current, tab, editor].find(isShown);
     target?.focus();
   }, [tableOpen]);
   const openTable = (opener: HTMLElement | null) => {
@@ -98,7 +105,7 @@ export function Workspace({
       <div className="column">
         <TopBar me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
         <main className="stage">
-          <BaseMap token={mapboxToken} kind={kind} onReady={setMap} />
+          <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
             state={wells.state}
             madeUp={wellsSource.madeUp}
@@ -137,6 +144,7 @@ export function Workspace({
             madeUp={wellsSource.madeUp}
             oilMonth={wellsSource.oilMonth}
             all={all}
+            mapMissing={!mapboxToken || mapFailed}
             filters={filters}
             onRetry={wells.retry}
             onClose={closeTable}

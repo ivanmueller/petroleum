@@ -23,17 +23,25 @@ export type TableMode = 'all' | 'view';
 type Body =
   | { kind: 'off' }
   | { kind: 'loading' }
+  | { kind: 'no-map' }
   | { kind: 'no-view' }
   | { kind: 'failed' }
   | { kind: 'rows'; answer: Pick<WellsAnswer, 'source' | 'truncated' | 'wells'> };
 
-function bodyOf(state: WellsState, on: boolean, mode: TableMode, all: WellsAnswer | null): Body {
+function bodyOf(
+  state: WellsState,
+  on: boolean,
+  mode: TableMode,
+  all: WellsAnswer | null,
+  mapMissing: boolean,
+): Body {
   if (!on) return { kind: 'off' };
   if (mode === 'all' && all) return { kind: 'rows', answer: all };
   switch (state.phase) {
     case 'off':
       return { kind: 'off' };
     case 'no-map':
+      return mapMissing ? { kind: 'no-map' } : { kind: 'loading' };
     case 'loading':
       return { kind: 'loading' };
     case 'no-view':
@@ -45,7 +53,7 @@ function bodyOf(state: WellsState, on: boolean, mode: TableMode, all: WellsAnswe
   }
 }
 
-const MESSAGES: Record<Exclude<Body['kind'], 'rows' | 'failed'>, string> = {
+const MESSAGES: Record<Exclude<Body['kind'], 'rows' | 'failed' | 'no-map'>, string> = {
   off: 'The Wells layer is off.',
   loading: 'Loading the wells in view…',
   'no-view': 'The map shows no area to list.',
@@ -57,6 +65,7 @@ export function WellsTable({
   madeUp,
   oilMonth,
   all,
+  mapMissing = false,
   filters,
   onRetry,
   onClose,
@@ -67,6 +76,8 @@ export function WellsTable({
   oilMonth: OilMonth | undefined;
   /** The whole layer, only from a source that holds it all; null otherwise. */
   all: WellsAnswer | null;
+  /** The map cannot be shown, so no view will come (F-456-7-R1-03). */
+  mapMissing?: boolean;
   filters: readonly WellFilter[];
   onRetry: () => void;
   onClose: () => void;
@@ -78,7 +89,7 @@ export function WellsTable({
   const searchButton = useRef<HTMLButtonElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
 
-  const body = bodyOf(state, on, mode, all);
+  const body = bodyOf(state, on, mode, all, mapMissing);
   const { layer, rows } =
     body.kind === 'rows' ? tableRows(body.answer.wells, filters, query) : { layer: [], rows: [] };
   const where = mode === 'all' ? 'rows' : 'in view';
@@ -199,6 +210,11 @@ export function WellsTable({
             <button type="button" className="link" onClick={onRetry}>
               Try again
             </button>
+          </p>
+        ) : body.kind === 'no-map' ? (
+          <p className="table-message quiet">
+            The map cannot be shown, so no well is in view.
+            {all && ' Choose All to list the whole layer.'}
           </p>
         ) : body.kind !== 'rows' ? (
           <p className="table-message quiet">{MESSAGES[body.kind]}</p>

@@ -95,6 +95,21 @@ describe('the base map', () => {
     expect(map.resize).toHaveBeenCalledOnce();
   });
 
+  it('tells the workspace when it cannot start (F-456-7-R1-03)', async () => {
+    const onFailed = vi.fn();
+    render(<BaseMap token="pk.made-up" kind="light" onReady={vi.fn()} onFailed={onFailed} />);
+    await vi.waitFor(() => {
+      expect(FakeMap.last).not.toBeNull();
+    });
+    act(() => {
+      FakeMap.last?.fire('error');
+    });
+    expect(onFailed).toHaveBeenCalledOnce();
+    expect(
+      screen.getByText('The map could not be loaded. Reload the page to try again.'),
+    ).toBeVisible();
+  });
+
   it('stops following its box when it goes', async () => {
     const map = await drawn(vi.fn());
     const watch = FakeResizeObserver.all[0];
