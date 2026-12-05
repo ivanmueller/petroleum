@@ -22,6 +22,18 @@ export const CELLS_PER_TOWNSHIP: Record<GridLevel, number> = {
 
 const QUARTERS = ['SW', 'SE', 'NW', 'NE'] as const;
 
+/**
+ * Whether a point lies in Alberta, roughly (F-456-12-R1-02): between 49° and 60° north, west of
+ * 110° W, and east of its western edge: 120° W north of about 53.8° N, and south of it a straight
+ * line down to 114.06° W at 49° N, in place of the mountains' divide. Enough to keep the made-up
+ * lines out of the neighbouring provinces and states; it is not a boundary.
+ */
+export function inAlbertaRoughly(lon: number, lat: number): boolean {
+  if (!(lat >= 49 && lat <= 60 && lon <= -110)) return false;
+  const west = lat >= 53.8 ? -120 : -114.06 - ((lat - 49) / (53.8 - 49)) * (120 - 114.06);
+  return lon >= west;
+}
+
 const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
 
 interface Shape {
@@ -52,7 +64,7 @@ export function madeUpFields(
   return fields;
 }
 
-/** The made-up shapes of a level that meet the box, inside Alberta only. */
+/** The made-up shapes of a level that meet the box, inside Alberta only, roughly. */
 export function madeUpGridShapes(
   level: GridLevel,
   box: { west: number; south: number; east: number; north: number },
@@ -73,6 +85,8 @@ export function madeUpGridShapes(
       const east = round6(ALBERTA_BOX.west + (i + 1) * w);
       const south = round6(ALBERTA_BOX.south + j * h);
       const north = round6(ALBERTA_BOX.south + (j + 1) * h);
+      // A cell whose middle lies outside Alberta is not drawn (F-456-12-R1-02).
+      if (!inAlbertaRoughly((west + east) / 2, (south + north) / 2)) continue;
       shapes.push({
         type: 'Feature',
         geometry: {

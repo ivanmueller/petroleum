@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ALBERTA_BOX, GRID_LEVELS, gridSquareZooms, tileBounds } from '@grain/domain';
 
 import { gridLines } from './lines';
-import { madeUpFields, madeUpGridShapes, madeUpGridSource } from './madeUp';
+import { inAlbertaRoughly, madeUpFields, madeUpGridShapes, madeUpGridSource } from './madeUp';
 
 const props = (f: { properties: Record<string, unknown> }) => f.properties;
 
@@ -36,6 +36,28 @@ describe('the made-up township grid (F-456-12)', () => {
     expect(madeUpGridShapes('township', { west: -80, south: 40, east: -79, north: 41 })).toEqual(
       [],
     );
+  });
+
+  it('draws no line in British Columbia, Saskatchewan or Montana (F-456-12-R1-02)', () => {
+    // At 118° W, 51° N, in British Columbia: nothing.
+    expect(
+      madeUpGridShapes('section', { west: -118.1, south: 50.95, east: -117.9, north: 51.05 }),
+    ).toEqual([]);
+    expect(inAlbertaRoughly(-118, 51)).toBe(false);
+    expect(inAlbertaRoughly(-114, 51)).toBe(true);
+    expect(inAlbertaRoughly(-119.5, 56)).toBe(true);
+    expect(inAlbertaRoughly(-109.5, 52)).toBe(false);
+    expect(inAlbertaRoughly(-112, 48.9)).toBe(false);
+    for (const s of madeUpGridShapes('township', {
+      west: -121,
+      south: 48,
+      east: -109,
+      north: 61,
+    })) {
+      const [w, so] = s.geometry.coordinates[0]?.[0] ?? [0, 0];
+      const [e, n] = s.geometry.coordinates[0]?.[2] ?? [0, 0];
+      expect(inAlbertaRoughly((w + e) / 2, (so + n) / 2)).toBe(true);
+    }
   });
 
   it('answers no square of any level with more than the province’s 1,000 shapes', () => {
