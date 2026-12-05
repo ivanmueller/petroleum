@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
 
 import viteConfig from '../vite.config';
@@ -32,4 +33,26 @@ describe('where the console is built', () => {
     const wrangler = readFileSync('../api/wrangler.jsonc', 'utf8');
     expect(wrangler).toContain('"directory": "../web/dist"');
   });
+});
+
+describe('what the build keeps of the style sheet', () => {
+  // The build's minifier once kept only the Safari-prefixed blur of the glass, which Chrome ignores,
+  // so the live panels had no blur (F-471). The built sheet must keep the standard property.
+  it('the glass keeps its standard backdrop-filter after minifying', async () => {
+    const out = await build({
+      configFile: './vite.config.ts',
+      logLevel: 'silent',
+      build: { write: false, emptyOutDir: false },
+    });
+    const outputs = (Array.isArray(out) ? out : [out]).flatMap((o) =>
+      'output' in o ? o.output : [],
+    );
+    const css = outputs
+      .filter((a) => a.type === 'asset' && a.fileName.endsWith('.css'))
+      .map((a) => (a.type === 'asset' ? String(a.source) : ''))
+      .join('');
+    const glass = /\.glass\{[^}]*\}/.exec(css)?.[0] ?? '';
+    expect(glass).toMatch(/(^|[;{])backdrop-filter:var\(--glass-filter\)/);
+    expect(glass).toMatch(/-webkit-backdrop-filter:var\(--glass-filter\)/);
+  }, 120_000);
 });

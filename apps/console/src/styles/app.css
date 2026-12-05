@@ -106,8 +106,10 @@ p {
   position: relative;
   isolation: isolate;
   background: var(--glass);
-  backdrop-filter: var(--glass-filter);
+  /* Safari's prefix first, the standard property last: in the other order the build's minifier
+     kept only the prefix, which Chrome ignores, and the live panels had no blur (F-471). */
   -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-edge);
 }
 
