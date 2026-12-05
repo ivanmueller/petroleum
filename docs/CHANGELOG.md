@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-9 (word for word), to keep the item under its size
+
+**F-456-7 (in part):** the Wells layer's table under the map, as the board draws it, on made-up records: the layer's rows, All (the whole layer, offered only by a source that holds it all: the made-up records) or In view (the map's answer), search over UWI, licence, well name and operator, at most 1,000 rows drawn with the full count said; columns Well, Status, Operator, Licence, Spud date, Total depth and the newest month's oil with "Preliminary" (left out on a source without it, gap G1). It follows the layer's filters and lists nothing while the layer is off; it carries the file and load dates and the made-up label. A zero oil is written 0, an unknown "—". "Download the rows" is an export, not built, and not drawn. The map now follows its own box, so opening the table asks again for the view; the editor offers the whole layer's operators. The well's panel follows.
+
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-7 (word for word), to keep the item under its size
 
 **F-456-6 (in part):** the Wells layer's filters by spud date, status and operator (the owner, 2026-12-05: "Filters only"), in "Edit the layer" from the row's menu, as the board draws them; the map, the legend's counts, the oil total and the operators follow them, counted over the wells received for the view, never asked of the server. Kept in the page's memory only. The years offered run from this year to 1900 (the board's fixed fifteen would leave out older wells); at phone width the editor takes the panel's place. The table and the well's panel follow.
