@@ -277,15 +277,38 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('widening past 1,000 px with the panel aside brings it back beside the editor (F-462-R1-01)', async () => {
+  it('widening past 1,000 px with the panel aside brings it back beside the editor, and narrowing again gives the place back to the editor (F-462-R1-01, R2-01)', async () => {
     const button = await wellThenEditor();
     act(() => {
       width.set(false);
     });
     expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
     expect(screen.getByRole('heading', { name: button.textContent })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Wells' })).toBeVisible();
-    expect(width.listeners.size).toBe(0);
+    act(() => {
+      width.set(true);
+    });
+    // The editor was opened last, so it keeps the place: the panel is set aside again.
+    expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
+    expect(document.querySelector('.stage')).not.toHaveClass('has-well');
+    expect(button.closest('tr')).toHaveAttribute('aria-current', 'true');
+    vi.unstubAllGlobals();
+  });
+
+  it('the well picked after the editor keeps the place across a narrow, wide, narrow resize (F-462-R2-01)', async () => {
+    await wellThenEditor();
+    const second = within(screen.getByRole('table')).getAllByRole('button')[1];
+    if (!second) throw new Error('no second row');
+    await userEvent.click(second);
+    act(() => {
+      width.set(false);
+    });
+    act(() => {
+      width.set(true);
+    });
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
     vi.unstubAllGlobals();
   });
 
@@ -309,7 +332,9 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
 
   it('where they fit side by side, the well stays open beside the editor', async () => {
     onShow(false);
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    width.narrow = false;
+    width.listeners.clear();
+    vi.stubGlobal('matchMedia', (q: string) => width.query(q));
     show();
     const button = firstUwi();
     if (!button) throw new Error('no row');
