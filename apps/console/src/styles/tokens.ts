@@ -3,6 +3,8 @@
 // them, and pieces built from roles. Screens use roles and pieces only, through the CSS custom
 // properties `applyTokens` sets; no other file of src/ holds a colour (tokens.test.ts).
 
+import type { St37StatusClass } from '@grain/domain';
+
 /** Layer 1: raw values. One grey scale with no blue in it, and the data colours. */
 export const RAW = {
   grey0: '#FFFFFF',
@@ -22,6 +24,18 @@ export const RAW = {
   data5: '#E0A100',
   dataOther: '#7A828E',
   green: '#1F7A4D',
+  // The seven well statuses (the owner, 2026-12-05, "Build it from version 1796435451-7dc5";
+  // docs/design/console/well-statuses-1796435451-7dc5.dc.html).
+  wellProducing: '#1F9D6B',
+  wellAwaiting: '#1F4FB8',
+  wellDrilling: '#5ED1F0',
+  wellInactive: '#F2C200',
+  wellSuspended: '#B42318',
+  wellAbandoned: '#4A4F57',
+  wellLicensed: '#9AA1AB',
+  // The "Preliminary" tag (the map workspace's board).
+  amberTint: '#FBF1D9',
+  amberText: '#6B4B00',
   // The Light base map as the map workspace's board draws it.
   mapLand: '#EEF0EA',
   mapGreen: '#DFE8D6',
@@ -51,6 +65,8 @@ export const ROLES = {
   positive: RAW.green,
   avatar: RAW.grey800,
   glass: RAW.grey0,
+  preliminaryTint: RAW.amberTint,
+  preliminaryText: RAW.amberText,
 } as const;
 
 /** The glass's opacity over each base map: more opaque over the darker Satellite picture (the board). */
@@ -60,6 +76,23 @@ export const GLASS_BLUR_PX = 22;
 /** The data colours, in their order of use; "other" is for everything past the fifth. */
 export const DATA_COLOURS = [RAW.data1, RAW.data2, RAW.data3, RAW.data4, RAW.data5] as const;
 export const DATA_OTHER = RAW.dataOther;
+
+/**
+ * Each well status's colour, by the Worker's class (F-456-5-D1-06: named one by one, so a colour
+ * cannot slide onto another status). Every mark sits in a white ring inside a thin black edge.
+ */
+export const WELL_STATUS_COLOURS: Record<St37StatusClass, string> = {
+  producing: RAW.wellProducing,
+  awaiting: RAW.wellAwaiting,
+  drilling: RAW.wellDrilling,
+  inactive: RAW.wellInactive,
+  suspended: RAW.wellSuspended,
+  abandoned: RAW.wellAbandoned,
+  licensed: RAW.wellLicensed,
+};
+
+/** A well mark's two rings: the white ring and the thin black edge outside it. */
+export const WELL_MARK_RINGS = { inner: RAW.grey0, edge: RAW.grey950 } as const;
 
 /** The Light base map's own colours, set on Mapbox's Light style (map/baseMap.ts). */
 export const BASE_MAP_LIGHT = {
@@ -93,6 +126,8 @@ export function cssProperties(): Record<string, string> {
     '--focus': ROLES.focus,
     '--positive': ROLES.positive,
     '--avatar': ROLES.avatar,
+    '--preliminary-tint': ROLES.preliminaryTint,
+    '--preliminary-text': ROLES.preliminaryText,
     '--pressed': rgba(ROLES.text, 0.08),
     '--divider-on-glass': rgba(ROLES.text, 0.12),
     '--glass': rgba(ROLES.glass, GLASS_ALPHA.light),

@@ -1,0 +1,94 @@
+// The wells on the map (F11): one GeoJSON source and one symbol layer, each well its status's mark.
+// Written only while the map's style is loaded; a change of map type drops the source, the layer
+// and the images, and the map's next style load draws the wells kept in memory again, with no new
+// request (F-456-5-D1-03).
+
+import { ST37_STATUS_CLASSES } from '@grain/domain';
+
+import type { WellRow } from './answer';
+import { MARK_PIXEL_RATIO, MARKS, markImageId, type MarkImage } from './marks';
+
+/** The part of Mapbox's map the wells use. */
+export interface WellsMap {
+  getBounds(): {
+    getWest(): number;
+    getSouth(): number;
+    getEast(): number;
+    getNorth(): number;
+  } | null;
+  on(type: 'moveend', listener: () => void): unknown;
+  off(type: 'moveend', listener: () => void): unknown;
+  hasImage(id: string): boolean;
+  addImage(id: string, image: MarkImage, options: { pixelRatio: number }): void;
+  getSource(id: string): unknown;
+  addSource(id: string, source: { type: 'geojson'; data: FeatureCollection }): void;
+  getLayer(id: string): unknown;
+  addLayer(layer: Record<string, unknown>): void;
+}
+
+/** What the base map hands the layers once it has loaded (map/BaseMap.tsx). */
+export interface LayerHost {
+  gl: WellsMap;
+  /** True while the current style is loaded and the map may be written to. */
+  isStyled(): boolean;
+  /** Called after each style load (a change of map type); returns the way to stop. */
+  onStyled(listener: () => void): () => void;
+}
+
+interface FeatureCollection {
+  type: 'FeatureCollection';
+  features: {
+    type: 'Feature';
+    geometry: { type: 'Point'; coordinates: [number, number] };
+    properties: { uwi: string; status: string };
+  }[];
+}
+
+export const WELLS_SOURCE = 'wells';
+export const WELLS_LAYER = 'wells-points';
+
+export function toFeatures(wells: readonly WellRow[]): FeatureCollection {
+  return {
+    type: 'FeatureCollection',
+    features: wells.flatMap((w) =>
+      w.surface
+        ? [
+            {
+              type: 'Feature' as const,
+              geometry: { type: 'Point' as const, coordinates: w.surface },
+              properties: { uwi: w.uwi, status: w.statusClass },
+            },
+          ]
+        : [],
+    ),
+  };
+}
+
+/** Draws these wells, replacing what was drawn; an empty list clears the map. */
+export function drawWells(map: WellsMap, wells: readonly WellRow[]): void {
+  for (const status of ST37_STATUS_CLASSES) {
+    const id = markImageId(status);
+    const image = MARKS.get(status);
+    if (image && !map.hasImage(id)) map.addImage(id, image, { pixelRatio: MARK_PIXEL_RATIO });
+  }
+  const data = toFeatures(wells);
+  const source = map.getSource(WELLS_SOURCE) as { setData(d: FeatureCollection): void } | undefined;
+  if (source) source.setData(data);
+  else map.addSource(WELLS_SOURCE, { type: 'geojson', data });
+  if (!map.getLayer(WELLS_LAYER))
+    map.addLayer({
+      id: WELLS_LAYER,
+      type: 'symbol',
+      source: WELLS_SOURCE,
+      layout: {
+        'icon-image': [
+          'match',
+          ['get', 'status'],
+          ...ST37_STATUS_CLASSES.flatMap((s) => [s, markImageId(s)]),
+          '',
+        ],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
+}

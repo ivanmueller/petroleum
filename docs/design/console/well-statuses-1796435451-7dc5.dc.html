@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Well statuses, seven colours</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:2px solid #111111;outline-offset:2px}
+.glass{background:rgba(255,255,255,.68);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),0 0 0 1px rgba(17,17,17,.06),0 10px 30px -10px rgba(17,17,17,.16)}
+.sat .glass{background:rgba(255,255,255,.88)}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.hov:hover{background:#F4F4F4}
+.well{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;padding:0;border:0;background:transparent;cursor:pointer;border-radius:50%}
+.well[aria-pressed="true"]{box-shadow:0 0 0 2px #FFFFFF,0 0 0 4px #111111}
+.cvd-protan{filter:url(#cvd-protan)}.cvd-deutan{filter:url(#cvd-deutan)}.cvd-tritan{filter:url(#cvd-tritan)}
+@media (max-width:760px){.lg{left:8px !important;right:8px !important;width:auto !important;top:auto !important;bottom:8px !important;max-height:50% !important}.dt{display:none !important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #F7F7F7; color: #111111; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<svg width="0" height="0" aria-hidden="true" style="position: absolute">
+<filter id="cvd-protan"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0 0.114503 0.786281 0.099216 0 0 -0.003882 -0.048116 1.051998 0 0 0 0 0 1 0"></feColorMatrix></filter>
+<filter id="cvd-deutan"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0 0.280085 0.672501 0.047413 0 0 -0.011820 0.042940 0.968881 0 0 0 0 0 1 0"></feColorMatrix></filter>
+<filter id="cvd-tritan"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0 -0.078411 0.930809 0.147602 0 0 0.004733 0.691367 0.303900 0 0 0 0 0 1 0"></feColorMatrix></filter>
+</svg>
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px; max-width: 720px">
+<h1 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Well statuses: seven colours, for approval</h1>
+<p style="margin: 0; color: #5E5E5E">The seven statuses the Worker gives a well, each with its colour, its mark on the map and its tag in panels and tables. Made-up wells on a made-up map; no real record.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<div role="group" aria-label="Map type" style="display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #E5E5E5">
+<sc-for list="{{ maps }}" as="m" hint-placeholder-count="2"><button aria-pressed="{{ m.on }}" onClick="{{ m.pick }}" style="{{ m.style }}">{{ m.name }}</button></sc-for>
+</div>
+<div role="group" aria-label="See it as" style="display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #E5E5E5">
+<sc-for list="{{ views }}" as="v" hint-placeholder-count="4"><button aria-pressed="{{ v.on }}" onClick="{{ v.pick }}" style="{{ v.style }}">{{ v.name }}</button></sc-for>
+</div>
+</div>
+</header>
+
+<div class="{{ viewClass }}" style="display: flex; flex-direction: column; gap: 16px">
+<main class="{{ mapClass }}" style="position: relative; height: 560px; overflow: hidden; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; background: {{ bm.land }}">
+<svg aria-hidden="true" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%">
+<rect width="1440" height="560" fill="{{ bm.land }}"></rect>
+<path d="M0 80 C180 60 300 120 420 100 S640 40 760 70 L760 0 L0 0Z" fill="{{ bm.green }}"></path>
+<path d="M980 380 C1080 350 1200 400 1320 380 L1440 400 L1440 560 L940 560 C960 500 900 430 980 380Z" fill="{{ bm.green }}"></path>
+<path d="M-20 340 C140 310 260 370 400 340 S620 280 760 310 S1000 400 1160 360 S1360 280 1460 300" fill="none" stroke="{{ bm.water }}" stroke-width="9" stroke-linecap="round"></path>
+<ellipse cx="1050" cy="160" rx="88" ry="40" fill="{{ bm.water }}"></ellipse>
+<path d="M0 220 L1440 200" stroke="{{ bm.road }}" stroke-width="6"></path>
+<path d="M640 0 C660 180 600 350 680 560" fill="none" stroke="{{ bm.road }}" stroke-width="4.5"></path>
+<path d="M0 72H1440M0 144H1440M0 216H1440M0 288H1440M0 360H1440M0 432H1440M0 504H1440M180 0V560M360 0V560M540 0V560M720 0V560M900 0V560M1080 0V560M1260 0V560" stroke="{{ bm.grid }}" stroke-width="1" stroke-dasharray="3 4"></path>
+<text x="1012" y="166" font-size="13" font-style="italic" fill="{{ bm.waterLabel }}">Example Lake</text>
+<text x="700" y="190" font-size="14" font-weight="500" fill="{{ bm.label }}">Alder Creek</text>
+<text x="1130" y="290" font-size="14" font-weight="500" fill="{{ bm.label }}">Birchview</text>
+</svg>
+<sc-for list="{{ wells }}" as="w" hint-placeholder-count="40">
+<button class="well" aria-label="{{ w.label }}" aria-pressed="{{ w.isSel }}" onClick="{{ w.pick }}" style="{{ w.pos }}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+<circle cx="9" cy="9" r="6.5" fill="#111111"></circle><circle cx="9" cy="9" r="5.5" fill="#FFFFFF"></circle>
+<sc-if value="{{ w.filled }}" hint-placeholder-val="{{ true }}"><circle cx="9" cy="9" r="4.25" fill="{{ w.colour }}"></circle></sc-if>
+<sc-if value="{{ w.ring }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="3.4" fill="none" stroke="{{ w.colour }}" stroke-width="1.7"></circle></sc-if>
+<sc-if value="{{ w.slash }}" hint-placeholder-val="{{ false }}"><path d="M6.2 11.8 11.8 6.2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"></path></sc-if>
+</svg></button>
+</sc-for>
+
+<section class="lg glass" aria-label="Legend" style="position: absolute; left: 12px; top: 12px; width: 272px; border-radius: 12px; display: flex; flex-direction: column; padding: 4px 0 8px">
+<div style="height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px"><span style="font-size: 15px; font-weight: 600">Wells</span><span class="num" style="font-size: 12px; color: #5E5E5E">Load of 2026-01-15 (made up)</span></div>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+<button class="hov" aria-pressed="{{ r.on }}" onClick="{{ r.toggle }}" style="{{ r.style }}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex-shrink: 0">
+<circle cx="9" cy="9" r="6.5" fill="#111111"></circle><circle cx="9" cy="9" r="5.5" fill="#FFFFFF"></circle>
+<sc-if value="{{ r.filled }}" hint-placeholder-val="{{ true }}"><circle cx="9" cy="9" r="4.25" fill="{{ r.colour }}"></circle></sc-if>
+<sc-if value="{{ r.ring }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="3.4" fill="none" stroke="{{ r.colour }}" stroke-width="1.7"></circle></sc-if>
+<sc-if value="{{ r.slash }}" hint-placeholder-val="{{ false }}"><path d="M6.2 11.8 11.8 6.2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"></path></sc-if>
+</svg><span style="flex: 1 1 auto; text-align: left">{{ r.name }}</span><span class="num" style="color: #5E5E5E">{{ r.count }}</span></button>
+</sc-for>
+<p style="margin: 8px 16px 0; font-size: 12px; color: #5E5E5E">A row switches its wells off and on.</p>
+</section>
+
+<sc-if value="{{ hasSel }}" hint-placeholder-val="{{ true }}">
+<section class="dt glass" aria-label="Selected well" style="position: absolute; right: 12px; top: 12px; width: 320px; border-radius: 12px; display: flex; flex-direction: column; gap: 12px; padding: 12px 0 16px">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 0 16px"><span class="mono">{{ sel.uwi }}</span><button class="hov" aria-label="Close" onClick="{{ clearSel }}" style="width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 10 10" stroke="#5E5E5E" stroke-width="1.5" aria-hidden="true"><path d="m2 2 6 6M8 2 2 8"></path></svg></button></div>
+<div style="padding: 0 16px"><span style="{{ sel.tag }}"><span style="{{ sel.tagDot }}"></span>{{ sel.name }}</span></div>
+<p style="margin: 0; padding: 0 16px; color: #5E5E5E">{{ sel.means }}</p>
+</section>
+</sc-if>
+<div style="position: absolute; right: 12px; bottom: 8px; font-size: 11px; color: {{ bm.creditColour }}">© Mapbox © OpenStreetMap</div>
+</main>
+
+<section aria-label="The seven statuses" style="background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; overflow-x: auto">
+<table style="width: 100%; min-width: 980px; border-collapse: collapse; font-size: 13px">
+<thead><tr style="height: 34px; text-align: left; color: #5E5E5E; background: #F4F4F4">
+<th scope="col" style="font-weight: 500; padding: 0 16px">Mark</th>
+<th scope="col" style="font-weight: 500; padding: 0 12px">Status, in the Worker's words</th>
+<th scope="col" style="font-weight: 500; padding: 0 12px">Tag in a panel or table</th>
+<th scope="col" style="font-weight: 500; padding: 0 12px">What it covers (the AER's status, as the Worker reads it)</th>
+<th scope="col" style="font-weight: 500; padding: 0 12px">Colour</th>
+<th scope="col" style="font-weight: 500; padding: 0 16px; text-align: right">Mark against its rings</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ table }}" as="t" hint-placeholder-count="7">
+<tr style="height: 44px; box-shadow: inset 0 1px 0 #E5E5E5">
+<td style="padding: 0 16px"><svg width="18" height="18" viewBox="0 0 18 18" role="img" aria-label="{{ t.markLabel }}">
+<circle cx="9" cy="9" r="6.5" fill="#111111"></circle><circle cx="9" cy="9" r="5.5" fill="#FFFFFF"></circle>
+<sc-if value="{{ t.filled }}" hint-placeholder-val="{{ true }}"><circle cx="9" cy="9" r="4.25" fill="{{ t.colour }}"></circle></sc-if>
+<sc-if value="{{ t.ring }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="3.4" fill="none" stroke="{{ t.colour }}" stroke-width="1.7"></circle></sc-if>
+<sc-if value="{{ t.slash }}" hint-placeholder-val="{{ false }}"><path d="M6.2 11.8 11.8 6.2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"></path></sc-if>
+</svg></td>
+<td style="padding: 0 12px; font-weight: 500">{{ t.name }}</td>
+<td style="padding: 0 12px"><span style="{{ t.tag }}"><span style="{{ t.tagDot }}"></span>{{ t.name }}</span></td>
+<td style="padding: 0 12px; color: #5E5E5E">{{ t.means }}</td>
+<td style="padding: 0 12px"><span class="mono">{{ t.colour }}</span></td>
+<td class="num" style="padding: 0 16px; text-align: right; color: #5E5E5E">{{ t.contrast }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</section>
+</div>
+
+<section aria-label="How the marks are drawn" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px">
+<div style="background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; padding: 16px; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Never by colour alone</span><span style="color: #5E5E5E">Every tag carries its word. On the map, a licensed well not yet drilled is an open ring, an abandoned well is struck through; every row of the legend names its status, and a click names it in the panel.</span></div>
+<div style="background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; padding: 16px; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Seen on any map</span><span style="color: #5E5E5E">Each mark sits in a white ring inside a thin black edge, so every colour stands at 3:1 or more against one of its two rings, on the light map and on the satellite picture alike.</span></div>
+<div style="background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; padding: 16px; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Told apart without full colour vision</span><span style="color: #5E5E5E">"See it as" above shows the board as a person with each of the three common kinds of colour blindness sees it. Colours that would look alike to such a person also differ in lightness: dark blue against light cyan, yellow against dark red.</span></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { bm: 'light', view: 'normal', off: {}, sel: null };
+}
+meta() {
+return [
+{ k: 'producing', name: 'Producing or injecting', colour: '#1F9D6B', bg: '#E3F1E8', fg: '#176B45', mark: 'filled', n: 46, means: 'Flowing, pumping or on gas lift; or a service well (injection, disposal, storage) in use.', contrast: '3.45 white, 5.48 black' },
+{ k: 'awaiting', name: 'Drilled, awaiting production', colour: '#1F4FB8', bg: '#E6EEFB', fg: '#1F4FB8', mark: 'filled', n: 18, means: 'Drilled and cased, potential, testing or test completed, preset; or drilled with no status yet.', contrast: '7.32 white, 2.58 black' },
+{ k: 'drilling', name: 'Drilling or completing', colour: '#5ED1F0', bg: '#DFF5FC', fg: '#0B6A85', mark: 'filled', n: 7, means: 'Drilling and completing; or spudded with no final drilling date yet.', contrast: '1.77 white, 10.66 black' },
+{ k: 'inactive', name: 'Closed, not suspended', colour: '#F2C200', bg: '#FBF1D9', fg: '#6B4B00', mark: 'filled', n: 12, means: 'Closed: shut in, but not suspended under the AER’s rules.', contrast: '1.68 white, 11.23 black' },
+{ k: 'suspended', name: 'Suspended', colour: '#B42318', bg: '#FBE4E2', fg: '#9A1D14', mark: 'filled', n: 21, means: 'Suspended; or a licence in suspension.', contrast: '6.57 white, 2.87 black' },
+{ k: 'abandoned', name: 'Abandoned', colour: '#4A4F57', bg: '#EEEFF1', fg: '#3A3F47', mark: 'slash', n: 24, means: 'Abandoned, abandoned zone or whipstock, junked, re-entered; or a licence abandoned, reclaimed or cancelled.', contrast: '8.24 white, 2.29 black' },
+{ k: 'licensed', name: 'Licensed, not drilled', colour: '#9AA1AB', bg: '#F4F4F4', fg: '#5E5E5E', mark: 'ring', n: 15, means: 'Licensed, with no spud date yet.', contrast: '2.61 white, 7.25 black' }
+];
+}
+wells() {
+if (this._w) return this._w;
+let s = 7; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+const out = []; let i = 0;
+this.meta().forEach((m) => { for (let j = 0; j < m.n; j++) { let x, y; do { x = 3 + r() * 94; y = 5 + r() * 90; } while ((x < 28 && y < 72) || (x > 74 && y < 34)); out.push({ id: 'w' + i, k: m.k, x, y, uwi: '100/' + String(10 + (i % 80)).padStart(2, '0') + '-' + String(1 + (i % 36)).padStart(2, '0') + '-0' + (40 + (i % 9)) + '-0' + (1 + (i % 8)) + 'W0/00' }); i++; } });
+return (this._w = out);
+}
+tag(m) {
+return { tag: 'display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; background: ' + m.bg + '; color: ' + m.fg, tagDot: 'width: 7px; height: 7px; border-radius: 50%; background: ' + m.colour };
+}
+shape(m) { return { filled: m.mark !== 'ring', ring: m.mark === 'ring', slash: m.mark === 'slash' }; }
+renderVals() {
+const st = this.state, M = this.meta(), byK = {}; M.forEach((m) => { byK[m.k] = m; });
+const pill = (on) => 'height: 26px; padding: 0 10px; border: 0; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500; background: ' + (on ? '#111111' : 'transparent') + '; color: ' + (on ? '#FFFFFF' : '#111111');
+const BM = {
+light: { land: '#EEF0EA', green: '#DFE8D6', water: '#BFD6E5', road: '#FFFFFF', label: '#5E5E5E', waterLabel: '#4F6B80', grid: '#BDC2B6', creditColour: '#2A2A2A' },
+satellite: { land: '#56634B', green: '#45553C', water: '#2D4757', road: '#A8A69A', label: '#FFFFFF', waterLabel: '#D8E6EE', grid: 'rgba(255,255,255,.35)', creditColour: '#FFFFFF' }
+};
+const maps = [['light', 'Light'], ['satellite', 'Satellite']].map(([k, name]) => ({ name, on: st.bm === k, style: pill(st.bm === k), pick: () => this.setState({ bm: k }) }));
+const views = [['normal', 'Normal colour vision'], ['protan', 'Red-blind'], ['deutan', 'Green-blind'], ['tritan', 'Blue-blind']].map(([k, name]) => ({ name, on: st.view === k, style: pill(st.view === k), pick: () => this.setState({ view: k }) }));
+const W = this.wells();
+const wells = W.filter((w) => !st.off[w.k]).map((w) => { const m = byK[w.k]; return { ...this.shape(m), colour: m.colour, isSel: st.sel === w.id, label: w.uwi + ', ' + m.name, pos: 'left: ' + w.x.toFixed(2) + '%; top: ' + w.y.toFixed(2) + '%', pick: () => this.setState({ sel: st.sel === w.id ? null : w.id }) }; });
+const rows = M.map((m) => { const on = !st.off[m.k]; return { ...this.shape(m), colour: m.colour, name: m.name, count: on ? String(m.n) : 'Off', on, style: 'height: 32px; width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 16px; border: 0; background: transparent; cursor: pointer; text-align: left; opacity: ' + (on ? '1' : '.45'), toggle: () => this.setState({ off: { ...st.off, [m.k]: on } }) }; });
+const table = M.map((m) => ({ ...this.shape(m), ...this.tag(m), colour: m.colour, name: m.name, means: m.means, contrast: m.contrast, markLabel: m.name + (m.mark === 'ring' ? ', an open ring' : m.mark === 'slash' ? ', struck through' : '') }));
+const selW = W.find((w) => w.id === st.sel && !st.off[w.k]);
+const sel = selW ? { ...this.tag(byK[selW.k]), uwi: selW.uwi, name: byK[selW.k].name, means: byK[selW.k].means } : { tag: '', tagDot: '', uwi: '', name: '', means: '' };
+return { maps, views, bm: BM[st.bm], mapClass: st.bm === 'satellite' ? 'sat' : '', viewClass: st.view === 'normal' ? '' : 'cvd-' + st.view, wells, rows, table, hasSel: !!selW, sel, clearSel: () => this.setState({ sel: null }) };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+// The wells answer, in the shape of the Worker's `GET /api/v1/petroleum/st37/wells` as the
+// workspace's contract gives it (docs/contracts/map-workspace.md, section 3): only the fields the
+// workspace reads. A layer reads one source, the made-up records or the route, never both.
+
+import type { St37StatusClass } from '@grain/domain';
+
+/** A box in degrees, west < east and south < north, inside -180..180 and -90..90. */
+export interface Box {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
+
+export interface WellRow {
+  uwi: string;
+  licenceNumber: string;
+  wellName: string | null;
+  licensee: string | null;
+  /** One of the seven, as the Worker classifies them; anything else is never drawn. */
+  statusClass: St37StatusClass;
+  spudDate: string | null;
+  totalDepthM: number | null;
+  surface: [number, number] | null;
+  path: [number, number][] | null;
+  fieldName: string | null;
+  poolName: string | null;
+}
+
+export interface WellsAnswer {
+  source: {
+    name: string;
+    /** When the newest load was written (an ISO time). */
+    loadedAt: string;
+    /** The date of the publisher's file of the newest load, or null. */
+    sourceDate: string | null;
+    area: Box | null;
+    licenceSource: string | null;
+  };
+  formations: unknown[];
+  truncated: boolean;
+  wells: WellRow[];
+}
+
+/** The most wells one answer holds (the route's own limit). */
+export const WELLS_LIMIT = 20_000;
+
+/** One month's oil per well. Only the made-up records have it (gap G1; B-1 on real data). */
+export interface OilMonth {
+  /** `YYYY-MM`. */
+  month: string;
+  /** The unit as an answer names it (`m3`). */
+  unit: string;
+  preliminary: boolean;
+  /** When the month was loaded (`YYYY-MM-DD`). */
+  loadedOn: string;
+  /** The oil of each well by UWI; null or absent is unknown, never zero. */
+  oil: ReadonlyMap<string, number | null>;
+}
+
+export interface WellsSource {
+  /** Says on screen that the records are made up. */
+  readonly madeUp: boolean;
+  wellsInBox(box: Box, signal: AbortSignal): Promise<WellsAnswer>;
+  /** Absent on a source that has no month of oil per well. */
+  readonly oilMonth?: OilMonth;
+}

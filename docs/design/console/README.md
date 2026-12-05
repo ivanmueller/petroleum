@@ -6,6 +6,7 @@ Copies of the canvas boards the new app (`apps/console`) is built from, kept byt
 |---|---|---|---|---|
 | `map-workspace-1796422605-a18d.dc.html` | https://claude.ai/artifact/2f9gjBYD8Fa7cHM4Hyxc8d, board "Side menu, new version (made-up records)" (`project/Rail.dc.html`) | 1796422605-a18d | The owner, 2026-12-04 (F-456) | `240b1e223487dec433b28e481d7a0cdb90161bf7df2213f47428c63cec6a0340` |
 | `palette-neutral-tokens-1796407305-73a5.dc.html` | https://claude.ai/artifact/VBN4RQgHGZ2ysQmV5mwEGw, board "Neutral as tokens" (`project/Tokens.dc.html`) | 1796407305-73a5 | The owner, 2026-12-04 (F-455; `docs/DESIGN_REFERENCES.md`, "The palette") | `6568b73a0a5c541be7cda46851e1610013563a236aa87224644c7cf4e60a2e1b` |
+| `well-statuses-1796435451-7dc5.dc.html` | https://claude.ai/artifact/2f9gjBYD8Fa7cHM4Hyxc8d, board "Well statuses, seven colours (made-up records)" (`project/WellStatuses.dc.html`) | 1796435451-7dc5 | The owner, 2026-12-05 (F-456) | `a5293a4807b477643c5e84839ae55d91c91d14b1ef40f48a1c574e6f198a5a0c` |
 
 **How they are used.** The build reads the board here, not the canvas. The files are written for the canvas's own runtime (`support.js`, `<x-dc>`, `{{ }}` bindings), which is not in the repository: read them as the design's source (layout, sizes, colours, states, wording, behaviour), not as a page to open. To see one live, open its canvas, and check the canvas still serves the same version; if it does not, the copy here holds.
 

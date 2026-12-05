@@ -12,8 +12,11 @@ import {
   RAW,
   ROLES,
   SATELLITE_DARKEST,
+  WELL_MARK_RINGS,
+  WELL_STATUS_COLOURS,
   cssProperties,
 } from './tokens';
+import { ST37_STATUS_CLASSES } from '@grain/domain';
 
 // The checks "The palette" lists for the new app's tokens (docs/DESIGN_REFERENCES.md; F-443,
 // F-455-D1-03), written with them (F-456-4).
@@ -89,6 +92,58 @@ describe('neighbouring data colours apart, with and without colour blindness', (
         );
       });
     }
+});
+
+describe('the seven well statuses (F-456-5-D1-06; the frozen board well-statuses-1796435451-7dc5)', () => {
+  // Each class's colour as the owner approved it, named one by one.
+  const APPROVED = {
+    producing: '#1F9D6B',
+    awaiting: '#1F4FB8',
+    drilling: '#5ED1F0',
+    inactive: '#F2C200',
+    suspended: '#B42318',
+    abandoned: '#4A4F57',
+    licensed: '#9AA1AB',
+  } as const;
+
+  it('one colour for each of the Worker’s seven classes, and no other', () => {
+    expect(Object.keys(WELL_STATUS_COLOURS).sort()).toEqual([...ST37_STATUS_CLASSES].sort());
+  });
+
+  for (const status of ST37_STATUS_CLASSES)
+    it(`${status} is ${APPROVED[status]}`, () => {
+      expect(WELL_STATUS_COLOURS[status]).toBe(APPROVED[status]);
+    });
+
+  it('the frozen board gives each class the same colour', () => {
+    const board = readFileSync(
+      '../../docs/design/console/well-statuses-1796435451-7dc5.dc.html',
+      'utf8',
+    );
+    for (const status of ST37_STATUS_CLASSES) expect(board).toContain(`{ k: '${status}', name: `);
+    for (const status of ST37_STATUS_CLASSES)
+      expect(board).toMatch(new RegExp(`k: '${status}'[^}]*colour: '${APPROVED[status]}'`));
+  });
+
+  it('the rings are white inside a black edge', () => {
+    expect(WELL_MARK_RINGS).toEqual({ inner: RAW.grey0, edge: RAW.grey950 });
+  });
+
+  for (const status of ST37_STATUS_CLASSES)
+    it(`${status} stands at 3:1 or more against one of its two rings`, () => {
+      const c = hex(WELL_STATUS_COLOURS[status]);
+      const best = Math.max(
+        contrast(c, hex(WELL_MARK_RINGS.inner)),
+        contrast(c, hex(WELL_MARK_RINGS.edge)),
+      );
+      expect(best).toBeGreaterThanOrEqual(NON_TEXT);
+    });
+
+  it('the Preliminary tag’s text on its tint', () => {
+    expect(contrast(hex(ROLES.preliminaryText), hex(ROLES.preliminaryTint))).toBeGreaterThanOrEqual(
+      TEXT,
+    );
+  });
 });
 
 describe("the base map's land and water apart, with and without colour blindness", () => {

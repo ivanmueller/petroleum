@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MapboxMap } from 'mapbox-gl';
 
+import type { LayerHost, WellsMap } from '../wells/mapLayer';
 import { MAP_STYLES, OPENING_VIEW, paintLight, type BaseMapKind } from './baseMap';
 
-/** What the workspace's controls may do to the map. */
+/** What the workspace's controls and layers may do to the map. */
 export interface MapHandle {
   zoomIn(): void;
   zoomOut(): void;
+  layers: LayerHost;
 }
 
 /**
@@ -27,6 +29,8 @@ export function BaseMap({
   const [failed, setFailed] = useState(false);
   /** The map type on show, which the style's load reads to know whether to paint the Light map. */
   const shown = useRef(kind);
+  /** Whether the style on show has loaded, so the layers may write to the map (F-456-5-D1-03). */
+  const styled = useRef(false);
 
   useEffect(() => {
     if (!token || !box.current) return;
@@ -45,10 +49,12 @@ export function BaseMap({
         });
         m.addControl(new mapboxgl.AttributionControl({ compact: false }), 'bottom-left');
         m.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
-        let styled = false;
+        const onStyled = new Set<() => void>();
         m.on('style.load', () => {
-          styled = true;
+          if (gone) return;
+          styled.current = true;
           if (shown.current === 'light') paintLight(m);
+          for (const listener of onStyled) listener();
         });
         // The controls work only once the map has loaded (F-456-4-R1-03). A failure before the
         // first style has loaded (a token refused, the style unreachable) is said, not left as a
@@ -61,10 +67,20 @@ export function BaseMap({
           onReady({
             zoomIn: () => m.zoomIn(),
             zoomOut: () => m.zoomOut(),
+            layers: {
+              gl: m as unknown as WellsMap,
+              isStyled: () => !gone && styled.current,
+              onStyled(listener) {
+                onStyled.add(listener);
+                return () => {
+                  onStyled.delete(listener);
+                };
+              },
+            },
           });
         });
         m.on('error', () => {
-          if (gone || loaded || styled) return;
+          if (gone || loaded || styled.current) return;
           gone = true;
           m.remove();
           map.current = null;
@@ -77,6 +93,7 @@ export function BaseMap({
       });
     return () => {
       gone = true;
+      styled.current = false;
       onReady(null);
       map.current?.remove();
       map.current = null;
@@ -86,7 +103,15 @@ export function BaseMap({
   useEffect(() => {
     const changed = shown.current !== kind;
     shown.current = kind;
-    if (changed) map.current?.setStyle(MAP_STYLES[kind]);
+    if (changed && map.current) {
+      // The new style drops the layers' sources and images; nothing is written until it loads.
+      // Without diffing, the whole style reloads, so 'style.load' always comes and the layers
+      // draw again (F-456-5-R1-01): a diffed change can end without it.
+      styled.current = false;
+      // Mapbox reads `diff` at run time; its types no longer list it (as apps/web does).
+      const reload = { diff: false } as Parameters<MapboxMap['setStyle']>[1];
+      map.current.setStyle(MAP_STYLES[kind], reload);
+    }
   }, [kind]);
 
   if (!token)
