@@ -85,8 +85,14 @@ export function madeUpGridShapes(
       const east = round6(ALBERTA_BOX.west + (i + 1) * w);
       const south = round6(ALBERTA_BOX.south + j * h);
       const north = round6(ALBERTA_BOX.south + (j + 1) * h);
-      // A cell whose middle lies outside Alberta is not drawn (F-456-12-R1-02).
-      if (!inAlbertaRoughly((west + east) / 2, (south + north) / 2)) continue;
+      // Only a cell wholly in Alberta is drawn, so no edge lies outside it (F-456-12-R1-02).
+      const corners: [number, number][] = [
+        [west, south],
+        [east, south],
+        [east, north],
+        [west, north],
+      ];
+      if (!corners.every(([lon, lat]) => inAlbertaRoughly(lon, lat))) continue;
       shapes.push({
         type: 'Feature',
         geometry: {

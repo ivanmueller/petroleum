@@ -48,16 +48,15 @@ describe('the made-up township grid (F-456-12)', () => {
     expect(inAlbertaRoughly(-119.5, 56)).toBe(true);
     expect(inAlbertaRoughly(-109.5, 52)).toBe(false);
     expect(inAlbertaRoughly(-112, 48.9)).toBe(false);
-    for (const s of madeUpGridShapes('township', {
-      west: -121,
-      south: 48,
-      east: -109,
-      north: 61,
-    })) {
-      const [w, so] = s.geometry.coordinates[0]?.[0] ?? [0, 0];
-      const [e, n] = s.geometry.coordinates[0]?.[2] ?? [0, 0];
-      expect(inAlbertaRoughly((w + e) / 2, (so + n) / 2)).toBe(true);
-    }
+    // Every corner of every cell, so no edge crosses the border, near 49° N too.
+    for (const level of ['township', 'section'] as const)
+      for (const s of madeUpGridShapes(level, { west: -121, south: 48, east: -109, north: 61 }))
+        for (const [lon, lat] of s.geometry.coordinates[0] ?? [])
+          expect(inAlbertaRoughly(lon, lat)).toBe(true);
+    // Near 112° W the township across 49° N is not drawn.
+    expect(
+      madeUpGridShapes('township', { west: -112.1, south: 48.95, east: -111.9, north: 49.05 }),
+    ).toEqual([]);
   });
 
   it('answers no square of any level with more than the province’s 1,000 shapes', () => {
