@@ -66,6 +66,9 @@ export function Workspace({
   // the map's later answers (the lesson of F-458); this page's memory only.
   const [picked, setPicked] = useState<PickedWell | null>(null);
   const pickedUwi = picked?.row.uwi ?? null;
+  // The panel has given its place to the layer's editor, where the two share one (F-462): the pick
+  // stays, its mark and its row too; the panel comes back when the editor closes.
+  const [wellAside, setWellAside] = useState(false);
   const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
@@ -113,6 +116,7 @@ export function Workspace({
   const pick = useCallback(
     (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement | null) => {
       panelOpener.current = opener;
+      setWellAside(false);
       setPicked({
         row,
         source: from.source,
@@ -155,6 +159,7 @@ export function Workspace({
   }, [picked]);
   const closePanel = () => {
     refocusPanel.current = true;
+    setWellAside(false);
     setPicked(null);
   };
 
@@ -177,7 +182,7 @@ export function Workspace({
       <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
       <div className="column">
         <TopBar me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
-        <main className={picked ? 'stage has-well' : 'stage'}>
+        <main className={picked && !wellAside ? 'stage has-well' : 'stage'}>
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
             state={wells.state}
@@ -194,10 +199,18 @@ export function Workspace({
             onViewData={openTable}
             onEdit={() => {
               // Where the editor and the well's panel cannot stand side by side (the style sheet's
-              // 1,000 px), the editor asked for last takes the place: the well's panel closes
-              // (F-456-8-R2-02).
+              // 1,000 px), the editor asked for last takes the place (F-456-8-R2-02); the well's
+              // panel is set aside, its pick kept (F-462).
               if (picked && 'matchMedia' in window && window.matchMedia(ONE_PANEL).matches)
-                setPicked(null);
+                setWellAside(true);
+            }}
+            onEditClose={() => {
+              // The well's panel comes back, its heading taking the focus after the Layers panel
+              // has put it back on More for Wells (F-462).
+              if (wellAside) {
+                setWellAside(false);
+                setFocusPanel((n) => n + 1);
+              }
             }}
             onNotBuilt={showNote}
           />
@@ -225,6 +238,7 @@ export function Workspace({
               }}
               onNotBuilt={showNote}
               onClose={closePanel}
+              hidden={wellAside}
             />
           )}
           <p className="note glass" role="status" hidden={note === null}>

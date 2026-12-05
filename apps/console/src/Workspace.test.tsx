@@ -212,18 +212,65 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     expect(document.querySelector('.stage')).not.toHaveClass('has-well');
   });
 
-  it('where the editor and the well cannot stand side by side, opening the editor closes the well (F-456-8-R2-02)', async () => {
+  /** Opens a well from the table, then the layer's editor, at a width where they share one place. */
+  const wellThenEditor = async (tab?: string) => {
     onShow(false);
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === ONE_PANEL }));
     show();
     const button = firstUwi();
     if (!button) throw new Error('no row');
     await userEvent.click(button);
+    if (tab) await userEvent.click(screen.getByRole('tab', { name: tab }));
     await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
-    expect(screen.queryByRole('button', { name: 'Close the well' })).toBeNull();
+    return button;
+  };
+
+  it('where the editor and the well cannot stand side by side, the editor takes the place and the pick stays (F-462)', async () => {
+    const button = await wellThenEditor();
     expect(screen.getByRole('heading', { name: 'Wells' })).toBeVisible();
+    // The panel is set aside, not closed: out of the tab order and the accessibility tree.
+    const panel = document.querySelector('.well-panel');
+    expect(panel).toHaveAttribute('hidden');
+    expect(screen.queryByRole('button', { name: 'Close the well' })).toBeNull();
+    // The stage lets the editor show; the pick, and so the row's mark, stay.
+    expect(document.querySelector('.stage')).not.toHaveClass('has-well');
+    expect(button.closest('tr')).toHaveAttribute('aria-current', 'true');
+    vi.unstubAllGlobals();
+  });
+
+  it('closing the editor brings the well’s panel back, on its tab, with its heading focused (F-462)', async () => {
+    const button = await wellThenEditor('Production');
+    const editor = document.querySelector<HTMLElement>('.edit-layer');
+    if (!editor) throw new Error('no editor');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
+    const heading = screen.getByRole('heading', { name: button.textContent });
+    expect(heading).toHaveFocus();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('tab', { name: 'Production' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
+    vi.unstubAllGlobals();
+  });
+
+  it('Escape in the editor does the same (F-462)', async () => {
+    const button = await wellThenEditor();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('heading', { name: button.textContent })).toHaveFocus();
+    vi.unstubAllGlobals();
+  });
+
+  it('picking another well while the editor has the place shows that well, and the editor is set aside (F-462)', async () => {
+    await wellThenEditor();
+    const second = within(screen.getByRole('table')).getAllByRole('button')[1];
+    if (!second) throw new Error('no second row');
+    await userEvent.click(second);
+    expect(screen.getByRole('heading', { name: second.textContent })).toHaveFocus();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
     vi.unstubAllGlobals();
   });
 
