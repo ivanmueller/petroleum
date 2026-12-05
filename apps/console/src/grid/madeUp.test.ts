@@ -48,11 +48,16 @@ describe('the made-up township grid (F-456-12)', () => {
     expect(inAlbertaRoughly(-119.5, 56)).toBe(true);
     expect(inAlbertaRoughly(-109.5, 52)).toBe(false);
     expect(inAlbertaRoughly(-112, 48.9)).toBe(false);
-    // Every corner of every cell, so no edge crosses the border, near 49° N too.
-    for (const level of ['township', 'section'] as const)
-      for (const s of madeUpGridShapes(level, { west: -121, south: 48, east: -109, north: 61 }))
-        for (const [lon, lat] of s.geometry.coordinates[0] ?? [])
-          expect(inAlbertaRoughly(lon, lat)).toBe(true);
+    // Every corner of every cell, so no edge crosses the border, near 49° N too: the townships of
+    // the whole province, and the sections of a band along its southern and western edges. One
+    // assertion over the corners found outside, so the test stays quick.
+    const outside = (level: 'township' | 'section', box: Parameters<typeof madeUpGridShapes>[1]) =>
+      madeUpGridShapes(level, box).flatMap((s) =>
+        (s.geometry.coordinates[0] ?? []).filter(([lon, lat]) => !inAlbertaRoughly(lon, lat)),
+      );
+    expect(outside('township', { west: -121, south: 48, east: -109, north: 61 })).toEqual([]);
+    expect(outside('section', { west: -121, south: 48, east: -109, north: 49.6 })).toEqual([]);
+    expect(outside('section', { west: -121, south: 49, east: -113.5, north: 54.2 })).toEqual([]);
     // Near 112° W the township across 49° N is not drawn.
     expect(
       madeUpGridShapes('township', { west: -112.1, south: 48.95, east: -111.9, north: 49.05 }),
