@@ -1196,6 +1196,21 @@ p {
   background: var(--pressed-on-glass);
 }
 
+/*
+ * The lit highlight can meet glass that the map behind has already turned white: a pointer's
+ * hover keeps a hairline round the row, so it still shows there (F-469-R1-02).
+ */
+.search-option:hover,
+.layer-menu [role='menuitem']:hover,
+.fly-row:hover,
+.fly-add:hover,
+.fly-field:hover,
+.fly-text-button:hover,
+.fly-remove:hover,
+.tick:hover {
+  box-shadow: inset 0 0 0 1px var(--divider-on-glass);
+}
+
 .fly-text-button {
   height: 26px;
   padding: 0 8px;

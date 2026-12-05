@@ -105,6 +105,20 @@ describe('a row pressed or chosen on glass keeps its text (F-469-D1-02)', () => 
   });
 });
 
+describe('a hover on glass shows on glass gone white (F-469-R1-02)', () => {
+  it('a pointer over a row on glass draws a hairline round it', () => {
+    const css = readFileSync('src/styles/app.css', 'utf8');
+    const at = css.indexOf('.search-option:hover,\n.layer-menu');
+    expect(at).toBeGreaterThan(-1);
+    const rule = css.slice(at, css.indexOf('}', at));
+    expect(rule).toContain('.tick:hover');
+    expect(rule).toContain('box-shadow: inset 0 0 0 1px var(--divider-on-glass)');
+    expect(
+      contrast(hex(ROLES.glass), over(hex(ROLES.text), 0.12, hex(ROLES.glass))),
+    ).toBeGreaterThan(1.1);
+  });
+});
+
 describe('the glass as built (F-469)', () => {
   const css = readFileSync('src/styles/app.css', 'utf8');
   const rule = (selector: string) => {
