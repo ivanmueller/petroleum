@@ -7,7 +7,8 @@ import { TopBar } from './frame/TopBar';
 import { BaseMap, type MapHandle } from './map/BaseMap';
 import { mapToken, type BaseMapKind } from './map/baseMap';
 import { ComingSoonPanel, type PickedOther } from './map/ComingSoonPanel';
-import { freePadding } from './map/padding';
+import { clearOfPanels, freePadding } from './map/padding';
+import { WHERE_I_AM_NOTES, WHERE_I_AM_ZOOM, type WhereIAm } from './map/whereIAm';
 import { MapToolbar, ZoomControls } from './map/MapControls';
 import type { GridSource } from './grid/answer';
 import { madeUpGridSource } from './grid/madeUp';
@@ -324,6 +325,31 @@ export function Workspace({
       setNote(null);
     }, 4000);
   }, []);
+  // Show where I am (F6; F-456-13): the map goes to the position, in the middle of the part every
+  // open panel leaves free (F-456-13-D1-01); the position is used for this move only.
+  const whereIAm = useCallback(
+    (answer: WhereIAm) => {
+      const box = document.querySelector('.stage .map');
+      if (answer.kind === 'here') {
+        if (!map || !box) return;
+        const panels = [
+          ...document.querySelectorAll<HTMLElement>(
+            '.stage .layers-panel, .stage .edit-layer, .stage .well-panel',
+          ),
+        ]
+          .filter(isShown)
+          .map((panel) => panel.getBoundingClientRect());
+        map.zoomTo(
+          answer.lon,
+          answer.lat,
+          clearOfPanels(box.getBoundingClientRect(), panels),
+          WHERE_I_AM_ZOOM,
+        );
+      }
+      showNote(WHERE_I_AM_NOTES[answer.kind]);
+    },
+    [map, showNote],
+  );
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -449,7 +475,7 @@ export function Workspace({
             }}
             onNotBuilt={showNote}
           />
-          <ZoomControls map={map} onNotBuilt={showNote} />
+          <ZoomControls map={map} onWhereIAm={whereIAm} />
         </main>
         {tableOpen && (
           <WellsTable

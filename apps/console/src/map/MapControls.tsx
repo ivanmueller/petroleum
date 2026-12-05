@@ -1,8 +1,9 @@
-import { useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { Icon, PATHS } from '../frame/icons';
 import type { BaseMapKind } from './baseMap';
 import type { MapHandle } from './BaseMap';
+import { askWhereIAm, type WhereIAm } from './whereIAm';
 
 const TOOLS = [
   { key: 'select', name: 'Select', icon: PATHS.select },
@@ -115,27 +116,58 @@ export function MapToolbar({
   );
 }
 
+/** Whether the page was served securely; a browser that does not say is taken at its word. */
+function secureContext(): boolean {
+  if (typeof window === 'undefined') return false;
+  const secure: unknown = window.isSecureContext;
+  return secure !== false;
+}
+
 /**
- * Zoom and "Show where I am" at the bottom right (F6). Moving the map to the device's position
- * would have Mapbox send the map around it, which tells Mapbox roughly where the person is; that
- * waits for the owner's word (F-456-4-R1-02), so the button says it is not built yet and the
- * browser is never asked for the position.
+ * Zoom and "Show where I am" at the bottom right (F6). Show where I am asks the browser for the
+ * position once per click, only while the map is ready, and hands the answer to the workspace,
+ * which moves the map (F-456-13). While the browser has not answered, another click asks nothing.
+ * An answer after the controls are gone (sign-out) is dropped.
  */
 export function ZoomControls({
   map,
-  onNotBuilt,
+  onWhereIAm,
 }: {
   map: MapHandle | null;
-  onNotBuilt: (what: string) => void;
+  onWhereIAm: (answer: WhereIAm) => void;
 }) {
+  const [asking, setAsking] = useState(false);
+  const alive = useRef(true);
+  const latest = useRef(onWhereIAm);
+  useEffect(() => {
+    latest.current = onWhereIAm;
+  }, [onWhereIAm]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   return (
     <div className="ctl glass">
       <button
         type="button"
         className="ib"
         aria-label="Show where I am"
+        aria-busy={asking}
+        disabled={!map}
         onClick={() => {
-          onNotBuilt('Show where I am is not built yet.');
+          if (asking) return;
+          setAsking(true);
+          askWhereIAm(
+            typeof navigator === 'undefined' ? undefined : navigator.geolocation,
+            secureContext(),
+            (answer) => {
+              if (!alive.current) return;
+              setAsking(false);
+              latest.current(answer);
+            },
+          );
         }}
       >
         <Icon d={PATHS.locate} />

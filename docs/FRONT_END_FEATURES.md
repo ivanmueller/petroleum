@@ -56,8 +56,9 @@ The board approved by the owner is `docs/design/console/map-workspace-1796422605
 
 ### F6. Zoom and "Show where I am"
 - **Board:** drawn: zoom at the bottom right, under the well's panel; "Show where I am".
-- **Connects to:** the browser alone; the device's location is never sent to the Worker.
-- **Now:** as drawn.
+- **Connects to:** the browser alone; the device's location is never sent to the Worker. The map then loads Mapbox's tiles around it, as on any move (the owner, 2026-12-05).
+- **Now:** as drawn: the map goes to the position once per click; no mark is drawn there.
+- **Before real data:** the view after the move reaches the Worker as any view does; the owner decides it first (F-467).
 
 ### F7. Map tools
 - **Board:** drawn: Select, Draw an area, Measure a distance, Figures and charts.
