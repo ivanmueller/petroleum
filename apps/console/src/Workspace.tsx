@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { Me } from './api/me';
+import { SideMenu } from './frame/SideMenu';
+import { TopBar } from './frame/TopBar';
+import { BaseMap, type MapHandle } from './map/BaseMap';
+import { mapToken, type BaseMapKind } from './map/baseMap';
+import { MapToolbar, ZoomControls } from './map/MapControls';
+
+const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
+
+/**
+ * The map workspace (F-456; the frozen board). Drawn only for a person the account check let in
+ * (App.tsx), and mounted afresh for each person, so nothing of one person's workspace is ever shown
+ * to another. Everything here lives in this page's memory only and goes with it.
+ */
+export function Workspace({
+  me,
+  onSignOut,
+  mapboxToken = TOKEN,
+}: {
+  me: Me;
+  onSignOut: () => void;
+  mapboxToken?: string | null;
+}) {
+  const [kind, setKind] = useState<BaseMapKind>('light');
+  const [map, setMap] = useState<MapHandle | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showNote = useCallback((text: string) => {
+    setNote(text);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setNote(null);
+    }, 4000);
+  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  return (
+    <div className={kind === 'satellite' ? 'app sat' : 'app'}>
+      <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
+      <div className="column">
+        <TopBar me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
+        <main className="stage">
+          <BaseMap token={mapboxToken} kind={kind} onReady={setMap} />
+          <p className="note glass" role="status" hidden={note === null}>
+            {note}
+          </p>
+          <MapToolbar kind={kind} onKind={setKind} onNotBuilt={showNote} />
+          <ZoomControls map={map} onNotBuilt={showNote} />
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,112 @@
+// The console's design tokens (F-456-4), in the three layers of "The palette"
+// (docs/DESIGN_REFERENCES.md; the frozen boards docs/design/console/): raw values, roles built from
+// them, and pieces built from roles. Screens use roles and pieces only, through the CSS custom
+// properties `applyTokens` sets; no other file of src/ holds a colour (tokens.test.ts).
+
+/** Layer 1: raw values. One grey scale with no blue in it, and the data colours. */
+export const RAW = {
+  grey0: '#FFFFFF',
+  grey50: '#F7F7F7',
+  grey100: '#F4F4F4',
+  grey200: '#E5E5E5',
+  grey300: '#D2D2D2',
+  grey400: '#A6A6A6',
+  grey500: '#7A7A7A',
+  grey600: '#5E5E5E',
+  grey800: '#2A2A2A',
+  grey950: '#111111',
+  data1: '#E4572E',
+  data2: '#2F6FDE',
+  data3: '#1F9D6B',
+  data4: '#8B5CF6',
+  data5: '#E0A100',
+  dataOther: '#7A828E',
+  green: '#1F7A4D',
+  // The Light base map as the map workspace's board draws it.
+  mapLand: '#EEF0EA',
+  mapGreen: '#DFE8D6',
+  mapWater: '#BFD6E5',
+  mapRoad: '#FFFFFF',
+  // The Satellite choice's small picture in the map type menu (the board).
+  thumbSatelliteLand: '#56634B',
+  thumbSatelliteWater: '#2D4757',
+} as const;
+
+/** The darkest part of the Satellite picture that the glass is checked over (a dark forest or lake). */
+export const SATELLITE_DARKEST = RAW.grey950;
+
+/** Layer 2: roles. */
+export const ROLES = {
+  ground: RAW.grey50,
+  panel: RAW.grey0,
+  tint: RAW.grey100,
+  line: RAW.grey200,
+  lineStrong: RAW.grey300,
+  text: RAW.grey950,
+  textQuiet: RAW.grey600,
+  action: RAW.grey950,
+  actionText: RAW.grey0,
+  selected: RAW.grey950,
+  focus: RAW.grey950,
+  positive: RAW.green,
+  avatar: RAW.grey800,
+  glass: RAW.grey0,
+} as const;
+
+/** The glass's opacity over each base map: more opaque over the darker Satellite picture (the board). */
+export const GLASS_ALPHA = { light: 0.68, satellite: 0.88 } as const;
+export const GLASS_BLUR_PX = 22;
+
+/** The data colours, in their order of use; "other" is for everything past the fifth. */
+export const DATA_COLOURS = [RAW.data1, RAW.data2, RAW.data3, RAW.data4, RAW.data5] as const;
+export const DATA_OTHER = RAW.dataOther;
+
+/** The Light base map's own colours, set on Mapbox's Light style (map/baseMap.ts). */
+export const BASE_MAP_LIGHT = {
+  land: RAW.mapLand,
+  green: RAW.mapGreen,
+  water: RAW.mapWater,
+  road: RAW.mapRoad,
+} as const;
+
+const rgba = (hex: string, alpha: number): string => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${String((n >> 16) & 255)}, ${String((n >> 8) & 255)}, ${String(n & 255)}, ${String(alpha)})`;
+};
+
+/**
+ * Layer 3: pieces, and the roles as CSS custom properties. The only place a colour value becomes
+ * CSS; the style sheets read these names.
+ */
+export function cssProperties(): Record<string, string> {
+  return {
+    '--ground': ROLES.ground,
+    '--panel': ROLES.panel,
+    '--tint': ROLES.tint,
+    '--line': ROLES.line,
+    '--line-strong': ROLES.lineStrong,
+    '--text': ROLES.text,
+    '--text-quiet': ROLES.textQuiet,
+    '--action': ROLES.action,
+    '--action-text': ROLES.actionText,
+    '--selected': ROLES.selected,
+    '--focus': ROLES.focus,
+    '--positive': ROLES.positive,
+    '--avatar': ROLES.avatar,
+    '--pressed': rgba(ROLES.text, 0.08),
+    '--divider-on-glass': rgba(ROLES.text, 0.12),
+    '--glass': rgba(ROLES.glass, GLASS_ALPHA.light),
+    '--glass-satellite': rgba(ROLES.glass, GLASS_ALPHA.satellite),
+    '--glass-blur': `${String(GLASS_BLUR_PX)}px`,
+    '--glass-edge': `inset 0 0 0 1px ${rgba(ROLES.glass, 0.55)}, 0 0 0 1px ${rgba(ROLES.text, 0.06)}, 0 10px 30px -10px ${rgba(ROLES.text, 0.16)}`,
+    '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.text, 0.22)}`,
+    '--map-land': BASE_MAP_LIGHT.land,
+    '--map-thumb-light': `linear-gradient(135deg, ${RAW.mapLand} 50%, ${RAW.mapWater} 50%)`,
+    '--map-thumb-satellite': `linear-gradient(135deg, ${RAW.thumbSatelliteLand} 50%, ${RAW.thumbSatelliteWater} 50%)`,
+  };
+}
+
+/** Sets the tokens on the page's root element, before the first render. */
+export function applyTokens(root: HTMLElement): void {
+  for (const [name, value] of Object.entries(cssProperties())) root.style.setProperty(name, value);
+}
