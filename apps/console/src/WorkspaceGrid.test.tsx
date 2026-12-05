@@ -201,11 +201,17 @@ describe('the Township grid, a map setting (F-468)', () => {
     });
     expect(host.current.features(GRID_SOURCE)).toEqual([]);
     fail = false;
-    await userEvent.click(within(settings()).getByRole('button', { name: 'Try again' }));
+    // With the keyboard: the focus stays in Map settings, on the grid's switch (F-468-R1-01).
+    within(settings()).getByRole('button', { name: 'Try again' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(gridSwitch()).toHaveFocus();
     await waitFor(() => {
       expect(host.current.features(GRID_SOURCE)).toHaveLength(1);
     });
     expect(within(settings()).queryByRole('button', { name: 'Try again' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'Map settings' })).toBeNull();
+    expect(settingsButton()).toHaveFocus();
   });
 
   it('a switch of workspace keeps its lines and asks for nothing more', async () => {

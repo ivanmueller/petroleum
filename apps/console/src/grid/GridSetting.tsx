@@ -4,6 +4,8 @@
 // when the answer was cut, the note that says so. What the grid keeps and asks for is useGrid's rule,
 // unchanged (F-456-12).
 
+import { useRef } from 'react';
+
 import type { GridState } from './useGrid';
 
 /** What the workspace hands Map settings for the Township grid. */
@@ -41,6 +43,9 @@ export function gridStatus(on: boolean, state: GridState, madeUp: boolean): stri
 }
 
 export function GridSetting({ state, madeUp, on, onToggle, onRetry }: GridSettingProps) {
+  // Try again goes with the failure: the focus moves to the switch first, so it stays in Map
+  // settings and Escape still closes them (F-468-R1-01).
+  const toggle = useRef<HTMLButtonElement>(null);
   return (
     <div className="map-setting">
       <div className="map-setting-row">
@@ -50,6 +55,7 @@ export function GridSetting({ state, madeUp, on, onToggle, onRetry }: GridSettin
           <span className="small quiet num">{gridStatus(on, state, madeUp)}</span>
         </span>
         <button
+          ref={toggle}
           type="button"
           role="switch"
           aria-checked={on}
@@ -65,7 +71,14 @@ export function GridSetting({ state, madeUp, on, onToggle, onRetry }: GridSettin
       {on && state.phase === 'failed' && (
         <p className="small quiet">
           The grid could not be loaded.{' '}
-          <button type="button" className="link" onClick={onRetry}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              toggle.current?.focus();
+              onRetry();
+            }}
+          >
             Try again
           </button>
         </p>
