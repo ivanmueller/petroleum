@@ -113,6 +113,18 @@ p {
   box-shadow: var(--glass-edge);
 }
 
+/* Where the browser applies no backdrop filter, a plainer, more opaque fill keeps the text's
+   contrast over the map's sharp lines (F-473). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--glass-no-filter);
+  }
+
+  .sat .glass {
+    background: var(--glass-satellite);
+  }
+}
+
 /* The rim: a 1 px ring, brightest at the top left and the bottom right. */
 .glass::before {
   content: '';
