@@ -76,6 +76,9 @@ function Legend({
             Legs are drawn for the first wells loaded; {count(legs.omitted)} are shown as dots.
           </p>
         )}
+        {state.phase === 'ready' && display.showAs === 'legs' && (
+          <p className="small quiet">Lines show when zoomed in; farther out only the dots show.</p>
+        )}
         {state.phase === 'ready' && (
           <ul className="legend-rows" aria-label="Wells by status, in view">
             {statusCounts(state.wells).map(({ status, count: n }) => (

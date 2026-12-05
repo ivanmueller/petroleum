@@ -389,6 +389,8 @@ describe('how the wells are drawn (F-475-3)', () => {
     );
     expect(screen.getByText('Planned line')).toBeInTheDocument();
     expect(screen.getByText('1,234')).toBeInTheDocument();
+    // The count is of lines made for the map, which hides them far out (F-475-3-R1-02).
+    expect(screen.getByText(/Lines show when zoomed in/)).toBeInTheDocument();
     // It says nothing of the well's status: a drilling well may have a plan (D1-04).
     expect(screen.queryByText(/not drilled yet/i)).toBeNull();
   });
