@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseMe } from './api/me';
 import { ME } from './test/fakeAuth';
-import { Workspace } from './Workspace';
+import { ONE_PANEL, Workspace } from './Workspace';
 
 const me = parseMe(ME('a'));
 if (!me) throw new Error('the made-up account does not parse');
@@ -210,5 +210,34 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close the well' }));
     expect(screen.getByText('The map cannot be shown: no map token.')).toHaveFocus();
     expect(document.querySelector('.stage')).not.toHaveClass('has-well');
+  });
+
+  it('where the editor and the well cannot stand side by side, opening the editor closes the well (F-456-8-R2-02)', async () => {
+    onShow(false);
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === ONE_PANEL }));
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    expect(screen.queryByRole('button', { name: 'Close the well' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Wells' })).toBeVisible();
+    vi.unstubAllGlobals();
+  });
+
+  it('where they fit side by side, the well stays open beside the editor', async () => {
+    onShow(false);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    expect(screen.getByRole('button', { name: 'Close the well' })).toBeVisible();
+    vi.unstubAllGlobals();
   });
 });

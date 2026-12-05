@@ -236,7 +236,9 @@ describe('the well’s panel: Production (F-456-8)', () => {
     const { unmount } = show(picked({ row: row({ statusClass: 'suspended' }) }), source);
     await userEvent.click(screen.getByRole('tab', { name: 'Production' }));
     await act(async () => {
-      asked[0]?.resolve(production(twelve(() => 0).map((m) => ({ ...m, gas: 0 }))));
+      asked[0]?.resolve(
+        production(twelve(() => 0).map((m) => ({ ...m, gas: 0, water: 0, condensate: 0 }))),
+      );
       await Promise.resolve();
     });
     expect(
@@ -307,7 +309,7 @@ describe('the well’s panel: zeros, preliminary months and no load (F-456-8, ro
   it('keeps the Preliminary tag beside an all-zero summary (F-456-8-R1-04)', async () => {
     await open(
       production(
-        twelve(() => 0).map((m) => ({ ...m, gas: 0 })),
+        twelve(() => 0).map((m) => ({ ...m, gas: 0, water: 0, condensate: 0 })),
         { preliminary: ['2026-09', '2026-10'] },
       ),
     );

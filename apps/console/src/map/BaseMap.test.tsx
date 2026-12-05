@@ -135,7 +135,13 @@ describe('the base map', () => {
     expect(map.flyTo).toHaveBeenLastCalledWith({ center: [-114.5, 54.25], zoom: 15 });
     const padding = { top: 0, bottom: 0, left: 0, right: 332 };
     handle.zoomTo(-114.5, 54.25, padding);
-    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [-114.5, 54.25], zoom: 15, padding });
+    // Not kept for later moves, once the panel has gone (F-456-8-R2-01).
+    expect(map.flyTo).toHaveBeenLastCalledWith({
+      center: [-114.5, 54.25],
+      zoom: 15,
+      padding,
+      retainPadding: false,
+    });
   });
 
   it('the map, and the note in its place, can take focus (F-456-8-D1-05)', async () => {

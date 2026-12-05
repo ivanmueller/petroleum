@@ -116,13 +116,13 @@ export function productionShape(
   if (window.length > 0 && window.every((m) => m.value.kind === 'known' && m.value.oil === 0)) {
     // Gas, water or condensate above 0 in the window: no oil, but not "no production"
     // (F-456-8-R1-05).
+    // "No production" only when every other product is a known 0 too: one above 0, or unknown,
+    // and only the oil is said to be 0.
     const months = new Set(window.map((m) => m.month));
-    const other = answer.months.some(
-      (r) =>
-        months.has(r.month) &&
-        [r.gas, r.water, r.condensate].some((v) => typeof v === 'number' && v > 0),
-    );
-    return other ? 'oil-zeros' : 'zeros';
+    const allZero = answer.months
+      .filter((r) => months.has(r.month))
+      .every((r) => [r.gas, r.water, r.condensate].every((v) => v === 0));
+    return allZero ? 'zeros' : 'oil-zeros';
   }
   return 'chart';
 }

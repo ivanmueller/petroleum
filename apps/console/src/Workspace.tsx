@@ -24,6 +24,9 @@ const WELLS: WellsSource = madeUpSource();
 /** The well's production, made up until its switch to the route, as the wells are. */
 const PRODUCTION: ProductionSource = madeUpProductionSource();
 
+/** The widths at which the layer's editor and the well's panel share one place (app.css). */
+export const ONE_PANEL = '(max-width: 1000px)';
+
 /** Is the element on show, so that focus can go to it (a control hidden at phone width is not)? */
 export function isShown(el: HTMLElement | null | undefined): el is HTMLElement {
   return !!el && el.isConnected && el.getClientRects().length > 0;
@@ -189,6 +192,12 @@ export function Workspace({
             onRetry={wells.retry}
             layerOperators={layerOperators}
             onViewData={openTable}
+            onEdit={() => {
+              // Where the editor and the well's panel cannot stand side by side (the style sheet's
+              // 1,000 px), the editor asked for last takes the place: the well's panel closes
+              // (F-456-8-R2-02).
+              if (picked && window.matchMedia?.(ONE_PANEL).matches) setPicked(null);
+            }}
             onNotBuilt={showNote}
           />
           {picked && (

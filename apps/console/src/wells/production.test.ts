@@ -93,8 +93,13 @@ describe('what the Production tab says (F-456-8-D1-02)', () => {
   });
 
   it('"No production reported" when every month is a known 0 of every product', () => {
-    const none = twelve(() => 0).map((m) => ({ ...m, gas: 0 }));
+    const none = twelve(() => 0).map((m) => ({ ...m, gas: 0, water: 0, condensate: 0 }));
     expect(productionShape(answer(none))).toBe('zeros');
+  });
+
+  it('zero oil with another product unknown is "no oil" too, never "no production"', () => {
+    const unknownGas = twelve(() => 0).map((m) => ({ ...m, gas: null, water: 0, condensate: 0 }));
+    expect(productionShape(answer(unknownGas))).toBe('oil-zeros');
   });
 
   it('zero oil with gas above 0 is "no oil", not "no production" (F-456-8-R1-05)', () => {

@@ -84,7 +84,9 @@ export function BaseMap({
               m.flyTo({
                 center: [lon, lat],
                 zoom: Math.max(m.getZoom(), WELL_ZOOM),
-                ...(padding ? { padding } : {}),
+                // Mapbox would keep the padding for every later move, after the panel has gone
+                // (F-456-8-R2-01).
+                ...(padding ? { padding, retainPadding: false } : {}),
               });
             },
             layers: {
