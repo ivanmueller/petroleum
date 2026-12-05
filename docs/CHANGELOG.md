@@ -2,6 +2,16 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-5 (word for word), to keep the item under its size
+
+**Approved again** (the owner, 2026-12-04, "Approve version 1796422605-a18d"): the canvas had moved on from version 1796420467-7053, first approved; and "Build it from version 1796422605-a18d". A later canvas version (1796424089-705a) changed only the canvas tool's own files, the board's file the same (SHA-256). The board is frozen at `docs/design/console/map-workspace-1796422605-a18d.dc.html` (F-456-2), and the build reads it there, not the canvas.
+
+**The owner's answers on the app (2026-12-05; F-456-4's design review):** (1) "Yes": the real app's sign-in at `/` until a sign-in screen is drawn; (2) "Yes as long as we can re-route it to the original domain once the data is passed through": at `/console/` now, later built at `/` in place of the old app; (3) "Yes": the seven status colours approved on the canvas before F-456-5; (4) "Yes": three pull requests.
+
+**The order of the data (the owner, 2026-12-04):** "demo data on the web first, checked, then real data layer by layer". So the console is deployed first with every layer on made-up records, and the owner checks it there; then each layer is switched to its real route by a pull request of its own, after the owner has checked the one before. The contract, section 1, holds the order of the layers.
+
+**The owner's answers** to the five questions on the gaps and the demo (2026-12-05): `docs/contracts/map-workspace.md`, section 6. The features they lead to: `docs/FRONT_END_FEATURES.md` (F-460).
+
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-4 (word for word), to keep the item under its size
 
 **What the board holds** (as approved): the side menu folded to icons, opening on a short hover; one top bar with the workspace tabs, the search and Save; map tools floating at the bottom; zoom at the bottom right, under the well's panel; layers as rows with a switch and a menu opening to the right (edit, rename, zoom, view the data, duplicate, remove), "Add a layer", each layer with its own filters and colour.
