@@ -131,6 +131,33 @@ describe('the workspace', () => {
     expect(fake.raw.signOut).toHaveBeenCalledOnce();
   });
 
+  it('a sign-out the server could not finish says so, keeps the workspace hidden, and can be tried again (F-456-4-R1-01)', async () => {
+    const { fake } = start({ session: session('a') });
+    await screen.findByText('Made-up records');
+    fake.raw.signOut.mockResolvedValueOnce({ error: new Error('unreachable') } as never);
+    const [side] = screen.getAllByRole('button', { name: 'Your account' });
+    if (!side) throw new Error('no account button');
+    await userEvent.click(side);
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: 'Sign-out did not finish' })).toBeVisible();
+    expect(screen.queryByText('Made-up records')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Sign in first' })).toBeVisible();
+    expect(fake.raw.signOut).toHaveBeenCalledTimes(2);
+  });
+
+  it('Show where I am never asks the browser for the position (F-456-4-R1-02)', async () => {
+    const getCurrentPosition = vi.fn();
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+    start({ session: session('a') });
+    await userEvent.click(await screen.findByRole('button', { name: 'Show where I am' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Show where I am is not built yet.');
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
   it('a sign-out in another tab empties the screen', async () => {
     const { fake } = start({ session: session('a') });
     await screen.findByText('Made-up records');

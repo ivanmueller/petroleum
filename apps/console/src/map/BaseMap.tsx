@@ -7,7 +7,6 @@ import { MAP_STYLES, OPENING_VIEW, paintLight, type BaseMapKind } from './baseMa
 export interface MapHandle {
   zoomIn(): void;
   zoomOut(): void;
-  flyTo(lon: number, lat: number): void;
 }
 
 /**
@@ -49,14 +48,26 @@ export function BaseMap({
         m.on('style.load', () => {
           if (shown.current === 'light') paintLight(m);
         });
-        // A tile that fails is Mapbox's to retry; nothing of it is shown as data.
-        m.on('error', () => undefined);
-        map.current = m;
-        onReady({
-          zoomIn: () => m.zoomIn(),
-          zoomOut: () => m.zoomOut(),
-          flyTo: (lon, lat) => m.flyTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), 11) }),
+        // The controls work only once the first style has loaded (F-456-4-R1-03). A failure before
+        // then (a token refused, the style unreachable) is said, not left as a blank map; a tile
+        // that fails later is Mapbox's to retry, and nothing of it is shown as data.
+        let loaded = false;
+        m.once('load', () => {
+          if (gone) return;
+          loaded = true;
+          onReady({
+            zoomIn: () => m.zoomIn(),
+            zoomOut: () => m.zoomOut(),
+          });
         });
+        m.on('error', () => {
+          if (gone || loaded) return;
+          gone = true;
+          m.remove();
+          map.current = null;
+          setFailed(true);
+        });
+        map.current = m;
       })
       .catch(() => {
         if (!gone) setFailed(true);

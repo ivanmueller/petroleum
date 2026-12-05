@@ -53,7 +53,7 @@ export function Workspace({
             {note}
           </p>
           <MapToolbar kind={kind} onKind={setKind} onNotBuilt={showNote} />
-          <ZoomControls map={map} onNote={showNote} />
+          <ZoomControls map={map} onNotBuilt={showNote} />
         </main>
       </div>
     </div>

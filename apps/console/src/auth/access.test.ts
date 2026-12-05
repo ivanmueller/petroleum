@@ -98,10 +98,12 @@ describe('answers on their way (F-456-4-D1-01)', () => {
     await vi.waitFor(() => {
       expect(fake.raw.mfa.getAuthenticatorAssuranceLevel).toHaveBeenCalled();
     });
-    control.signOut();
+    void control.signOut();
     pending.resolve(ok('a'));
     await checking;
-    expect(control.current).toEqual({ kind: 'signed-out' });
+    await vi.waitFor(() => {
+      expect(control.current).toEqual({ kind: 'signed-out' });
+    });
     expect(fake.raw.signOut).toHaveBeenCalledOnce();
   });
 
@@ -121,6 +123,33 @@ describe('answers on their way (F-456-4-D1-01)', () => {
     first.resolve(ok('a'));
     await one;
     expect(control.current).toEqual({ kind: 'no-access' });
+  });
+});
+
+describe('Sign out (F-456-4-R1-01)', () => {
+  it('says signed out only once Supabase has ended the session', async () => {
+    const fake = fakeAuth({ session: session('a') });
+    const done = deferred<{ error: null }>();
+    fake.raw.signOut.mockReturnValueOnce(done.promise);
+    const control = new AccessControl(fake.auth, () => Promise.resolve(ok('a')), now);
+    await control.check();
+    const signingOut = control.signOut();
+    expect(control.current).toEqual({ kind: 'signing-out' });
+    done.resolve({ error: null });
+    await signingOut;
+    expect(control.current).toEqual({ kind: 'signed-out' });
+  });
+
+  it.each([
+    ['an error answer', () => Promise.resolve({ error: new Error('500') })],
+    ['a thrown failure', () => Promise.reject(new Error('offline'))],
+  ])('%s: the sign-out did not finish, and nothing is shown', async (_name, answer) => {
+    const fake = fakeAuth({ session: session('a') });
+    fake.raw.signOut.mockImplementationOnce(answer as never);
+    const control = new AccessControl(fake.auth, () => Promise.resolve(ok('a')), now);
+    await control.check();
+    await control.signOut();
+    expect(control.current).toEqual({ kind: 'sign-out-failed' });
   });
 });
 

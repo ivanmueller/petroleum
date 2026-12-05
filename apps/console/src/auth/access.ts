@@ -23,6 +23,8 @@ export type Access =
   | { kind: 'change-password' }
   | { kind: 'no-access' }
   | { kind: 'unavailable' }
+  | { kind: 'signing-out' }
+  | { kind: 'sign-out-failed' }
   | { kind: 'ready'; me: Me };
 
 /** The part of Supabase's auth client the console uses. */
@@ -149,9 +151,26 @@ export class AccessControl {
     return { kind: 'ready', me: result.me };
   }
 
-  /** Sign out: the screen is emptied first, then the shared session ends (the real app's too). */
-  signOut(): void {
-    this.invalidate({ kind: 'signed-out' });
-    void this.auth?.signOut();
+  /**
+   * Sign out: the screen is emptied at once, and says the person is signed out only once Supabase
+   * has ended the shared session (the real app's too). If it could not, the session may still be
+   * usable on this device, so the console says so and offers to try again, the workspace still
+   * hidden (F-456-4-R1-01).
+   */
+  async signOut(): Promise<void> {
+    const auth = this.auth;
+    this.invalidate({ kind: 'signing-out' });
+    if (!auth) return;
+    const generation = this.generation;
+    let failed: boolean;
+    try {
+      const { error } = await auth.signOut();
+      failed = error !== null;
+    } catch {
+      failed = true;
+    }
+    // Supabase's own SIGNED_OUT event may already have said so.
+    if (generation !== this.generation) return;
+    this.set(failed ? { kind: 'sign-out-failed' } : { kind: 'signed-out' });
   }
 }

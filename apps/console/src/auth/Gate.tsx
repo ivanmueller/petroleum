@@ -31,20 +31,38 @@ const TEXT: Record<Message, { title: string; body: string; link?: string }> = {
     title: 'The server could not be reached',
     body: 'Nothing is shown until it answers.',
   },
+  'signing-out': { title: 'Signing out', body: 'One moment.' },
+  'sign-out-failed': {
+    title: 'Sign-out did not finish',
+    body: 'You may still be signed in on this device. Try again before you leave it.',
+  },
 };
 
 /** What the console shows instead of the workspace, for each answer of the account check. */
-export function Gate({ kind, onRetry }: { kind: Message; onRetry: () => void }) {
+export function Gate({
+  kind,
+  onRetry,
+  onSignOut,
+}: {
+  kind: Message;
+  onRetry: () => void;
+  onSignOut: () => void;
+}) {
   const text = TEXT[kind];
   return (
     <main className="gate">
-      <div className="gate-card" aria-busy={kind === 'checking'}>
+      <div className="gate-card" aria-busy={kind === 'checking' || kind === 'signing-out'}>
         <h1>{text.title}</h1>
         <p className="quiet">{text.body}</p>
         {text.link && (
           <a className="button button-main" href="/">
             {text.link}
           </a>
+        )}
+        {kind === 'sign-out-failed' && (
+          <button type="button" className="button button-main" onClick={onSignOut}>
+            Try again
+          </button>
         )}
         {kind === 'unavailable' && (
           <button type="button" className="button button-main" onClick={onRetry}>

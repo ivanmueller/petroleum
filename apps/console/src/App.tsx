@@ -22,6 +22,9 @@ export function App({
         onRetry={() => {
           void control.check();
         }}
+        onSignOut={() => {
+          void control.signOut();
+        }}
       />
     );
   return (
@@ -29,7 +32,7 @@ export function App({
       key={access.me.id}
       me={access.me}
       onSignOut={() => {
-        control.signOut();
+        void control.signOut();
       }}
       {...(mapboxToken === undefined ? {} : { mapboxToken })}
     />

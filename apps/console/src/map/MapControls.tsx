@@ -111,40 +111,27 @@ export function MapToolbar({
 }
 
 /**
- * Zoom and "Show where I am" at the bottom right (F6). The device's position is asked only when the
- * button is pressed, used only to move the map, and sent nowhere by the console.
+ * Zoom and "Show where I am" at the bottom right (F6). Moving the map to the device's position
+ * would have Mapbox send the map around it, which tells Mapbox roughly where the person is; that
+ * waits for the owner's word (F-456-4-R1-02), so the button says it is not built yet and the
+ * browser is never asked for the position.
  */
 export function ZoomControls({
   map,
-  onNote,
+  onNotBuilt,
 }: {
   map: MapHandle | null;
-  onNote: (text: string) => void;
+  onNotBuilt: (what: string) => void;
 }) {
-  const locate = () => {
-    if (!map) return;
-    if (!('geolocation' in navigator)) {
-      onNote('This browser cannot tell where you are.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        map.flyTo(position.coords.longitude, position.coords.latitude);
-      },
-      () => {
-        onNote('Your location could not be found.');
-      },
-      { maximumAge: 60_000, timeout: 15_000 },
-    );
-  };
   return (
     <div className="ctl glass">
       <button
         type="button"
         className="ib"
         aria-label="Show where I am"
-        disabled={!map}
-        onClick={locate}
+        onClick={() => {
+          onNotBuilt('Show where I am is not built yet.');
+        }}
       >
         <Icon d={PATHS.locate} />
       </button>
