@@ -1,0 +1,250 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { WellRow } from './answer';
+import type { WellFilter } from './filters';
+import { LayersPanel } from './LayersPanel';
+import { MADE_UP_SOURCE_META } from './madeUp';
+import type { WellsState } from './useWells';
+
+const well = (uwi: string, over: Partial<WellRow> = {}): WellRow => ({
+  uwi,
+  licenceNumber: `X${uwi}`,
+  wellName: null,
+  licensee: 'Operator Alder',
+  statusClass: 'producing',
+  spudDate: '2020-05-01',
+  totalDepthM: null,
+  surface: [-114, 54],
+  path: null,
+  fieldName: null,
+  poolName: null,
+  ...over,
+});
+
+const WELLS = [
+  well('a', { spudDate: '2019-03-01' }),
+  well('b', { statusClass: 'suspended', licensee: 'Operator Birch' }),
+  well('c', { statusClass: 'suspended', spudDate: '2025-02-29' }),
+  well('d', { statusClass: 'licensed', spudDate: null, licensee: null }),
+];
+
+const ready = (wells = WELLS, truncated = false): WellsState => ({
+  phase: 'ready',
+  source: MADE_UP_SOURCE_META,
+  truncated,
+  wells,
+});
+
+function Harness({
+  state,
+  initial = [],
+  onNotBuilt = () => undefined,
+  seen,
+}: {
+  state: WellsState;
+  initial?: WellFilter[];
+  onNotBuilt?: (t: string) => void;
+  seen?: (f: WellFilter[]) => void;
+}) {
+  const [filters, setFilters] = useState<WellFilter[]>(initial);
+  return (
+    <LayersPanel
+      state={state}
+      madeUp
+      oilMonth={undefined}
+      on
+      filters={filters}
+      onFilters={(f) => {
+        seen?.(f);
+        setFilters(f);
+      }}
+      onToggle={() => undefined}
+      onRetry={() => undefined}
+      onNotBuilt={onNotBuilt}
+    />
+  );
+}
+
+const panel = () => screen.getByRole('region', { name: 'Legend and layers' });
+const editor = () =>
+  screen.getByRole('region', { name: /Wells|Add a filter|Status|Operator|Spud/ });
+
+async function openEditor() {
+  await userEvent.click(within(panel()).getByRole('tab', { name: 'Layers' }));
+  await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+}
+
+describe('the layer’s menu (F-456-6)', () => {
+  it('opens on More for Wells, moves with the arrows, and Escape returns to its button', async () => {
+    render(<Harness state={ready()} />);
+    await userEvent.click(within(panel()).getByRole('tab', { name: 'Layers' }));
+    const more = screen.getByRole('button', { name: 'More for Wells' });
+    await userEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Edit the layer',
+      'Rename',
+      'Zoom to the layer',
+      'View the data',
+      'Duplicate',
+      'Remove',
+    ]);
+    expect(items[0]).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(items[1]).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+    expect(items[5]).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(more).toHaveFocus();
+    await userEvent.click(more);
+    await userEvent.keyboard('{Tab}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(more).toHaveFocus();
+  });
+
+  it('says what is not built yet', async () => {
+    const onNotBuilt = vi.fn();
+    render(<Harness state={ready()} onNotBuilt={onNotBuilt} />);
+    await userEvent.click(within(panel()).getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+    expect(onNotBuilt).toHaveBeenCalledWith('Duplicating a layer is not built yet.');
+  });
+});
+
+describe('the layer’s editor (F-456-6)', () => {
+  it('adds a status filter; the legend counts only what it keeps', async () => {
+    render(<Harness state={ready()} />);
+    await openEditor();
+    expect(within(editor()).getByRole('heading', { name: 'Wells' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    const list = screen.getByRole('group', { name: 'Status' });
+    const suspended = within(list).getByRole('checkbox', { name: /Suspended/ });
+    // Counts over the wells received: two suspended.
+    expect(suspended.closest('label')).toHaveTextContent('2');
+    expect(screen.getByText('All shown')).toBeVisible();
+    await userEvent.click(suspended);
+    expect(screen.getByText('1 chosen')).toBeVisible();
+    await userEvent.click(within(panel()).getByRole('tab', { name: 'Legend' }));
+    expect(within(panel()).getByText('Filtered: 2 of 4 wells received.')).toBeVisible();
+    const byStatus = within(panel()).getByRole('list', { name: 'Wells by status, in view' });
+    expect(within(byStatus).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(panel()).getByText('Wells shown').nextSibling).toHaveTextContent('2');
+  });
+
+  it('a spud year leaves out wells with no real spud date, and a backwards range keeps none', async () => {
+    const seen = vi.fn();
+    render(<Harness state={ready()} seen={seen} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Spud date/ }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'From' }), '2020');
+    expect(seen).toHaveBeenLastCalledWith([{ kind: 'spud', from: 2020, to: null }]);
+    // b (2020) only: c's date is not a real day, d has none.
+    expect(screen.getByText(/1 of 4 wells received/)).toBeVisible();
+    expect(screen.getByText(/2 have no spud date/)).toBeVisible();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'To' }), '2019');
+    expect(
+      screen.getByText('No year is both from 2020 and to 2019, so no well is kept.'),
+    ).toBeVisible();
+    // Years far outside the view can be chosen (F-456-6-D1-02).
+    expect(
+      within(screen.getByRole('combobox', { name: 'From' })).getByRole('option', { name: '1955' }),
+    ).toBeInTheDocument();
+  });
+
+  it('an operator filter offers "No operator named", and Clear and Remove work', async () => {
+    const seen = vi.fn();
+    render(<Harness state={ready()} seen={seen} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Operator/ }));
+    const list = screen.getByRole('group', { name: 'Operator' });
+    expect(
+      within(list)
+        .getAllByRole('checkbox')
+        .map((c) => c.closest('label')?.textContent),
+    ).toEqual(['Operator Alder2', 'Operator Birch1', 'No operator named1']);
+    await userEvent.click(within(list).getByRole('checkbox', { name: /No operator named/ }));
+    expect(seen).toHaveBeenLastCalledWith([{ kind: 'operator', values: [null] }]);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(seen).toHaveBeenLastCalledWith([{ kind: 'operator', values: [] }]);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove this filter' }));
+    expect(seen).toHaveBeenLastCalledWith([]);
+    expect(within(editor()).getByRole('heading', { name: 'Wells' })).toBeVisible();
+  });
+
+  it('every filter in use: none left to add', async () => {
+    render(
+      <Harness
+        state={ready()}
+        initial={[
+          { kind: 'spud', from: null, to: null },
+          { kind: 'status', values: [] },
+          { kind: 'operator', values: [] },
+        ]}
+      />,
+    );
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    expect(screen.getByText('Every filter is in use.')).toBeVisible();
+  });
+
+  it('a chosen operator the view lacks stays, at 0; no match is said of the wells received', async () => {
+    render(<Harness state={ready()} initial={[{ kind: 'operator', values: ['Operator Zed'] }]} />);
+    expect(within(panel()).getByText('Filtered: 0 of 4 wells received.')).toBeVisible();
+    expect(
+      within(panel()).getByText('No well received for this view passes the filters.'),
+    ).toBeVisible();
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /^Operator/ }));
+    const zed = screen.getByRole('checkbox', { name: /Operator Zed/ });
+    expect(zed).toBeChecked();
+    expect(zed.closest('label')).toHaveTextContent('Operator Zed0');
+  });
+
+  it('a cut answer says its counts are of the wells received (F-456-6-D1-03)', async () => {
+    render(<Harness state={ready(WELLS, true)} initial={[{ kind: 'status', values: [] }]} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    expect(
+      screen.getByText('Not every well in view is shown; counts are of the wells received.'),
+    ).toBeVisible();
+  });
+
+  it('with no answer held, the filters stay editable and no count is shown (F-456-6-D1-03)', async () => {
+    const seen = vi.fn();
+    render(
+      <Harness
+        state={{ phase: 'failed' }}
+        initial={[{ kind: 'status', values: ['suspended'] }]}
+        seen={seen}
+      />,
+    );
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    expect(screen.getByText('Counts show once the wells in view have loaded.')).toBeVisible();
+    const list = screen.getByRole('group', { name: 'Status' });
+    for (const label of within(list)
+      .getAllByRole('checkbox')
+      .map((c) => c.closest('label')))
+      expect(label?.textContent).not.toMatch(/\d/);
+    await userEvent.click(within(list).getByRole('checkbox', { name: /Producing/ }));
+    expect(seen).toHaveBeenLastCalledWith([{ kind: 'status', values: ['suspended', 'producing'] }]);
+  });
+
+  it('Escape closes the editor and returns to More for Wells', async () => {
+    render(<Harness state={ready()} />);
+    await openEditor();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Wells' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More for Wells' })).toHaveFocus();
+  });
+});
