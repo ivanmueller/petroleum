@@ -204,9 +204,12 @@ describe('the Wells table', () => {
   it(`puts at most ${String(ROW_CAP)} rows into the page, and says so`, () => {
     const many = Array.from({ length: ROW_CAP + 5 }, (_, i) => well(`m${String(i)}`));
     show({ all: answer(many) });
-    expect(rowsShown()).toHaveLength(ROW_CAP);
-    expect(screen.getByText('1,005 rows')).toBeVisible();
-    expect(screen.getByText(/Showing the first 1,000 of 1,005 rows/)).toBeVisible();
+    // Counted straight from the table body: a role query over a thousand rows is slow in jsdom.
+    const body = screen.getByRole('table').querySelector('tbody');
+    expect(body?.children).toHaveLength(ROW_CAP);
+    expect(body?.lastElementChild?.firstElementChild?.textContent).toBe(`m${String(ROW_CAP - 1)}`);
+    expect(screen.getByText('1,005 rows')).toBeInTheDocument();
+    expect(screen.getByText(/Showing the first 1,000 of 1,005 rows/)).toBeInTheDocument();
   });
 
   it('draws no Download button: the export is not built', () => {
