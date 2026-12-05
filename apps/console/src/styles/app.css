@@ -810,9 +810,8 @@ p {
 }
 
 .layer-text > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* The file's date and the load's date both stay readable: the line wraps (F-456-5-R1-04). */
+  overflow-wrap: anywhere;
   color: var(--text-quiet);
 }
 
@@ -867,12 +866,14 @@ p {
 }
 
 @media (max-width: 760px) {
+  /* Above the map tools and Mapbox's credit and scale, which stay readable and clickable
+     (F-456-5-R1-03). */
   .layers-panel {
     left: 8px;
     right: 8px;
     top: auto;
-    bottom: 8px;
+    bottom: 80px;
     width: auto;
-    max-height: 50%;
+    max-height: calc(50% - 40px);
   }
 }

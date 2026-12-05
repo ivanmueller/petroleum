@@ -105,8 +105,12 @@ export function BaseMap({
     shown.current = kind;
     if (changed && map.current) {
       // The new style drops the layers' sources and images; nothing is written until it loads.
+      // Without diffing, the whole style reloads, so 'style.load' always comes and the layers
+      // draw again (F-456-5-R1-01): a diffed change can end without it.
       styled.current = false;
-      map.current.setStyle(MAP_STYLES[kind]);
+      // Mapbox reads `diff` at run time; its types no longer list it (as apps/web does).
+      const reload = { diff: false } as Parameters<MapboxMap['setStyle']>[1];
+      map.current.setStyle(MAP_STYLES[kind], reload);
     }
   }, [kind]);
 

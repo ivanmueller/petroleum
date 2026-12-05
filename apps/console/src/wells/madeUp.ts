@@ -95,8 +95,9 @@ function generate(): { wells: WellRow[]; oil: Map<string, number | null> } {
       fieldName: pick(FIELDS),
       poolName: pick(POOLS),
     });
-    // Oil only where a well produces; one in ten of those unknown, to show an incomplete total.
-    if (st === 'producing') oil.set(uwi, next() < 0.1 ? null : Math.round(20 + next() * 480));
+    // A line for every well: oil where it produces, one in ten of those unknown to show an
+    // incomplete total; none reported (0) for every other well.
+    oil.set(uwi, st === 'producing' ? (next() < 0.1 ? null : Math.round(20 + next() * 480)) : 0);
   }
   return { wells, oil };
 }

@@ -73,13 +73,21 @@ describe('the oil total (F-456-5-D1-04)', () => {
     ).toEqual({
       total: 10,
       known: 1,
-      of: 2,
+      of: 3,
     });
   });
 
   it('when no value is known, there is no total', () => {
     expect(oilTotal([well('a')], monthOf([['a', null]]))).toEqual({ total: null, known: 0, of: 1 });
-    expect(oilTotal([well('a')], monthOf([]))).toEqual({ total: null, known: 0, of: 0 });
+    expect(oilTotal([well('a')], monthOf([]))).toEqual({ total: null, known: 0, of: 1 });
+  });
+
+  it('a well with no line in the month is unknown, and counted as such (F-456-5-R1-02)', () => {
+    expect(oilTotal([well('a'), well('b')], monthOf([['a', 10]]))).toEqual({
+      total: 10,
+      known: 1,
+      of: 2,
+    });
   });
 
   it('only the wells shown are added', () => {

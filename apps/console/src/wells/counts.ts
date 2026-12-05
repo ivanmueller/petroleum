@@ -51,21 +51,21 @@ export interface OilTotal {
   total: number | null;
   /** How many wells' oil is known. */
   known: number;
-  /** How many wells the month has a line for, known or not. */
+  /** How many wells are shown: every one counts, its oil known or not. */
   of: number;
 }
 
 /**
- * The month's oil over the wells shown (F-456-5-D1-04): only the wells the month has a line for;
- * a null is unknown, so it is left out of the sum and counted apart, and the total says from how
- * many wells it comes. The values are whole cubic metres in the made-up month, so the sum is exact.
+ * The month's oil over the wells shown (F-456-5-D1-04, R1-02): a well with no value, or with no
+ * line at all, is unknown, so it is left out of the sum and counted apart, and the total says from
+ * how many of the wells shown it comes. The values are whole cubic metres in the made-up month, so
+ * the sum is exact.
  */
 export function oilTotal(wells: readonly WellRow[], month: OilMonth): OilTotal {
   let total = 0;
   let known = 0;
   let of = 0;
   for (const w of wells) {
-    if (!month.oil.has(w.uwi)) continue;
     of += 1;
     const v = month.oil.get(w.uwi);
     if (typeof v === 'number' && Number.isFinite(v)) {

@@ -96,7 +96,8 @@ describe('the base map', () => {
     const stop = handle.layers.onStyled(styled);
     expect(handle.layers.isStyled()).toBe(true);
     rerender(<BaseMap token="pk.made-up" kind="satellite" onReady={onReady} />);
-    expect(map.setStyle).toHaveBeenCalledOnce();
+    // A whole reload, never a diff, so the style's load always comes (F-456-5-R1-01).
+    expect(map.setStyle).toHaveBeenCalledExactlyOnceWith(expect.any(String), { diff: false });
     expect(handle.layers.isStyled()).toBe(false);
     act(() => {
       map.fire('style.load');

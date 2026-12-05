@@ -28,10 +28,14 @@ describe('the made-up wells (F-451’s rule: nothing that could be real)', () =>
     }
   });
 
-  it('the month has some oil unknown, and none of it is zero', () => {
-    const values = [...MADE_UP_OIL_MONTH.oil.values()];
-    expect(values).toContain(null);
-    expect(values.filter((v) => v === 0)).toEqual([]);
+  it('the month has a line for every well: some producing wells unknown, the rest none reported', () => {
+    expect(MADE_UP_OIL_MONTH.oil.size).toBe(MADE_UP_COUNT);
+    for (const w of MADE_UP_WELLS) {
+      const v = MADE_UP_OIL_MONTH.oil.get(w.uwi);
+      if (w.statusClass === 'producing') expect(v === null || (v ?? 0) > 0).toBe(true);
+      else expect(v).toBe(0);
+    }
+    expect([...MADE_UP_OIL_MONTH.oil.values()]).toContain(null);
   });
 
   it('answers the wells in the box, in the route’s shape', async () => {
