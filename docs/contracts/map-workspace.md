@@ -1,0 +1,101 @@
+# The map workspace's contract: what it reads from the Worker
+
+The written contract of F-370's rule for the map workspace of the new app `apps/console` (F-456, step 2 of its order; the board approved by the owner, `docs/design/console/map-workspace-1796422605-a18d.dc.html`). It says which of the Worker's routes each piece of the board reads, what in their answers it uses, and what the board shows that no route answers yet. The app is built against this file and the made-up records follow it; it changes only by a reviewed pull request, before any code that depends on the change.
+
+Read against `main` at `cab165e`. Where this file and the Worker's code disagree, the code is what answers and this file is wrong: the pull request that finds it corrects this file first.
+
+## 1. The order (the owner, 2026-12-04)
+
+1. **Made-up records on the web first.** The console is deployed with every layer reading made-up records in this contract's shapes, never the Worker's data routes. The owner checks it on the deployed address.
+2. **Then real data, one layer at a time.** Each layer is switched from the made-up records to its route by a pull request of its own, after the one before it is checked by the owner. Order proposed: wells, the well's panel, pipelines, land sales, the township grid. Each real layer is marked "under review" until its section's audit is signed off (F-456, "Data").
+
+## 2. What holds for every route
+
+- **Address.** The Worker's prefix is `/api/v1`; every route below is under `/api/v1/petroleum` unless named in full. The app calls the Worker of the address it is served from; nothing else, and never a publisher's server (`AGENTS.md`, "Intended architecture").
+- **Sign-in.** Every route needs a signed-in person: the Supabase session's access token as `Authorization: Bearer <token>`. Without one, 401 `UNAUTHENTICATED`. The session must have passed the second factor (`aal2`): one that has not gets 403 `MFA_REQUIRED`, and the app asks for the second factor, never says the account has no access. A signed-in person who is not a member gets 403 `FORBIDDEN`: the app shows no data and says the account has no access. Owner-only mode (F-400, not built) will add its own refusal, named in this file when it is built; until then any other 403 is treated as `FORBIDDEN`.
+- **Errors.** `{ "error": { "code": string, "message": string } }` with the status. Codes the workspace meets: `UNAUTHENTICATED` (401), `MFA_REQUIRED` (403), `VALIDATION_FAILED` (400), `NOT_FOUND` (404), `FORBIDDEN` (403), `PETROLEUM_NOT_READY` (503: the database is being updated; the layer says so and offers to try again), and `DATABASE_UNAVAILABLE` (503: the database cannot be reached). A layer that fails keeps nothing from an earlier answer on show as if current: it says it failed.
+- **Kept answers.** Answers are `Cache-Control: no-store`, or `private, no-cache` with an ETag where the Worker sends `keptJson` (the browser asks again each time and may be told nothing changed). The rule for what the app keeps in memory, and drops at sign-out, is written in the app's design review (step 3 of F-456), not here.
+- **Dates and warnings.** Every data answer names its load (`loadedAt`) and, where the publisher dates its file, that date. The layer's row in Layers shows the date from the answer it drew, never a date written in the app. A warning the answer carries stays beside the data it qualifies. No licence or terms wording anywhere (`AGENTS.md`, rule 4).
+- **Cut answers.** Where an answer has `truncated: true`, the layer says that not every record in view is shown, and counts what it shows, not what exists.
+- **Missing values.** `null` is unknown: shown as a dash, never as zero, never added.
+
+## 3. The pieces of the board and their routes
+
+| Piece of the board | Route | Status |
+|---|---|---|
+| The person, the account menu | `GET /api/v1/me` | Exists |
+| Wells layer: the points, the table, the filters, the counts | `GET /st37/wells` | Exists, with gaps (section 4, G1, G2, G6) |
+| The well's panel, Overview | The wells answer's row, and `GET /st37/licence` | Exists |
+| The well's panel, Production | `GET /production/well` | Exists, one gap (section 4, G3) |
+| Pipelines layer | `GET /pipelines/{z}/{x}/{y}`, `GET /pipelines/segment/{id}` | Exists |
+| Land sales layer | `GET /land-sales`, `GET /land-sales/dots` | Exists |
+| Township grid | `GET /grid/{level}/{z}/{x}/{y}`, `GET /grid/at` | Exists |
+| The table's oil column, "Oil, {month}" in the legend | None | Gap G1 |
+| The search in the top bar | None | Gap G4 |
+| Workspaces, their tabs and Save | None | Gap G5 |
+| The base map and its credit | Mapbox, from the browser, the app's own public token | Not a Worker route |
+
+Not read by the workspace: layers added from another website (`/layers`, switched off by policy), Ask (`/ask`, switched off), the AER's daily lists, facilities, operators, prices, frac, geology and the 3D view. Each is added to this contract before a screen reads it.
+
+### `GET /st37/wells?west=&south=&east=&north=`
+
+The wells whose surface hole is in the box (degrees; `west < east`, `south < north`), at most 20,000.
+
+- `source`: `name`, `loadedAt`, `sourceDate` (the date of the AER's file), `area`, `licenceSource`. `loadedAt` and `sourceDate` are those of the **newest load of all the wells loaded**, wherever it lies, not of the wells of this box: a box holding only wells of an older load still gets the newer load's date. So the layer shows it as the date of the newest load, not of the wells drawn; see G6. `area` is the rectangle loaded beside the plays, whatever their dates, or null when there is none; it is not where the newest load lies. `licenceSource` is named when any play is loaded.
+- `formations`: each play loaded whole, with its totals; not used by the workspace.
+- `truncated`: boolean.
+- `wells[]`, the fields the workspace uses: `uwi`, `licenceNumber`, `wellName`, `licensee` (the board's "Operator"), `statusClass`, `spudDate` (`YYYY-MM-DD` or null), `totalDepthM`, `surface` (`[lon, lat]`), `path`, `fieldName`, `poolName`.
+- `statusClass` is one of seven: `producing`, `awaiting`, `drilling`, `inactive`, `suspended`, `abandoned`, `licensed` (`ST37_STATUS_CLASSES`, `packages/domain/src/st37.ts`). The board shows five; see G2.
+- **Filters and counts** (status, operator, spud year; "Wells shown", "Wells by operator") are applied by the app to the wells of this answer. A count is of the wells in the answer, so it says "in view" and is marked when `truncated` is true.
+
+### `GET /st37/licence?licence=`
+
+Every leg loaded under one licence (at most 100): `licence`, `truncated`, `legs[]` of the same row shape. The panel's Overview names each leg; its dates stay with the wells layer.
+
+### `GET /production/well?uwi=`
+
+- `source`: `name`, `loadedAt`, `firstMonth`, `lastMonth`, `revision`.
+- `units`: `{ oil: "m3", gas: "e3m3", water: "m3", condensate: "m3" }`. The panel shows the unit the answer gives, not one written in the app.
+- `months[]`: `month` (`YYYY-MM`), `oil`, `gas`, `water`, `condensate`, `hours`, each a number or null.
+- `notRead[]`: months whose line could not be read: not known, so never drawn, added or shown as zero.
+- The chart's first and last month are the answer's; months between `firstMonth` and `lastMonth` with no row are shown as not reported, months outside them as not known.
+
+### `GET /pipelines/{z}/{x}/{y}` and `GET /pipelines/segment/{id}`
+
+A square (`PipelineSquareAnswer`, `PipelineTuple`, `apps/api/src/petro-pipelines.ts`): `load`, `level`, `truncated`, the lists `statuses`, `substances`, `companies`, and `lines[]`, each a tuple `[id, line, status, substance, licensee, diameterMm, path, breaks]`. `status`, `substance` and `licensee` are positions in those three lists; `licensee` is `-1` when the segment names no company. `path` is a flat list of points, `[lon, lat, lon, lat, …]`, each in hundred-thousandths of a degree (divide by 100,000), and `breaks` the point numbers (counted from 0) where a new part of the line starts: parts are drawn apart, never joined, and a part of fewer than two points is not drawn (`decodeParts`, `packages/domain/src/pipelines.ts`). The made-up records use the same encoding. A segment, on a click: `PipelineSegmentAnswer` in `apps/api/src/petro-pipelines.ts`. The layer's date is the load's.
+
+### `GET /land-sales?west=&south=&east=&north=` and `GET /land-sales/dots`
+
+Optional `rights`, `since` and `until` (dates `YYYY-MM-DD`). Answer: `source`, `truncated`, `documents`, `parcels[]` (`LandSaleParcelRow`, `apps/api/src/land-sales-db.ts`): `saleDate`, `contractNo`, `hectares`, `land`, `inexact`, `status`, `bonus`, `dollarsPerHectare`, `buyers` and `shape`, and `centre` from the dots only. From `/land-sales` (close in), `shape` is the parcel's outline and there is no `centre`. From `/land-sales/dots` (far out), `shape` is `[]` and the dot is drawn at `centre`, `[lon, lat]` in degrees, the middle of the parcel's box; the restrictions, reversion zones and tract rights are left out there. The made-up records follow both forms. Money is a string, exact to the cent, in Canadian dollars; the app shows it as written, never rounded by a float. A parcel with `inexact: true` says its shape is placed on the grid by its land, not drawn by the publisher. The layer's date is the newest sale loaded ("Sale of {date}").
+
+### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`
+
+The township grid's squares at one level, and the legal subdivision under a point; nothing stored, asked of the province by the Worker.
+
+## 4. What the board shows that no route answers
+
+Each is answered in the app's made-up records only after the owner's choice below, and on real data only after its route is built and reviewed.
+
+- **G1. The oil of each well for one month, for the table and the legend's total.** `/production/well` answers one well at a time; a table of thousands of wells needs one answer for all the wells in view. To build: a route giving each well's oil for the newest month loaded, high risk, section B's tables. Until then the column and the total are left out of the real layer.
+- **G2. Seven statuses, five on the board.** The board's five (Producing; Drilled, not producing; Licensed, not drilled; Suspended; Abandoned) are made up. The Worker classifies seven.
+- **G3. "Preliminary" on production months.** The board marks the last two months preliminary. No answer says which months the publisher calls preliminary; the app does not decide it. To show it, the route says it, from the publisher's own word.
+- **G4. The search.** No route finds a well, an operator or a place by name. Place names would go through Geocodio from the Worker, part of section H, switched off.
+- **G6. The date of the wells drawn.** The wells answer dates only the newest load of all (section 3). Before the wells layer is switched to real data, the route says which load each well drawn comes from, so a well from an older load keeps that load's date (`AGENTS.md`, rule 4). A route change, high risk, section B.
+- **G5. Workspaces.** Nothing keeps a workspace (its name, layers, filters and colours). Keeping them on the server is a new table: a migration, high risk, the owner's approval.
+
+## 5. The made-up records
+
+- Every answer in the shape above, made in the app (`apps/console`), never by the Worker and never from a real record: identifiers that cannot be real ones (F-451's rule: section `00`, meridian `W0`, licence numbers beginning with `X`), made-up operators, dates and volumes.
+- The screen says "Made-up records" wherever they are on show, as the board does.
+- They are served with the app, open to anyone, which is allowed because none is real (`AGENTS.md`, rule 3).
+- A layer reads either the made-up records or its route, never both at once.
+
+## 6. Open, for the owner
+
+Nothing these concern is built until the owner answers; each answer is recorded here and in F-456's item file.
+
+1. G1, the oil of each well for one month (the table's column, the legend's total): build a route for it (high risk, section B), or leave the column out of the real layer for now? Recommended: build it after the wells layer is real.
+2. G2, statuses: show the AER's seven as the Worker classifies them (recommended), or fold them into the board's five, and how?
+3. G4, the search: what should it find first? Recommended: wells by UWI or licence, and operators, from data already loaded; place names later, with section H.
+4. G5, workspaces: kept on the server for the owner's account (recommended; a migration, with the owner's approval), or only in the open page, lost on reload, until then?
+5. The demo on the web: behind the same sign-in as the real app (recommended, so the sign-in is checked too), or open to anyone with the address?
