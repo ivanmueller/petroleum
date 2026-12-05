@@ -110,14 +110,24 @@ describe('the outline files', () => {
       const geometry = collection.features[0]?.geometry;
       expect(geometry?.type).toBe('MultiPolygon');
       // Longitude and latitude in and around Alberta, not the model's web-map metres.
+      // Every point is checked, but with one assertion per file: about a hundred thousand
+      // points at four assertions each ran past the test time limit in CI (F-466).
       const points = (geometry as GeoJSON.MultiPolygon).coordinates.flat(2);
       expect(points.length).toBeGreaterThan(3);
-      for (const [lon, lat] of points) {
-        expect(lon).toBeGreaterThan(-125);
-        expect(lon).toBeLessThan(-105);
-        expect(lat).toBeGreaterThan(47);
-        expect(lat).toBeLessThan(61);
-      }
+      const outside = points.filter(
+        ([lon, lat]) =>
+          !(
+            typeof lon === 'number' &&
+            typeof lat === 'number' &&
+            lon > -125 &&
+            lon < -105 &&
+            lat > 47 &&
+            lat < 61
+          ),
+      );
+      expect(outside.slice(0, 5), `${String(outside.length)} point(s) outside, in ${file}`).toEqual(
+        [],
+      );
     }
   });
 
