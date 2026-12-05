@@ -1,0 +1,143 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { fetchMe } from './api/me';
+import { App } from './App';
+import { AccessControl } from './auth/access';
+import { ME, fakeAuth, session } from './test/fakeAuth';
+
+let requests: string[];
+
+beforeEach(() => {
+  requests = [];
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
+      requests.push(url);
+      return Promise.resolve(
+        url === '/api/v1/me'
+          ? new Response(JSON.stringify(ME('a')), { status: 200 })
+          : new Response('{}', { status: 404 }),
+      );
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function start(initial: Parameters<typeof fakeAuth>[0]) {
+  const fake = fakeAuth(initial);
+  const control = new AccessControl(fake.auth, (token) => fetchMe(token));
+  render(<App control={control} mapboxToken={null} />);
+  // Supabase tells every new listener of the session it holds.
+  act(() => {
+    fake.emit('INITIAL_SESSION');
+  });
+  return { fake, control };
+}
+
+describe('before the workspace', () => {
+  it('signed out: a way to the real app’s sign-in, and nothing else', async () => {
+    start({ session: null });
+    expect(await screen.findByRole('heading', { name: 'Sign in first' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Go to sign-in' })).toHaveAttribute('href', '/');
+    expect(screen.queryByText('Made-up records')).toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  it('without the second factor: asked to finish signing in', async () => {
+    start({ session: session('a'), level: 'aal1' });
+    expect(await screen.findByRole('heading', { name: 'Finish signing in' })).toBeVisible();
+    expect(requests).toEqual([]);
+  });
+
+  it('the server unreachable: nothing shown, and Try again asks again', async () => {
+    const fetcher = vi.mocked(fetch);
+    fetcher.mockImplementationOnce((input) => {
+      requests.push(input instanceof Request ? input.url : input.toString());
+      return Promise.reject(new TypeError('offline'));
+    });
+    start({ session: session('a') });
+    expect(
+      await screen.findByRole('heading', { name: 'The server could not be reached' }),
+    ).toBeVisible();
+    expect(screen.queryByText('Made-up records')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Made-up records')).toBeVisible();
+  });
+});
+
+describe('the workspace', () => {
+  it('is shown to a member, asking the Worker for nothing but who is signed in', async () => {
+    start({ session: session('a') });
+    expect(await screen.findByText('Made-up records')).toBeVisible();
+    expect(requests).toEqual(['/api/v1/me']);
+  });
+
+  it('writes nothing to the browser’s storage', async () => {
+    start({ session: session('a') });
+    await screen.findByText('Made-up records');
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('has the side menu, Map in force, the other pages not built yet', async () => {
+    start({ session: session('a') });
+    const pages = await screen.findByRole('navigation', { name: 'Pages' });
+    expect(within(pages).getByRole('link', { name: 'Map' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await userEvent.click(within(pages).getByRole('button', { name: 'Wells' }));
+    expect(screen.getByRole('status')).toHaveTextContent('The Wells page is not built yet.');
+  });
+
+  it('says the map cannot be shown without a token, and keeps the rest', async () => {
+    start({ session: session('a') });
+    expect(await screen.findByText('The map cannot be shown: no map token.')).toBeVisible();
+    expect(screen.getByRole('toolbar', { name: 'Map tools' })).toBeVisible();
+  });
+
+  it('opens the map types, Light chosen first', async () => {
+    start({ session: session('a') });
+    await userEvent.click(await screen.findByRole('button', { name: 'Map type' }));
+    const types = screen.getByRole('group', { name: 'Map type' });
+    expect(within(types).getByRole('button', { name: 'Light' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await userEvent.click(within(types).getByRole('button', { name: 'Satellite' }));
+    expect(screen.queryByRole('group', { name: 'Map type' })).toBeNull();
+  });
+
+  it('Sign out empties the screen first, then ends the shared session', async () => {
+    const { fake } = start({ session: session('a') });
+    await screen.findByText('Made-up records');
+    // The account button of the side menu, and the one the top bar shows at phone width.
+    const [side] = screen.getAllByRole('button', { name: 'Your account' });
+    expect(screen.getAllByRole('button', { name: 'Your account' })).toHaveLength(2);
+    if (!side) throw new Error('no account button');
+    await userEvent.click(side);
+    expect(screen.getByText('Made Up')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('heading', { name: 'Sign in first' })).toBeVisible();
+    expect(screen.queryByText('Made-up records')).toBeNull();
+    expect(fake.raw.signOut).toHaveBeenCalledOnce();
+  });
+
+  it('a sign-out in another tab empties the screen', async () => {
+    const { fake } = start({ session: session('a') });
+    await screen.findByText('Made-up records');
+    act(() => {
+      fake.emit('SIGNED_OUT', null);
+    });
+    expect(screen.getByRole('heading', { name: 'Sign in first' })).toBeVisible();
+    expect(screen.queryByText('Made-up records')).toBeNull();
+  });
+});

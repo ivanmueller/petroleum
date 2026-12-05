@@ -52,7 +52,13 @@ export default defineConfig({
         SETUP,
         {
           name: 'desktop',
-          testMatch: ['desktop.spec.ts', 'routing.spec.ts', 'auth.spec.ts', 'team.spec.ts'],
+          testMatch: [
+            'desktop.spec.ts',
+            'routing.spec.ts',
+            'auth.spec.ts',
+            'team.spec.ts',
+            'console.spec.ts',
+          ],
           dependencies: ['setup'],
           use: {
             ...devices['Desktop Chrome'],
@@ -64,6 +70,14 @@ export default defineConfig({
           name: 'phone',
           testMatch: ['phone.spec.ts'],
           dependencies: ['setup'],
+          use: { ...devices['Pixel 7'], storageState: AUTH_STATE },
+        },
+        // The console's sign-out (F-456-4-D1-02): it ends the session the setup saved, everywhere,
+        // so it runs after every project that uses that session.
+        {
+          name: 'console-sign-out',
+          testMatch: ['console-sign-out.spec.ts'],
+          dependencies: ['desktop', 'phone'],
           use: { ...devices['Pixel 7'], storageState: AUTH_STATE },
         },
       ],

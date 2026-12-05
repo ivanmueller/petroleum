@@ -1,0 +1,607 @@
+/* The console's style sheet (F-456-4), from the frozen board
+   docs/design/console/map-workspace-1796422605-a18d.dc.html. Colours come only from the tokens'
+   custom properties (tokens.ts); sizes are "The palette"'s (docs/DESIGN_REFERENCES.md). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ground);
+  color: var(--text);
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+.quiet {
+  color: var(--text-quiet);
+}
+
+/* Pieces. */
+
+.button {
+  height: 30px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.button-main {
+  border: 0;
+  background: var(--action);
+  color: var(--action-text);
+}
+
+.ib {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ib:hover,
+.nav:hover {
+  background: var(--tint);
+}
+
+.ib[aria-pressed='true'],
+.ib[aria-expanded='true'] {
+  background: var(--pressed);
+}
+
+.ib:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.8);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.8);
+  box-shadow: var(--glass-edge);
+}
+
+.sat .glass {
+  background: var(--glass-satellite);
+}
+
+.chip {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--text-quiet);
+  white-space: nowrap;
+}
+
+.avatar {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--avatar);
+  color: var(--action-text);
+  font-size: 10px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mark-ground {
+  fill: var(--action);
+}
+
+.mark-drop {
+  fill: var(--action-text);
+}
+
+/* Before the workspace: one message and its way on. */
+
+.gate {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.gate-card {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.gate-card h1 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The frame. */
+
+.app {
+  height: 100%;
+  min-height: 640px;
+  display: flex;
+}
+
+.column {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rail {
+  position: relative;
+  width: 56px;
+  flex-shrink: 0;
+  z-index: 30;
+}
+
+.railin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 56px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  transition:
+    width 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.rail:hover .railin,
+.rail:focus-within .railin {
+  width: 216px;
+  box-shadow: var(--menu-shadow);
+}
+
+.rail:hover .railin,
+.rail:hover .lbl {
+  transition-delay: 0.35s;
+}
+
+.rail:focus-within .railin,
+.rail:focus-within .lbl {
+  transition-delay: 0s;
+}
+
+.lbl {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  white-space: nowrap;
+}
+
+.rail:hover .lbl,
+.rail:focus-within .lbl {
+  opacity: 1;
+}
+
+.rail-head {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.mark {
+  flex-shrink: 0;
+}
+
+.rail-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rail-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+}
+
+.nav {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav svg {
+  flex-shrink: 0;
+}
+
+.nav-current {
+  background: var(--tint);
+  font-weight: 600;
+}
+
+.rail-foot {
+  margin-top: auto;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.rail-foot .nav {
+  padding: 0 8px;
+}
+
+.account {
+  position: relative;
+}
+
+.account-menu {
+  position: absolute;
+  z-index: 40;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--menu-shadow);
+}
+
+.account-side .account-menu {
+  left: 0;
+  bottom: 48px;
+}
+
+.account-top .account-menu {
+  right: 0;
+  top: 36px;
+}
+
+.account-name {
+  font-weight: 600;
+}
+
+.topbar {
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 0 12px 0 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 2px;
+  max-width: 220px;
+  flex-shrink: 0;
+}
+
+.wt-mark {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--selected);
+}
+
+.wt-tab {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.wt-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unsaved {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.addtab {
+  align-self: center;
+  margin-left: 6px;
+}
+
+.srch {
+  align-self: center;
+  width: 320px;
+  min-width: 160px;
+  height: 30px;
+  flex-shrink: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 10px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--text-quiet);
+}
+
+.srch input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  outline-offset: 4px;
+}
+
+.srch input::placeholder {
+  color: var(--text-quiet);
+}
+
+.kbd {
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.topbar-end {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.phone-only {
+  display: none;
+}
+
+/* The map and what floats over it. */
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--map-land);
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.map-missing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--text-quiet);
+  text-align: center;
+}
+
+.note {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border-radius: 12px;
+  z-index: 20;
+}
+
+.note[hidden] {
+  display: none;
+}
+
+.toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 10;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--divider-on-glass);
+}
+
+.map-types {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+}
+
+.map-type {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.map-type[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.thumb {
+  width: 64px;
+  height: 44px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--divider-on-glass);
+}
+
+.map-type[aria-pressed='true'] .thumb {
+  box-shadow: 0 0 0 2px var(--selected);
+}
+
+.thumb-light {
+  background: var(--map-thumb-light);
+}
+
+.thumb-satellite {
+  background: var(--map-thumb-satellite);
+}
+
+.ctl {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  z-index: 10;
+}
+
+/* Mapbox's own credit and scale, kept, in the board's place and size. */
+.mapboxgl-ctrl-bottom-left {
+  left: 12px;
+}
+
+.mapboxgl-ctrl-bottom-left .mapboxgl-ctrl {
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .railin,
+  .lbl {
+    transition: none;
+  }
+}
+
+/* Phone width: the board hides the side menu, the tools and zoom; the account button moves to the
+   top bar (F-456-4-D1-03). Mapbox's credit stays at every width. */
+@media (max-width: 760px) {
+  .rail,
+  .ctl,
+  .srch,
+  .toolbar,
+  .tabs .addtab {
+    display: none !important;
+  }
+
+  .phone-only {
+    display: block;
+  }
+
+  .topbar {
+    gap: 8px;
+  }
+}
