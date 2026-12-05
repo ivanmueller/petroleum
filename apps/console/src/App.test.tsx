@@ -113,11 +113,14 @@ describe('the workspace', () => {
     );
     expect(within(panel).getByText('The wells are drawn once the map has loaded.')).toBeVisible();
     await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
-    expect(within(panel).getByText('Waiting for the map')).toBeVisible();
+    // The Wells row and the Township grid row (on at start, F-456-12) both wait.
+    expect(within(panel).getAllByText('Waiting for the map')).toHaveLength(2);
     const wells = within(panel).getByRole('switch', { name: 'Show Wells' });
     expect(wells).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(wells);
     expect(wells).toHaveAttribute('aria-checked', 'false');
+    // The Township grid is on at start too (F-456-12): off, no layer is shown.
+    await userEvent.click(within(panel).getByRole('switch', { name: 'Show Township grid' }));
     await userEvent.click(within(panel).getByRole('tab', { name: 'Legend' }));
     expect(within(panel).getByText('No layer is shown. Open Layers to add one.')).toBeVisible();
     await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));

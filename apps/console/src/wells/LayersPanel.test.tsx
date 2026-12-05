@@ -74,6 +74,13 @@ function Harness({
         onToggle: () => undefined,
         onRetry: () => undefined,
       }}
+      grid={{
+        state: { phase: 'off' },
+        madeUp: true,
+        on: false,
+        onToggle: () => undefined,
+        onRetry: () => undefined,
+      }}
       filters={filters}
       onFilters={(f) => {
         seen?.(f);

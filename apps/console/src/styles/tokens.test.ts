@@ -9,6 +9,10 @@ import {
   DATA_COLOURS,
   DATA_OTHER,
   GLASS_ALPHA,
+  GRID_COLOUR,
+  GRID_DASH,
+  GRID_SWATCH_EDGE,
+  GRID_WIDTH,
   LAND_SALE_COLOUR,
   LAND_SALE_DOT_EDGE,
   LAND_SALE_FILL_OPACITY,
@@ -250,5 +254,23 @@ describe('the Land sales layer’s colours (F-456-11)', () => {
     expect(contrast(hex(LAND_SALE_COLOUR), hex(LAND_SALE_DOT_EDGE))).toBeGreaterThanOrEqual(
       NON_TEXT,
     );
+  });
+});
+
+describe('the Township grid’s line (F-456-12)', () => {
+  it('is the board’s thin dashed line: light grey on the Light map, faint white on Satellite', () => {
+    expect(GRID_COLOUR.light).toBe(RAW.mapGrid);
+    expect(RAW.mapGrid).toBe('#BDC2B6');
+    expect(GRID_COLOUR.satellite).toBe('rgba(255, 255, 255, 0.35)');
+    expect(GRID_WIDTH).toBe(1);
+    expect([...GRID_DASH]).toEqual([3, 4]);
+    expect(GRID_SWATCH_EDGE).toBe(RAW.grey500);
+    expect(cssProperties()['--grid-edge']).toBe(GRID_SWATCH_EDGE);
+  });
+
+  it('stays fainter than every layer’s own line on the Light map, so it lies under them', () => {
+    const grid = contrast(hex(GRID_COLOUR.light), hex(BASE_MAP_LIGHT.land));
+    expect(grid).toBeLessThan(contrast(hex(PIPELINE_COLOUR), hex(BASE_MAP_LIGHT.land)));
+    expect(grid).toBeLessThan(contrast(hex(LAND_SALE_COLOUR), hex(BASE_MAP_LIGHT.land)));
   });
 });
