@@ -11,9 +11,10 @@ export interface MapHandle {
   zoomOut(): void;
   /**
    * Flies to a point, close enough to see the well (F-456-8, Zoom to well), in the middle of the
-   * part of the map the padding leaves free (F-456-8-R1-01).
+   * part of the map the padding leaves free (F-456-8-R1-01). Another zoom may be given (Show where
+   * I am, F-456-13); the map never zooms out for it.
    */
-  zoomTo(lon: number, lat: number, padding?: Padding): void;
+  zoomTo(lon: number, lat: number, padding?: Padding, zoom?: number): void;
   layers: LayerHost;
 }
 
@@ -80,10 +81,10 @@ export function BaseMap({
           onReady({
             zoomIn: () => m.zoomIn(),
             zoomOut: () => m.zoomOut(),
-            zoomTo: (lon, lat, padding) => {
+            zoomTo: (lon, lat, padding, zoom = WELL_ZOOM) => {
               m.flyTo({
                 center: [lon, lat],
-                zoom: Math.max(m.getZoom(), WELL_ZOOM),
+                zoom: Math.max(m.getZoom(), zoom),
                 // Mapbox would keep the padding for every later move, after the panel has gone
                 // (F-456-8-R2-01).
                 ...(padding ? { padding, retainPadding: false } : {}),

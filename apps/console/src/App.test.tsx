@@ -172,15 +172,14 @@ describe('the workspace', () => {
     expect(fake.raw.signOut).toHaveBeenCalledTimes(2);
   });
 
-  it('Show where I am never asks the browser for the position (F-456-4-R1-02)', async () => {
+  it('Show where I am asks nothing while there is no map (F-456-13)', async () => {
     const getCurrentPosition = vi.fn();
     Object.defineProperty(navigator, 'geolocation', {
       configurable: true,
       value: { getCurrentPosition },
     });
     start({ session: session('a') });
-    await userEvent.click(await screen.findByRole('button', { name: 'Show where I am' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Show where I am is not built yet.');
+    expect(await screen.findByRole('button', { name: 'Show where I am' })).toBeDisabled();
     expect(getCurrentPosition).not.toHaveBeenCalled();
   });
 

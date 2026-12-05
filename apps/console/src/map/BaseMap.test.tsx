@@ -144,6 +144,26 @@ describe('the base map', () => {
     });
   });
 
+  it('another zoom may be asked for (Show where I am, F-456-13), never further out', async () => {
+    const onReady = vi.fn();
+    const map = await drawn(onReady);
+    act(() => {
+      map.fire('load');
+    });
+    const handle = onReady.mock.lastCall?.[0] as MapHandle;
+    const padding = { top: 0, bottom: 0, left: 296, right: 0 };
+    handle.zoomTo(-113.5, 53.5, padding, 11);
+    expect(map.flyTo).toHaveBeenLastCalledWith({
+      center: [-113.5, 53.5],
+      zoom: 11,
+      padding,
+      retainPadding: false,
+    });
+    map.zoom = 14;
+    handle.zoomTo(-113.5, 53.5, undefined, 11);
+    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [-113.5, 53.5], zoom: 14 });
+  });
+
   it('the map, and the note in its place, can take focus (F-456-8-D1-05)', async () => {
     await drawn(vi.fn());
     expect(screen.getByRole('region', { name: 'Map' })).toHaveAttribute('tabindex', '-1');
