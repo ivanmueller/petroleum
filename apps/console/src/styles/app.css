@@ -1503,16 +1503,27 @@ p {
 /* At phone width the well's panel takes the Layers place, which, with the layer's editor, is
    hidden (and out of the tab order) while it is open (F-456-8-D1-04). */
 @media (max-width: 760px) {
+  /* Across the bottom, above the map tools and the credit, leaving the top of the map free for
+     Zoom to well (F-456-8-R1-01). */
   .well-panel {
     left: 8px;
     right: 8px;
-    top: 8px;
+    top: auto;
     bottom: 80px;
     width: auto;
-    max-height: none;
+    max-height: calc(100% - 152px);
   }
 
   .stage.has-well .layers-panel,
+  .stage.has-well .edit-layer {
+    display: none;
+  }
+}
+
+/* Where the layer's editor and the well's panel cannot stand side by side, the editor is hidden
+   (and out of the tab order) while a well is open (F-456-8-R1-03): it ends 596 px into the map,
+   and the well's panel takes the last 332. */
+@media (max-width: 1000px) {
   .stage.has-well .edit-layer {
     display: none;
   }

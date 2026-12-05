@@ -5,6 +5,7 @@ import { SideMenu } from './frame/SideMenu';
 import { TopBar } from './frame/TopBar';
 import { BaseMap, type MapHandle } from './map/BaseMap';
 import { mapToken, type BaseMapKind } from './map/baseMap';
+import { freePadding } from './map/padding';
 import { MapToolbar, ZoomControls } from './map/MapControls';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
@@ -80,11 +81,14 @@ export function Workspace({
     // Back to what opened the table, or to a control on show (F-456-7-D1-02): at phone width the
     // toolbar is hidden, so the panel's tab in force takes the focus; and where the layer's editor
     // has taken the panel's place, its heading (F-456-7-R1-01).
-    const tab = document.querySelector<HTMLElement>(
-      '.panel-tabs [role="tab"][aria-selected="true"]',
-    );
+    // With a well open (F-456-8-R1-02), the first tab in force that is on show, the well's panel's
+    // included, then the well's heading.
+    const tabs = [
+      ...document.querySelectorAll<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]'),
+    ];
     const editor = document.getElementById('edit-layer-title');
-    const target = [tableOpener.current, tableButton.current, tab, editor].find(isShown);
+    const well = document.getElementById('well-panel-title');
+    const target = [tableOpener.current, tableButton.current, ...tabs, editor, well].find(isShown);
     target?.focus();
   }, [tableOpen]);
   const openTable = (opener: HTMLElement | null) => {
@@ -131,17 +135,24 @@ export function Workspace({
     [wells.state, all, pick],
   );
   usePickOnMap(map?.layers ?? null, pickOnMap);
-  const closePanel = () => {
-    setPicked(null);
+  // Close: the focus moves once the panel has gone, when what it hid at phone width is back.
+  const refocusPanel = useRef(false);
+  useEffect(() => {
+    if (picked || !refocusPanel.current) return;
+    refocusPanel.current = false;
     // Back to what opened it if on show, else the map or the note in its place, else the Layers
     // panel's tab in force (F-456-8-D1-05).
     const target = [
       panelOpener.current,
       document.querySelector<HTMLElement>('.stage .map, .stage .map-missing'),
-      document.querySelector<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]'),
+      ...document.querySelectorAll<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]'),
     ].find(isShown);
     panelOpener.current = null;
     target?.focus();
+  }, [picked]);
+  const closePanel = () => {
+    refocusPanel.current = true;
+    setPicked(null);
   };
 
   const showNote = useCallback((text: string) => {
@@ -190,7 +201,17 @@ export function Workspace({
               headingRef={panelHeading}
               onZoom={() => {
                 const at = picked.row.surface;
-                if (map && at) map.zoomTo(at[0], at[1]);
+                const box = document.querySelector('.stage .map');
+                const panel = document.querySelector('.stage .well-panel');
+                if (map && at && box)
+                  map.zoomTo(
+                    at[0],
+                    at[1],
+                    freePadding(
+                      box.getBoundingClientRect(),
+                      panel?.getBoundingClientRect() ?? null,
+                    ),
+                  );
               }}
               onNotBuilt={showNote}
               onClose={closePanel}

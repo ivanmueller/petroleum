@@ -92,8 +92,13 @@ describe('what the Production tab says (F-456-8-D1-02)', () => {
     expect(productionShape(answer([], {}, null, null))).toBe('empty');
   });
 
-  it('"No production reported" when every month is a known 0', () => {
-    expect(productionShape(answer(twelve(() => 0)))).toBe('zeros');
+  it('"No production reported" when every month is a known 0 of every product', () => {
+    const none = twelve(() => 0).map((m) => ({ ...m, gas: 0 }));
+    expect(productionShape(answer(none))).toBe('zeros');
+  });
+
+  it('zero oil with gas above 0 is "no oil", not "no production" (F-456-8-R1-05)', () => {
+    expect(productionShape(answer(twelve(() => 0)))).toBe('oil-zeros');
   });
 
   it('never over a month not read, even when every row is 0', () => {

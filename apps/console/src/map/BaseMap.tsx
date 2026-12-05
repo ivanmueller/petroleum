@@ -2,14 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { Map as MapboxMap } from 'mapbox-gl';
 
 import type { LayerHost, WellsMap } from '../wells/mapLayer';
+import type { Padding } from './padding';
 import { MAP_STYLES, OPENING_VIEW, paintLight, type BaseMapKind } from './baseMap';
 
 /** What the workspace's controls and layers may do to the map. */
 export interface MapHandle {
   zoomIn(): void;
   zoomOut(): void;
-  /** Flies to a point, close enough to see the well (F-456-8, Zoom to well). */
-  zoomTo(lon: number, lat: number): void;
+  /**
+   * Flies to a point, close enough to see the well (F-456-8, Zoom to well), in the middle of the
+   * part of the map the padding leaves free (F-456-8-R1-01).
+   */
+  zoomTo(lon: number, lat: number, padding?: Padding): void;
   layers: LayerHost;
 }
 
@@ -76,8 +80,12 @@ export function BaseMap({
           onReady({
             zoomIn: () => m.zoomIn(),
             zoomOut: () => m.zoomOut(),
-            zoomTo: (lon, lat) => {
-              m.flyTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), WELL_ZOOM) });
+            zoomTo: (lon, lat, padding) => {
+              m.flyTo({
+                center: [lon, lat],
+                zoom: Math.max(m.getZoom(), WELL_ZOOM),
+                ...(padding ? { padding } : {}),
+              });
             },
             layers: {
               gl: m as unknown as WellsMap,

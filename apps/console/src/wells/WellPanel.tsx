@@ -141,31 +141,46 @@ function ProductionTab({
     );
   const { answer } = state;
   const { name, lastMonth, loadedAt } = answer.source;
+  // No load, no date: never a date made from nothing (F-456-8-R1-06).
   const dateLine =
     `${name}: ` +
-    (lastMonth ? `production to ${month(lastMonth)}, ` : '') +
-    `loaded ${dayOf(loadedAt)}` +
+    (loadedAt === null
+      ? 'not loaded'
+      : (lastMonth ? `production to ${month(lastMonth)}, ` : '') + `loaded ${dayOf(loadedAt)}`) +
     (madeUp ? ' (made up)' : '');
   const shape = productionShape(answer);
   const window = oilWindow(answer);
   const first = window[0];
   const last = window[window.length - 1];
+  const tag = preliminaryText(window);
   return (
     <>
       <p className="small quiet">{dateLine}</p>
       {shape === 'chart' ? (
         <OilChart answer={answer} />
       ) : (
-        <p className="quiet">
-          No production reported: this well is {statusWord}.
-          {shape === 'zeros' && first && last && (
-            <>
-              {' '}
-              Every month from {month(first.month)} to {month(last.month)} is 0{' '}
-              {unit(answer.units.oil)}.
-            </>
+        <>
+          {/* The months the answer calls preliminary stay marked beside the zeros (F-456-8-R1-04). */}
+          {tag && (
+            <div className="chart-head">
+              <span className="tag-preliminary">{tag}</span>
+            </div>
           )}
-        </p>
+          <p className="quiet">
+            {shape === 'oil-zeros' ? (
+              'No oil reported.'
+            ) : (
+              <>No production reported: this well is {statusWord}.</>
+            )}
+            {shape !== 'empty' && first && last && (
+              <>
+                {' '}
+                The oil of every month from {month(first.month)} to {month(last.month)} is 0{' '}
+                {unit(answer.units.oil)}.
+              </>
+            )}
+          </p>
+        </>
       )}
     </>
   );

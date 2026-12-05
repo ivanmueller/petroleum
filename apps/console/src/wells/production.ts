@@ -18,8 +18,8 @@ export interface ProductionMonth {
 export interface ProductionAnswer {
   source: {
     name: string;
-    /** When the load was written (an ISO time). */
-    loadedAt: string;
+    /** When the load was written (an ISO time), or null when nothing is loaded (F-456-8-R1-06). */
+    loadedAt: string | null;
     /** The answer's first and last month (`YYYY-MM`), or null when it holds no month. */
     firstMonth: string | null;
     lastMonth: string | null;
@@ -104,14 +104,26 @@ export function oilWindow(answer: ProductionAnswer): WindowMonth[] {
 }
 
 /**
- * What the Production tab says: the chart, "No production reported" (only when every month of the
- * window is a known 0, or the answer holds no month and none unread), or nothing known.
+ * What the Production tab says: the chart; "No production reported" (only when every month of the
+ * window is a known 0 of every product, or the answer holds no month and none unread); or, when
+ * the oil is 0 in every month but another product is not, that the oil is 0.
  */
-export function productionShape(answer: ProductionAnswer): 'chart' | 'zeros' | 'empty' {
+export function productionShape(
+  answer: ProductionAnswer,
+): 'chart' | 'zeros' | 'oil-zeros' | 'empty' {
   if (answer.months.length === 0 && answer.notRead.length === 0) return 'empty';
   const window = oilWindow(answer);
-  if (window.length > 0 && window.every((m) => m.value.kind === 'known' && m.value.oil === 0))
-    return 'zeros';
+  if (window.length > 0 && window.every((m) => m.value.kind === 'known' && m.value.oil === 0)) {
+    // Gas, water or condensate above 0 in the window: no oil, but not "no production"
+    // (F-456-8-R1-05).
+    const months = new Set(window.map((m) => m.month));
+    const other = answer.months.some(
+      (r) =>
+        months.has(r.month) &&
+        [r.gas, r.water, r.condensate].some((v) => typeof v === 'number' && v > 0),
+    );
+    return other ? 'oil-zeros' : 'zeros';
+  }
   return 'chart';
 }
 

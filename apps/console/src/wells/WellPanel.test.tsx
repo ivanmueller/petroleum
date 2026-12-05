@@ -236,12 +236,12 @@ describe('the well’s panel: Production (F-456-8)', () => {
     const { unmount } = show(picked({ row: row({ statusClass: 'suspended' }) }), source);
     await userEvent.click(screen.getByRole('tab', { name: 'Production' }));
     await act(async () => {
-      asked[0]?.resolve(production(twelve(() => 0)));
+      asked[0]?.resolve(production(twelve(() => 0).map((m) => ({ ...m, gas: 0 }))));
       await Promise.resolve();
     });
     expect(
       screen.getByText(
-        /No production reported: this well is suspended\. Every month from Nov 2025 to Oct 2026 is 0 m³\./,
+        /No production reported: this well is suspended\. The oil of every month from Nov 2025 to Oct 2026 is 0 m³\./,
       ),
     ).toBeVisible();
     expect(screen.queryByRole('img')).toBeNull();
@@ -290,6 +290,46 @@ describe('the well’s panel: Production (F-456-8)', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Production' }));
     unmount();
     expect(asked[0]?.signal.aborted).toBe(true);
+  });
+});
+
+describe('the well’s panel: zeros, preliminary months and no load (F-456-8, round 1)', () => {
+  const open = async (a: ProductionAnswer) => {
+    const { source, asked } = held();
+    show(picked({ row: row({ statusClass: 'suspended' }) }), source);
+    await userEvent.click(screen.getByRole('tab', { name: 'Production' }));
+    await act(async () => {
+      asked[0]?.resolve(a);
+      await Promise.resolve();
+    });
+  };
+
+  it('keeps the Preliminary tag beside an all-zero summary (F-456-8-R1-04)', async () => {
+    await open(
+      production(
+        twelve(() => 0).map((m) => ({ ...m, gas: 0 })),
+        { preliminary: ['2026-09', '2026-10'] },
+      ),
+    );
+    expect(screen.getByText(/No production reported/)).toBeVisible();
+    expect(screen.getByText('Last two preliminary')).toBeVisible();
+  });
+
+  it('zero oil with gas above 0 is no oil, never no production (F-456-8-R1-05)', async () => {
+    await open(production(twelve(() => 0)));
+    expect(screen.queryByText(/No production reported/)).toBeNull();
+    expect(
+      screen.getByText(
+        'No oil reported. The oil of every month from Nov 2025 to Oct 2026 is 0 m³.',
+      ),
+    ).toBeVisible();
+  });
+
+  it('an answer with no load shows no date (F-456-8-R1-06)', async () => {
+    const a = production([]);
+    await open({ ...a, source: { ...a.source, loadedAt: null } });
+    expect(screen.getByText('Made-up production: not loaded (made up)')).toBeVisible();
+    expect(screen.queryByText(/1969|1970/)).toBeNull();
   });
 });
 

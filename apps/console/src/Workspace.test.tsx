@@ -17,7 +17,12 @@ function onShow(phone: boolean) {
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (
     this: HTMLElement,
   ) {
-    const hidden = phone && this.closest('.toolbar, .layers-panel.has-editor') !== null;
+    // As the style sheet hides them at phone width, the well's panel's rule included (F-456-8).
+    const hidden =
+      phone &&
+      this.closest(
+        '.toolbar, .layers-panel.has-editor, .stage.has-well .layers-panel, .stage.has-well .edit-layer',
+      ) !== null;
     return (hidden ? [] : [new DOMRect(0, 0, 10, 10)]) as unknown as DOMRectList;
   });
 }
@@ -183,5 +188,27 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     expect(screen.getByRole('heading', { name: b.textContent })).toHaveFocus();
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(a.closest('tr')).not.toHaveAttribute('aria-current');
+  });
+
+  it('at phone width, closing the table with a well open goes to the well’s tab in force (F-456-8-R1-02)', async () => {
+    onShow(true);
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveFocus();
+  });
+
+  it('at phone width, closing the well once the table is gone goes to the map’s note, Layers back (F-456-8-D1-05)', async () => {
+    onShow(true);
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close the well' }));
+    expect(screen.getByText('The map cannot be shown: no map token.')).toHaveFocus();
+    expect(document.querySelector('.stage')).not.toHaveClass('has-well');
   });
 });
