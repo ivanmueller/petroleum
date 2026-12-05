@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Map as MapboxMap } from 'mapbox-gl';
 
-import type { LayerHost, WellsMap } from '../wells/mapLayer';
+import type { LayerHost, PickMap, WellsMap } from '../wells/mapLayer';
 import type { Padding } from './padding';
 import { MAP_STYLES, OPENING_VIEW, paintLight, type BaseMapKind } from './baseMap';
 
@@ -91,7 +91,7 @@ export function BaseMap({
             },
             layers: {
               gl: m as unknown as WellsMap,
-              pick: m,
+              pick: m as unknown as PickMap,
               isStyled: () => !gone && styled.current,
               onStyled(listener) {
                 onStyled.add(listener);

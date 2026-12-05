@@ -43,6 +43,7 @@ class FakeHost implements LayerHost {
     on: () => undefined,
     off: () => undefined,
     getCanvas: () => ({ style: { cursor: '' } }),
+    queryRenderedFeatures: () => [],
   };
   gl: WellsMap = {
     getBounds: () => ({
@@ -51,6 +52,7 @@ class FakeHost implements LayerHost {
       getEast: () => this.bounds.east,
       getNorth: () => this.bounds.north,
     }),
+    getZoom: () => 5,
     on: (_t, l) => this.moveListeners.add(l),
     off: (_t, l) => this.moveListeners.delete(l),
     hasImage: (id) => this.images.has(id),
@@ -66,7 +68,7 @@ class FakeHost implements LayerHost {
           }
         : undefined,
     addSource: (_id, s) => {
-      this.data = s.data;
+      this.data = s.data as { features: unknown[] };
     },
     getLayer: () => (this.layer ? {} : undefined),
     addLayer: (layer) => {

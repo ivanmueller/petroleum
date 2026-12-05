@@ -1603,3 +1603,13 @@ p {
     display: none;
   }
 }
+
+/* The Pipelines layer's line, in its row and its legend (F-456-10; the board: 16 × 3, rounded). */
+.pipeline-swatch {
+  width: 16px;
+  height: 3px;
+  flex-shrink: 0;
+  justify-self: center;
+  border-radius: 2px;
+  background: var(--pipeline-line);
+}

@@ -4,6 +4,7 @@
 
 import { useEffect, useRef } from 'react';
 
+import { setHover } from '../map/hover';
 import { WELLS_LAYER, type LayerEvent, type LayerHost } from './mapLayer';
 
 /** The UWI of the first well under the pointer, or null (a property that is not a string). */
@@ -25,10 +26,10 @@ export function usePickOnMap(host: LayerHost | null, onPick: (uwi: string) => vo
       if (uwi !== null) latest.current(uwi);
     };
     const enter = () => {
-      pick.getCanvas().style.cursor = 'pointer';
+      setHover(pick.getCanvas(), WELLS_LAYER, true);
     };
     const leave = () => {
-      pick.getCanvas().style.cursor = '';
+      setHover(pick.getCanvas(), WELLS_LAYER, false);
     };
     pick.on('click', WELLS_LAYER, click);
     pick.on('mouseenter', WELLS_LAYER, enter);

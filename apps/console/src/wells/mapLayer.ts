@@ -16,20 +16,25 @@ export interface WellsMap {
     getEast(): number;
     getNorth(): number;
   } | null;
+  /** The map's zoom, which chooses the pipelines' level (F-456-10). */
+  getZoom(): number;
   on(type: 'moveend', listener: () => void): unknown;
   off(type: 'moveend', listener: () => void): unknown;
   hasImage(id: string): boolean;
   addImage(id: string, image: MarkImage, options: { pixelRatio: number }): void;
   getSource(id: string): unknown;
-  addSource(id: string, source: { type: 'geojson'; data: FeatureCollection }): void;
+  addSource(id: string, source: { type: 'geojson'; data: unknown }): void;
   getLayer(id: string): unknown;
-  addLayer(layer: Record<string, unknown>): void;
+  /** `beforeId`: the layer to draw under (the pipelines under the wells, F-456-10). */
+  addLayer(layer: Record<string, unknown>, beforeId?: string): void;
   setLayoutProperty(layer: string, name: string, value: unknown): void;
 }
 
 /** A click or a pointer on the wells' layer, as Mapbox gives it: the features under the pointer. */
 export interface LayerEvent {
   features?: { properties?: Record<string, unknown> | null }[];
+  /** Where on the map's canvas, in pixels. */
+  point?: { x: number; y: number };
 }
 
 /** The part of Mapbox's map that picking a well uses (F-456-8). */
@@ -45,6 +50,11 @@ export interface PickMap {
     listener: (e: LayerEvent) => void,
   ): unknown;
   getCanvas(): { style: { cursor: string } };
+  /** The features drawn at a point, of these layers only: which thing a click picks first. */
+  queryRenderedFeatures(
+    point: { x: number; y: number },
+    options: { layers: string[] },
+  ): { properties?: Record<string, unknown> | null }[];
 }
 
 /** What the base map hands the layers once it has loaded (map/BaseMap.tsx). */

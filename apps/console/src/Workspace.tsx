@@ -8,6 +8,11 @@ import { BaseMap, type MapHandle } from './map/BaseMap';
 import { mapToken, type BaseMapKind } from './map/baseMap';
 import { freePadding } from './map/padding';
 import { MapToolbar, ZoomControls } from './map/MapControls';
+import type { PipelinesSource } from './pipelines/answer';
+import { madeUpPipelinesSource } from './pipelines/madeUp';
+import { usePickSegment } from './pipelines/pick';
+import { SegmentPanel, type PickedSegment } from './pipelines/SegmentPanel';
+import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
 import { setFilter, type WellFilter } from './wells/filters';
@@ -24,6 +29,8 @@ const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
 const WELLS: WellsSource = madeUpSource();
 /** The well's production, made up until its switch to the route, as the wells are. */
 const PRODUCTION: ProductionSource = madeUpProductionSource();
+/** The pipelines, made up until their switch to the route (F-456-10; section D first). */
+const PIPELINES: PipelinesSource = madeUpPipelinesSource();
 
 /** The widths at which the layer's editor and the well's panel share one place (app.css). */
 export const ONE_PANEL = '(max-width: 1000px)';
@@ -65,12 +72,14 @@ export function Workspace({
   mapboxToken = TOKEN,
   wellsSource = WELLS,
   productionSource = PRODUCTION,
+  pipelinesSource = PIPELINES,
 }: {
   me: Me;
   onSignOut: () => void;
   mapboxToken?: string | null;
   wellsSource?: WellsSource;
   productionSource?: ProductionSource;
+  pipelinesSource?: PipelinesSource;
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
   const [map, setMap] = useState<MapHandle | null>(null);
@@ -88,6 +97,11 @@ export function Workspace({
   // the map's later answers (the lesson of F-458); this page's memory only.
   const [picked, setPicked] = useState<PickedWell | null>(null);
   const pickedUwi = picked?.row.uwi ?? null;
+  // The Pipelines layer (F-456-10): off at start (the owner, 2026-12-05). The picked segment is held
+  // as the picked well is, until closed or replaced; the two share the panel's place, one at a time.
+  const [pipesOn, setPipesOn] = useState(false);
+  const [segment, setSegment] = useState<PickedSegment | null>(null);
+  const detailOpen = picked !== null || segment !== null;
   // Which of the well's panel and the layer's editor was opened last, kept apart from the width
   // (F-462-R2-01): true once the editor is opened with a well picked, until the editor closes or a
   // well is picked or closed. Where the two share one place (ONE_PANEL), the one opened last has
@@ -95,6 +109,7 @@ export function Workspace({
   const [editorLast, setEditorLast] = useState(false);
   const narrow = useNarrow();
   const wellAside = editorLast && narrow;
+  const pipelines = usePipelines(map?.layers ?? null, pipelinesSource, pipesOn);
   const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
@@ -120,7 +135,10 @@ export function Workspace({
     ];
     const editor = document.getElementById('edit-layer-title');
     const well = document.getElementById('well-panel-title');
-    const target = [tableOpener.current, tableButton.current, ...tabs, editor, well].find(isShown);
+    const seg = document.getElementById('segment-panel-title');
+    const target = [tableOpener.current, tableButton.current, ...tabs, editor, well, seg].find(
+      isShown,
+    );
     target?.focus();
   }, [tableOpen]);
   const openTable = (opener: HTMLElement | null) => {
@@ -143,6 +161,7 @@ export function Workspace({
     (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement | null) => {
       panelOpener.current = opener;
       setEditorLast(false);
+      setSegment(null);
       setPicked({
         row,
         source: from.source,
@@ -168,6 +187,26 @@ export function Workspace({
     [wells.state, all, pick],
   );
   usePickOnMap(map?.layers ?? null, pickOnMap);
+  // A click on a line opens only a segment among the lines held for the view (F-456-10).
+  const pickSegment = useCallback(
+    (id: number) => {
+      const held = pipelines.state.phase === 'ready' ? pipelines.state : null;
+      const line = held?.lines.find((l) => l.id === id);
+      if (!held?.load || !line) return;
+      panelOpener.current = null;
+      setEditorLast(false);
+      setPicked(null);
+      setSegment({
+        id: line.id,
+        line: line.line,
+        madeUp: pipelinesSource.madeUp,
+        load: held.load,
+      });
+      setFocusPanel((n) => n + 1);
+    },
+    [pipelines.state, pipelinesSource],
+  );
+  usePickSegment(map?.layers ?? null, pickSegment);
   // The map flies to the picked well (Zoom to well, and a well picked in the search), to the middle
   // of the part of the map the panel leaves free. Only the map moves: the base map then loads its
   // tiles as on any move (F-456-9-D1-01).
@@ -206,7 +245,7 @@ export function Workspace({
   // Close: the focus moves once the panel has gone, when what it hid at phone width is back.
   const refocusPanel = useRef(false);
   useEffect(() => {
-    if (picked || !refocusPanel.current) return;
+    if (picked || segment || !refocusPanel.current) return;
     refocusPanel.current = false;
     // Back to what opened it if on show, else the map or the note in its place, else the Layers
     // panel's tab in force (F-456-8-D1-05).
@@ -217,11 +256,12 @@ export function Workspace({
     ].find(isShown);
     panelOpener.current = null;
     target?.focus();
-  }, [picked]);
+  }, [picked, segment]);
   const closePanel = () => {
     refocusPanel.current = true;
     setEditorLast(false);
     setPicked(null);
+    setSegment(null);
   };
 
   const showNote = useCallback((text: string) => {
@@ -264,13 +304,22 @@ export function Workspace({
             />
           }
         />
-        <main className={picked && !wellAside ? 'stage has-well' : 'stage'}>
+        <main className={detailOpen && !wellAside ? 'stage has-well' : 'stage'}>
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
             state={wells.state}
             madeUp={wellsSource.madeUp}
             oilMonth={wellsSource.oilMonth}
             on={wellsOn}
+            pipelines={{
+              state: pipelines.state,
+              madeUp: pipelinesSource.madeUp,
+              on: pipesOn,
+              onToggle: () => {
+                setPipesOn((v) => !v);
+              },
+              onRetry: pipelines.retry,
+            }}
             filters={filters}
             onFilters={setFilters}
             onToggle={() => {
@@ -282,7 +331,7 @@ export function Workspace({
             onEdit={() => {
               // The editor asked for last takes the shared place where there is one (F-456-8-R2-02,
               // F-462).
-              if (picked) setEditorLast(true);
+              if (detailOpen) setEditorLast(true);
             }}
             onEditClose={() => {
               // The well's panel comes back; where it was set aside, its heading takes the focus,
@@ -302,6 +351,15 @@ export function Workspace({
               headingRef={panelHeading}
               onZoom={flyToPicked}
               onNotBuilt={showNote}
+              onClose={closePanel}
+              hidden={wellAside}
+            />
+          )}
+          {segment && (
+            <SegmentPanel
+              key={segment.id}
+              picked={segment}
+              headingRef={panelHeading}
               onClose={closePanel}
               hidden={wellAside}
             />

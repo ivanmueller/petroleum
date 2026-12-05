@@ -1,0 +1,230 @@
+// The Pipelines layer in the workspace (F-456-10), with a stand-in for the base map that keeps
+// what is drawn and fires clicks on its layers. Made-up records only.
+
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { parseMe } from './api/me';
+import type { MapHandle } from './map/BaseMap';
+import { PIPELINES_LAYER, PIPELINES_SOURCE } from './pipelines/mapLayer';
+import { FakeHost } from './pipelines/testHost';
+import { ME } from './test/fakeAuth';
+import { WELLS_LAYER } from './wells/mapLayer';
+import { MADE_UP_WELLS } from './wells/madeUp';
+import { ONE_PANEL, Workspace } from './Workspace';
+
+const host = { current: new FakeHost() };
+
+vi.mock('./map/BaseMap', async (original) => {
+  const real = await original<typeof import('./map/BaseMap')>();
+  return {
+    ...real,
+    BaseMap: ({ onReady }: { onReady: (m: MapHandle) => void }) => {
+      useEffect(() => {
+        const noop = () => undefined;
+        onReady({ zoomIn: noop, zoomOut: noop, zoomTo: noop, layers: host.current });
+      }, [onReady]);
+      return <div className="map" role="region" aria-label="Map" tabIndex={-1} />;
+    },
+  };
+});
+
+const me = parseMe(ME('a'));
+if (!me) throw new Error('the made-up account does not parse');
+
+const fetchSpy = vi.fn();
+beforeEach(() => {
+  host.current = new FakeHost();
+  host.current.bounds = { west: -120, south: 49, east: -110, north: 60 };
+  host.current.zoom = 5;
+  fetchSpy.mockReset();
+  vi.stubGlobal('fetch', fetchSpy);
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([
+    new DOMRect(0, 0, 10, 10),
+  ] as unknown as DOMRectList);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const show = () => {
+  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+};
+
+/** Switches the layer on and waits for its lines; gives the first line drawn. */
+async function switchOn() {
+  await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+  await userEvent.click(screen.getByRole('switch', { name: 'Show Pipelines' }));
+  await waitFor(() => {
+    expect(host.current.features(PIPELINES_SOURCE).length).toBeGreaterThan(0);
+  });
+  const [first] = host.current.features(PIPELINES_SOURCE) as {
+    properties: { id: number; line: string };
+  }[];
+  if (!first) throw new Error('no line drawn');
+  return first.properties;
+}
+
+const clickLine = (id: number) => {
+  act(() => {
+    host.current.fire('click', PIPELINES_LAYER, {
+      features: [{ properties: { id } }],
+      point: { x: 1, y: 1 },
+    });
+  });
+};
+
+describe('the Pipelines layer in the workspace (F-456-10)', () => {
+  it('starts off, asks nothing and draws nothing', async () => {
+    show();
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    expect(screen.getByRole('switch', { name: 'Show Pipelines' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.getByText('Hidden')).toBeVisible();
+    expect(host.current.features(PIPELINES_SOURCE)).toEqual([]);
+    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    expect(screen.queryByRole('heading', { name: 'Pipelines' })).toBeNull();
+  });
+
+  it('switched on: its lines drawn under the wells, its date in its row and its legend', async () => {
+    show();
+    await switchOn();
+    expect(host.current.order.indexOf(PIPELINES_LAYER)).toBeLessThan(
+      host.current.order.indexOf(WELLS_LAYER),
+    );
+    const date = 'File of 15 Jan 2026, loaded 16 Jan 2026 (made up)';
+    expect(screen.getAllByText(date).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    const group = screen.getByRole('heading', { name: 'Pipelines' }).parentElement;
+    if (!group) throw new Error('no legend group');
+    expect(within(group).getByText(date)).toBeVisible();
+    expect(within(group).getByText('A licensed pipeline')).toBeVisible();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('with Wells off and Pipelines on, the legend shows Pipelines and no “no layer” line', async () => {
+    show();
+    await switchOn();
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    expect(screen.getByRole('heading', { name: 'Pipelines' })).toBeVisible();
+    expect(screen.queryByText('No layer is shown. Open Layers to add one.')).toBeNull();
+  });
+
+  it('More for Pipelines: each item says it is not built yet', async () => {
+    show();
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Pipelines' }));
+    const menu = screen.getByRole('menu', { name: 'More for Pipelines' });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((m) => m.textContent),
+    ).toEqual(['Edit the layer', 'Rename', 'Zoom to the layer', 'Duplicate', 'Remove']);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Rename' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Renaming a layer is not built yet.');
+  });
+
+  it('a click on a line opens the segment, coming soon, its heading focused; Escape closes it', async () => {
+    show();
+    const line = await switchOn();
+    clickLine(line.id);
+    const panel = screen.getByRole('region', { name: line.line });
+    expect(within(panel).getByText('Coming soon.')).toBeVisible();
+    expect(within(panel).getByText('Made-up records')).toBeVisible();
+    expect(document.getElementById('segment-panel-title')).toHaveFocus();
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: line.line })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Map' })).toHaveFocus();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('a click naming a line not held opens nothing', async () => {
+    show();
+    await switchOn();
+    clickLine(999_999);
+    expect(document.getElementById('segment-panel-title')).toBeNull();
+  });
+
+  it('the segment and the well share one place: picking one closes the other', async () => {
+    show();
+    const line = await switchOn();
+    const well = MADE_UP_WELLS[0];
+    if (!well) throw new Error('no made-up well');
+    act(() => {
+      host.current.fire('click', WELLS_LAYER, { features: [{ properties: { uwi: well.uwi } }] });
+    });
+    expect(screen.getByRole('region', { name: well.uwi })).toBeVisible();
+    clickLine(line.id);
+    expect(screen.queryByRole('region', { name: well.uwi })).toBeNull();
+    expect(screen.getByRole('region', { name: line.line })).toBeVisible();
+    act(() => {
+      host.current.fire('click', WELLS_LAYER, { features: [{ properties: { uwi: well.uwi } }] });
+    });
+    expect(screen.queryByRole('region', { name: line.line })).toBeNull();
+  });
+
+  it('kept when the layer is switched off, with its load’s date, until closed (F-456-10-R1-01)', async () => {
+    show();
+    const line = await switchOn();
+    clickLine(line.id);
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Pipelines' }));
+    const panel = screen.getByRole('region', { name: line.line });
+    expect(panel).toBeVisible();
+    // Its date stays with it, the layer's row and legend no longer showing it (F-456-10-R1-01).
+    expect(
+      within(panel).getByText('File of 15 Jan 2026, loaded 16 Jan 2026 (made up)'),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Close the segment' }));
+    expect(screen.queryByRole('region', { name: line.line })).toBeNull();
+  });
+
+  it('where the editor and the panel share one place, a segment opened over the editor takes it, and Close gives it back (F-456-10-D1-03)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q === ONE_PANEL,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    show();
+    const line = await switchOn();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    expect(document.querySelector('.edit-layer')).not.toBeNull();
+    clickLine(line.id);
+    // The segment's panel is on show and the stage hides the editor (app.css, has-well).
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
+    expect(document.getElementById('segment-panel-title')).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Close the segment' }));
+    expect(document.querySelector('.stage')).not.toHaveClass('has-well');
+    expect(document.querySelector('.edit-layer')).not.toBeNull();
+  });
+
+  it('where they share one place, the editor opened over a segment sets it aside, and closing the editor brings it back focused', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q === ONE_PANEL,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    show();
+    const line = await switchOn();
+    clickLine(line.id);
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    const panel = document.querySelector('.well-panel');
+    expect(panel).toHaveAttribute('hidden');
+    expect(screen.queryByRole('button', { name: 'Close the segment' })).toBeNull();
+    expect(document.querySelector('.stage')).not.toHaveClass('has-well');
+    const editor = document.querySelector<HTMLElement>('.edit-layer');
+    if (!editor) throw new Error('no editor');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
+    expect(document.getElementById('segment-panel-title')).toHaveFocus();
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
+  });
+});

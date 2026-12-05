@@ -60,6 +60,13 @@ function Harness({
       madeUp
       oilMonth={undefined}
       on
+      pipelines={{
+        state: { phase: 'off' },
+        madeUp: true,
+        on: false,
+        onToggle: () => undefined,
+        onRetry: () => undefined,
+      }}
       filters={filters}
       onFilters={(f) => {
         seen?.(f);

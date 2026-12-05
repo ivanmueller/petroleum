@@ -1,15 +1,18 @@
 import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
+import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
 import { WELL_STATUS_COLOURS } from '../styles/tokens';
 import type { OilMonth } from './answer';
 import { oilTotal, statusCounts, topOperators } from './counts';
 import { EditLayer } from './EditLayer';
+import { LayerMenu } from './LayerMenu';
 import { applyFilters, isEmpty, type WellFilter } from './filters';
 import { count, day, month, unit } from './format';
 import { StatusMark, wellsDate } from './legendParts';
 import type { WellsState } from './useWells';
+
+export { menuPlace } from './LayerMenu';
 
 function waiting(state: WellsState): string | null {
   switch (state.phase) {
@@ -27,20 +30,17 @@ function waiting(state: WellsState): string | null {
 function Legend({
   state,
   madeUp,
-  oilMonth,
   received,
   onRetry,
 }: {
   /** With a ready answer, `wells` holds the wells the filters let through. */
   state: WellsState;
   madeUp: boolean;
-  oilMonth: OilMonth | undefined;
   /** How many wells were received for the view when the filters narrow them, else null. */
   received: number | null;
   onRetry: () => void;
 }) {
-  if (state.phase === 'off')
-    return <p className="quiet">No layer is shown. Open Layers to add one.</p>;
+  if (state.phase === 'off') return null;
   const note = waiting(state);
   return (
     <>
@@ -76,9 +76,6 @@ function Legend({
           </ul>
         )}
       </div>
-      {state.phase === 'ready' && (
-        <Figures state={state} oilMonth={oilMonth} filtered={received !== null} />
-      )}
     </>
   );
 }
@@ -157,169 +154,6 @@ function Figures({
   );
 }
 
-/** The menu after Edit the layer, in the board's order; a note for each item not built yet. */
-const MENU_ITEMS: readonly [string, string | null][] = [
-  ['Rename', 'Renaming a layer is not built yet.'],
-  ['Zoom to the layer', 'Zooming to a layer is not built yet.'],
-  ['View the data', null],
-  ['Duplicate', 'Duplicating a layer is not built yet.'],
-  ['Remove', 'Removing a layer is not built yet.'],
-];
-
-const MENU_WIDTH = 204;
-const MENU_HEIGHT = 6 * 32 + 8;
-
-/**
- * Where the menu opens, on the screen (it is fixed, so the panel's scrolling box cannot cut it):
- * beside the panel at the row, as the board draws it; where that would leave the screen (a phone),
- * under the button, or above it near the bottom.
- */
-export function menuPlace(button: HTMLElement): { left: number; top: number } {
-  const b = button.getBoundingClientRect();
-  const panel = button.closest('.layers-panel')?.getBoundingClientRect() ?? b;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  if (panel.right + 8 + MENU_WIDTH <= w - 8)
-    return { left: panel.right + 8, top: Math.max(8, Math.min(b.top - 4, h - MENU_HEIGHT - 8)) };
-  const left = Math.max(8, Math.min(b.right - MENU_WIDTH, w - MENU_WIDTH - 8));
-  const top =
-    b.bottom + 4 + MENU_HEIGHT <= h - 8 ? b.bottom + 4 : Math.max(8, b.top - 4 - MENU_HEIGHT);
-  return { left, top };
-}
-
-/** "More for Wells" and its menu (the board): Edit the layer, View the data; the rest are not
- * built yet. */
-function LayerMenu({
-  opener,
-  onEdit,
-  onViewData,
-  onNotBuilt,
-}: {
-  opener: RefObject<HTMLButtonElement | null>;
-  onEdit: () => void;
-  onViewData: () => void;
-  onNotBuilt: (text: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  // Drawn in the map's stage, outside the glass panel: its backdrop filter would hold a fixed
-  // menu inside its own scrolling box and cut it off.
-  const [host, setHost] = useState<HTMLElement | null>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const items = () => [
-    ...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []),
-  ];
-  useEffect(() => {
-    if (!open) return;
-    items()[0]?.focus();
-    const away = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!menu.current?.contains(t) && !opener.current?.contains(t)) setOpen(false);
-    };
-    // Placed once on opening, so a change of the window's size closes it rather than leave it astray.
-    const resized = () => {
-      setOpen(false);
-    };
-    document.addEventListener('pointerdown', away);
-    window.addEventListener('resize', resized);
-    return () => {
-      document.removeEventListener('pointerdown', away);
-      window.removeEventListener('resize', resized);
-    };
-  }, [open, opener]);
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) opener.current?.focus();
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    const list = items();
-    const at = list.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close(true);
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const step = e.key === 'ArrowDown' ? 1 : -1;
-      list[(at + step + list.length) % list.length]?.focus();
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault();
-      (e.key === 'Home' ? list[0] : list.at(-1))?.focus();
-    } else if (e.key === 'Tab') {
-      // The menu is drawn at the end of the stage; Tab goes back to its button, not past the map.
-      e.preventDefault();
-      close(true);
-    }
-  };
-  return (
-    <div className="layer-menu-anchor">
-      <button
-        ref={opener}
-        type="button"
-        className="ib"
-        aria-label="More for Wells"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? 'wells-menu' : undefined}
-        onClick={() => {
-          if (!open && opener.current) {
-            setAt(menuPlace(opener.current));
-            setHost(opener.current.closest<HTMLElement>('.stage') ?? document.body);
-          }
-          setOpen((v) => !v);
-        }}
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-          <circle cx="7" cy="2.5" r="1.3" />
-          <circle cx="7" cy="7" r="1.3" />
-          <circle cx="7" cy="11.5" r="1.3" />
-        </svg>
-      </button>
-      {open &&
-        host &&
-        createPortal(
-          <div
-            id="wells-menu"
-            ref={menu}
-            className="layer-menu glass"
-            style={at ?? undefined}
-            role="menu"
-            aria-label="More for Wells"
-            onKeyDown={onKeyDown}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                close(false);
-                onEdit();
-              }}
-            >
-              Edit the layer
-            </button>
-            {MENU_ITEMS.map(([name, note]) => (
-              <button
-                key={name}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className={note === null ? undefined : 'quiet'}
-                onClick={() => {
-                  close(true);
-                  if (note === null) onViewData();
-                  else onNotBuilt(note);
-                }}
-              >
-                {name}
-              </button>
-            ))}
-          </div>,
-          host,
-        )}
-    </div>
-  );
-}
-
 /** The seven status colours, as the Wells row's swatch (by status). */
 const statusSwatch = `conic-gradient(${ST37_STATUS_CLASSES.map((s, i) => {
   const step = 100 / ST37_STATUS_CLASSES.length;
@@ -335,10 +169,12 @@ function Layers({
   onEdit,
   onViewData,
   onNotBuilt,
+  pipelines,
 }: {
   state: WellsState;
   madeUp: boolean;
   on: boolean;
+  pipelines: PipelinesLayer;
   opener: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
   onEdit: () => void;
@@ -383,6 +219,7 @@ function Layers({
           onNotBuilt={onNotBuilt}
         />
       </div>
+      <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />
       <button
         type="button"
         className="add-layer"
@@ -412,11 +249,14 @@ export function LayersPanel({
   onEdit,
   onEditClose,
   onNotBuilt,
+  pipelines,
 }: {
   state: WellsState;
   madeUp: boolean;
   oilMonth: OilMonth | undefined;
   on: boolean;
+  /** The Pipelines layer (F-456-10): its state, its switch and its Try again. */
+  pipelines: PipelinesLayer;
   filters: readonly WellFilter[];
   onFilters: (next: WellFilter[]) => void;
   onToggle: () => void;
@@ -488,10 +328,16 @@ export function LayersPanel({
             <Legend
               state={legendState}
               madeUp={madeUp}
-              oilMonth={oilMonth}
               received={state.phase === 'ready' && narrowed ? state.wells.length : null}
               onRetry={onRetry}
             />
+            <PipelinesLegend layer={pipelines} />
+            {legendState.phase === 'ready' && (
+              <Figures state={legendState} oilMonth={oilMonth} filtered={narrowed} />
+            )}
+            {state.phase === 'off' && pipelines.state.phase === 'off' && (
+              <p className="quiet">No layer is shown. Open Layers to add one.</p>
+            )}
           </div>
         ) : (
           <div role="tabpanel" id="pane-layers" aria-labelledby="tab-layers" className="panel-body">
@@ -499,6 +345,7 @@ export function LayersPanel({
               state={state}
               madeUp={madeUp}
               on={on}
+              pipelines={pipelines}
               opener={opener}
               onToggle={onToggle}
               onEdit={() => {
