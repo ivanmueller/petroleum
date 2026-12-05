@@ -63,8 +63,11 @@ export const RAW = {
   thumbSatelliteWater: '#2D4757',
 } as const;
 
-/** The darkest part of the Satellite picture that the glass is checked over (a dark forest or lake). */
-export const SATELLITE_DARKEST = RAW.grey950;
+/**
+ * The darkest part of the Satellite picture that the glass is checked over: black, as the imagery
+ * has no floor (a dark forest, a lake at night; F-469-D1-01). Not a colour of the interface.
+ */
+export const SATELLITE_DARKEST = '#000000';
 
 /** Layer 2: roles. */
 export const ROLES = {
@@ -92,9 +95,20 @@ export const ROLES = {
   chartPreliminaryEdge: RAW.grey500,
 } as const;
 
-/** The glass's opacity over each base map: more opaque over the darker Satellite picture (the board). */
-export const GLASS_ALPHA = { light: 0.68, satellite: 0.88 } as const;
-export const GLASS_BLUR_PX = 22;
+/**
+ * The liquid glass (F-469; the owner, 2026-12-05): its white over each base map, 40 % on Light and
+ * 86 % over the darker Satellite picture, so quiet text and the preliminary bar's edge keep their
+ * contrast over a black picture with no blur at all (F-469-D1-01).
+ */
+export const GLASS_ALPHA = { light: 0.4, satellite: 0.86 } as const;
+export const GLASS_BLUR_PX = 16;
+/** What the glass does to the map behind it: blurred, more colour, brighter (the board). */
+export const GLASS_FILTER = `blur(${String(GLASS_BLUR_PX)}px) saturate(2.2) brightness(1.1) contrast(1.05)`;
+/**
+ * A row pressed or chosen on glass (a search result picked with the arrows, a layer menu item) is
+ * lit, white over the glass, not darkened, so its quiet text keeps 4.5:1 (F-469-D1-02).
+ */
+export const GLASS_PRESSED_ALPHA = 0.5;
 
 /** The data colours, in their order of use; "other" is for everything past the fifth. */
 export const DATA_COLOURS = [RAW.data1, RAW.data2, RAW.data3, RAW.data4, RAW.data5] as const;
@@ -197,10 +211,24 @@ export function cssProperties(): Record<string, string> {
     '--chart-preliminary-edge': ROLES.chartPreliminaryEdge,
     '--pressed': rgba(ROLES.text, 0.08),
     '--divider-on-glass': rgba(ROLES.text, 0.12),
-    '--glass': rgba(ROLES.glass, GLASS_ALPHA.light),
-    '--glass-satellite': rgba(ROLES.glass, GLASS_ALPHA.satellite),
-    '--glass-blur': `${String(GLASS_BLUR_PX)}px`,
-    '--glass-edge': `inset 0 0 0 1px ${rgba(ROLES.glass, 0.55)}, 0 0 0 1px ${rgba(ROLES.text, 0.06)}, 0 10px 30px -10px ${rgba(ROLES.text, 0.16)}`,
+    '--pressed-on-glass': rgba(ROLES.glass, GLASS_PRESSED_ALPHA),
+    // The glass: a shine from the top left (and a fainter one at the bottom right) over its white.
+    '--glass': `radial-gradient(120% 80% at 18% -10%, ${rgba(ROLES.glass, 0.55)}, ${rgba(ROLES.glass, 0)} 55%), radial-gradient(90% 60% at 100% 110%, ${rgba(ROLES.glass, 0.28)}, ${rgba(ROLES.glass, 0)} 60%), ${rgba(ROLES.glass, GLASS_ALPHA.light)}`,
+    '--glass-satellite': `radial-gradient(120% 80% at 18% -10%, ${rgba(ROLES.glass, 0.5)}, ${rgba(ROLES.glass, 0)} 55%), ${rgba(ROLES.glass, GLASS_ALPHA.satellite)}`,
+    '--glass-filter': GLASS_FILTER,
+    // Its rim (brightest at the top left and the bottom right), inner glow, hairline and lift.
+    '--glass-edge': [
+      `inset 1.5px 1.5px 0 ${rgba(ROLES.glass, 0.95)}`,
+      `inset -1px -1px 0 ${rgba(ROLES.glass, 0.45)}`,
+      `inset 0 0 22px ${rgba(ROLES.glass, 0.45)}`,
+      `inset 0 -10px 18px -12px ${rgba(ROLES.text, 0.1)}`,
+      `0 0 0 0.5px ${rgba(ROLES.text, 0.1)}`,
+      `0 4px 10px -4px ${rgba(ROLES.text, 0.14)}`,
+      `0 24px 48px -20px ${rgba(ROLES.text, 0.3)}`,
+    ].join(', '),
+    // A mask that keeps everything: only its alpha counts (the rim keeps its 1 px ring with it).
+    '--mask-fill': `linear-gradient(${ROLES.text} 0 0)`,
+    '--glass-rim': `linear-gradient(135deg, ${rgba(ROLES.glass, 1)} 0%, ${rgba(ROLES.glass, 0.15)} 35%, ${rgba(ROLES.glass, 0)} 55%, ${rgba(ROLES.glass, 0.2)} 75%, ${rgba(ROLES.glass, 0.85)} 100%)`,
     '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.text, 0.22)}`,
     '--pipeline-line': PIPELINE_COLOUR,
     '--land-sale-edge': LAND_SALE_COLOUR,
