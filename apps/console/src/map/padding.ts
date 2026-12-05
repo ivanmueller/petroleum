@@ -36,8 +36,8 @@ export function freePadding(map: Rect, panel: Rect | null): Padding {
  * The part of the map every open panel leaves free (F-456-13-D1-01): the Layers panel and the
  * layer's editor at the left, the well's panel at the right, or a panel across the bottom on a
  * phone. A panel wider than half the map pads the bottom; the narrower ones leave the map the
- * widest stretch across that none of them covers, and the padding is the rest. When that stretch is
- * narrower than LEAST_FREE, nothing is padded across and the point goes to the map's middle.
+ * widest stretch across that none of them covers, and the padding is the rest, however narrow the
+ * stretch (F-456-13-R1-01). Only when the panels cover the whole width is nothing padded across.
  */
 export function clearOfPanels(map: Rect, panels: readonly Rect[]): Padding {
   const none = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -58,7 +58,7 @@ export function clearOfPanels(map: Rect, panels: readonly Rect[]): Padding {
     if (left - from > best[1] - best[0]) best = [from, left];
     from = Math.max(from, right);
   }
-  const wide = best[1] - best[0] >= LEAST_FREE;
+  const wide = best[1] - best[0] > 0;
   return {
     top: 0,
     bottom: Math.max(0, Math.min(bottom, map.height - LEAST_FREE)),
