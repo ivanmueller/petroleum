@@ -2,10 +2,6 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
-## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-12 (word for word), to keep the item under its size
-
-**F-456-11 (in part):** the Land sales layer (F13), on made-up records in the routes' shape: its row in Layers after Wells (a square of the parcels' faint fill and dark edge, the newest sale's date and the load's, its switch, More for Land sales, none built yet), off at start, dark grey when on (the owner, 2026-12-05); far out a dot per parcel, asked for once and kept; from zoom 9 the outlines of the view, filled faintly, each piece and hole drawn; under the pipelines and the wells; its legend entry "A parcel offered" with its date. A click on a parcel, where no well or pipeline is over it, opens the shared place saying the parcel's panel is coming soon, with its contract number, its sale's date, its load's date and, for a parcel placed by its land, the warning that says so (the owner, 2026-12-05). A keyboard way to open a parcel waits for that panel (F-464).
-
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-11 (word for word), to keep the item under its size
 
 **F-456-10 (in part):** the Pipelines layer (F12), on made-up records in the route's shape: its row in Layers (a line in the layer's colour, its date, its switch, More for Pipelines with the board's items, none built yet), off at start, orange-red when on (the owner, 2026-12-05); the lines by square at the Worker's four levels, under the wells, each part drawn apart; its legend entry "A licensed pipeline" with its date. The squares of one view come from one load. A click on a line, where no well is under it, opens the well's panel's place saying the segment's panel is coming soon (the owner, 2026-12-05: drawn next, on a canvas first); nothing is asked of the segment route. A keyboard way to open a segment waits for that panel (F-464).
