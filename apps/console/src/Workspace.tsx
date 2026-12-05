@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Me } from './api/me';
 import { SideMenu } from './frame/SideMenu';
+import { Search } from './frame/Search';
 import { TopBar } from './frame/TopBar';
 import { BaseMap, type MapHandle } from './map/BaseMap';
 import { mapToken, type BaseMapKind } from './map/baseMap';
@@ -9,7 +10,7 @@ import { freePadding } from './map/padding';
 import { MapToolbar, ZoomControls } from './map/MapControls';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
-import type { WellFilter } from './wells/filters';
+import { setFilter, type WellFilter } from './wells/filters';
 import { LayersPanel } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
 import { usePickOnMap } from './wells/pick';
@@ -167,6 +168,41 @@ export function Workspace({
     [wells.state, all, pick],
   );
   usePickOnMap(map?.layers ?? null, pickOnMap);
+  // The map flies to the picked well (Zoom to well, and a well picked in the search), to the middle
+  // of the part of the map the panel leaves free. Only the map moves: the base map then loads its
+  // tiles as on any move (F-456-9-D1-01).
+  const flyToPicked = useCallback(() => {
+    const at = picked?.row.surface;
+    const box = document.querySelector('.stage .map');
+    const panel = document.querySelector('.stage .well-panel');
+    if (map && at && box)
+      map.zoomTo(
+        at[0],
+        at[1],
+        freePadding(box.getBoundingClientRect(), panel?.getBoundingClientRect() ?? null),
+      );
+  }, [map, picked]);
+  // A well picked in the search flies the map once its panel is drawn, so the panel's box is known
+  // (F-456-9). The flight waits for the map while it loads, and is dropped when the well is closed
+  // or another is picked (F-456-9-R1-01).
+  const [flyFor, setFlyFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (flyFor === null) return;
+    if (pickedUwi !== flyFor) {
+      setFlyFor(null);
+      return;
+    }
+    if (!map) return;
+    setFlyFor(null);
+    flyToPicked();
+  }, [flyFor, pickedUwi, map, flyToPicked]);
+  const pickFromSearch = useCallback(
+    (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement | null) => {
+      pick(row, from, opener);
+      setFlyFor(row.uwi);
+    },
+    [pick],
+  );
   // Close: the focus moves once the panel has gone, when what it hid at phone width is back.
   const refocusPanel = useRef(false);
   useEffect(() => {
@@ -206,7 +242,28 @@ export function Workspace({
     <div className={kind === 'satellite' ? 'app sat' : 'app'}>
       <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
       <div className="column">
-        <TopBar me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
+        <TopBar
+          me={me}
+          onSignOut={onSignOut}
+          onNotBuilt={showNote}
+          search={
+            <Search
+              layer={all}
+              madeUp={wellsSource.madeUp}
+              filters={filters}
+              on={wellsOn}
+              mapMissing={!mapboxToken || mapFailed}
+              onPickWell={pickFromSearch}
+              onPickOperator={(name) => {
+                // The Wells layer shows that operator's wells only (F-456-6's operator filter), its
+                // other filters kept; switched on if it was off, since the person asked to see them.
+                setFilters((f) => setFilter(f, { kind: 'operator', values: [name] }));
+                setWellsOn(true);
+                showNote(`Wells filtered to the operator ${name}`);
+              }}
+            />
+          }
+        />
         <main className={picked && !wellAside ? 'stage has-well' : 'stage'}>
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
@@ -243,20 +300,7 @@ export function Workspace({
               canZoom={!!map && picked.row.surface !== null}
               zoomReason={!map ? 'The map cannot be shown' : 'This well has no location on the map'}
               headingRef={panelHeading}
-              onZoom={() => {
-                const at = picked.row.surface;
-                const box = document.querySelector('.stage .map');
-                const panel = document.querySelector('.stage .well-panel');
-                if (map && at && box)
-                  map.zoomTo(
-                    at[0],
-                    at[1],
-                    freePadding(
-                      box.getBoundingClientRect(),
-                      panel?.getBoundingClientRect() ?? null,
-                    ),
-                  );
-              }}
+              onZoom={flyToPicked}
               onNotBuilt={showNote}
               onClose={closePanel}
               hidden={wellAside}
