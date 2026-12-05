@@ -90,12 +90,10 @@ Each is answered in the app's made-up records only after the owner's choice belo
 - They are served with the app, open to anyone, which is allowed because none is real (`AGENTS.md`, rule 3).
 - A layer reads either the made-up records or its route, never both at once.
 
-## 6. Open, for the owner
+## 6. The owner's answers (2026-12-05)
 
-Nothing these concern is built until the owner answers; each answer is recorded here and in F-456's item file.
-
-1. G1, the oil of each well for one month (the table's column, the legend's total): build a route for it (high risk, section B), or leave the column out of the real layer for now? Recommended: build it after the wells layer is real.
-2. G2, statuses: show the AER's seven as the Worker classifies them (recommended), or fold them into the board's five, and how?
-3. G4, the search: what should it find first? Recommended: wells by UWI or licence, and operators, from data already loaded; place names later, with section H.
-4. G5, workspaces: kept on the server for the owner's account (recommended; a migration, with the owner's approval), or only in the open page, lost on reload, until then?
-5. The demo on the web: behind the same sign-in as the real app (recommended, so the sign-in is checked too), or open to anyone with the address?
+1. **G1, the oil of each well for one month:** the made-up records keep the column and the total exactly as the board shows them; on real data they wait for a route of their own, a feature to build (`docs/FRONT_END_FEATURES.md`, B-1), and are left out until it exists.
+2. **G2, statuses:** the AER's seven, as the Worker classifies them; the board's five made-up groups are replaced in the build.
+3. **G4, the search:** wells by UWI or licence, and operators, from the data loaded, first; place names later, with section H (B-3).
+4. **G5, workspaces:** kept on the server for the person's account, a feature to build (B-4); until then they live in the open page.
+5. **The demo on the web:** behind the same sign-in as the real app.
