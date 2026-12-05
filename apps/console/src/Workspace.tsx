@@ -27,6 +27,27 @@ const PRODUCTION: ProductionSource = madeUpProductionSource();
 /** The widths at which the layer's editor and the well's panel share one place (app.css). */
 export const ONE_PANEL = '(max-width: 1000px)';
 
+/** Whether the window is at a width where the editor and the well's panel share one place. */
+export function useNarrow(): boolean {
+  const query = useMemo(
+    () => (typeof window.matchMedia === 'function' ? window.matchMedia(ONE_PANEL) : null),
+    [],
+  );
+  const [narrow, setNarrow] = useState(() => query?.matches ?? false);
+  useEffect(() => {
+    if (!query) return;
+    const follow = () => {
+      setNarrow(query.matches);
+    };
+    follow();
+    query.addEventListener('change', follow);
+    return () => {
+      query.removeEventListener('change', follow);
+    };
+  }, [query]);
+  return narrow;
+}
+
 /** Is the element on show, so that focus can go to it (a control hidden at phone width is not)? */
 export function isShown(el: HTMLElement | null | undefined): el is HTMLElement {
   return !!el && el.isConnected && el.getClientRects().length > 0;
@@ -66,6 +87,13 @@ export function Workspace({
   // the map's later answers (the lesson of F-458); this page's memory only.
   const [picked, setPicked] = useState<PickedWell | null>(null);
   const pickedUwi = picked?.row.uwi ?? null;
+  // Which of the well's panel and the layer's editor was opened last, kept apart from the width
+  // (F-462-R2-01): true once the editor is opened with a well picked, until the editor closes or a
+  // well is picked or closed. Where the two share one place (ONE_PANEL), the one opened last has
+  // it, and the well's panel is set aside, its pick, mark and row kept (F-462).
+  const [editorLast, setEditorLast] = useState(false);
+  const narrow = useNarrow();
+  const wellAside = editorLast && narrow;
   const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
@@ -113,6 +141,7 @@ export function Workspace({
   const pick = useCallback(
     (row: WellRow, from: Pick<WellsAnswer, 'source'>, opener: HTMLElement | null) => {
       panelOpener.current = opener;
+      setEditorLast(false);
       setPicked({
         row,
         source: from.source,
@@ -155,6 +184,7 @@ export function Workspace({
   }, [picked]);
   const closePanel = () => {
     refocusPanel.current = true;
+    setEditorLast(false);
     setPicked(null);
   };
 
@@ -177,7 +207,7 @@ export function Workspace({
       <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
       <div className="column">
         <TopBar me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
-        <main className={picked ? 'stage has-well' : 'stage'}>
+        <main className={picked && !wellAside ? 'stage has-well' : 'stage'}>
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
           <LayersPanel
             state={wells.state}
@@ -193,11 +223,15 @@ export function Workspace({
             layerOperators={layerOperators}
             onViewData={openTable}
             onEdit={() => {
-              // Where the editor and the well's panel cannot stand side by side (the style sheet's
-              // 1,000 px), the editor asked for last takes the place: the well's panel closes
-              // (F-456-8-R2-02).
-              if (picked && 'matchMedia' in window && window.matchMedia(ONE_PANEL).matches)
-                setPicked(null);
+              // The editor asked for last takes the shared place where there is one (F-456-8-R2-02,
+              // F-462).
+              if (picked) setEditorLast(true);
+            }}
+            onEditClose={() => {
+              // The well's panel comes back; where it was set aside, its heading takes the focus,
+              // after the Layers panel has put it on More for Wells (F-462).
+              if (wellAside) setFocusPanel((n) => n + 1);
+              setEditorLast(false);
             }}
             onNotBuilt={showNote}
           />
@@ -225,6 +259,7 @@ export function Workspace({
               }}
               onNotBuilt={showNote}
               onClose={closePanel}
+              hidden={wellAside}
             />
           )}
           <p className="note glass" role="status" hidden={note === null}>

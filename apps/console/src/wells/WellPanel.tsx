@@ -195,6 +195,7 @@ export function WellPanel({
   onZoom,
   onNotBuilt,
   onClose,
+  hidden = false,
 }: {
   picked: PickedWell;
   production: ProductionSource;
@@ -206,6 +207,11 @@ export function WellPanel({
   onZoom: () => void;
   onNotBuilt: (text: string) => void;
   onClose: () => void;
+  /**
+   * Set aside while the layer's editor has the place they share (F-462): kept mounted, so its tab
+   * and its production answer stay, but not drawn and out of the tab order.
+   */
+  hidden?: boolean;
 }) {
   const { row, source, madeUp, oilMonth } = picked;
   const [tab, setTab] = useState<'overview' | 'production'>('overview');
@@ -270,6 +276,7 @@ export function WellPanel({
   return (
     <section
       className="well-panel glass"
+      hidden={hidden}
       aria-labelledby="well-panel-title"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {

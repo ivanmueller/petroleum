@@ -410,6 +410,7 @@ export function LayersPanel({
   layerOperators,
   onViewData,
   onEdit,
+  onEditClose,
   onNotBuilt,
 }: {
   state: WellsState;
@@ -426,6 +427,8 @@ export function LayersPanel({
   onViewData?: ((opener: HTMLElement | null) => void) | undefined;
   /** Told when the layer's editor opens (F-456-8-R2-02). */
   onEdit?: (() => void) | undefined;
+  /** Told when the layer's editor closes (F-462). */
+  onEditClose?: (() => void) | undefined;
   onNotBuilt: (text: string) => void;
 }) {
   const [tab, setTab] = useState<'legend' | 'layers'>('legend');
@@ -521,6 +524,7 @@ export function LayersPanel({
           onClose={() => {
             closed.current = true;
             setEditing(false);
+            onEditClose?.();
           }}
         />
       )}

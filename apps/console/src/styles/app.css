@@ -1356,6 +1356,12 @@ p {
   z-index: 11;
 }
 
+/* Set aside while the layer's editor has the shared place (F-462): the panel's own `display` would
+   otherwise beat the browser's rule for `hidden` (F-462-D1-01). */
+.well-panel[hidden] {
+  display: none;
+}
+
 .well-panel > * {
   /* In a short panel (a phone) the parts keep their height and the panel scrolls. */
   flex-shrink: 0;

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -212,24 +212,129 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     expect(document.querySelector('.stage')).not.toHaveClass('has-well');
   });
 
-  it('where the editor and the well cannot stand side by side, opening the editor closes the well (F-456-8-R2-02)', async () => {
+  /** A stand-in for the browser's width query: the test says when the window crosses 1,000 px. */
+  const width = {
+    narrow: true,
+    listeners: new Set<() => void>(),
+    query(q: string) {
+      return {
+        get matches() {
+          return q === ONE_PANEL && width.narrow;
+        },
+        addEventListener: (_t: string, l: () => void) => width.listeners.add(l),
+        removeEventListener: (_t: string, l: () => void) => width.listeners.delete(l),
+      };
+    },
+    set(narrow: boolean) {
+      width.narrow = narrow;
+      for (const l of [...width.listeners]) l();
+    },
+  };
+
+  /** Opens a well from the table, then the layer's editor, at a width where they share one place. */
+  const wellThenEditor = async (tab?: string) => {
     onShow(false);
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === ONE_PANEL }));
+    width.narrow = true;
+    width.listeners.clear();
+    vi.stubGlobal('matchMedia', (q: string) => width.query(q));
     show();
     const button = firstUwi();
     if (!button) throw new Error('no row');
     await userEvent.click(button);
+    if (tab) await userEvent.click(screen.getByRole('tab', { name: tab }));
     await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
-    expect(screen.queryByRole('button', { name: 'Close the well' })).toBeNull();
+    return button;
+  };
+
+  it('where the editor and the well cannot stand side by side, the editor takes the place and the pick stays (F-462)', async () => {
+    const button = await wellThenEditor();
     expect(screen.getByRole('heading', { name: 'Wells' })).toBeVisible();
+    // The panel is set aside, not closed: out of the tab order and the accessibility tree.
+    const panel = document.querySelector('.well-panel');
+    expect(panel).toHaveAttribute('hidden');
+    expect(screen.queryByRole('button', { name: 'Close the well' })).toBeNull();
+    // The stage lets the editor show; the pick, and so the row's mark, stay.
+    expect(document.querySelector('.stage')).not.toHaveClass('has-well');
+    expect(button.closest('tr')).toHaveAttribute('aria-current', 'true');
+    vi.unstubAllGlobals();
+  });
+
+  it('closing the editor brings the well’s panel back, on its tab, with its heading focused (F-462)', async () => {
+    const button = await wellThenEditor('Production');
+    const editor = document.querySelector<HTMLElement>('.edit-layer');
+    if (!editor) throw new Error('no editor');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
+    const heading = screen.getByRole('heading', { name: button.textContent });
+    expect(heading).toHaveFocus();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('tab', { name: 'Production' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
+    vi.unstubAllGlobals();
+  });
+
+  it('widening past 1,000 px with the panel aside brings it back beside the editor, and narrowing again gives the place back to the editor (F-462-R1-01, R2-01)', async () => {
+    const button = await wellThenEditor();
+    act(() => {
+      width.set(false);
+    });
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
+    expect(screen.getByRole('heading', { name: button.textContent })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Wells' })).toBeVisible();
+    act(() => {
+      width.set(true);
+    });
+    // The editor was opened last, so it keeps the place: the panel is set aside again.
+    expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
+    expect(document.querySelector('.stage')).not.toHaveClass('has-well');
+    expect(button.closest('tr')).toHaveAttribute('aria-current', 'true');
+    vi.unstubAllGlobals();
+  });
+
+  it('the well picked after the editor keeps the place across a narrow, wide, narrow resize (F-462-R2-01)', async () => {
+    await wellThenEditor();
+    const second = within(screen.getByRole('table')).getAllByRole('button')[1];
+    if (!second) throw new Error('no second row');
+    await userEvent.click(second);
+    act(() => {
+      width.set(false);
+    });
+    act(() => {
+      width.set(true);
+    });
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
+    vi.unstubAllGlobals();
+  });
+
+  it('Escape in the editor does the same (F-462)', async () => {
+    const button = await wellThenEditor();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('heading', { name: button.textContent })).toHaveFocus();
+    vi.unstubAllGlobals();
+  });
+
+  it('picking another well while the editor has the place shows that well, and the editor is set aside (F-462)', async () => {
+    await wellThenEditor();
+    const second = within(screen.getByRole('table')).getAllByRole('button')[1];
+    if (!second) throw new Error('no second row');
+    await userEvent.click(second);
+    expect(screen.getByRole('heading', { name: second.textContent })).toHaveFocus();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(document.querySelector('.stage')).toHaveClass('has-well');
     vi.unstubAllGlobals();
   });
 
   it('where they fit side by side, the well stays open beside the editor', async () => {
     onShow(false);
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    width.narrow = false;
+    width.listeners.clear();
+    vi.stubGlobal('matchMedia', (q: string) => width.query(q));
     show();
     const button = firstUwi();
     if (!button) throw new Error('no row');
