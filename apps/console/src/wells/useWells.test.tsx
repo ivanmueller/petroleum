@@ -1,0 +1,280 @@
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import type { Box, WellRow, WellsAnswer, WellsSource } from './answer';
+import { MADE_UP_SOURCE_META } from './madeUp';
+import { WELLS_SOURCE, type LayerHost, type WellsMap } from './mapLayer';
+import { mergeAnswers, useWells } from './useWells';
+
+const well = (uwi: string, lon = -114): WellRow => ({
+  uwi,
+  licenceNumber: `X${uwi}`,
+  wellName: null,
+  licensee: 'Example Energy Ltd.',
+  statusClass: 'producing',
+  spudDate: null,
+  totalDepthM: null,
+  surface: [lon, 54],
+  path: null,
+  fieldName: null,
+  poolName: null,
+});
+
+const answer = (wells: WellRow[], truncated = false): WellsAnswer => ({
+  source: MADE_UP_SOURCE_META,
+  formations: [],
+  truncated,
+  wells,
+});
+
+/** A stand-in for the map: it keeps what is written to it, and the test moves it. */
+class FakeHost implements LayerHost {
+  styled = true;
+  bounds = { west: -120, south: 49, east: -110, north: 60 };
+  moveListeners = new Set<() => void>();
+  styledListeners = new Set<() => void>();
+  images = new Set<string>();
+  data: { features: unknown[] } | null = null;
+  layer = false;
+  gl: WellsMap = {
+    getBounds: () => ({
+      getWest: () => this.bounds.west,
+      getSouth: () => this.bounds.south,
+      getEast: () => this.bounds.east,
+      getNorth: () => this.bounds.north,
+    }),
+    on: (_t, l) => this.moveListeners.add(l),
+    off: (_t, l) => this.moveListeners.delete(l),
+    hasImage: (id) => this.images.has(id),
+    addImage: (id) => {
+      this.images.add(id);
+    },
+    getSource: (id) =>
+      id === WELLS_SOURCE && this.data
+        ? {
+            setData: (d: { features: unknown[] }) => {
+              this.data = d;
+            },
+          }
+        : undefined,
+    addSource: (_id, s) => {
+      this.data = s.data;
+    },
+    getLayer: () => (this.layer ? {} : undefined),
+    addLayer: () => {
+      this.layer = true;
+    },
+  };
+  isStyled = () => this.styled;
+  onStyled(l: () => void) {
+    this.styledListeners.add(l);
+    return () => {
+      this.styledListeners.delete(l);
+    };
+  }
+  move(bounds: typeof this.bounds) {
+    this.bounds = bounds;
+    for (const l of this.moveListeners) l();
+  }
+  /** A change of map type: everything on the map goes, then the new style loads. */
+  restyle() {
+    this.styled = false;
+    this.images.clear();
+    this.data = null;
+    this.layer = false;
+  }
+  styleLoaded() {
+    this.styled = true;
+    for (const l of this.styledListeners) l();
+  }
+  drawn() {
+    return this.data?.features.length ?? 0;
+  }
+}
+
+/** A source whose answers the test releases one by one. */
+function heldSource() {
+  const asked: {
+    box: Box;
+    signal: AbortSignal;
+    resolve: (a: WellsAnswer) => void;
+    reject: (e: unknown) => void;
+  }[] = [];
+  const source: WellsSource = {
+    madeUp: true,
+    wellsInBox: (box, signal) =>
+      new Promise((resolve, reject) => {
+        asked.push({ box, signal, resolve, reject });
+      }),
+  };
+  return { source, asked };
+}
+
+const flush = () =>
+  act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+describe('what the wells layer keeps (the plan’s one rule)', () => {
+  it('without a map asks nothing', () => {
+    const { source, asked } = heldSource();
+    const { result } = renderHook(() => useWells(null, source, true));
+    expect(result.current.state.phase).toBe('no-map');
+    expect(asked).toHaveLength(0);
+  });
+
+  it('asks for the view once the map is there, and draws the answer', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { result } = renderHook(() => useWells(host, source, true));
+    expect(result.current.state.phase).toBe('loading');
+    expect(asked).toHaveLength(1);
+    asked[0]?.resolve(answer([well('a'), well('b')]));
+    await flush();
+    expect(result.current.state.phase).toBe('ready');
+    expect(host.drawn()).toBe(2);
+    expect(host.images.size).toBe(7);
+  });
+
+  it('a move clears the view before at once, and its late answer is never drawn (D1-01)', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { result } = renderHook(() => useWells(host, source, true));
+    asked[0]?.resolve(answer([well('a')]));
+    await flush();
+    expect(host.drawn()).toBe(1);
+    act(() => {
+      host.move({ west: -119, south: 50, east: -111, north: 59 });
+    });
+    expect(asked[1]).toBeDefined();
+    expect(result.current.state.phase).toBe('loading');
+    expect(host.drawn()).toBe(0);
+    // A third view while the second is pending: the second is stopped, its late answer dropped.
+    act(() => {
+      host.move({ west: -118, south: 50, east: -112, north: 59 });
+    });
+    expect(asked[1]?.signal.aborted).toBe(true);
+    asked[1]?.resolve(answer([well('old1'), well('old2')]));
+    await flush();
+    expect(result.current.state.phase).toBe('loading');
+    expect(host.drawn()).toBe(0);
+    asked[2]?.resolve(answer([well('new')]));
+    await flush();
+    expect(result.current.state).toMatchObject({ phase: 'ready', wells: [{ uwi: 'new' }] });
+  });
+
+  it('a view that gives no box clears what was shown and asks nothing', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { result } = renderHook(() => useWells(host, source, true));
+    act(() => {
+      host.move({ west: 10, south: 0, east: 10, north: 5 });
+    });
+    expect(asked[0]?.signal.aborted).toBe(true);
+    asked[0]?.resolve(answer([well('a')]));
+    await flush();
+    expect(result.current.state.phase).toBe('no-view');
+    expect(asked).toHaveLength(1);
+    expect(host.drawn()).toBe(0);
+  });
+
+  it('a view across 180° asks for both boxes and merges them, each well once (D1-02)', async () => {
+    const host = new FakeHost();
+    host.bounds = { west: 170, south: 40, east: 265, north: 65 };
+    const { source, asked } = heldSource();
+    const { result } = renderHook(() => useWells(host, source, true));
+    expect(asked.map((a) => a.box)).toEqual([
+      { west: 170, south: 40, east: 180, north: 65 },
+      { west: -180, south: 40, east: -95, north: 65 },
+    ]);
+    asked[0]?.resolve(answer([well('a', 175)]));
+    asked[1]?.resolve(answer([well('b'), well('a', 175)]));
+    await flush();
+    expect(result.current.state).toMatchObject({ phase: 'ready' });
+    expect(host.drawn()).toBe(2);
+  });
+
+  it('a failure clears the points and says so; Try again asks again', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { result } = renderHook(() => useWells(host, source, true));
+    asked[0]?.resolve(answer([well('a')]));
+    await flush();
+    act(() => {
+      host.move({ west: -119, south: 50, east: -111, north: 59 });
+    });
+    asked[1]?.reject(new Error('down'));
+    await flush();
+    expect(result.current.state.phase).toBe('failed');
+    expect(host.drawn()).toBe(0);
+    act(() => {
+      result.current.retry();
+    });
+    expect(asked).toHaveLength(3);
+  });
+
+  it('switched off: stops, drops and clears; switched on: asks afresh', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { result, rerender } = renderHook(({ on }) => useWells(host, source, on), {
+      initialProps: { on: true },
+    });
+    asked[0]?.resolve(answer([well('a')]));
+    await flush();
+    rerender({ on: false });
+    expect(result.current.state.phase).toBe('off');
+    expect(host.drawn()).toBe(0);
+    act(() => {
+      host.move({ west: -119, south: 50, east: -111, north: 59 });
+    });
+    expect(asked).toHaveLength(1);
+    rerender({ on: true });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('an answer arriving while the map type changes is drawn when the new style loads (D1-03)', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { result } = renderHook(() => useWells(host, source, true));
+    host.restyle();
+    asked[0]?.resolve(answer([well('a'), well('b')]));
+    await flush();
+    expect(result.current.state.phase).toBe('ready');
+    expect(host.drawn()).toBe(0);
+    act(() => {
+      host.styleLoaded();
+    });
+    expect(host.drawn()).toBe(2);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('unmounted (as at sign-out): the request is stopped and nothing is kept on the map', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { unmount } = renderHook(() => useWells(host, source, true));
+    asked[0]?.resolve(answer([well('a')]));
+    await flush();
+    act(() => {
+      host.move({ west: -119, south: 50, east: -111, north: 59 });
+    });
+    unmount();
+    expect(asked[1]?.signal.aborted).toBe(true);
+    expect(host.drawn()).toBe(0);
+    expect(host.moveListeners.size).toBe(0);
+    expect(host.styledListeners.size).toBe(0);
+  });
+});
+
+describe('one answer from a view’s boxes', () => {
+  it('keeps each well once and at most the limit, and says when cut', () => {
+    const many = Array.from({ length: 20_001 }, (_, i) => well(String(i)));
+    const merged = mergeAnswers([answer(many.slice(0, 15_000)), answer(many.slice(10_000))]);
+    expect(merged.wells).toHaveLength(20_000);
+    expect(merged.truncated).toBe(true);
+    expect(mergeAnswers([answer([well('a')]), answer([well('a')], true)])).toMatchObject({
+      truncated: true,
+      wells: [{ uwi: 'a' }],
+    });
+  });
+});

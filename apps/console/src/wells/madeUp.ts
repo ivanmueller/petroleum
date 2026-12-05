@@ -1,0 +1,167 @@
+// The made-up wells (F-456-5; the contract, section 5): served with the app, open to anyone, which
+// is allowed only because none is real. Generated from a fixed seed, so every load of the page
+// draws the same wells. Identifiers that cannot be real ones (F-451's rule): every UWI has section
+// 00 and meridian W0, every licence number begins with X; made-up operators, fields, dates and
+// volumes.
+
+import { ST37_STATUS_CLASSES, type St37StatusClass } from '@grain/domain';
+
+import {
+  WELLS_LIMIT,
+  type Box,
+  type OilMonth,
+  type WellRow,
+  type WellsAnswer,
+  type WellsSource,
+} from './answer';
+
+/** A small seeded generator (mulberry32): the same numbers on every load, never Math.random. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const OPERATORS = [
+  'Example Energy Ltd.',
+  'Sample Resources Inc.',
+  'Placeholder Petroleum Corp.',
+  'Demo Oil Ltd.',
+  'Fictional Gas Inc.',
+  'Mock Exploration Ltd.',
+] as const;
+const FIELDS = ['Example Lake', 'Alder Creek', 'Birchview'] as const;
+const POOLS = ['Made-up Pool A', 'Made-up Pool B'] as const;
+
+/** How often each status occurs, as on the approved board of the seven colours. */
+const WEIGHTS: Record<St37StatusClass, number> = {
+  producing: 46,
+  awaiting: 18,
+  drilling: 7,
+  inactive: 12,
+  suspended: 21,
+  abandoned: 24,
+  licensed: 15,
+};
+
+export const MADE_UP_COUNT = 200;
+
+const pad = (n: number, width: number) => String(n).padStart(width, '0');
+
+function generate(): { wells: WellRow[]; oil: Map<string, number | null> } {
+  const next = seeded(4565);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
+  const total = ST37_STATUS_CLASSES.reduce((sum, s) => sum + WEIGHTS[s], 0);
+  const status = (i: number): St37StatusClass => {
+    // The first seven are one of each, so every status is on show.
+    const first = ST37_STATUS_CLASSES[i];
+    if (first) return first;
+    let r = next() * total;
+    for (const s of ST37_STATUS_CLASSES) {
+      r -= WEIGHTS[s];
+      if (r < 0) return s;
+    }
+    return 'producing';
+  };
+  const wells: WellRow[] = [];
+  const oil = new Map<string, number | null>();
+  for (let i = 0; i < MADE_UP_COUNT; i += 1) {
+    const st = status(i);
+    const township = 1 + (i % 126);
+    const range = 1 + (Math.floor(i / 126) % 30);
+    const uwi = `100/00-00-${pad(township, 3)}-${pad(range, 2)}W0/00`;
+    const lon = -116.8 + next() * 6.5;
+    const lat = 49.3 + next() * 10.4;
+    const year = st === 'drilling' ? 2026 : 2000 + Math.floor(next() * 26);
+    const spud =
+      st === 'licensed'
+        ? null
+        : `${String(year)}-${pad(1 + Math.floor(next() * 12), 2)}-${pad(1 + Math.floor(next() * 28), 2)}`;
+    wells.push({
+      uwi,
+      licenceNumber: `X${pad(10_000 + i, 6)}`,
+      wellName: `Made-up ${pad(i + 1, 3)}`,
+      licensee: pick(OPERATORS),
+      statusClass: st,
+      spudDate: spud,
+      totalDepthM: st === 'licensed' ? null : Math.round(600 + next() * 3400),
+      surface: [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5],
+      path: null,
+      fieldName: pick(FIELDS),
+      poolName: pick(POOLS),
+    });
+    // Oil only where a well produces; one in ten of those unknown, to show an incomplete total.
+    if (st === 'producing') oil.set(uwi, next() < 0.1 ? null : Math.round(20 + next() * 480));
+  }
+  return { wells, oil };
+}
+
+const MADE_UP = generate();
+
+export const MADE_UP_WELLS: readonly WellRow[] = MADE_UP.wells;
+
+export const MADE_UP_SOURCE_META: WellsAnswer['source'] = {
+  name: 'Made-up wells',
+  loadedAt: '2026-01-16T09:30:00Z',
+  sourceDate: '2026-01-15',
+  area: null,
+  licenceSource: null,
+};
+
+export const MADE_UP_OIL_MONTH: OilMonth = {
+  month: '2026-10',
+  unit: 'm3',
+  preliminary: true,
+  loadedOn: '2026-11-30',
+  oil: MADE_UP.oil,
+};
+
+const inBox = (w: WellRow, b: Box) =>
+  w.surface !== null &&
+  w.surface[0] >= b.west &&
+  w.surface[0] <= b.east &&
+  w.surface[1] >= b.south &&
+  w.surface[1] <= b.north;
+
+function abortError(): DOMException {
+  return new DOMException('The request was stopped.', 'AbortError');
+}
+
+/** The made-up source: answers in the route's shape, a moment later, as a request would. */
+export function madeUpSource(
+  wells: readonly WellRow[] = MADE_UP_WELLS,
+  limit = WELLS_LIMIT,
+): WellsSource {
+  return {
+    madeUp: true,
+    oilMonth: MADE_UP_OIL_MONTH,
+    wellsInBox(box, signal) {
+      return new Promise((resolve, reject) => {
+        if (signal.aborted) {
+          reject(abortError());
+          return;
+        }
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(abortError());
+        };
+        const timer = setTimeout(() => {
+          signal.removeEventListener('abort', onAbort);
+          const found = wells.filter((w) => inBox(w, box));
+          resolve({
+            source: MADE_UP_SOURCE_META,
+            formations: [],
+            truncated: found.length > limit,
+            wells: found.slice(0, limit),
+          });
+        }, 0);
+        signal.addEventListener('abort', onAbort, { once: true });
+      });
+    },
+  };
+}

@@ -104,6 +104,28 @@ describe('the workspace', () => {
     expect(screen.getByRole('toolbar', { name: 'Map tools' })).toBeVisible();
   });
 
+  it('the legend and the layers: the wells wait for the map, and the Wells row switches them off (F-456-5)', async () => {
+    start({ session: session('a') });
+    const panel = await screen.findByRole('region', { name: 'Legend and layers' });
+    expect(within(panel).getByRole('tab', { name: 'Legend' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(within(panel).getByText('The wells are drawn once the map has loaded.')).toBeVisible();
+    await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
+    expect(within(panel).getByText('Waiting for the map')).toBeVisible();
+    const wells = within(panel).getByRole('switch', { name: 'Show Wells' });
+    expect(wells).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(wells);
+    expect(wells).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(within(panel).getByRole('tab', { name: 'Legend' }));
+    expect(within(panel).getByText('No layer is shown. Open Layers to add one.')).toBeVisible();
+    await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(within(panel).getByRole('button', { name: 'Add a layer' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Adding a layer is not built yet.');
+    expect(requests).toEqual(['/api/v1/me']);
+  });
+
   it('opens the map types, Light chosen first', async () => {
     start({ session: session('a') });
     await userEvent.click(await screen.findByRole('button', { name: 'Map type' }));
@@ -128,6 +150,7 @@ describe('the workspace', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(screen.getByRole('heading', { name: 'Sign in first' })).toBeVisible();
     expect(screen.queryByText('Made-up records')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Legend and layers' })).toBeNull();
     expect(fake.raw.signOut).toHaveBeenCalledOnce();
   });
 

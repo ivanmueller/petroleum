@@ -6,8 +6,14 @@ import { TopBar } from './frame/TopBar';
 import { BaseMap, type MapHandle } from './map/BaseMap';
 import { mapToken, type BaseMapKind } from './map/baseMap';
 import { MapToolbar, ZoomControls } from './map/MapControls';
+import type { WellsSource } from './wells/answer';
+import { LayersPanel } from './wells/LayersPanel';
+import { madeUpSource } from './wells/madeUp';
+import { useWells } from './wells/useWells';
 
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
+/** The wells read the made-up records until their switch to the route (the contract, section 1). */
+const WELLS: WellsSource = madeUpSource();
 
 /**
  * The map workspace (F-456; the frozen board). Drawn only for a person the account check let in
@@ -18,15 +24,19 @@ export function Workspace({
   me,
   onSignOut,
   mapboxToken = TOKEN,
+  wellsSource = WELLS,
 }: {
   me: Me;
   onSignOut: () => void;
   mapboxToken?: string | null;
+  wellsSource?: WellsSource;
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
   const [map, setMap] = useState<MapHandle | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [wellsOn, setWellsOn] = useState(true);
+  const wells = useWells(map?.layers ?? null, wellsSource, wellsOn);
 
   const showNote = useCallback((text: string) => {
     setNote(text);
@@ -49,6 +59,17 @@ export function Workspace({
         <TopBar me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
         <main className="stage">
           <BaseMap token={mapboxToken} kind={kind} onReady={setMap} />
+          <LayersPanel
+            state={wells.state}
+            madeUp={wellsSource.madeUp}
+            oilMonth={wellsSource.oilMonth}
+            on={wellsOn}
+            onToggle={() => {
+              setWellsOn((v) => !v);
+            }}
+            onRetry={wells.retry}
+            onNotBuilt={showNote}
+          />
           <p className="note glass" role="status" hidden={note === null}>
             {note}
           </p>

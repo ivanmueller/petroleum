@@ -1,6 +1,6 @@
-// Colour arithmetic for the tokens' tests (F-456-4): WCAG contrast, glass laid over a backdrop,
-// the CIEDE2000 difference, and colour blindness simulated (Machado, Oliveira and Fernandes,
-// 2009, full severity). Pure functions; nothing here is drawn.
+// Colour arithmetic for the tokens' tests (F-456-4) and the well marks (F-456-5): WCAG contrast,
+// glass laid over a backdrop, the CIEDE2000 difference, and colour blindness simulated (Machado,
+// Oliveira and Fernandes, 2009, full severity). Pure functions; nothing here is drawn.
 
 /** A colour in sRGB, each channel 0 to 255. */
 export interface Srgb {

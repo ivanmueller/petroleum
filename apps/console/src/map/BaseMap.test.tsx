@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -77,6 +79,37 @@ describe('the base map', () => {
     expect(typeof handle?.zoomIn).toBe('function');
   });
 
+  it('the layers may write to the map only while a style is loaded (F-456-5-D1-03)', async () => {
+    const onReady = vi.fn();
+    const { rerender } = render(<BaseMap token="pk.made-up" kind="light" onReady={onReady} />);
+    await vi.waitFor(() => {
+      expect(FakeMap.last).not.toBeNull();
+    });
+    const map = FakeMap.last;
+    if (!map) throw new Error('no map');
+    act(() => {
+      map.fire('style.load');
+      map.fire('load');
+    });
+    const handle = onReady.mock.lastCall?.[0] as MapHandle;
+    const styled = vi.fn();
+    const stop = handle.layers.onStyled(styled);
+    expect(handle.layers.isStyled()).toBe(true);
+    rerender(<BaseMap token="pk.made-up" kind="satellite" onReady={onReady} />);
+    expect(map.setStyle).toHaveBeenCalledOnce();
+    expect(handle.layers.isStyled()).toBe(false);
+    act(() => {
+      map.fire('style.load');
+    });
+    expect(handle.layers.isStyled()).toBe(true);
+    expect(styled).toHaveBeenCalledOnce();
+    stop();
+    act(() => {
+      map.fire('style.load');
+    });
+    expect(styled).toHaveBeenCalledOnce();
+  });
+
   it('a style refused before it loads says the map could not be loaded (F-456-4-R1-03)', async () => {
     const onReady = vi.fn();
     const map = await drawn(onReady);
@@ -114,5 +147,12 @@ describe('the base map', () => {
     });
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
     expect(map.removed).toBe(false);
+  });
+
+  it('keeps its place over Mapbox’s own style sheet, which loads after the app’s (F-456-5)', () => {
+    // Mapbox's style sheet sets .mapboxgl-map to position: relative, which left the map with no
+    // height and its credit unseen; the app's rule names both classes, so it outranks Mapbox's.
+    const css = readFileSync('src/styles/app.css', 'utf8');
+    expect(css).toMatch(/\.map\.mapboxgl-map\s*\{\s*position: absolute;\s*inset: 0;/);
   });
 });
