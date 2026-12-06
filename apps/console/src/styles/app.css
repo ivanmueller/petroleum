@@ -1890,3 +1890,11 @@ p {
   align-items: center;
   column-gap: 10px;
 }
+
+/* The zones and pools ticked under a formation that is on (F-475-5b). */
+.formation-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0 8px 24px;
+}

@@ -10,7 +10,8 @@ import type { OilMonth } from './answer';
 import { oilTotal, statusCounts, topOperators } from './counts';
 import { EditLayer } from './EditLayer';
 import { LayerMenu } from './LayerMenu';
-import { applyFilters, isEmpty, type WellFilter } from './filters';
+import type { LimitFilter } from '../formations/limit';
+import { applyFilters, isEmpty, type AppliedFilter, type WellFilter } from './filters';
 import { count, day, month, unit } from './format';
 import { StatusMark, wellsDate } from './legendParts';
 import type { LegsSummary, WellsDisplay } from './mapLayer';
@@ -35,6 +36,7 @@ function Legend({
   state,
   madeUp,
   received,
+  limited,
   onRetry,
   display,
   legs,
@@ -47,6 +49,8 @@ function Legend({
   madeUp: boolean;
   /** How many wells were received for the view when the filters narrow them, else null. */
   received: number | null;
+  /** The Formations layer's ticks limit the wells (F-475-5b). */
+  limited: boolean;
   onRetry: () => void;
 }) {
   if (state.phase === 'off') return null;
@@ -60,6 +64,9 @@ function Legend({
           <p className="small num">
             Filtered: {count(state.wells.length)} of {count(received)} wells received.
           </p>
+        )}
+        {state.phase === 'ready' && limited && (
+          <p className="small quiet">Limited to the pools and zones ticked under Formations.</p>
         )}
         {state.phase === 'ready' && received !== null && state.wells.length === 0 && (
           <p className="small quiet">No well received for this view passes the filters.</p>
@@ -300,6 +307,7 @@ export function LayersPanel({
   oilMonth,
   on,
   filters,
+  limit = null,
   onFilters,
   onToggle,
   onRetry,
@@ -332,6 +340,8 @@ export function LayersPanel({
   /** The Formations layer (F-475-5a): its state, switches and Try again. */
   formations: FormationsLayer;
   filters: readonly WellFilter[];
+  /** The limit the Formations layer's pool and zone ticks make (F-475-5b), applied after the filters. */
+  limit?: LimitFilter | null;
   onFilters: (next: WellFilter[]) => void;
   onToggle: () => void;
   onRetry: () => void;
@@ -381,11 +391,15 @@ export function LayersPanel({
   }, [editingForms]);
 
   // The legend counts what the map draws: the same function over the same wells.
-  const shown = useMemo(
-    () => (state.phase === 'ready' ? applyFilters(filters, state.wells) : []),
-    [state, filters],
+  const applied = useMemo<readonly AppliedFilter[]>(
+    () => (limit ? [...filters, limit] : filters),
+    [filters, limit],
   );
-  const narrowed = filters.some((f) => !isEmpty(f));
+  const shown = useMemo(
+    () => (state.phase === 'ready' ? applyFilters(applied, state.wells) : []),
+    [state, applied],
+  );
+  const narrowed = applied.some((f) => !isEmpty(f));
   const legendState: WellsState = state.phase === 'ready' ? { ...state, wells: shown } : state;
 
   return (
@@ -426,6 +440,7 @@ export function LayersPanel({
               state={legendState}
               madeUp={madeUp}
               received={state.phase === 'ready' && narrowed ? state.wells.length : null}
+              limited={limit !== null}
               onRetry={onRetry}
               display={display}
               legs={legs}
@@ -489,6 +504,7 @@ export function LayersPanel({
           state={state}
           madeUp={madeUp}
           filters={filters}
+          limit={limit}
           onFilters={onFilters}
           layerOperators={layerOperators}
           display={display}

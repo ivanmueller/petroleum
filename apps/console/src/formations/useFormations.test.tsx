@@ -223,4 +223,26 @@ describe('the Formations layer’s keep rule (F-475-5a)', () => {
       'ready',
     ]);
   });
+
+  it('shows nothing of the last workspace’s answers on the first render of the next (F-475-5b-D1-03)', async () => {
+    const s = setup();
+    await s.answer(0);
+    await waitFor(() => {
+      const st = s.view.result.current.state;
+      expect(st.phase === 'on' && st.items.duvernay?.phase).toBe('ready');
+    });
+    // The other workspace has the same formation on; its own answer is held back. The first render
+    // after the change already shows it pending, never the previous workspace's answer.
+    const seen: (string | undefined)[] = [];
+    s.view.rerender({ ...s.props, space: 'w2' });
+    const st = s.view.result.current.state;
+    seen.push(st.phase === 'on' ? st.items.duvernay?.phase : undefined);
+    expect(seen[0]).not.toBe('ready');
+    expect(s.asked).toHaveLength(2);
+    await s.answer(1);
+    await waitFor(() => {
+      const next = s.view.result.current.state;
+      expect(next.phase === 'on' && next.items.duvernay?.phase).toBe('ready');
+    });
+  });
 });

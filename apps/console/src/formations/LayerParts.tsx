@@ -7,7 +7,9 @@ import { FORMATION_OUTLINES } from '@grain/domain';
 
 import { LayerMenu } from '../wells/LayerMenu';
 import { FORMATION_COLOURS } from '../styles/tokens';
+import type { WellRow } from '../wells/answer';
 import type { Tone } from './answer';
+import type { FormsLimit } from './limit';
 import type { FormationsState } from './useFormations';
 
 /** What the workspace hands the Layers panel for the Formations layer. */
@@ -24,6 +26,11 @@ export interface FormationsLayer {
   onRetry: (key: string) => void;
   /** The base map's kind: the swatches use the palette the map draws with (F-475-5a-R1-01). */
   tone: Tone;
+  /** The pools and zones ticked under each formation, and their change (F-475-5b). */
+  limit: FormsLimit;
+  onLimit: (next: FormsLimit) => void;
+  /** The wells in view (counts and the pools offered are of these), or null before they load. */
+  wells: readonly WellRow[] | null;
 }
 
 /** The two lists, by where the outlines come from, with the Survey's caveat for each. */

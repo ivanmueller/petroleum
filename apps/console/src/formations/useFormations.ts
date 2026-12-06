@@ -30,6 +30,14 @@ export type FormationsState =
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 
+interface Owner {
+  host: LayerHost | null;
+  source: FormationsSource | null;
+  spaceId: string;
+}
+const NO_OWNER: Owner = { host: null, source: null, spaceId: '' };
+const NO_ITEMS: Readonly<Record<string, FormationItem>> = {};
+
 interface Session {
   asks: Map<string, AbortController>;
   answers: Map<string, FormationAnswer>;
@@ -45,7 +53,13 @@ export function useFormations(
   tone: Tone,
   spaceId: string,
 ) {
-  const [items, setItems] = useState<Readonly<Record<string, FormationItem>>>({});
+  // What is held, with the session it belongs to: after a change of workspace, source or map the
+  // first render must not show the previous session's answers while the new one is pending
+  // (F-475-5b-D1-03), so they are used only for the session that made them.
+  const [held, setHeld] = useState<{
+    owner: Owner;
+    items: Readonly<Record<string, FormationItem>>;
+  }>({ owner: NO_OWNER, items: {} });
   const [tick, setTick] = useState(0);
   const session = useRef<Session | null>(null);
   const shownKey = shown.join('\u0000');
@@ -56,19 +70,28 @@ export function useFormations(
   const wantedNow = useRef<readonly string[]>(wanted);
   wantedNow.current = wanted;
 
+  // Only what the current session made counts (the first render after a change still holds the last).
+  const items = useMemo(
+    () =>
+      held.owner.host === host && held.owner.source === source && held.owner.spaceId === spaceId
+        ? held.items
+        : NO_ITEMS,
+    [held, host, source, spaceId],
+  );
+
   // The session: one per (map, source, switch, workspace); its end drops everything.
   useEffect(() => {
     if (!live) return;
     const mine: Session = { asks: new Map(), answers: new Map(), failed: new Set() };
     session.current = mine;
-    setItems({});
+    setHeld({ owner: { host, source, spaceId }, items: {} });
     return () => {
       for (const c of mine.asks.values()) c.abort();
       mine.asks.clear();
       mine.answers.clear();
       mine.failed.clear();
       if (session.current === mine) session.current = null;
-      setItems({});
+      setHeld({ owner: NO_OWNER, items: {} });
     };
   }, [live, host, source, spaceId]);
 
@@ -86,7 +109,7 @@ export function useFormations(
             ? { phase: 'failed' }
             : { phase: 'loading' };
       }
-      setItems(next);
+      setHeld({ owner: { host, source, spaceId }, items: next });
     };
     for (const key of [...s.asks.keys(), ...s.answers.keys(), ...s.failed]) {
       if (wanted.includes(key)) continue;

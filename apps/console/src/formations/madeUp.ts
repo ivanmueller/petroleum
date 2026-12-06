@@ -7,6 +7,7 @@
 import { FORMATION_OUTLINES } from '@grain/domain';
 
 import type { FormationAnswer, FormationsSource, Point, Ring } from './answer';
+import { inRing } from './limit';
 
 function seeded(seed: number): () => number {
   let a = seed >>> 0;
@@ -68,8 +69,8 @@ function build(): Map<string, FormationAnswer> {
             round(c[0] + (t - 0.5) * rx * 1.4 * Math.cos(turn)),
             round(c[1] + (t - 0.5) * rx * 1.4 * Math.sin(turn)),
           ],
-          rx * 0.26,
-          ry * 0.5,
+          rx * 0.36,
+          ry * 0.7,
           24,
           turn,
         ),
@@ -83,8 +84,31 @@ function build(): Map<string, FormationAnswer> {
   return out;
 }
 
+let built: Map<string, FormationAnswer> | null = null;
+const made = () => (built ??= build());
+
+/**
+ * The first formation whose made-up outline holds the point (a hole is outside), or null: the
+ * made-up wells' `formation` (F-475-5b). The three with zones come first, so the layer's first
+ * formation, the Duvernay, holds wells; the rest follow in the catalogue's order.
+ */
+export function madeUpFormationAt(p: Point): string | null {
+  const order = [
+    ...FORMATION_OUTLINES.filter((f) => WITH_ZONES.has(f.key)),
+    ...FORMATION_OUTLINES.filter((f) => !WITH_ZONES.has(f.key)),
+  ];
+  for (const f of order) {
+    const polys = made().get(f.key)?.outline ?? [];
+    for (const poly of polys) {
+      const [outer, ...holes] = poly;
+      if (outer && inRing(p, outer) && !holes.some((h) => inRing(p, h))) return f.key;
+    }
+  }
+  return null;
+}
+
 export function madeUpFormationsSource(): FormationsSource {
-  const all = build();
+  const all = made();
   return {
     madeUp: true,
     formation(key, signal) {

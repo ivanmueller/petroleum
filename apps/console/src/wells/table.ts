@@ -5,7 +5,7 @@
 
 import type { OilMonth, WellRow } from './answer';
 import { drawable } from './counts';
-import { applyFilters, type WellFilter } from './filters';
+import { applyFilters, type AppliedFilter } from './filters';
 import { count } from './format';
 
 /** The most rows put into the page at once; the count always says the full number. */
@@ -33,7 +33,7 @@ export function matches(w: WellRow, query: string): boolean {
  */
 export function tableRows(
   wells: readonly WellRow[],
-  filters: readonly WellFilter[],
+  filters: readonly AppliedFilter[],
   query: string,
 ): { layer: WellRow[]; rows: WellRow[] } {
   const layer = applyFilters(filters, drawable(wells));

@@ -11,7 +11,7 @@ import { useRef, useState } from 'react';
 import { Icon, PATHS } from '../frame/icons';
 import { WELL_STATUS_COLOURS, WELL_STATUS_TAGS } from '../styles/tokens';
 import type { OilMonth, WellRow, WellsAnswer } from './answer';
-import type { WellFilter } from './filters';
+import type { AppliedFilter } from './filters';
 import { count, day, month, unit } from './format';
 import { wellsDate } from './legendParts';
 import { depthText, oilOf, oilText, QUERY_MAX, ROW_CAP, tableRows } from './table';
@@ -80,7 +80,7 @@ export function WellsTable({
   all: WellsAnswer | null;
   /** The map cannot be shown, so no view will come (F-456-7-R1-03). */
   mapMissing?: boolean;
-  filters: readonly WellFilter[];
+  filters: readonly AppliedFilter[];
   onRetry: () => void;
   onClose: () => void;
   /** The UWI of the well whose panel is open, marked in its row (F-456-8). */
