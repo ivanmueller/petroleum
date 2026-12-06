@@ -282,4 +282,42 @@ describe('an outline that is not held while the limit is on (F-484)', () => {
     expect(within(editor()).getAllByText('Could not be loaded').length).toBeGreaterThan(0);
     expect(within(editor()).queryByText('No pool among the wells in view.')).toBeNull();
   });
+
+  it('a pool kept from before shows no count while the outline is not held', async () => {
+    const real = madeUpFormationsSource();
+    let asked = 0;
+    const flaky = {
+      madeUp: true,
+      formation: (key: string, signal: AbortSignal) =>
+        (asked += 1) === 1 ? real.formation(key, signal) : Promise.reject(new Error('refused')),
+    };
+    render(
+      <Workspace
+        me={me}
+        onSignOut={() => undefined}
+        mapboxToken="pk.made-up"
+        formationsSource={flaky}
+      />,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await waitFor(() => {
+      expect(drawn()).toBe(MADE_UP_WELLS.length);
+    });
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    await userEvent.click(await limitTick());
+    const [pool] = await within(editor()).findAllByRole('checkbox', { name: /^Pool \d+/ });
+    if (!pool) throw new Error('no pool listed');
+    await userEvent.click(pool);
+    // Off and on again: the second ask is refused, the pool tick is kept without a count.
+    await userEvent.click(within(editor()).getByRole('switch', { name: 'Show Duvernay' }));
+    await userEvent.click(within(editor()).getByRole('switch', { name: 'Show Duvernay' }));
+    await waitFor(() => {
+      expect(within(editor()).getAllByText('Could not be loaded').length).toBeGreaterThan(0);
+    });
+    expect(within(editor()).getByRole('checkbox', { name: /^Pool \d+/ })).toBeChecked();
+    expect(within(editor()).queryByText(/\d+ wells/)).toBeNull();
+  });
 });

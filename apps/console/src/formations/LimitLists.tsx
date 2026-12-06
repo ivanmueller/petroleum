@@ -167,7 +167,7 @@ export function LimitLists({
                   key={p.code}
                   checked={ticks.pools.includes(p.code)}
                   label={p.name}
-                  wells={`${count(p.wells)} wells`}
+                  wells={item?.phase === 'ready' ? `${count(p.wells)} wells` : ''}
                   onChange={() => {
                     onTicks({ pools: toggle(ticks.pools, p.code) });
                   }}
