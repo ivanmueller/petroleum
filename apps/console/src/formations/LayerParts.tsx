@@ -33,17 +33,15 @@ export interface FormationsLayer {
   wells: readonly WellRow[] | null;
 }
 
-/** The two lists, by where the outlines come from, with the Survey's caveat for each. */
+/** The two lists, by where the outlines come from. */
 export const FORMATION_GROUPS = [
   {
     source: 'shale-report',
     title: 'Shale plays',
-    note: 'The areas the Alberta Geological Survey evaluated for its 2012 shale report (dataset release of 2013), not each formation’s full extent.',
   },
   {
     source: 'model',
     title: 'Other formations',
-    note: 'Where each unit of the Survey’s 3D model of Alberta (Version 4) is present. Some units join formations; the one asked for is in brackets.',
   },
 ] as const;
 
@@ -64,13 +62,11 @@ export function FormationSwatch({ k, tone }: { k: string; tone: Tone }) {
 }
 
 /**
- * The layer's date line. The made-up records say so. The files have no load date, and it says so;
- * each group's release or version, and the Survey's caveat, stay with its outlines (FORMATION_GROUPS).
+ * The layer's date line: the made-up records say so. The files show nothing here (the owner,
+ * 2026-12-06, F-483: no load-date or caveat wording on the layer).
  */
 export function formationsDate(madeUp: boolean): string {
-  return madeUp
-    ? 'Outlines and zones made up'
-    : 'Outlines kept with the app; load date not recorded';
+  return madeUp ? 'Outlines and zones made up' : '';
 }
 
 function sub(layer: FormationsLayer): string {
@@ -126,9 +122,6 @@ export function FormationsLegend({ layer }: { layer: FormationsLayer }) {
   const { state, shown } = layer;
   if (state.phase === 'off') return null;
   const items = state.phase === 'on' ? state.items : {};
-  const sources = new Set(
-    FORMATION_OUTLINES.filter((f) => shown.includes(f.key)).map((f) => f.source),
-  );
   return (
     <div className="legend-group">
       <h2>Formations</h2>
@@ -175,11 +168,6 @@ export function FormationsLegend({ layer }: { layer: FormationsLayer }) {
           );
         })}
       </ul>
-      {FORMATION_GROUPS.filter((g) => sources.has(g.source)).map((g) => (
-        <p key={g.source} className="small quiet">
-          {g.title}: {g.note}
-        </p>
-      ))}
     </div>
   );
 }

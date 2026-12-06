@@ -94,8 +94,7 @@ describe('the Formations layer in the workspace (F-475-5a)', () => {
     const group = screen.getByRole('heading', { name: 'Formations' }).parentElement;
     if (!group) throw new Error('no legend group');
     expect(within(group).getByText('Duvernay')).toBeVisible();
-    // The Survey's caveat stays with the shale plays.
-    expect(within(group).getByText(/not each formation’s full extent/)).toBeVisible();
+    expect(within(group).queryByText(/full extent/)).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
