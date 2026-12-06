@@ -153,6 +153,20 @@ describe('one rule for a mark’s paint and its hit (F-475-4-D1-01)', () => {
     expect(wellUnder(h, point)).toBe(true);
   });
 
+  it('a bottom hole is no hit at DETAIL_GONE itself, picked or not, with the setting on or off', () => {
+    const h = new FakeHost();
+    h.pick.queryRenderedFeatures = () => [
+      { properties: { uwi: 'a', status: 'producing', role: 'bottom' } },
+    ];
+    for (const display of [ON, OFF]) {
+      drawWells(h.gl, WELLS, 'a', display);
+      h.zoom = DETAIL_GONE;
+      expect(wellAt(h, point)).toBeNull();
+      h.zoom = DETAIL_GONE + 0.1;
+      expect(wellAt(h, point)).toBe('a');
+    }
+  });
+
   it('the picked well’s mark below the zoom is a hit; with the setting off every mark is', () => {
     const h = new FakeHost();
     drawWells(h.gl, WELLS, 'a', ON);

@@ -168,6 +168,8 @@ export function markIsShown(
   map: WellsMap,
   properties: Record<string, unknown> | null | undefined,
 ): boolean {
+  // A bottom hole fades in with the legs, from DETAIL_GONE (F-475-4-D1-01), shading or not.
+  if (properties?.role === 'bottom' && map.getZoom() <= DETAIL_GONE) return false;
   const now = drawn.get(map);
   if (!now?.shade) return true;
   return markShown(true, properties?.status, properties?.uwi, now.picked, map.getZoom());
