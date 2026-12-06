@@ -77,7 +77,7 @@ describe('the Formations layer on the files (F-475-5c)', () => {
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('/outlines/duvernay.geojson');
     expect(host.current.features(FORMATION_ZONES_SOURCE)).toHaveLength(0);
     expect(screen.queryByText('Outlines and zones made up')).toBeNull();
-    expect(screen.getAllByText(/not each formation’s full extent/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/load date not recorded/).length).toBeGreaterThan(0);
   });
 
   it('draws nothing of a file that is refused, and says it could not be loaded', async () => {

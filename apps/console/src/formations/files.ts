@@ -27,7 +27,8 @@ export function polygonsOf(raw: unknown): Polygon[] | null {
   const out: Polygon[] = [];
   for (const f of c.features as unknown[]) {
     const g = (f as { geometry?: { type?: unknown; coordinates?: unknown } } | null)?.geometry;
-    if (!g || !Array.isArray(g.coordinates)) return null;
+    // Each feature must bring at least one polygon: one that brings none fails the whole file.
+    if (!g || !Array.isArray(g.coordinates) || g.coordinates.length === 0) return null;
     if (g.type === 'Polygon') out.push(g.coordinates as Polygon);
     else if (g.type === 'MultiPolygon') out.push(...(g.coordinates as Polygon[]));
     else return null;
@@ -49,7 +50,11 @@ export function fileFormationsSource(
     async formation(key, signal) {
       // Only a known key becomes an address: nothing else is ever asked for.
       if (!KNOWN.has(key)) throw new Error('no such formation');
-      const res = await get(outlineUrl(key), { signal, credentials: 'same-origin' });
+      const res = await get(outlineUrl(key), {
+        signal,
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
       if (!res.ok) throw new Error(`the outline file was refused (${String(res.status)})`);
       const text = await res.text();
       if (text.length > MAX_FILE_BYTES) throw new Error('the outline file is over budget');

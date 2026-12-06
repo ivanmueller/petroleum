@@ -51,6 +51,15 @@ describe('polygonsOf', () => {
       ),
     ).toBeNull();
     expect(polygonsOf(collection({ type: 'Polygon' }))).toBeNull();
+    // A valid feature beside one that brings no polygon: the whole file is refused.
+    expect(
+      polygonsOf(
+        collection(
+          { type: 'Polygon', coordinates: [ring] },
+          { type: 'MultiPolygon', coordinates: [] },
+        ),
+      ),
+    ).toBeNull();
     expect(polygonsOf({ type: 'Feature' })).toBeNull();
     expect(polygonsOf(null)).toBeNull();
     expect(polygonsOf('x')).toBeNull();
@@ -70,6 +79,7 @@ describe('fileFormationsSource', () => {
     expect(get).toHaveBeenCalledWith(`/outlines/${key}.geojson`, {
       signal,
       credentials: 'same-origin',
+      cache: 'no-store',
     });
   });
   it('asks for nothing but a known key', async () => {
