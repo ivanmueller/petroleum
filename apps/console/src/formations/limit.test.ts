@@ -345,9 +345,15 @@ describe('a pool is a field and a pool code together (F-485)', () => {
     ]);
   });
 
+  const byUwi = (u: string): WellRow => {
+    const w = wells.find((x) => x.uwi === u);
+    if (!w) throw new Error('no well');
+    return w;
+  };
+
   it('a well with no field code or no pool code has no key and no pool to tick', () => {
-    expect(poolKey(wells[3] as WellRow)).toBeNull();
-    expect(poolKey(wells[4] as WellRow)).toBeNull();
+    expect(poolKey(byUwi('d'))).toBeNull();
+    expect(poolKey(byUwi('e'))).toBeNull();
     expect(poolKey({ fieldCode: 0, poolCode: 0 })).toBe('0:0');
     expect(poolKey({ poolCode: 1001 })).toBeNull();
   });
