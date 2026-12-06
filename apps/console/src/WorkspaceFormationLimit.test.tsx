@@ -1,14 +1,14 @@
-// The pools and zones ticked under a formation limit the wells in the workspace (F-475-5b), with a
+// The limit of the wells to a formation, its pools and zones, in the workspace (F-475-5b, F-484), with a
 // stand-in for the base map that keeps what is drawn. Made-up records only.
 
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseMe } from './api/me';
-import type { Zone } from './formations/answer';
-import { inRing } from './formations/limit';
+import type { Polygon, Zone } from './formations/answer';
+import { inOutline, inRing } from './formations/limit';
 import { madeUpFormationsSource } from './formations/madeUp';
 import type { MapHandle } from './map/BaseMap';
 import { FakeHost } from './pipelines/testHost';
@@ -53,9 +53,22 @@ afterEach(() => {
 });
 
 const drawn = () => host.current.features(WELLS_SOURCE).length;
-const duvernay = MADE_UP_WELLS.filter((w) => w.formation === 'duvernay');
+// The wells inside the made-up Duvernay's outline: a well is of a formation by where it lies.
+let duvernay: typeof MADE_UP_WELLS = [];
+beforeAll(async () => {
+  const a = (await madeUpFormationsSource().formation(
+    'duvernay',
+    new AbortController().signal,
+  )) as { outline: Polygon[] };
+  duvernay = MADE_UP_WELLS.filter((w) => w.surface && inOutline(w.surface, a.outline));
+});
+const limitTick = () =>
+  within(editor()).findByRole('checkbox', { name: 'Limit the wells to Duvernay' });
+/** The first tick of a zone or a pool, once the limit tick is on. */
 const firstTick = async (): Promise<HTMLElement> => {
-  const [first] = await within(editor()).findAllByRole('checkbox');
+  const [first] = (await within(editor()).findAllByRole('checkbox')).filter(
+    (c) => c.getAttribute('aria-label') !== 'Limit the wells to Duvernay',
+  );
   if (!first) throw new Error('nothing to tick');
   return first;
 };
@@ -88,18 +101,39 @@ const start = async () => {
   await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
   await waitFor(() => {
-    expect(
-      within(editor()).getByRole('group', { name: /Limit the wells to Duvernay/ }),
-    ).toBeVisible();
+    expect(within(editor()).getByRole('group', { name: 'Wells of Duvernay' })).toBeVisible();
   });
 };
 
-describe('the pools and zones ticked under a formation (F-475-5b)', () => {
-  it('nothing ticked limits nothing; a pool limits the wells drawn to that pool of that formation', async () => {
+describe('the limit to a formation, and the pools and zones ticked under it (F-475-5b, F-484)', () => {
+  it('the formation drawn limits nothing: the lists wait for the limit tick, and the wells outside it stay', async () => {
     await start();
     expect(drawn()).toBe(MADE_UP_WELLS.length);
-    const pools = [...new Set(duvernay.map((w) => w.poolCode))];
-    const code = pools[0];
+    expect(within(editor()).queryByText('Pools')).toBeNull();
+    expect(within(editor()).queryByRole('checkbox', { name: /^Pool / })).toBeNull();
+    expect(duvernay.length).toBeGreaterThan(0);
+    expect(duvernay.length).toBeLessThan(MADE_UP_WELLS.length);
+    // The tick limits the wells to those inside the outline, found by where they lie.
+    await userEvent.click(await limitTick());
+    await waitFor(() => {
+      expect(drawn()).toBe(duvernay.length);
+    });
+    expect(within(editor()).getByText('Pools')).toBeVisible();
+    // Off again: every well is back, the lists are gone.
+    await userEvent.click(await limitTick());
+    await waitFor(() => {
+      expect(drawn()).toBe(MADE_UP_WELLS.length);
+    });
+    expect(within(editor()).queryByText('Pools')).toBeNull();
+  });
+
+  it('with the limit on, the pools listed are those of the wells inside; a pool limits to it, and Show all restores', async () => {
+    await start();
+    await userEvent.click(await limitTick());
+    await waitFor(() => {
+      expect(drawn()).toBe(duvernay.length);
+    });
+    const code = duvernay.find((w) => w.poolCode !== null)?.poolCode;
     if (code === undefined || code === null) throw new Error('no pool among the made-up wells');
     const mine = duvernay.filter((w) => w.poolCode === code);
     await userEvent.click(
@@ -109,17 +143,16 @@ describe('the pools and zones ticked under a formation (F-475-5b)', () => {
       expect(drawn()).toBe(mine.length);
     });
     expect(fetchSpy).not.toHaveBeenCalled();
-    // Show all, under Pools, restores every well.
-    const pool = within(editor()).getByRole('group', { name: /Limit the wells to Duvernay/ });
-    // Only the pools are ticked, so the one "Show all" is the pools'.
-    await userEvent.click(within(pool).getByRole('button', { name: 'Show all' }));
+    const group = within(editor()).getByRole('group', { name: 'Wells of Duvernay' });
+    await userEvent.click(within(group).getByRole('button', { name: 'Show all' }));
     await waitFor(() => {
-      expect(drawn()).toBe(MADE_UP_WELLS.length);
+      expect(drawn()).toBe(duvernay.length);
     });
   });
 
   it('a zone limits the wells to the formation’s wells inside its ring, and the count it shows is that number', async () => {
     await start();
+    await userEvent.click(await limitTick());
     const zones = await zonesOfDuvernay();
     const first = zones.findIndex((z) =>
       duvernay.some((w) => w.surface && inRing(w.surface, z.ring)),
@@ -141,6 +174,7 @@ describe('the pools and zones ticked under a formation (F-475-5b)', () => {
 
   it('the formation switched off, or the layer off, lifts the limit; switched on again brings it back', async () => {
     await start();
+    await userEvent.click(await limitTick());
     const zones = await zonesOfDuvernay();
     const zone = zones.find((z) => duvernay.some((w) => w.surface && inRing(w.surface, z.ring)));
     if (!zone) throw new Error('no zone');
@@ -164,6 +198,7 @@ describe('the pools and zones ticked under a formation (F-475-5b)', () => {
 
   it('a new workspace has no ticks; the first keeps its own', async () => {
     await start();
+    await userEvent.click(await limitTick());
     await userEvent.click(await firstTick());
     await waitFor(() => {
       expect(drawn()).toBeLessThan(MADE_UP_WELLS.length);
@@ -185,6 +220,7 @@ describe('the pools and zones ticked under a formation (F-475-5b)', () => {
 
   it('marks the workspace not saved when a tick changes', async () => {
     await start();
+    await userEvent.click(await limitTick());
     const save = () => screen.getByRole('button', { name: /^Save/ });
     await userEvent.click(save());
     expect(save()).toHaveTextContent('Saved');
@@ -194,6 +230,7 @@ describe('the pools and zones ticked under a formation (F-475-5b)', () => {
 
   it('Show all keeps the focus in the editor, so Escape still closes it (F-475-5b-R1-02)', async () => {
     await start();
+    await userEvent.click(await limitTick());
     await userEvent.click(await firstTick());
     await userEvent.click(within(editor()).getByRole('button', { name: 'Show all' }));
     expect(editor()).toContainElement(document.activeElement as HTMLElement);
@@ -216,5 +253,71 @@ describe('the pools and zones ticked under a formation (F-475-5b)', () => {
     expect(within(editor()).queryByText('Loading zones…')).toBeNull();
     expect(within(editor()).queryByRole('checkbox')).toBeNull();
     expect(within(editor()).getByText(/Formations is off/)).toBeVisible();
+  });
+});
+
+describe('an outline that is not held while the limit is on (F-484)', () => {
+  it('limits to no well and says so beside the formation, not that no pool was found', async () => {
+    const failing = { madeUp: true, formation: () => Promise.reject(new Error('refused')) };
+    render(
+      <Workspace
+        me={me}
+        onSignOut={() => undefined}
+        mapboxToken="pk.made-up"
+        formationsSource={failing}
+      />,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await waitFor(() => {
+      expect(drawn()).toBe(MADE_UP_WELLS.length);
+    });
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    await userEvent.click(await limitTick());
+    await waitFor(() => {
+      expect(drawn()).toBe(0);
+    });
+    expect(within(editor()).getAllByText('Could not be loaded').length).toBeGreaterThan(0);
+    expect(within(editor()).queryByText('No pool among the wells in view.')).toBeNull();
+  });
+
+  it('a pool kept from before shows no count while the outline is not held', async () => {
+    const real = madeUpFormationsSource();
+    let asked = 0;
+    const flaky = {
+      madeUp: true,
+      formation: (key: string, signal: AbortSignal) =>
+        (asked += 1) === 1 ? real.formation(key, signal) : Promise.reject(new Error('refused')),
+    };
+    render(
+      <Workspace
+        me={me}
+        onSignOut={() => undefined}
+        mapboxToken="pk.made-up"
+        formationsSource={flaky}
+      />,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await waitFor(() => {
+      expect(drawn()).toBe(MADE_UP_WELLS.length);
+    });
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    await userEvent.click(await limitTick());
+    const [pool] = await within(editor()).findAllByRole('checkbox', { name: /^Pool \d+/ });
+    if (!pool) throw new Error('no pool listed');
+    await userEvent.click(pool);
+    // Off and on again: the second ask is refused, the pool tick is kept without a count.
+    await userEvent.click(within(editor()).getByRole('switch', { name: 'Show Duvernay' }));
+    await userEvent.click(within(editor()).getByRole('switch', { name: 'Show Duvernay' }));
+    await waitFor(() => {
+      expect(within(editor()).getAllByText('Could not be loaded').length).toBeGreaterThan(0);
+    });
+    expect(within(editor()).getByRole('checkbox', { name: /^Pool \d+/ })).toBeChecked();
+    expect(within(editor()).queryByText(/\d+ wells/)).toBeNull();
   });
 });

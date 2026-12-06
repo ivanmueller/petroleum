@@ -66,7 +66,7 @@ function Legend({
           </p>
         )}
         {state.phase === 'ready' && limited && (
-          <p className="small quiet">Limited to the pools and zones ticked under Formations.</p>
+          <p className="small quiet">Limited to a formation under Formations.</p>
         )}
         {state.phase === 'ready' && received !== null && state.wells.length === 0 && (
           <p className="small quiet">No well received for this view passes the filters.</p>
