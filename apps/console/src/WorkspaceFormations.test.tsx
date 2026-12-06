@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseMe } from './api/me';
+import { madeUpFormationsSource } from './formations/madeUp';
 import { FORMATION_ZONES_SOURCE, FORMATIONS_SOURCE } from './formations/mapLayer';
 import type { MapHandle } from './map/BaseMap';
 import { FakeHost } from './pipelines/testHost';
@@ -47,7 +48,14 @@ afterEach(() => {
 });
 
 const show = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+  render(
+    <Workspace
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken="pk.made-up"
+      formationsSource={madeUpFormationsSource()}
+    />,
+  );
 };
 const layersTab = () => userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
 const editor = () => screen.getByRole('region', { name: 'Formations' });

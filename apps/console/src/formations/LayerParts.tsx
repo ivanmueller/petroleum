@@ -63,9 +63,15 @@ export function FormationSwatch({ k, tone }: { k: string; tone: Tone }) {
   );
 }
 
-/** The layer's date line. The made-up records say so; a real source's own dates are 5c's. */
+/**
+ * The layer's date line. The made-up records say so. The files have no load date: they are kept
+ * with the app, and the Survey's caveat stays with them (the report's areas and the model's
+ * extents are not each formation's full extent).
+ */
 export function formationsDate(madeUp: boolean): string {
-  return madeUp ? 'Outlines and zones made up' : '';
+  return madeUp
+    ? 'Outlines and zones made up'
+    : 'Outlines kept with the app, not each formation’s full extent';
 }
 
 function sub(layer: FormationsLayer): string {
