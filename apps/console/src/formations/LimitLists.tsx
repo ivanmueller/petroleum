@@ -3,7 +3,7 @@
 // A zone has a count and a place, never a name (G8), so it is "Zone 1, 2 …". Nothing here asks for
 // anything.
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { count } from '../wells/format';
 import type { FormationItem } from './useFormations';
@@ -76,6 +76,9 @@ export function LimitLists({
   pools: readonly PoolOption[] | null;
   onTicks: (change: Partial<FormationTicks>) => void;
 }) {
+  // "Show all" unmounts the button that was focused: the group takes the focus, so the editor still
+  // hears Escape (F-475-5b-R1-02).
+  const group = useRef<HTMLDivElement>(null);
   const zones = item?.phase === 'ready' ? item.answer.zones : null;
   const nothing =
     item?.phase === 'failed'
@@ -88,12 +91,19 @@ export function LimitLists({
             : null
         : 'Loading zones…';
   return (
-    <div className="formation-limit" role="group" aria-label={`Limit the wells to ${name}`}>
+    <div
+      ref={group}
+      tabIndex={-1}
+      className="formation-limit"
+      role="group"
+      aria-label={`Limit the wells to ${name}`}
+    >
       <Head
         title="Zones"
         note="Where its drilled wells cluster"
         any={ticks.zones.length > 0}
         onAll={() => {
+          group.current?.focus();
           onTicks({ zones: [] });
         }}
       />
@@ -124,6 +134,7 @@ export function LimitLists({
         note="A pool is a field’s producing layer"
         any={ticks.pools.length > 0}
         onAll={() => {
+          group.current?.focus();
           onTicks({ pools: [] });
         }}
       />

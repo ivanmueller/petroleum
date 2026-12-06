@@ -184,4 +184,23 @@ describe('the pools and zones ticked under a formation (F-475-5b)', () => {
     await userEvent.click(await firstTick());
     expect(save()).not.toHaveTextContent('Saved');
   });
+
+  it('Show all keeps the focus in the editor, so Escape still closes it (F-475-5b-R1-02)', async () => {
+    await start();
+    await userEvent.click(await firstTick());
+    await userEvent.click(within(editor()).getByRole('button', { name: 'Show all' }));
+    expect(editor()).toContainElement(document.activeElement as HTMLElement);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Formations' })).toBeNull();
+  });
+
+  it('with Formations off the editor offers no ticks and says they are kept (F-475-5b-R1-01)', async () => {
+    render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    expect(within(editor()).queryByText('Loading zones…')).toBeNull();
+    expect(within(editor()).queryByRole('checkbox')).toBeNull();
+    expect(within(editor()).getByText(/Formations is off/)).toBeVisible();
+  });
 });

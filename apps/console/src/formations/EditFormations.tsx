@@ -119,7 +119,7 @@ export function EditFormations({
                       </span>
                     </button>
                   </div>
-                  {on && (
+                  {on && layer.on && (
                     <LimitLists
                       name={f.name}
                       item={items[f.key]}
@@ -141,6 +141,12 @@ export function EditFormations({
             <p className="small quiet">{g.note}</p>
           </div>
         ))}
+        {!layer.on && (
+          <p className="small quiet">
+            Formations is off: the zones and pools ticked are kept, and limit nothing until it is
+            switched on.
+          </p>
+        )}
         <p className="small quiet">
           A zone or a pool ticked limits the wells on the map to those wells. Nothing ticked means
           all of them. Counts are of the wells in view that were received.

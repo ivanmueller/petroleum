@@ -225,24 +225,33 @@ describe('the Formations layer’s keep rule (F-475-5a)', () => {
   });
 
   it('shows nothing of the last workspace’s answers on the first render of the next (F-475-5b-D1-03)', async () => {
-    const s = setup();
-    await s.answer(0);
+    const host = new FakeHost();
+    const h = held();
+    // What every render saw, by workspace: the first render of the next must hold no ready answer.
+    const seen: { space: string; phase: string | undefined }[] = [];
+    const view = renderHook(
+      (space: string) => {
+        const r = useFormations(host, h.source, true, ['duvernay'], true, 'light', space);
+        seen.push({
+          space,
+          phase: r.state.phase === 'on' ? r.state.items.duvernay?.phase : undefined,
+        });
+        return r;
+      },
+      { initialProps: 'w1' },
+    );
+    await h.answer(0);
     await waitFor(() => {
-      const st = s.view.result.current.state;
-      expect(st.phase === 'on' && st.items.duvernay?.phase).toBe('ready');
+      expect(seen.at(-1)?.phase).toBe('ready');
     });
-    // The other workspace has the same formation on; its own answer is held back. The first render
-    // after the change already shows it pending, never the previous workspace's answer.
-    const seen: (string | undefined)[] = [];
-    s.view.rerender({ ...s.props, space: 'w2' });
-    const st = s.view.result.current.state;
-    seen.push(st.phase === 'on' ? st.items.duvernay?.phase : undefined);
-    expect(seen[0]).not.toBe('ready');
-    expect(s.asked).toHaveLength(2);
-    await s.answer(1);
+    const before = seen.length;
+    view.rerender('w2');
+    const first = seen[before];
+    expect(first?.space).toBe('w2');
+    expect(first?.phase).not.toBe('ready');
+    await h.answer(1);
     await waitFor(() => {
-      const next = s.view.result.current.state;
-      expect(next.phase === 'on' && next.items.duvernay?.phase).toBe('ready');
+      expect(seen.at(-1)).toEqual({ space: 'w2', phase: 'ready' });
     });
   });
 });
