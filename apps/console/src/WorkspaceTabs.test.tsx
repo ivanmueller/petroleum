@@ -100,19 +100,21 @@ describe('the workspace tabs (F-456-14)', () => {
     show();
     await openLayers();
     const panel = screen.getByRole('region', { name: 'Legend and layers' });
-    expect(within(panel).getAllByRole('switch')).toHaveLength(3);
+    expect(within(panel).getAllByRole('switch')).toHaveLength(4);
     expect(switchFor(/Wells/)).not.toBeChecked();
     expect(switchFor(/Pipelines/)).not.toBeChecked();
     expect(switchFor(/Land sales/)).not.toBeChecked();
+    expect(switchFor(/Formations/)).not.toBeChecked();
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
     expect(tabs()).toHaveLength(2);
     expect(selected()).toBe(tabs()[1]);
     expect(selected()).toHaveFocus();
     await openLayers();
-    expect(within(panel).getAllByRole('switch')).toHaveLength(3);
+    expect(within(panel).getAllByRole('switch')).toHaveLength(4);
     expect(switchFor(/Wells/)).not.toBeChecked();
     expect(switchFor(/Pipelines/)).not.toBeChecked();
     expect(switchFor(/Land sales/)).not.toBeChecked();
+    expect(switchFor(/Formations/)).not.toBeChecked();
   });
 
   it('switching Wells on, in the first workspace or a new one, opens no well’s details (F-469-R1-01)', async () => {

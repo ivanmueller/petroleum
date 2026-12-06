@@ -1,6 +1,8 @@
 import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
+import { EditFormations } from '../formations/EditFormations';
+import { FormationsLegend, FormationsRow, type FormationsLayer } from '../formations/LayerParts';
 import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
 import { WELL_STATUS_COLOURS } from '../styles/tokens';
@@ -210,12 +212,18 @@ function Layers({
   onNotBuilt,
   pipelines,
   landSales,
+  formations,
+  formsOpener,
+  onEditForms,
 }: {
   state: WellsState;
   madeUp: boolean;
   on: boolean;
   pipelines: PipelinesLayer;
   landSales: LandSalesLayer;
+  formations: FormationsLayer;
+  formsOpener: RefObject<HTMLButtonElement | null>;
+  onEditForms: () => void;
   opener: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
   onEdit: () => void;
@@ -260,6 +268,12 @@ function Layers({
           onNotBuilt={onNotBuilt}
         />
       </div>
+      <FormationsRow
+        layer={formations}
+        opener={formsOpener}
+        onEdit={onEditForms}
+        onNotBuilt={onNotBuilt}
+      />
       <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />
       <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />
       <button
@@ -296,6 +310,7 @@ export function LayersPanel({
   onNotBuilt,
   pipelines,
   landSales,
+  formations,
   tab: shownTab,
   onTab,
   display,
@@ -314,6 +329,8 @@ export function LayersPanel({
   pipelines: PipelinesLayer;
   /** The Land sales layer (F-456-11), the same. */
   landSales: LandSalesLayer;
+  /** The Formations layer (F-475-5a): its state, switches and Try again. */
+  formations: FormationsLayer;
   filters: readonly WellFilter[];
   onFilters: (next: WellFilter[]) => void;
   onToggle: () => void;
@@ -337,9 +354,13 @@ export function LayersPanel({
     setOwnTab(next);
     onTab?.(next);
   };
+  // One editor at a time: the Wells' or the Formations' (F-475-5a).
   const [editing, setEditing] = useState(false);
+  const [editingForms, setEditingForms] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const formsOpener = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
+  const closedForms = useRef(false);
   useEffect(() => {
     // Back to the button that opened the editor, once the panel is on show again.
     if (!editing && closed.current) {
@@ -347,6 +368,12 @@ export function LayersPanel({
       opener.current?.focus();
     }
   }, [editing]);
+  useEffect(() => {
+    if (!editingForms && closedForms.current) {
+      closedForms.current = false;
+      formsOpener.current?.focus();
+    }
+  }, [editingForms]);
 
   // The legend counts what the map draws: the same function over the same wells.
   const shown = useMemo(
@@ -359,7 +386,7 @@ export function LayersPanel({
   return (
     <>
       <section
-        className={editing ? 'layers-panel glass has-editor' : 'layers-panel glass'}
+        className={editing || editingForms ? 'layers-panel glass has-editor' : 'layers-panel glass'}
         aria-label="Legend and layers"
       >
         <div role="tablist" className="panel-tabs">
@@ -398,6 +425,7 @@ export function LayersPanel({
               display={display}
               legs={legs}
             />
+            <FormationsLegend layer={formations} />
             <LandSalesLegend layer={landSales} />
             <PipelinesLegend layer={pipelines} />
             {legendState.phase === 'ready' && (
@@ -406,7 +434,8 @@ export function LayersPanel({
             {/* The Township grid is a map setting, not a layer (F-468): it does not count here. */}
             {state.phase === 'off' &&
               pipelines.state.phase === 'off' &&
-              landSales.state.phase === 'off' && (
+              landSales.state.phase === 'off' &&
+              formations.state.phase === 'off' && (
                 <p className="quiet">No layer is on. Switch one on in Layers, or add one.</p>
               )}
           </div>
@@ -418,9 +447,17 @@ export function LayersPanel({
               on={on}
               pipelines={pipelines}
               landSales={landSales}
+              formations={formations}
+              formsOpener={formsOpener}
+              onEditForms={() => {
+                setEditing(false);
+                setEditingForms(true);
+                onEdit?.();
+              }}
               opener={opener}
               onToggle={onToggle}
               onEdit={() => {
+                setEditingForms(false);
                 setEditing(true);
                 onEdit?.();
               }}
@@ -432,6 +469,16 @@ export function LayersPanel({
           </div>
         )}
       </section>
+      {editingForms && (
+        <EditFormations
+          layer={formations}
+          onClose={() => {
+            closedForms.current = true;
+            setEditingForms(false);
+            onEditClose?.();
+          }}
+        />
+      )}
       {editing && (
         <EditLayer
           state={state}

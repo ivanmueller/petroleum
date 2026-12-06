@@ -5,6 +5,8 @@
 
 import type { St37StatusClass } from '@grain/domain';
 
+import type { BaseMapKind } from '../map/baseMap';
+
 /** Layer 1: raw values. One grey scale with no blue in it, and the data colours. */
 export const RAW = {
   grey0: '#FFFFFF',
@@ -187,6 +189,66 @@ export const GRID_COLOUR = {
 export const GRID_WIDTH = 1;
 export const GRID_DASH = [3, 4] as const;
 export const GRID_SWATCH_EDGE = RAW.grey500;
+
+/**
+ * The formations' outlines (F-475-5a), each in its own colour, one set for the Light map and one
+ * for the Satellite map: the old map's (`FORMATION_COLOURS`), so the outlines read as before. The
+ * zones' soft shading is one ink on each map.
+ */
+export const FORMATION_COLOURS: Record<BaseMapKind, Record<string, string>> = {
+  light: {
+    wilrich: '#0f766e',
+    'north-nordegg': '#6d28d9',
+    montney: '#c2410c',
+    'basal-banff-exshaw': '#a16207',
+    muskwa: '#be185d',
+    duvernay: '#44403c',
+    'horseshoe-canyon': '#4d7c0f',
+    cardium: '#0369a1',
+    'second-white-specks': '#475569',
+    dunvegan: '#047857',
+    viking: '#4338ca',
+    'spirit-river': '#a21caf',
+    mannville: '#854d0e',
+    clearwater: '#0e7490',
+    bluesky: '#1d4ed8',
+    'rock-creek': '#be123c',
+    halfway: '#991b1b',
+    doig: '#7e22ce',
+    wabamun: '#15803d',
+    nisku: '#9a3412',
+    leduc: '#8b5cf6',
+    'beaverhill-lake': '#0c4a6e',
+  },
+  satellite: {
+    wilrich: '#5eead4',
+    'north-nordegg': '#c4b5fd',
+    montney: '#fdba74',
+    'basal-banff-exshaw': '#fde047',
+    muskwa: '#f9a8d4',
+    duvernay: '#e7e5e4',
+    'horseshoe-canyon': '#bef264',
+    cardium: '#7dd3fc',
+    'second-white-specks': '#cbd5e1',
+    dunvegan: '#6ee7b7',
+    viking: '#a5b4fc',
+    'spirit-river': '#f0abfc',
+    mannville: '#fef08a',
+    clearwater: '#67e8f9',
+    bluesky: '#93c5fd',
+    'rock-creek': '#fda4af',
+    halfway: '#fca5a5',
+    doig: '#d8b4fe',
+    wabamun: '#86efac',
+    nisku: '#fed7aa',
+    leduc: '#ddd6fe',
+    'beaverhill-lake': '#bae6fd',
+  },
+};
+export const FORMATION_ZONE_INK: Record<BaseMapKind, string> = {
+  light: '#44403c',
+  satellite: '#e7e5e4',
+};
 
 /** A well mark's two rings: the white ring and the thin black edge outside it. */
 export const WELL_MARK_RINGS = { inner: RAW.grey0, edge: RAW.grey950 } as const;

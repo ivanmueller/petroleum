@@ -91,6 +91,17 @@ function Harness({
         onToggle: () => undefined,
         onRetry: () => undefined,
       }}
+      formations={{
+        state: { phase: 'off' },
+        madeUp: true,
+        on: false,
+        onToggle: () => undefined,
+        shown: ['duvernay'],
+        onShown: () => undefined,
+        zones: true,
+        onZones: () => undefined,
+        onRetry: () => undefined,
+      }}
       filters={filters}
       onFilters={(f) => {
         seen?.(f);
