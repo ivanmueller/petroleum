@@ -155,9 +155,10 @@ describe('one rule for a mark’s paint and its hit (F-475-4-D1-01)', () => {
 
   it('a bottom hole is no hit at DETAIL_GONE itself, picked or not, with the setting on or off', () => {
     const h = new FakeHost();
-    h.pick.queryRenderedFeatures = () => [
-      { properties: { uwi: 'a', status: 'producing', role: 'bottom' } },
-    ];
+    h.pick.queryRenderedFeatures = (_p, { layers }) =>
+      layers.includes(WELLS_LAYER)
+        ? [{ properties: { uwi: 'a', status: 'producing', role: 'bottom' } }]
+        : [];
     for (const display of [ON, OFF]) {
       drawWells(h.gl, WELLS, 'a', display);
       h.zoom = DETAIL_GONE;
