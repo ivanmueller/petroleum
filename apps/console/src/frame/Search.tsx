@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { hiddenWhy, search, type OperatorHit } from '../search/search';
 import type { WellRow, WellsAnswer } from '../wells/answer';
 import { count } from '../wells/format';
-import type { WellFilter } from '../wells/filters';
+import type { AppliedFilter } from '../wells/filters';
 import { QUERY_MAX } from '../wells/table';
 import { wellsDate } from '../wells/legendParts';
 import { Icon, PATHS } from './icons';
@@ -39,7 +39,7 @@ export function Search({
 }: {
   layer: WellsAnswer | null;
   madeUp: boolean;
-  filters: readonly WellFilter[];
+  filters: readonly AppliedFilter[];
   on: boolean;
   mapMissing: boolean;
   onPickWell: (row: WellRow, from: WellsAnswer, opener: HTMLElement | null) => void;

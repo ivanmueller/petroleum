@@ -21,10 +21,12 @@ import {
   spudCounts,
   statusOptions,
   yearOptions,
+  type AppliedFilter,
   type FilterKind,
   type FilterOption,
   type WellFilter,
 } from './filters';
+import type { LimitFilter } from '../formations/limit';
 import { count } from './format';
 import { StatusMark, wellsDate } from './legendParts';
 import type { WellsDisplay } from './mapLayer';
@@ -47,6 +49,7 @@ export function EditLayer({
   state,
   madeUp,
   filters,
+  limit = null,
   onFilters,
   onClose,
   onNotBuilt,
@@ -58,6 +61,8 @@ export function EditLayer({
   state: WellsState;
   madeUp: boolean;
   filters: readonly WellFilter[];
+  /** The limit the Formations layer's ticks make, counted with the filters, never edited here. */
+  limit?: LimitFilter | null;
   onFilters: (next: WellFilter[]) => void;
   onClose: () => void;
   onNotBuilt: (text: string) => void;
@@ -87,7 +92,9 @@ export function EditLayer({
 
   const status = ready ? (ready.truncated ? CUT : null) : NOT_READY;
   /** True when another filter narrows the wells a page's counts are taken over. */
-  const others = (kind: FilterKind) => filters.some((f) => f.kind !== kind && !isEmpty(f));
+  // The limit the Formations layer's ticks make counts with the other filters (F-475-5b).
+  const applied: readonly AppliedFilter[] = limit ? [...filters, limit] : filters;
+  const others = (kind: FilterKind) => applied.some((f) => f.kind !== kind && !isEmpty(f));
   const title = page === 'layer' ? 'Wells' : page === 'add' ? 'Add a filter' : fieldName(page);
 
   return (
@@ -272,7 +279,7 @@ export function EditLayer({
             {filter.kind === 'spud' ? (
               <SpudPage
                 filter={filter}
-                pool={ready ? poolFor('spud', filters, wells) : null}
+                pool={ready ? poolFor('spud', applied, wells) : null}
                 narrowed={others('spud')}
                 years={yearOptions(thisYear, wells, [filter.from, filter.to])}
                 onChange={(f) => {
@@ -282,7 +289,7 @@ export function EditLayer({
             ) : filter.kind === 'status' ? (
               <TickList<St37StatusClass>
                 label="Status"
-                options={statusOptions(ready ? poolFor('status', filters, wells) : [])}
+                options={statusOptions(ready ? poolFor('status', applied, wells) : [])}
                 chosen={filter.values}
                 counts={ready !== null}
                 mark={(s) => <StatusMark status={s} />}
@@ -293,7 +300,7 @@ export function EditLayer({
             ) : (
               <TickList<string | null>
                 label="Operator"
-                options={operatorOptions(ready ? poolFor('operator', filters, wells) : [], [
+                options={operatorOptions(ready ? poolFor('operator', applied, wells) : [], [
                   ...filter.values,
                   ...(layerOperators ?? []),
                 ])}

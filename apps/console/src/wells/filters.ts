@@ -5,6 +5,7 @@
 
 import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS, type St37StatusClass } from '@grain/domain';
 
+import { limitPasses, type LimitFilter } from '../formations/limit';
 import type { WellRow } from './answer';
 
 export type WellFilter =
@@ -14,6 +15,12 @@ export type WellFilter =
   | { kind: 'operator'; values: (string | null)[] };
 
 export type FilterKind = WellFilter['kind'];
+
+/**
+ * What the layer applies: the person's filters, then the limit the Formations layer's pool and zone
+ * ticks make (F-475-5b). The limit is built by the workspace and is never among the person's own.
+ */
+export type AppliedFilter = WellFilter | LimitFilter;
 
 /** The fields a filter can be on, in the board's order, with its words. */
 export const FILTER_FIELDS: readonly { kind: FilterKind; name: string; what: string }[] = [
@@ -48,7 +55,7 @@ export function spudYear(w: Pick<WellRow, 'spudDate'>): number | null {
 }
 
 /** Does this filter let the well through? An empty filter lets every well through. */
-export function passes(f: WellFilter, w: WellRow): boolean {
+export function passes(f: AppliedFilter, w: WellRow): boolean {
   switch (f.kind) {
     case 'spud': {
       if (f.from === null && f.to === null) return true;
@@ -59,17 +66,23 @@ export function passes(f: WellFilter, w: WellRow): boolean {
       return f.values.length === 0 || f.values.includes(w.statusClass);
     case 'operator':
       return f.values.length === 0 || f.values.includes(w.licensee);
+    case 'limit':
+      return limitPasses(f, w);
   }
 }
 
 /** The wells every filter lets through, in their order. */
-export function applyFilters(filters: readonly WellFilter[], wells: readonly WellRow[]): WellRow[] {
+export function applyFilters(
+  filters: readonly AppliedFilter[],
+  wells: readonly WellRow[],
+): WellRow[] {
   const live = filters.filter((f) => !isEmpty(f));
   if (live.length === 0) return [...wells];
   return wells.filter((w) => live.every((f) => passes(f, w)));
 }
 
-export function isEmpty(f: WellFilter): boolean {
+export function isEmpty(f: AppliedFilter): boolean {
+  if (f.kind === 'limit') return f.parts.length === 0;
   return f.kind === 'spud' ? f.from === null && f.to === null : f.values.length === 0;
 }
 
@@ -80,7 +93,7 @@ export const backwards = (f: WellFilter): boolean =>
 /** The wells the other filters let through: what a filter's own counts are taken over. */
 export function poolFor(
   kind: FilterKind,
-  filters: readonly WellFilter[],
+  filters: readonly AppliedFilter[],
   wells: readonly WellRow[],
 ): WellRow[] {
   return applyFilters(

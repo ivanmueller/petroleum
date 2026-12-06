@@ -134,4 +134,16 @@ describe('hiddenWhy (F-456-9-D1-02)', () => {
     expect(hiddenWhy(w, [{ kind: 'operator', values: ['Demo Oil Ltd.'] }], true, false)).toBeNull();
     expect(hiddenWhy(w, [], true, false)).toBeNull();
   });
+  it('puts a well the Formations ticks hide down to them, never to a filter the person did not set (F-475-5b)', () => {
+    const limit = {
+      kind: 'limit' as const,
+      parts: [{ formation: 'duvernay', pools: [1001], zones: null }],
+    };
+    expect(hiddenWhy(w, [limit], true, false)).toBe(
+      'Hidden by the pools and zones ticked under Formations',
+    );
+    expect(
+      hiddenWhy(w, [{ kind: 'operator', values: ['Mock Exploration Ltd.'] }, limit], true, false),
+    ).toBe('Hidden by the layer’s filters');
+  });
 });

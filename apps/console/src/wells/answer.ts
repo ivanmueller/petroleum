@@ -31,6 +31,8 @@ export interface WellRow {
   poolCode: number | null;
   fieldName: string | null;
   poolName: string | null;
+  /** The play the well was loaded under (`duvernay`), or null or absent; with `poolCode` it places a pool (F-475-5b). */
+  formation?: string | null;
 }
 
 export interface WellsAnswer {

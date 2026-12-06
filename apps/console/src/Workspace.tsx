@@ -27,7 +27,8 @@ import { usePickSegment } from './pipelines/pick';
 import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
-import { setFilter } from './wells/filters';
+import { buildLimit } from './formations/limit';
+import { setFilter, type AppliedFilter } from './wells/filters';
 import { LayersPanel, type PanelTab } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
 import { usePickOnMap } from './wells/pick';
@@ -149,7 +150,7 @@ export function Workspace({
   // layer (F-456-11): every one off in a new workspace, the page's first included (F-468; the
   // owner, 2026-12-05), so none asks for anything until the person switches it on.
   const { wellsOn, filters, pipesOn, salesOn, wellsShowAs, wellsPlanned, wellsShade } = ws;
-  const { formsOn, formsShown, formsZones } = ws;
+  const { formsOn, formsShown, formsZones, formsLimit } = ws;
   const display = useMemo(
     () => ({ showAs: wellsShowAs, planned: wellsPlanned, shade: wellsShade }),
     [wellsShowAs, wellsPlanned, wellsShade],
@@ -164,6 +165,7 @@ export function Workspace({
   const setFormsOn = layer('formsOn');
   const setFormsShown = layer('formsShown');
   const setFormsZones = layer('formsZones');
+  const setFormsLimit = layer('formsLimit');
   // The picked well (F-456-8): kept until the person closes its panel or picks another, whatever
   // the map's later answers (the lesson of F-458). A picked segment or parcel is held as the picked
   // well is; the well, the segment and the parcel share the panel's place, one at a time. Each
@@ -199,11 +201,29 @@ export function Workspace({
     kind,
     ws.id,
   );
+  // The pools and zones ticked under the formations that are on limit the wells (F-475-5b): one
+  // more filter after the person's own, applied by the one function the map, the legend, the table
+  // and the search all use. It is built from what the formations hold now, so a zone not held limits
+  // to no well, never to more.
+  const limit = useMemo(
+    () =>
+      buildLimit(
+        formsOn,
+        formsShown,
+        formsLimit,
+        formations.state.phase === 'on' ? formations.state.items : null,
+      ),
+    [formsOn, formsShown, formsLimit, formations.state],
+  );
+  const applied = useMemo<readonly AppliedFilter[]>(
+    () => (limit ? [...filters, limit] : filters),
+    [filters, limit],
+  );
   const wells = useWells(
     map?.layers ?? null,
     wellsSource,
     wellsOn,
-    filters,
+    applied,
     pickedUwi,
     display,
     kind,
@@ -475,7 +495,7 @@ export function Workspace({
             <Search
               layer={all}
               madeUp={wellsSource.madeUp}
-              filters={filters}
+              filters={applied}
               on={wellsOn}
               mapMissing={!mapboxToken || mapFailed}
               onPickWell={pickFromSearch}
@@ -528,10 +548,14 @@ export function Workspace({
               onShown: setFormsShown,
               zones: formsZones,
               onZones: setFormsZones,
+              limit: formsLimit,
+              onLimit: setFormsLimit,
+              wells: wells.state.phase === 'ready' ? drawable(wells.state.wells) : null,
               onRetry: formations.retry,
               tone: kind,
             }}
             filters={filters}
+            limit={limit}
             onFilters={setFilters}
             display={display}
             onDisplay={(next) => {
@@ -615,7 +639,7 @@ export function Workspace({
             oilMonth={wellsSource.oilMonth}
             all={all}
             mapMissing={!mapboxToken || mapFailed}
-            filters={filters}
+            filters={applied}
             onRetry={wells.retry}
             onClose={closeTable}
             picked={pickedUwi}

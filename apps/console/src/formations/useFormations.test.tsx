@@ -223,4 +223,35 @@ describe('the Formations layer’s keep rule (F-475-5a)', () => {
       'ready',
     ]);
   });
+
+  it('shows nothing of the last workspace’s answers on the first render of the next (F-475-5b-D1-03)', async () => {
+    const host = new FakeHost();
+    const h = held();
+    // What every render saw, by workspace: the first render of the next must hold no ready answer.
+    const seen: { space: string; phase: string | undefined }[] = [];
+    const view = renderHook(
+      (space: string) => {
+        const r = useFormations(host, h.source, true, ['duvernay'], true, 'light', space);
+        seen.push({
+          space,
+          phase: r.state.phase === 'on' ? r.state.items.duvernay?.phase : undefined,
+        });
+        return r;
+      },
+      { initialProps: 'w1' },
+    );
+    await h.answer(0);
+    await waitFor(() => {
+      expect(seen.at(-1)?.phase).toBe('ready');
+    });
+    const before = seen.length;
+    view.rerender('w2');
+    const first = seen[before];
+    expect(first?.space).toBe('w2');
+    expect(first?.phase).not.toBe('ready');
+    await h.answer(1);
+    await waitFor(() => {
+      expect(seen.at(-1)).toEqual({ space: 'w2', phase: 'ready' });
+    });
+  });
 });

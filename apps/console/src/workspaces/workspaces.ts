@@ -3,6 +3,8 @@
 // put in the address or sent anywhere; a reload or a sign-out loses them all, until workspaces are
 // kept for the person's account (B-4).
 
+import type { FormsLimit } from '../formations/limit';
+import { NO_LIMIT } from '../formations/limit';
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
 import type { ShowAs } from '../wells/mapLayer';
@@ -24,6 +26,8 @@ export interface WorkspaceLayers {
   formsOn: boolean;
   formsShown: readonly string[];
   formsZones: boolean;
+  /** The pools and zones ticked under each formation (F-475-5b): they limit the wells while it is on. */
+  formsLimit: FormsLimit;
 }
 
 /** What is picked in a workspace (the board's `sel`): kept with it, never a change to save. */
@@ -70,6 +74,7 @@ const NEW_LAYERS: WorkspaceLayers = {
   formsOn: false,
   formsShown: ['duvernay'],
   formsZones: true,
+  formsLimit: NO_LIMIT,
 };
 
 /** The page's start: one untitled, empty workspace. */
@@ -122,7 +127,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.salesOn === b.salesOn &&
     a.formsOn === b.formsOn &&
     a.formsShown === b.formsShown &&
-    a.formsZones === b.formsZones
+    a.formsZones === b.formsZones &&
+    a.formsLimit === b.formsLimit
   );
 }
 

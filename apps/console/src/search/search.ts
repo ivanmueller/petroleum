@@ -4,7 +4,7 @@
 
 import type { WellRow } from '../wells/answer';
 import { drawable } from '../wells/counts';
-import { applyFilters, type WellFilter } from '../wells/filters';
+import { applyFilters, type AppliedFilter } from '../wells/filters';
 import { normalise, QUERY_MAX } from '../wells/table';
 
 /** The most wells and operators listed; the totals always say how many matched. */
@@ -95,11 +95,22 @@ export function search(layer: readonly WellRow[], text: string): SearchResult {
  */
 export function hiddenWhy(
   w: WellRow,
-  filters: readonly WellFilter[],
+  filters: readonly AppliedFilter[],
   on: boolean,
   mapMissing: boolean,
 ): string | null {
   if (mapMissing) return 'The map cannot be shown';
   if (!on) return 'The Wells layer is off';
-  return applyFilters(filters, [w]).length === 0 ? 'Hidden by the layer’s filters' : null;
+  // The person's own filters first; a limit from the Formations layer's ticks has its own words
+  // (F-475-5b), so a well it hides is never put down to a filter the person did not set.
+  if (
+    applyFilters(
+      filters.filter((f) => f.kind !== 'limit'),
+      [w],
+    ).length === 0
+  )
+    return 'Hidden by the layer’s filters';
+  return applyFilters(filters, [w]).length === 0
+    ? 'Hidden by the pools and zones ticked under Formations'
+    : null;
 }

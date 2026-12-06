@@ -3,14 +3,21 @@
 // Nothing here asks for anything: the layer's hook does.
 
 import { FORMATION_OUTLINES } from '@grain/domain';
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useRef, type KeyboardEvent } from 'react';
 
+import { LimitLists } from './LimitLists';
+import { withTicks } from './limit';
+import { poolOptions, zoneWells } from './ticks';
 import {
   FORMATION_GROUPS,
   FormationSwatch,
   formationsDate,
   type FormationsLayer,
 } from './LayerParts';
+import type { FormationItem } from './useFormations';
+
+const NO_TICKS = { pools: [], zones: [] } as const;
+const NO_ITEMS: Readonly<Record<string, FormationItem>> = {};
 
 export function EditFormations({
   layer,
@@ -30,6 +37,12 @@ export function EditFormations({
     }
   };
   const { shown } = layer;
+  const items = layer.state.phase === 'on' ? layer.state.items : NO_ITEMS;
+  const zoneCountsOf = (key: string): number[] | null => {
+    const item = items[key];
+    const zones = item?.phase === 'ready' ? item.answer.zones : null;
+    return layer.wells && zones ? zoneWells(zones, layer.wells, key) : null;
+  };
   return (
     <section
       className="edit-layer glass"
@@ -78,38 +91,66 @@ export function EditFormations({
             {FORMATION_OUTLINES.filter((f) => f.source === g.source).map((f) => {
               const on = shown.includes(f.key);
               return (
-                <div key={f.key} className="formation-row">
-                  <FormationSwatch k={f.key} tone={layer.tone} />
-                  <span className="fly-switch-text">
-                    <span>{f.name}</span>
-                    <span className="small quiet">{f.age}</span>
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={on}
-                    aria-label={`Show ${f.name}`}
-                    className="switch"
-                    onClick={() => {
-                      const next = new Set(shown);
-                      if (on) next.delete(f.key);
-                      else next.add(f.key);
-                      // In the catalogue's order, whatever the order they were switched on in.
-                      layer.onShown(
-                        FORMATION_OUTLINES.filter((o) => next.has(o.key)).map((o) => o.key),
-                      );
-                    }}
-                  >
-                    <span className="track">
-                      <span className="knob" />
+                <Fragment key={f.key}>
+                  <div className="formation-row">
+                    <FormationSwatch k={f.key} tone={layer.tone} />
+                    <span className="fly-switch-text">
+                      <span>{f.name}</span>
+                      <span className="small quiet">{f.age}</span>
                     </span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`Show ${f.name}`}
+                      className="switch"
+                      onClick={() => {
+                        const next = new Set(shown);
+                        if (on) next.delete(f.key);
+                        else next.add(f.key);
+                        // In the catalogue's order, whatever the order they were switched on in.
+                        layer.onShown(
+                          FORMATION_OUTLINES.filter((o) => next.has(o.key)).map((o) => o.key),
+                        );
+                      }}
+                    >
+                      <span className="track">
+                        <span className="knob" />
+                      </span>
+                    </button>
+                  </div>
+                  {on && layer.on && (
+                    <LimitLists
+                      name={f.name}
+                      item={items[f.key]}
+                      ticks={layer.limit[f.key] ?? NO_TICKS}
+                      zoneCounts={zoneCountsOf(f.key)}
+                      pools={
+                        layer.wells
+                          ? poolOptions(layer.wells, f.key, (layer.limit[f.key] ?? NO_TICKS).pools)
+                          : null
+                      }
+                      onTicks={(change) => {
+                        layer.onLimit(withTicks(layer.limit, f.key, change));
+                      }}
+                    />
+                  )}
+                </Fragment>
               );
             })}
             <p className="small quiet">{g.note}</p>
           </div>
         ))}
+        {!layer.on && (
+          <p className="small quiet">
+            Formations is off: the zones and pools ticked are kept, and limit nothing until it is
+            switched on.
+          </p>
+        )}
+        <p className="small quiet">
+          A zone or a pool ticked limits the wells on the map to those wells. Nothing ticked means
+          all of them. Counts are of the wells in view that were received.
+        </p>
         <span className="small quiet">{formationsDate(layer.madeUp)}</span>
       </div>
     </section>

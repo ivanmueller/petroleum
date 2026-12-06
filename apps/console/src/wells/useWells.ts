@@ -26,7 +26,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { WELLS_LIMIT, type WellRow, type WellsAnswer, type WellsSource } from './answer';
 import { viewBoxes } from './box';
 import { drawable } from './counts';
-import { applyFilters, type WellFilter } from './filters';
+import { applyFilters, type AppliedFilter } from './filters';
 import {
   DEFAULT_DISPLAY,
   type Backdrop,
@@ -68,7 +68,7 @@ export function mergeAnswers(answers: readonly WellsAnswer[]): {
   return { source: first.source, truncated, wells };
 }
 
-const NO_FILTERS: readonly WellFilter[] = [];
+const NO_FILTERS: readonly AppliedFilter[] = [];
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 
@@ -76,7 +76,7 @@ export function useWells(
   host: LayerHost | null,
   source: WellsSource,
   on: boolean,
-  filters: readonly WellFilter[] = NO_FILTERS,
+  filters: readonly AppliedFilter[] = NO_FILTERS,
   picked: string | null = null,
   display: WellsDisplay = DEFAULT_DISPLAY,
   backdrop: Backdrop = 'light',

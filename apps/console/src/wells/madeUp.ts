@@ -6,6 +6,7 @@
 
 import { ST37_STATUS_CLASSES, type St37StatusClass } from '@grain/domain';
 
+import { madeUpFormationAt } from '../formations/madeUp';
 import {
   WELLS_LIMIT,
   type Box,
@@ -99,12 +100,15 @@ function generate(): { wells: WellRow[]; oil: Map<string, number | null> } {
       // The pool is picked here, in the order of the first build, so no other value moves.
       poolName: (pool = pick(POOLS)),
       poolCode: POOLS.indexOf(pool) + 1001,
+      formation: null,
     });
     // A line for every well: oil where it produces, one in ten of those unknown to show an
     // incomplete total; none reported (0) for every other well.
     oil.set(uwi, st === 'producing' ? (next() < 0.1 ? null : Math.round(20 + next() * 480)) : 0);
   }
   addLegs(wells);
+  // The play each well lies in, from the made-up outlines: a pass of its own, no other value moves.
+  for (const w of wells) w.formation = w.surface ? madeUpFormationAt(w.surface) : null;
   return { wells, oil };
 }
 
