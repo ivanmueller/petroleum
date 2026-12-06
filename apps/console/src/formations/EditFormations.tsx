@@ -66,9 +66,6 @@ export function EditFormations({
         <div className="fly-setting fly-switch-row">
           <span className="fly-switch-text">
             <span>Zones</span>
-            <span className="small quiet">
-              A soft shading where a formation’s drilled wells cluster.
-            </span>
           </span>
           <button
             type="button"
@@ -138,7 +135,6 @@ export function EditFormations({
                 </Fragment>
               );
             })}
-            <p className="small quiet">{g.note}</p>
           </div>
         ))}
         {!layer.on && (
@@ -147,10 +143,6 @@ export function EditFormations({
             switched on.
           </p>
         )}
-        <p className="small quiet">
-          A zone or a pool ticked limits the wells on the map to those wells. Nothing ticked means
-          all of them. Counts are of the wells in view that were received.
-        </p>
         <span className="small quiet">{formationsDate(layer.madeUp)}</span>
       </div>
     </section>

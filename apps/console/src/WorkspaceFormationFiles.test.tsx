@@ -77,7 +77,8 @@ describe('the Formations layer on the files (F-475-5c)', () => {
     expect(fetchSpy.mock.calls[0]?.[0]).toBe('/outlines/duvernay.geojson');
     expect(host.current.features(FORMATION_ZONES_SOURCE)).toHaveLength(0);
     expect(screen.queryByText('Outlines and zones made up')).toBeNull();
-    expect(screen.getAllByText(/load date not recorded/).length).toBeGreaterThan(0);
+    // No load-date or caveat wording on the layer (the owner, 2026-12-06, F-483).
+    expect(screen.queryByText(/load date|full extent|Version 4/)).toBeNull();
   });
 
   it('draws nothing of a file that is refused, and says it could not be loaded', async () => {
