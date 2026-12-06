@@ -51,6 +51,10 @@ export function useFormations(
   const shownKey = shown.join('\u0000');
   const wanted = useMemo(() => (shownKey === '' ? [] : shownKey.split('\u0000')), [shownKey]);
   const live = on && host !== null;
+  // What is wanted now: a late answer publishes against this, not against what was wanted when
+  // its own ask began (F-475-5a-BOT-01).
+  const wantedNow = useRef<readonly string[]>(wanted);
+  wantedNow.current = wanted;
 
   // The session: one per (map, source, switch, workspace); its end drops everything.
   useEffect(() => {
@@ -74,7 +78,7 @@ export function useFormations(
     if (!live || !s) return;
     const publish = () => {
       const next: Record<string, FormationItem> = {};
-      for (const key of wanted) {
+      for (const key of wantedNow.current) {
         const answer = s.answers.get(key);
         next[key] = answer
           ? { phase: 'ready', answer }

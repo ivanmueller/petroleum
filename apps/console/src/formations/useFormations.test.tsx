@@ -207,4 +207,20 @@ describe('the Formations layer’s keep rule (F-475-5a)', () => {
     s.view.unmount();
     expect(s.host.features(FORMATIONS_SOURCE)).toHaveLength(0);
   });
+
+  it('publishes a late answer against what is wanted now, keeping an answer that came first (F-475-5a-BOT-01)', async () => {
+    const s = setup();
+    s.view.rerender({ ...s.props, shown: ['duvernay', 'montney'] });
+    // Montney's answer comes first, then Duvernay's, whose ask began before Montney was wanted.
+    await s.answer(1);
+    await s.answer(0);
+    await waitFor(() => {
+      expect(s.host.features(FORMATIONS_SOURCE)).toHaveLength(2);
+    });
+    const st = s.view.result.current.state;
+    expect(st.phase === 'on' && [st.items.duvernay?.phase, st.items.montney?.phase]).toEqual([
+      'ready',
+      'ready',
+    ]);
+  });
 });
