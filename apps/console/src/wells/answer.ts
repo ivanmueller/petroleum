@@ -29,6 +29,8 @@ export interface WellRow {
   plannedBottom: [number, number] | null;
   /** The pool's code, which with `poolName` names the pool (F-475-5); null when not given. */
   poolCode: number | null;
+  /** The field's code; with `poolCode` it names the pool, since one pool code is used in many fields (F-485). Absent reads as null. */
+  fieldCode?: number | null;
   fieldName: string | null;
   poolName: string | null;
   /** The play the well was loaded under (`duvernay`), or null or absent; with `poolCode` it places a pool (F-475-5b). */

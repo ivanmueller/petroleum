@@ -10,11 +10,21 @@ import type { WellRow } from '../wells/answer';
 import type { Point, Polygon, Ring } from './answer';
 import type { FormationItem } from './useFormations';
 
-/** What is set under one formation: the limit itself, then pools by code and zones by place. */
+/**
+ * A pool's key: the field's code and the pool's code together, since the same pool code is used in
+ * many fields (ST103; F-485). Null when either is missing: a well with no key has no pool to tick,
+ * and a missing code is never read as zero.
+ */
+export function poolKey(w: Pick<WellRow, 'poolCode' | 'fieldCode'>): string | null {
+  const field = w.fieldCode ?? null;
+  return field === null || w.poolCode === null ? null : `${String(field)}:${String(w.poolCode)}`;
+}
+
+/** What is set under one formation: the limit itself, then pools by key and zones by place. */
 export interface FormationTicks {
   /** The limit to the formation is on (F-484); the two lists below refine it and mean nothing without it. */
   only: boolean;
-  pools: readonly number[];
+  pools: readonly string[];
   zones: readonly number[];
 }
 
@@ -31,8 +41,8 @@ export interface LimitPart {
    * more than the formation holds.
    */
   outline: readonly Polygon[] | null;
-  /** Pool codes ticked; none means any pool. */
-  pools: readonly number[];
+  /** Pool keys ticked (`poolKey`); none means any pool. */
+  pools: readonly string[];
   /**
    * `null`: no zone is ticked, any place. A list: the rings of the zones ticked that the formation
    * holds now; an empty one (a zone not loaded, not available, or gone) lets no well through.
@@ -111,8 +121,10 @@ export function inOutline(p: Point, outline: readonly Polygon[]): boolean {
 export function partPasses(part: LimitPart, w: WellRow): boolean {
   if (part.outline === null || w.surface === null || !inOutline(w.surface, part.outline))
     return false;
-  if (part.pools.length > 0 && (w.poolCode === null || !part.pools.includes(w.poolCode)))
-    return false;
+  if (part.pools.length > 0) {
+    const key = poolKey(w);
+    if (key === null || !part.pools.includes(key)) return false;
+  }
   if (part.zones === null) return true;
   const at = w.surface;
   return part.zones.some((ring) => inRing(at, ring));

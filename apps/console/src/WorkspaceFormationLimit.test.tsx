@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { parseMe } from './api/me';
 import type { Polygon, Zone } from './formations/answer';
-import { inOutline, inRing } from './formations/limit';
+import { inOutline, inRing, poolKey } from './formations/limit';
 import { madeUpFormationsSource } from './formations/madeUp';
 import type { MapHandle } from './map/BaseMap';
 import { FakeHost } from './pipelines/testHost';
@@ -133,11 +133,16 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     await waitFor(() => {
       expect(drawn()).toBe(duvernay.length);
     });
-    const code = duvernay.find((w) => w.poolCode !== null)?.poolCode;
-    if (code === undefined || code === null) throw new Error('no pool among the made-up wells');
-    const mine = duvernay.filter((w) => w.poolCode === code);
+    const first = duvernay.find((w) => poolKey(w) !== null);
+    if (!first) throw new Error('no pool among the made-up wells');
+    const key = poolKey(first);
+    const mine = duvernay.filter((w) => poolKey(w) === key);
+    // One pool code is used in several made-up fields, so a pool is told apart by its field.
+    expect(mine.length).toBeLessThan(duvernay.filter((w) => w.poolCode === first.poolCode).length);
     await userEvent.click(
-      within(editor()).getByRole('checkbox', { name: new RegExp(`Pool ${String(code)}`) }),
+      within(editor()).getByRole('checkbox', {
+        name: new RegExp(`Pool ${String(first.poolCode)}.*${String(first.fieldName)}`),
+      }),
     );
     await waitFor(() => {
       expect(drawn()).toBe(mine.length);

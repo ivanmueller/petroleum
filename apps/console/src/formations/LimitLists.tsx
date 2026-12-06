@@ -59,7 +59,7 @@ function Tick({
   );
 }
 
-const toggle = (list: readonly number[], n: number): number[] =>
+const toggle = <T,>(list: readonly T[], n: T): T[] =>
   list.includes(n) ? list.filter((v) => v !== n) : [...list, n];
 
 export function LimitLists({
@@ -164,12 +164,12 @@ export function LimitLists({
               <legend className="visually-hidden">{`Pools of ${name}`}</legend>
               {pools.map((p) => (
                 <Tick
-                  key={p.code}
-                  checked={ticks.pools.includes(p.code)}
+                  key={p.key}
+                  checked={ticks.pools.includes(p.key)}
                   label={p.name}
                   wells={item?.phase === 'ready' ? `${count(p.wells)} wells` : ''}
                   onChange={() => {
-                    onTicks({ pools: toggle(ticks.pools, p.code) });
+                    onTicks({ pools: toggle(ticks.pools, p.key) });
                   }}
                 />
               ))}
