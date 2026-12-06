@@ -38,12 +38,12 @@ export const FORMATION_GROUPS = [
   {
     source: 'shale-report',
     title: 'Shale plays',
-    note: 'The areas the Alberta Geological Survey evaluated for its 2012 shale report, not each formation’s full extent.',
+    note: 'The areas the Alberta Geological Survey evaluated for its 2012 shale report (dataset release of 2013), not each formation’s full extent.',
   },
   {
     source: 'model',
     title: 'Other formations',
-    note: 'Where each unit of the Survey’s 3D model of Alberta is present. Some units join formations; the one asked for is in brackets.',
+    note: 'Where each unit of the Survey’s 3D model of Alberta (Version 4) is present. Some units join formations; the one asked for is in brackets.',
   },
 ] as const;
 
@@ -63,9 +63,14 @@ export function FormationSwatch({ k, tone }: { k: string; tone: Tone }) {
   );
 }
 
-/** The layer's date line. The made-up records say so; a real source's own dates are 5c's. */
+/**
+ * The layer's date line. The made-up records say so. The files have no load date, and it says so;
+ * each group's release or version, and the Survey's caveat, stay with its outlines (FORMATION_GROUPS).
+ */
 export function formationsDate(madeUp: boolean): string {
-  return madeUp ? 'Outlines and zones made up' : '';
+  return madeUp
+    ? 'Outlines and zones made up'
+    : 'Outlines kept with the app; load date not recorded';
 }
 
 function sub(layer: FormationsLayer): string {

@@ -11,7 +11,7 @@ import { clearOfPanels, freePadding } from './map/padding';
 import { WHERE_I_AM_NOTES, WHERE_I_AM_ZOOM, type WhereIAm } from './map/whereIAm';
 import { MapToolbar, ZoomControls } from './map/MapControls';
 import type { FormationsSource } from './formations/answer';
-import { madeUpFormationsSource } from './formations/madeUp';
+import { fileFormationsSource } from './formations/files';
 import { useFormations } from './formations/useFormations';
 import type { GridSource } from './grid/answer';
 import { madeUpGridSource } from './grid/madeUp';
@@ -60,8 +60,8 @@ const PRODUCTION: ProductionSource = madeUpProductionSource();
 const PIPELINES: PipelinesSource = madeUpPipelinesSource();
 /** The land sales, made up until their switch to the route (F-456-11; section E first). */
 const LAND_SALES: LandSalesSource = madeUpLandSalesSource();
-/** The formations' outlines and zones, made up until their switch to the files and the route (F-475-5c). */
-const FORMATIONS: FormationsSource = madeUpFormationsSource();
+/** The formations' outlines: the files kept with the app (F-475-5c, G7); zones wait for the wells route. */
+const FORMATIONS: FormationsSource = fileFormationsSource();
 /** The township grid, made up until its switch to the route (F-456-12; last of the layers). */
 const GRID: GridSource = madeUpGridSource();
 

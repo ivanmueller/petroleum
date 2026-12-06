@@ -71,7 +71,14 @@ async function zonesOfDuvernay(): Promise<Zone[]> {
 
 /** Wells on, Formations on (the Duvernay), and the Formations editor open. */
 const start = async () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+  render(
+    <Workspace
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken="pk.made-up"
+      formationsSource={madeUpFormationsSource()}
+    />,
+  );
   await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
   await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
   await waitFor(() => {
@@ -195,7 +202,14 @@ describe('the pools and zones ticked under a formation (F-475-5b)', () => {
   });
 
   it('with Formations off the editor offers no ticks and says they are kept (F-475-5b-R1-01)', async () => {
-    render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+    render(
+      <Workspace
+        me={me}
+        onSignOut={() => undefined}
+        mapboxToken="pk.made-up"
+        formationsSource={madeUpFormationsSource()}
+      />,
+    );
     await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
