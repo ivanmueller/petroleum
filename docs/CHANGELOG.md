@@ -671,3 +671,12 @@ The owner's setup, `docs/SETUP.md`: move `petroleum-staging` into its own Supaba
 - `9f3ccb9`: every workflow that deploys, loads data or sets up a connection switched off; Dependabot paused.
 - The rules and the review: see `docs/HANDOFF.md`, "Latest merges".
 - Replaced by this commit, and still in the history at `9f3ccb9`: the other platform's `docs/HANDOFF.md`, `docs/FEATURES.md` and `docs/CHANGELOG.md`, and its entries in `docs/DECISIONS.md`.
+
+## F-475-3 and F-475-4 records (moved word for word from `docs/items/F-475.md`)
+
+- Build it: "F-475-3 built it" (the owner, 2026-12-05; scope: Show as, Planned lines and the lit leg, in apps/console)
+- **F-475-3 built:** Show as, Planned lines, legs, the lit leg.
+- Build it: "F-475-4 built it" (the owner, 2026-12-06; scope: the shading)
+- **F-475-4 built, whole:** "Shading when zoomed out", per workspace, on by default, with Dots and Legs: a heatmap of the loaded wells' surface holes, full to zoom 7.3, gone at 7.8; marks give way, except licensed, drilling and the picked well; a faded mark is no hit. Not checked: the real map's look, Satellite, phone width.
+- Build it: "F-475-5 build it" (the owner, 2026-12-06; scope: 5a, the Formations layer on made-up records, apps/console)
+- **F-475-5a built, whole:** the Formations layer on made-up records: a row, a legend group, an editor (22 formations, Zones), outlines and soft zones. Add a layer stays not built; counts and ticks are 5b. Not checked: the real map, Satellite, phone.
