@@ -146,6 +146,30 @@ export function EditLayer({
                   : 'Each leg’s line from the zoom where it can be seen, a dot at its surface hole.'}
               </span>
             </div>
+            <div className="fly-setting fly-switch-row">
+              <span className="fly-switch-text">
+                <span>Shading when zoomed out</span>
+                <span className="small quiet">
+                  {display.shade
+                    ? 'Zoomed out, a soft shading where wells are dense. It gives way to the wells as you zoom in.'
+                    : 'Zoomed out, each well stays a small dot.'}
+                </span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={display.shade}
+                aria-label="Shading when zoomed out"
+                className="switch"
+                onClick={() => {
+                  onDisplay({ ...display, shade: !display.shade });
+                }}
+              >
+                <span className="track">
+                  <span className="knob" />
+                </span>
+              </button>
+            </div>
             {display.showAs === 'legs' && (
               <div className="fly-setting fly-switch-row">
                 <span className="fly-switch-text">

@@ -426,26 +426,49 @@ describe('how the wells are drawn (F-475-3)', () => {
     const { source, asked } = heldSource();
     const { result, rerender } = renderHook(
       ({ display }: { display: WellsDisplay }) => useWells(host, source, true, [], null, display),
-      { initialProps: { display: { showAs: 'dots', planned: true } } },
+      { initialProps: { display: { showAs: 'dots', planned: true, shade: true } } },
     );
     asked[0]?.resolve(answer([well('a'), well('b')]));
     await flush();
     expect(host.drawn()).toBe(2);
     expect(result.current.legs).toEqual({ paths: 0, planned: 0, omitted: 0 });
-    rerender({ display: { showAs: 'legs', planned: true } });
+    rerender({ display: { showAs: 'legs', planned: true, shade: true } });
     // The dots layer's source is emptied and the legs source holds a dot per well.
     expect(host.drawn()).toBe(0);
     expect(host.others.get('wells-legs')?.features).toHaveLength(2);
     expect(asked).toHaveLength(1);
-    rerender({ display: { showAs: 'dots', planned: true } });
+    rerender({ display: { showAs: 'dots', planned: true, shade: true } });
     expect(host.drawn()).toBe(2);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('the shading switch and the base map redraw from memory and ask for nothing (F-475-4)', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const { rerender } = renderHook(
+      ({ display, backdrop }: { display: WellsDisplay; backdrop: 'light' | 'satellite' }) =>
+        useWells(host, source, true, [], null, display, backdrop),
+      {
+        initialProps: {
+          display: { showAs: 'dots', planned: true, shade: true },
+          backdrop: 'light' as 'light' | 'satellite',
+        },
+      },
+    );
+    asked[0]?.resolve(answer([well('a'), well('b')]));
+    await flush();
+    expect(host.others.get('wells-shade')?.features).toHaveLength(2);
+    rerender({ display: { showAs: 'dots', planned: true, shade: false }, backdrop: 'light' });
+    expect(host.others.get('wells-shade')?.features).toHaveLength(0);
+    rerender({ display: { showAs: 'dots', planned: true, shade: true }, backdrop: 'satellite' });
+    expect(host.others.get('wells-shade')?.features).toHaveLength(2);
     expect(asked).toHaveLength(1);
   });
 
   it('the legs’ summary is dropped when the layer goes off', async () => {
     const host = new FakeHost();
     const { source, asked } = heldSource();
-    const display: WellsDisplay = { showAs: 'legs', planned: true };
+    const display: WellsDisplay = { showAs: 'legs', planned: true, shade: true };
     const { result, rerender } = renderHook(
       ({ on }: { on: boolean }) => useWells(host, source, on, [], null, display),
       { initialProps: { on: true } },

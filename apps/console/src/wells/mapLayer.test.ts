@@ -12,6 +12,7 @@ import {
   LEGS_PLANNED,
   LEGS_SURFACE,
   NONE_LIT,
+  SHADE_LAYER,
   WELLS_LAYER,
   WELLS_LEGS_SOURCE,
   WELLS_SOURCE,
@@ -68,7 +69,7 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
 
   it('draws legs: the dots layer is hidden, the legs layers shown, the planned line with its status', () => {
     const h = new FakeHost();
-    const made = drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true });
+    const made = drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true, shade: true });
     expect(vis(h, WELLS_LAYER)).toBe('none');
     for (const id of BASE) expect(vis(h, id)).toBe('visible');
     expect(h.features(WELLS_SOURCE)).toHaveLength(0);
@@ -78,7 +79,7 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
 
   it('with Planned lines off, a planned well keeps its dot', () => {
     const h = new FakeHost();
-    const made = drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: false });
+    const made = drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: false, shade: true });
     expect(roles(h)).not.toContain('planned');
     expect(roles(h).filter((r) => r === 'surface')).toHaveLength(3);
     expect(made.planned).toBe(0);
@@ -87,25 +88,25 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
   it('every layer is made on the first draw, the dots first, the lit leg last', () => {
     const h = new FakeHost();
     drawWells(h.gl, []);
-    expect(h.order).toEqual([WELLS_LAYER, ...BASE, ...LIT]);
-    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true });
-    expect(h.order).toHaveLength(9);
+    expect(h.order).toEqual([SHADE_LAYER, WELLS_LAYER, ...BASE, ...LIT]);
+    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true, shade: true });
+    expect(h.order).toHaveLength(10);
   });
 
   it('a change of way draws from the wells given, with no second layer or source', () => {
     const h = new FakeHost();
-    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true });
-    drawWells(h.gl, WELLS, null, { showAs: 'dots', planned: true });
-    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true });
-    expect(h.order).toHaveLength(9);
-    expect(h.sources.size).toBe(2);
+    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true, shade: true });
+    drawWells(h.gl, WELLS, null, { showAs: 'dots', planned: true, shade: true });
+    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true, shade: true });
+    expect(h.order).toHaveLength(10);
+    expect(h.sources.size).toBe(3);
     expect(vis(h, WELLS_LAYER)).toBe('none');
   });
 
   it('an empty list clears both ways', () => {
     const h = new FakeHost();
-    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true });
-    drawWells(h.gl, [], null, { showAs: 'legs', planned: true });
+    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true, shade: true });
+    drawWells(h.gl, [], null, { showAs: 'legs', planned: true, shade: true });
     expect(h.features(WELLS_LEGS_SOURCE)).toHaveLength(0);
   });
 
@@ -126,10 +127,10 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
 
   it('every redraw clears the lit leg: a hit is of the last render only (D1-03)', () => {
     const h = new FakeHost();
-    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true });
+    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true, shade: true });
     setLit(h.gl, 'a');
     expect(h.layers.get(HOVER_LINE)?.filter).not.toEqual(NONE_LIT);
-    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: false });
+    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: false, shade: true });
     for (const id of LIT) expect(h.layers.get(id)?.filter).toEqual(NONE_LIT);
   });
 
@@ -153,17 +154,17 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
 
   it('draws again after a change of map type, in the way chosen, asking for nothing', () => {
     const h = new FakeHost();
-    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true });
+    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true, shade: true });
     h.restyle();
     expect(h.order).toEqual([]);
-    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true });
-    expect(h.order).toHaveLength(9);
+    drawWells(h.gl, WELLS, null, { showAs: 'legs', planned: true, shade: true });
+    expect(h.order).toHaveLength(10);
     expect(roles(h)).toContain('path');
   });
 
   it('the picked well is drawn larger in both ways', () => {
     const h = new FakeHost();
-    drawWells(h.gl, WELLS, 'a', { showAs: 'legs', planned: true });
+    drawWells(h.gl, WELLS, 'a', { showAs: 'legs', planned: true, shade: true });
     const radius = (h.layers.get(LEGS_SURFACE)?.paint as Record<string, unknown>)['circle-radius'];
     expect(JSON.stringify(radius)).toContain('"a"');
     expect(

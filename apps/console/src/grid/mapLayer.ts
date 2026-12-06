@@ -10,7 +10,7 @@ import { LAND_SALES_DOTS, LAND_SALES_EDGE, LAND_SALES_FILL } from '../landSales/
 import type { BaseMapKind } from '../map/baseMap';
 import { PIPELINES_LAYER } from '../pipelines/mapLayer';
 import { GRID_COLOUR, GRID_DASH, GRID_WIDTH } from '../styles/tokens';
-import { WELLS_LAYER, type WellsMap } from '../wells/mapLayer';
+import { SHADE_LAYER, WELLS_LAYER, type WellsMap } from '../wells/mapLayer';
 import type { GridEdge } from './lines';
 
 export const GRID_SOURCE = 'township-grid';
@@ -22,6 +22,7 @@ const ABOVE_GRID = [
   LAND_SALES_EDGE,
   LAND_SALES_DOTS,
   PIPELINES_LAYER,
+  SHADE_LAYER,
   WELLS_LAYER,
 ];
 

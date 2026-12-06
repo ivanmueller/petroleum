@@ -4,7 +4,7 @@
 // Written only while the map's style is loaded; a change of map type drops the source and the
 // layer, and the next style load draws the lines kept in memory again, with no new request.
 
-import { WELLS_LAYER, type WellsMap } from '../wells/mapLayer';
+import { wellsAnchor, type WellsMap } from '../wells/mapLayer';
 import { PIPELINE_COLOUR } from '../styles/tokens';
 import type { PipelineLine } from './lines';
 
@@ -50,6 +50,6 @@ export function drawPipelines(map: WellsMap, lines: readonly PipelineLine[]): vo
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': PIPELINE_COLOUR, 'line-width': PIPELINE_WIDTH },
       },
-      map.getLayer(WELLS_LAYER) ? WELLS_LAYER : undefined,
+      wellsAnchor(map),
     );
 }

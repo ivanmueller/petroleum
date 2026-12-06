@@ -16,6 +16,8 @@ export interface WorkspaceLayers {
   wellsShowAs: ShowAs;
   /** Under Legs, the planned lines. */
   wellsPlanned: boolean;
+  /** The shading when zoomed out (F-475-4), with Dots and with Legs. */
+  wellsShade: boolean;
   pipesOn: boolean;
   salesOn: boolean;
 }
@@ -58,6 +60,7 @@ const NEW_LAYERS: WorkspaceLayers = {
   filters: [],
   wellsShowAs: 'dots',
   wellsPlanned: true,
+  wellsShade: true,
   pipesOn: false,
   salesOn: false,
 };
@@ -107,6 +110,7 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.filters === b.filters &&
     a.wellsShowAs === b.wellsShowAs &&
     a.wellsPlanned === b.wellsPlanned &&
+    a.wellsShade === b.wellsShade &&
     a.pipesOn === b.pipesOn &&
     a.salesOn === b.salesOn
   );

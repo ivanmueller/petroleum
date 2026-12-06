@@ -7,7 +7,7 @@
 
 import { PIPELINES_LAYER } from '../pipelines/mapLayer';
 import { LAND_SALE_COLOUR, LAND_SALE_DOT_EDGE, LAND_SALE_FILL_OPACITY } from '../styles/tokens';
-import { WELLS_LAYER, type WellsMap } from '../wells/mapLayer';
+import { wellsAnchor, type WellsMap } from '../wells/mapLayer';
 import type { LandSaleParcel } from './answer';
 import type { LandSalesForm } from './useLandSales';
 
@@ -88,8 +88,7 @@ export function toParcelFeatures(form: LandSalesForm, parcels: readonly LandSale
 /** The layer to draw under: the pipelines' if there, else the wells'. */
 function under(map: WellsMap): string | undefined {
   if (map.getLayer(PIPELINES_LAYER)) return PIPELINES_LAYER;
-  if (map.getLayer(WELLS_LAYER)) return WELLS_LAYER;
-  return undefined;
+  return wellsAnchor(map);
 }
 
 function setSource(map: WellsMap, id: string, data: Collection) {
