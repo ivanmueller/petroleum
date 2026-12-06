@@ -6,6 +6,7 @@
 // source and the layer, and the next style load draws the edges kept in memory again, in the new
 // type's colour, with no new request.
 
+import { FORMATIONS_LAYERS } from '../formations/mapLayer';
 import { LAND_SALES_DOTS, LAND_SALES_EDGE, LAND_SALES_FILL } from '../landSales/mapLayer';
 import type { BaseMapKind } from '../map/baseMap';
 import { PIPELINES_LAYER } from '../pipelines/mapLayer';
@@ -21,6 +22,7 @@ const ABOVE_GRID = [
   LAND_SALES_FILL,
   LAND_SALES_EDGE,
   LAND_SALES_DOTS,
+  ...FORMATIONS_LAYERS,
   PIPELINES_LAYER,
   SHADE_LAYER,
   WELLS_LAYER,

@@ -85,8 +85,8 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
       'aria-checked',
       'false',
     );
-    // Wells, Land sales and Pipelines: every layer off at start (F-468).
-    expect(screen.getAllByText('Hidden')).toHaveLength(3);
+    // Wells, Formations, Land sales and Pipelines: every layer off at start (F-468).
+    expect(screen.getAllByText('Hidden')).toHaveLength(4);
     expect(host.current.features(PIPELINES_SOURCE)).toEqual([]);
     await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
     expect(screen.queryByRole('heading', { name: 'Pipelines' })).toBeNull();

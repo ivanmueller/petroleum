@@ -10,6 +10,9 @@ import { ComingSoonPanel, type PickedOther } from './map/ComingSoonPanel';
 import { clearOfPanels, freePadding } from './map/padding';
 import { WHERE_I_AM_NOTES, WHERE_I_AM_ZOOM, type WhereIAm } from './map/whereIAm';
 import { MapToolbar, ZoomControls } from './map/MapControls';
+import type { FormationsSource } from './formations/answer';
+import { madeUpFormationsSource } from './formations/madeUp';
+import { useFormations } from './formations/useFormations';
 import type { GridSource } from './grid/answer';
 import { madeUpGridSource } from './grid/madeUp';
 import { useGrid } from './grid/useGrid';
@@ -56,6 +59,8 @@ const PRODUCTION: ProductionSource = madeUpProductionSource();
 const PIPELINES: PipelinesSource = madeUpPipelinesSource();
 /** The land sales, made up until their switch to the route (F-456-11; section E first). */
 const LAND_SALES: LandSalesSource = madeUpLandSalesSource();
+/** The formations' outlines and zones, made up until their switch to the files and the route (F-475-5c). */
+const FORMATIONS: FormationsSource = madeUpFormationsSource();
 /** The township grid, made up until its switch to the route (F-456-12; last of the layers). */
 const GRID: GridSource = madeUpGridSource();
 
@@ -102,6 +107,7 @@ export function Workspace({
   pipelinesSource = PIPELINES,
   landSalesSource = LAND_SALES,
   gridSource = GRID,
+  formationsSource = FORMATIONS,
 }: {
   me: Me;
   onSignOut: () => void;
@@ -111,6 +117,7 @@ export function Workspace({
   pipelinesSource?: PipelinesSource;
   landSalesSource?: LandSalesSource;
   gridSource?: GridSource;
+  formationsSource?: FormationsSource;
 }) {
   const [kind, setKind] = useState<BaseMapKind>('light');
   // The Township grid (F-468): a setting of the map, beside its kind, on at start; shared by every
@@ -142,6 +149,7 @@ export function Workspace({
   // layer (F-456-11): every one off in a new workspace, the page's first included (F-468; the
   // owner, 2026-12-05), so none asks for anything until the person switches it on.
   const { wellsOn, filters, pipesOn, salesOn, wellsShowAs, wellsPlanned, wellsShade } = ws;
+  const { formsOn, formsShown, formsZones } = ws;
   const display = useMemo(
     () => ({ showAs: wellsShowAs, planned: wellsPlanned, shade: wellsShade }),
     [wellsShowAs, wellsPlanned, wellsShade],
@@ -153,6 +161,9 @@ export function Workspace({
   const setShade = layer('wellsShade');
   const setPipesOn = layer('pipesOn');
   const setSalesOn = layer('salesOn');
+  const setFormsOn = layer('formsOn');
+  const setFormsShown = layer('formsShown');
+  const setFormsZones = layer('formsZones');
   // The picked well (F-456-8): kept until the person closes its panel or picks another, whatever
   // the map's later answers (the lesson of F-458). A picked segment or parcel is held as the picked
   // well is; the well, the segment and the parcel share the panel's place, one at a time. Each
@@ -179,6 +190,15 @@ export function Workspace({
   const pipelines = usePipelines(map?.layers ?? null, pipelinesSource, pipesOn);
   const landSales = useLandSales(map?.layers ?? null, landSalesSource, salesOn);
   const grid = useGrid(map?.layers ?? null, gridSource, gridOn, kind);
+  const formations = useFormations(
+    map?.layers ?? null,
+    formationsSource,
+    formsOn,
+    formsShown,
+    formsZones,
+    kind,
+    ws.id,
+  );
   const wells = useWells(
     map?.layers ?? null,
     wellsSource,
@@ -496,6 +516,20 @@ export function Workspace({
                 setSalesOn((v) => !v);
               },
               onRetry: landSales.retry,
+            }}
+            formations={{
+              state: formations.state,
+              madeUp: formationsSource.madeUp,
+              on: formsOn,
+              onToggle: () => {
+                setFormsOn((v) => !v);
+              },
+              shown: formsShown,
+              onShown: setFormsShown,
+              zones: formsZones,
+              onZones: setFormsZones,
+              onRetry: formations.retry,
+              tone: kind,
             }}
             filters={filters}
             onFilters={setFilters}

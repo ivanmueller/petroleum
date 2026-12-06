@@ -52,7 +52,7 @@ export function LayerMenu({
   onViewData,
   onNotBuilt,
 }: {
-  name?: 'Wells' | 'Pipelines' | 'Land sales';
+  name?: 'Wells' | 'Pipelines' | 'Land sales' | 'Formations';
   opener: RefObject<HTMLButtonElement | null>;
   onEdit?: () => void;
   onViewData?: () => void;
@@ -159,7 +159,10 @@ export function LayerMenu({
                 Edit the layer
               </button>
             )}
-            {(onEdit ? MENU_ITEMS : notBuiltItems(name)).map(([item, note]) => (
+            {(onEdit
+              ? MENU_ITEMS.filter(([, note]) => note !== null || onViewData)
+              : notBuiltItems(name)
+            ).map(([item, note]) => (
               <button
                 key={item}
                 type="button"

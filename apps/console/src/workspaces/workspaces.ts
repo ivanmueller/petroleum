@@ -20,6 +20,10 @@ export interface WorkspaceLayers {
   wellsShade: boolean;
   pipesOn: boolean;
   salesOn: boolean;
+  /** The Formations layer (F-475-5a): its switch, the formations on (keys, in the catalogue's order) and its zones. */
+  formsOn: boolean;
+  formsShown: readonly string[];
+  formsZones: boolean;
 }
 
 /** What is picked in a workspace (the board's `sel`): kept with it, never a change to save. */
@@ -63,6 +67,9 @@ const NEW_LAYERS: WorkspaceLayers = {
   wellsShade: true,
   pipesOn: false,
   salesOn: false,
+  formsOn: false,
+  formsShown: ['duvernay'],
+  formsZones: true,
 };
 
 /** The page's start: one untitled, empty workspace. */
@@ -112,7 +119,10 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.wellsPlanned === b.wellsPlanned &&
     a.wellsShade === b.wellsShade &&
     a.pipesOn === b.pipesOn &&
-    a.salesOn === b.salesOn
+    a.salesOn === b.salesOn &&
+    a.formsOn === b.formsOn &&
+    a.formsShown === b.formsShown &&
+    a.formsZones === b.formsZones
   );
 }
 

@@ -5,6 +5,7 @@
 // while the map's style is loaded; a change of map type drops the sources and the layers, and the
 // next style load draws what is kept in memory again, with no new request.
 
+import { formationsFirst } from '../formations/mapLayer';
 import { PIPELINES_LAYER } from '../pipelines/mapLayer';
 import { LAND_SALE_COLOUR, LAND_SALE_DOT_EDGE, LAND_SALE_FILL_OPACITY } from '../styles/tokens';
 import { wellsAnchor, type WellsMap } from '../wells/mapLayer';
@@ -85,8 +86,10 @@ export function toParcelFeatures(form: LandSalesForm, parcels: readonly LandSale
   return { outlines, dots };
 }
 
-/** The layer to draw under: the pipelines' if there, else the wells'. */
+/** The layer to draw under: the formations' if there, else the pipelines', else the wells'. */
 function under(map: WellsMap): string | undefined {
+  const forms = formationsFirst(map);
+  if (forms) return forms;
   if (map.getLayer(PIPELINES_LAYER)) return PIPELINES_LAYER;
   return wellsAnchor(map);
 }

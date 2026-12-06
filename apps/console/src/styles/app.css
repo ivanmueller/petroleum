@@ -1865,3 +1865,28 @@ p {
   justify-self: center;
   border-top: 2px dashed var(--text-quiet);
 }
+
+/* The Formations layer (F-475-5a): a swatch in a formation's colour, and the editor's rows. */
+.formation-swatch {
+  width: 14px;
+  height: 10px;
+  flex-shrink: 0;
+  justify-self: center;
+  box-sizing: border-box;
+  border: 1.5px solid;
+  border-radius: 2px;
+}
+
+.formation-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.formation-row {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+}
