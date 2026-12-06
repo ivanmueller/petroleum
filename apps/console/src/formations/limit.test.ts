@@ -188,6 +188,33 @@ describe('buildLimit', () => {
   });
 });
 
+describe('overlapping outlines and outlines without zones', () => {
+  it('a well inside two outlines is of both, so a pool of it is listed under each', () => {
+    const w = [well('a', [2, 2], { poolCode: 1001, poolName: 'Pool A' })];
+    expect(poolOptions(w, OUTLINE, [])).toHaveLength(1);
+    expect(poolOptions(w, [[SQUARE]], [])).toHaveLength(1);
+    const both = buildLimit(
+      true,
+      ['duvernay', 'montney'],
+      { duvernay: { ...ON, pools: [1001] }, montney: { ...ON, pools: [1001] } },
+      { duvernay: ready(OUTLINE), montney: ready([[SQUARE]]) },
+    );
+    if (!both) throw new Error('no limit');
+    expect(applyFilters([both], w)).toHaveLength(1);
+  });
+  it('a ready outline without zones is enough for an outline-only or a pool-only limit, not for a zone tick', () => {
+    const files = { duvernay: ready(OUTLINE, ...([null] as null[])) };
+    const w = [well('a', [2, 2], { poolCode: 1001 })];
+    const only = buildLimit(true, ['duvernay'], { duvernay: ON }, files);
+    const pool = buildLimit(true, ['duvernay'], { duvernay: { ...ON, pools: [1001] } }, files);
+    const zone = buildLimit(true, ['duvernay'], { duvernay: { ...ON, zones: [0] } }, files);
+    if (!only || !pool || !zone) throw new Error('no limit');
+    expect(applyFilters([only], w)).toHaveLength(1);
+    expect(applyFilters([pool], w)).toHaveLength(1);
+    expect(applyFilters([zone], w)).toHaveLength(0);
+  });
+});
+
 describe('the limit among the filters', () => {
   const wells = [
     well('a', [2, 2], { poolCode: 1001, licensee: 'Demo Oil Ltd.' }),

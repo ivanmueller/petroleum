@@ -255,3 +255,31 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     expect(within(editor()).getByText(/Formations is off/)).toBeVisible();
   });
 });
+
+describe('an outline that is not held while the limit is on (F-484)', () => {
+  it('limits to no well and says so beside the formation, not that no pool was found', async () => {
+    const failing = { madeUp: true, formation: () => Promise.reject(new Error('refused')) };
+    render(
+      <Workspace
+        me={me}
+        onSignOut={() => undefined}
+        mapboxToken="pk.made-up"
+        formationsSource={failing}
+      />,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await waitFor(() => {
+      expect(drawn()).toBe(MADE_UP_WELLS.length);
+    });
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    await userEvent.click(await limitTick());
+    await waitFor(() => {
+      expect(drawn()).toBe(0);
+    });
+    expect(within(editor()).getAllByText('Could not be loaded').length).toBeGreaterThan(0);
+    expect(within(editor()).queryByText('No pool among the wells in view.')).toBeNull();
+  });
+});

@@ -152,10 +152,13 @@ export function LimitLists({
               onTicks({ pools: [] });
             }}
           />
-          {pools === null && (
+          {/* Only once the outline is held: before that, or if it failed, the line above says so. */}
+          {item?.phase === 'ready' && pools === null && (
             <p className="small quiet">Pools show once the wells in view have loaded.</p>
           )}
-          {pools?.length === 0 && <p className="small quiet">No pool among the wells in view.</p>}
+          {item?.phase === 'ready' && pools?.length === 0 && (
+            <p className="small quiet">No pool among the wells in view.</p>
+          )}
           {pools?.length ? (
             <fieldset className="tick-list">
               <legend className="visually-hidden">{`Pools of ${name}`}</legend>
