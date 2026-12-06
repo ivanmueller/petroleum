@@ -137,7 +137,7 @@ describe('hiddenWhy (F-456-9-D1-02)', () => {
   it('puts a well the limit to a formation hides down to them, never to a filter the person did not set (F-475-5b)', () => {
     const limit = {
       kind: 'limit' as const,
-      parts: [{ formation: 'duvernay', outline: null, pools: [1001], zones: null }],
+      parts: [{ formation: 'duvernay', outline: null, pools: ['7:1001'], zones: null }],
     };
     expect(hiddenWhy(w, [limit], true, false)).toBe(
       'Hidden by the limit to a formation under Formations',

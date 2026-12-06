@@ -84,6 +84,7 @@ function generate(): { wells: WellRow[]; oil: Map<string, number | null> } {
         ? null
         : `${String(year)}-${pad(1 + Math.floor(next() * 12), 2)}-${pad(1 + Math.floor(next() * 28), 2)}`;
     let pool: (typeof POOLS)[number];
+    let field: (typeof FIELDS)[number];
     wells.push({
       uwi,
       licenceNumber: `X${pad(10_000 + i, 6)}`,
@@ -96,7 +97,8 @@ function generate(): { wells: WellRow[]; oil: Map<string, number | null> } {
       path: null,
       bottom: null,
       plannedBottom: null,
-      fieldName: pick(FIELDS),
+      fieldName: (field = pick(FIELDS)),
+      fieldCode: FIELDS.indexOf(field) + 501,
       // The pool is picked here, in the order of the first build, so no other value moves.
       poolName: (pool = pick(POOLS)),
       poolCode: POOLS.indexOf(pool) + 1001,

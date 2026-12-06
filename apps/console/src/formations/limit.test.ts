@@ -5,7 +5,15 @@ import { describe, expect, it } from 'vitest';
 import type { WellRow } from '../wells/answer';
 import { applyFilters, isEmpty, poolFor } from '../wells/filters';
 import type { Ring } from './answer';
-import { buildLimit, inOutline, inRing, limitPasses, withTicks, type FormsLimit } from './limit';
+import {
+  buildLimit,
+  inOutline,
+  inRing,
+  limitPasses,
+  poolKey,
+  withTicks,
+  type FormsLimit,
+} from './limit';
 import { poolOptions, zoneWells } from './ticks';
 import type { FormationItem } from './useFormations';
 
@@ -22,6 +30,7 @@ const well = (uwi: string, at: [number, number] | null, over: Partial<WellRow> =
   bottom: null,
   plannedBottom: null,
   poolCode: null,
+  fieldCode: 7,
   fieldName: null,
   poolName: null,
   ...over,
@@ -87,7 +96,7 @@ describe('inRing and inOutline', () => {
 
 describe('buildLimit', () => {
   const items = { duvernay: ready(OUTLINE, SQUARE, ELL) };
-  const on: FormsLimit = { duvernay: { ...ON, pools: [1001] } };
+  const on: FormsLimit = { duvernay: { ...ON, pools: ['7:1001'] } };
 
   it('is nothing while the layer is off, the tick is off, or the formation is not on', () => {
     expect(buildLimit(false, ['duvernay'], on, items)).toBeNull();
@@ -96,7 +105,7 @@ describe('buildLimit', () => {
       buildLimit(
         true,
         ['duvernay'],
-        { duvernay: { only: false, pools: [1001], zones: [0] } },
+        { duvernay: { only: false, pools: ['7:1001'], zones: [0] } },
         items,
       ),
     ).toBeNull();
@@ -131,7 +140,7 @@ describe('buildLimit', () => {
     const both = buildLimit(
       true,
       ['duvernay'],
-      { duvernay: { ...ON, pools: [1001], zones: [0] } },
+      { duvernay: { ...ON, pools: ['7:1001'], zones: [0] } },
       items,
     );
     if (!pool || !zone || !both) throw new Error('no limit');
@@ -196,7 +205,7 @@ describe('overlapping outlines and outlines without zones', () => {
     const both = buildLimit(
       true,
       ['duvernay', 'montney'],
-      { duvernay: { ...ON, pools: [1001] }, montney: { ...ON, pools: [1001] } },
+      { duvernay: { ...ON, pools: ['7:1001'] }, montney: { ...ON, pools: ['7:1001'] } },
       { duvernay: ready(OUTLINE), montney: ready([[SQUARE]]) },
     );
     if (!both) throw new Error('no limit');
@@ -206,7 +215,7 @@ describe('overlapping outlines and outlines without zones', () => {
     const files = { duvernay: ready(OUTLINE, ...([null] as null[])) };
     const w = [well('a', [2, 2], { poolCode: 1001 })];
     const only = buildLimit(true, ['duvernay'], { duvernay: ON }, files);
-    const pool = buildLimit(true, ['duvernay'], { duvernay: { ...ON, pools: [1001] } }, files);
+    const pool = buildLimit(true, ['duvernay'], { duvernay: { ...ON, pools: ['7:1001'] } }, files);
     const zone = buildLimit(true, ['duvernay'], { duvernay: { ...ON, zones: [0] } }, files);
     if (!only || !pool || !zone) throw new Error('no limit');
     expect(applyFilters([only], w)).toHaveLength(1);
@@ -223,7 +232,7 @@ describe('the limit among the filters', () => {
   const limit = buildLimit(
     true,
     ['duvernay'],
-    { duvernay: { ...ON, pools: [1001] } },
+    { duvernay: { ...ON, pools: ['7:1001'] } },
     { duvernay: ready(OUTLINE) },
   );
 
@@ -246,12 +255,12 @@ describe('withTicks', () => {
   it('replaces one part, keeps the rest, and drops a formation left with none', () => {
     const a = withTicks({}, 'duvernay', { only: true });
     expect(a).toEqual({ duvernay: { only: true, pools: [], zones: [] } });
-    const b = withTicks(withTicks(a, 'duvernay', { pools: [1] }), 'duvernay', { zones: [0] });
-    expect(b).toEqual({ duvernay: { only: true, pools: [1], zones: [0] } });
+    const b = withTicks(withTicks(a, 'duvernay', { pools: ['7:1'] }), 'duvernay', { zones: [0] });
+    expect(b).toEqual({ duvernay: { only: true, pools: ['7:1'], zones: [0] } });
     // The tick off keeps the lists ticked; they limit nothing until it is on again.
     expect(withTicks(b, 'duvernay', { only: false }).duvernay).toEqual({
       only: false,
-      pools: [1],
+      pools: ['7:1'],
       zones: [0],
     });
     const c = withTicks(
@@ -273,10 +282,12 @@ describe('what the editor offers', () => {
   ];
   it('lists the pools of the wells inside the outline by code, and keeps a ticked one the wells lack', () => {
     expect(poolOptions(wells, OUTLINE, [])).toEqual([
-      { code: 1001, name: 'Pool 1001 Pool A', wells: 1 },
-      { code: 1002, name: 'Pool 1002 Pool B', wells: 1 },
+      { key: '7:1001', fieldCode: 7, code: 1001, name: 'Pool 1001 Pool A', wells: 1 },
+      { key: '7:1002', fieldCode: 7, code: 1002, name: 'Pool 1002 Pool B', wells: 1 },
     ]);
-    expect(poolOptions(wells, OUTLINE, [999]).at(0)).toEqual({
+    expect(poolOptions(wells, OUTLINE, ['7:999']).at(0)).toEqual({
+      key: '7:999',
+      fieldCode: 7,
       code: 999,
       name: 'Pool 999',
       wells: 0,
@@ -299,5 +310,61 @@ describe('what the editor offers', () => {
     if (!tick) throw new Error('no limit');
     expect(applyFilters([tick], wells)).toHaveLength(counts[0] ?? -1);
     expect(zoneWells(zones, wells, null)).toEqual([0, 0]);
+  });
+});
+
+describe('a pool is a field and a pool code together (F-485)', () => {
+  // Two fields use pool code 1001 for different pools; a third well names no field.
+  const wells = [
+    well('a', [2, 2], {
+      fieldCode: 7,
+      fieldName: 'Field Seven',
+      poolCode: 1001,
+      poolName: 'Pool X',
+    }),
+    well('b', [2, 2], {
+      fieldCode: 7,
+      fieldName: 'Field Seven',
+      poolCode: 1001,
+      poolName: 'Pool X',
+    }),
+    well('c', [2, 2], {
+      fieldCode: 8,
+      fieldName: 'Field Eight',
+      poolCode: 1001,
+      poolName: 'Pool Y',
+    }),
+    well('d', [2, 2], { fieldCode: null, poolCode: 1001, poolName: 'Pool Z' }),
+    well('e', [2, 2], { fieldCode: 8, poolCode: null }),
+  ];
+
+  it('gives each field its own pool, with its own name and count, told apart by the field', () => {
+    expect(poolOptions(wells, OUTLINE, [])).toEqual([
+      { key: '7:1001', fieldCode: 7, code: 1001, name: 'Pool 1001 Pool X, Field Seven', wells: 2 },
+      { key: '8:1001', fieldCode: 8, code: 1001, name: 'Pool 1001 Pool Y, Field Eight', wells: 1 },
+    ]);
+  });
+
+  it('a well with no field code or no pool code has no key and no pool to tick', () => {
+    expect(poolKey(wells[3] as WellRow)).toBeNull();
+    expect(poolKey(wells[4] as WellRow)).toBeNull();
+    expect(poolKey({ fieldCode: 0, poolCode: 0 })).toBe('0:0');
+    expect(poolKey({ poolCode: 1001 })).toBeNull();
+  });
+
+  it('ticking one field’s pool lets through only that field’s wells', () => {
+    const limit = buildLimit(
+      true,
+      ['duvernay'],
+      { duvernay: { ...ON, pools: ['8:1001'] } },
+      { duvernay: ready(OUTLINE) },
+    );
+    if (!limit) throw new Error('no limit');
+    expect(wells.filter((w) => limitPasses(limit, w)).map((w) => w.uwi)).toEqual(['c']);
+  });
+
+  it('a pool of one field alone is listed by its own label', () => {
+    const one = wells.slice(0, 2);
+    expect(poolOptions(one, OUTLINE, []).map((p) => p.name)).toEqual(['Pool 1001 Pool X']);
   });
 });
