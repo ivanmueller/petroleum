@@ -529,6 +529,7 @@ export function Workspace({
               zones: formsZones,
               onZones: setFormsZones,
               onRetry: formations.retry,
+              tone: kind,
             }}
             filters={filters}
             onFilters={setFilters}

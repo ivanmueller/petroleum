@@ -79,7 +79,7 @@ export function EditFormations({
               const on = shown.includes(f.key);
               return (
                 <div key={f.key} className="formation-row">
-                  <FormationSwatch k={f.key} />
+                  <FormationSwatch k={f.key} tone={layer.tone} />
                   <span className="fly-switch-text">
                     <span>{f.name}</span>
                     <span className="small quiet">{f.age}</span>

@@ -165,4 +165,31 @@ describe('the Formations layer in the workspace (F-475-5a)', () => {
       expect(screen.getByRole('button', { name: 'More for Formations' })).toHaveFocus();
     });
   });
+
+  it('with the Legend chosen while the editor stays open, closing it gives the focus to the selected tab (F-475-5a-R1-02)', async () => {
+    show();
+    await switchOn();
+    await openEditor();
+    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(within(editor()).getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Legend' })).toHaveFocus();
+    });
+  });
+
+  it('draws the legend’s and the row’s swatches in the palette of the map type (F-475-5a-R1-01)', async () => {
+    show();
+    await switchOn();
+    const swatch = () => document.querySelector<HTMLElement>('.layer-row .formation-swatch');
+    const light = swatch()?.style.borderColor;
+    await userEvent.click(screen.getByRole('button', { name: 'Map settings' }));
+    await userEvent.click(
+      within(screen.getByRole('group', { name: 'Map settings' })).getByRole('button', {
+        name: 'Satellite',
+      }),
+    );
+    await waitFor(() => {
+      expect(swatch()?.style.borderColor).not.toBe(light);
+    });
+  });
 });

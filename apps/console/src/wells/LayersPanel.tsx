@@ -371,7 +371,12 @@ export function LayersPanel({
   useEffect(() => {
     if (!editingForms && closedForms.current) {
       closedForms.current = false;
-      formsOpener.current?.focus();
+      // The Layers tab may be gone by now (the Legend chosen while the editor stayed open): the
+      // selected tab takes the focus then (F-475-5a-R1-02).
+      (
+        formsOpener.current ??
+        document.querySelector<HTMLElement>('.panel-tabs [aria-selected="true"]')
+      )?.focus();
     }
   }, [editingForms]);
 

@@ -7,6 +7,7 @@ import { FORMATION_OUTLINES } from '@grain/domain';
 
 import { LayerMenu } from '../wells/LayerMenu';
 import { FORMATION_COLOURS } from '../styles/tokens';
+import type { Tone } from './answer';
 import type { FormationsState } from './useFormations';
 
 /** What the workspace hands the Layers panel for the Formations layer. */
@@ -21,6 +22,8 @@ export interface FormationsLayer {
   zones: boolean;
   onZones: (next: boolean) => void;
   onRetry: (key: string) => void;
+  /** The base map's kind: the swatches use the palette the map draws with (F-475-5a-R1-01). */
+  tone: Tone;
 }
 
 /** The two lists, by where the outlines come from, with the Survey's caveat for each. */
@@ -41,9 +44,9 @@ export const FORMATION_NAMES: ReadonlyMap<string, string> = new Map(
   FORMATION_OUTLINES.map((f) => [f.key, f.name]),
 );
 
-/** A swatch in a formation's own colour on the Light map (the row's and the editor's). */
-export function FormationSwatch({ k }: { k: string }) {
-  const c = FORMATION_COLOURS.light[k] ?? FORMATION_COLOURS.light.duvernay;
+/** A swatch in a formation's own colour on the map's kind (the row's, the legend's, the editor's). */
+export function FormationSwatch({ k, tone }: { k: string; tone: Tone }) {
+  const c = FORMATION_COLOURS[tone][k] ?? FORMATION_COLOURS[tone].duvernay;
   return (
     <span
       className="formation-swatch"
@@ -84,7 +87,7 @@ export function FormationsRow({
   return (
     <div className="layer-row">
       <div className="layer-name">
-        <FormationSwatch k="duvernay" />
+        <FormationSwatch k="duvernay" tone={layer.tone} />
         <span className="layer-text">
           <span>Formations</span>
           <span className="small quiet num">{sub(layer)}</span>
@@ -129,7 +132,7 @@ export function FormationsLegend({ layer }: { layer: FormationsLayer }) {
           const item = items[k];
           return (
             <li key={k}>
-              <FormationSwatch k={k} />
+              <FormationSwatch k={k} tone={layer.tone} />
               <span>
                 {FORMATION_NAMES.get(k) ?? k}
                 {item?.phase === 'loading' && <span className="small quiet"> Loading…</span>}

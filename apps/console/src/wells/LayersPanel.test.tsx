@@ -101,6 +101,7 @@ function Harness({
         zones: true,
         onZones: () => undefined,
         onRetry: () => undefined,
+        tone: 'light',
       }}
       filters={filters}
       onFilters={(f) => {
