@@ -111,6 +111,6 @@ export function hiddenWhy(
   )
     return 'Hidden by the layer’s filters';
   return applyFilters(filters, [w]).length === 0
-    ? 'Hidden by the pools and zones ticked under Formations'
+    ? 'Hidden by the limit to a formation under Formations'
     : null;
 }

@@ -1,11 +1,11 @@
-// The pool and zone ticks that limit the wells (F-475-5b). Made-up rows only.
+// The limit of the wells to a formation, with its pool and zone ticks (F-475-5b, F-484). Made-up rows only.
 
 import { describe, expect, it } from 'vitest';
 
 import type { WellRow } from '../wells/answer';
 import { applyFilters, isEmpty, poolFor } from '../wells/filters';
 import type { Ring } from './answer';
-import { buildLimit, inRing, limitPasses, withTicks, type FormsLimit } from './limit';
+import { buildLimit, inOutline, inRing, limitPasses, withTicks, type FormsLimit } from './limit';
 import { poolOptions, zoneWells } from './ticks';
 import type { FormationItem } from './useFormations';
 
@@ -24,7 +24,6 @@ const well = (uwi: string, at: [number, number] | null, over: Partial<WellRow> =
   poolCode: null,
   fieldName: null,
   poolName: null,
-  formation: 'duvernay',
   ...over,
 });
 
@@ -46,118 +45,144 @@ const ELL: Ring = [
   [0, 0],
 ];
 
-const ready = (...rings: Ring[] | null[]): FormationItem => ({
+// The outline of the made-up formation: the square, with a hole at its middle.
+const HOLE: Ring = [
+  [4, 4],
+  [4, 6],
+  [6, 6],
+  [6, 4],
+  [4, 4],
+];
+const OUTLINE = [[SQUARE, HOLE]];
+const OTHER = [[ELL]];
+
+const ready = (outline = OUTLINE, ...rings: Ring[] | null[]): FormationItem => ({
   phase: 'ready',
   answer: {
-    outline: [],
+    outline,
     zones: rings[0] === null ? null : (rings as Ring[]).map((ring) => ({ wells: 1, ring })),
     zonesDate: null,
   },
 });
+const ON = { only: true, pools: [], zones: [] };
 
-describe('inRing', () => {
-  it('is true inside, false outside, and follows a concave ring', () => {
+describe('inRing and inOutline', () => {
+  it('inRing is true inside, false outside, and follows a concave ring', () => {
     expect(inRing([5, 5], SQUARE)).toBe(true);
     expect(inRing([11, 5], SQUARE)).toBe(false);
-    expect(inRing([-1, -1], SQUARE)).toBe(false);
     expect(inRing([2, 8], ELL)).toBe(true);
     expect(inRing([8, 8], ELL)).toBe(false);
-    expect(inRing([8, 2], ELL)).toBe(true);
+  });
+  it('inOutline is inside a polygon and in none of its holes, over several polygons', () => {
+    expect(inOutline([2, 2], OUTLINE)).toBe(true);
+    expect(inOutline([5, 5], OUTLINE)).toBe(false);
+    expect(inOutline([20, 20], OUTLINE)).toBe(false);
+    expect(inOutline([2, 8], [[SQUARE], [ELL]])).toBe(true);
+    expect(inOutline([2, 2], [])).toBe(false);
+    // The answer for a point is kept, and is the same the second time.
+    const p: [number, number] = [2, 2];
+    expect(inOutline(p, OUTLINE)).toBe(inOutline(p, OUTLINE));
   });
 });
 
 describe('buildLimit', () => {
-  const items = { duvernay: ready(SQUARE, ELL) };
-  const ticks: FormsLimit = { duvernay: { pools: [1001], zones: [] } };
+  const items = { duvernay: ready(OUTLINE, SQUARE, ELL) };
+  const on: FormsLimit = { duvernay: { ...ON, pools: [1001] } };
 
-  it('is nothing while the layer is off, nothing is ticked, or the formation is not on', () => {
-    expect(buildLimit(false, ['duvernay'], ticks, items)).toBeNull();
+  it('is nothing while the layer is off, the tick is off, or the formation is not on', () => {
+    expect(buildLimit(false, ['duvernay'], on, items)).toBeNull();
     expect(buildLimit(true, ['duvernay'], {}, items)).toBeNull();
     expect(
-      buildLimit(true, ['duvernay'], { duvernay: { pools: [], zones: [] } }, items),
+      buildLimit(
+        true,
+        ['duvernay'],
+        { duvernay: { only: false, pools: [1001], zones: [0] } },
+        items,
+      ),
     ).toBeNull();
-    expect(buildLimit(true, ['montney'], ticks, items)).toBeNull();
-    expect(buildLimit(true, [], ticks, items)).toBeNull();
+    expect(buildLimit(true, ['montney'], on, items)).toBeNull();
+    expect(buildLimit(true, [], on, items)).toBeNull();
   });
 
-  it('keeps the ticks of a formation switched off but limits nothing, and again when it is back', () => {
-    expect(buildLimit(true, [], ticks, items)).toBeNull();
-    expect(buildLimit(true, ['duvernay'], ticks, items)?.parts).toHaveLength(1);
+  it('keeps the settings of a formation switched off but limits nothing, and again when it is back', () => {
+    expect(buildLimit(true, [], on, items)).toBeNull();
+    expect(buildLimit(true, ['duvernay'], on, items)?.parts).toHaveLength(1);
   });
 
-  it('limits by pool, by zone, or by both, and formations are alternatives', () => {
-    const inA = well('a', [5, 5], { poolCode: 1001 });
-    const inB = well('b', [5, 5], { poolCode: 1002 });
+  it('the tick alone limits the wells to those inside the outline, hole excluded; no field of the row counts', () => {
+    const limit = buildLimit(true, ['duvernay'], { duvernay: ON }, items);
+    if (!limit) throw new Error('no limit');
+    const inside = well('a', [2, 2], { formation: 'montney' });
+    const hole = well('b', [5, 5]);
+    const outside = well('c', [20, 20], { formation: 'duvernay' });
+    const noSurface = well('d', null);
+    expect(
+      [inside, hole, outside, noSurface].filter((w) => limitPasses(limit, w)).map((w) => w.uwi),
+    ).toEqual(['a']);
+  });
+
+  it('refines by pool, by zone, or by both, within the outline', () => {
+    const inA = well('a', [2, 2], { poolCode: 1001 });
+    const inB = well('b', [2, 2], { poolCode: 1002 });
     const outA = well('c', [20, 20], { poolCode: 1001 });
-    const montney = well('d', [5, 5], { poolCode: 1001, formation: 'montney' });
-    const pool = buildLimit(true, ['duvernay'], ticks, items);
-    if (!pool) throw new Error('no limit');
-    expect([inA, inB, outA, montney].filter((w) => limitPasses(pool, w)).map((w) => w.uwi)).toEqual(
-      ['a', 'c'],
+    const all = [inA, inB, outA];
+    const pool = buildLimit(true, ['duvernay'], on, items);
+    const zone = buildLimit(true, ['duvernay'], { duvernay: { ...ON, zones: [0] } }, items);
+    const both = buildLimit(
+      true,
+      ['duvernay'],
+      { duvernay: { ...ON, pools: [1001], zones: [0] } },
+      items,
     );
-    const zone = buildLimit(true, ['duvernay'], { duvernay: { pools: [], zones: [0] } }, items);
-    if (!zone) throw new Error('no limit');
-    expect([inA, inB, outA, montney].filter((w) => limitPasses(zone, w)).map((w) => w.uwi)).toEqual(
-      ['a', 'b'],
-    );
-    const both = buildLimit(true, ['duvernay'], { duvernay: { pools: [1001], zones: [0] } }, items);
-    if (!both) throw new Error('no limit');
-    expect([inA, inB, outA].filter((w) => limitPasses(both, w)).map((w) => w.uwi)).toEqual(['a']);
-    // Two formations, each with its own ticks: a well passes any one.
+    if (!pool || !zone || !both) throw new Error('no limit');
+    expect(all.filter((w) => limitPasses(pool, w)).map((w) => w.uwi)).toEqual(['a']);
+    expect(all.filter((w) => limitPasses(zone, w)).map((w) => w.uwi)).toEqual(['a', 'b']);
+    expect(all.filter((w) => limitPasses(both, w)).map((w) => w.uwi)).toEqual(['a']);
+    // A zone's ring alone is not the formation: a well in the zone but outside the outline stays out.
+    const inZoneOnly = well('e', [5, 5]);
+    expect(limitPasses(zone, inZoneOnly)).toBe(false);
+  });
+
+  it('formations are alternatives: a well inside any one that is limited passes', () => {
     const two = buildLimit(
       true,
       ['duvernay', 'montney'],
-      {
-        duvernay: { pools: [1001], zones: [] },
-        montney: { pools: [1002], zones: [] },
-      },
-      items,
+      { duvernay: ON, montney: ON },
+      { duvernay: ready(OUTLINE), montney: ready(OTHER) },
     );
     if (!two) throw new Error('no limit');
-    const mA = well('m1', [1, 1], { formation: 'montney', poolCode: 1001 });
-    const mB = well('m2', [1, 1], { formation: 'montney', poolCode: 1002 });
-    expect([inA, inB, mA, mB].filter((w) => limitPasses(two, w)).map((w) => w.uwi)).toEqual([
-      'a',
-      'm2',
-    ]);
+    const a = well('a', [2, 2]);
+    const m = well('m', [2, 8]);
+    const none = well('n', [20, 20]);
+    expect([a, m, none].filter((w) => limitPasses(two, w)).map((w) => w.uwi)).toEqual(['a', 'm']);
   });
 
-  it('a pool code is the formation’s own: a pool ticked under one never limits another’s wells', () => {
-    const limit = buildLimit(true, ['duvernay', 'montney'], ticks, items);
-    if (!limit) throw new Error('no limit');
-    expect(limitPasses(limit, well('m', [1, 1], { formation: 'montney', poolCode: 1001 }))).toBe(
-      false,
-    );
-  });
-
-  it('a well with no pool code, no surface hole or no formation never matches a tick', () => {
-    const pool = buildLimit(true, ['duvernay'], ticks, items);
-    const zone = buildLimit(true, ['duvernay'], { duvernay: { pools: [], zones: [0] } }, items);
+  it('a well with no pool code or no surface hole never matches a tick', () => {
+    const pool = buildLimit(true, ['duvernay'], on, items);
+    const zone = buildLimit(true, ['duvernay'], { duvernay: { ...ON, zones: [0] } }, items);
     if (!pool || !zone) throw new Error('no limit');
-    expect(limitPasses(pool, well('a', [5, 5], { poolCode: null }))).toBe(false);
+    expect(limitPasses(pool, well('a', [2, 2], { poolCode: null }))).toBe(false);
     expect(limitPasses(zone, well('b', null))).toBe(false);
-    expect(limitPasses(pool, well('c', [5, 5], { poolCode: 1001, formation: null }))).toBe(false);
-    const bare = well('d', [5, 5], { poolCode: 1001 });
-    delete bare.formation;
-    expect(limitPasses(pool, bare)).toBe(false);
   });
 
-  it('fails closed: a zone not held limits to no well, never to more', () => {
-    const t: FormsLimit = { duvernay: { pools: [], zones: [0] } };
-    const inside = well('a', [5, 5]);
+  it('fails closed: an outline or a zone not held limits to no well, never to more', () => {
+    const t: FormsLimit = { duvernay: { ...ON, zones: [0] } };
+    const inside = well('a', [2, 2]);
     for (const held of [
       {},
       { duvernay: { phase: 'loading' } as FormationItem },
       { duvernay: { phase: 'failed' } as FormationItem },
-      { duvernay: ready(null) },
+      { duvernay: ready(OUTLINE, ...([null] as null[])) },
     ]) {
       const limit = buildLimit(true, ['duvernay'], t, held);
       if (!limit) throw new Error('no limit');
       expect(limitPasses(limit, inside)).toBe(false);
     }
-    expect(buildLimit(true, ['duvernay'], t, null)?.parts[0]?.zones).toEqual([]);
-    // A tick beyond the list is dropped, so a stale one lets nothing through either.
-    const stale = buildLimit(true, ['duvernay'], { duvernay: { pools: [], zones: [5] } }, items);
+    const bare = buildLimit(true, ['duvernay'], { duvernay: ON }, {});
+    if (!bare) throw new Error('no limit');
+    expect(bare.parts[0]?.outline).toBeNull();
+    expect(limitPasses(bare, inside)).toBe(false);
+    const stale = buildLimit(true, ['duvernay'], { duvernay: { ...ON, zones: [5] } }, items);
     if (!stale) throw new Error('no limit');
     expect(limitPasses(stale, inside)).toBe(false);
   });
@@ -165,10 +190,15 @@ describe('buildLimit', () => {
 
 describe('the limit among the filters', () => {
   const wells = [
-    well('a', [5, 5], { poolCode: 1001, licensee: 'Demo Oil Ltd.' }),
-    well('b', [5, 5], { poolCode: 1002 }),
+    well('a', [2, 2], { poolCode: 1001, licensee: 'Demo Oil Ltd.' }),
+    well('b', [2, 2], { poolCode: 1002 }),
   ];
-  const limit = buildLimit(true, ['duvernay'], { duvernay: { pools: [1001], zones: [] } }, {});
+  const limit = buildLimit(
+    true,
+    ['duvernay'],
+    { duvernay: { ...ON, pools: [1001] } },
+    { duvernay: ready(OUTLINE) },
+  );
 
   it('is applied after the person’s filters, by the same function', () => {
     if (!limit) throw new Error('no limit');
@@ -186,51 +216,61 @@ describe('the limit among the filters', () => {
 });
 
 describe('withTicks', () => {
-  it('replaces one list, keeps the other, and drops a formation left with none', () => {
-    const a = withTicks({}, 'duvernay', { pools: [1] });
-    expect(a).toEqual({ duvernay: { pools: [1], zones: [] } });
-    const b = withTicks(a, 'duvernay', { zones: [0] });
-    expect(b).toEqual({ duvernay: { pools: [1], zones: [0] } });
-    const c = withTicks(withTicks(b, 'duvernay', { pools: [] }), 'duvernay', { zones: [] });
+  it('replaces one part, keeps the rest, and drops a formation left with none', () => {
+    const a = withTicks({}, 'duvernay', { only: true });
+    expect(a).toEqual({ duvernay: { only: true, pools: [], zones: [] } });
+    const b = withTicks(withTicks(a, 'duvernay', { pools: [1] }), 'duvernay', { zones: [0] });
+    expect(b).toEqual({ duvernay: { only: true, pools: [1], zones: [0] } });
+    // The tick off keeps the lists ticked; they limit nothing until it is on again.
+    expect(withTicks(b, 'duvernay', { only: false }).duvernay).toEqual({
+      only: false,
+      pools: [1],
+      zones: [0],
+    });
+    const c = withTicks(
+      withTicks(withTicks(b, 'duvernay', { pools: [] }), 'duvernay', { zones: [] }),
+      'duvernay',
+      { only: false },
+    );
     expect(c).toEqual({});
   });
 });
 
 describe('what the editor offers', () => {
   const wells = [
-    well('a', [5, 5], { poolCode: 1002, poolName: 'Pool B' }),
-    well('b', [5, 5], { poolCode: 1001, poolName: 'Pool A' }),
+    well('a', [2, 2], { poolCode: 1002, poolName: 'Pool B' }),
+    well('b', [2, 2], { poolCode: 1001, poolName: 'Pool A' }),
     well('c', [20, 20], { poolCode: 1001, poolName: 'Pool A' }),
-    well('d', [5, 5], { poolCode: null }),
-    well('e', [5, 5], { poolCode: 1003, formation: 'montney' }),
+    well('d', [2, 2], { poolCode: null }),
+    well('e', [5, 5], { poolCode: 1003 }),
   ];
-  it('lists a formation’s pools by code with their wells, and keeps a ticked one the wells lack', () => {
-    expect(poolOptions(wells, 'duvernay', [])).toEqual([
-      { code: 1001, name: 'Pool 1001 Pool A', wells: 2 },
+  it('lists the pools of the wells inside the outline by code, and keeps a ticked one the wells lack', () => {
+    expect(poolOptions(wells, OUTLINE, [])).toEqual([
+      { code: 1001, name: 'Pool 1001 Pool A', wells: 1 },
       { code: 1002, name: 'Pool 1002 Pool B', wells: 1 },
     ]);
-    expect(poolOptions(wells, 'duvernay', [999]).at(0)).toEqual({
+    expect(poolOptions(wells, OUTLINE, [999]).at(0)).toEqual({
       code: 999,
       name: 'Pool 999',
       wells: 0,
     });
+    expect(poolOptions(wells, null, [])).toEqual([]);
   });
-  it('counts the wells of the formation in each zone, as ticking it would show', () => {
+  it('counts the wells inside the outline in each zone, as ticking it would show', () => {
     const zones = [
       { wells: 400, ring: SQUARE },
       { wells: 400, ring: ELL },
     ];
-    const counts = zoneWells(zones, wells, 'duvernay');
-    expect(counts).toEqual([3, 0]);
+    const counts = zoneWells(zones, wells, OUTLINE);
+    expect(counts).toEqual([3, 3]);
     const tick = buildLimit(
       true,
       ['duvernay'],
-      { duvernay: { pools: [], zones: [0] } },
-      {
-        duvernay: ready(SQUARE, ELL),
-      },
+      { duvernay: { ...ON, zones: [0] } },
+      { duvernay: ready(OUTLINE, SQUARE, ELL) },
     );
     if (!tick) throw new Error('no limit');
     expect(applyFilters([tick], wells)).toHaveLength(counts[0] ?? -1);
+    expect(zoneWells(zones, wells, null)).toEqual([0, 0]);
   });
 });

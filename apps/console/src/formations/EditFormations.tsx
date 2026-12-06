@@ -16,7 +16,7 @@ import {
 } from './LayerParts';
 import type { FormationItem } from './useFormations';
 
-const NO_TICKS = { pools: [], zones: [] } as const;
+const NO_TICKS = { only: false, pools: [], zones: [] } as const;
 const NO_ITEMS: Readonly<Record<string, FormationItem>> = {};
 
 export function EditFormations({
@@ -38,10 +38,14 @@ export function EditFormations({
   };
   const { shown } = layer;
   const items = layer.state.phase === 'on' ? layer.state.items : NO_ITEMS;
+  const outlineOf = (key: string) => {
+    const item = items[key];
+    return item?.phase === 'ready' ? item.answer.outline : null;
+  };
   const zoneCountsOf = (key: string): number[] | null => {
     const item = items[key];
     const zones = item?.phase === 'ready' ? item.answer.zones : null;
-    return layer.wells && zones ? zoneWells(zones, layer.wells, key) : null;
+    return layer.wells && zones ? zoneWells(zones, layer.wells, outlineOf(key)) : null;
   };
   return (
     <section
@@ -124,7 +128,11 @@ export function EditFormations({
                       zoneCounts={zoneCountsOf(f.key)}
                       pools={
                         layer.wells
-                          ? poolOptions(layer.wells, f.key, (layer.limit[f.key] ?? NO_TICKS).pools)
+                          ? poolOptions(
+                              layer.wells,
+                              outlineOf(f.key),
+                              (layer.limit[f.key] ?? NO_TICKS).pools,
+                            )
                           : null
                       }
                       onTicks={(change) => {

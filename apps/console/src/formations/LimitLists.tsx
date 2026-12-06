@@ -1,5 +1,7 @@
-// The zones and pools ticked under a formation that is on (F-475-5b), as the approved mock-up draws
-// them: a title, "Show all" while any is ticked, one checkbox each with the wells in view it holds.
+// Under a formation that is on: its own tick to limit the wells to it (F-484, off at first, so the
+// formation is drawn and the wells outside it stay), and, only while that is on, the zones and pools
+// to refine within it (F-475-5b): a title, "Show all" while any is ticked, one checkbox each with
+// the wells in view it holds.
 // A zone has a count and a place, never a name (G8), so it is "Zone 1, 2 …". Nothing here asks for
 // anything.
 
@@ -96,68 +98,82 @@ export function LimitLists({
       tabIndex={-1}
       className="formation-limit"
       role="group"
-      aria-label={`Limit the wells to ${name}`}
+      aria-label={`Wells of ${name}`}
     >
-      <Head
-        title="Zones"
-        note="Where its drilled wells cluster"
-        any={ticks.zones.length > 0}
-        onAll={() => {
-          group.current?.focus();
-          onTicks({ zones: [] });
+      <Tick
+        checked={ticks.only}
+        label={`Limit the wells to ${name}`}
+        wells=""
+        onChange={() => {
+          onTicks({ only: !ticks.only });
         }}
       />
-      {nothing !== null && <p className="small quiet">{nothing}</p>}
-      {zones?.length ? (
-        <fieldset className="tick-list">
-          <legend className="visually-hidden">{`Zones of ${name}`}</legend>
-          {zones.map((_, i) => (
-            <Tick
-              key={i}
-              checked={ticks.zones.includes(i)}
-              label={`Zone ${String(i + 1)}`}
-              wells={zoneCounts ? `${count(zoneCounts[i] ?? 0)} wells` : ''}
-              onChange={() => {
-                onTicks({ zones: toggle(ticks.zones, i) });
-              }}
-            />
-          ))}
-        </fieldset>
-      ) : null}
-      {ticks.zones.length > 0 && zones !== null && ticks.zones.some((n) => n >= zones.length) && (
-        <p className="small quiet">
-          A zone ticked is no longer in the list; no well is shown for it.
-        </p>
+      {ticks.only && (
+        <>
+          <Head
+            title="Zones"
+            note="Where its drilled wells cluster"
+            any={ticks.zones.length > 0}
+            onAll={() => {
+              group.current?.focus();
+              onTicks({ zones: [] });
+            }}
+          />
+          {nothing !== null && <p className="small quiet">{nothing}</p>}
+          {zones?.length ? (
+            <fieldset className="tick-list">
+              <legend className="visually-hidden">{`Zones of ${name}`}</legend>
+              {zones.map((_, i) => (
+                <Tick
+                  key={i}
+                  checked={ticks.zones.includes(i)}
+                  label={`Zone ${String(i + 1)}`}
+                  wells={zoneCounts ? `${count(zoneCounts[i] ?? 0)} wells` : ''}
+                  onChange={() => {
+                    onTicks({ zones: toggle(ticks.zones, i) });
+                  }}
+                />
+              ))}
+            </fieldset>
+          ) : null}
+          {ticks.zones.length > 0 &&
+            zones !== null &&
+            ticks.zones.some((n) => n >= zones.length) && (
+              <p className="small quiet">
+                A zone ticked is no longer in the list; no well is shown for it.
+              </p>
+            )}
+          <Head
+            title="Pools"
+            note="A pool is a field’s producing layer"
+            any={ticks.pools.length > 0}
+            onAll={() => {
+              group.current?.focus();
+              onTicks({ pools: [] });
+            }}
+          />
+          {pools === null && (
+            <p className="small quiet">Pools show once the wells in view have loaded.</p>
+          )}
+          {pools?.length === 0 && <p className="small quiet">No pool among the wells in view.</p>}
+          {pools?.length ? (
+            <fieldset className="tick-list">
+              <legend className="visually-hidden">{`Pools of ${name}`}</legend>
+              {pools.map((p) => (
+                <Tick
+                  key={p.code}
+                  checked={ticks.pools.includes(p.code)}
+                  label={p.name}
+                  wells={`${count(p.wells)} wells`}
+                  onChange={() => {
+                    onTicks({ pools: toggle(ticks.pools, p.code) });
+                  }}
+                />
+              ))}
+            </fieldset>
+          ) : null}
+        </>
       )}
-      <Head
-        title="Pools"
-        note="A pool is a field’s producing layer"
-        any={ticks.pools.length > 0}
-        onAll={() => {
-          group.current?.focus();
-          onTicks({ pools: [] });
-        }}
-      />
-      {pools === null && (
-        <p className="small quiet">Pools show once the wells in view have loaded.</p>
-      )}
-      {pools?.length === 0 && <p className="small quiet">No pool among the wells in view.</p>}
-      {pools?.length ? (
-        <fieldset className="tick-list">
-          <legend className="visually-hidden">{`Pools of ${name}`}</legend>
-          {pools.map((p) => (
-            <Tick
-              key={p.code}
-              checked={ticks.pools.includes(p.code)}
-              label={p.name}
-              wells={`${count(p.wells)} wells`}
-              onChange={() => {
-                onTicks({ pools: toggle(ticks.pools, p.code) });
-              }}
-            />
-          ))}
-        </fieldset>
-      ) : null}
     </div>
   );
 }
