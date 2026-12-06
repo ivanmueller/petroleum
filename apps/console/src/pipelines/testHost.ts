@@ -24,7 +24,11 @@ export class FakeHost implements LayerHost {
     off: (type, layer) => this.pickListeners.delete(`${type}:${layer}`),
     getCanvas: () => this.canvas,
     queryRenderedFeatures: (_p, { layers }) =>
-      layers.flatMap((l) => Array.from({ length: this.rendered.get(l) ?? 0 }, () => ({}))),
+      layers.flatMap((l) =>
+        Array.from({ length: this.rendered.get(l) ?? 0 }, () => ({
+          properties: { status: 'licensed' },
+        })),
+      ),
   };
   gl: WellsMap = {
     getBounds: () => ({

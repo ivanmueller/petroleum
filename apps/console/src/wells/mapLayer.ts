@@ -6,7 +6,7 @@
 import { ST37_STATUS_CLASSES } from '@grain/domain';
 
 import type { WellRow } from './answer';
-import { WELL_LEG_COLOURS, WELL_STATUS_COLOURS } from '../styles/tokens';
+import { SHADE_ALPHA, WELL_LEG_COLOURS, WELL_STATUS_COLOURS, shadeRgba } from '../styles/tokens';
 import { legFeatures } from './legs';
 import {
   MARK_PIXEL_RATIO,
@@ -104,6 +104,16 @@ export const HOVER_LINE = 'wells-hover-line';
 export const HOVER_PLANNED = 'wells-hover-planned';
 export const HOVER_BOTTOM = 'wells-hover-bottom';
 export const HOVER_SURFACE = 'wells-hover-surface';
+/** The zoomed-out shading (F-475-4): the lowest of the wells' layers, drawn under every mark. */
+export const SHADE_SOURCE = 'wells-shade';
+export const SHADE_LAYER = 'wells-shade';
+
+/** The layer the layers drawn under the wells go under: the shading, else the dots (F-475-4-D1-02). */
+export function wellsAnchor(map: { getLayer(id: string): unknown }): string | undefined {
+  if (map.getLayer(SHADE_LAYER)) return SHADE_LAYER;
+  if (map.getLayer(WELLS_LAYER)) return WELLS_LAYER;
+  return undefined;
+}
 
 /** The layers that draw a mark (a point), then those that draw a line: a mark is picked first. */
 export const WELLS_MARK_LAYERS = [WELLS_LAYER, LEGS_SURFACE, LEGS_BOTTOM] as const;
@@ -123,9 +133,45 @@ export type ShowAs = 'dots' | 'legs';
 export interface WellsDisplay {
   showAs: ShowAs;
   planned: boolean;
+  /** The shading when zoomed out (F-475-4), with Dots and with Legs. */
+  shade: boolean;
 }
 
-export const DEFAULT_DISPLAY: WellsDisplay = { showAs: 'dots', planned: true };
+export const DEFAULT_DISPLAY: WellsDisplay = { showAs: 'dots', planned: true, shade: true };
+
+/** The base map under the wells, which chooses the shading's colour (not a saved setting). */
+export type Backdrop = 'light' | 'satellite';
+
+/** What the map shows of the wells now, for picking: set by every draw, read by the hit rule. */
+const drawn = new WeakMap<object, { shade: boolean; picked: string | null }>();
+
+/** A status whose mark stays at every zoom under the shading (the board: pending wells). */
+const isPending = (status: unknown): boolean => status === 'licensed' || status === 'drilling';
+
+/**
+ * Whether a well's mark is visible at this zoom: the one rule of the paint and of the hit
+ * (F-475-4-D1-01). With the shading on, a mark is invisible up to the zoom where the legs begin
+ * (DETAIL_GONE, itself included), except a pending well's and the picked well's.
+ */
+export function markShown(
+  shade: boolean,
+  status: unknown,
+  uwi: unknown,
+  picked: string | null,
+  zoom: number,
+): boolean {
+  return !shade || zoom > DETAIL_GONE || isPending(status) || (picked !== null && uwi === picked);
+}
+
+/** Whether this map's mark (a feature's properties) is visible now, as the last draw left it. */
+export function markIsShown(
+  map: WellsMap,
+  properties: Record<string, unknown> | null | undefined,
+): boolean {
+  const now = drawn.get(map);
+  if (!now?.shade) return true;
+  return markShown(true, properties?.status, properties?.uwi, now.picked, map.getZoom());
+}
 
 /** What the legs drawn came to: the legend's planned-line count and the budget's notice. */
 export interface LegsSummary {
@@ -217,6 +263,40 @@ export function setLit(map: WellsMap, uwi: string | null): void {
   map.setFilter(HOVER_PLANNED, uwi === null ? NONE_LIT : lit('planned', uwi));
   map.setFilter(HOVER_BOTTOM, uwi === null ? NONE_LIT : lit('bottom', uwi));
   map.setFilter(HOVER_SURFACE, uwi === null ? NONE_LIT : lit('surface', uwi));
+}
+
+/** The opacity of a mark: 1 always, or, under the shading, 0 up to DETAIL_GONE rising to 1 at
+ * DETAIL_FULL, but 1 at every zoom for a pending well and the picked well. */
+function markOpacity(shade: boolean, picked: string | null): unknown {
+  if (!shade) return 1;
+  const keep = [
+    'any',
+    ['==', ['get', 'status'], 'licensed'],
+    ['==', ['get', 'status'], 'drilling'],
+    isPicked(picked),
+  ];
+  return ['interpolate', ['linear'], ['zoom'], DETAIL_GONE, ['case', keep, 1, 0], DETAIL_FULL, 1];
+}
+
+/** The board's five steps of strength, as the heatmap's density meets them. */
+const HEAT_STEPS: [number, number][] = [
+  [0.05, 0.05],
+  [0.14, 0.09],
+  [0.28, 0.14],
+  [0.46, 0.2],
+  [0.68, SHADE_ALPHA.high],
+  [1, SHADE_ALPHA.high],
+];
+
+function heatColour(backdrop: Backdrop): unknown {
+  return [
+    'interpolate',
+    ['linear'],
+    ['heatmap-density'],
+    0,
+    shadeRgba(backdrop, 0),
+    ...HEAT_STEPS.flatMap(([d, a]) => [d, shadeRgba(backdrop, a)]),
+  ];
 }
 
 const LINE_WIDTH: [number, number, number][] = [
@@ -349,6 +429,7 @@ export function drawWells(
   wells: readonly WellRow[],
   picked: string | null = null,
   display: WellsDisplay = DEFAULT_DISPLAY,
+  backdrop: Backdrop = 'light',
 ): LegsSummary {
   for (const status of ST37_STATUS_CLASSES) {
     const id = markImageId(status);
@@ -367,6 +448,39 @@ export function drawWells(
   const legSource = map.getSource(WELLS_LEGS_SOURCE) as { setData(d: unknown): void } | undefined;
   if (legSource) legSource.setData(legData);
   else map.addSource(WELLS_LEGS_SOURCE, { type: 'geojson', data: legData });
+  // The shading's points: the surface holes of the wells given, nothing when it is off.
+  const shadeData = toFeatures(display.shade ? wells : []);
+  const shadeSource = map.getSource(SHADE_SOURCE) as
+    { setData(d: FeatureCollection): void } | undefined;
+  if (shadeSource) shadeSource.setData(shadeData);
+  else map.addSource(SHADE_SOURCE, { type: 'geojson', data: shadeData });
+  if (!map.getLayer(SHADE_LAYER))
+    map.addLayer({
+      id: SHADE_LAYER,
+      type: 'heatmap',
+      source: SHADE_SOURCE,
+      maxzoom: DETAIL_FULL,
+      layout: { visibility: 'none' },
+      paint: {
+        'heatmap-weight': 1,
+        'heatmap-intensity': 1,
+        'heatmap-radius': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          5,
+          5.5,
+          6,
+          10,
+          7,
+          18,
+          DETAIL_FULL,
+          30,
+        ],
+        'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], DETAIL_GONE, 1, DETAIL_FULL, 0],
+        'heatmap-color': heatColour(backdrop),
+      },
+    });
   if (!map.getLayer(WELLS_LAYER))
     map.addLayer({
       id: WELLS_LAYER,
@@ -389,6 +503,13 @@ export function drawWells(
   for (const id of [LEGS_LINE, LEGS_PLANNED, LEGS_BOTTOM, LEGS_SURFACE])
     map.setLayoutProperty(id, 'visibility', legs ? 'visible' : 'none');
   map.setLayoutProperty(WELLS_LAYER, 'visibility', legs ? 'none' : 'visible');
+  map.setLayoutProperty(SHADE_LAYER, 'visibility', display.shade ? 'visible' : 'none');
+  map.setPaintProperty(SHADE_LAYER, 'heatmap-color', heatColour(backdrop));
+  const opacity = markOpacity(display.shade, picked);
+  map.setPaintProperty(WELLS_LAYER, 'icon-opacity', opacity);
+  map.setPaintProperty(LEGS_SURFACE, 'circle-opacity', opacity);
+  map.setPaintProperty(LEGS_SURFACE, 'circle-stroke-opacity', opacity);
+  drawn.set(map, { shade: display.shade, picked });
   map.setPaintProperty(LEGS_LINE, 'line-width', ramp(picked, LINE_WIDTH));
   map.setPaintProperty(LEGS_PLANNED, 'line-width', ramp(picked, PLANNED_WIDTH));
   map.setPaintProperty(LEGS_BOTTOM, 'circle-radius', ramp(picked, BOTTOM_RADIUS));

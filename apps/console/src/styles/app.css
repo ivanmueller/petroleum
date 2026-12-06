@@ -1846,6 +1846,18 @@ p {
   flex-direction: column;
 }
 
+/* The zoomed-out shading in the legend: its ramp, in the base map's own ink (F-475-4). */
+.shade-swatch {
+  width: 18px;
+  height: 10px;
+  justify-self: center;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--shade-low), var(--shade-high));
+}
+.sat .shade-swatch {
+  background: linear-gradient(90deg, var(--shade-sat-low), var(--shade-sat-high));
+}
+
 /* A planned line in the legend: a short dashed stroke. */
 .planned-swatch {
   width: 18px;

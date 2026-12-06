@@ -29,6 +29,7 @@ import { drawable } from './counts';
 import { applyFilters, type WellFilter } from './filters';
 import {
   DEFAULT_DISPLAY,
+  type Backdrop,
   drawWells,
   type LayerHost,
   type LegsSummary,
@@ -78,6 +79,7 @@ export function useWells(
   filters: readonly WellFilter[] = NO_FILTERS,
   picked: string | null = null,
   display: WellsDisplay = DEFAULT_DISPLAY,
+  backdrop: Backdrop = 'light',
 ) {
   const [state, setState] = useState<WellsState>({ phase: on ? 'no-map' : 'off' });
   const [attempt, setAttempt] = useState(0);
@@ -90,18 +92,20 @@ export function useWells(
   const repaint = useRef<(() => void) | null>(null);
   const pickedRef = useRef(picked);
   const displayRef = useRef(display);
+  const backdropRef = useRef(backdrop);
   useEffect(() => {
     filtersRef.current = filters;
     pickedRef.current = picked;
     displayRef.current = display;
+    backdropRef.current = backdrop;
     repaint.current?.();
-  }, [filters, picked, display]);
+  }, [filters, picked, display, backdrop]);
 
   useEffect(() => {
     if (!on) {
       setState({ phase: 'off' });
       setLegs(null);
-      if (host?.isStyled()) drawWells(host.gl, [], null, displayRef.current);
+      if (host?.isStyled()) drawWells(host.gl, [], null, displayRef.current, backdropRef.current);
       return;
     }
     if (!host) {
@@ -118,6 +122,7 @@ export function useWells(
         applyFilters(filtersRef.current, shown),
         pickedRef.current,
         displayRef.current,
+        backdropRef.current,
       );
       setLegs((prev) =>
         prev?.paths === made.paths && prev.planned === made.planned && prev.omitted === made.omitted
@@ -179,7 +184,7 @@ export function useWells(
       controller?.abort();
       host.gl.off('moveend', ask);
       stopStyled();
-      if (host.isStyled()) drawWells(host.gl, [], null, displayRef.current);
+      if (host.isStyled()) drawWells(host.gl, [], null, displayRef.current, backdropRef.current);
     };
   }, [host, source, on, attempt]);
 

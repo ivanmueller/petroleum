@@ -25,6 +25,7 @@ describe('the open workspaces', () => {
       wellsOn: false,
       wellsShowAs: 'dots',
       wellsPlanned: true,
+      wellsShade: true,
       pipesOn: false,
       salesOn: false,
       filters: [],
@@ -124,6 +125,15 @@ describe('the open workspaces', () => {
     });
     // A new workspace starts with the defaults, whatever the one in force chose.
     expect(activeOf(addWorkspace(s))).toMatchObject({ wellsShowAs: 'dots', wellsPlanned: true });
+  });
+
+  it('the shading when zoomed out is on in a new workspace, kept with its workspace, a change unsaved (F-475-4)', () => {
+    let s = saveWorkspace(addWorkspace(saveWorkspace(initialWorkspaces())));
+    expect(activeOf(s)).toMatchObject({ wellsShade: true, saved: true });
+    s = editLayers(s, () => ({ wellsShade: false }));
+    expect(activeOf(s)).toMatchObject({ wellsShade: false, saved: false });
+    expect(s.list[0]).toMatchObject({ wellsShade: true });
+    expect(activeOf(addWorkspace(s))).toMatchObject({ wellsShade: true });
   });
 
   it('a change that changes nothing keeps it saved', () => {

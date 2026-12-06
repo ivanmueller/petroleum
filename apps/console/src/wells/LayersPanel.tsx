@@ -77,7 +77,16 @@ function Legend({
           </p>
         )}
         {state.phase === 'ready' && display.showAs === 'legs' && (
-          <p className="small quiet">Lines show when zoomed in; farther out only the dots show.</p>
+          <p className="small quiet">
+            {display.shade
+              ? 'Lines show when zoomed in; farther out the shading shows, with the dots of wells not yet drilled.'
+              : 'Lines show when zoomed in; farther out only the dots show.'}
+          </p>
+        )}
+        {state.phase === 'ready' && display.shade && state.truncated && (
+          <p className="small quiet">
+            The shading is drawn from the wells loaded, not every well in view.
+          </p>
         )}
         {state.phase === 'ready' && (
           <ul className="legend-rows" aria-label="Wells by status, in view">
@@ -95,6 +104,14 @@ function Legend({
                 <span className="num quiet">{count(legs.planned)}</span>
               </li>
             )}
+          </ul>
+        )}
+        {state.phase === 'ready' && display.shade && state.wells.length > 0 && (
+          <ul className="legend-rows" aria-label="Shading">
+            <li>
+              <span className="shade-swatch" aria-hidden="true" />
+              <span>Shading when zoomed out: stronger where wells are denser</span>
+            </li>
           </ul>
         )}
       </div>

@@ -17,6 +17,8 @@ export const RAW = {
   grey600: '#5E5E5E',
   grey800: '#2A2A2A',
   grey950: '#111111',
+  shadeInkLight: '#0D0600',
+  shadeInkSatellite: '#E6E4E2',
   data1: '#E4572E',
   data2: '#2F6FDE',
   data3: '#1F9D6B',
@@ -145,6 +147,18 @@ export const WELL_STATUS_TAGS: Record<St37StatusClass, { ground: string; text: s
 };
 
 /**
+ * The wells' zoomed-out shading (F-475-4): its ink on each base map, and its weakest and strongest
+ * strength (the board's), as the map's heatmap and the legend's swatch read them.
+ */
+export const SHADE_INK = { light: RAW.shadeInkLight, satellite: RAW.shadeInkSatellite } as const;
+export const SHADE_ALPHA = { low: 0.04, high: 0.27 } as const;
+
+/** The shading's ink at a strength, as the `rgba(…)` Mapbox reads. */
+export function shadeRgba(backdrop: 'light' | 'satellite', alpha: number): string {
+  return rgbaOf(SHADE_INK[backdrop], alpha);
+}
+
+/**
  * The Pipelines layer's one colour (F-456-10): the colour the board gives a newly added Pipelines
  * layer, the first data colour (the owner, 2026-12-05: off at start, in orange-red). The map's
  * line, the row's swatch and the legend's swatch read this one value.
@@ -192,10 +206,11 @@ export const BASE_MAP_LIGHT = {
   road: RAW.mapRoad,
 } as const;
 
-const rgba = (hex: string, alpha: number): string => {
+function rgbaOf(hex: string, alpha: number): string {
   const n = Number.parseInt(hex.slice(1), 16);
   return `rgba(${String((n >> 16) & 255)}, ${String((n >> 8) & 255)}, ${String(n & 255)}, ${String(alpha)})`;
-};
+}
+const rgba = rgbaOf;
 
 /**
  * Layer 3: pieces, and the roles as CSS custom properties. The only place a colour value becomes
@@ -243,6 +258,10 @@ export function cssProperties(): Record<string, string> {
     '--mask-fill': `linear-gradient(${ROLES.text} 0 0)`,
     '--glass-rim': `linear-gradient(135deg, ${rgba(ROLES.glass, 1)} 0%, ${rgba(ROLES.glass, 0.15)} 35%, ${rgba(ROLES.glass, 0)} 55%, ${rgba(ROLES.glass, 0.2)} 75%, ${rgba(ROLES.glass, 0.85)} 100%)`,
     '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.text, 0.22)}`,
+    '--shade-low': shadeRgba('light', SHADE_ALPHA.low),
+    '--shade-high': shadeRgba('light', SHADE_ALPHA.high),
+    '--shade-sat-low': shadeRgba('satellite', SHADE_ALPHA.low),
+    '--shade-sat-high': shadeRgba('satellite', SHADE_ALPHA.high),
     '--pipeline-line': PIPELINE_COLOUR,
     '--land-sale-edge': LAND_SALE_COLOUR,
     '--grid-edge': GRID_SWATCH_EDGE,

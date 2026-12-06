@@ -359,19 +359,58 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(screen.getByRole('button', { name: 'Legs' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('switch', { name: 'Planned lines' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Legs' }));
-    expect(seen).toHaveBeenLastCalledWith({ showAs: 'legs', planned: true });
+    expect(seen).toHaveBeenLastCalledWith({ showAs: 'legs', planned: true, shade: true });
     expect(screen.getByRole('button', { name: 'Legs' })).toHaveAttribute('aria-pressed', 'true');
     const planned = screen.getByRole('switch', { name: 'Planned lines' });
     expect(planned).toHaveAttribute('aria-checked', 'true');
     await user.click(planned);
-    expect(seen).toHaveBeenLastCalledWith({ showAs: 'legs', planned: false });
+    expect(seen).toHaveBeenLastCalledWith({ showAs: 'legs', planned: false, shade: true });
     expect(screen.getByRole('switch', { name: 'Planned lines' })).toHaveAttribute(
       'aria-checked',
       'false',
     );
     await user.click(screen.getByRole('button', { name: 'Dots' }));
-    expect(seen).toHaveBeenLastCalledWith({ showAs: 'dots', planned: false });
+    expect(seen).toHaveBeenLastCalledWith({ showAs: 'dots', planned: false, shade: true });
     expect(screen.queryByRole('switch', { name: 'Planned lines' })).toBeNull();
+  });
+
+  it('has a Shading when zoomed out switch, on, under Dots and under Legs (F-475-4)', async () => {
+    const seen = vi.fn();
+    const user = await open({ state: ready([well('a')]), seenDisplay: seen });
+    const shade = screen.getByRole('switch', { name: 'Shading when zoomed out' });
+    expect(shade).toHaveAttribute('aria-checked', 'true');
+    await user.click(shade);
+    expect(seen).toHaveBeenLastCalledWith({ showAs: 'dots', planned: true, shade: false });
+    expect(screen.getByRole('switch', { name: 'Shading when zoomed out' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    await user.click(screen.getByRole('button', { name: 'Legs' }));
+    expect(screen.getByRole('switch', { name: 'Shading when zoomed out' })).toBeVisible();
+  });
+
+  it('the legend names the shading only while it is on, says when it is of the wells loaded, and the far-out note follows it (F-475-4)', () => {
+    const wells = [well('a')];
+    const { unmount } = render(
+      <Harness
+        state={ready(wells, true)}
+        initialDisplay={{ showAs: 'legs', planned: true, shade: true }}
+      />,
+    );
+    expect(screen.getByRole('list', { name: 'Shading' })).toBeVisible();
+    expect(screen.getByText(/stronger where wells are denser/)).toBeVisible();
+    expect(screen.getByText(/shading is drawn from the wells loaded/)).toBeVisible();
+    expect(screen.getByText(/farther out the shading shows/)).toBeVisible();
+    unmount();
+    render(
+      <Harness
+        state={ready(wells, true)}
+        initialDisplay={{ showAs: 'legs', planned: true, shade: false }}
+      />,
+    );
+    expect(screen.queryByRole('list', { name: 'Shading' })).toBeNull();
+    expect(screen.queryByText(/shading is drawn/)).toBeNull();
+    expect(screen.getByText(/farther out only the dots show/)).toBeVisible();
   });
 
   it('the legend names a planned line by its geometry, only under Legs with the switch on', () => {
@@ -384,7 +423,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       <Harness
         state={ready(wells)}
         legs={legs}
-        initialDisplay={{ showAs: 'legs', planned: true }}
+        initialDisplay={{ showAs: 'legs', planned: true, shade: true }}
       />,
     );
     expect(screen.getByText('Planned line')).toBeInTheDocument();
@@ -401,7 +440,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       <Harness
         state={ready(wells)}
         legs={{ paths: 1, planned: 0, omitted: 0 }}
-        initialDisplay={{ showAs: 'legs', planned: true }}
+        initialDisplay={{ showAs: 'legs', planned: true, shade: true }}
       />,
     );
     expect(screen.queryByText('Planned line')).toBeNull();
@@ -410,7 +449,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       <Harness
         state={ready(wells)}
         legs={{ paths: 1, planned: 4, omitted: 0 }}
-        initialDisplay={{ showAs: 'legs', planned: false }}
+        initialDisplay={{ showAs: 'legs', planned: false, shade: true }}
       />,
     );
     expect(screen.queryByText('Planned line')).toBeNull();
@@ -421,7 +460,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       <Harness
         state={ready([well('a')])}
         legs={{ paths: 5, planned: 0, omitted: 2 }}
-        initialDisplay={{ showAs: 'legs', planned: true }}
+        initialDisplay={{ showAs: 'legs', planned: true, shade: true }}
       />,
     );
     expect(screen.getByText(/2 are shown as dots/)).toBeInTheDocument();

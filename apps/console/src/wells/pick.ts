@@ -14,6 +14,7 @@ import {
   WELLS_LAYER,
   WELLS_LINE_LAYERS,
   WELLS_MARK_LAYERS,
+  markIsShown,
   setLit,
   type LayerEvent,
   type LayerHost,
@@ -25,8 +26,16 @@ export function uwiOf(e: LayerEvent): string | null {
   return typeof v === 'string' && v !== '' ? v : null;
 }
 
-const uwiIn = (features: { properties?: Record<string, unknown> | null }[]): string | null =>
-  uwiOf({ features });
+type Found = { properties?: Record<string, unknown> | null }[];
+
+const uwiIn = (features: Found): string | null => uwiOf({ features });
+
+/** The marks drawn at a point: a mark the shading has made invisible is no hit (F-475-4-D1-01). */
+function marksAt(host: LayerHost, point: { x: number; y: number }, layers: string[]): Found {
+  return host.pick
+    .queryRenderedFeatures(point, { layers })
+    .filter((f) => markIsShown(host.gl, f.properties));
+}
 
 /**
  * The well drawn at a point: a mark before a line, among the layers that exist (a layer not
@@ -38,7 +47,11 @@ export function wellAt(host: LayerHost, e: LayerEvent): string | null {
   for (const group of [WELLS_MARK_LAYERS, WELLS_LINE_LAYERS]) {
     const layers = group.filter((l) => host.gl.getLayer(l));
     if (layers.length === 0) continue;
-    const found = uwiIn(host.pick.queryRenderedFeatures(e.point, { layers }));
+    const features =
+      group === WELLS_MARK_LAYERS
+        ? marksAt(host, e.point, layers)
+        : host.pick.queryRenderedFeatures(e.point, { layers });
+    const found = uwiIn(features);
     if (found !== null) return found;
   }
   return null;
@@ -50,8 +63,10 @@ export function wellAt(host: LayerHost, e: LayerEvent): string | null {
  */
 export function wellUnder(host: LayerHost, e: LayerEvent): boolean {
   if (!e.point) return false;
-  const layers = WELLS_HIT_LAYERS.filter((l) => host.gl.getLayer(l));
-  return layers.length > 0 && host.pick.queryRenderedFeatures(e.point, { layers }).length > 0;
+  const marks = WELLS_MARK_LAYERS.filter((l) => host.gl.getLayer(l));
+  if (marks.length > 0 && marksAt(host, e.point, marks).length > 0) return true;
+  const lines = WELLS_LINE_LAYERS.filter((l) => host.gl.getLayer(l));
+  return lines.length > 0 && host.pick.queryRenderedFeatures(e.point, { layers: lines }).length > 0;
 }
 
 export function usePickOnMap(host: LayerHost | null, onPick: (uwi: string) => void): void {
