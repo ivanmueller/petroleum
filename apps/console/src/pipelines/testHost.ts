@@ -57,7 +57,18 @@ export class FakeHost implements LayerHost {
       if (at < 0) this.order.push(id);
       else this.order.splice(at, 0, id);
     },
-    setLayoutProperty: () => undefined,
+    setLayoutProperty: (layer, name, value) => {
+      const l = this.layers.get(layer);
+      if (l) l.layout = { ...(l.layout as Record<string, unknown> | undefined), [name]: value };
+    },
+    setFilter: (layer, filter) => {
+      const l = this.layers.get(layer);
+      if (l) l.filter = filter;
+    },
+    setPaintProperty: (layer, name, value) => {
+      const l = this.layers.get(layer);
+      if (l) l.paint = { ...(l.paint as Record<string, unknown> | undefined), [name]: value };
+    },
   };
   isStyled = () => this.styled;
   onStyled(l: () => void) {

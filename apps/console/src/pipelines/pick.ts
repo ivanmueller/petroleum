@@ -7,19 +7,14 @@
 import { useEffect, useRef } from 'react';
 
 import { setHover } from '../map/hover';
-import { WELLS_LAYER, type LayerEvent, type LayerHost } from '../wells/mapLayer';
+import type { LayerEvent, LayerHost } from '../wells/mapLayer';
+import { wellUnder } from '../wells/pick';
 import { PIPELINES_LAYER } from './mapLayer';
 
 /** The id of the first segment under the pointer, or null (anything but a positive integer). */
 export function segmentIdOf(e: LayerEvent): number | null {
   const v = e.features?.[0]?.properties?.id;
   return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null;
-}
-
-/** Whether a well's mark is drawn at the click's point, so the click is the well's. */
-export function wellUnder(host: LayerHost, e: LayerEvent): boolean {
-  if (!e.point || !host.gl.getLayer(WELLS_LAYER)) return false;
-  return host.pick.queryRenderedFeatures(e.point, { layers: [WELLS_LAYER] }).length > 0;
 }
 
 export function usePickSegment(host: LayerHost | null, onPick: (id: number) => void): void {

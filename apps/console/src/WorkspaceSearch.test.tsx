@@ -31,6 +31,8 @@ const handle: MapHandle = {
       getLayer: () => undefined,
       addLayer: noop,
       setLayoutProperty: noop,
+      setFilter: () => undefined,
+      setPaintProperty: () => undefined,
     },
     pick: {
       on: noop,

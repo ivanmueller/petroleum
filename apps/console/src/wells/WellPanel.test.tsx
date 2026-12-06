@@ -25,6 +25,9 @@ const row = (over: Partial<WellRow> = {}): WellRow => ({
   path: null,
   fieldName: 'Example Lake',
   poolName: null,
+  bottom: null,
+  plannedBottom: null,
+  poolCode: null,
   ...over,
 });
 

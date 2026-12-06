@@ -74,3 +74,55 @@ describe('the made-up wells (F-451’s rule: nothing that could be real)', () =>
     });
   });
 });
+
+describe('the made-up legs (F-475-3)', () => {
+  it('some wells have a path with its bottom hole, and some a planned bottom hole, never both', () => {
+    const paths = MADE_UP_WELLS.filter((w) => w.path);
+    const planned = MADE_UP_WELLS.filter((w) => w.plannedBottom);
+    expect(paths.length).toBeGreaterThan(20);
+    expect(planned.length).toBeGreaterThan(5);
+    for (const w of paths) {
+      expect(w.plannedBottom).toBeNull();
+      expect(w.path?.[0]).toEqual(w.surface);
+      expect(w.bottom).toEqual(w.path?.at(-1));
+    }
+    for (const w of planned) {
+      expect(w.path).toBeNull();
+      expect(w.bottom).toBeNull();
+      // Licensed or drilling only, as the loader sets one (st37NeedsPlan).
+      expect(['licensed', 'drilling']).toContain(w.statusClass);
+    }
+  });
+
+  it('a planned bottom hole is well over 300 m from its surface hole', () => {
+    for (const w of MADE_UP_WELLS.filter((x) => x.plannedBottom && x.surface)) {
+      const [a, b] = [w.surface, w.plannedBottom] as [[number, number], [number, number]];
+      const metres = Math.hypot(
+        (b[0] - a[0]) * 111_320 * Math.cos((a[1] * Math.PI) / 180),
+        (b[1] - a[1]) * 110_540,
+      );
+      expect(metres).toBeGreaterThan(300);
+    }
+  });
+
+  it('every pool has a code, and a name goes with one code', () => {
+    const pools = new Map<string, number | null>();
+    for (const w of MADE_UP_WELLS) {
+      expect(w.poolCode).not.toBeNull();
+      const known = pools.get(w.poolName ?? '');
+      if (known !== undefined) expect(known).toBe(w.poolCode);
+      pools.set(w.poolName ?? '', w.poolCode);
+    }
+    expect(pools.size).toBe(2);
+  });
+
+  it('every coordinate is in Alberta’s range, so no leg is drawn from nowhere', () => {
+    for (const w of MADE_UP_WELLS)
+      for (const p of [...(w.path ?? []), ...(w.plannedBottom ? [w.plannedBottom] : [])]) {
+        expect(p[0]).toBeGreaterThan(-121);
+        expect(p[0]).toBeLessThan(-109);
+        expect(p[1]).toBeGreaterThan(48);
+        expect(p[1]).toBeLessThan(61);
+      }
+  });
+});

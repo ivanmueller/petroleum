@@ -9,7 +9,8 @@ import { useEffect, useRef } from 'react';
 
 import { setHover } from '../map/hover';
 import { PIPELINES_LAYER } from '../pipelines/mapLayer';
-import { WELLS_LAYER, type LayerEvent, type LayerHost } from '../wells/mapLayer';
+import type { LayerEvent, LayerHost } from '../wells/mapLayer';
+import { wellUnder } from '../wells/pick';
 import { LAND_SALES_DOTS, LAND_SALES_FILL } from './mapLayer';
 
 /** The id of the first parcel under the pointer, or null (anything but a whole number's text). */
@@ -21,9 +22,9 @@ export function parcelIdOf(e: LayerEvent): string | null {
 /** Whether a well's mark or a pipeline is drawn at the click's point, so the click is theirs. */
 export function aboveUnder(host: LayerHost, e: LayerEvent): boolean {
   if (!e.point) return false;
-  const layers = [WELLS_LAYER, PIPELINES_LAYER].filter((l) => host.gl.getLayer(l));
-  if (layers.length === 0) return false;
-  return host.pick.queryRenderedFeatures(e.point, { layers }).length > 0;
+  if (wellUnder(host, e)) return true;
+  if (!host.gl.getLayer(PIPELINES_LAYER)) return false;
+  return host.pick.queryRenderedFeatures(e.point, { layers: [PIPELINES_LAYER] }).length > 0;
 }
 
 export function usePickParcel(host: LayerHost | null, onPick: (id: string) => void): void {

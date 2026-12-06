@@ -27,6 +27,7 @@ import {
 } from './filters';
 import { count } from './format';
 import { StatusMark, wellsDate } from './legendParts';
+import type { WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
 type Page = 'layer' | 'add' | FilterKind;
@@ -51,6 +52,8 @@ export function EditLayer({
   onNotBuilt,
   thisYear = new Date().getFullYear(),
   layerOperators,
+  display,
+  onDisplay,
 }: {
   state: WellsState;
   madeUp: boolean;
@@ -61,6 +64,9 @@ export function EditLayer({
   thisYear?: number;
   /** Every operator of the whole layer, offered at 0 where the view holds none of its wells. */
   layerOperators?: readonly (string | null)[] | undefined;
+  /** How the wells are drawn, and the way to change it (F-475-3). */
+  display: WellsDisplay;
+  onDisplay: (next: WellsDisplay) => void;
 }) {
   const [page, setPage] = useState<Page>('layer');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -116,6 +122,55 @@ export function EditLayer({
       <div className="fly-body">
         {page === 'layer' && (
           <>
+            <div className="fly-setting">
+              <span className="small quiet" id="show-as-label">
+                Show on the map as
+              </span>
+              <div role="group" aria-labelledby="show-as-label" className="seg">
+                {(['dots', 'legs'] as const).map((way) => (
+                  <button
+                    key={way}
+                    type="button"
+                    aria-pressed={display.showAs === way}
+                    onClick={() => {
+                      if (display.showAs !== way) onDisplay({ ...display, showAs: way });
+                    }}
+                  >
+                    {way === 'dots' ? 'Dots' : 'Legs'}
+                  </button>
+                ))}
+              </div>
+              <span className="small quiet">
+                {display.showAs === 'dots'
+                  ? 'One dot at each well’s surface hole.'
+                  : 'Each leg’s line from the zoom where it can be seen, a dot at its surface hole.'}
+              </span>
+            </div>
+            {display.showAs === 'legs' && (
+              <div className="fly-setting fly-switch-row">
+                <span className="fly-switch-text">
+                  <span>Planned lines</span>
+                  <span className="small quiet">
+                    Dashed, from the surface hole to the planned bottom hole, where a well has no
+                    drilled path.
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={display.planned}
+                  aria-label="Planned lines"
+                  className="switch"
+                  onClick={() => {
+                    onDisplay({ ...display, planned: !display.planned });
+                  }}
+                >
+                  <span className="track">
+                    <span className="knob" />
+                  </span>
+                </button>
+              </div>
+            )}
             <div className="fly-rows">
               {filters.map((f) => (
                 <button

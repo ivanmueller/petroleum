@@ -1801,3 +1801,55 @@ p {
   box-sizing: border-box;
   border: 1px dashed var(--grid-edge);
 }
+
+/* The wells' "Show on the map as" and Planned lines settings (F-475-3; the approved board's). */
+.fly-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--line);
+}
+
+.seg button {
+  flex: 1;
+  height: 30px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-quiet);
+  cursor: pointer;
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.fly-switch-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 44px;
+}
+
+.fly-switch-text {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A planned line in the legend: a short dashed stroke. */
+.planned-swatch {
+  width: 18px;
+  height: 0;
+  justify-self: center;
+  border-top: 2px dashed var(--text-quiet);
+}

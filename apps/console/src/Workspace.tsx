@@ -141,9 +141,15 @@ export function Workspace({
   // The Wells layer and its filters (F-456-6), the Pipelines layer (F-456-10) and the Land sales
   // layer (F-456-11): every one off in a new workspace, the page's first included (F-468; the
   // owner, 2026-12-05), so none asks for anything until the person switches it on.
-  const { wellsOn, filters, pipesOn, salesOn } = ws;
+  const { wellsOn, filters, pipesOn, salesOn, wellsShowAs, wellsPlanned } = ws;
+  const display = useMemo(
+    () => ({ showAs: wellsShowAs, planned: wellsPlanned }),
+    [wellsShowAs, wellsPlanned],
+  );
   const setWellsOn = layer('wellsOn');
   const setFilters = layer('filters');
+  const setShowAs = layer('wellsShowAs');
+  const setPlanned = layer('wellsPlanned');
   const setPipesOn = layer('pipesOn');
   const setSalesOn = layer('salesOn');
   // The picked well (F-456-8): kept until the person closes its panel or picks another, whatever
@@ -172,7 +178,7 @@ export function Workspace({
   const pipelines = usePipelines(map?.layers ?? null, pipelinesSource, pipesOn);
   const landSales = useLandSales(map?.layers ?? null, landSalesSource, salesOn);
   const grid = useGrid(map?.layers ?? null, gridSource, gridOn, kind);
-  const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi);
+  const wells = useWells(map?.layers ?? null, wellsSource, wellsOn, filters, pickedUwi, display);
   // The whole layer, where the source holds it all (the made-up records), for the table's "All".
   const all = useMemo(() => wellsSource.allWells?.() ?? null, [wellsSource]);
   const layerOperators = useMemo(
@@ -484,6 +490,12 @@ export function Workspace({
             }}
             filters={filters}
             onFilters={setFilters}
+            display={display}
+            onDisplay={(next) => {
+              setShowAs(next.showAs);
+              setPlanned(next.planned);
+            }}
+            legs={wells.legs}
             onToggle={() => {
               setWellsOn((v) => !v);
             }}
