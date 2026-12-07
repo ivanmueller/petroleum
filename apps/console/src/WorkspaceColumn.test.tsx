@@ -146,6 +146,10 @@ describe('the style sheet of the layers column (F-491)', () => {
   it('at phone width, stops the open column above the base map’s credit, and hides the legend’s button with the legend while a detail panel is open (F-491-R1-02, R1-03)', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
     expect(phone).toMatch(/\.layers-column \{[^}]*bottom: 56px;/);
+    // The phone's column keeps the 70 % glass (F-493-R1-01).
+    expect(/\.layers-column \{[^}]*bottom: 56px;[^}]*\}/.exec(phone)?.[0]).not.toContain(
+      '--glass-no-filter',
+    );
     expect(phone).toMatch(/\.wells-table \{\s*height: 45%;/);
     expect(phone).toMatch(/\.work\.has-table \.layers-column \{\s*bottom: calc\(45% \+ 56px\);/);
     expect(phone).toMatch(/\.work\.has-well \.legend-box \{\s*display: none;/);
@@ -157,6 +161,36 @@ describe('the style sheet of the layers column (F-491)', () => {
       /\.switch\[aria-checked='true'\] \.track \{\s*background: var\(--action\);/,
     );
     expect(css).toMatch(/\.switch\[aria-checked='true'\] \.knob \{\s*left: 14px;/);
+  });
+
+  it('greys the eyes and the hide button only under the pointer, never as pressed or open, and sizes the hide button as the corner buttons (F-493)', () => {
+    expect(css).toMatch(
+      /\.layer-row \.eye,\s*\.layer-row \.eye\[aria-pressed\],\s*\.side-toggle,\s*\.side-toggle\[aria-expanded\] \{\s*background: transparent;/,
+    );
+    expect(css).toMatch(
+      /\.layer-row \.eye:hover,\s*\.side-toggle:hover \{\s*background: var\(--tint\);/,
+    );
+    expect(css).not.toMatch(/\.eye\[aria-pressed='false'\] \{/);
+    expect(css).toMatch(/\.side-toggle \{\s*width: 36px;\s*height: 36px;/);
+    expect(css).toMatch(/\.corner-button \{\s*width: 36px;\s*height: 36px;/);
+    expect(css).toMatch(/\.column-foot \{[^}]*padding: 8px 12px 12px;/);
+    expect(css).toMatch(/\.map-corner \{[^}]*bottom: 12px;/);
+  });
+
+  it('gives the column the plainer fill where nothing blurs, after its own fills so it wins (F-493-R2-01)', () => {
+    const own = css.indexOf('.sat .layers-column {');
+    const fallback = css.indexOf(
+      '@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {\n  .layers-column,',
+    );
+    expect(own).toBeGreaterThan(-1);
+    expect(fallback).toBeGreaterThan(own);
+    expect(css.slice(fallback, css.indexOf('\n}\n', fallback))).toContain(
+      'background: var(--glass-no-filter);',
+    );
+    // Nothing later sets the column's fill again outside a media rule's own column rule.
+    expect(css.slice(css.indexOf('\n}\n', fallback))).not.toMatch(
+      /\.layers-column \{[^}]*background:/,
+    );
   });
 
   it('fills the column with its own glass token, and keeps the base map’s credit past it', () => {

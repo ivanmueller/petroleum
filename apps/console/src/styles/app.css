@@ -123,11 +123,6 @@ p {
   .sat .glass {
     background: var(--glass-satellite);
   }
-
-  .layers-column,
-  .sat .layers-column {
-    background: var(--glass-no-filter);
-  }
 }
 
 /* The rim: a 1 px ring, brightest at the top left and the bottom right. */
@@ -884,6 +879,15 @@ p {
   background: var(--glass-column-satellite);
 }
 
+/* Where the browser applies no backdrop filter, the column takes the plainer, more opaque fill, as
+   the floating glass does (F-473); placed after the column's own fills so it wins (F-493-R2-01). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .layers-column,
+  .sat .layers-column {
+    background: var(--glass-no-filter);
+  }
+}
+
 .column-head {
   height: 48px;
   flex-shrink: 0;
@@ -908,18 +912,34 @@ p {
 }
 
 .column-foot {
-  height: 48px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 0 12px;
+  /* Its button sits 12 px above the bottom, in line with the legend's button on the map (F-493). */
+  padding: 8px 12px 12px;
 }
 
+/* The same size as the map's corner buttons (F-493). */
 .side-toggle {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  color: var(--text-quiet);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--text);
+}
+
+/* The eyes and the column's hide button: only the icon, the grey behind it only while the pointer
+   is over it, not after a click nor while the layer is shown or the column open (the owner,
+   2026-12-07, F-493). */
+.layer-row .eye,
+.layer-row .eye[aria-pressed],
+.side-toggle,
+.side-toggle[aria-expanded] {
+  background: transparent;
+}
+
+.layer-row .eye:hover,
+.side-toggle:hover {
+  background: var(--tint);
 }
 
 .layer-row {
@@ -968,10 +988,6 @@ p {
 
 .eye {
   color: var(--text-quiet);
-}
-
-.eye[aria-pressed='false'] {
-  background: var(--tint);
 }
 
 /* The legend behind its button (F-491): a glass panel at the map's top left, past the column. */
@@ -1703,7 +1719,7 @@ p {
     bottom: 56px;
     border-bottom-right-radius: 12px;
     z-index: 30;
-    background: var(--glass-no-filter);
+    /* The same 70 % glass as everywhere (F-493-R1-01); the plainer fill only where nothing blurs. */
     box-shadow: var(--glass-edge);
   }
 
