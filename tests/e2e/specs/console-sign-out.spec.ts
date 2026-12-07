@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-// Sign out from the console at a phone's width, where the board hides the side menu and the top
-// bar carries the account button (F-456-4-D1-03). One sign-in serves the console and the real app,
+// Sign out from the console at a phone's width, where the top bar carries the account button
+// (F-456-4-D1-03) and the side menu is closed behind its button (F-490). One sign-in serves the console and the real app,
 // so this ends the session the setup saved: its project runs after all the others
 // (playwright.config.ts, F-456-4-D1-02).
 

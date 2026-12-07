@@ -12,11 +12,13 @@ test('a signed-in member sees the console on made-up records', async ({ page }) 
   });
   await page.goto('/console/');
   await expect(page.getByText('Made-up records')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('navigation', { name: 'Pages' })).toBeVisible();
+  // The side menu is behind the menu button (F-490).
+  await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
   // This suite has no Mapbox token.
   await expect(page.getByText('The map cannot be shown: no map token.')).toBeVisible();
+  await page.getByRole('button', { name: 'Open the menu' }).click();
   await page
-    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('dialog', { name: 'Menu' })
     .getByRole('button', { name: 'Your account' })
     .click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();

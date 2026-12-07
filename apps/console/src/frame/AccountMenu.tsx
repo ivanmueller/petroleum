@@ -19,7 +19,7 @@ export function initials(me: Me): string {
 
 /**
  * The account button and its menu: who is signed in, and Sign out. Drawn in the side menu, and in
- * the top bar at phone width, where the board hides the side menu (F-456-4-D1-03).
+ * the top bar at phone width (F-456-4-D1-03).
  */
 export function AccountMenu({
   me,
@@ -32,12 +32,16 @@ export function AccountMenu({
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      // The focus inside the menu, which closes, goes back to its button (F-490-R1-02).
+      if (box.current?.contains(document.activeElement)) button.current?.focus();
+      setOpen(false);
     };
     const onPointer = (event: PointerEvent) => {
       if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
@@ -53,6 +57,7 @@ export function AccountMenu({
   return (
     <div className={`account account-${place}`} ref={box}>
       <button
+        ref={button}
         type="button"
         className={place === 'side' ? 'nav' : 'ib'}
         aria-label="Your account"
@@ -65,7 +70,7 @@ export function AccountMenu({
         <span className="avatar" aria-hidden="true">
           {initials(me)}
         </span>
-        {place === 'side' && <span className="lbl">Your account</span>}
+        {place === 'side' && <span>Your account</span>}
       </button>
       {open && (
         <div id={menuId} className="account-menu" role="group" aria-label="Your account">

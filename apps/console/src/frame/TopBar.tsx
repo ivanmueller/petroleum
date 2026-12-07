@@ -1,8 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 import type { Me } from '../api/me';
 import { AccountMenu } from './AccountMenu';
-import { Icon, PATHS } from './icons';
+import { Icon, Mark, PATHS } from './icons';
 
 /** One tab of the top bar: an open workspace. */
 export interface WorkspaceTab {
@@ -13,13 +13,16 @@ export interface WorkspaceTab {
 }
 
 /**
- * The top bar: the workspace tabs, the search, "Made-up records" and Save (the board). The tabs,
+ * The top bar: the menu button and the mark (F-490), the workspace tabs, the search, "Made-up records" and Save (the board). The tabs,
  * New workspace and Save work on the workspaces of this page (F3; F-456-14); All workspaces says it
  * is not built yet, as the board gives it no action. The search (F8; F-456-9) is the workspace's,
  * put in its place here.
  */
 export function TopBar({
   me,
+  menuOpen,
+  menuButton,
+  onOpenMenu,
   onSignOut,
   onNotBuilt,
   search,
@@ -31,6 +34,11 @@ export function TopBar({
   onSave,
 }: {
   me: Me;
+  /** Whether the side menu is open (F-490). */
+  menuOpen: boolean;
+  /** The menu button, which takes the focus back when the menu closes. */
+  menuButton: RefObject<HTMLButtonElement | null>;
+  onOpenMenu: () => void;
   search: ReactNode;
   tabs: readonly WorkspaceTab[];
   /** Whether the workspace in force is saved. */
@@ -55,6 +63,25 @@ export function TopBar({
 
   return (
     <header className="topbar">
+      <div className="brand">
+        <button
+          ref={menuButton}
+          type="button"
+          className="menu-button"
+          aria-label="Open the menu"
+          title="Open the menu"
+          aria-haspopup="dialog"
+          aria-expanded={menuOpen}
+          onClick={onOpenMenu}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <rect x="2" y="3" width="12" height="1.5" rx="0.75" />
+            <rect x="2" y="7.25" width="12" height="1.5" rx="0.75" />
+            <rect x="2" y="11.5" width="12" height="1.5" rx="0.75" />
+          </svg>
+        </button>
+        <Mark label="Petroleum" />
+      </div>
       <div className="tabs" role="tablist" aria-label="Workspaces">
         {tabs.map((t) => (
           <div key={t.id} className="wt" data-active={t.active ? 'true' : 'false'}>

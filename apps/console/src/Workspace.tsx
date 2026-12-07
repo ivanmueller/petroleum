@@ -132,6 +132,20 @@ export function Workspace({
   }, []);
   const [note, setNote] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The side menu behind the top bar's menu button (F-490); closed, the focus goes back to it.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const refocusMenuButton = useRef(false);
+  const closeMenu = useCallback(() => {
+    refocusMenuButton.current = true;
+    setMenuOpen(false);
+  }, []);
+  useEffect(() => {
+    // After the page behind is no longer inert, so the button can take the focus.
+    if (menuOpen || !refocusMenuButton.current) return;
+    refocusMenuButton.current = false;
+    menuButton.current?.focus();
+  }, [menuOpen]);
   // The open workspaces and their tabs (F3; F-456-14): this page's memory only, never stored or
   // sent. Each holds its own layers and filters and its own pick; only the one in force reaches the
   // layers below, so a workspace not in force asks for nothing and holds no answer.
@@ -464,10 +478,17 @@ export function Workspace({
 
   return (
     <div className={kind === 'satellite' ? 'app sat' : 'app'}>
-      <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} />
-      <div className="column">
+      {menuOpen && (
+        <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} onClose={closeMenu} />
+      )}
+      <div className="column" inert={menuOpen}>
         <TopBar
           me={me}
+          menuOpen={menuOpen}
+          menuButton={menuButton}
+          onOpenMenu={() => {
+            setMenuOpen(true);
+          }}
           onSignOut={onSignOut}
           onNotBuilt={showNote}
           tabs={spaces.list.map((w) => ({

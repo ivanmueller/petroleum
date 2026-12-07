@@ -320,6 +320,8 @@ export function cssProperties(): Record<string, string> {
     '--mask-fill': `linear-gradient(${ROLES.text} 0 0)`,
     '--glass-rim': `linear-gradient(135deg, ${rgba(ROLES.glass, 1)} 0%, ${rgba(ROLES.glass, 0.15)} 35%, ${rgba(ROLES.glass, 0)} 55%, ${rgba(ROLES.glass, 0.2)} 75%, ${rgba(ROLES.glass, 0.85)} 100%)`,
     '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.text, 0.22)}`,
+    '--scrim': rgba(ROLES.text, 0.24),
+    '--drawer-shadow': `0 16px 48px ${rgba(ROLES.text, 0.22)}, 0 0 0 1px ${rgba(ROLES.text, 0.06)}`,
     '--shade-low': shadeRgba('light', SHADE_ALPHA.low),
     '--shade-high': shadeRgba('light', SHADE_ALPHA.high),
     '--shade-sat-low': shadeRgba('satellite', SHADE_ALPHA.low),
