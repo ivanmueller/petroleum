@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
@@ -55,4 +55,27 @@ describe('what the build keeps of the style sheet', () => {
     expect(glass).toMatch(/(^|[;{])backdrop-filter:var\(--glass-filter\)/);
     expect(glass).toMatch(/-webkit-backdrop-filter:var\(--glass-filter\)/);
   }, 120_000);
+});
+
+// The product's mark and the tab icons (F-489): the owner's picture, kept in the console's public
+// folder, which the build copies into /console/.
+describe('the logo and the tab icons', () => {
+  const html = readFileSync('index.html', 'utf8');
+
+  it('every icon the page links is a file of the public folder, under /console/', () => {
+    const hrefs = [
+      ...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*href="([^"]+)"/g),
+    ].map((m) => m[1] ?? '');
+    expect(hrefs.length).toBeGreaterThanOrEqual(3);
+    for (const href of hrefs) {
+      expect(href.startsWith('/console/')).toBe(true);
+      expect(existsSync(`public/${href.slice('/console/'.length)}`)).toBe(true);
+    }
+  });
+
+  it('the side menu’s mark is the logo file, and that file is there', () => {
+    const icons = readFileSync('src/frame/icons.tsx', 'utf8');
+    expect(icons).toContain('logo.png');
+    expect(existsSync('public/logo.png')).toBe(true);
+  });
 });

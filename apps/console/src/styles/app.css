@@ -183,14 +183,6 @@ p {
   justify-content: center;
 }
 
-.mark-ground {
-  fill: var(--action);
-}
-
-.mark-drop {
-  fill: var(--action-text);
-}
-
 /* Before the workspace: one message and its way on. */
 
 .gate {
@@ -296,6 +288,8 @@ p {
 
 .mark {
   flex-shrink: 0;
+  height: 30px;
+  width: auto;
 }
 
 .rail-title {
