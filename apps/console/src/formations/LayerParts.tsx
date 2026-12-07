@@ -5,6 +5,7 @@
 
 import { FORMATION_OUTLINES } from '@grain/domain';
 
+import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
 import { FORMATION_COLOURS } from '../styles/tokens';
 import type { WellRow } from '../wells/answer';
@@ -106,19 +107,8 @@ export function FormationsRow({
           <span className="small quiet num">{sub(layer)}</span>
         </span>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={layer.on}
-        aria-label="Show Formations"
-        className="switch"
-        onClick={layer.onToggle}
-      >
-        <span className="track">
-          <span className="knob" />
-        </span>
-      </button>
       <LayerMenu name="Formations" opener={opener} onEdit={onEdit} onNotBuilt={onNotBuilt} />
+      <LayerEye name="Formations" on={layer.on} onToggle={layer.onToggle} />
     </div>
   );
 }

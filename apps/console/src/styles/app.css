@@ -123,6 +123,11 @@ p {
   .sat .glass {
     background: var(--glass-satellite);
   }
+
+  .layers-column,
+  .sat .layers-column {
+    background: var(--glass-no-filter);
+  }
 }
 
 /* The rim: a 1 px ring, brightest at the top left and the bottom right. */
@@ -151,7 +156,7 @@ p {
 .search-list.glass::before,
 .well-panel.glass::before,
 .edit-layer.glass::before,
-.layers-panel.glass::before {
+.layers-legend.glass::before {
   content: none;
 }
 
@@ -365,16 +370,6 @@ p {
   font-weight: 600;
 }
 
-.drawer-foot {
-  margin-top: auto;
-  padding: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.drawer-foot .nav {
-  padding: 0 8px;
-}
-
 .account {
   position: relative;
 }
@@ -394,9 +389,10 @@ p {
   box-shadow: var(--menu-shadow);
 }
 
-.account-side .account-menu {
-  left: 0;
-  bottom: 48px;
+.account-top .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 11px;
 }
 
 .account-top .account-menu {
@@ -649,10 +645,6 @@ p {
   gap: 8px;
 }
 
-.phone-only {
-  display: none;
-}
-
 /* The map and what floats over it. */
 
 .stage {
@@ -685,9 +677,10 @@ p {
 .note {
   position: absolute;
   top: 12px;
-  left: 50%;
+  /* Centred on the map left free by the column (F-491). */
+  left: calc(50% + (var(--edge, 12px) - 12px) / 2);
   transform: translateX(-50%);
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - var(--edge, 12px) - 12px);
   padding: 8px 12px;
   border-radius: 12px;
   z-index: 20;
@@ -699,7 +692,7 @@ p {
 
 .toolbar {
   position: absolute;
-  left: 50%;
+  left: calc(50% + (var(--edge, 12px) - 12px) / 2);
   bottom: 12px;
   transform: translateX(-50%);
   display: flex;
@@ -813,9 +806,15 @@ p {
   z-index: 10;
 }
 
-/* Mapbox's own credit and scale, kept, in the board's place and size. */
-.mapboxgl-ctrl-bottom-left {
-  left: 12px;
+/* Mapbox's own credit and scale, kept, in the board's place and size: past the layers column and
+   the map's corner buttons, the legend's and, with the column hidden, Show the layers (F-491). The
+   class pair outranks Mapbox's own style sheet, loaded after this one. */
+.stage .mapboxgl-ctrl-bottom-left {
+  left: calc(var(--edge) + 44px);
+}
+
+.work:not(.has-column) .stage .mapboxgl-ctrl-bottom-left {
+  left: calc(var(--edge) + 88px);
 }
 
 .mapboxgl-ctrl-bottom-left .mapboxgl-ctrl {
@@ -829,8 +828,8 @@ p {
   }
 }
 
-/* Phone width: the board hides the tools and zoom; the account button is also in the top bar
-   (F-456-4-D1-03); the menu button stays (F-490). Mapbox's credit stays at every width. */
+/* Phone width: the board hides the tools and zoom; the account button stays in the top bar
+   (F-491); the menu button stays (F-490). Mapbox's credit stays at every width. */
 @media (max-width: 760px) {
   .ctl,
   .srch,
@@ -838,28 +837,227 @@ p {
     display: none !important;
   }
 
-  .phone-only {
-    display: block;
-  }
-
   .topbar {
     gap: 8px;
   }
 }
 
-/* The legend and the layers (F-456-5; the board: a glass panel at the map's top left). */
+/* The work area under the top bar (F-491): the map, the table under it, and the layers column over
+   the left of both, from the top bar to the bottom. What floats over the map starts at --edge, past
+   the column when it is on show. */
 
-.layers-panel {
+.work {
+  --edge: 12px;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.work.has-column {
+  --edge: 312px;
+}
+
+.work.has-column .wells-table {
+  margin-left: 300px;
+}
+
+/* The layers column (F-491; the board "Layers as a column, legend behind a button"): glass at 50 %
+   white over the map, the map blurred behind it. */
+.layers-column {
   position: absolute;
-  left: 12px;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-column);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border-right: 1px solid var(--divider-on-glass);
+}
+
+.sat .layers-column {
+  background: var(--glass-column-satellite);
+}
+
+.column-head {
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--divider-on-glass);
+}
+
+.column-head h2 {
+  flex: 1 1 auto;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.column-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+
+.column-foot {
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+}
+
+.side-toggle {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--text-quiet);
+}
+
+.layer-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  min-height: 44px;
+  padding-right: 6px;
+}
+
+.layer-row + .layer-row {
+  border-top: 1px solid var(--divider-on-glass);
+}
+
+.layer-row:hover {
+  background: var(--pressed-on-glass);
+}
+
+.layer-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px 8px 16px;
+}
+
+/* The eye and More for a layer show while the pointer is over the row or the focus is in it; the
+   crossed eye of a hidden layer, and More while its menu is open, always (F-491). Where there is no
+   pointer to hover with, always. */
+.layer-row .hv {
+  opacity: 0;
+}
+
+.layer-row:hover .hv,
+.layer-row:focus-within .hv,
+.layer-row .hv[aria-pressed='false'],
+.layer-row .hv[aria-expanded='true'] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .layer-row .hv {
+    opacity: 1;
+  }
+}
+
+.eye {
+  color: var(--text-quiet);
+}
+
+.eye[aria-pressed='false'] {
+  background: var(--tint);
+}
+
+/* The legend behind its button (F-491): a glass panel at the map's top left, past the column. */
+.layers-legend {
+  position: absolute;
+  left: var(--edge);
   top: 12px;
   width: 284px;
-  max-height: calc(100% - 24px);
+  max-height: calc(100% - 72px);
   overflow: auto;
   border-radius: 12px;
   display: flex;
   flex-direction: column;
   z-index: 10;
+}
+
+.legend-head {
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 16px;
+  border-bottom: 1px solid var(--divider-on-glass);
+}
+
+.legend-head h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The map's bottom left corner: Show the layers (the column hidden) and the legend's button, each
+   with its name above it on hover or focus. */
+.map-corner {
+  position: absolute;
+  left: var(--edge);
+  bottom: 12px;
+  z-index: 10;
+  display: flex;
+  gap: 8px;
+}
+
+.corner-button {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.corner-button[aria-expanded='true'] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--text),
+    var(--glass-edge);
+}
+
+.tip-box {
+  position: relative;
+  display: flex;
+}
+
+.tip {
+  position: absolute;
+  /* Above its button, so it never covers the base map's credit beside the corner (F-491). */
+  left: 0;
+  bottom: calc(100% + 8px);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--avatar);
+  color: var(--action-text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tip-box:hover .tip,
+.tip-box:focus-within .tip {
+  opacity: 1;
 }
 
 .panel-tabs {
@@ -1013,27 +1211,6 @@ p {
   cursor: pointer;
 }
 
-.layer-list {
-  display: flex;
-  flex-direction: column;
-  margin: -4px -8px 0;
-}
-
-.layer-row {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  min-height: 44px;
-}
-
-.layer-name {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 4px 6px 8px;
-}
-
 .layer-swatch {
   width: 12px;
   height: 12px;
@@ -1051,56 +1228,6 @@ p {
   /* The file's date and the load's date both stay readable: the line wraps (F-456-5-R1-04). */
   overflow-wrap: anywhere;
   color: var(--text-quiet);
-}
-
-.switch {
-  width: 40px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.switch .track {
-  width: 28px;
-  height: 16px;
-  border-radius: 999px;
-  position: relative;
-  background: var(--line-strong);
-}
-
-.switch[aria-checked='true'] .track {
-  background: var(--action);
-}
-
-.switch .knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--panel);
-}
-
-.switch[aria-checked='true'] .knob {
-  left: 14px;
-}
-
-.add-layer {
-  margin-top: 8px;
-  height: 34px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--action);
-  color: var(--action-text);
-  font-weight: 500;
-  cursor: pointer;
 }
 
 /* The layer's menu and editor (F-456-6; the board's pop-up menu and "Edit the layer"). */
@@ -1143,7 +1270,8 @@ p {
 
 .edit-layer {
   position: absolute;
-  left: 308px;
+  /* Beside the open legend, or where it opens (F-491). */
+  left: calc(var(--edge) + 296px);
   top: 12px;
   width: 288px;
   max-height: calc(100% - 24px);
@@ -1547,22 +1675,34 @@ p {
 @media (max-width: 760px) {
   /* Above the map tools and Mapbox's credit and scale, which stay readable and clickable
      (F-456-5-R1-03). */
-  .layers-panel {
+  .layers-legend {
     left: 8px;
     right: 8px;
     top: auto;
-    bottom: 80px;
+    bottom: 60px;
     width: auto;
     max-height: calc(50% - 40px);
   }
 
-  /* The editor takes the panel's place at phone width, where beside it would be off the screen
-     (F-456-6-D1-01). */
-  .layers-panel.has-editor {
-    display: none;
+  /* At phone width the column lies over the map and the table, more opaque, and the map keeps its
+     own corner (F-491). The legend and the editor take the bottom of the screen. */
+  .work.has-column {
+    --edge: 12px;
+  }
+
+  .work.has-column .wells-table {
+    margin-left: 0;
+  }
+
+  .layers-column {
+    width: min(300px, calc(100% - 48px));
+    z-index: 30;
+    background: var(--glass-no-filter);
+    box-shadow: var(--glass-edge);
   }
 
   .edit-layer {
+    z-index: 31;
     left: 8px;
     right: 8px;
     top: auto;
@@ -1783,8 +1923,8 @@ p {
     max-height: calc(100% - 152px);
   }
 
-  .stage.has-well .layers-panel,
-  .stage.has-well .edit-layer {
+  .work.has-well .layers-legend,
+  .work.has-well .edit-layer {
     display: none;
   }
 }
@@ -1793,7 +1933,7 @@ p {
    (and out of the tab order) while a well is open (F-456-8-R1-03): it ends 596 px into the map,
    and the well's panel takes the last 332. */
 @media (max-width: 1000px) {
-  .stage.has-well .edit-layer {
+  .work.has-well .edit-layer {
     display: none;
   }
 }

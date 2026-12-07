@@ -20,9 +20,7 @@ function onShow(phone: boolean) {
     // As the style sheet hides them at phone width, the well's panel's rule included (F-456-8).
     const hidden =
       phone &&
-      this.closest(
-        '.toolbar, .layers-panel.has-editor, .stage.has-well .layers-panel, .stage.has-well .edit-layer',
-      ) !== null;
+      this.closest('.toolbar, .work.has-well .layers-legend, .work.has-well .edit-layer') !== null;
     return (hidden ? [] : [new DOMRect(0, 0, 10, 10)]) as unknown as DOMRectList;
   });
 }
@@ -40,14 +38,12 @@ const start = () => {
   render(<Workspace me={me} onSignOut={() => undefined} mapboxToken={null} />);
 };
 /**
- * The workspace with Wells switched on in Layers, back on the Legend tab, and the table opened by its
- * button, as most of these tests begin (before F-468 the page started so).
+ * The workspace with Wells shown in the layers column and the table opened by its button, as most of
+ * these tests begin (before F-468 the page started so).
  */
 const show = () => {
   start();
-  fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-  fireEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
-  fireEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
   fireEvent.click(tableButton());
 };
 
@@ -82,7 +78,6 @@ describe('the table in the workspace (F-456-7)', () => {
     onShow(true);
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'View the data' }));
     expect(screen.getByRole('region', { name: 'Table' })).toBeVisible();
@@ -90,17 +85,17 @@ describe('the table in the workspace (F-456-7)', () => {
     expect(screen.getByRole('button', { name: 'More for Wells' })).toHaveFocus();
   });
 
-  it('at phone width, closing the table it opened with goes to the panel’s tab, not the hidden toolbar (F-456-7-D1-02)', async () => {
+  it('at phone width, closing the table it opened with goes to the layers column’s plus, not the hidden toolbar (F-456-7-D1-02, F-491)', async () => {
     onShow(true);
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
-    expect(screen.getByRole('tab', { name: 'Legend' })).toHaveFocus();
+    const column = screen.getByRole('complementary', { name: 'Layers' });
+    expect(within(column).getByRole('button', { name: 'Add a layer' })).toHaveFocus();
   });
 
   it('at phone width, with the layer’s editor in the panel’s place, Close goes to the editor (F-456-7-R1-01)', async () => {
     onShow(true);
     show();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
@@ -143,8 +138,7 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     const button = firstUwi();
     if (!button) throw new Error('no row');
     await userEvent.click(button);
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(screen.getByRole('switch', { name: /Wells/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
     expect(screen.getByRole('button', { name: 'Close the well' })).toBeVisible();
   });
 
@@ -257,7 +251,6 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     if (!button) throw new Error('no row');
     await userEvent.click(button);
     if (tab) await userEvent.click(screen.getByRole('tab', { name: tab }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     return button;
@@ -354,7 +347,6 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     const button = firstUwi();
     if (!button) throw new Error('no row');
     await userEvent.click(button);
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     expect(screen.getByRole('button', { name: 'Close the well' })).toBeVisible();

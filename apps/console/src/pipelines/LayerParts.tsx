@@ -6,6 +6,7 @@
 import { useRef } from 'react';
 
 import { day, dayOf } from '../wells/format';
+import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
 import type { PipelineLoad } from './answer';
 import type { PipelinesState } from './usePipelines';
@@ -85,19 +86,8 @@ export function PipelinesRow({
           <span className="small quiet num">{sub}</span>
         </span>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label="Show Pipelines"
-        className="switch"
-        onClick={layer.onToggle}
-      >
-        <span className="track">
-          <span className="knob" />
-        </span>
-      </button>
       <LayerMenu name="Pipelines" opener={opener} onNotBuilt={onNotBuilt} />
+      <LayerEye name="Pipelines" on={on} onToggle={layer.onToggle} />
     </div>
   );
 }

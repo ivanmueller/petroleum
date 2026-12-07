@@ -29,7 +29,7 @@ import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
 import { buildLimit } from './formations/limit';
 import { setFilter, type AppliedFilter } from './wells/filters';
-import { LayersPanel, type PanelTab } from './wells/LayersPanel';
+import { LayersColumn, MapLegend } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
 import { usePickOnMap } from './wells/pick';
 import { madeUpProductionSource, type ProductionSource } from './wells/production';
@@ -65,6 +65,10 @@ const FORMATIONS: FormationsSource = fileFormationsSource();
 /** The township grid, made up until its switch to the route (F-456-12; last of the layers). */
 const GRID: GridSource = madeUpGridSource();
 
+/** Where the focus falls back to on the layers' side (F-491): the column's plus, else the map's
+ * "Show the layers". */
+const LAYERS_FALLBACK = '.layers-column .column-add, .show-layers';
+
 /** The widths at which the layer's editor and the well's panel share one place (app.css). */
 export const ONE_PANEL = '(max-width: 1000px)';
 
@@ -88,6 +92,9 @@ export function useNarrow(): boolean {
   }, [query]);
   return narrow;
 }
+
+/** The widths at which the layers column starts hidden and opens over the map (app.css). */
+export const PHONE = '(max-width: 760px)';
 
 /** Is the element on show, so that focus can go to it (a control hidden at phone width is not)? */
 export function isShown(el: HTMLElement | null | undefined): el is HTMLElement {
@@ -185,9 +192,22 @@ export function Workspace({
   // well is; the well, the segment and the parcel share the panel's place, one at a time. Each
   // workspace keeps its own (the board's `sel`); a pick is never a change to save.
   const { picked, other } = ws;
-  // Legend or Layers: shared by the workspaces, so comparing two keeps the tab the person chose
-  // (F-456-14-R1-03); the editor still closes on a switch, the panel being keyed by the workspace.
-  const [panelTab, setPanelTab] = useState<PanelTab>('legend');
+  // The legend behind its button, closed at the start (F-491; the owner, 2026-12-07), and the
+  // layers column, on show at the start but on a phone, where it would cover the map: shared by the
+  // workspaces, as the panel's tab was (F-456-14-R1-03); this page's memory only.
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [columnOpen, setColumnOpen] = useState(
+    () => !(typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches),
+  );
+  // Hidden or shown, the focus goes to the button that does the other, once it is drawn.
+  const [focusSide, setFocusSide] = useState<'show' | 'hide' | null>(null);
+  useEffect(() => {
+    if (focusSide === null) return;
+    setFocusSide(null);
+    document
+      .querySelector<HTMLElement>(focusSide === 'show' ? '.show-layers' : '.hide-layers')
+      ?.focus();
+  }, [focusSide]);
   const pickedUwi = picked?.row.uwi ?? null;
   const setPicked = useCallback((next: PickedWell | null) => {
     setSpaces((s) => setPick(s, { picked: next }));
@@ -257,19 +277,25 @@ export function Workspace({
     if (tableOpen || !refocus.current) return;
     refocus.current = false;
     // Back to what opened the table, or to a control on show (F-456-7-D1-02): at phone width the
-    // toolbar is hidden, so the panel's tab in force takes the focus; and where the layer's editor
-    // has taken the panel's place, its heading (F-456-7-R1-01).
-    // With a well open (F-456-8-R1-02), the first tab in force that is on show, the well's panel's
-    // included, then the well's heading.
-    const tabs = [
-      ...document.querySelectorAll<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]'),
-    ];
+    // toolbar is hidden, so the layer's editor's heading where it is open (F-456-7-R1-01), else the
+    // well's tab in force, then its heading (F-456-8-R1-02), else the segment's or the parcel's
+    // heading, else the layers column's plus or the map's "Show the layers" (F-491).
     const editor = document.getElementById('edit-layer-title');
+    const wellTab = document.querySelector<HTMLElement>(
+      '.well-panel .panel-tabs [role="tab"][aria-selected="true"]',
+    );
     const well = document.getElementById('well-panel-title');
     const seg = document.getElementById('other-panel-title');
-    const target = [tableOpener.current, tableButton.current, ...tabs, editor, well, seg].find(
-      isShown,
-    );
+    const layers = [...document.querySelectorAll<HTMLElement>(LAYERS_FALLBACK)];
+    const target = [
+      tableOpener.current,
+      tableButton.current,
+      editor,
+      wellTab,
+      well,
+      seg,
+      ...layers,
+    ].find(isShown);
     target?.focus();
   }, [tableOpen]);
   const openTable = (opener: HTMLElement | null) => {
@@ -375,12 +401,22 @@ export function Workspace({
     const at = picked?.row.surface;
     const box = document.querySelector('.stage .map');
     const panel = document.querySelector('.stage .well-panel');
-    if (map && at && box)
-      map.zoomTo(
-        at[0],
-        at[1],
-        freePadding(box.getBoundingClientRect(), panel?.getBoundingClientRect() ?? null),
-      );
+    // The layers column lies over the map's left (F-491): the free part starts after it.
+    const column = document.querySelector<HTMLElement>('.work .layers-column');
+    if (map && at && box) {
+      const rect = box.getBoundingClientRect();
+      const padding = freePadding(rect, panel?.getBoundingClientRect() ?? null);
+      const left = isShown(column)
+        ? Math.max(
+            0,
+            Math.min(
+              column.getBoundingClientRect().right - rect.left,
+              rect.width - padding.right - 40,
+            ),
+          )
+        : 0;
+      map.zoomTo(at[0], at[1], { ...padding, left });
+    }
   }, [map, picked]);
   // A well picked in the search flies the map once its panel is drawn, so the panel's box is known
   // (F-456-9). The flight waits for the map while it loads, and is dropped when the well is closed
@@ -408,12 +444,12 @@ export function Workspace({
   useEffect(() => {
     if (picked || other || !refocusPanel.current) return;
     refocusPanel.current = false;
-    // Back to what opened it if on show, else the map or the note in its place, else the Layers
-    // panel's tab in force (F-456-8-D1-05).
+    // Back to what opened it if on show, else the map or the note in its place, else the layers
+    // column's plus or the map's "Show the layers" (F-456-8-D1-05; F-491).
     const target = [
       panelOpener.current,
       document.querySelector<HTMLElement>('.stage .map, .stage .map-missing'),
-      ...document.querySelectorAll<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]'),
+      ...document.querySelectorAll<HTMLElement>(LAYERS_FALLBACK),
     ].find(isShown);
     panelOpener.current = null;
     target?.focus();
@@ -453,7 +489,7 @@ export function Workspace({
         if (!map || !box) return;
         const panels = [
           ...document.querySelectorAll<HTMLElement>(
-            '.stage .layers-panel, .stage .edit-layer, .stage .well-panel',
+            '.work .layers-column, .work .layers-legend, .work .edit-layer, .work .well-panel',
           ),
         ]
           .filter(isShown)
@@ -476,11 +512,57 @@ export function Workspace({
     [],
   );
 
+  // The three layers' parts, given to both the column and the legend (F-491).
+  const layerParts = {
+    pipelines: {
+      state: pipelines.state,
+      madeUp: pipelinesSource.madeUp,
+      on: pipesOn,
+      onToggle: () => {
+        setPipesOn((v) => !v);
+      },
+      onRetry: pipelines.retry,
+    },
+    landSales: {
+      state: landSales.state,
+      madeUp: landSalesSource.madeUp,
+      on: salesOn,
+      onToggle: () => {
+        setSalesOn((v) => !v);
+      },
+      onRetry: landSales.retry,
+    },
+    formations: {
+      state: formations.state,
+      madeUp: formationsSource.madeUp,
+      on: formsOn,
+      onToggle: () => {
+        setFormsOn((v) => !v);
+      },
+      shown: formsShown,
+      onShown: setFormsShown,
+      zones: formsZones,
+      onZones: setFormsZones,
+      limit: formsLimit,
+      onLimit: setFormsLimit,
+      wells: wells.state.phase === 'ready' ? drawable(wells.state.wells) : null,
+      // The pools are of the wells in view while the Wells layer is on; with it off, a source
+      // that holds every well (the made-up records) lists those, so the pools show without
+      // switching Wells on (F-488). The zone counts stay those of the wells in view.
+      poolWells:
+        wells.state.phase === 'ready'
+          ? drawable(wells.state.wells)
+          : !wellsOn && all
+            ? drawable(all.wells)
+            : null,
+      onRetry: formations.retry,
+      tone: kind,
+    },
+  };
+
   return (
     <div className={kind === 'satellite' ? 'app sat' : 'app'}>
-      {menuOpen && (
-        <SideMenu me={me} onSignOut={onSignOut} onNotBuilt={showNote} onClose={closeMenu} />
-      )}
+      {menuOpen && <SideMenu onNotBuilt={showNote} onClose={closeMenu} />}
       <div className="column" inert={menuOpen}>
         <TopBar
           me={me}
@@ -530,60 +612,29 @@ export function Workspace({
             />
           }
         />
-        <main className={detailOpen && !wellAside ? 'stage has-well' : 'stage'}>
-          <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
-          <LayersPanel
+        <div
+          className={[
+            'work',
+            detailOpen && !wellAside ? 'has-well' : '',
+            columnOpen ? 'has-column' : '',
+            legendOpen ? 'has-legend' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          <LayersColumn
             key={ws.id}
-            tab={panelTab}
-            onTab={setPanelTab}
+            open={columnOpen}
+            onHide={() => {
+              setColumnOpen(false);
+              setFocusSide('show');
+            }}
             state={wells.state}
             madeUp={wellsSource.madeUp}
-            oilMonth={wellsSource.oilMonth}
             on={wellsOn}
-            pipelines={{
-              state: pipelines.state,
-              madeUp: pipelinesSource.madeUp,
-              on: pipesOn,
-              onToggle: () => {
-                setPipesOn((v) => !v);
-              },
-              onRetry: pipelines.retry,
-            }}
-            landSales={{
-              state: landSales.state,
-              madeUp: landSalesSource.madeUp,
-              on: salesOn,
-              onToggle: () => {
-                setSalesOn((v) => !v);
-              },
-              onRetry: landSales.retry,
-            }}
-            formations={{
-              state: formations.state,
-              madeUp: formationsSource.madeUp,
-              on: formsOn,
-              onToggle: () => {
-                setFormsOn((v) => !v);
-              },
-              shown: formsShown,
-              onShown: setFormsShown,
-              zones: formsZones,
-              onZones: setFormsZones,
-              limit: formsLimit,
-              onLimit: setFormsLimit,
-              wells: wells.state.phase === 'ready' ? drawable(wells.state.wells) : null,
-              // The pools are of the wells in view while the Wells layer is on; with it off, a source
-              // that holds every well (the made-up records) lists those, so the pools show without
-              // switching Wells on (F-488). The zone counts stay those of the wells in view.
-              poolWells:
-                wells.state.phase === 'ready'
-                  ? drawable(wells.state.wells)
-                  : !wellsOn && all
-                    ? drawable(all.wells)
-                    : null,
-              onRetry: formations.retry,
-              tone: kind,
-            }}
+            pipelines={layerParts.pipelines}
+            landSales={layerParts.landSales}
+            formations={layerParts.formations}
             filters={filters}
             limit={limit}
             onFilters={setFilters}
@@ -593,11 +644,9 @@ export function Workspace({
               setPlanned(next.planned);
               setShade(next.shade);
             }}
-            legs={wells.legs}
             onToggle={() => {
               setWellsOn((v) => !v);
             }}
-            onRetry={wells.retry}
             layerOperators={layerOperators}
             onViewData={openTable}
             onEdit={() => {
@@ -613,69 +662,94 @@ export function Workspace({
             }}
             onNotBuilt={showNote}
           />
-          {picked && (
-            <WellPanel
-              key={`${ws.id}:${picked.row.uwi}`}
-              picked={picked}
-              production={productionSource}
-              canZoom={!!map && picked.row.surface !== null}
-              zoomReason={!map ? 'The map cannot be shown' : 'This well has no location on the map'}
-              headingRef={panelHeading}
-              onZoom={flyToPicked}
+          <main className={detailOpen && !wellAside ? 'stage has-well' : 'stage'}>
+            <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
+            <MapLegend
+              legendOpen={legendOpen}
+              onLegend={setLegendOpen}
+              columnOpen={columnOpen}
+              onShowColumn={() => {
+                setColumnOpen(true);
+                setFocusSide('hide');
+              }}
+              state={wells.state}
+              madeUp={wellsSource.madeUp}
+              oilMonth={wellsSource.oilMonth}
+              filters={filters}
+              limit={limit}
+              onRetry={wells.retry}
+              pipelines={layerParts.pipelines}
+              landSales={layerParts.landSales}
+              formations={layerParts.formations}
+              display={display}
+              legs={wells.legs}
+            />
+            {picked && (
+              <WellPanel
+                key={`${ws.id}:${picked.row.uwi}`}
+                picked={picked}
+                production={productionSource}
+                canZoom={!!map && picked.row.surface !== null}
+                zoomReason={
+                  !map ? 'The map cannot be shown' : 'This well has no location on the map'
+                }
+                headingRef={panelHeading}
+                onZoom={flyToPicked}
+                onNotBuilt={showNote}
+                onClose={closePanel}
+                hidden={wellAside}
+              />
+            )}
+            {other && (
+              <ComingSoonPanel
+                key={`${ws.id}:${other.key}`}
+                picked={other}
+                headingRef={panelHeading}
+                onClose={closePanel}
+                hidden={wellAside}
+              />
+            )}
+            <p className="note glass" role="status" hidden={note === null}>
+              {note}
+            </p>
+            <MapToolbar
+              kind={kind}
+              onKind={setKind}
+              grid={{
+                state: grid.state,
+                madeUp: gridSource.madeUp,
+                on: gridOn,
+                onToggle: () => {
+                  setGridOn((v) => !v);
+                },
+                onRetry: grid.retry,
+              }}
+              tableOpen={tableOpen}
+              tableButton={tableButton}
+              onTable={() => {
+                if (tableOpen) setTableOpen(false);
+                else openTable(tableButton.current);
+              }}
               onNotBuilt={showNote}
-              onClose={closePanel}
-              hidden={wellAside}
+            />
+            <ZoomControls map={map} onWhereIAm={whereIAm} />
+          </main>
+          {tableOpen && (
+            <WellsTable
+              state={wells.state}
+              on={wellsOn}
+              madeUp={wellsSource.madeUp}
+              oilMonth={wellsSource.oilMonth}
+              all={all}
+              mapMissing={!mapboxToken || mapFailed}
+              filters={applied}
+              onRetry={wells.retry}
+              onClose={closeTable}
+              picked={pickedUwi}
+              onPick={pick}
             />
           )}
-          {other && (
-            <ComingSoonPanel
-              key={`${ws.id}:${other.key}`}
-              picked={other}
-              headingRef={panelHeading}
-              onClose={closePanel}
-              hidden={wellAside}
-            />
-          )}
-          <p className="note glass" role="status" hidden={note === null}>
-            {note}
-          </p>
-          <MapToolbar
-            kind={kind}
-            onKind={setKind}
-            grid={{
-              state: grid.state,
-              madeUp: gridSource.madeUp,
-              on: gridOn,
-              onToggle: () => {
-                setGridOn((v) => !v);
-              },
-              onRetry: grid.retry,
-            }}
-            tableOpen={tableOpen}
-            tableButton={tableButton}
-            onTable={() => {
-              if (tableOpen) setTableOpen(false);
-              else openTable(tableButton.current);
-            }}
-            onNotBuilt={showNote}
-          />
-          <ZoomControls map={map} onWhereIAm={whereIAm} />
-        </main>
-        {tableOpen && (
-          <WellsTable
-            state={wells.state}
-            on={wellsOn}
-            madeUp={wellsSource.madeUp}
-            oilMonth={wellsSource.oilMonth}
-            all={all}
-            mapMissing={!mapboxToken || mapFailed}
-            filters={applied}
-            onRetry={wells.retry}
-            onClose={closeTable}
-            picked={pickedUwi}
-            onPick={pick}
-          />
-        )}
+        </div>
       </div>
     </div>
   );

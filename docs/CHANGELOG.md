@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-07 — From `docs/items/F-456.md`, moved with F-491 (word for word), to keep the item under its size
+
+**F-456-14 (in part):** the workspace tabs and Save (F3), in this page only (G5): each tab keeps its own layers, filters and pick; New workspace has Wells on only, as the board; a close hands over to the tab before; the dot marks a changed layer or filter, never a pick. Save turns to "Saved" until the next change; the page's first Save says it is kept in this page only, until B-4; no warning on a close or a reload (the owner, 2026-12-05). Nothing stored or sent. All workspaces and renaming are not built.
+
 ## 2026-12-07 — From `docs/items/F-456.md`, moved with F-490 (word for word), to keep the item under its size
 
 **The order of the pull requests.**

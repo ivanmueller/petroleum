@@ -18,18 +18,10 @@ export function initials(me: Me): string {
 }
 
 /**
- * The account button and its menu: who is signed in, and Sign out. Drawn in the side menu, and in
- * the top bar at phone width (F-456-4-D1-03).
+ * The account button and its menu: who is signed in, and Sign out. Drawn in the top bar, beside All
+ * workspaces, at every width (F-491; the side menu no longer holds it).
  */
-export function AccountMenu({
-  me,
-  onSignOut,
-  place,
-}: {
-  me: Me;
-  onSignOut: () => void;
-  place: 'side' | 'top';
-}) {
+export function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -55,11 +47,11 @@ export function AccountMenu({
   }, [open]);
 
   return (
-    <div className={`account account-${place}`} ref={box}>
+    <div className="account account-top" ref={box}>
       <button
         ref={button}
         type="button"
-        className={place === 'side' ? 'nav' : 'ib'}
+        className="ib"
         aria-label="Your account"
         aria-expanded={open}
         aria-controls={menuId}
@@ -70,7 +62,6 @@ export function AccountMenu({
         <span className="avatar" aria-hidden="true">
           {initials(me)}
         </span>
-        {place === 'side' && <span>Your account</span>}
       </button>
       {open && (
         <div id={menuId} className="account-menu" role="group" aria-label="Your account">

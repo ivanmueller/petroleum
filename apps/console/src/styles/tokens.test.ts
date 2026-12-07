@@ -10,6 +10,7 @@ import {
   DATA_OTHER,
   GLASS_ALPHA,
   GLASS_ALPHA_NO_FILTER,
+  GLASS_COLUMN_ALPHA,
   GLASS_PRESSED_ALPHA,
   GRID_COLOUR,
   GRID_DASH,
@@ -141,6 +142,28 @@ describe('the glass as built (F-469)', () => {
     const props = cssProperties();
     expect(props['--glass']).toContain(`${String(GLASS_ALPHA.light)})`);
     expect(props['--glass-satellite']).toContain(`${String(GLASS_ALPHA.satellite)})`);
+  });
+});
+
+describe("the layers column's glass (F-491)", () => {
+  const grounds = [
+    ...Object.entries(BASE_MAP_LIGHT).map(([name, c]) => [name, c] as const),
+    ['grid stroke', GRID_COLOUR.light] as const,
+  ];
+  // Checked with no blur at all, the hardest case: the map's sharp colours straight behind it.
+  for (const [name, colour] of grounds)
+    for (const text of TEXT_ROLES)
+      it(`${text} on the column over the Light map's ${name}`, () => {
+        const glass = over(hex(ROLES.glass), GLASS_COLUMN_ALPHA, hex(colour));
+        expect(contrast(hex(ROLES[text]), glass)).toBeGreaterThanOrEqual(TEXT);
+      });
+
+  it('is whiter than the floating panels on Light, and as white as them on Satellite', () => {
+    expect(GLASS_COLUMN_ALPHA).toBeGreaterThan(GLASS_ALPHA.light);
+    expect(cssProperties()['--glass-column']).toContain(`${String(GLASS_COLUMN_ALPHA)})`);
+    expect(cssProperties()['--glass-column-satellite']).toContain(
+      `${String(GLASS_ALPHA.satellite)})`,
+    );
   });
 });
 

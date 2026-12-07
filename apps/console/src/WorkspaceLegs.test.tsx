@@ -62,8 +62,7 @@ if (!legWell) throw new Error('the made-up wells have no path');
 /** Wells on, then Legs chosen in Edit the layer. */
 const legs = async () => {
   render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
-  await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-  await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
   await waitFor(() => {
     expect(host.current.features(WELLS_SOURCE).length).toBeGreaterThan(0);
   });
@@ -87,9 +86,8 @@ describe('the wells as legs in the workspace (F-475-3)', () => {
     expect(roles).toContain('planned');
     // The legend lists the planned lines drawn, by their geometry.
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     expect(screen.getByText('Planned line')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     await userEvent.click(screen.getByRole('button', { name: 'Dots' }));

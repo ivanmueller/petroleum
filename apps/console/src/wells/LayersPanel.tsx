@@ -9,6 +9,7 @@ import { WELL_STATUS_COLOURS } from '../styles/tokens';
 import type { OilMonth } from './answer';
 import { oilTotal, statusCounts, topOperators } from './counts';
 import { EditLayer } from './EditLayer';
+import { LayerEye, LegendIcon, SidebarIcon } from './LayerEye';
 import { LayerMenu } from './LayerMenu';
 import type { LimitFilter } from '../formations/limit';
 import { applyFilters, isEmpty, type AppliedFilter, type WellFilter } from './filters';
@@ -256,24 +257,13 @@ function Layers({
             <span className="small quiet num">{sub}</span>
           </span>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label="Show Wells"
-          className="switch"
-          onClick={onToggle}
-        >
-          <span className="track">
-            <span className="knob" />
-          </span>
-        </button>
         <LayerMenu
           opener={opener}
           onEdit={onEdit}
           onViewData={onViewData}
           onNotBuilt={onNotBuilt}
         />
+        <LayerEye name="Wells" on={on} onToggle={onToggle} />
       </div>
       <FormationsRow
         layer={formations}
@@ -283,114 +273,12 @@ function Layers({
       />
       <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />
       <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />
-      <button
-        type="button"
-        className="add-layer"
-        onClick={() => {
-          onNotBuilt('Adding a layer is not built yet.');
-        }}
-      >
-        Add a layer
-      </button>
     </div>
   );
 }
 
-/** The two tabs of the Layers panel. */
-export type PanelTab = 'legend' | 'layers';
-
-/** The legend and the layers, the glass panel at the map's top left (the board), and the layer's
- * editor beside it; at phone width the editor takes the panel's place (F-456-6-D1-01). */
-export function LayersPanel({
-  state,
-  madeUp,
-  oilMonth,
-  on,
-  filters,
-  limit = null,
-  onFilters,
-  onToggle,
-  onRetry,
-  layerOperators,
-  onViewData,
-  onEdit,
-  onEditClose,
-  onNotBuilt,
-  pipelines,
-  landSales,
-  formations,
-  tab: shownTab,
-  onTab,
-  display,
-  onDisplay,
-  legs,
-}: {
-  /** How the wells are drawn (F-475-3), its change, and what the legs came to. */
-  display: WellsDisplay;
-  onDisplay: (next: WellsDisplay) => void;
-  legs: LegsSummary | null;
-  state: WellsState;
-  madeUp: boolean;
-  oilMonth: OilMonth | undefined;
-  on: boolean;
-  /** The Pipelines layer (F-456-10): its state, its switch and its Try again. */
-  pipelines: PipelinesLayer;
-  /** The Land sales layer (F-456-11), the same. */
-  landSales: LandSalesLayer;
-  /** The Formations layer (F-475-5a): its state, switches and Try again. */
-  formations: FormationsLayer;
-  filters: readonly WellFilter[];
-  /** The limit the Formations layer's pool and zone ticks make (F-475-5b), applied after the filters. */
-  limit?: LimitFilter | null;
-  onFilters: (next: WellFilter[]) => void;
-  onToggle: () => void;
-  onRetry: () => void;
-  /** Every operator of the whole layer, where the source holds it all (F-456-7-D1-03). */
-  layerOperators?: readonly (string | null)[] | undefined;
-  /** Opens the table; it is given the button to return to, More for Wells. */
-  onViewData?: ((opener: HTMLElement | null) => void) | undefined;
-  /** Told when the layer's editor opens (F-456-8-R2-02). */
-  onEdit?: (() => void) | undefined;
-  /** Told when the layer's editor closes (F-462). */
-  onEditClose?: (() => void) | undefined;
-  onNotBuilt: (text: string) => void;
-  /** Legend or Layers, where the workspace holds it, so a switch of workspace keeps it (F-456-14-R1-03). */
-  tab?: PanelTab | undefined;
-  onTab?: ((tab: PanelTab) => void) | undefined;
-}) {
-  const [ownTab, setOwnTab] = useState<PanelTab>(shownTab ?? 'legend');
-  const tab = shownTab ?? ownTab;
-  const setTab = (next: PanelTab) => {
-    setOwnTab(next);
-    onTab?.(next);
-  };
-  // One editor at a time: the Wells' or the Formations' (F-475-5a).
-  const [editing, setEditing] = useState(false);
-  const [editingForms, setEditingForms] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
-  const formsOpener = useRef<HTMLButtonElement>(null);
-  const closed = useRef(false);
-  const closedForms = useRef(false);
-  useEffect(() => {
-    // Back to the button that opened the editor, once the panel is on show again.
-    if (!editing && closed.current) {
-      closed.current = false;
-      opener.current?.focus();
-    }
-  }, [editing]);
-  useEffect(() => {
-    if (!editingForms && closedForms.current) {
-      closedForms.current = false;
-      // The Layers tab may be gone by now (the Legend chosen while the editor stayed open): the
-      // selected tab takes the focus then (F-475-5a-R1-02).
-      (
-        formsOpener.current ??
-        document.querySelector<HTMLElement>('.panel-tabs [aria-selected="true"]')
-      )?.focus();
-    }
-  }, [editingForms]);
-
-  // The legend counts what the map draws: the same function over the same wells.
+/** The wells the legend counts: the same function over the same wells as the map draws. */
+function useShown(state: WellsState, filters: readonly WellFilter[], limit: LimitFilter | null) {
   const applied = useMemo<readonly AppliedFilter[]>(
     () => (limit ? [...filters, limit] : filters),
     [filters, limit],
@@ -401,66 +289,120 @@ export function LayersPanel({
   );
   const narrowed = applied.some((f) => !isEmpty(f));
   const legendState: WellsState = state.phase === 'ready' ? { ...state, wells: shown } : state;
+  return { narrowed, legendState };
+}
+
+/**
+ * The layers column (F-491; the board "Layers as a column, legend behind a button"): glass, at the
+ * left of the map from the top bar to the bottom, a row for each layer with its eye and its menu,
+ * the plus to add a layer in its head and the button that hides it at its foot. The layer's editor
+ * opens beside it, over the map. Hidden, only the editor (if open) stays.
+ */
+export function LayersColumn({
+  open,
+  onHide,
+  state,
+  madeUp,
+  on,
+  filters,
+  limit = null,
+  onFilters,
+  onToggle,
+  layerOperators,
+  onViewData,
+  onEdit,
+  onEditClose,
+  onNotBuilt,
+  pipelines,
+  landSales,
+  formations,
+  display,
+  onDisplay,
+}: {
+  /** Whether the column is on show (the workspace's choice, F-491). */
+  open: boolean;
+  /** Hides the column; the map's "Show the layers" button takes the focus. */
+  onHide: () => void;
+  /** How the wells are drawn (F-475-3) and its change. */
+  display: WellsDisplay;
+  onDisplay: (next: WellsDisplay) => void;
+  state: WellsState;
+  madeUp: boolean;
+  on: boolean;
+  /** The Pipelines layer (F-456-10): its state, its eye and its Try again. */
+  pipelines: PipelinesLayer;
+  /** The Land sales layer (F-456-11), the same. */
+  landSales: LandSalesLayer;
+  /** The Formations layer (F-475-5a): its state, switches and Try again. */
+  formations: FormationsLayer;
+  filters: readonly WellFilter[];
+  /** The limit the Formations layer's pool and zone ticks make (F-475-5b), applied after the filters. */
+  limit?: LimitFilter | null;
+  onFilters: (next: WellFilter[]) => void;
+  onToggle: () => void;
+  /** Every operator of the whole layer, where the source holds it all (F-456-7-D1-03). */
+  layerOperators?: readonly (string | null)[] | undefined;
+  /** Opens the table; it is given the button to return to, More for Wells. */
+  onViewData?: ((opener: HTMLElement | null) => void) | undefined;
+  /** Told when the layer's editor opens (F-456-8-R2-02). */
+  onEdit?: (() => void) | undefined;
+  /** Told when the layer's editor closes (F-462). */
+  onEditClose?: (() => void) | undefined;
+  onNotBuilt: (text: string) => void;
+}) {
+  // One editor at a time: the Wells' or the Formations' (F-475-5a).
+  const [editing, setEditing] = useState(false);
+  const [editingForms, setEditingForms] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const formsOpener = useRef<HTMLButtonElement>(null);
+  const closed = useRef(false);
+  const closedForms = useRef(false);
+  useEffect(() => {
+    // Back to the button that opened the editor; where the column has been hidden since, to the
+    // map's "Show the layers" button.
+    if (!editing && closed.current) {
+      closed.current = false;
+      (opener.current ?? document.querySelector<HTMLElement>('.show-layers'))?.focus();
+    }
+  }, [editing]);
+  useEffect(() => {
+    if (!editingForms && closedForms.current) {
+      closedForms.current = false;
+      (formsOpener.current ?? document.querySelector<HTMLElement>('.show-layers'))?.focus();
+    }
+  }, [editingForms]);
 
   return (
     <>
-      <section
-        className={editing || editingForms ? 'layers-panel glass has-editor' : 'layers-panel glass'}
-        aria-label="Legend and layers"
-      >
-        <div role="tablist" className="panel-tabs">
-          <button
-            type="button"
-            role="tab"
-            id="tab-legend"
-            aria-selected={tab === 'legend'}
-            aria-controls="pane-legend"
-            onClick={() => {
-              setTab('legend');
-            }}
-          >
-            Legend
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-layers"
-            aria-selected={tab === 'layers'}
-            aria-controls="pane-layers"
-            onClick={() => {
-              setTab('layers');
-            }}
-          >
-            Layers
-          </button>
-        </div>
-        {tab === 'legend' ? (
-          <div role="tabpanel" id="pane-legend" aria-labelledby="tab-legend" className="panel-body">
-            <Legend
-              state={legendState}
-              madeUp={madeUp}
-              received={state.phase === 'ready' && narrowed ? state.wells.length : null}
-              limited={limit !== null}
-              onRetry={onRetry}
-              display={display}
-              legs={legs}
-            />
-            <FormationsLegend layer={formations} />
-            <LandSalesLegend layer={landSales} />
-            <PipelinesLegend layer={pipelines} />
-            {legendState.phase === 'ready' && (
-              <Figures state={legendState} oilMonth={oilMonth} filtered={narrowed} />
-            )}
-            {/* The Township grid is a map setting, not a layer (F-468): it does not count here. */}
-            {state.phase === 'off' &&
-              pipelines.state.phase === 'off' &&
-              landSales.state.phase === 'off' &&
-              formations.state.phase === 'off' && (
-                <p className="quiet">No layer is on. Switch one on in Layers, or add one.</p>
-              )}
+      {open && (
+        <aside className="layers-column" aria-label="Layers">
+          <div className="column-head">
+            <h2>Layers</h2>
+            <button
+              type="button"
+              className="ib column-add"
+              aria-label="Add a layer"
+              title="Add a layer"
+              onClick={() => {
+                onNotBuilt('Adding a layer is not built yet.');
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <circle cx="8" cy="8" r="6" />
+                <path d="M8 5v6M5 8h6" />
+              </svg>
+            </button>
           </div>
-        ) : (
-          <div role="tabpanel" id="pane-layers" aria-labelledby="tab-layers" className="panel-body">
+          <div className="column-body">
             <Layers
               state={state}
               madeUp={madeUp}
@@ -487,8 +429,20 @@ export function LayersPanel({
               onNotBuilt={onNotBuilt}
             />
           </div>
-        )}
-      </section>
+          <div className="column-foot">
+            <button
+              type="button"
+              className="ib side-toggle hide-layers"
+              aria-label="Hide the layers"
+              title="Hide the layers"
+              aria-expanded="true"
+              onClick={onHide}
+            >
+              <SidebarIcon />
+            </button>
+          </div>
+        </aside>
+      )}
       {editingForms && (
         <EditFormations
           layer={formations}
@@ -517,6 +471,152 @@ export function LayersPanel({
           }}
         />
       )}
+    </>
+  );
+}
+
+/**
+ * The map's bottom left corner (F-491): the legend's button, and, while the layers column is
+ * hidden, the button that shows it again; the legend opens as a glass panel at the map's top left,
+ * closed at the start (the owner, 2026-12-07). Escape in the legend closes it, the focus back on
+ * its button.
+ */
+export function MapLegend({
+  legendOpen,
+  onLegend,
+  columnOpen,
+  onShowColumn,
+  state,
+  madeUp,
+  oilMonth,
+  filters,
+  limit = null,
+  onRetry,
+  pipelines,
+  landSales,
+  formations,
+  display,
+  legs,
+}: {
+  legendOpen: boolean;
+  onLegend: (open: boolean) => void;
+  columnOpen: boolean;
+  onShowColumn: () => void;
+  display: WellsDisplay;
+  /** What the legs came to when drawn (F-475-3), or null. */
+  legs: LegsSummary | null;
+  state: WellsState;
+  madeUp: boolean;
+  oilMonth: OilMonth | undefined;
+  pipelines: PipelinesLayer;
+  landSales: LandSalesLayer;
+  formations: FormationsLayer;
+  filters: readonly WellFilter[];
+  limit?: LimitFilter | null;
+  onRetry: () => void;
+}) {
+  const { narrowed, legendState } = useShown(state, filters, limit);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    onLegend(false);
+    button.current?.focus();
+  };
+  return (
+    <>
+      {legendOpen && (
+        <section
+          className="layers-legend glass"
+          aria-labelledby="legend-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              close();
+            }
+          }}
+        >
+          <div className="legend-head">
+            <h2 id="legend-title">Legend</h2>
+            <button
+              type="button"
+              className="ib"
+              aria-label="Close the legend"
+              title="Close the legend"
+              onClick={close}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="m3 3 8 8M11 3l-8 8" />
+              </svg>
+            </button>
+          </div>
+          <div className="panel-body">
+            <Legend
+              state={legendState}
+              madeUp={madeUp}
+              received={state.phase === 'ready' && narrowed ? state.wells.length : null}
+              limited={limit !== null}
+              onRetry={onRetry}
+              display={display}
+              legs={legs}
+            />
+            <FormationsLegend layer={formations} />
+            <LandSalesLegend layer={landSales} />
+            <PipelinesLegend layer={pipelines} />
+            {legendState.phase === 'ready' && (
+              <Figures state={legendState} oilMonth={oilMonth} filtered={narrowed} />
+            )}
+            {/* The Township grid is a map setting, not a layer (F-468): it does not count here. */}
+            {state.phase === 'off' &&
+              pipelines.state.phase === 'off' &&
+              landSales.state.phase === 'off' &&
+              formations.state.phase === 'off' && (
+                <p className="quiet">No layer is on. Show one in the layers column, or add one.</p>
+              )}
+          </div>
+        </section>
+      )}
+      <div className="map-corner">
+        {!columnOpen && (
+          <span className="tip-box">
+            <button
+              type="button"
+              className="corner-button glass show-layers"
+              aria-label="Show the layers"
+              aria-expanded="false"
+              onClick={onShowColumn}
+            >
+              <SidebarIcon />
+            </button>
+            <span className="tip" aria-hidden="true">
+              Show the layers
+            </span>
+          </span>
+        )}
+        <span className="tip-box">
+          <button
+            ref={button}
+            type="button"
+            className="corner-button glass legend-button"
+            aria-label="Legend"
+            aria-expanded={legendOpen}
+            onClick={() => {
+              onLegend(!legendOpen);
+            }}
+          >
+            <LegendIcon />
+          </button>
+          <span className="tip" aria-hidden="true">
+            {legendOpen ? 'Hide the legend' : 'Show the legend'}
+          </span>
+        </span>
+      </div>
     </>
   );
 }

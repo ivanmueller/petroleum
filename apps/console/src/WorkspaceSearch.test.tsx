@@ -160,10 +160,9 @@ describe('the search in the workspace (F-456-9)', () => {
 
   it('switches the Wells layer on when an operator is picked with it off', async () => {
     show();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     // Off at start (F-468).
-    const toggle = screen.getByRole('switch', { name: 'Show Wells' });
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const toggle = screen.getByRole('button', { name: 'Show Wells' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await userEvent.type(box(), operator);
     await userEvent.keyboard('{ArrowDown}');
     // Move to the operator: past every well found.
@@ -171,8 +170,8 @@ describe('the search in the workspace (F-456-9)', () => {
     const at = options.findIndex((o) => o.textContent.startsWith(operator));
     for (let i = 1; i <= at; i += 1) await userEvent.keyboard('{ArrowDown}');
     await userEvent.keyboard('{Enter}');
-    expect(screen.getByRole('switch', { name: 'Show Wells' })).toHaveAttribute(
-      'aria-checked',
+    expect(screen.getByRole('button', { name: 'Show Wells' })).toHaveAttribute(
+      'aria-pressed',
       'true',
     );
   });

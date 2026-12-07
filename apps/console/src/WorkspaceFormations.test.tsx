@@ -57,12 +57,10 @@ const show = () => {
     />,
   );
 };
-const layersTab = () => userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
 const editor = () => screen.getByRole('region', { name: 'Formations' });
 
 async function switchOn() {
-  await layersTab();
-  await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Show Formations' }));
   await waitFor(() => {
     expect(host.current.features(FORMATIONS_SOURCE).length).toBeGreaterThan(0);
   });
@@ -73,11 +71,10 @@ async function openEditor() {
 }
 
 describe('the Formations layer in the workspace (F-475-5a)', () => {
-  it('starts off, asks for nothing and draws nothing, with no request to the network', async () => {
+  it('starts off, asks for nothing and draws nothing, with no request to the network', () => {
     show();
-    await layersTab();
-    expect(screen.getByRole('switch', { name: 'Show Formations' })).toHaveAttribute(
-      'aria-checked',
+    expect(screen.getByRole('button', { name: 'Show Formations' })).toHaveAttribute(
+      'aria-pressed',
       'false',
     );
     expect(host.current.features(FORMATIONS_SOURCE)).toEqual([]);
@@ -90,7 +87,7 @@ describe('the Formations layer in the workspace (F-475-5a)', () => {
     expect(host.current.features(FORMATIONS_SOURCE)).toHaveLength(1);
     expect(host.current.features(FORMATION_ZONES_SOURCE)).toHaveLength(3);
     expect(screen.getAllByText('Outlines and zones made up').length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const group = screen.getByRole('heading', { name: 'Formations' }).parentElement;
     if (!group) throw new Error('no legend group');
     expect(within(group).getByText('Duvernay')).toBeVisible();
@@ -118,11 +115,10 @@ describe('the Formations layer in the workspace (F-475-5a)', () => {
     // Zones are drawn only for the formations that have them.
     expect(host.current.features(FORMATION_ZONES_SOURCE)).toHaveLength(6);
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     expect(screen.getByText('No zones found')).toBeVisible();
     expect(screen.getByText('No zones available')).toBeVisible();
     // The zones' switch.
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await openEditor();
     await userEvent.click(within(editor()).getByRole('switch', { name: 'Zones' }));
     expect(host.current.features(FORMATION_ZONES_SOURCE)).toHaveLength(0);
@@ -136,9 +132,8 @@ describe('the Formations layer in the workspace (F-475-5a)', () => {
     await waitFor(() => {
       expect(host.current.features(FORMATIONS_SOURCE)).toHaveLength(0);
     });
-    await layersTab();
-    expect(screen.getByRole('switch', { name: 'Show Formations' })).toHaveAttribute(
-      'aria-checked',
+    expect(screen.getByRole('button', { name: 'Show Formations' })).toHaveAttribute(
+      'aria-pressed',
       'false',
     );
     // The first workspace's tab again: the layer is on and drawn afresh for it.
@@ -173,14 +168,14 @@ describe('the Formations layer in the workspace (F-475-5a)', () => {
     });
   });
 
-  it('with the Legend chosen while the editor stays open, closing it gives the focus to the selected tab (F-475-5a-R1-02)', async () => {
+  it('with the legend opened while the editor stays open, closing the editor gives the focus back to More for Formations (F-475-5a-R1-02, F-491)', async () => {
     show();
     await switchOn();
     await openEditor();
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     await userEvent.click(within(editor()).getByRole('button', { name: 'Close' }));
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Legend' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'More for Formations' })).toHaveFocus();
     });
   });
 
