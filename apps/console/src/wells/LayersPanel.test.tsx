@@ -105,6 +105,7 @@ function Harness({
         limit: {},
         onLimit: () => undefined,
         wells: null,
+        poolWells: null,
       }}
       filters={filters}
       onFilters={(f) => {

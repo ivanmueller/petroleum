@@ -128,9 +128,9 @@ export function EditFormations({
                       ticks={layer.limit[f.key] ?? NO_TICKS}
                       zoneCounts={zoneCountsOf(f.key)}
                       pools={
-                        layer.wells
+                        layer.poolWells
                           ? poolOptions(
-                              layer.wells,
+                              layer.poolWells,
                               outlineOf(f.key),
                               (layer.limit[f.key] ?? NO_TICKS).pools,
                             )
