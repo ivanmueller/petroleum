@@ -618,6 +618,7 @@ export function Workspace({
             detailOpen && !wellAside ? 'has-well' : '',
             columnOpen ? 'has-column' : '',
             legendOpen ? 'has-legend' : '',
+            tableOpen ? 'has-table' : '',
           ]
             .filter(Boolean)
             .join(' ')}

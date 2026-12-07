@@ -110,6 +110,15 @@ describe('the layers column and the legend’s button (F-491)', () => {
     expect(screen.getByRole('button', { name: 'Show the layers' })).toHaveFocus();
   });
 
+  it('marks the work area while the table is open, so the phone’s column can stop above it (F-491-R1-02)', async () => {
+    start();
+    const toolbar = screen.getByRole('toolbar', { name: 'Map tools' });
+    await userEvent.click(within(toolbar).getByRole('button', { name: 'Table' }));
+    expect(document.querySelector('.work')).toHaveClass('has-table');
+    await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
+    expect(document.querySelector('.work')).not.toHaveClass('has-table');
+  });
+
   it('at phone width the column starts hidden, behind Show the layers', () => {
     width.phone = true;
     start();
@@ -137,6 +146,8 @@ describe('the style sheet of the layers column (F-491)', () => {
   it('at phone width, stops the open column above the base map’s credit, and hides the legend’s button with the legend while a detail panel is open (F-491-R1-02, R1-03)', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
     expect(phone).toMatch(/\.layers-column \{[^}]*bottom: 56px;/);
+    expect(phone).toMatch(/\.wells-table \{\s*height: 45%;/);
+    expect(phone).toMatch(/\.work\.has-table \.layers-column \{\s*bottom: calc\(45% \+ 56px\);/);
     expect(phone).toMatch(/\.work\.has-well \.legend-box \{\s*display: none;/);
   });
 

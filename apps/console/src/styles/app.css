@@ -1722,6 +1722,12 @@ p {
     height: 45%;
   }
 
+  /* With the table open the map's corner, and the credit in it, sit above the table: the column stops
+     above them there too (F-491-R1-02). */
+  .work.has-table .layers-column {
+    bottom: calc(45% + 56px);
+  }
+
   /* The search on its own line, wide enough to read (F-456-7-R1-02). */
   .table-head {
     height: auto;
