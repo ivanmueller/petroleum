@@ -28,6 +28,8 @@ import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
 import { buildLimit } from './formations/limit';
+import { hiddenByGroup, layerOrder, type LayerKey } from './layers/column';
+import { useLayerOrder } from './layers/stack';
 import { setFilter, type AppliedFilter } from './wells/filters';
 import { LayersColumn, MapLegend } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
@@ -171,7 +173,15 @@ export function Workspace({
   // layer (F-456-11): every one off in a new workspace, the page's first included (F-468; the
   // owner, 2026-12-05), so none asks for anything until the person switches it on.
   const { wellsOn, filters, pipesOn, salesOn, wellsShowAs, wellsPlanned, wellsShade } = ws;
-  const { formsOn, formsShown, formsZones, formsLimit } = ws;
+  const { formsOn, formsShown, formsZones, formsLimit, column } = ws;
+  const setColumn = layer('column');
+  // What the map draws: each layer by its own eye, and by its group's (F-495). The rows keep showing
+  // each layer's own eye; a layer its group hides says so.
+  const drawn = (own: boolean, key: LayerKey) => own && !hiddenByGroup(column, key);
+  const order = useMemo(() => layerOrder(column), [column]);
+  useLayerOrder(map?.layers ?? null, order);
+  const wellsDrawn = drawn(wellsOn, 'wells');
+  const formsDrawn = drawn(formsOn, 'forms');
   const display = useMemo(
     () => ({ showAs: wellsShowAs, planned: wellsPlanned, shade: wellsShade }),
     [wellsShowAs, wellsPlanned, wellsShade],
@@ -223,13 +233,13 @@ export function Workspace({
   const [editorLast, setEditorLast] = useState(false);
   const narrow = useNarrow();
   const wellAside = editorLast && narrow;
-  const pipelines = usePipelines(map?.layers ?? null, pipelinesSource, pipesOn);
-  const landSales = useLandSales(map?.layers ?? null, landSalesSource, salesOn);
+  const pipelines = usePipelines(map?.layers ?? null, pipelinesSource, drawn(pipesOn, 'pipes'));
+  const landSales = useLandSales(map?.layers ?? null, landSalesSource, drawn(salesOn, 'sales'));
   const grid = useGrid(map?.layers ?? null, gridSource, gridOn, kind);
   const formations = useFormations(
     map?.layers ?? null,
     formationsSource,
-    formsOn,
+    formsDrawn,
     formsShown,
     formsZones,
     kind,
@@ -242,12 +252,12 @@ export function Workspace({
   const limit = useMemo(
     () =>
       buildLimit(
-        formsOn,
+        formsDrawn,
         formsShown,
         formsLimit,
         formations.state.phase === 'on' ? formations.state.items : null,
       ),
-    [formsOn, formsShown, formsLimit, formations.state],
+    [formsDrawn, formsShown, formsLimit, formations.state],
   );
   const applied = useMemo<readonly AppliedFilter[]>(
     () => (limit ? [...filters, limit] : filters),
@@ -256,7 +266,7 @@ export function Workspace({
   const wells = useWells(
     map?.layers ?? null,
     wellsSource,
-    wellsOn,
+    wellsDrawn,
     applied,
     pickedUwi,
     display,
@@ -518,6 +528,7 @@ export function Workspace({
       state: pipelines.state,
       madeUp: pipelinesSource.madeUp,
       on: pipesOn,
+      inHiddenGroup: hiddenByGroup(column, 'pipes'),
       onToggle: () => {
         setPipesOn((v) => !v);
       },
@@ -527,6 +538,7 @@ export function Workspace({
       state: landSales.state,
       madeUp: landSalesSource.madeUp,
       on: salesOn,
+      inHiddenGroup: hiddenByGroup(column, 'sales'),
       onToggle: () => {
         setSalesOn((v) => !v);
       },
@@ -536,6 +548,7 @@ export function Workspace({
       state: formations.state,
       madeUp: formationsSource.madeUp,
       on: formsOn,
+      inHiddenGroup: hiddenByGroup(column, 'forms'),
       onToggle: () => {
         setFormsOn((v) => !v);
       },
@@ -552,7 +565,7 @@ export function Workspace({
       poolWells:
         wells.state.phase === 'ready'
           ? drawable(wells.state.wells)
-          : !wellsOn && all
+          : !wellsDrawn && all
             ? drawable(all.wells)
             : null,
       onRetry: formations.retry,
@@ -599,7 +612,7 @@ export function Workspace({
               layer={all}
               madeUp={wellsSource.madeUp}
               filters={applied}
-              on={wellsOn}
+              on={wellsDrawn}
               mapMissing={!mapboxToken || mapFailed}
               onPickWell={pickFromSearch}
               onPickOperator={(name) => {
@@ -633,6 +646,9 @@ export function Workspace({
             state={wells.state}
             madeUp={wellsSource.madeUp}
             on={wellsOn}
+            column={column}
+            onColumn={setColumn}
+            workspaceId={ws.id}
             pipelines={layerParts.pipelines}
             landSales={layerParts.landSales}
             formations={layerParts.formations}
@@ -738,7 +754,7 @@ export function Workspace({
           {tableOpen && (
             <WellsTable
               state={wells.state}
-              on={wellsOn}
+              on={wellsDrawn}
               madeUp={wellsSource.madeUp}
               oilMonth={wellsSource.oilMonth}
               all={all}

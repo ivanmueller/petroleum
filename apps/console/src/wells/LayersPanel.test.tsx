@@ -1,3 +1,4 @@
+import { NEW_COLUMN, type Column } from '../layers/column';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -65,6 +66,7 @@ function Harness({
 }) {
   const [filters, setFilters] = useState<WellFilter[]>(initial);
   const [display, setDisplay] = useState<WellsDisplay>(initialDisplay);
+  const [column, setColumn] = useState<Column>(NEW_COLUMN);
   // The legend open, so its counts can be read at once.
   const [legendOpen, setLegendOpen] = useState(true);
   const parts = {
@@ -119,6 +121,8 @@ function Harness({
           setFilters(f);
         }}
         onToggle={() => undefined}
+        column={column}
+        onColumn={setColumn}
         layerOperators={layerOperators}
         onViewData={onViewData}
         onNotBuilt={onNotBuilt}
@@ -161,6 +165,7 @@ describe('the layer’s menu (F-456-6)', () => {
       'Edit the layer',
       'Rename',
       'Zoom to the layer',
+      'Move down',
       'View the data',
       'Duplicate',
       'Remove',
@@ -169,7 +174,7 @@ describe('the layer’s menu (F-456-6)', () => {
     await userEvent.keyboard('{ArrowDown}');
     expect(items[1]).toHaveFocus();
     await userEvent.keyboard('{ArrowUp}{ArrowUp}');
-    expect(items[5]).toHaveFocus();
+    expect(items[6]).toHaveFocus();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(more).toHaveFocus();

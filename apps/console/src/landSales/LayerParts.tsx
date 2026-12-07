@@ -13,6 +13,8 @@ import type { LandSalesState } from './useLandSales';
 
 /** What the workspace hands the Layers panel for the Land sales layer. */
 export interface LandSalesLayer {
+  /** Its group's eye hides it, its own eye apart (F-495). */
+  inHiddenGroup?: boolean;
   state: LandSalesState;
   madeUp: boolean;
   on: boolean;
@@ -65,15 +67,17 @@ export function LandSalesRow({
   const { state, on } = layer;
   const sub = !on
     ? 'Hidden'
-    : state.phase === 'ready'
-      ? landSalesDate(state, layer.madeUp)
-      : state.phase === 'failed'
-        ? 'Could not be loaded'
-        : state.phase === 'no-map'
-          ? 'Waiting for the map'
-          : state.phase === 'no-view'
-            ? 'None in this view'
-            : 'Loading';
+    : layer.inHiddenGroup
+      ? 'Hidden with its group'
+      : state.phase === 'ready'
+        ? landSalesDate(state, layer.madeUp)
+        : state.phase === 'failed'
+          ? 'Could not be loaded'
+          : state.phase === 'no-map'
+            ? 'Waiting for the map'
+            : state.phase === 'no-view'
+              ? 'None in this view'
+              : 'Loading';
   return (
     <div className="layer-row">
       <div className="layer-name">

@@ -5,6 +5,7 @@
 
 import type { FormsLimit } from '../formations/limit';
 import { NO_LIMIT } from '../formations/limit';
+import { NEW_COLUMN, type Column } from '../layers/column';
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
 import type { ShowAs } from '../wells/mapLayer';
@@ -28,6 +29,8 @@ export interface WorkspaceLayers {
   formsZones: boolean;
   /** The pools and zones ticked under each formation (F-475-5b): they limit the wells while it is on. */
   formsLimit: FormsLimit;
+  /** The layers column's order and its groups (F-491-2, F-495): saved with the workspace. */
+  column: Column;
 }
 
 /** What is picked in a workspace (the board's `sel`): kept with it, never a change to save. */
@@ -75,6 +78,7 @@ const NEW_LAYERS: WorkspaceLayers = {
   formsShown: ['duvernay'],
   formsZones: true,
   formsLimit: NO_LIMIT,
+  column: NEW_COLUMN,
 };
 
 /** The page's start: one untitled, empty workspace. */
@@ -128,7 +132,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.formsOn === b.formsOn &&
     a.formsShown === b.formsShown &&
     a.formsZones === b.formsZones &&
-    a.formsLimit === b.formsLimit
+    a.formsLimit === b.formsLimit &&
+    a.column === b.column
   );
 }
 

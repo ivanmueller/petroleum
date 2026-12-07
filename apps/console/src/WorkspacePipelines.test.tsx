@@ -127,7 +127,15 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((m) => m.textContent),
-    ).toEqual(['Edit the layer', 'Rename', 'Zoom to the layer', 'Duplicate', 'Remove']);
+    ).toEqual([
+      'Edit the layer',
+      'Rename',
+      'Zoom to the layer',
+      'Move up',
+      'Move down',
+      'Duplicate',
+      'Remove',
+    ]);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Rename' }));
     expect(screen.getByRole('status')).toHaveTextContent('Renaming a layer is not built yet.');
   });

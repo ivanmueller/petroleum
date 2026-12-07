@@ -15,6 +15,8 @@ import type { FormationsState } from './useFormations';
 
 /** What the workspace hands the Layers panel for the Formations layer. */
 export interface FormationsLayer {
+  /** Its group's eye hides it, its own eye apart (F-495). */
+  inHiddenGroup?: boolean;
   state: FormationsState;
   madeUp: boolean;
   on: boolean;
@@ -78,6 +80,7 @@ export function formationsDate(madeUp: boolean): string {
 function sub(layer: FormationsLayer): string {
   const { state, on, shown } = layer;
   if (!on) return 'Hidden';
+  if (layer.inHiddenGroup) return 'Hidden with its group';
   if (state.phase === 'no-map') return 'Waiting for the map';
   if (shown.length === 0) return 'No formation is switched on';
   if (state.phase !== 'on') return 'Loading';

@@ -10,6 +10,8 @@ export class FakeHost implements LayerHost {
   zoom = 10;
   bounds = { west: -114.2, south: 53.4, east: -113.8, north: 53.6 };
   moveListeners = new Set<() => void>();
+  /** Told of each change to the style, as Mapbox's 'styledata' (the column's order, F-491-2). */
+  styleDataListeners = new Set<() => void>();
   styledListeners = new Set<() => void>();
   sources = new Map<string, unknown>();
   /** The layers' ids, bottom first. */
@@ -30,7 +32,13 @@ export class FakeHost implements LayerHost {
         })),
       ),
   };
-  gl: WellsMap = {
+  private styleChanged() {
+    for (const l of [...this.styleDataListeners]) l();
+  }
+  gl: WellsMap & {
+    getStyle(): { layers: { id: string }[] };
+    moveLayer(id: string, beforeId?: string): void;
+  } = {
     getBounds: () => ({
       getWest: () => this.bounds.west,
       getSouth: () => this.bounds.south,
@@ -38,8 +46,18 @@ export class FakeHost implements LayerHost {
       getNorth: () => this.bounds.north,
     }),
     getZoom: () => this.zoom,
-    on: (_t, l) => this.moveListeners.add(l),
-    off: (_t, l) => this.moveListeners.delete(l),
+    on: (t: string, l: () => void) =>
+      (t === 'styledata' ? this.styleDataListeners : this.moveListeners).add(l),
+    off: (t: string, l: () => void) =>
+      (t === 'styledata' ? this.styleDataListeners : this.moveListeners).delete(l),
+    getStyle: () => ({ layers: this.order.map((id) => ({ id })) }),
+    moveLayer: (id: string, beforeId?: string) => {
+      this.order = this.order.filter((x) => x !== id);
+      const at = beforeId === undefined ? -1 : this.order.indexOf(beforeId);
+      if (at < 0) this.order.push(id);
+      else this.order.splice(at, 0, id);
+      this.styleChanged();
+    },
     hasImage: () => true,
     addImage: () => undefined,
     getSource: (id) =>
@@ -60,6 +78,7 @@ export class FakeHost implements LayerHost {
       const at = beforeId === undefined ? -1 : this.order.indexOf(beforeId);
       if (at < 0) this.order.push(id);
       else this.order.splice(at, 0, id);
+      this.styleChanged();
     },
     setLayoutProperty: (layer, name, value) => {
       const l = this.layers.get(layer);

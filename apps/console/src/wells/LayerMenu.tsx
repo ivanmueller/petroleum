@@ -1,6 +1,16 @@
-// "More for <layer>" and its menu (the board), shared by the Wells and Pipelines rows.
+// "More for <layer>" and its menu (the board), shared by every layer's row; and the pop-up menu
+// itself, shared with a group's row and the column's plus (F-495).
 
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 /** The menu after Edit the layer, in the board's order; a note for each item not built yet. */
@@ -13,7 +23,8 @@ const MENU_ITEMS: readonly [string, string | null][] = [
 ];
 
 const MENU_WIDTH = 204;
-const MENU_HEIGHT = 6 * 32 + 8;
+/** The tallest menu: a layer's, with its three moves (F-491-2). */
+const MENU_HEIGHT = 9 * 32 + 8;
 
 /**
  * Where the menu opens, on the screen (it is fixed, so the column's scrolling box cannot cut it):
@@ -39,36 +50,51 @@ const notBuiltItems = (name: string): readonly [string, string | null][] => [
   ['Remove', 'Removing a layer is not built yet.'],
 ];
 
-/** "More for <layer>" and its menu (the board). For Wells: Edit the layer, View the data; the rest
- * are not built yet. For Pipelines (F-456-10) and Land sales (F-456-11): the board's items, none
- * built yet. */
-export function LayerMenu({
-  name = 'Wells',
+/** One item of a pop-up menu. `keepFocus`: the act moves the focus itself. */
+export interface MenuItem {
+  name: string;
+  act: () => void;
+  quiet?: boolean;
+  keepFocus?: boolean;
+}
+
+/** A layer's moves in its menu (F-491-2), given by the column for the layer of this name. */
+export type LayerMoves = (name: string) => readonly MenuItem[];
+export const LayerMovesContext = createContext<LayerMoves | null>(null);
+
+/**
+ * A button and its pop-up menu (the board): drawn in the work area, outside the glass column, whose
+ * backdrop filter would hold a fixed menu inside its own scrolling box and cut it off. Arrow keys,
+ * Home and End move through it; Escape and Tab close it, the focus back on its button.
+ */
+export function PopMenu({
+  id,
+  label,
   opener,
-  onEdit,
-  onViewData,
-  onNotBuilt,
+  items,
+  button,
+  className = 'ib hv',
+  title,
 }: {
-  name?: 'Wells' | 'Pipelines' | 'Land sales' | 'Formations';
+  /** One word, so the button's aria-controls names this one element (F-456-11-D1-03). */
+  id: string;
+  label: string;
   opener: RefObject<HTMLButtonElement | null>;
-  onEdit?: () => void;
-  onViewData?: () => void;
-  onNotBuilt: (text: string) => void;
+  items: () => readonly MenuItem[];
+  button: ReactNode;
+  className?: string;
+  title?: string;
 }) {
-  // One word, so the button's aria-controls names this one element (F-456-11-D1-03).
-  const menuId = `${name.toLowerCase().replace(/\s+/g, '-')}-menu`;
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  // Drawn in the work area, outside the glass column: its backdrop filter would hold a fixed menu
-  // inside its own scrolling box and cut it off.
   const [host, setHost] = useState<HTMLElement | null>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const items = () => [
+  const buttons = () => [
     ...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []),
   ];
   useEffect(() => {
     if (!open) return;
-    items()[0]?.focus();
+    buttons()[0]?.focus();
     const away = (e: PointerEvent) => {
       const t = e.target as Node;
       if (!menu.current?.contains(t) && !opener.current?.contains(t)) setOpen(false);
@@ -89,15 +115,16 @@ export function LayerMenu({
     if (refocus) opener.current?.focus();
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    const list = items();
-    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const list = buttons();
+    const now = list.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       close(true);
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      list[(at + step + list.length) % list.length]?.focus();
+      list[(now + step + list.length) % list.length]?.focus();
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
       (e.key === 'Home' ? list[0] : list.at(-1))?.focus();
@@ -112,11 +139,12 @@ export function LayerMenu({
       <button
         ref={opener}
         type="button"
-        className="ib hv"
-        aria-label={`More for ${name}`}
+        className={className}
+        aria-label={label}
+        title={title}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
+        aria-controls={open ? id : undefined}
         onClick={() => {
           if (!open && opener.current) {
             setAt(menuPlace(opener.current));
@@ -125,59 +153,96 @@ export function LayerMenu({
           setOpen((v) => !v);
         }}
       >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-          <circle cx="7" cy="2.5" r="1.3" />
-          <circle cx="7" cy="7" r="1.3" />
-          <circle cx="7" cy="11.5" r="1.3" />
-        </svg>
+        {button}
       </button>
       {open &&
         host &&
         createPortal(
           <div
-            id={menuId}
+            id={id}
             ref={menu}
             className="layer-menu glass"
             style={at ?? undefined}
             role="menu"
-            aria-label={`More for ${name}`}
+            aria-label={label}
             onKeyDown={onKeyDown}
           >
-            {onEdit && (
+            {items().map((item) => (
               <button
+                key={item.name}
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
+                className={item.quiet ? 'quiet' : undefined}
                 onClick={() => {
-                  close(false);
-                  onEdit();
+                  close(!item.keepFocus);
+                  item.act();
                 }}
               >
-                Edit the layer
-              </button>
-            )}
-            {(onEdit
-              ? MENU_ITEMS.filter(([, note]) => note !== null || onViewData)
-              : notBuiltItems(name)
-            ).map(([item, note]) => (
-              <button
-                key={item}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className={note === null ? undefined : 'quiet'}
-                onClick={() => {
-                  close(true);
-                  if (note === null) onViewData?.();
-                  else onNotBuilt(note);
-                }}
-              >
-                {item}
+                {item.name}
               </button>
             ))}
           </div>,
           host,
         )}
     </div>
+  );
+}
+
+/** The three dots of More. */
+export function MoreIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+      <circle cx="7" cy="2.5" r="1.3" />
+      <circle cx="7" cy="7" r="1.3" />
+      <circle cx="7" cy="11.5" r="1.3" />
+    </svg>
+  );
+}
+
+/** "More for <layer>" and its menu (the board). For Wells: Edit the layer, View the data; for
+ * Formations, Edit the layer; the rest are not built yet. The layer's moves, where the column gives
+ * them, follow Zoom to the layer (F-491-2). */
+export function LayerMenu({
+  name = 'Wells',
+  opener,
+  onEdit,
+  onViewData,
+  onNotBuilt,
+}: {
+  name?: 'Wells' | 'Pipelines' | 'Land sales' | 'Formations';
+  opener: RefObject<HTMLButtonElement | null>;
+  onEdit?: () => void;
+  onViewData?: () => void;
+  onNotBuilt: (text: string) => void;
+}) {
+  const moves = useContext(LayerMovesContext);
+  const items = (): MenuItem[] => {
+    const list: MenuItem[] = [];
+    if (onEdit) list.push({ name: 'Edit the layer', act: onEdit, keepFocus: true });
+    const rest = onEdit
+      ? MENU_ITEMS.filter(([, note]) => note !== null || onViewData)
+      : notBuiltItems(name).filter(([item]) => item !== 'Edit the layer' || !onEdit);
+    for (const [item, note] of rest) {
+      list.push({
+        name: item,
+        quiet: note !== null,
+        act: () => {
+          if (note === null) onViewData?.();
+          else onNotBuilt(note);
+        },
+      });
+      if (item === 'Zoom to the layer' && moves) list.push(...moves(name));
+    }
+    return list;
+  };
+  return (
+    <PopMenu
+      id={`${name.toLowerCase().replace(/\s+/g, '-')}-menu`}
+      label={`More for ${name}`}
+      opener={opener}
+      items={items}
+      button={<MoreIcon />}
+    />
   );
 }

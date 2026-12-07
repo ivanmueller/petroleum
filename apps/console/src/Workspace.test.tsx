@@ -90,7 +90,7 @@ describe('the table in the workspace (F-456-7)', () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Close the table' }));
     const column = screen.getByRole('complementary', { name: 'Layers' });
-    expect(within(column).getByRole('button', { name: 'Add a layer' })).toHaveFocus();
+    expect(within(column).getByRole('button', { name: 'Add a layer or a group' })).toHaveFocus();
   });
 
   it('at phone width, with the layer’s editor in the panel’s place, Close goes to the editor (F-456-7-R1-01)', async () => {

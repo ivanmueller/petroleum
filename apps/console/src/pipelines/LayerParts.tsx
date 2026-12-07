@@ -13,6 +13,8 @@ import type { PipelinesState } from './usePipelines';
 
 /** What the workspace hands the Layers panel for the Pipelines layer. */
 export interface PipelinesLayer {
+  /** Its group's eye hides it, its own eye apart (F-495). */
+  inHiddenGroup?: boolean;
   state: PipelinesState;
   madeUp: boolean;
   on: boolean;
@@ -66,17 +68,19 @@ export function PipelinesRow({
   const { state, on } = layer;
   const sub = !on
     ? 'Hidden'
-    : state.phase === 'ready'
-      ? pipelinesDate(state, layer.madeUp)
-      : state.phase === 'failed'
-        ? 'Could not be loaded'
-        : state.phase === 'no-map'
-          ? 'Waiting for the map'
-          : state.phase === 'too-wide'
-            ? 'Zoom in to see them'
-            : state.phase === 'no-view'
-              ? 'None in this view'
-              : 'Loading';
+    : layer.inHiddenGroup
+      ? 'Hidden with its group'
+      : state.phase === 'ready'
+        ? pipelinesDate(state, layer.madeUp)
+        : state.phase === 'failed'
+          ? 'Could not be loaded'
+          : state.phase === 'no-map'
+            ? 'Waiting for the map'
+            : state.phase === 'too-wide'
+              ? 'Zoom in to see them'
+              : state.phase === 'no-view'
+                ? 'None in this view'
+                : 'Loading';
   return (
     <div className="layer-row">
       <div className="layer-name">
