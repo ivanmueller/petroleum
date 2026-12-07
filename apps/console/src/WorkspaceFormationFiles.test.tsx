@@ -67,9 +67,8 @@ describe('the Formations layer on the files (F-475-5c)', () => {
   it('asks the file address of the app for the Duvernay once switched on, and draws it with no zones', async () => {
     fetchSpy.mockImplementation(() => Promise.resolve(new Response(JSON.stringify(FILE))));
     show();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     expect(fetchSpy).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Formations' }));
     await waitFor(() => {
       expect(host.current.features(FORMATIONS_SOURCE)).toHaveLength(1);
     });
@@ -84,8 +83,7 @@ describe('the Formations layer on the files (F-475-5c)', () => {
   it('draws nothing of a file that is refused, and says it could not be loaded', async () => {
     fetchSpy.mockImplementation(() => Promise.resolve(new Response('', { status: 404 })));
     show();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Formations' }));
     await waitFor(() => {
       expect(screen.getAllByText('Could not be loaded').length).toBeGreaterThan(0);
     });

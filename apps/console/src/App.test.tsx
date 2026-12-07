@@ -152,31 +152,33 @@ describe('the workspace', () => {
     expect(button).toHaveFocus();
   });
 
-  it('keeps the focus in the open side menu, and its account menu takes the first Escape', async () => {
+  it('keeps the focus in the open side menu, which holds no account button (F-491)', async () => {
     start({ session: session('a') });
     await userEvent.click(await screen.findByRole('button', { name: 'Open the menu' }));
     const menu = screen.getByRole('dialog', { name: 'Menu' });
     const close = within(menu).getByRole('button', { name: 'Close the menu' });
-    const account = within(menu).getByRole('button', { name: 'Your account' });
     expect(close).toHaveFocus();
+    // The account is in the top bar, at every width (F-491).
+    expect(within(menu).queryByRole('button', { name: 'Your account' })).toBeNull();
     await userEvent.tab({ shift: true });
-    expect(account).toHaveFocus();
+    expect(menu).toContainElement(document.activeElement as HTMLElement);
     await userEvent.tab();
     expect(close).toHaveFocus();
     // The page behind cannot be reached while the menu is open.
     expect(document.querySelector('.column')).toHaveAttribute('inert');
+  });
 
+  it('has the account button in the top bar, beside All workspaces; Escape closes its menu (F-491)', async () => {
+    start({ session: session('a') });
+    await screen.findByText('Made-up records');
+    const account = screen.getByRole('button', { name: 'Your account' });
+    expect(account.closest('header')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Your account' })).toHaveLength(1);
     await userEvent.click(account);
-    const signOut = within(menu).getByRole('button', { name: 'Sign out' });
-    signOut.focus();
-    // From Sign out, the first Escape closes the account menu, the focus back on its button
-    // (F-490-R1-02).
+    screen.getByRole('button', { name: 'Sign out' }).focus();
     await userEvent.keyboard('{Escape}');
-    expect(within(menu).queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(account).toHaveFocus();
-    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
-    await userEvent.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
   });
 
   it('says the map cannot be shown without a token, and keeps the rest', async () => {
@@ -185,33 +187,33 @@ describe('the workspace', () => {
     expect(screen.getByRole('toolbar', { name: 'Map tools' })).toBeVisible();
   });
 
-  it('the legend and the layers: the wells wait for the map, and the Wells row switches them off (F-456-5)', async () => {
+  it('the layers column and the legend: the wells wait for the map, and the Wells eye hides them (F-456-5, F-491)', async () => {
     start({ session: session('a') });
-    const panel = await screen.findByRole('region', { name: 'Legend and layers' });
-    expect(within(panel).getByRole('tab', { name: 'Legend' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    const column = await screen.findByRole('complementary', { name: 'Layers' });
+    // The legend starts closed, behind its button (F-491).
+    const legendButton = screen.getByRole('button', { name: 'Legend' });
+    expect(legendButton).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Legend' })).toBeNull();
+    await userEvent.click(legendButton);
+    const legend = screen.getByRole('region', { name: 'Legend' });
     // Every layer is off at start (F-468).
     expect(
-      within(panel).getByText('No layer is on. Switch one on in Layers, or add one.'),
+      within(legend).getByText('No layer is on. Show one in the layers column, or add one.'),
     ).toBeVisible();
-    await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
-    const wells = within(panel).getByRole('switch', { name: 'Show Wells' });
-    expect(wells).toHaveAttribute('aria-checked', 'false');
+    const wells = within(column).getByRole('button', { name: 'Show Wells' });
+    expect(wells).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(wells);
-    expect(wells).toHaveAttribute('aria-checked', 'true');
-    expect(within(panel).getByText('Waiting for the map')).toBeVisible();
-    await userEvent.click(within(panel).getByRole('tab', { name: 'Legend' }));
-    expect(within(panel).getByText('The wells are drawn once the map has loaded.')).toBeVisible();
-    await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(within(panel).getByRole('switch', { name: 'Show Wells' }));
-    await userEvent.click(within(panel).getByRole('tab', { name: 'Legend' }));
+    expect(wells).toHaveAttribute('aria-pressed', 'true');
+    expect(within(column).getByText('Waiting for the map')).toBeVisible();
+    expect(within(legend).getByText('The wells are drawn once the map has loaded.')).toBeVisible();
+    await userEvent.click(wells);
     expect(
-      within(panel).getByText('No layer is on. Switch one on in Layers, or add one.'),
+      within(legend).getByText('No layer is on. Show one in the layers column, or add one.'),
     ).toBeVisible();
-    await userEvent.click(within(panel).getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(within(panel).getByRole('button', { name: 'Add a layer' }));
+    // Its close button closes it.
+    await userEvent.click(within(legend).getByRole('button', { name: 'Close the legend' }));
+    expect(screen.queryByRole('region', { name: 'Legend' })).toBeNull();
+    await userEvent.click(within(column).getByRole('button', { name: 'Add a layer' }));
     expect(screen.getByRole('status')).toHaveTextContent('Adding a layer is not built yet.');
     expect(requests).toEqual(['/api/v1/me']);
   });
@@ -237,15 +239,13 @@ describe('the workspace', () => {
   it('Sign out empties the screen first, then ends the shared session', async () => {
     const { fake } = start({ session: session('a') });
     await screen.findByText('Made-up records');
-    // The account button of the side menu, behind its button (F-490).
-    await userEvent.click(screen.getByRole('button', { name: 'Open the menu' }));
-    const menu = screen.getByRole('dialog', { name: 'Menu' });
-    await userEvent.click(within(menu).getByRole('button', { name: 'Your account' }));
+    // The account button in the top bar (F-491).
+    await userEvent.click(screen.getByRole('button', { name: 'Your account' }));
     expect(screen.getByText('Made Up')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(screen.getByRole('heading', { name: 'Sign in first' })).toBeVisible();
     expect(screen.queryByText('Made-up records')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Legend and layers' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Layers' })).toBeNull();
     expect(fake.raw.signOut).toHaveBeenCalledOnce();
   });
 

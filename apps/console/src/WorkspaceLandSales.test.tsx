@@ -59,8 +59,7 @@ const show = () => {
 
 /** Switches the layer on and waits for its dots (the map starts far out). */
 async function switchOn() {
-  await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-  await userEvent.click(screen.getByRole('switch', { name: 'Show Land sales' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Show Land sales' }));
   await waitFor(() => {
     expect(host.current.features(LAND_DOTS_SOURCE).length).toBeGreaterThan(0);
   });
@@ -85,21 +84,18 @@ const PLACED = 'Placed on the grid by its land, not drawn by the publisher.';
 describe('the Land sales layer in the workspace (F-456-11)', () => {
   it('starts off, asks nothing and draws nothing; its row comes after Wells', async () => {
     show();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    const switches = screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'));
+    const column = screen.getByRole('complementary', { name: 'Layers' });
+    const eyes = within(column)
+      .getAllByRole('button', { name: /^Show / })
+      .map((s) => s.getAttribute('aria-label'));
     // The Township grid is a map setting, not a layer (F-468).
-    expect(switches).toEqual([
-      'Show Wells',
-      'Show Formations',
-      'Show Land sales',
-      'Show Pipelines',
-    ]);
-    expect(screen.getByRole('switch', { name: 'Show Land sales' })).toHaveAttribute(
-      'aria-checked',
+    expect(eyes).toEqual(['Show Wells', 'Show Formations', 'Show Land sales', 'Show Pipelines']);
+    expect(screen.getByRole('button', { name: 'Show Land sales' })).toHaveAttribute(
+      'aria-pressed',
       'false',
     );
     expect(host.current.features(LAND_DOTS_SOURCE)).toEqual([]);
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     expect(screen.queryByRole('heading', { name: 'Land sales' })).toBeNull();
   });
 
@@ -110,7 +106,7 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
       host.current.order.indexOf(WELLS_LAYER),
     );
     expect(screen.getAllByText(LAST).length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const group = screen.getByRole('heading', { name: 'Land sales' }).parentElement;
     if (!group) throw new Error('no legend group');
     expect(within(group).getByText(LAST)).toBeVisible();
@@ -122,18 +118,17 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
     show();
     await switchOn();
     // Wells is off at start (F-468).
-    expect(screen.getByRole('switch', { name: 'Show Wells' })).toHaveAttribute(
-      'aria-checked',
+    expect(screen.getByRole('button', { name: 'Show Wells' })).toHaveAttribute(
+      'aria-pressed',
       'false',
     );
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     expect(screen.getByRole('heading', { name: 'Land sales' })).toBeVisible();
     expect(screen.queryByText(/No layer is (on|shown)/)).toBeNull();
   });
 
   it('More for Land sales: its menu is the one its button controls (F-456-11-D1-03); each item not built yet', async () => {
     show();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     const opener = screen.getByRole('button', { name: 'More for Land sales' });
     await userEvent.click(opener);
     const menu = screen.getByRole('menu', { name: 'More for Land sales' });
@@ -191,7 +186,7 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
   it('the parcel, the segment and the well share one place: picking one closes the other', async () => {
     show();
     await switchOn();
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Pipelines' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Pipelines' }));
     clickParcel(exact.id);
     expect(screen.getByRole('region', { name: exact.contractNo })).toBeVisible();
     const well = MADE_UP_WELLS[0];

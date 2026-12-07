@@ -92,12 +92,11 @@ const start = async () => {
       formationsSource={madeUpFormationsSource()}
     />,
   );
-  await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-  await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
   await waitFor(() => {
     expect(drawn()).toBe(MADE_UP_WELLS.length);
   });
-  await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Show Formations' }));
   await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
   await waitFor(() => {
@@ -136,8 +135,7 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
         formationsSource={madeUpFormationsSource()}
       />,
     );
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Formations' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     await waitFor(() => {
@@ -155,7 +153,7 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     await userEvent.click(box);
     expect(await limitTick()).toBeChecked();
     // Wells on: the map draws only the wells of that pool inside the formation, as with Wells on first.
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
     const expected = duvernay.filter(
       (w) =>
         label.includes(`Pool ${String(w.poolCode)} ${String(w.poolName)}`) &&
@@ -269,8 +267,7 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     });
     const limited = drawn();
     await userEvent.click(screen.getByRole('button', { name: 'New workspace' }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
     await waitFor(() => {
       expect(drawn()).toBe(MADE_UP_WELLS.length);
     });
@@ -311,7 +308,6 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
         formationsSource={madeUpFormationsSource()}
       />,
     );
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     expect(within(editor()).queryByText('Loading zones…')).toBeNull();
@@ -331,12 +327,11 @@ describe('an outline that is not held while the limit is on (F-484)', () => {
         formationsSource={failing}
       />,
     );
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
     await waitFor(() => {
       expect(drawn()).toBe(MADE_UP_WELLS.length);
     });
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Formations' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     await userEvent.click(await limitTick());
@@ -363,12 +358,11 @@ describe('an outline that is not held while the limit is on (F-484)', () => {
         formationsSource={flaky}
       />,
     );
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
     await waitFor(() => {
       expect(drawn()).toBe(MADE_UP_WELLS.length);
     });
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Formations' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     await userEvent.click(await limitTick());

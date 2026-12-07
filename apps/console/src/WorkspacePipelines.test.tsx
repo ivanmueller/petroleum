@@ -56,8 +56,7 @@ const show = () => {
 
 /** Switches the layer on and waits for its lines; gives the first line drawn. */
 async function switchOn() {
-  await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-  await userEvent.click(screen.getByRole('switch', { name: 'Show Pipelines' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Show Pipelines' }));
   await waitFor(() => {
     expect(host.current.features(PIPELINES_SOURCE).length).toBeGreaterThan(0);
   });
@@ -80,15 +79,14 @@ const clickLine = (id: number) => {
 describe('the Pipelines layer in the workspace (F-456-10)', () => {
   it('starts off, asks nothing and draws nothing', async () => {
     show();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    expect(screen.getByRole('switch', { name: 'Show Pipelines' })).toHaveAttribute(
-      'aria-checked',
+    expect(screen.getByRole('button', { name: 'Show Pipelines' })).toHaveAttribute(
+      'aria-pressed',
       'false',
     );
     // Wells, Formations, Land sales and Pipelines: every layer off at start (F-468).
     expect(screen.getAllByText('Hidden')).toHaveLength(4);
     expect(host.current.features(PIPELINES_SOURCE)).toEqual([]);
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     expect(screen.queryByRole('heading', { name: 'Pipelines' })).toBeNull();
   });
 
@@ -100,7 +98,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     );
     const date = 'File of 15 Jan 2026, loaded 16 Jan 2026 (made up)';
     expect(screen.getAllByText(date).length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const group = screen.getByRole('heading', { name: 'Pipelines' }).parentElement;
     if (!group) throw new Error('no legend group');
     expect(within(group).getByText(date)).toBeVisible();
@@ -112,18 +110,17 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     show();
     await switchOn();
     // Wells is off at start (F-468).
-    expect(screen.getByRole('switch', { name: 'Show Wells' })).toHaveAttribute(
-      'aria-checked',
+    expect(screen.getByRole('button', { name: 'Show Wells' })).toHaveAttribute(
+      'aria-pressed',
       'false',
     );
-    await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     expect(screen.getByRole('heading', { name: 'Pipelines' })).toBeVisible();
     expect(screen.queryByText(/No layer is (on|shown)/)).toBeNull();
   });
 
   it('More for Pipelines: each item says it is not built yet', async () => {
     show();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Pipelines' }));
     const menu = screen.getByRole('menu', { name: 'More for Pipelines' });
     expect(
@@ -179,8 +176,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     show();
     const line = await switchOn();
     clickLine(line.id);
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Show Pipelines' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show Pipelines' }));
     const panel = screen.getByRole('region', { name: line.line });
     expect(panel).toBeVisible();
     // Its date stays with it, the layer's row and legend no longer showing it (F-456-10-R1-01).

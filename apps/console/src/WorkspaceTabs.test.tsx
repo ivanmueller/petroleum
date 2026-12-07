@@ -66,15 +66,10 @@ const firstUwi = () => {
   if (!b) throw new Error('no row');
   return b;
 };
-const switchFor = (name: RegExp) => screen.getByRole('switch', { name });
-const openLayers = async () => {
-  await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-};
-/** Wells switched on in the workspace in force (off in every new one, F-468), back on the Legend. */
+const eyeFor = (name: string) => screen.getByRole('button', { name: `Show ${name}` });
+/** Wells shown in the workspace in force (off in every new one, F-468). */
 const wellsOn = async () => {
-  await openLayers();
-  await userEvent.click(switchFor(/Wells/));
-  await userEvent.click(screen.getByRole('tab', { name: 'Legend' }));
+  await userEvent.click(eyeFor('Wells'));
 };
 /** Wells on and the table opened (closed at the page's start, F-468). */
 const wellsAndTable = async () => {
@@ -98,23 +93,21 @@ describe('the workspace tabs (F-456-14)', () => {
 
   it('the first workspace and a new one start with every layer off, the grid not among them (F-468)', async () => {
     show();
-    await openLayers();
-    const panel = screen.getByRole('region', { name: 'Legend and layers' });
-    expect(within(panel).getAllByRole('switch')).toHaveLength(4);
-    expect(switchFor(/Wells/)).not.toBeChecked();
-    expect(switchFor(/Pipelines/)).not.toBeChecked();
-    expect(switchFor(/Land sales/)).not.toBeChecked();
-    expect(switchFor(/Formations/)).not.toBeChecked();
+    const column = () => screen.getByRole('complementary', { name: 'Layers' });
+    expect(within(column()).getAllByRole('button', { name: /^Show / })).toHaveLength(4);
+    expect(eyeFor('Wells')).toHaveAttribute('aria-pressed', 'false');
+    expect(eyeFor('Pipelines')).toHaveAttribute('aria-pressed', 'false');
+    expect(eyeFor('Land sales')).toHaveAttribute('aria-pressed', 'false');
+    expect(eyeFor('Formations')).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
     expect(tabs()).toHaveLength(2);
     expect(selected()).toBe(tabs()[1]);
     expect(selected()).toHaveFocus();
-    await openLayers();
-    expect(within(panel).getAllByRole('switch')).toHaveLength(4);
-    expect(switchFor(/Wells/)).not.toBeChecked();
-    expect(switchFor(/Pipelines/)).not.toBeChecked();
-    expect(switchFor(/Land sales/)).not.toBeChecked();
-    expect(switchFor(/Formations/)).not.toBeChecked();
+    expect(within(column()).getAllByRole('button', { name: /^Show / })).toHaveLength(4);
+    expect(eyeFor('Wells')).toHaveAttribute('aria-pressed', 'false');
+    expect(eyeFor('Pipelines')).toHaveAttribute('aria-pressed', 'false');
+    expect(eyeFor('Land sales')).toHaveAttribute('aria-pressed', 'false');
+    expect(eyeFor('Formations')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('switching Wells on, in the first workspace or a new one, opens no well’s details (F-469-R1-01)', async () => {
@@ -146,17 +139,14 @@ describe('the workspace tabs (F-456-14)', () => {
   it('each workspace keeps its own layers: a change in one is not in the other, and comes back', async () => {
     show();
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
-    await openLayers();
-    await userEvent.click(switchFor(/Pipelines/));
-    expect(switchFor(/Pipelines/)).toBeChecked();
+    await userEvent.click(eyeFor('Pipelines'));
+    expect(eyeFor('Pipelines')).toHaveAttribute('aria-pressed', 'true');
     const [first, second] = tabs();
     if (!first || !second) throw new Error('two tabs');
     await userEvent.click(first);
-    await openLayers();
-    expect(switchFor(/Pipelines/)).not.toBeChecked();
+    expect(eyeFor('Pipelines')).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(second);
-    await openLayers();
-    expect(switchFor(/Pipelines/)).toBeChecked();
+    expect(eyeFor('Pipelines')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('Save turns to Saved and the dot goes; a change brings both back', async () => {
@@ -165,8 +155,7 @@ describe('the workspace tabs (F-456-14)', () => {
     expect(save()).toHaveTextContent('Saved');
     expect(save()).toBeDisabled();
     expect(within(selected() ?? document.body).queryByLabelText('changes not saved')).toBeNull();
-    await openLayers();
-    await userEvent.click(switchFor(/Pipelines/));
+    await userEvent.click(eyeFor('Pipelines'));
     expect(save()).toHaveTextContent('Save');
     expect(save()).toBeEnabled();
     expect(within(selected() ?? document.body).getByLabelText('changes not saved')).toBeVisible();
@@ -213,13 +202,11 @@ describe('the workspace tabs (F-456-14)', () => {
 
   it('closing the only tab leaves one new untitled workspace', async () => {
     show();
-    await openLayers();
-    await userEvent.click(switchFor(/Pipelines/));
+    await userEvent.click(eyeFor('Pipelines'));
     await userEvent.click(bar().getByRole('button', { name: 'Close Untitled workspace' }));
     expect(tabs()).toHaveLength(1);
     expect(selected()).toHaveFocus();
-    await openLayers();
-    expect(switchFor(/Pipelines/)).not.toBeChecked();
+    expect(eyeFor('Pipelines')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('All workspaces still says it is not built', async () => {
@@ -230,7 +217,6 @@ describe('the workspace tabs (F-456-14)', () => {
 
   it('the layer’s editor closes on a switch of workspace', async () => {
     show();
-    await openLayers();
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     expect(document.querySelector('.edit-layer')).not.toBeNull();
@@ -244,7 +230,6 @@ describe('the workspace tabs (F-456-14)', () => {
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
     await wellsAndTable();
     await userEvent.click(firstUwi());
-    await openLayers();
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
@@ -304,22 +289,23 @@ describe('the workspace tabs (F-456-14)', () => {
     const local = vi.spyOn(Storage.prototype, 'setItem');
     show();
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
-    await openLayers();
-    await userEvent.click(switchFor(/Pipelines/));
+    await userEvent.click(eyeFor('Pipelines'));
     await userEvent.click(save());
     expect(local).not.toHaveBeenCalled();
   });
 
-  it('switching keeps the panel on Layers, and the editor still closes (F-456-14-R1-03)', async () => {
+  it('switching keeps the layers column and the legend as they were, and the editor still closes (F-456-14-R1-03, F-491)', async () => {
     show();
-    await openLayers();
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     await userEvent.click(bar().getByRole('button', { name: 'New workspace' }));
     expect(document.querySelector('.edit-layer')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Layers' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('complementary', { name: 'Layers' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Legend' })).toBeVisible();
     await userEvent.click(tabs()[0] ?? document.body);
-    expect(screen.getByRole('tab', { name: 'Layers' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('complementary', { name: 'Layers' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Legend' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

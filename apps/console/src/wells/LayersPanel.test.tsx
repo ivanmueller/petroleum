@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { WellRow } from './answer';
 import type { WellFilter } from './filters';
-import { LayersPanel } from './LayersPanel';
+import { LayersColumn, MapLegend } from './LayersPanel';
 import { MADE_UP_SOURCE_META } from './madeUp';
 import { DEFAULT_DISPLAY, type LegsSummary, type WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
@@ -65,68 +65,87 @@ function Harness({
 }) {
   const [filters, setFilters] = useState<WellFilter[]>(initial);
   const [display, setDisplay] = useState<WellsDisplay>(initialDisplay);
+  // The legend open, so its counts can be read at once.
+  const [legendOpen, setLegendOpen] = useState(true);
+  const parts = {
+    pipelines: {
+      state: { phase: 'off' as const },
+      madeUp: true,
+      on: false,
+      onToggle: () => undefined,
+      onRetry: () => undefined,
+    },
+    landSales: {
+      state: { phase: 'off' as const },
+      madeUp: true,
+      on: false,
+      onToggle: () => undefined,
+      onRetry: () => undefined,
+    },
+    formations: {
+      state: { phase: 'off' as const },
+      madeUp: true,
+      on: false,
+      onToggle: () => undefined,
+      shown: ['duvernay'],
+      onShown: () => undefined,
+      zones: true,
+      onZones: () => undefined,
+      onRetry: () => undefined,
+      tone: 'light' as const,
+      limit: {},
+      onLimit: () => undefined,
+      wells: null,
+      poolWells: null,
+    },
+  };
   return (
-    <LayersPanel
-      display={display}
-      onDisplay={(d) => {
-        seenDisplay?.(d);
-        setDisplay(d);
-      }}
-      legs={legs}
-      state={state}
-      madeUp
-      oilMonth={undefined}
-      on
-      pipelines={{
-        state: { phase: 'off' },
-        madeUp: true,
-        on: false,
-        onToggle: () => undefined,
-        onRetry: () => undefined,
-      }}
-      landSales={{
-        state: { phase: 'off' },
-        madeUp: true,
-        on: false,
-        onToggle: () => undefined,
-        onRetry: () => undefined,
-      }}
-      formations={{
-        state: { phase: 'off' },
-        madeUp: true,
-        on: false,
-        onToggle: () => undefined,
-        shown: ['duvernay'],
-        onShown: () => undefined,
-        zones: true,
-        onZones: () => undefined,
-        onRetry: () => undefined,
-        tone: 'light',
-        limit: {},
-        onLimit: () => undefined,
-        wells: null,
-        poolWells: null,
-      }}
-      filters={filters}
-      onFilters={(f) => {
-        seen?.(f);
-        setFilters(f);
-      }}
-      onToggle={() => undefined}
-      onRetry={() => undefined}
-      layerOperators={layerOperators}
-      onViewData={onViewData}
-      onNotBuilt={onNotBuilt}
-    />
+    <div className="work">
+      <LayersColumn
+        open
+        onHide={() => undefined}
+        display={display}
+        onDisplay={(d) => {
+          seenDisplay?.(d);
+          setDisplay(d);
+        }}
+        state={state}
+        madeUp
+        on
+        {...parts}
+        filters={filters}
+        onFilters={(f) => {
+          seen?.(f);
+          setFilters(f);
+        }}
+        onToggle={() => undefined}
+        layerOperators={layerOperators}
+        onViewData={onViewData}
+        onNotBuilt={onNotBuilt}
+      />
+      <MapLegend
+        legendOpen={legendOpen}
+        onLegend={setLegendOpen}
+        columnOpen
+        onShowColumn={() => undefined}
+        display={display}
+        legs={legs}
+        state={state}
+        madeUp
+        oilMonth={undefined}
+        {...parts}
+        filters={filters}
+        onRetry={() => undefined}
+      />
+    </div>
   );
 }
 
-const panel = () => screen.getByRole('region', { name: 'Legend and layers' });
+const panel = () => screen.getByRole('region', { name: 'Legend' });
 const editor = () =>
   screen.getByRole('region', { name: /Wells|Add a filter|Status|Operator|Spud/ });
 
 async function openEditor() {
-  await userEvent.click(within(panel()).getByRole('tab', { name: 'Layers' }));
   await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
 }
@@ -134,7 +153,6 @@ async function openEditor() {
 describe('the layer’s menu (F-456-6)', () => {
   it('opens on More for Wells, moves with the arrows, and Escape returns to its button', async () => {
     render(<Harness state={ready()} />);
-    await userEvent.click(within(panel()).getByRole('tab', { name: 'Layers' }));
     const more = screen.getByRole('button', { name: 'More for Wells' });
     await userEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
@@ -164,7 +182,6 @@ describe('the layer’s menu (F-456-6)', () => {
   it('says what is not built yet', async () => {
     const onNotBuilt = vi.fn();
     render(<Harness state={ready()} onNotBuilt={onNotBuilt} />);
-    await userEvent.click(within(panel()).getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
     expect(onNotBuilt).toHaveBeenCalledWith('Duplicating a layer is not built yet.');
@@ -185,7 +202,6 @@ describe('the layer’s editor (F-456-6)', () => {
     expect(screen.getByText('All shown')).toBeVisible();
     await userEvent.click(suspended);
     expect(screen.getByText('1 chosen')).toBeVisible();
-    await userEvent.click(within(panel()).getByRole('tab', { name: 'Legend' }));
     expect(within(panel()).getByText('Filtered: 2 of 4 wells received.')).toBeVisible();
     const byStatus = within(panel()).getByRole('list', { name: 'Wells by status, in view' });
     expect(within(byStatus).getAllByRole('listitem')).toHaveLength(1);
@@ -201,8 +217,8 @@ describe('the layer’s editor (F-456-6)', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'From' }), '2020');
     expect(seen).toHaveBeenLastCalledWith([{ kind: 'spud', from: 2020, to: null }]);
     // b (2020) only: c's date is not a real day, d has none.
-    expect(screen.getByText(/1 of 4 wells received/)).toBeVisible();
-    expect(screen.getByText(/2 have no spud date/)).toBeVisible();
+    expect(within(editor()).getByText(/1 of 4 wells received/)).toBeVisible();
+    expect(within(editor()).getByText(/2 have no spud date/)).toBeVisible();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'To' }), '2019');
     expect(
       screen.getByText('No year is both from 2020 and to 2019, so no well is kept.'),
@@ -262,7 +278,6 @@ describe('the layer’s editor (F-456-6)', () => {
   it('View the data opens the table, handing it More for Wells to return to (F-456-7)', async () => {
     const onViewData = vi.fn();
     render(<Harness state={ready()} onViewData={onViewData} />);
-    await userEvent.click(within(panel()).getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'View the data' }));
     expect(onViewData).toHaveBeenCalledExactlyOnceWith(
@@ -362,7 +377,6 @@ describe('how the wells are drawn (F-475-3)', () => {
   const open = async (props: Parameters<typeof Harness>[0]) => {
     const user = userEvent.setup();
     render(<Harness {...props} />);
-    await user.click(screen.getByRole('tab', { name: 'Layers' }));
     await user.click(screen.getByRole('button', { name: 'More for Wells' }));
     await user.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     return user;

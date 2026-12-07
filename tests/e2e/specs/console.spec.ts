@@ -16,11 +16,14 @@ test('a signed-in member sees the console on made-up records', async ({ page }) 
   await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
   // This suite has no Mapbox token.
   await expect(page.getByText('The map cannot be shown: no map token.')).toBeVisible();
-  await page.getByRole('button', { name: 'Open the menu' }).click();
-  await page
-    .getByRole('dialog', { name: 'Menu' })
-    .getByRole('button', { name: 'Your account' })
-    .click();
+  // The layers column at the left, the legend closed behind its button (F-491).
+  await expect(page.getByRole('complementary', { name: 'Layers' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Legend' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  // The account button is in the top bar, beside All workspaces (F-491).
+  await page.getByRole('banner').getByRole('button', { name: 'Your account' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   // The console asks the Worker who is signed in, and nothing else.
   expect(asked).toEqual(['/api/v1/me']);

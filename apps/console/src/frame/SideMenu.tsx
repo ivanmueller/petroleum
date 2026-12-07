@@ -1,7 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 
-import type { Me } from '../api/me';
-import { AccountMenu } from './AccountMenu';
 import { Icon, Mark, PATHS } from './icons';
 
 const PAGES = [
@@ -20,16 +18,13 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabi
  * The side menu behind the top bar's menu button (F-490; the board "The menu behind a button,
  * slides open"): a panel over the page, the page dimmed behind it, sliding in from the left. It
  * closes on its close button, a click outside it, Escape, or a page chosen. While open, the focus
- * stays in it; it starts on the close button. Only Map is built; the other pages say so (F2).
+ * stays in it; it starts on the close button. Only Map is built; the other pages say so (F2). The
+ * account is in the top bar, not here (F-491).
  */
 export function SideMenu({
-  me,
-  onSignOut,
   onNotBuilt,
   onClose,
 }: {
-  me: Me;
-  onSignOut: () => void;
   onNotBuilt: (what: string) => void;
   onClose: () => void;
 }) {
@@ -42,8 +37,6 @@ export function SideMenu({
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
-      // An open account menu takes the first Escape (its own listener); the next closes the menu.
-      if (panel.current?.querySelector('.account-menu')) return;
       onClose();
       return;
     }
@@ -122,9 +115,6 @@ export function SideMenu({
             ),
           )}
         </nav>
-        <div className="drawer-foot">
-          <AccountMenu me={me} onSignOut={onSignOut} place="side" />
-        </div>
       </div>
     </>
   );

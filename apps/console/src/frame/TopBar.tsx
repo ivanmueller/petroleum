@@ -13,7 +13,8 @@ export interface WorkspaceTab {
 }
 
 /**
- * The top bar: the menu button and the mark (F-490), the workspace tabs, the search, "Made-up records" and Save (the board). The tabs,
+ * The top bar: the menu button and the mark (F-490), the workspace tabs, the search, "Made-up records" and Save (the board),
+ * All workspaces and the account's circle beside it, at every width (F-491). The tabs,
  * New workspace and Save work on the workspaces of this page (F3; F-456-14); All workspaces says it
  * is not built yet, as the board gives it no action. The search (F8; F-456-9) is the workspace's,
  * put in its place here.
@@ -158,9 +159,7 @@ export function TopBar({
         >
           <Icon d={PATHS.workspaces} />
         </button>
-        <div className="phone-only">
-          <AccountMenu me={me} onSignOut={onSignOut} place="top" />
-        </div>
+        <AccountMenu me={me} onSignOut={onSignOut} />
       </div>
     </header>
   );

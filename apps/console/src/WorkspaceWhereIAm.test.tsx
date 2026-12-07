@@ -178,26 +178,26 @@ describe('Show where I am in the workspace (F-456-13)', () => {
     expect(zoomTo).not.toHaveBeenCalled();
   });
 
-  it('the layer’s editor and the Layers panel are kept clear of the point (F-456-13-D1-01)', async () => {
+  it('the layers column and the layer’s editor are kept clear of the point (F-456-13-D1-01, F-491)', async () => {
     show();
     const rect = (left: number, width: number) => new DOMRect(left, 0, width, 600);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
-      if (this.classList.contains('map')) return rect(56, 844);
-      if (this.classList.contains('layers-panel')) return rect(68, 284);
-      if (this.classList.contains('edit-layer')) return rect(364, 288);
+      if (this.classList.contains('map')) return rect(0, 1400);
+      if (this.classList.contains('layers-column')) return rect(0, 300);
+      if (this.classList.contains('edit-layer')) return rect(608, 288);
       return rect(0, 0);
     });
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
-    expect(document.querySelector('.stage .edit-layer')).not.toBeNull();
+    expect(document.querySelector('.work .edit-layer')).not.toBeNull();
     await userEvent.click(button());
     act(() => {
       answer?.ok(at(-113.25, 53.75));
     });
-    // A 900 pixel window: the editor spans 308 to 596 of the map's 844; the point goes right of it.
-    expect(zoomTo.mock.calls[0]?.[2]).toEqual({ top: 0, bottom: 0, left: 596, right: 0 });
+    // A 1,400 pixel map under the column (0 to 300) and the editor (608 to 896): the point goes in
+    // the widest span left free, right of the editor.
+    expect(zoomTo.mock.calls[0]?.[2]).toEqual({ top: 0, bottom: 0, left: 896, right: 0 });
   });
 });

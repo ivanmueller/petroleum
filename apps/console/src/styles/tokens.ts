@@ -110,6 +110,12 @@ export const GLASS_ALPHA = { light: 0.3, satellite: 0.86 } as const;
  * grid's stroke stays sharp under the text, so the fill is more opaque (4.33:1 at 30 %).
  */
 export const GLASS_ALPHA_NO_FILTER = 0.5;
+/**
+ * The layers column's glass (F-491; the owner, 2026-12-07: "raise whiteness to 50% or so"): a
+ * plainer, whiter glass than the floating panels', the map blurred behind it; on Satellite, the
+ * floating panels' own white.
+ */
+export const GLASS_COLUMN_ALPHA = 0.5;
 export const GLASS_BLUR_PX = 16;
 /** What the glass does to the map behind it: blurred, more colour, brighter (the board). */
 export const GLASS_FILTER = `blur(${String(GLASS_BLUR_PX)}px) saturate(2.2) brightness(1.1) contrast(1.05)`;
@@ -305,6 +311,8 @@ export function cssProperties(): Record<string, string> {
     '--glass': `radial-gradient(120% 80% at 18% -10%, ${rgba(ROLES.glass, 0.55)}, ${rgba(ROLES.glass, 0)} 55%), radial-gradient(90% 60% at 100% 110%, ${rgba(ROLES.glass, 0.28)}, ${rgba(ROLES.glass, 0)} 60%), ${rgba(ROLES.glass, GLASS_ALPHA.light)}`,
     '--glass-satellite': `radial-gradient(120% 80% at 18% -10%, ${rgba(ROLES.glass, 0.5)}, ${rgba(ROLES.glass, 0)} 55%), ${rgba(ROLES.glass, GLASS_ALPHA.satellite)}`,
     '--glass-no-filter': rgba(ROLES.glass, GLASS_ALPHA_NO_FILTER),
+    '--glass-column': rgba(ROLES.glass, GLASS_COLUMN_ALPHA),
+    '--glass-column-satellite': rgba(ROLES.glass, GLASS_ALPHA.satellite),
     '--glass-filter': GLASS_FILTER,
     // Its rim (brightest at the top left and the bottom right), inner glow, hairline and lift.
     '--glass-edge': [

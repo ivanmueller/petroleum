@@ -109,7 +109,8 @@ function counted(grid: GridSource = madeUpGridSource()) {
 const show = (sources: Partial<ReturnType<typeof counted>['sources']> = {}) => {
   render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" {...sources} />);
 };
-const panel = () => screen.getByRole('region', { name: 'Legend and layers' });
+const column = () => screen.getByRole('complementary', { name: 'Layers' });
+const legend = () => screen.getByRole('region', { name: 'Legend' });
 const settingsButton = () => screen.getByRole('button', { name: 'Map settings' });
 const settings = () => screen.getByRole('group', { name: 'Map settings' });
 const gridSwitch = () => within(settings()).getByRole('switch', { name: 'Township grid' });
@@ -122,9 +123,11 @@ const closeIn = () => {
 describe('the Township grid, a map setting (F-468)', () => {
   it('is on at start, in Map settings under Light and Satellite, and is neither in Layers nor in the Legend', async () => {
     show();
-    expect(within(panel()).queryByText(/Township grid/)).toBeNull();
-    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    expect(within(panel()).queryByRole('switch', { name: /Township grid/ })).toBeNull();
+    expect(within(column()).queryByText(/Township grid/)).toBeNull();
+    expect(within(column()).queryByRole('switch', { name: /Township grid/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
+    expect(within(legend()).queryByText(/Township grid/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     expect(settingsButton()).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(settingsButton());
     expect(settingsButton()).toHaveAttribute('aria-expanded', 'true');
@@ -143,9 +146,10 @@ describe('the Township grid, a map setting (F-468)', () => {
   it('at the opening view, no layer’s source is asked for anything; Search alone reads the whole made-up layer (F-468-D1-03)', async () => {
     const { calls, sources } = counted();
     show(sources);
+    await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     await waitFor(() => {
       expect(
-        within(panel()).getByText('No layer is on. Switch one on in Layers, or add one.'),
+        within(legend()).getByText('No layer is on. Show one in the layers column, or add one.'),
       ).toBeVisible();
     });
     expect(calls).toMatchObject({ wellsInBox: 0, pipes: 0, salesInBox: 0, salesDots: 0, grid: 0 });
