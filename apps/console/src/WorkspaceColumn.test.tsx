@@ -146,6 +146,8 @@ describe('the style sheet of the layers column (F-491)', () => {
   it('at phone width, stops the open column above the base map’s credit, and hides the legend’s button with the legend while a detail panel is open (F-491-R1-02, R1-03)', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
     expect(phone).toMatch(/\.layers-column \{[^}]*bottom: 56px;/);
+    // The phone's column keeps the 70 % glass (F-493-R1-01).
+    expect(phone).not.toMatch(/\.layers-column \{[^}]*--glass-no-filter/);
     expect(phone).toMatch(/\.wells-table \{\s*height: 45%;/);
     expect(phone).toMatch(/\.work\.has-table \.layers-column \{\s*bottom: calc\(45% \+ 56px\);/);
     expect(phone).toMatch(/\.work\.has-well \.legend-box \{\s*display: none;/);
