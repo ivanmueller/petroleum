@@ -52,22 +52,18 @@ export const PATHS = {
   table: 'M2 2.5h12v11H2zM2 6.5h12M6 6.5v7',
 } as const;
 
-/** The product's mark, as the board draws it. */
+/**
+ * The product's mark (F-489): the owner's own picture, kept in `public/logo.png` (the tab icons are
+ * cut from it), served with the console. Decorative: the name stands beside it in the side menu.
+ */
 export function Mark() {
   return (
-    <svg
-      width="24"
-      height="24"
-      viewBox="0 0 20 20"
+    <img
+      src={`${import.meta.env.BASE_URL}logo.png`}
+      alt=""
       aria-hidden="true"
-      focusable="false"
+      height="30"
       className="mark"
-    >
-      <rect width="20" height="20" rx="5" className="mark-ground" />
-      <path
-        d="M10 4.5c2.6 3.2 3.9 5.4 3.9 7.1a3.9 3.9 0 0 1-7.8 0c0-1.7 1.3-3.9 3.9-7.1z"
-        className="mark-drop"
-      />
-    </svg>
+    />
   );
 }
