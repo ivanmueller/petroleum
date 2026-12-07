@@ -159,6 +159,20 @@ describe('the style sheet of the layers column (F-491)', () => {
     expect(css).toMatch(/\.switch\[aria-checked='true'\] \.knob \{\s*left: 14px;/);
   });
 
+  it('greys the eyes and the hide button only under the pointer, never as pressed or open, and sizes the hide button as the corner buttons (F-493)', () => {
+    expect(css).toMatch(
+      /\.layer-row \.eye,\s*\.layer-row \.eye\[aria-pressed\],\s*\.side-toggle,\s*\.side-toggle\[aria-expanded\] \{\s*background: transparent;/,
+    );
+    expect(css).toMatch(
+      /\.layer-row \.eye:hover,\s*\.side-toggle:hover \{\s*background: var\(--tint\);/,
+    );
+    expect(css).not.toMatch(/\.eye\[aria-pressed='false'\] \{/);
+    expect(css).toMatch(/\.side-toggle \{\s*width: 36px;\s*height: 36px;/);
+    expect(css).toMatch(/\.corner-button \{\s*width: 36px;\s*height: 36px;/);
+    expect(css).toMatch(/\.column-foot \{[^}]*padding: 8px 12px 12px;/);
+    expect(css).toMatch(/\.map-corner \{[^}]*bottom: 12px;/);
+  });
+
   it('fills the column with its own glass token, and keeps the base map’s credit past it', () => {
     expect(css).toMatch(/\.layers-column \{[^}]*background: var\(--glass-column\);/);
     expect(css).toMatch(

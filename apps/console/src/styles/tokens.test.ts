@@ -158,8 +158,9 @@ describe("the layers column's glass (F-491)", () => {
         expect(contrast(hex(ROLES[text]), glass)).toBeGreaterThanOrEqual(TEXT);
       });
 
-  it('is whiter than the floating panels on Light, and as white as them on Satellite', () => {
-    expect(GLASS_COLUMN_ALPHA).toBeGreaterThan(GLASS_ALPHA.light);
+  it('is as white as the floating panels, 70 % on Light (F-493), and on Satellite', () => {
+    expect(GLASS_COLUMN_ALPHA).toBe(GLASS_ALPHA.light);
+    expect(GLASS_ALPHA.light).toBe(0.7);
     expect(cssProperties()['--glass-column']).toContain(`${String(GLASS_COLUMN_ALPHA)})`);
     expect(cssProperties()['--glass-column-satellite']).toContain(
       `${String(GLASS_ALPHA.satellite)})`,

@@ -100,22 +100,24 @@ export const ROLES = {
 } as const;
 
 /**
- * The liquid glass (F-469; the owner, 2026-12-05): its white over each base map, 30 % on Light (F-474) and
- * 86 % over the darker Satellite picture, so quiet text and the preliminary bar's edge keep their
- * contrast over a black picture with no blur at all (F-469-D1-01).
+ * The liquid glass (F-469; the owner, 2026-12-05): its white over each base map, 70 % on Light (the
+ * owner, 2026-12-07, F-493: "Make the glass effect 70% white across all components"; 30 % before,
+ * F-474) and 86 % over the darker Satellite picture, so quiet text and the preliminary bar's edge
+ * keep their contrast over a black picture with no blur at all (F-469-D1-01).
  */
-export const GLASS_ALPHA = { light: 0.3, satellite: 0.86 } as const;
+export const GLASS_ALPHA = { light: 0.7, satellite: 0.86 } as const;
 /**
  * The Light glass's white where the browser applies no backdrop filter (F-473): with no blur the
- * grid's stroke stays sharp under the text, so the fill is more opaque (4.33:1 at 30 %).
+ * grid's stroke stays sharp under the text, so the fill is more opaque than the Light glass (50 %
+ * while that was 30 %; 80 % since F-493 made it 70 %).
  */
-export const GLASS_ALPHA_NO_FILTER = 0.5;
+export const GLASS_ALPHA_NO_FILTER = 0.8;
 /**
- * The layers column's glass (F-491; the owner, 2026-12-07: "raise whiteness to 50% or so"): a
- * plainer, whiter glass than the floating panels', the map blurred behind it; on Satellite, the
- * floating panels' own white.
+ * The layers column's glass (F-491): a plain glass, the map blurred behind it, 50 % white at first
+ * and, with every glass, 70 % since F-493 (the owner, 2026-12-07); on Satellite, the floating
+ * panels' own white.
  */
-export const GLASS_COLUMN_ALPHA = 0.5;
+export const GLASS_COLUMN_ALPHA = GLASS_ALPHA.light;
 export const GLASS_BLUR_PX = 16;
 /** What the glass does to the map behind it: blurred, more colour, brighter (the board). */
 export const GLASS_FILTER = `blur(${String(GLASS_BLUR_PX)}px) saturate(2.2) brightness(1.1) contrast(1.05)`;
