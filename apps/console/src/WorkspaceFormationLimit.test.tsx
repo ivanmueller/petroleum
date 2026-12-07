@@ -148,8 +148,24 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     expect(within(editor()).queryByText(/Pools show once/)).toBeNull();
     const [box] = within(editor()).getAllByRole('checkbox', { name: /^Pool / });
     if (!box) throw new Error('no pool checkbox');
+    // The zone counts stay those of the wells in view: with Wells off there is none to show.
+    const [zone] = await within(editor()).findAllByRole('checkbox', { name: /^Zone / });
+    expect(zone?.closest('label')?.textContent).not.toMatch(/\d+ wells/);
+    const label = box.closest('label')?.textContent ?? '';
     await userEvent.click(box);
     expect(await limitTick()).toBeChecked();
+    // Wells on: the map draws only the wells of that pool inside the formation, as with Wells on first.
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Wells' }));
+    const expected = duvernay.filter(
+      (w) =>
+        label.includes(`Pool ${String(w.poolCode)} ${String(w.poolName)}`) &&
+        (!label.includes(', ') || label.includes(String(w.fieldName))),
+    );
+    await waitFor(() => {
+      expect(drawn()).toBe(expected.length);
+    });
+    expect(expected.length).toBeGreaterThan(0);
+    expect(expected.length).toBeLessThan(duvernay.length);
   });
 
   it('ticking a pool switches the limit on; a pool limits to it, and Show all restores', async () => {

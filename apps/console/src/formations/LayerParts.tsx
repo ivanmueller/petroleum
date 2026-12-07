@@ -29,8 +29,13 @@ export interface FormationsLayer {
   /** The pools and zones ticked under each formation, and their change (F-475-5b). */
   limit: FormsLimit;
   onLimit: (next: FormsLimit) => void;
-  /** The wells in view (counts and the pools offered are of these), or null before they load. */
+  /** The wells in view (the zone counts are of these), or null before they load. */
   wells: readonly WellRow[] | null;
+  /**
+   * The wells the pools offered are of: those in view; with the Wells layer off, a source that holds
+   * every well gives all of them (F-488); null before there are any.
+   */
+  poolWells: readonly WellRow[] | null;
 }
 
 /** The two lists, by where the outlines come from. */
