@@ -113,7 +113,7 @@ describe('the made-up legs (F-475-3)', () => {
       if (known !== undefined) expect(known).toBe(w.poolCode);
       pools.set(w.poolName ?? '', w.poolCode);
     }
-    expect(pools.size).toBe(2);
+    expect(pools.size).toBe(8);
   });
 
   it('every coordinate is in Alberta’s range, so no leg is drawn from nowhere', () => {

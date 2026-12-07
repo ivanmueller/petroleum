@@ -42,10 +42,8 @@ export function EditFormations({
     const item = items[key];
     return item?.phase === 'ready' ? item.answer.outline : null;
   };
-  // Counts are worked out only while the formation's limit tick is on, the only time the lists show
-  // (F-485-D1-01): a formation that is only drawn runs no pass over the wells.
+  // The lists show whether or not the limit tick is on (F-487), so their counts are always worked out.
   const zoneCountsOf = (key: string): number[] | null => {
-    if (!(layer.limit[key] ?? NO_TICKS).only) return null;
     const item = items[key];
     const zones = item?.phase === 'ready' ? item.answer.zones : null;
     return layer.wells && zones ? zoneWells(zones, layer.wells, outlineOf(key)) : null;
@@ -130,7 +128,7 @@ export function EditFormations({
                       ticks={layer.limit[f.key] ?? NO_TICKS}
                       zoneCounts={zoneCountsOf(f.key)}
                       pools={
-                        layer.wells && (layer.limit[f.key] ?? NO_TICKS).only
+                        layer.wells
                           ? poolOptions(
                               layer.wells,
                               outlineOf(f.key),

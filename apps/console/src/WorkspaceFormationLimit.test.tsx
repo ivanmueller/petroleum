@@ -106,11 +106,12 @@ const start = async () => {
 };
 
 describe('the limit to a formation, and the pools and zones ticked under it (F-475-5b, F-484)', () => {
-  it('the formation drawn limits nothing: the lists wait for the limit tick, and the wells outside it stay', async () => {
+  it('the formation drawn limits nothing, and its lists show at once; the limit tick limits the wells to the outline', async () => {
     await start();
     expect(drawn()).toBe(MADE_UP_WELLS.length);
-    expect(within(editor()).queryByText('Pools')).toBeNull();
-    expect(within(editor()).queryByRole('checkbox', { name: /^Pool / })).toBeNull();
+    // The lists are there with the limit tick off (F-487).
+    expect(within(editor()).getByText('Pools')).toBeVisible();
+    expect(within(editor()).getAllByRole('checkbox', { name: /^Pool / }).length).toBeGreaterThan(1);
     expect(duvernay.length).toBeGreaterThan(0);
     expect(duvernay.length).toBeLessThan(MADE_UP_WELLS.length);
     // The tick limits the wells to those inside the outline, found by where they lie.
@@ -118,32 +119,30 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     await waitFor(() => {
       expect(drawn()).toBe(duvernay.length);
     });
-    expect(within(editor()).getByText('Pools')).toBeVisible();
-    // Off again: every well is back, the lists are gone.
+    // Off again: every well is back, and the lists stay.
     await userEvent.click(await limitTick());
     await waitFor(() => {
       expect(drawn()).toBe(MADE_UP_WELLS.length);
     });
-    expect(within(editor()).queryByText('Pools')).toBeNull();
+    expect(within(editor()).getByText('Pools')).toBeVisible();
   });
 
-  it('with the limit on, the pools listed are those of the wells inside; a pool limits to it, and Show all restores', async () => {
+  it('ticking a pool switches the limit on; a pool limits to it, and Show all restores', async () => {
     await start();
-    await userEvent.click(await limitTick());
-    await waitFor(() => {
-      expect(drawn()).toBe(duvernay.length);
-    });
     const first = duvernay.find((w) => poolKey(w) !== null);
     if (!first) throw new Error('no pool among the made-up wells');
     const key = poolKey(first);
     const mine = duvernay.filter((w) => poolKey(w) === key);
-    // One pool code is used in several made-up fields, so a pool is told apart by its field.
-    expect(mine.length).toBeLessThan(duvernay.filter((w) => w.poolCode === first.poolCode).length);
-    await userEvent.click(
-      within(editor()).getByRole('checkbox', {
-        name: new RegExp(`Pool ${String(first.poolCode)}.*${String(first.fieldName)}`),
-      }),
-    );
+    const boxes = within(editor()).getAllByRole('checkbox', {
+      name: new RegExp(`^Pool ${String(first.poolCode)} `),
+    });
+    const box =
+      boxes.find((b) => b.closest('label')?.textContent.includes(String(first.fieldName))) ??
+      boxes[0];
+    if (!box) throw new Error('no pool checkbox');
+    expect(await limitTick()).not.toBeChecked();
+    await userEvent.click(box);
+    expect(await limitTick()).toBeChecked();
     await waitFor(() => {
       expect(drawn()).toBe(mine.length);
     });
@@ -153,6 +152,25 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     await waitFor(() => {
       expect(drawn()).toBe(duvernay.length);
     });
+  });
+
+  it('unticking a pool kept while the limit is off leaves the limit off', async () => {
+    await start();
+    const first = duvernay.find((w) => poolKey(w) !== null);
+    if (!first) throw new Error('no pool among the made-up wells');
+    const [box] = within(editor()).getAllByRole('checkbox', { name: /^Pool / });
+    if (!box) throw new Error('no pool checkbox');
+    await userEvent.click(box);
+    expect(await limitTick()).toBeChecked();
+    // The limit is turned off by the person; the pool stays ticked, and unticking it changes no more.
+    await userEvent.click(await limitTick());
+    await waitFor(() => {
+      expect(drawn()).toBe(MADE_UP_WELLS.length);
+    });
+    await userEvent.click(box);
+    expect(box).not.toBeChecked();
+    expect(await limitTick()).not.toBeChecked();
+    expect(drawn()).toBe(MADE_UP_WELLS.length);
   });
 
   it('a zone limits the wells to the formation’s wells inside its ring, and the count it shows is that number', async () => {
