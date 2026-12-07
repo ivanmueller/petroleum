@@ -123,11 +123,6 @@ p {
   .sat .glass {
     background: var(--glass-satellite);
   }
-
-  .layers-column,
-  .sat .layers-column {
-    background: var(--glass-no-filter);
-  }
 }
 
 /* The rim: a 1 px ring, brightest at the top left and the bottom right. */
@@ -882,6 +877,15 @@ p {
 
 .sat .layers-column {
   background: var(--glass-column-satellite);
+}
+
+/* Where the browser applies no backdrop filter, the column takes the plainer, more opaque fill, as
+   the floating glass does (F-473); placed after the column's own fills so it wins (F-493-R2-01). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .layers-column,
+  .sat .layers-column {
+    background: var(--glass-no-filter);
+  }
 }
 
 .column-head {

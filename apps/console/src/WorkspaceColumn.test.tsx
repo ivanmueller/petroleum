@@ -147,7 +147,9 @@ describe('the style sheet of the layers column (F-491)', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
     expect(phone).toMatch(/\.layers-column \{[^}]*bottom: 56px;/);
     // The phone's column keeps the 70 % glass (F-493-R1-01).
-    expect(phone).not.toMatch(/\.layers-column \{[^}]*--glass-no-filter/);
+    expect(/\.layers-column \{[^}]*bottom: 56px;[^}]*\}/.exec(phone)?.[0]).not.toContain(
+      '--glass-no-filter',
+    );
     expect(phone).toMatch(/\.wells-table \{\s*height: 45%;/);
     expect(phone).toMatch(/\.work\.has-table \.layers-column \{\s*bottom: calc\(45% \+ 56px\);/);
     expect(phone).toMatch(/\.work\.has-well \.legend-box \{\s*display: none;/);
@@ -173,6 +175,22 @@ describe('the style sheet of the layers column (F-491)', () => {
     expect(css).toMatch(/\.corner-button \{\s*width: 36px;\s*height: 36px;/);
     expect(css).toMatch(/\.column-foot \{[^}]*padding: 8px 12px 12px;/);
     expect(css).toMatch(/\.map-corner \{[^}]*bottom: 12px;/);
+  });
+
+  it('gives the column the plainer fill where nothing blurs, after its own fills so it wins (F-493-R2-01)', () => {
+    const own = css.indexOf('.sat .layers-column {');
+    const fallback = css.indexOf(
+      '@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {\n  .layers-column,',
+    );
+    expect(own).toBeGreaterThan(-1);
+    expect(fallback).toBeGreaterThan(own);
+    expect(css.slice(fallback, css.indexOf('\n}\n', fallback))).toContain(
+      'background: var(--glass-no-filter);',
+    );
+    // Nothing later sets the column's fill again outside a media rule's own column rule.
+    expect(css.slice(css.indexOf('\n}\n', fallback))).not.toMatch(
+      /\.layers-column \{[^}]*background:/,
+    );
   });
 
   it('fills the column with its own glass token, and keeps the base map’s credit past it', () => {
