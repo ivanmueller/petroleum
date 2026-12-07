@@ -37,7 +37,18 @@ const OPERATORS = [
   'Mock Exploration Ltd.',
 ] as const;
 const FIELDS = ['Example Lake', 'Alder Creek', 'Birchview'] as const;
-const POOLS = ['Made-up Pool A', 'Made-up Pool B'] as const;
+// Eight pools, each code used in several fields as on real data (a pool is a field and a pool
+// code together, F-485), so a formation lists several and some share a name across fields.
+const POOLS = [
+  'Made-up A Pool',
+  'Made-up B Pool',
+  'Made-up C Pool',
+  'Made-up D Pool',
+  'Made-up L Pool',
+  'Made-up M Pool',
+  'Made-up Commingled Pool',
+  'Made-up Basal Pool',
+] as const;
 
 /** How often each status occurs, as on the approved board of the seven colours. */
 const WEIGHTS: Record<St37StatusClass, number> = {
