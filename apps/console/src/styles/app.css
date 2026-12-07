@@ -2020,6 +2020,47 @@ p {
   font-weight: 500;
 }
 
+/* The switches of the layers' editors and of Map settings (kept from F-456-5; the layer rows use
+   their eye since F-491). */
+.switch {
+  width: 40px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.switch .track {
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  position: relative;
+  background: var(--line-strong);
+}
+
+.switch[aria-checked='true'] .track {
+  background: var(--action);
+}
+
+.switch .knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+.switch[aria-checked='true'] .knob {
+  left: 14px;
+}
+
 .fly-switch-row {
   display: grid;
   grid-template-columns: 1fr auto;

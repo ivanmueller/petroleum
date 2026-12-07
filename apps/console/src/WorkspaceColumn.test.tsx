@@ -151,6 +151,14 @@ describe('the style sheet of the layers column (F-491)', () => {
     expect(phone).toMatch(/\.work\.has-well \.legend-box \{\s*display: none;/);
   });
 
+  it('keeps the switches of the editors and Map settings drawn, their state shown (F-491-BOT-01)', () => {
+    expect(css).toMatch(/\.switch \.track \{[^}]*background: var\(--line-strong\);/);
+    expect(css).toMatch(
+      /\.switch\[aria-checked='true'\] \.track \{\s*background: var\(--action\);/,
+    );
+    expect(css).toMatch(/\.switch\[aria-checked='true'\] \.knob \{\s*left: 14px;/);
+  });
+
   it('fills the column with its own glass token, and keeps the base map’s credit past it', () => {
     expect(css).toMatch(/\.layers-column \{[^}]*background: var\(--glass-column\);/);
     expect(css).toMatch(
