@@ -1270,10 +1270,12 @@ p {
 
 .edit-layer {
   position: absolute;
-  /* Beside the open legend, or where it opens (F-491). */
-  left: calc(var(--edge) + 296px);
+  /* Beside the open legend, or where it opens (F-491); where the window is too narrow for that, as
+     far right as it fits, over the legend, and never wider than the map left of the column
+     (F-491-R1-01). */
+  left: max(var(--edge), min(calc(var(--edge) + 296px), calc(100% - 300px)));
   top: 12px;
-  width: 288px;
+  width: min(288px, calc(100% - var(--edge) - 12px));
   max-height: calc(100% - 24px);
   overflow: auto;
   border-radius: 12px;
@@ -1694,8 +1696,12 @@ p {
     margin-left: 0;
   }
 
+  /* It stops above the map's corner, so the base map's credit stays readable and clickable while it
+     is open (F-491-R1-02). */
   .layers-column {
     width: min(300px, calc(100% - 48px));
+    bottom: 56px;
+    border-bottom-right-radius: 12px;
     z-index: 30;
     background: var(--glass-no-filter);
     box-shadow: var(--glass-edge);
@@ -1925,6 +1931,12 @@ p {
 
   .work.has-well .layers-legend,
   .work.has-well .edit-layer {
+    display: none;
+  }
+
+  /* The legend's button goes with the legend while a detail panel holds its place, so it never says
+     the legend is open when it cannot be seen (F-491-R1-03). */
+  .work.has-well .legend-box {
     display: none;
   }
 }

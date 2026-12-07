@@ -128,6 +128,18 @@ describe('the style sheet of the layers column (F-491)', () => {
     expect(css).toMatch(/@media \(hover: none\) \{\s*\.layer-row \.hv \{\s*opacity: 1;/);
   });
 
+  it('keeps the layer’s editor inside the window beside the column (F-491-R1-01)', () => {
+    expect(css).toMatch(
+      /\.edit-layer \{[^}]*left: max\(var\(--edge\), min\(calc\(var\(--edge\) \+ 296px\), calc\(100% - 300px\)\)\);[^}]*width: min\(288px, calc\(100% - var\(--edge\) - 12px\)\);/,
+    );
+  });
+
+  it('at phone width, stops the open column above the base map’s credit, and hides the legend’s button with the legend while a detail panel is open (F-491-R1-02, R1-03)', () => {
+    const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
+    expect(phone).toMatch(/\.layers-column \{[^}]*bottom: 56px;/);
+    expect(phone).toMatch(/\.work\.has-well \.legend-box \{\s*display: none;/);
+  });
+
   it('fills the column with its own glass token, and keeps the base map’s credit past it', () => {
     expect(css).toMatch(/\.layers-column \{[^}]*background: var\(--glass-column\);/);
     expect(css).toMatch(

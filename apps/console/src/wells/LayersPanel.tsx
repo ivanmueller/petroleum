@@ -599,7 +599,7 @@ export function MapLegend({
             </span>
           </span>
         )}
-        <span className="tip-box">
+        <span className="tip-box legend-box">
           <button
             ref={button}
             type="button"
