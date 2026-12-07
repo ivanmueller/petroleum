@@ -154,6 +154,25 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     });
   });
 
+  it('unticking a pool kept while the limit is off leaves the limit off', async () => {
+    await start();
+    const first = duvernay.find((w) => poolKey(w) !== null);
+    if (!first) throw new Error('no pool among the made-up wells');
+    const [box] = within(editor()).getAllByRole('checkbox', { name: /^Pool / });
+    if (!box) throw new Error('no pool checkbox');
+    await userEvent.click(box);
+    expect(await limitTick()).toBeChecked();
+    // The limit is turned off by the person; the pool stays ticked, and unticking it changes no more.
+    await userEvent.click(await limitTick());
+    await waitFor(() => {
+      expect(drawn()).toBe(MADE_UP_WELLS.length);
+    });
+    await userEvent.click(box);
+    expect(box).not.toBeChecked();
+    expect(await limitTick()).not.toBeChecked();
+    expect(drawn()).toBe(MADE_UP_WELLS.length);
+  });
+
   it('a zone limits the wells to the formation’s wells inside its ring, and the count it shows is that number', async () => {
     await start();
     await userEvent.click(await limitTick());

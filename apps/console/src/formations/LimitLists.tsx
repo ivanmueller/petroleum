@@ -128,8 +128,11 @@ export function LimitLists({
               label={`Zone ${String(i + 1)}`}
               wells={zoneCounts ? `${count(zoneCounts[i] ?? 0)} wells` : ''}
               onChange={() => {
-                // Ticking a zone switches the limit on by itself (F-487).
-                onTicks({ zones: toggle(ticks.zones, i), only: true });
+                // Ticking a zone switches the limit on by itself; unticking leaves it (F-487).
+                onTicks({
+                  zones: toggle(ticks.zones, i),
+                  ...(ticks.zones.includes(i) ? {} : { only: true }),
+                });
               }}
             />
           ))}
@@ -166,8 +169,11 @@ export function LimitLists({
               label={p.name}
               wells={item?.phase === 'ready' ? `${count(p.wells)} wells` : ''}
               onChange={() => {
-                // Ticking a pool switches the limit on by itself (F-487).
-                onTicks({ pools: toggle(ticks.pools, p.key), only: true });
+                // Ticking a pool switches the limit on by itself; unticking leaves it (F-487).
+                onTicks({
+                  pools: toggle(ticks.pools, p.key),
+                  ...(ticks.pools.includes(p.key) ? {} : { only: true }),
+                });
               }}
             />
           ))}
