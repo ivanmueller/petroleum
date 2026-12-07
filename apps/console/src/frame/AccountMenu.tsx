@@ -32,12 +32,16 @@ export function AccountMenu({
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      // The focus inside the menu, which closes, goes back to its button (F-490-R1-02).
+      if (box.current?.contains(document.activeElement)) button.current?.focus();
+      setOpen(false);
     };
     const onPointer = (event: PointerEvent) => {
       if (box.current && !box.current.contains(event.target as Node)) setOpen(false);
@@ -53,6 +57,7 @@ export function AccountMenu({
   return (
     <div className={`account account-${place}`} ref={box}>
       <button
+        ref={button}
         type="button"
         className={place === 'side' ? 'nav' : 'ib'}
         aria-label="Your account"

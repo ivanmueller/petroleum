@@ -91,7 +91,18 @@ export function SideMenu({
         <nav className="drawer-pages" aria-label="Pages">
           {PAGES.map((page) =>
             page.name === 'Map' ? (
-              <a key={page.name} className="nav nav-current" href="./" aria-current="page">
+              <a
+                key={page.name}
+                className="nav nav-current"
+                href="./"
+                aria-current="page"
+                onClick={(event) => {
+                  // The page in force: the menu closes, and the page is not loaded again, which
+                  // would drop the workspaces kept in it (F-490-R1-01).
+                  event.preventDefault();
+                  onClose();
+                }}
+              >
                 <Icon d={page.icon} size={18} box={18} />
                 <span>{page.name}</span>
               </a>

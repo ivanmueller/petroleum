@@ -2,6 +2,15 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-07 — From `docs/items/F-456.md`, moved with F-490 (word for word), to keep the item under its size
+
+**The order of the pull requests.**
+
+1. F-455-2 (governance): the evidence check of a screen extended to `apps/console`, this record's form with it. Merges first, with the owner's approval.
+2. The written contract of the Worker's routes the workspace reads (F-370's rule), reviewed: `docs/contracts/map-workspace.md` (F-456-3), with what the board shows that no route answers (G1 to G6) and the owner's questions on them.
+3. The app itself (high risk, a design review first): its build, sign-in, its calls to the Worker, and the tokens from "The palette" with their colour tests. In three pull requests: F-456-4 the app and its frame; F-456-5 the wells; F-456-6 the rest; each layer's made-up records with the one that draws it.
+4. The workspace's pieces, each a pull request naming this record, `(in part)`; the last `(finishes the screen)`, after the owner says the built screen matches the mock-up (a line `- Matches the mock-up: <the commit compared> (the owner, YYYY-MM-DD)` in the part above).
+
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-14 (word for word), to keep the item under its size
 
 **F-456-13 (in part):** Show where I am (F6) works (the owner, 2026-12-05: "keep Show where I am on", the answer to F-456-4-R1-02's question): Mapbox loads the map around the person, as for any move. A click asks the browser for the position once, coarse and at most a minute old; the map flies there at zoom 11 at least, never further out, in the widest part of the map the open panels leave free, the layer's editor included; the note says it, or that the browser did not share the position, could not find it, or cannot share it. The position is used for that move only: not kept, not stored, not sent to the Worker. While the map is not ready the button is off; a second click while the browser has not answered asks nothing; an answer after sign-out moves nothing. No mark is drawn where the person is: the board draws none. On real data the view after the move reaches the Worker: F-467.

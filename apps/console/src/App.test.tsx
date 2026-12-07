@@ -111,6 +111,25 @@ describe('the workspace', () => {
     expect(button).toHaveFocus();
   });
 
+  it('Map, the page in force, closes the side menu and keeps the workspaces (F-490-R1-01)', async () => {
+    start({ session: session('a') });
+    const button = await screen.findByRole('button', { name: 'Open the menu' });
+    await userEvent.click(screen.getByRole('button', { name: 'New workspace' }));
+    const tabs = screen.getAllByRole('tab').length;
+    await userEvent.click(button);
+    const map = within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('link', {
+      name: 'Map',
+    });
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    act(() => {
+      map.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+    expect(screen.getAllByRole('tab')).toHaveLength(tabs);
+    expect(button).toHaveFocus();
+  });
+
   it('closes the side menu on Escape, the close button or a click outside, the focus back on its button', async () => {
     start({ session: session('a') });
     const button = await screen.findByRole('button', { name: 'Open the menu' });
@@ -148,9 +167,13 @@ describe('the workspace', () => {
     expect(document.querySelector('.column')).toHaveAttribute('inert');
 
     await userEvent.click(account);
-    expect(within(menu).getByRole('button', { name: 'Sign out' })).toBeVisible();
+    const signOut = within(menu).getByRole('button', { name: 'Sign out' });
+    signOut.focus();
+    // From Sign out, the first Escape closes the account menu, the focus back on its button
+    // (F-490-R1-02).
     await userEvent.keyboard('{Escape}');
     expect(within(menu).queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(account).toHaveFocus();
     expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
