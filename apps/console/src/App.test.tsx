@@ -87,15 +87,73 @@ describe('the workspace', () => {
     expect(sessionStorage.length).toBe(0);
   });
 
-  it('has the side menu, Map in force, the other pages not built yet', async () => {
+  it('has the side menu behind the menu button, Map in force, the other pages not built yet (F-490)', async () => {
     start({ session: session('a') });
-    const pages = await screen.findByRole('navigation', { name: 'Pages' });
+    const button = await screen.findByRole('button', { name: 'Open the menu' });
+    expect(screen.getAllByRole('img', { name: 'Petroleum' })).toHaveLength(1);
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(button);
+    const menu = screen.getByRole('dialog', { name: 'Menu' });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    // The logo alone heads the menu, with no name beside it.
+    expect(within(menu).getByRole('img', { name: 'Petroleum' })).toBeVisible();
+    expect(within(menu).queryByText('Petroleum')).toBeNull();
+    expect(within(menu).getByRole('button', { name: 'Close the menu' })).toHaveFocus();
+    const pages = within(menu).getByRole('navigation', { name: 'Pages' });
     expect(within(pages).getByRole('link', { name: 'Map' })).toHaveAttribute(
       'aria-current',
       'page',
     );
     await userEvent.click(within(pages).getByRole('button', { name: 'Wells' }));
     expect(screen.getByRole('status')).toHaveTextContent('The Wells page is not built yet.');
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it('closes the side menu on Escape, the close button or a click outside, the focus back on its button', async () => {
+    start({ session: session('a') });
+    const button = await screen.findByRole('button', { name: 'Open the menu' });
+
+    await userEvent.click(button);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+    expect(button).toHaveFocus();
+
+    await userEvent.click(button);
+    await userEvent.click(screen.getByRole('button', { name: 'Close the menu' }));
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+    expect(button).toHaveFocus();
+
+    await userEvent.click(button);
+    const scrim = document.querySelector('.scrim');
+    if (!scrim) throw new Error('no scrim');
+    await userEvent.click(scrim);
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it('keeps the focus in the open side menu, and its account menu takes the first Escape', async () => {
+    start({ session: session('a') });
+    await userEvent.click(await screen.findByRole('button', { name: 'Open the menu' }));
+    const menu = screen.getByRole('dialog', { name: 'Menu' });
+    const close = within(menu).getByRole('button', { name: 'Close the menu' });
+    const account = within(menu).getByRole('button', { name: 'Your account' });
+    expect(close).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(account).toHaveFocus();
+    await userEvent.tab();
+    expect(close).toHaveFocus();
+    // The page behind cannot be reached while the menu is open.
+    expect(document.querySelector('.column')).toHaveAttribute('inert');
+
+    await userEvent.click(account);
+    expect(within(menu).getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    expect(within(menu).queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
   });
 
   it('says the map cannot be shown without a token, and keeps the rest', async () => {
@@ -156,11 +214,10 @@ describe('the workspace', () => {
   it('Sign out empties the screen first, then ends the shared session', async () => {
     const { fake } = start({ session: session('a') });
     await screen.findByText('Made-up records');
-    // The account button of the side menu, and the one the top bar shows at phone width.
-    const [side] = screen.getAllByRole('button', { name: 'Your account' });
-    expect(screen.getAllByRole('button', { name: 'Your account' })).toHaveLength(2);
-    if (!side) throw new Error('no account button');
-    await userEvent.click(side);
+    // The account button of the side menu, behind its button (F-490).
+    await userEvent.click(screen.getByRole('button', { name: 'Open the menu' }));
+    const menu = screen.getByRole('dialog', { name: 'Menu' });
+    await userEvent.click(within(menu).getByRole('button', { name: 'Your account' }));
     expect(screen.getByText('Made Up')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(screen.getByRole('heading', { name: 'Sign in first' })).toBeVisible();

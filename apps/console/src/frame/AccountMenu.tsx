@@ -19,7 +19,7 @@ export function initials(me: Me): string {
 
 /**
  * The account button and its menu: who is signed in, and Sign out. Drawn in the side menu, and in
- * the top bar at phone width, where the board hides the side menu (F-456-4-D1-03).
+ * the top bar at phone width (F-456-4-D1-03).
  */
 export function AccountMenu({
   me,
@@ -65,7 +65,7 @@ export function AccountMenu({
         <span className="avatar" aria-hidden="true">
           {initials(me)}
         </span>
-        {place === 'side' && <span className="lbl">Your account</span>}
+        {place === 'side' && <span>Your account</span>}
       </button>
       {open && (
         <div id={menuId} className="account-menu" role="group" aria-label="Your account">

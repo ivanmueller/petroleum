@@ -54,16 +54,11 @@ export const PATHS = {
 
 /**
  * The product's mark (F-489): the owner's own picture, kept in `public/logo.png` (the tab icons are
- * cut from it), served with the console. Decorative: the name stands beside it in the side menu.
+ * cut from it), served with the console. It stands alone, at the top bar's start and the menu's head
+ * (F-490), so it carries the product's name as its text.
  */
-export function Mark() {
+export function Mark({ label }: { label: string }) {
   return (
-    <img
-      src={`${import.meta.env.BASE_URL}logo.png`}
-      alt=""
-      aria-hidden="true"
-      height="30"
-      className="mark"
-    />
+    <img src={`${import.meta.env.BASE_URL}logo.png`} alt={label} height="28" className="mark" />
   );
 }

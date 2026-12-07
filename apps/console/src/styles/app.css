@@ -226,82 +226,113 @@ p {
   flex-direction: column;
 }
 
-.rail {
-  position: relative;
-  width: 56px;
-  flex-shrink: 0;
-  z-index: 30;
-}
-
-.railin {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 56px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
-  transition:
-    width 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.rail:hover .railin,
-.rail:focus-within .railin {
-  width: 216px;
-  box-shadow: var(--menu-shadow);
-}
-
-.rail:hover .railin,
-.rail:hover .lbl {
-  transition-delay: 0.35s;
-}
-
-.rail:focus-within .railin,
-.rail:focus-within .lbl {
-  transition-delay: 0s;
-}
-
-.lbl {
-  opacity: 0;
-  transition: opacity 0.12s ease;
-  white-space: nowrap;
-}
-
-.rail:hover .lbl,
-.rail:focus-within .lbl {
-  opacity: 1;
-}
-
-.rail-head {
-  height: 44px;
+/* The side menu behind the top bar's menu button (F-490; the board "The menu behind a button,
+   slides open"): a white panel over the page, the page dimmed behind it. */
+.brand {
+  flex: 0 0 auto;
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 16px;
+}
+
+.menu-button {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--line);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text-quiet);
+  cursor: pointer;
+}
+
+.menu-button svg {
+  fill: currentColor;
+}
+
+.menu-button:hover {
+  background: var(--tint);
 }
 
 .mark {
   flex-shrink: 0;
-  height: 30px;
+  height: 28px;
   width: auto;
 }
 
-.rail-title {
-  font-size: 15px;
-  font-weight: 600;
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--scrim);
+  animation: scrim-in 0.18s ease-out;
 }
 
-.rail-pages {
+.drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 61;
+  width: 320px;
+  max-width: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0 12px 12px 0;
+  background: var(--panel);
+  box-shadow: var(--drawer-shadow);
+  animation: drawer-in 0.18s ease-out;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.drawer-head {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px 0 16px;
+  flex-shrink: 0;
+}
+
+.drawer-close {
+  width: 32px;
+  height: 32px;
+}
+
+.drawer-pages {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px;
+  padding: 4px 8px 8px;
+  overflow-y: auto;
 }
 
 .nav {
@@ -317,6 +348,7 @@ p {
   color: var(--text);
   text-decoration: none;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -324,18 +356,22 @@ p {
   flex-shrink: 0;
 }
 
+.nav:hover {
+  background: var(--tint);
+}
+
 .nav-current {
   background: var(--tint);
   font-weight: 600;
 }
 
-.rail-foot {
+.drawer-foot {
   margin-top: auto;
   padding: 8px;
   border-top: 1px solid var(--line);
 }
 
-.rail-foot .nav {
+.drawer-foot .nav {
   padding: 0 8px;
 }
 
@@ -787,16 +823,15 @@ p {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .railin,
-  .lbl {
-    transition: none;
+  .drawer,
+  .scrim {
+    animation: none;
   }
 }
 
-/* Phone width: the board hides the side menu, the tools and zoom; the account button moves to the
-   top bar (F-456-4-D1-03). Mapbox's credit stays at every width. */
+/* Phone width: the board hides the tools and zoom; the account button is also in the top bar
+   (F-456-4-D1-03); the menu button stays (F-490). Mapbox's credit stays at every width. */
 @media (max-width: 760px) {
-  .rail,
   .ctl,
   .srch,
   .toolbar {
