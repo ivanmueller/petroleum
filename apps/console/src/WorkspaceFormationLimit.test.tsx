@@ -137,7 +137,7 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
       name: new RegExp(`^Pool ${String(first.poolCode)} `),
     });
     const box =
-      boxes.find((b) => b.closest('label')?.textContent?.includes(String(first.fieldName))) ??
+      boxes.find((b) => b.closest('label')?.textContent.includes(String(first.fieldName))) ??
       boxes[0];
     if (!box) throw new Error('no pool checkbox');
     expect(await limitTick()).not.toBeChecked();
