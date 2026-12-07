@@ -550,7 +550,15 @@ export function Workspace({
               onZones: setFormsZones,
               limit: formsLimit,
               onLimit: setFormsLimit,
-              wells: wells.state.phase === 'ready' ? drawable(wells.state.wells) : null,
+              // The pools and counts are of the wells in view while the Wells layer is on; with it off, a
+              // source that holds every well (the made-up records) lists those, so the pools show
+              // without switching Wells on (F-488).
+              wells:
+                wells.state.phase === 'ready'
+                  ? drawable(wells.state.wells)
+                  : !wellsOn && all
+                    ? drawable(all.wells)
+                    : null,
               onRetry: formations.retry,
               tone: kind,
             }}

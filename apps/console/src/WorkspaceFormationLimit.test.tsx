@@ -127,6 +127,31 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     expect(within(editor()).getByText('Pools')).toBeVisible();
   });
 
+  it('the pools are listed with the Wells layer off, and ticking one limits the wells once Wells is on', async () => {
+    render(
+      <Workspace
+        me={me}
+        onSignOut={() => undefined}
+        mapboxToken="pk.made-up"
+        formationsSource={madeUpFormationsSource()}
+      />,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Formations' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Formations' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    await waitFor(() => {
+      expect(within(editor()).getAllByRole('checkbox', { name: /^Pool / }).length).toBeGreaterThan(
+        1,
+      );
+    });
+    expect(within(editor()).queryByText(/Pools show once/)).toBeNull();
+    const [box] = within(editor()).getAllByRole('checkbox', { name: /^Pool / });
+    if (!box) throw new Error('no pool checkbox');
+    await userEvent.click(box);
+    expect(await limitTick()).toBeChecked();
+  });
+
   it('ticking a pool switches the limit on; a pool limits to it, and Show all restores', async () => {
     await start();
     const first = duvernay.find((w) => poolKey(w) !== null);
