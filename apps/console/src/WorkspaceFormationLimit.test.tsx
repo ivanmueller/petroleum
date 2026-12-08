@@ -314,6 +314,29 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
     expect(within(editor()).queryByRole('checkbox')).toBeNull();
     expect(within(editor()).getByText(/Formations is off/)).toBeVisible();
   });
+
+  it('with Formations hidden by its group the editor offers no ticks and the limit lifts (F-495-R2-01)', async () => {
+    await start();
+    await userEvent.click(await limitTick());
+    await userEvent.click(await firstTick());
+    await waitFor(() => {
+      expect(drawn()).toBeLessThan(MADE_UP_WELLS.length);
+    });
+    // Into a new group, at the bottom of the column, then the group hidden.
+    const column = screen.getByRole('complementary', { name: 'Layers' });
+    await userEvent.click(within(column).getByRole('button', { name: 'Add a layer or a group' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Add a group' }));
+    await userEvent.keyboard('{Enter}');
+    within(column).getByRole('button', { name: 'Move Formations' }).focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    await userEvent.click(within(column).getByRole('button', { name: 'Show the group Group 1' }));
+    expect(within(editor()).queryByText('Loading zones…')).toBeNull();
+    expect(within(editor()).queryByRole('checkbox')).toBeNull();
+    expect(within(editor()).getByText(/Formations is hidden with its group/)).toBeVisible();
+    await waitFor(() => {
+      expect(drawn()).toBe(MADE_UP_WELLS.length);
+    });
+  });
 });
 
 describe('an outline that is not held while the limit is on (F-484)', () => {

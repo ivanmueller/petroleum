@@ -30,6 +30,9 @@ export function EditFormations({
   useEffect(() => {
     heading.current?.focus();
   }, []);
+  // Shown on the map: its own eye on, and no group hiding it. Hidden, the limit lists are not drawn
+  // (nothing loads, and the ticks limit nothing), as with its own eye off (F-495-R2-01).
+  const drawn = layer.on && !layer.inHiddenGroup;
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -121,7 +124,7 @@ export function EditFormations({
                       </span>
                     </button>
                   </div>
-                  {on && layer.on && (
+                  {on && drawn && (
                     <LimitLists
                       name={f.name}
                       item={items[f.key]}
@@ -150,6 +153,12 @@ export function EditFormations({
           <p className="small quiet">
             Formations is off: the zones and pools ticked are kept, and limit nothing until it is
             switched on.
+          </p>
+        )}
+        {layer.on && !drawn && (
+          <p className="small quiet">
+            Formations is hidden with its group: the zones and pools ticked are kept, and limit
+            nothing until the group is shown.
           </p>
         )}
         <span className="small quiet">{formationsDate(layer.madeUp)}</span>

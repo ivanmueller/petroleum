@@ -280,6 +280,16 @@ describe('the layers column’s groups (F-495)', () => {
     await userEvent.click(
       screen.getByRole('menuitem', { name: 'Remove the group and its layers' }),
     );
+    // The board asks first, in the menu (F-495-R2-02); Cancel leaves the group.
+    expect(screen.getByRole('menuitem', { name: 'Yes, remove it and its 1 layer' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Cancel' }));
+    expect(within(column()).getByRole('button', { name: /^Group 1/ })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'More for the group Group 1' }));
+    expect(screen.getByRole('menuitem', { name: 'Remove the group and its layers' })).toBeVisible();
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Remove the group and its layers' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Yes, remove it and its 1 layer' }));
     expect(screen.getByRole('status')).toHaveTextContent(
       'Removing a group’s layers is not built yet',
     );
@@ -291,6 +301,7 @@ describe('the layers column’s groups (F-495)', () => {
     await userEvent.click(
       screen.getByRole('menuitem', { name: 'Remove the group and its layers' }),
     );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Yes, remove the group' }));
     expect(within(column()).queryByRole('button', { name: /^Group 1/ })).toBeNull();
     expect(within(column()).getByRole('button', { name: 'Add a layer or a group' })).toHaveFocus();
   });
@@ -336,7 +347,18 @@ describe('the layers column’s groups (F-495)', () => {
     fireEvent.dragStart(slot('Move the group Group 1'), { dataTransfer: data });
     over(slot('Move Wells'), 5);
     expect(slot('Move Wells')).not.toHaveClass('drop-above');
+    // Under the unfolded last group, a place for the bottom of the column, outside it (F-495-R2-04).
+    expect(column().querySelector('.column-end')).not.toBeNull();
     fireEvent.dragEnd(slot('Move the group Group 1'));
+    expect(column().querySelector('.column-end')).toBeNull();
+    fireEvent.dragStart(slot('Move Land sales'), { dataTransfer: data });
+    const end = column().querySelector<HTMLElement>('.column-end');
+    if (!end) throw new Error('no place at the bottom');
+    over(end, 5);
+    expect(end).toHaveClass('drop-above');
+    fireEvent.drop(end, { dataTransfer: data });
+    expect(said()).toBe('Moved Land sales, 4 of 4');
+    expect(order()).toEqual(['Pipelines', 'Formations', 'Wells', 'Land sales']);
   });
 
   it('keeps each workspace’s groups apart, and drops a name being typed on a change of workspace', async () => {

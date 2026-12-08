@@ -100,7 +100,8 @@ export function usePickOnMap(
       if (uwi !== null) latest.current(uwi);
     };
     const move = (e: LayerEvent) => {
-      const uwi = wellAt(host, e);
+      // Lit and a hand only where a click would pick the well (F-495-R2-03).
+      const uwi = over.current(host, e) ? null : wellAt(host, e);
       setHover(pick.getCanvas(), WELLS_LAYER, uwi !== null);
       setLit(host.gl, uwi);
     };

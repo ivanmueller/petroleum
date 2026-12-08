@@ -24,6 +24,7 @@ import {
   hiddenByGroup,
   LAYER_NAMES,
   moveGroupBeside,
+  moveLayerTo,
   moveOutOfGroup,
   placeOf,
   removeEmptyGroup,
@@ -38,8 +39,12 @@ import {
 
 type Dragged = { kind: 'layer'; key: LayerKey } | { kind: 'group'; id: string };
 type Where = 'above' | 'below' | 'into';
+const END = 'end';
 interface Over {
-  /** A layer's key, a group's id, or `empty:<group id>` for an empty group's note. */
+  /**
+   * A layer's key, a group's id, `empty:<group id>` for an empty group's note, or `end` for the place
+   * under an unfolded last group (F-495-R2-04).
+   */
   target: string;
   where: Where;
 }
@@ -121,6 +126,8 @@ export function ColumnTree({
   const [dragged, setDragged] = useState<Dragged | null>(null);
   const [over, setOver] = useState<Over | null>(null);
   const [said, setSaid] = useState('');
+  // The group whose removal its menu is asking to confirm (the board; F-495-R2-02).
+  const [confirming, setConfirming] = useState<string | null>(null);
   // The handle or name to give the focus back to once the moved row is drawn in its new place.
   const [focus, setFocus] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -194,15 +201,20 @@ export function ColumnTree({
     if (d.kind === 'layer') {
       const { key } = d;
       const said = (c: Column) => `Moved ${placeOf(c, key)}`;
-      if (o.target.startsWith('empty:'))
+      if (o.target === END)
+        change(moveLayerTo(column, key, { group: null, at: column.length }), said);
+      else if (o.target.startsWith('empty:'))
         change(dropOnGroup(column, key, o.target.slice(6), 'into'), said);
       else if (isLayerKey(o.target))
         change(dropOnLayer(column, key, o.target, o.where === 'above'), said);
       else change(dropOnGroup(column, key, o.target, o.where), said);
     } else {
       const { id } = d;
+      const last = column.at(-1);
+      const target =
+        o.target === END && last ? (last.kind === 'group' ? last.id : last.key) : o.target;
       change(
-        moveGroupBeside(column, id, o.target, o.where === 'above'),
+        moveGroupBeside(column, id, target, o.target !== END && o.where === 'above'),
         (c) => `Moved ${groupPlaceOf(c, id)}`,
       );
     }
@@ -294,7 +306,34 @@ export function ColumnTree({
         onRenaming(null);
         setFocus(g.id);
       }}
+      onMenuClose={() => {
+        setConfirming((c) => (c === g.id ? null : c));
+      }}
       menu={() => {
+        if (confirming === g.id) {
+          const n = g.layers.length;
+          return [
+            {
+              name:
+                n === 0
+                  ? 'Yes, remove the group'
+                  : `Yes, remove it and its ${n === 1 ? '1 layer' : `${String(n)} layers`}`,
+              keepFocus: n === 0,
+              act: () => {
+                if (n > 0) {
+                  // Not built (F-496): no layer can be added back yet.
+                  onNotBuilt(
+                    'Removing a group’s layers is not built yet, as removing a layer is not. Ungroup keeps them in the column.',
+                  );
+                  return;
+                }
+                change(removeEmptyGroup(column, g.id), () => `${g.name} removed`);
+                document.querySelector<HTMLElement>('.layers-column .column-add')?.focus();
+              },
+            },
+            { name: 'Cancel', quiet: true, act: () => undefined },
+          ];
+        }
         const i = column.indexOf(g);
         const list: MenuItem[] = [
           {
@@ -343,16 +382,9 @@ export function ColumnTree({
         list.push({
           name: 'Remove the group and its layers',
           quiet: true,
-          keepFocus: g.layers.length === 0,
+          stay: true,
           act: () => {
-            if (g.layers.length > 0) {
-              onNotBuilt(
-                'Removing a group’s layers is not built yet, as removing a layer is not. Ungroup keeps them in the column.',
-              );
-              return;
-            }
-            change(removeEmptyGroup(column, g.id), () => `${g.name} removed`);
-            document.querySelector<HTMLElement>('.layers-column .column-add')?.focus();
+            setConfirming(g.id);
           },
         });
         return list;
@@ -381,6 +413,25 @@ export function ColumnTree({
       );
   }
 
+  // Under an unfolded last group, a place to drop at the bottom of the column, outside the group
+  // (F-495-R2-04); shown while something is dragged. The keyboard's way is the arrow keys.
+  const last = column.at(-1);
+  if (dragged && last?.kind === 'group' && last.open)
+    list.push(
+      <div
+        key={END}
+        className={`column-end${over?.target === END ? ' drop-above' : ''}`}
+        onDragOver={(e) => {
+          if (dragged.kind === 'group' && dragged.id === last.id) return;
+          e.preventDefault();
+          if (over?.target !== END) setOver({ target: END, where: 'above' });
+        }}
+        onDrop={dropped}
+      >
+        Drop here for the bottom of the column
+      </div>,
+    );
+
   return (
     <LayerMovesContext.Provider value={moves}>
       <div className="layer-list" ref={body}>
@@ -405,6 +456,7 @@ function GroupRow({
   onRename,
   onCancelRename,
   menu,
+  onMenuClose,
 }: {
   group: GroupNode;
   renaming: boolean;
@@ -424,6 +476,7 @@ function GroupRow({
   onRename: (name: string, refocus: boolean) => void;
   onCancelRename: () => void;
   menu: () => readonly MenuItem[];
+  onMenuClose: () => void;
 }) {
   const opener = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -509,6 +562,7 @@ function GroupRow({
           opener={opener}
           items={menu}
           button={<MoreIcon />}
+          onClose={onMenuClose}
         />
         <LayerEye name={`the group ${group.name}`} on={group.on} onToggle={onEye} />
       </div>

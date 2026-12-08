@@ -1022,6 +1022,7 @@ p {
 .layer-slot.drop-above::before,
 .layer-slot.drop-below::after,
 .group-empty.drop-above::before,
+.column-end.drop-above::before,
 .group-empty.drop-below::after {
   content: '';
   position: absolute;
@@ -1109,6 +1110,16 @@ p {
   border-radius: 4px 4px 0 0;
   background: var(--pressed-on-glass);
   font-weight: 600;
+}
+
+/* The place under an unfolded last group, shown while something is dragged (F-495-R2-04). */
+.column-end {
+  position: relative;
+  padding: 10px 16px 12px 46px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-quiet);
+  border-top: 1px solid var(--divider-on-glass);
 }
 
 .group-empty {

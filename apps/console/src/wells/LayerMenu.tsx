@@ -56,6 +56,8 @@ export interface MenuItem {
   act: () => void;
   quiet?: boolean;
   keepFocus?: boolean;
+  /** The menu stays open, its items as now given, the focus on the first (a confirmation, F-495-R2-02). */
+  stay?: boolean;
 }
 
 /** A layer's moves in its menu (F-491-2), given by the column for the layer of this name. */
@@ -75,7 +77,10 @@ export function PopMenu({
   button,
   className = 'ib hv',
   title,
+  onClose,
 }: {
+  /** Told whenever the menu closes. */
+  onClose?: () => void;
   /** One word, so the button's aria-controls names this one element (F-456-11-D1-03). */
   id: string;
   label: string;
@@ -92,6 +97,16 @@ export function PopMenu({
   const buttons = () => [
     ...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []),
   ];
+  // Each item that keeps the menu open turns it over: its new first item takes the focus.
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (turn > 0) buttons()[0]?.focus();
+  }, [turn]);
+  const closed = useRef(onClose);
+  closed.current = onClose;
+  useEffect(() => {
+    if (!open) closed.current?.();
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     buttons()[0]?.focus();
@@ -175,6 +190,11 @@ export function PopMenu({
                 tabIndex={-1}
                 className={item.quiet ? 'quiet' : undefined}
                 onClick={() => {
+                  if (item.stay) {
+                    item.act();
+                    setTurn((t) => t + 1);
+                    return;
+                  }
                   close(!item.keepFocus);
                   item.act();
                 }}

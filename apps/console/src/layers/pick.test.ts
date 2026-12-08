@@ -87,4 +87,17 @@ describe('a click picks the topmost in the column (F-495-D1-01)', () => {
     host.fire('click', LAND_SALES_FILL, at('5001'));
     expect(onPick).not.toHaveBeenCalled();
   });
+
+  it('lights a well only where a click would pick it (F-495-R2-03)', () => {
+    const host = crowded();
+    const order: LayerKey[] = ['sales', 'wells', 'pipes', 'forms'];
+    renderHook(() => {
+      usePickOnMap(host, vi.fn(), (h, e) => coveredAbove(h, e, order, 'wells'));
+    });
+    host.fire('mousemove', WELLS_LAYER, at('x'));
+    expect(host.canvas.style.cursor).toBe('');
+    host.rendered.set(LAND_SALES_FILL, 0);
+    host.fire('mousemove', WELLS_LAYER, at('x'));
+    expect(host.canvas.style.cursor).toBe('pointer');
+  });
 });
