@@ -161,8 +161,10 @@ export function ColumnTree({
     change(stepLayer(column, key, step), (c) => `Moved ${placeOf(c, key)}`, key);
   };
   // A removal takes the row away: the announcement is made, and the focus goes to the column's plus.
-  const removed = (said: string) => {
-    setSaid(said);
+  // The same line twice running is told apart by a trailing no-break space, so the live region
+  // changes and is read out again (F-496-R1-02).
+  const removed = (line: string) => {
+    setSaid((was) => (was === line ? `${line}\u00a0` : line));
     document.querySelector<HTMLElement>('.layers-column .column-add')?.focus();
   };
   const remove = (name: string) => {

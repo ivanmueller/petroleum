@@ -12,6 +12,7 @@ import type { MapHandle } from './map/BaseMap';
 import { FakeHost } from './pipelines/testHost';
 import { ME } from './test/fakeAuth';
 import { FOUR_ROWS } from './test/rows';
+import { madeUpSource } from './wells/madeUp';
 import { WELLS_LEGS_SOURCE, WELLS_SOURCE } from './wells/mapLayer';
 import { ONE_PANEL, Workspace } from './Workspace';
 
@@ -50,9 +51,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const show = (token: string | null = 'pk.made-up') => {
+const show = (token: string | null = 'pk.made-up', wellsSource = madeUpSource()) => {
   render(
-    <Workspace startColumn={FOUR_ROWS} me={me} onSignOut={() => undefined} mapboxToken={token} />,
+    <Workspace
+      startColumn={FOUR_ROWS}
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken={token}
+      wellsSource={wellsSource}
+    />,
   );
 };
 const column = () => screen.getByRole('complementary', { name: 'Layers' });
@@ -74,7 +81,10 @@ async function remove(name: string, answer: 'yes' | 'cancel' = 'yes') {
 
 describe('removing a layer (F-496)', () => {
   it('asks first; Cancel keeps it; Yes takes it off the map and out of the column, the focus on the plus', async () => {
-    show();
+    // The Wells source watched itself, so a listener left behind would show (F-496-R1-03).
+    const source = madeUpSource();
+    const inBox = vi.spyOn(source, 'wellsInBox');
+    show('pk.made-up', source);
     await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
     await waitFor(() => {
       expect(host.current.features(WELLS_SOURCE).length).toBeGreaterThan(0);
@@ -91,10 +101,10 @@ describe('removing a layer (F-496)', () => {
     await waitFor(() => {
       expect(host.current.features(WELLS_SOURCE)).toHaveLength(0);
     });
-    const asked = fetchSpy.mock.calls.length;
+    const asked = inBox.mock.calls.length;
     host.current.zoom = 7;
     for (const l of [...host.current.moveListeners]) l();
-    expect(fetchSpy.mock.calls).toHaveLength(asked);
+    expect(inBox.mock.calls).toHaveLength(asked);
     // The workspace is changed, not saved.
     expect(screen.getByRole('button', { name: /^Save/ })).toBeEnabled();
   });
@@ -169,6 +179,21 @@ describe('removing a layer (F-496)', () => {
     // The well stays picked, its panel back, and the focus stays on the plus.
     expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
     expect(plus()).toHaveFocus();
+  });
+
+  it('removed, added back and removed again, it is announced again (F-496-R1-02)', async () => {
+    show();
+    await remove('Pipelines');
+    expect(said()).toBe('Pipelines removed');
+    await userEvent.click(plus());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Add a layer' }));
+    const panel = screen.getByRole('region', { name: 'Add a layer' });
+    await userEvent.click(
+      within(panel).getByRole('button', { name: 'Add Pipelines to your layers' }),
+    );
+    await userEvent.click(within(panel).getByRole('button', { name: /^Close/ }));
+    await remove('Pipelines');
+    expect(said()).toBe('Pipelines removed\u00a0');
   });
 
   it('removing the last layer leaves the column’s empty note', async () => {
