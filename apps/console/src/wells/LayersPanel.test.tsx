@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import type { Column } from '../layers/column';
 import { FOUR_ROWS } from '../test/rows';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -766,6 +768,17 @@ describe('how the wells are drawn (F-475-3)', () => {
       lateralsLook: { label: 'uwi' },
     });
     expect(within(holes).getByRole('radio', { name: 'Operator' })).toBeChecked();
+  });
+
+  it('the chosen label keeps its white on ink in a section switched off (F-502-2c-R1-02)', () => {
+    const css = readFileSync('src/styles/app.css', 'utf8');
+    // The off section's quiet grey reaches every span; the chosen pill's own rule outranks it.
+    expect(css).toMatch(
+      /\.sec\.off \.sec-body :is\(span, li, label\) \{\s*color: var\(--text-quiet\);/,
+    );
+    expect(css).toMatch(
+      /\.sec\.off \.sec-body \.label-pill input:checked \+ span \{\s*background: var\(--action\);\s*color: var\(--action-text\);/,
+    );
   });
 
   it('a press outside the Colour by list closes it', async () => {

@@ -3121,7 +3121,8 @@ p {
   font-weight: 500;
 }
 
-.label-pill input:checked + span {
+.label-pill input:checked + span,
+.sec.off .sec-body .label-pill input:checked + span {
   background: var(--action);
   color: var(--action-text);
   box-shadow: none;

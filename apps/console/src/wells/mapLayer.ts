@@ -121,8 +121,15 @@ export const SHADE_LAYER = 'wells-shade';
 export const WELLS_LABELS = 'wells-labels';
 export const LEGS_SURFACE_LABELS = 'wells-legs-surface-labels';
 export const LEGS_LINE_LABELS = 'wells-legs-line-labels';
+/** The picked well's labels along its legs, over every other label (F-502-2c-D1-01). */
+export const PICKED_LINE_LABELS = 'wells-legs-picked-line-labels';
 /** Bottom first, as they are added. */
-export const WELLS_LABEL_LAYERS = [LEGS_LINE_LABELS, LEGS_SURFACE_LABELS, WELLS_LABELS] as const;
+export const WELLS_LABEL_LAYERS = [
+  LEGS_LINE_LABELS,
+  LEGS_SURFACE_LABELS,
+  WELLS_LABELS,
+  PICKED_LINE_LABELS,
+] as const;
 
 /** The layer the layers drawn under the wells go under: the shading, else the dots (F-475-4-D1-02). */
 export function wellsAnchor(map: { getLayer(id: string): unknown }): string | undefined {
@@ -513,8 +520,9 @@ const LABEL_PAINT = {
 
 /**
  * The labels' layers, over every other layer of the wells; hidden until a label is chosen. Mapbox
- * places the top layer's labels first, so the surface holes' labels are above the laterals' and win
- * a collision with them, and in each layer the picked well's label comes first (F-502-2c-D1-01).
+ * places the top layer's labels first: the picked well's lateral label, in a layer of its own, then
+ * the surface holes' labels, then the other laterals'; in each, the picked well's comes first
+ * (F-502-2c-D1-01).
  */
 function addLabelLayers(map: WellsMap): void {
   if (!map.getLayer(LEGS_LINE_LABELS))
@@ -523,7 +531,7 @@ function addLabelLayers(map: WellsMap): void {
       type: 'symbol',
       source: WELLS_LEGS_SOURCE,
       minzoom: LABELS_FROM,
-      filter: ['any', role('path'), role('planned')],
+      filter: lineLabels(null, false),
       layout: { ...LABEL_LAYOUT, 'symbol-placement': 'line', 'text-field': '' },
       paint: LABEL_PAINT,
     });
@@ -546,6 +554,23 @@ function addLabelLayers(map: WellsMap): void {
       layout: { ...POINT_LABEL_LAYOUT, 'text-field': '' },
       paint: LABEL_PAINT,
     });
+  if (!map.getLayer(PICKED_LINE_LABELS))
+    map.addLayer({
+      id: PICKED_LINE_LABELS,
+      type: 'symbol',
+      source: WELLS_LEGS_SOURCE,
+      minzoom: LABELS_FROM,
+      filter: lineLabels(null, true),
+      layout: { ...LABEL_LAYOUT, 'symbol-placement': 'line', 'text-field': '' },
+      paint: LABEL_PAINT,
+    });
+}
+
+/** A leg's lines; with a well picked, its own (`mine`) or every other well's. */
+function lineLabels(picked: string | null, mine: boolean): unknown {
+  const lines = ['any', role('path'), role('planned')];
+  if (picked === null) return mine ? NONE_LIT : lines;
+  return ['all', lines, [mine ? '==' : '!=', ['get', 'uwi'], picked]];
 }
 
 /**
@@ -567,6 +592,11 @@ function paintLabels(map: WellsMap, display: WellsDisplay, picked: string | null
   set(WELLS_LABELS, !display.laterals && display.holes, holes);
   set(LEGS_SURFACE_LABELS, display.laterals && display.holes, holes);
   set(LEGS_LINE_LABELS, display.laterals, lat);
+  // The picked well's lateral label stands in its own layer, over the surface holes' labels, so
+  // no other well's label takes its place (F-502-2c-D1-01); the others' layer leaves it out.
+  set(PICKED_LINE_LABELS, display.laterals, lat);
+  map.setFilter(LEGS_LINE_LABELS, lineLabels(picked, false));
+  map.setFilter(PICKED_LINE_LABELS, lineLabels(picked, true));
 }
 
 function addLegLayers(map: WellsMap, picked: string | null): void {
