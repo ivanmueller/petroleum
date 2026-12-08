@@ -50,6 +50,16 @@ export interface SizeRange {
 
 export const HOLE_SIZES: SizeRange = { min: 3, max: 14 };
 export const LINE_WIDTHS: SizeRange = { min: 1, max: 6 };
+/**
+ * A symbol's fixed size, its widest ink (F-510-3b-D1-02): below 12 px the ring's stroke, a source's
+ * centre and the gap between them fall under a pixel, and the shapes that tell the symbols apart are
+ * lost; Auto draws about 16 px.
+ */
+export const SYMBOL_SIZES: SizeRange = { min: 12, max: 24 };
+
+/** The size range a look takes: a symbol's own, else its section's. */
+export const sizeRange = (look: Pick<Look, 'colour'>, section: SizeRange): SizeRange =>
+  look.colour === 'symbol' ? SYMBOL_SIZES : section;
 
 export const OPACITY_MIN = 10;
 export const OPACITY_STEP = 5;

@@ -15,7 +15,13 @@ import {
 } from '../styles/tokens';
 import { LABEL_PROPERTY, labelFields, labelText, type LabelFields } from './labels';
 import { legFeatures } from './legs';
-import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour, type Look } from './look';
+import {
+  DEFAULT_HOLES_LOOK,
+  DEFAULT_LATERALS_LOOK,
+  SYMBOL_SIZES,
+  oneColour,
+  type Look,
+} from './look';
 import {
   MARK_PIXEL_RATIO,
   MARKS,
@@ -474,7 +480,11 @@ function addMarkImages(map: WellsMap, look: Look, backdrop: Backdrop): void {
  */
 export function markSize(look: Look, picked: string | null): unknown {
   if (look.auto) return iconSize(picked);
-  const n = look.size / (look.colour === 'symbol' ? SYMBOL_EXTENT : MARK_DISC);
+  const { min, max } = SYMBOL_SIZES;
+  const n =
+    look.colour === 'symbol'
+      ? Math.min(max, Math.max(min, look.size)) / SYMBOL_EXTENT
+      : look.size / MARK_DISC;
   return pickedOr(picked, n * PICKED_SIZE, n);
 }
 

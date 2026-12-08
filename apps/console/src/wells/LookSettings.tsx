@@ -16,6 +16,7 @@ import {
   OPACITY_STEP,
   SWATCH_KEYS,
   clampLook,
+  sizeRange,
   type ColourBy,
   type Look,
   type SizeRange,
@@ -73,10 +74,13 @@ export function LookSettings({
   keyOnly?: boolean;
 }) {
   const set = (p: Partial<Look>) => {
-    onLook(clampLook({ ...look, ...p }, range, fallback, colours));
+    const next = { ...look, ...p };
+    // A symbol takes its own size range (F-510-3b-D1-02); the size is clamped to the one it ends in.
+    onLook(clampLook(next, sizeRange(next, range), fallback, colours));
   };
   const lower = title.toLowerCase();
   const symbols = colours.includes('symbol');
+  const sizes = sizeRange(look, range);
   const idBase = useId();
   const counts = wells ? new Map(statusCounts(wells).map((c) => [c.status, c.count])) : null;
   return (
@@ -172,10 +176,10 @@ export function LookSettings({
           type="range"
           aria-label={sizeName}
           aria-valuetext={look.auto ? 'Auto' : `${String(look.size)} px`}
-          min={range.min}
-          max={range.max}
+          min={sizes.min}
+          max={sizes.max}
           step={1}
-          value={look.size}
+          value={Math.min(sizes.max, Math.max(sizes.min, look.size))}
           disabled={look.auto}
           onChange={(e) => {
             set({ size: Number(e.target.value) });

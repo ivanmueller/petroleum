@@ -12,7 +12,9 @@ import {
   LABELS,
   LATERAL_COLOURS,
   LINE_WIDTHS,
+  SYMBOL_SIZES,
   clampLook,
+  sizeRange,
   sameLook,
   type Look,
 } from './look';
@@ -294,6 +296,13 @@ describe('the Symbol look (F-510-3b)', () => {
     const asked: Look = { ...DEFAULT_LATERALS_LOOK, colour: 'symbol' };
     expect(clampLook(asked, LINE_WIDTHS, DEFAULT_LATERALS_LOOK).colour).toBe('status');
     expect(clampLook(asked, HOLE_SIZES, DEFAULT_HOLES_LOOK, HOLE_COLOURS).colour).toBe('symbol');
+    // A symbol has its own size range; Status and One colour keep the section's (F-510-3b-D1-02).
+    expect(sizeRange(DEFAULT_HOLES_LOOK, HOLE_SIZES)).toBe(SYMBOL_SIZES);
+    expect(sizeRange(STATUS, HOLE_SIZES)).toBe(HOLE_SIZES);
+    const small = { ...DEFAULT_HOLES_LOOK, auto: false, size: 3 };
+    expect(
+      clampLook(small, sizeRange(small, HOLE_SIZES), DEFAULT_HOLES_LOOK, HOLE_COLOURS).size,
+    ).toBe(SYMBOL_SIZES.min);
     const odd = { ...DEFAULT_HOLES_LOOK, colour: 'odd' } as unknown as Look;
     expect(clampLook(odd, HOLE_SIZES, DEFAULT_HOLES_LOOK, HOLE_COLOURS).colour).toBe('symbol');
   });
@@ -327,9 +336,12 @@ describe('the Symbol look (F-510-3b)', () => {
 
   it('a fixed size is the symbol’s widest ink; with the laterals on, the surface hole’s dot is by status', () => {
     const h = new FakeHost();
-    const look: Look = { ...DEFAULT_HOLES_LOOK, auto: false, size: 9 };
+    const look: Look = { ...DEFAULT_HOLES_LOOK, auto: false, size: 16 };
     drawWells(h.gl, FLUID, null, { ...BASE, holesLook: look });
-    expect(layout(h, WELLS_LAYER)['icon-size']).toBe(9 / SYMBOL_EXTENT);
+    expect(layout(h, WELLS_LAYER)['icon-size']).toBe(16 / SYMBOL_EXTENT);
+    // Never below the symbols' own least size, whatever the look holds (F-510-3b-D1-02).
+    drawWells(h.gl, FLUID, null, { ...BASE, holesLook: { ...look, size: 3 } });
+    expect(layout(h, WELLS_LAYER)['icon-size']).toBe(SYMBOL_SIZES.min / SYMBOL_EXTENT);
     drawWells(h.gl, FLUID, null, { ...BASE, laterals: true });
     const colour = paint(h, LEGS_SURFACE)['circle-color'];
     expect(Array.isArray(colour) && colour[0] === 'match').toBe(true);
@@ -355,5 +367,11 @@ describe('the Symbol look (F-510-3b)', () => {
     expect(sameWays(BASE, off)).toBe(false);
     expect(sameWays({ ...BASE, holesLook: STATUS }, byStatus)).toBe(true);
     expect(sameWays(off, { ...off, hiddenSymbols: ['unclassified', 'oil'] })).toBe(true);
+    // Symbol to Status and back with Oil off, the map not moved (F-510-3b-D1-01): each is a redraw,
+    // and the marks follow.
+    expect(sameWays(off, byStatus)).toBe(false);
+    expect(sameWays(byStatus, off)).toBe(false);
+    drawWells(h.gl, FLUID, null, off);
+    expect(props(h).map((p) => p.uwi)).toEqual(['g']);
   });
 });
