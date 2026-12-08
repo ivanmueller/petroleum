@@ -2,7 +2,7 @@
 // and operator. Every count is taken over the wells of the answer held, and withheld while there
 // is none (F-456-6-D1-03); the filters stay editable all the same. Nothing here asks for anything.
 
-import type { St37StatusClass } from '@grain/domain';
+import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS, type St37StatusClass } from '@grain/domain';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { WellRow } from './answer';
@@ -15,7 +15,6 @@ import {
   dateWords,
   emptyFilter,
   fieldName,
-  filterText,
   isEmpty,
   isOff,
   albertaToday,
@@ -36,6 +35,7 @@ import {
 import type { LimitFilter } from '../formations/limit';
 import { count } from './format';
 import { StatusMark, wellsDate } from './legendParts';
+import { statusCounts } from './counts';
 import type { WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
@@ -45,14 +45,6 @@ export type Page = 'layer' | 'add' | FilterKind;
 export const NOT_READY = 'Counts show once the wells in view have loaded.';
 export const CUT = 'Not every well in view is shown; counts are of the wells received.';
 
-function Chevron() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-      <path d="m3.5 2 3 3-3 3" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
 export function EditLayer({
   state,
   madeUp,
@@ -60,7 +52,6 @@ export function EditLayer({
   limit = null,
   onFilters,
   onClose,
-  onNotBuilt,
   today = albertaToday(),
   layerOperators,
   display,
@@ -85,7 +76,6 @@ export function EditLayer({
   limit?: LimitFilter | null;
   onFilters: (next: WellFilter[]) => void;
   onClose: () => void;
-  onNotBuilt: (text: string) => void;
   /** The workspace's date, for the presets and their counts (F-499-1-D1-01). */
   today?: string | undefined;
   /** Every operator of the whole layer, offered at 0 where the view holds none of its wells. */
@@ -95,6 +85,8 @@ export function EditLayer({
   onDisplay: (next: WellsDisplay) => void;
 }) {
   const [page, setPage] = useState<Page>(startPage);
+  // The sections' folds, the editor's own (F-502-2a): open as on the board.
+  const [open, setOpen] = useState({ holes: true, laterals: true, zoom: false });
   const heading = useRef<HTMLHeadingElement>(null);
   // A page left because its filter went elsewhere (its row in the column) does not take the focus
   // from where that removal put it (F-502-1-D1-05).
@@ -181,124 +173,75 @@ export function EditLayer({
       <div className="fly-body">
         {page === 'layer' && (
           <>
-            <div className="fly-setting">
-              <span className="small quiet" id="show-as-label">
-                Show on the map as
-              </span>
-              <div role="group" aria-labelledby="show-as-label" className="seg">
-                {(['dots', 'legs'] as const).map((way) => (
-                  <button
-                    key={way}
-                    type="button"
-                    aria-pressed={display.showAs === way}
-                    onClick={() => {
-                      if (display.showAs !== way) onDisplay({ ...display, showAs: way });
-                    }}
-                  >
-                    {way === 'dots' ? 'Dots' : 'Legs'}
-                  </button>
-                ))}
-              </div>
-              <span className="small quiet">
-                {display.showAs === 'dots'
-                  ? 'One dot at each well’s surface hole.'
-                  : 'Each leg’s line from the zoom where it can be seen, a dot at its surface hole.'}
-              </span>
-            </div>
-            <div className="fly-setting fly-switch-row">
-              <span className="fly-switch-text">
-                <span>Shading when zoomed out</span>
-                <span className="small quiet">
-                  {display.shade
-                    ? 'Zoomed out, a soft shading where wells are dense. It gives way to the wells as you zoom in.'
-                    : 'Zoomed out, each well stays a small dot.'}
-                </span>
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={display.shade}
-                aria-label="Shading when zoomed out"
-                className="switch"
-                onClick={() => {
-                  onDisplay({ ...display, shade: !display.shade });
-                }}
-              >
-                <span className="track">
-                  <span className="knob" />
-                </span>
-              </button>
-            </div>
-            {display.showAs === 'legs' && (
-              <div className="fly-setting fly-switch-row">
-                <span className="fly-switch-text">
-                  <span>Planned lines</span>
-                  <span className="small quiet">
-                    Dashed, from the surface hole to the planned bottom hole, where a well has no
-                    drilled path.
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={display.planned}
-                  aria-label="Planned lines"
-                  className="switch"
-                  onClick={() => {
+            <Section
+              title="Surface holes"
+              hint={display.holes ? 'Status' : 'Hidden'}
+              open={open.holes}
+              onFold={() => {
+                setOpen({ ...open, holes: !open.holes });
+              }}
+              on={display.holes}
+              switchName={display.holes ? 'Hide the surface holes' : 'Show the surface holes'}
+              onSwitch={() => {
+                onDisplay({ ...display, holes: !display.holes });
+              }}
+            >
+              <ColourByStatus wells={ready ? wells : null} status={status} />
+            </Section>
+            <Section
+              title="Laterals"
+              hint={display.laterals ? 'Status' : 'Hidden'}
+              open={open.laterals}
+              onFold={() => {
+                setOpen({ ...open, laterals: !open.laterals });
+              }}
+              on={display.laterals}
+              switchName={display.laterals ? 'Hide the laterals' : 'Show the laterals'}
+              onSwitch={() => {
+                onDisplay({ ...display, laterals: !display.laterals });
+              }}
+            >
+              <ColourByStatus wells={null} status={null} />
+              <label className="fly-check sec-check">
+                <input
+                  type="checkbox"
+                  checked={display.planned}
+                  onChange={() => {
                     onDisplay({ ...display, planned: !display.planned });
                   }}
-                >
-                  <span className="track">
-                    <span className="knob" />
+                />
+                <span className="fly-switch-text">
+                  <span>Planned legs, dashed</span>
+                  <span className="small quiet">
+                    A licensed well not yet drilled shows where it is planned to end.
                   </span>
-                </button>
-              </div>
-            )}
-            <div className="fly-rows">
-              {filters.map((f) => (
-                <button
-                  key={f.kind}
-                  type="button"
-                  className="fly-row"
-                  onClick={() => {
-                    setPage(f.kind);
-                  }}
-                >
-                  <span className="fly-row-text">
-                    <span className="small quiet">{fieldName(f.kind)}</span>
-                    <span className="fly-row-value">
-                      {isOff(f) ? `Off · ${filterText(f)}` : filterText(f)}
-                    </span>
-                  </span>
-                  <Chevron />
-                </button>
-              ))}
-              <button
-                type="button"
-                className="fly-row"
-                onClick={() => {
-                  onNotBuilt('Choosing a colour is not built yet.');
-                }}
-              >
-                <span className="fly-row-text">
-                  <span className="small quiet">Colour</span>
-                  <span className="fly-row-value">By status</span>
                 </span>
-                <Chevron />
-              </button>
-              <button
-                type="button"
-                className="fly-add"
-                onClick={() => {
-                  setPage('add');
-                }}
-              >
-                <svg width="11" height="11" viewBox="0 0 14 14" aria-hidden="true">
-                  <path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="1.7" />
-                </svg>
-                Add a filter
-              </button>
-            </div>
+              </label>
+            </Section>
+            <Section
+              title="Zoomed out"
+              hint="Shading"
+              open={open.zoom}
+              onFold={() => {
+                setOpen({ ...open, zoom: !open.zoom });
+              }}
+            >
+              <label className="fly-check sec-check">
+                <input
+                  type="checkbox"
+                  checked={display.shade}
+                  onChange={() => {
+                    onDisplay({ ...display, shade: !display.shade });
+                  }}
+                />
+                <span className="fly-switch-text">
+                  <span>Shade where wells are dense</span>
+                  <span className="small quiet">
+                    When zoomed out, the dots give way to shading.
+                  </span>
+                </span>
+              </label>
+            </Section>
           </>
         )}
 
@@ -377,10 +320,111 @@ export function EditLayer({
         )}
         {/* The date and the made-up label stay beside every count (F-456-6-R1-02). */}
         {state.phase === 'ready' && page !== 'add' && (
-          <span className="small quiet">{wellsDate(state, madeUp)}</span>
+          <span className={page === 'layer' ? 'small quiet sec-date' : 'small quiet'}>
+            {wellsDate(state, madeUp)}
+          </span>
         )}
       </div>
     </section>
+  );
+}
+
+/** A section of the layer's page (F-502-2a; the board's): a fold, its title and hint, its switch. */
+function Section({
+  title,
+  hint,
+  open,
+  onFold,
+  on,
+  switchName,
+  onSwitch,
+  children,
+}: {
+  title: string;
+  hint: string;
+  open: boolean;
+  onFold: () => void;
+  /** Its switch's state; a section without one is always on. */
+  on?: boolean;
+  switchName?: string;
+  onSwitch?: () => void;
+  children: ReactNode;
+}) {
+  const body = `sec-body-${title.toLowerCase().replace(/\s+/g, '-')}`;
+  return (
+    <div className={on === false ? 'sec off' : 'sec'}>
+      <div className="sec-head">
+        <button
+          type="button"
+          className="sec-fold"
+          aria-expanded={open}
+          aria-controls={open ? body : undefined}
+          onClick={onFold}
+        >
+          <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M3 1.5 7.5 5 3 8.5z" fill="currentColor" />
+          </svg>
+          <span className="sec-title">{title}</span>
+          <span className="small quiet sec-hint">{hint}</span>
+        </button>
+        {on !== undefined && onSwitch && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            aria-label={switchName}
+            title={switchName}
+            className="switch"
+            onClick={onSwitch}
+          >
+            <span className="track">
+              <span className="knob" />
+            </span>
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="sec-body" id={body}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Colour by": Status, the only choice until F-502-2b, and, where `wells` is given, its key: each
+ * of the seven statuses with its mark and its count among the wells in view the filters let through,
+ * the legend's figures. `status` is the editor's line when there are no counts or not all of them.
+ */
+function ColourByStatus({
+  wells,
+  status,
+}: {
+  wells: readonly WellRow[] | null;
+  status: string | null;
+}) {
+  const counts = wells ? new Map(statusCounts(wells).map((c) => [c.status, c.count])) : null;
+  return (
+    <div className="sec-setting">
+      <span className="small quiet">Colour by</span>
+      <span>Status</span>
+      {(wells !== null || status !== null) && (
+        <>
+          <ul className="legend-rows" aria-label="Wells by status, in view">
+            {ST37_STATUS_CLASSES.map((s) => (
+              <li key={s}>
+                <StatusMark status={s} />
+                <span>{ST37_STATUS_LABELS[s]}</span>
+                <span className="num quiet">{counts ? count(counts.get(s) ?? 0) : ''}</span>
+              </li>
+            ))}
+          </ul>
+          {status && <span className="small quiet">{status}</span>}
+          <span className="small quiet">The status colours keep their meaning on every layer.</span>
+        </>
+      )}
+    </div>
   );
 }
 

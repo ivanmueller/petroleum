@@ -127,17 +127,24 @@ export const DETAIL_FULL = 7.8;
 /** The zoom from which the leg under the pointer is lit (the old map's). */
 export const HOVER_FROM = 8;
 
-export type ShowAs = 'dots' | 'legs';
-
-/** How the wells are drawn: a setting of the layer, kept with the workspace. */
+/** How the wells are drawn: a setting of the layer, kept with the workspace (F-502-2a). */
 export interface WellsDisplay {
-  showAs: ShowAs;
+  /** Surface holes: a mark at each well's surface hole. */
+  holes: boolean;
+  /** Laterals: each leg's line, from the zoom where it can be seen, with its bottom hole. */
+  laterals: boolean;
+  /** Planned legs, dashed, with the laterals. */
   planned: boolean;
-  /** The shading when zoomed out (F-475-4), with Dots and with Legs. */
+  /** The shading when zoomed out (F-475-4), whatever else is on. */
   shade: boolean;
 }
 
-export const DEFAULT_DISPLAY: WellsDisplay = { showAs: 'dots', planned: true, shade: true };
+export const DEFAULT_DISPLAY: WellsDisplay = {
+  holes: true,
+  laterals: false,
+  planned: true,
+  shade: true,
+};
 
 /** The base map under the wells, which chooses the shading's colour (not a saved setting). */
 export type Backdrop = 'light' | 'satellite';
@@ -440,8 +447,10 @@ export function drawWells(
   }
   if (!map.hasImage(SQUARE_IMAGE_ID))
     map.addImage(SQUARE_IMAGE_ID, SQUARE, { pixelRatio: MARK_PIXEL_RATIO });
-  const legs = display.showAs === 'legs';
-  const data = toFeatures(legs ? [] : wells);
+  // With the laterals, the legs' own layers draw the surface holes too (as circles, under the
+  // lines' ends); without them, the marks do (F-502-2a).
+  const legs = display.laterals;
+  const data = toFeatures(legs || !display.holes ? [] : wells);
   const source = map.getSource(WELLS_SOURCE) as { setData(d: FeatureCollection): void } | undefined;
   if (source) source.setData(data);
   else map.addSource(WELLS_SOURCE, { type: 'geojson', data });
@@ -502,9 +511,13 @@ export function drawWells(
     });
   else map.setLayoutProperty(WELLS_LAYER, 'icon-size', iconSize(picked));
   addLegLayers(map, picked);
-  for (const id of [LEGS_LINE, LEGS_PLANNED, LEGS_BOTTOM, LEGS_SURFACE])
+  for (const id of [LEGS_LINE, LEGS_PLANNED, LEGS_BOTTOM])
     map.setLayoutProperty(id, 'visibility', legs ? 'visible' : 'none');
-  map.setLayoutProperty(WELLS_LAYER, 'visibility', legs ? 'none' : 'visible');
+  map.setLayoutProperty(LEGS_SURFACE, 'visibility', legs && display.holes ? 'visible' : 'none');
+  // The lit surface hole follows its base layer: a lateral under the pointer never brings back a
+  // surface hole the switch hides (F-502-2a-D1-01).
+  map.setLayoutProperty(HOVER_SURFACE, 'visibility', display.holes ? 'visible' : 'none');
+  map.setLayoutProperty(WELLS_LAYER, 'visibility', !legs && display.holes ? 'visible' : 'none');
   map.setLayoutProperty(SHADE_LAYER, 'visibility', display.shade ? 'visible' : 'none');
   map.setPaintProperty(SHADE_LAYER, 'heatmap-color', heatColour(backdrop));
   const opacity = markOpacity(display.shade, picked);

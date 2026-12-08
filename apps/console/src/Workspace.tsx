@@ -192,7 +192,16 @@ export function Workspace({
   // The Wells layer and its filters (F-456-6), the Pipelines layer (F-456-10) and the Land sales
   // layer (F-456-11): every one off in a new workspace, the page's first included (F-468; the
   // owner, 2026-12-05), so none asks for anything until the person switches it on.
-  const { wellsOn, filters, pipesOn, salesOn, wellsShowAs, wellsPlanned, wellsShade } = ws;
+  const {
+    wellsOn,
+    filters,
+    pipesOn,
+    salesOn,
+    wellsHoles,
+    wellsLaterals,
+    wellsPlanned,
+    wellsShade,
+  } = ws;
   const { formsOn, formsShown, formsZones, formsLimit, column } = ws;
   const setColumn = layer('column');
   // What the map draws: each layer by its own eye, and by its group's (F-495). The rows keep showing
@@ -216,12 +225,18 @@ export function Workspace({
   const wellsHiddenBy = wellsOn && !wellsDrawn ? (groupOf(column, 'wells')?.name ?? null) : null;
   const formsDrawn = drawn(formsOn, 'forms');
   const display = useMemo(
-    () => ({ showAs: wellsShowAs, planned: wellsPlanned, shade: wellsShade }),
-    [wellsShowAs, wellsPlanned, wellsShade],
+    () => ({
+      holes: wellsHoles,
+      laterals: wellsLaterals,
+      planned: wellsPlanned,
+      shade: wellsShade,
+    }),
+    [wellsHoles, wellsLaterals, wellsPlanned, wellsShade],
   );
   const setWellsOn = layer('wellsOn');
   const setFilters = layer('filters');
-  const setShowAs = layer('wellsShowAs');
+  const setHoles = layer('wellsHoles');
+  const setLaterals = layer('wellsLaterals');
   const setPlanned = layer('wellsPlanned');
   const setShade = layer('wellsShade');
   const setPipesOn = layer('pipesOn');
@@ -716,7 +731,8 @@ export function Workspace({
             onFilters={setFilters}
             display={display}
             onDisplay={(next) => {
-              setShowAs(next.showAs);
+              setHoles(next.holes);
+              setLaterals(next.laterals);
               setPlanned(next.planned);
               setShade(next.shade);
             }}

@@ -209,7 +209,7 @@ describe('the layers column’s groups (F-495)', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
     await userEvent.click(within(column()).getByRole('button', { name: 'Group 1' }));
     expect(within(column()).queryByRole('button', { name: 'More for Wells' })).toBeNull();
-    screen.getByRole('button', { name: 'Dots' }).focus();
+    screen.getByRole('switch', { name: 'Hide the surface holes' }).focus();
     await userEvent.keyboard('{Escape}');
     expect(within(column()).getByRole('button', { name: 'Group 1' })).toHaveFocus();
   });
