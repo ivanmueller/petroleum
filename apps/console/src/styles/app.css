@@ -1483,6 +1483,187 @@ p {
   }
 }
 
+/* The Wells layer's filters as a tree under its row (F-502-1; the board "The layer's editor,
+   version 2"): a filter's row with its fold, its name and summary, its menu and its eye; under
+   Status and Operator, their choices, ticked where they stand. */
+.layer-row.has-fold {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
+.layer-row.has-fold .layer-name {
+  padding-left: 2px;
+}
+
+.tree-fold {
+  width: 20px;
+  height: 24px;
+  color: var(--text-quiet);
+}
+
+.tree-fold[aria-expanded] {
+  background: transparent;
+}
+
+.tree-fold:hover {
+  color: var(--text);
+}
+
+.tree-chevron {
+  transition: transform 0.12s;
+}
+
+.tree-chevron.open {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-chevron {
+    transition: none;
+  }
+}
+
+.layer-slot > .filter-tree {
+  grid-column: 1 / -1;
+  padding-bottom: 4px;
+}
+
+.tree-row {
+  display: grid;
+  align-items: center;
+  min-height: 32px;
+  padding-right: 6px;
+}
+
+.tree-filter {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding-left: 30px;
+}
+
+.tree-filter.off .tree-title {
+  color: var(--text-quiet);
+}
+
+.tree-choice {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  padding-left: 54px;
+}
+
+.tree-add,
+.tree-more {
+  padding-left: 50px;
+}
+
+.tree-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 6px 6px 54px;
+}
+
+/* A row's name picks the row (F-502-1): a plain button, no box of its own. */
+.select-name {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.tree-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+}
+
+.tree-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-filter .tree-title {
+  font-weight: 600;
+}
+
+.tree-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-choice-name .num {
+  margin-left: auto;
+}
+
+.tree-add-button,
+.tree-more-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-quiet);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tree-add-button:hover,
+.tree-more-button:hover {
+  color: var(--text);
+  background: var(--tint);
+}
+
+.tree-row .eye,
+.tree-row .eye[aria-pressed] {
+  background: transparent;
+}
+
+.tree-row .eye:hover {
+  background: var(--tint);
+}
+
+.tree-row .hv {
+  opacity: 0;
+}
+
+.tree-row:hover .hv,
+.tree-row:focus-within .hv,
+.tree-row .hv[aria-pressed='false'],
+.tree-row .hv[aria-expanded='true'] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tree-row .hv {
+    opacity: 1;
+  }
+}
+
+/* The row picked, in blue, and every row under it in a paler blue, as Figma's layers (the owner,
+   2026-12-08: no edge). The selection's own tokens, never a data or a status colour. */
+.layer-slot.selected,
+.layer-slot.selected:hover,
+.tree-row.selected,
+.tree-row.selected:hover {
+  background: var(--selected-row);
+}
+
+.tree-row.selected-inner,
+.layer-slot.selected > .filter-tree,
+.layer-slot.selected .tree-row:not(.selected) {
+  background: var(--selected-row-inner);
+}
+
 .eye {
   color: var(--text-quiet);
 }

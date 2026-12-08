@@ -6,6 +6,7 @@
 import { useRef } from 'react';
 
 import { day, dayOf } from '../wells/format';
+import { SelectName } from '../layers/selection';
 import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
 import type { LandSalesSourceMeta } from './answer';
@@ -80,13 +81,13 @@ export function LandSalesRow({
               : 'Loading';
   return (
     <div className="layer-row">
-      <div className="layer-name">
+      <SelectName path={['sales']} className="layer-name">
         <ParcelSwatch />
         <span className="layer-text">
           <span>Land sales</span>
           <span className="small quiet num">{sub}</span>
         </span>
-      </div>
+      </SelectName>
       <LayerMenu name="Land sales" opener={opener} onNotBuilt={onNotBuilt} />
       <LayerEye name="Land sales" on={on} onToggle={layer.onToggle} />
     </div>

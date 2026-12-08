@@ -41,7 +41,7 @@ import {
 import { coveredAbove } from './layers/pick';
 import type { LayerEvent, LayerHost } from './wells/mapLayer';
 import { useLayerOrder } from './layers/stack';
-import { resolveFilters, setFilter, type AppliedFilter } from './wells/filters';
+import { resolveFilters, setFilter, setFilterOff, type AppliedFilter } from './wells/filters';
 import { useToday } from './wells/useToday';
 import { LayersColumn, MapLegend } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
@@ -655,7 +655,15 @@ export function Workspace({
               onPickOperator={(name) => {
                 // The Wells layer shows that operator's wells only (F-456-6's operator filter), its
                 // other filters kept; switched on if it was off, since the person asked to see them.
-                setFilters((f) => setFilter(f, { kind: 'operator', values: [name] }));
+                // An Operator filter turned off by its eye is turned on with it, in the same change,
+                // so what is said is what is drawn (F-502-1-D1-01; the owner, 2026-12-08).
+                setFilters((f) =>
+                  setFilterOff(
+                    setFilter(f, { kind: 'operator', values: [name] }),
+                    'operator',
+                    false,
+                  ),
+                );
                 // Not in the column, the Wells layer is added to it, at its top, so it has its row
                 // and is drawn (F-481-1); its starting settings keep the filter just set.
                 const added = !inColumn(column, 'wells');

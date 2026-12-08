@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Map workspace: the layer's editor, eyes and a blue selection</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #111111;outline-offset:2px}
+.ib{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;cursor:pointer;flex-shrink:0;padding:0}
+.ib:hover,.hov:hover{background:rgba(17,17,17,.06)}
+.col{background:rgba(255,255,255,.5);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);border-right:1px solid rgba(17,17,17,.08)}
+.lrow,.trow{border-radius:6px}.lrow:hover,.trow:hover{background:rgba(255,255,255,.55)}
+.lrow .hv{opacity:0}.lrow:hover .hv,.lrow:focus-within .hv,.lrow .hv[data-keep="true"]{opacity:1}
+.trow .hv{opacity:0}.trow:hover .hv,.trow:focus-within .hv,.trow .hv[data-keep="true"]{opacity:1}
+@media (hover:none){.lrow .hv,.trow .hv{opacity:1}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+.attached{animation:slidein .18s ease-out}@keyframes slidein{from{transform:translateX(-12px);opacity:0}to{transform:none;opacity:1}}
+.pick{animation:pickin .12s ease-out}@keyframes pickin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.sec + .sec{border-top:1px solid rgba(17,17,17,.08)}
+input[type=range]{accent-color:#111111}
+input[type=range]:disabled{opacity:.45}
+.scroll{scrollbar-width:thin}
+@media (prefers-reduced-motion:reduce){.attached,.pick{animation:none}}
+@media (max-width:760px){.col{width:min(300px,calc(100% - 48px)) !important;background:rgba(255,255,255,.9)}.attached{left:8px !important;right:8px !important;width:auto !important;top:auto !important;height:60% !important;border-radius:12px 12px 0 0 !important}.srch{display:none !important}}
+</style>
+</helmet>
+<div style="position: relative; height: 100vh; min-height: 640px; display: flex; flex-direction: column; background: #F7F7F7; color: #111111; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px">
+
+<header onClick="{{ deselect }}" style="height: 44px; flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 0 12px 0 8px; background: #FFFFFF; border-bottom: 1px solid #E5E5E5">
+<button class="ib" aria-label="Open the menu" title="Open the menu" style="width: 32px; height: 32px; box-sizing: border-box; border: 1px solid #D2D2D2; background: #FFFFFF"><svg width="16" height="16" viewBox="0 0 16 16" fill="#5E5E5E" aria-hidden="true"><rect x="2" y="3" width="12" height="1.5" rx="0.75"></rect><rect x="2" y="7.25" width="12" height="1.5" rx="0.75"></rect><rect x="2" y="11.5" width="12" height="1.5" rx="0.75"></rect></svg></button>
+<svg role="img" aria-label="Petroleum" width="28" height="28" viewBox="0 0 20 20" style="flex-shrink: 0"><rect width="20" height="20" rx="5" fill="#111111"></rect><path d="M10 4.5c2.6 3.2 3.9 5.4 3.9 7.1a3.9 3.9 0 0 1-7.8 0c0-1.7 1.3-3.9 3.9-7.1z" fill="#FFFFFF"></path></svg>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; align-self: stretch">
+<span style="position: relative; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="#111111" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 7 3l4 1.5 4.5-1.5v10L11 14.5 7 13l-4.5 1.5zM7 3v10M11 4.5v10"></path></svg>Example play<span aria-hidden="true" style="position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: #111111"></span></span>
+</div>
+<label class="srch" style="width: 300px; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 6px; background: #F4F4F4; flex-shrink: 1; min-width: 160px">
+<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="m10.5 10.5 3.5 3.5"></path></svg>
+<input aria-label="Search wells, licences, operators and places" placeholder="Search wells, licences, places" style="flex: 1 1 auto; min-width: 0; border: 0; background: transparent"></input>
+</label>
+<span style="font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 999px; background: #F4F4F4; color: #5E5E5E; white-space: nowrap">Made-up records</span>
+<span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 50%; background: #2A2A2A; color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0">OW</span>
+</header>
+
+<div style="position: relative; flex: 1 1 auto; min-height: 0">
+
+<main aria-label="Map" onClick="{{ deselect }}" style="position: absolute; inset: 0; overflow: hidden; background: #EEF0EA">
+<svg aria-hidden="true" viewBox="0 0 1440 860" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%">
+<rect width="1440" height="860" fill="#EEF0EA"></rect>
+<path d="M0 120 C180 90 300 180 420 150 S640 60 760 110 L760 0 L0 0Z" fill="#DFE8D6"></path>
+<path d="M980 560 C1080 520 1200 600 1320 560 L1440 600 L1440 860 L940 860 C960 760 900 640 980 560Z" fill="#DFE8D6"></path>
+<path d="M-20 520 C140 480 260 560 400 520 S620 420 760 470 S1000 600 1160 540 S1360 420 1460 450" fill="none" stroke="#BFD6E5" stroke-width="9" stroke-linecap="round"></path>
+<ellipse cx="1180" cy="200" rx="80" ry="44" fill="#BFD6E5"></ellipse>
+<path d="M0 330 L1440 300" stroke="#FFFFFF" stroke-width="6"></path>
+<path d="M880 860 L960 420 L1440 380 M700 0 C720 260 660 520 740 860" fill="none" stroke="#FFFFFF" stroke-width="3"></path>
+<text x="1140" y="206" font-size="13" font-style="italic" fill="#4F6B80">Example Lake</text>
+<text x="1010" y="292" font-size="14" font-weight="500" fill="#5E5E5E">Alder Creek</text>
+<text x="1200" y="470" font-size="14" font-weight="500" fill="#5E5E5E">Birchview</text>
+</svg>
+<svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none">
+<sc-for list="{{ map.pipes }}" as="p" hint-placeholder-count="6">
+<polyline points="{{ p.points }}" fill="none" stroke="{{ p.colour }}" stroke-width="{{ p.width }}" stroke-opacity="{{ p.opacity }}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+</sc-for>
+<sc-for list="{{ map.legs }}" as="g" hint-placeholder-count="20">
+<line x1="{{ g.x1 }}" y1="{{ g.y1 }}" x2="{{ g.x2 }}" y2="{{ g.y2 }}" stroke="{{ g.colour }}" stroke-width="{{ g.width }}" stroke-opacity="{{ g.opacity }}" stroke-dasharray="{{ g.dash }}" stroke-linecap="round" vector-effect="non-scaling-stroke"></line>
+</sc-for>
+</svg>
+<sc-if value="{{ map.shade }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: 58%; top: 18%; width: 30%; height: 62%; border-radius: 50%; background: radial-gradient(closest-side, rgba(13,6,0,.10), rgba(13,6,0,0)); pointer-events: none"></div>
+</sc-if>
+<sc-for list="{{ map.dots }}" as="d" hint-placeholder-count="40">
+<span aria-hidden="true" style="{{ d.style }}"></span>
+</sc-for>
+<sc-for list="{{ map.labels }}" as="t" hint-placeholder-count="8">
+<span aria-hidden="true" style="{{ t.style }}">{{ t.text }}</span>
+</sc-for>
+<div style="position: absolute; right: 12px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
+<span class="num" style="padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.85); font-size: 12px; color: #2A2A2A">{{ map.count }}</span>
+<span style="font-size: 11px; color: #2A2A2A">© Mapbox © OpenStreetMap</span>
+</div>
+</main>
+
+<aside class="col" aria-label="Layers" style="position: absolute; top: 0; bottom: 0; left: 0; z-index: 20; width: 300px; display: flex; flex-direction: column">
+<div onClick="{{ deselectHere }}" style="height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 16px; border-bottom: 1px solid rgba(17,17,17,.08)">
+<h2 onClick="{{ deselect }}" style="flex: 1 1 auto; margin: 0; font-size: 15px; font-weight: 600">Layers</h2>
+<button class="ib" aria-label="Add a layer or a group" title="Add a layer or a group"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#111111" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M8 5v6M5 8h6"></path></svg></button>
+</div>
+<div class="scroll" onClick="{{ deselectHere }}" style="flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: 12px">
+<p class="sr" aria-live="polite">{{ said }}</p>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="12">
+
+<sc-if value="{{ r.isLayer }}" hint-placeholder-val="{{ true }}">
+<div class="lrow" style="{{ r.box }}">
+<div style="display: grid; grid-template-columns: 24px 1fr auto auto; align-items: center; min-height: 48px; padding-right: 4px">
+<sc-if value="{{ r.canFold }}" hint-placeholder-val="{{ true }}">
+<button class="ib" aria-label="{{ r.foldLabel }}" aria-expanded="{{ r.open }}" onClick="{{ r.fold }}" style="width: 22px; height: 28px; margin-left: 2px"><svg width="10" height="10" viewBox="0 0 10 10" fill="#3A3A3A" aria-hidden="true" style="{{ r.chev }}"><path d="M3 1.5 7.5 5 3 8.5z"></path></svg></button>
+</sc-if>
+<sc-if value="{{ r.noFold }}" hint-placeholder-val="{{ false }}"><span></span></sc-if>
+<button aria-pressed="{{ r.selected }}" onClick="{{ r.select }}" style="min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 4px; border: 0; background: transparent; cursor: pointer; text-align: left">
+<span style="{{ r.swatch }}"></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="{{ r.nameStyle }}">{{ r.name }}</span><span class="num" style="font-size: 12px; color: #5E5E5E; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ r.sub }}</span><span style="font-size: 12px; color: #5E5E5E; white-space: nowrap">{{ r.date }}</span></span>
+</button>
+<button class="ib hv" data-keep="{{ r.menuOpen }}" aria-label="{{ r.moreLabel }}" title="{{ r.moreLabel }}" aria-haspopup="menu" aria-expanded="{{ r.menuOpen }}" onClick="{{ r.toggleMenu }}" style="{{ r.moreStyle }}"><svg width="14" height="14" viewBox="0 0 14 14" fill="#5E5E5E" aria-hidden="true"><circle cx="7" cy="2.5" r="1.3"></circle><circle cx="7" cy="7" r="1.3"></circle><circle cx="7" cy="11.5" r="1.3"></circle></svg></button>
+<button class="ib hv" data-keep="{{ r.off }}" aria-pressed="{{ r.on }}" aria-label="{{ r.eyeLabel }}" title="{{ r.eyeLabel }}" onClick="{{ r.toggle }}"><sc-if value="{{ r.on }}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="2"></circle></svg></sc-if><sc-if value="{{ r.off }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 3.7A6.7 6.7 0 0 1 8 3.5c4 0 6.5 4.5 6.5 4.5a12 12 0 0 1-1.6 2.1M4.2 4.9C2.5 6.1 1.5 8 1.5 8S4 12.5 8 12.5c1.3 0 2.4-.4 3.3-1M6.6 6.6a2 2 0 0 0 2.8 2.8M2 2l12 12"></path></svg></sc-if></button>
+</div>
+<sc-if value="{{ r.menuOpen }}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="{{ r.moreLabel }}" style="position: absolute; right: 6px; top: calc(100% - 4px); z-index: 30; width: 210px; display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: #FFFFFF; box-shadow: 0 8px 24px rgba(17,17,17,.16), 0 0 0 1px rgba(17,17,17,.08)">
+<sc-for list="{{ r.menuItems }}" as="m" hint-placeholder-count="4">
+<button role="menuitem" class="hov" onClick="{{ m.act }}" style="{{ m.style }}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="{{ m.iconColour }}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ m.icon }}"></path></svg><span>{{ m.name }}</span></button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ r.isFilter }}" hint-placeholder-val="{{ false }}">
+<div class="trow" style="{{ r.box }}">
+<button class="ib" aria-label="{{ r.foldLabel }}" aria-expanded="{{ r.open }}" onClick="{{ r.fold }}" style="width: 20px; height: 28px"><svg width="9" height="9" viewBox="0 0 10 10" fill="#3A3A3A" aria-hidden="true" style="{{ r.chev }}"><path d="M3 1.5 7.5 5 3 8.5z"></path></svg></button>
+<button aria-pressed="{{ r.selected }}" onClick="{{ r.select }}" style="flex: 1 1 auto; min-width: 0; min-height: 40px; display: flex; flex-direction: column; justify-content: center; padding: 2px 4px; border: 0; background: transparent; cursor: pointer; text-align: left"><span style="{{ r.nameStyle }}">{{ r.name }}</span><span class="num" style="font-size: 12px; color: #5E5E5E; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%">{{ r.sub }}</span></button>
+<button class="ib hv" data-keep="{{ r.menuOpen }}" aria-label="{{ r.moreLabel }}" title="{{ r.moreLabel }}" aria-haspopup="menu" aria-expanded="{{ r.menuOpen }}" onClick="{{ r.toggleMenu }}" style="{{ r.moreStyle }}"><svg width="14" height="14" viewBox="0 0 14 14" fill="#5E5E5E" aria-hidden="true"><circle cx="7" cy="2.5" r="1.3"></circle><circle cx="7" cy="7" r="1.3"></circle><circle cx="7" cy="11.5" r="1.3"></circle></svg></button>
+<button class="ib hv" data-keep="{{ r.off }}" aria-pressed="{{ r.on }}" aria-label="{{ r.eyeLabel }}" title="{{ r.eyeLabel }}" onClick="{{ r.toggle }}"><sc-if value="{{ r.on }}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="2"></circle></svg></sc-if><sc-if value="{{ r.off }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 3.7A6.7 6.7 0 0 1 8 3.5c4 0 6.5 4.5 6.5 4.5a12 12 0 0 1-1.6 2.1M4.2 4.9C2.5 6.1 1.5 8 1.5 8S4 12.5 8 12.5c1.3 0 2.4-.4 3.3-1M6.6 6.6a2 2 0 0 0 2.8 2.8M2 2l12 12"></path></svg></sc-if></button>
+<sc-if value="{{ r.menuOpen }}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="{{ r.moreLabel }}" style="position: absolute; right: 6px; top: calc(100% - 4px); z-index: 30; width: 210px; display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: #FFFFFF; box-shadow: 0 8px 24px rgba(17,17,17,.16), 0 0 0 1px rgba(17,17,17,.08)">
+<sc-for list="{{ r.menuItems }}" as="m" hint-placeholder-count="4">
+<button role="menuitem" class="hov" onClick="{{ m.act }}" style="{{ m.style }}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="{{ m.iconColour }}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ m.icon }}"></path></svg><span>{{ m.name }}</span></button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ r.isGroup }}" hint-placeholder-val="{{ false }}">
+<div class="trow" style="{{ r.box }}">
+<button class="ib" aria-label="{{ r.foldLabel }}" aria-expanded="{{ r.open }}" onClick="{{ r.fold }}" style="width: 20px; height: 28px"><svg width="9" height="9" viewBox="0 0 10 10" fill="#3A3A3A" aria-hidden="true" style="{{ r.chev }}"><path d="M3 1.5 7.5 5 3 8.5z"></path></svg></button>
+<button role="checkbox" aria-checked="{{ r.cb.aria }}" aria-label="{{ r.name }}" onClick="{{ r.tick }}" style="width: 24px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer"><span style="{{ r.cb.box }}"><sc-if value="{{ r.cb.on }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 14 14" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 6 10.5 11 4"></path></svg></sc-if><sc-if value="{{ r.cb.mixed }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 14 14" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 7h7"></path></svg></sc-if></span></button>
+<button aria-pressed="{{ r.selected }}" onClick="{{ r.select }}" style="flex: 1 1 auto; min-width: 0; height: 32px; display: grid; grid-template-columns: 10px 1fr auto; align-items: center; column-gap: 8px; padding: 0 6px 0 2px; border: 0; background: transparent; cursor: pointer; text-align: left"><span style="{{ r.dot }}"></span><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ r.name }}</span><span class="num" style="font-size: 12px; color: #5E5E5E">{{ r.count }}</span></button>
+</div>
+</sc-if>
+
+<sc-if value="{{ r.isTick }}" hint-placeholder-val="{{ false }}">
+<div class="trow" style="{{ r.box }}">
+<button role="checkbox" aria-checked="{{ r.cb.aria }}" aria-label="{{ r.name }}" onClick="{{ r.tick }}" style="width: 24px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer"><span style="{{ r.cb.box }}"><sc-if value="{{ r.cb.on }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 14 14" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 6 10.5 11 4"></path></svg></sc-if></span></button>
+<button aria-pressed="{{ r.selected }}" onClick="{{ r.select }}" style="flex: 1 1 auto; min-width: 0; height: 30px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; padding: 0 6px 0 2px; border: 0; background: transparent; cursor: pointer; text-align: left"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ r.name }}</span><span class="num" style="font-size: 12px; color: #5E5E5E">{{ r.count }}</span></button>
+</div>
+</sc-if>
+
+<sc-if value="{{ r.isRange }}" hint-placeholder-val="{{ false }}">
+<div style="{{ r.box }}">
+<label style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #5E5E5E">{{ r.fromLabel }}</span><input type="{{ r.type }}" value="{{ r.from }}" onChange="{{ r.setFrom }}" style="height: 28px; min-width: 0; box-sizing: border-box; padding: 0 6px; border: 1px solid #D2D2D2; border-radius: 6px; background: #FFFFFF; font-size: 12px"></input></label>
+<label style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #5E5E5E">{{ r.toLabel }}</span><input type="{{ r.type }}" value="{{ r.to }}" onChange="{{ r.setTo }}" style="height: 28px; min-width: 0; box-sizing: border-box; padding: 0 6px; border: 1px solid #D2D2D2; border-radius: 6px; background: #FFFFFF; font-size: 12px"></input></label>
+</div>
+</sc-if>
+
+<sc-if value="{{ r.isMore }}" hint-placeholder-val="{{ false }}">
+<div style="{{ r.box }}"><button class="hov" onClick="{{ r.openPanel }}" style="height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px">{{ r.name }}</button></div>
+</sc-if>
+
+<sc-if value="{{ r.isAdd }}" hint-placeholder-val="{{ false }}">
+<div style="{{ r.box }}">
+<button class="hov" aria-haspopup="menu" aria-expanded="{{ r.menuOpen }}" onClick="{{ r.toggleMenu }}" style="height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; font-weight: 500"><svg width="11" height="11" viewBox="0 0 14 14" stroke="#111111" stroke-width="1.7" aria-hidden="true"><path d="M7 2v10M2 7h10"></path></svg>Add a filter</button>
+<sc-if value="{{ r.menuOpen }}" hint-placeholder-val="{{ false }}">
+<div role="menu" aria-label="{{ r.menuLabel }}" style="position: absolute; left: 26px; top: calc(100% - 2px); z-index: 30; width: 200px; display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: #FFFFFF; box-shadow: 0 8px 24px rgba(17,17,17,.16), 0 0 0 1px rgba(17,17,17,.08)">
+<sc-for list="{{ r.choices }}" as="c" hint-placeholder-count="3">
+<button role="menuitem" class="hov" onClick="{{ c.add }}" style="height: 32px; display: flex; align-items: center; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; text-align: left">{{ c.name }}</button>
+</sc-for>
+<sc-if value="{{ r.noChoices }}" hint-placeholder-val="{{ false }}"><span style="padding: 6px 10px; color: #5E5E5E">Every field has a filter.</span></sc-if>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+</sc-for>
+</div>
+</aside>
+
+<sc-if value="{{ pn.show }}" hint-placeholder-val="{{ true }}">
+<section class="col attached" aria-label="{{ pn.label }}" style="position: absolute; left: 300px; top: 0; bottom: 0; z-index: 19; width: 360px; display: flex; flex-direction: column; box-shadow: 16px 0 32px -20px rgba(17,17,17,.25)">
+<div style="flex-shrink: 0; display: flex; align-items: flex-start; gap: 6px; padding: 10px 8px 10px 16px; border-bottom: 1px solid rgba(17,17,17,.08)">
+<sc-if value="{{ pn.hasBack }}" hint-placeholder-val="{{ false }}"><button class="ib" aria-label="{{ pn.backLabel }}" title="{{ pn.backLabel }}" onClick="{{ pn.back }}" style="margin: 2px 0 0 -10px"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#111111" stroke-width="1.5" aria-hidden="true"><path d="M8.5 3 4.5 7l4 4"></path></svg></button></sc-if>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 12px; color: #5E5E5E">{{ pn.over }}</span><h2 style="margin: 0; font-size: 15px; font-weight: 600">{{ pn.title }}</h2></div>
+<sc-if value="{{ pn.hasSwitch }}" hint-placeholder-val="{{ false }}"><button class="ib" aria-pressed="{{ pn.on }}" aria-label="{{ pn.switchLabel }}" title="{{ pn.switchLabel }}" onClick="{{ pn.toggle }}"><sc-if value="{{ pn.on }}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="2"></circle></svg></sc-if><sc-if value="{{ pn.off }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 3.7A6.7 6.7 0 0 1 8 3.5c4 0 6.5 4.5 6.5 4.5a12 12 0 0 1-1.6 2.1M4.2 4.9C2.5 6.1 1.5 8 1.5 8S4 12.5 8 12.5c1.3 0 2.4-.4 3.3-1M6.6 6.6a2 2 0 0 0 2.8 2.8M2 2l12 12"></path></svg></sc-if></button></sc-if>
+<button class="ib" aria-label="Close" title="Close" onClick="{{ close }}"><svg width="14" height="14" viewBox="0 0 14 14" stroke="#111111" stroke-width="1.5" aria-hidden="true"><path d="m3 3 8 8M11 3l-8 8"></path></svg></button>
+</div>
+<div class="scroll" style="flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column">
+
+<sc-if value="{{ pn.isLayer }}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{ pn.sections }}" as="s" hint-placeholder-count="3">
+<div class="sec" style="display: flex; flex-direction: column">
+<div style="height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 8px">
+<button aria-expanded="{{ s.open }}" onClick="{{ s.fold }}" style="flex: 1 1 auto; min-width: 0; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; text-align: left"><svg width="9" height="9" viewBox="0 0 10 10" fill="#3A3A3A" aria-hidden="true" style="{{ s.chev }}"><path d="M3 1.5 7.5 5 3 8.5z"></path></svg><span style="font-weight: 600">{{ s.title }}</span><span style="font-size: 12px; color: #5E5E5E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ s.hint }}</span></button>
+<sc-if value="{{ s.hasSwitch }}" hint-placeholder-val="{{ true }}"><button role="switch" aria-checked="{{ s.on }}" aria-label="{{ s.switchLabel }}" title="{{ s.switchLabel }}" onClick="{{ s.toggle }}" style="{{ s.sw.btn }}"><span style="{{ s.sw.track }}"><span style="{{ s.sw.knob }}"></span></span></button></sc-if>
+</div>
+<sc-if value="{{ s.open }}" hint-placeholder-val="{{ true }}">
+<div style="{{ s.body }}">
+
+<sc-if value="{{ s.hasColour }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; color: #5E5E5E">Colour by</span>
+<button aria-haspopup="listbox" aria-expanded="{{ s.pickerOpen }}" aria-label="{{ s.colourLabel }}" onClick="{{ s.togglePicker }}" style="height: 34px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 8px; padding: 0 10px; border: 0; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #D2D2D2; cursor: pointer; text-align: left"><span style="{{ s.strip }}"></span><span>{{ s.colourName }}</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#5E5E5E" stroke-width="1.5" aria-hidden="true" style="{{ s.pickChev }}"><path d="m2 3.5 3 3 3-3"></path></svg></button>
+<sc-if value="{{ s.pickerOpen }}" hint-placeholder-val="{{ false }}">
+<div class="pick" style="display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 8px; background: #FFFFFF; box-shadow: 0 8px 24px rgba(17,17,17,.12), 0 0 0 1px rgba(17,17,17,.08)">
+<label style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; background: #F4F4F4"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="m10.5 10.5 3.5 3.5"></path></svg><input aria-label="Search the fields" placeholder="Search the fields" value="{{ pq }}" onInput="{{ setPq }}" style="flex: 1 1 auto; min-width: 0; border: 0; background: transparent; outline: none"></input></label>
+<div role="listbox" aria-label="{{ s.colourLabel }}" style="display: flex; flex-direction: column">
+<sc-for list="{{ s.groups }}" as="g" hint-placeholder-count="3">
+<span style="padding: 8px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #5E5E5E; text-transform: uppercase">{{ g.name }}</span>
+<sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
+<button role="option" aria-selected="{{ it.on }}" class="hov" onClick="{{ it.pick }}" style="height: 30px; display: grid; grid-template-columns: 1fr 14px; align-items: center; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; text-align: left"><span>{{ it.name }}</span><sc-if value="{{ it.on }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="#111111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 6 10.5 11 4"></path></svg></sc-if></button>
+</sc-for>
+</sc-for>
+<sc-if value="{{ s.noMatch }}" hint-placeholder-val="{{ false }}"><span style="padding: 6px 8px; color: #5E5E5E">No field matches. Try another word.</span></sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ s.isOne }}" hint-placeholder-val="{{ false }}">
+<div role="group" aria-label="{{ s.oneLabel }}" style="display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px">
+<sc-for list="{{ s.swatches }}" as="c" hint-placeholder-count="7"><button aria-label="{{ c.name }}" title="{{ c.name }}" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}" style="{{ c.style }}"></button></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ s.hasKey }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; padding-top: 2px">
+<sc-for list="{{ s.key }}" as="k" hint-placeholder-count="7"><div style="height: 24px; display: grid; grid-template-columns: 10px 1fr auto; align-items: center; column-gap: 8px"><span style="{{ k.dot }}"></span><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ k.name }}</span><span class="num" style="font-size: 12px; color: #5E5E5E">{{ k.count }}</span></div></sc-for>
+<span style="font-size: 12px; color: #5E5E5E">{{ s.keyNote }}</span>
+</div>
+</sc-if>
+<sc-if value="{{ s.hasRamp }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 4px; padding-top: 2px"><span style="{{ s.ramp }}"></span><span class="num" style="display: flex; justify-content: space-between; font-size: 12px; color: #5E5E5E"><span>{{ s.rampMin }}</span><span>{{ s.rampMax }}</span></span></div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ s.hasSize }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-size: 12px; color: #5E5E5E">{{ s.sizeName }}</span><span style="display: flex; align-items: center; gap: 10px"><span class="num" style="font-size: 12px; font-weight: 500">{{ s.sizeText }}</span><label title="Auto: grows as you zoom in" style="display: flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer"><input type="checkbox" checked="{{ s.auto }}" onChange="{{ s.toggleAuto }}" style="margin: 0; accent-color: #111111"></input>Auto</label></span></div>
+<input type="range" aria-label="{{ s.sizeName }}" min="{{ s.min }}" max="{{ s.max }}" step="1" value="{{ s.size }}" disabled="{{ s.auto }}" onInput="{{ s.setSize }}" style="width: 100%; margin: 0"></input>
+</div>
+</sc-if>
+
+<sc-if value="{{ s.hasOpacity }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; justify-content: space-between"><span style="font-size: 12px; color: #5E5E5E">Opacity</span><span class="num" style="font-size: 12px; font-weight: 500">{{ s.opacityText }}</span></div>
+<input type="range" aria-label="Opacity" min="10" max="100" step="5" value="{{ s.opacity }}" onInput="{{ s.setOpacity }}" style="width: 100%; margin: 0"></input>
+</div>
+</sc-if>
+
+<sc-if value="{{ s.hasLabel }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; color: #5E5E5E">Label</span>
+<div role="radiogroup" aria-label="{{ s.labelLabel }}" style="display: flex; flex-wrap: wrap; gap: 4px">
+<sc-for list="{{ s.labels }}" as="o" hint-placeholder-count="5">
+<button role="radio" aria-checked="{{ o.on }}" onClick="{{ o.pick }}" style="{{ o.style }}">{{ o.name }}</button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-for list="{{ s.checks }}" as="c" hint-placeholder-count="1">
+<label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer"><input type="checkbox" checked="{{ c.on }}" onChange="{{ c.toggle }}" style="margin: 2px 0 0; accent-color: #111111"></input><span style="display: flex; flex-direction: column"><span>{{ c.name }}</span><span style="font-size: 12px; color: #5E5E5E">{{ c.note }}</span></span></label>
+</sc-for>
+
+<sc-if value="{{ s.hasNote }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; color: #5E5E5E">{{ s.note }}</p></sc-if>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<p style="margin: 0; padding: 12px 16px 16px; border-top: 1px solid rgba(17,17,17,.08); font-size: 12px; color: #5E5E5E">{{ pn.date }}</p>
+</sc-if>
+
+<sc-if value="{{ pn.isStatus }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px">
+<label style="height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #D2D2D2"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="m10.5 10.5 3.5 3.5"></path></svg><input aria-label="Search statuses and codes" placeholder="Search statuses and codes" value="{{ lq }}" onInput="{{ setLq }}" style="flex: 1 1 auto; min-width: 0; border: 0; background: transparent; outline: none"></input></label>
+<div style="display: flex; align-items: center; justify-content: space-between"><span class="num" style="font-size: 12px; color: #5E5E5E">{{ pn.picked }}</span><span style="display: flex; gap: 2px"><button class="hov" onClick="{{ pn.all }}" style="height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; font-weight: 500">Tick all</button><button class="hov" onClick="{{ pn.clear }}" style="height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; font-weight: 500">Clear</button></span></div>
+<div style="display: flex; flex-direction: column; margin: 0 -8px">
+<sc-for list="{{ pn.groups }}" as="r" hint-placeholder-count="7">
+<div class="trow" style="display: flex; align-items: center; padding: 0 0 0 4px; border-radius: 6px">
+<button class="ib" aria-label="{{ r.foldLabel }}" aria-expanded="{{ r.open }}" onClick="{{ r.fold }}" style="width: 22px; height: 28px"><svg width="9" height="9" viewBox="0 0 10 10" fill="#3A3A3A" aria-hidden="true" style="{{ r.chev }}"><path d="M3 1.5 7.5 5 3 8.5z"></path></svg></button>
+<button role="checkbox" aria-checked="{{ r.cb.aria }}" aria-label="{{ r.name }}" onClick="{{ r.tick }}" style="flex: 1 1 auto; min-width: 0; height: 34px; display: grid; grid-template-columns: 16px 10px 1fr auto; align-items: center; column-gap: 8px; padding: 0 8px 0 2px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; text-align: left">
+<span style="{{ r.cb.box }}"><sc-if value="{{ r.cb.on }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 14 14" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 6 10.5 11 4"></path></svg></sc-if><sc-if value="{{ r.cb.mixed }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 14 14" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 7h7"></path></svg></sc-if></span>
+<span style="{{ r.dot }}"></span>
+<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ r.name }}</span>
+<span class="num" style="font-size: 12px; color: #5E5E5E">{{ r.count }}</span>
+</button>
+</div>
+<sc-if value="{{ r.open }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ r.codes }}" as="c" hint-placeholder-count="3">
+<div class="trow" style="display: flex; align-items: center; padding-left: 50px; border-radius: 6px">
+<button role="checkbox" aria-checked="{{ c.cb.aria }}" aria-label="{{ c.name }}" onClick="{{ c.tick }}" style="flex: 1 1 auto; min-width: 0; height: 30px; display: grid; grid-template-columns: 16px 1fr auto; align-items: center; column-gap: 8px; padding: 0 8px 0 4px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; text-align: left">
+<span style="{{ c.cb.box }}"><sc-if value="{{ c.cb.on }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 14 14" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 6 10.5 11 4"></path></svg></sc-if></span>
+<span>{{ c.name }}</span>
+<span class="num" style="font-size: 12px; color: #5E5E5E">{{ c.count }}</span>
+</button>
+</div>
+</sc-for>
+</sc-if>
+</sc-for>
+<sc-if value="{{ pn.noMatch }}" hint-placeholder-val="{{ false }}"><span style="padding: 8px; color: #5E5E5E">Nothing matches. Try another word.</span></sc-if>
+</div>
+<span style="font-size: 12px; color: #5E5E5E">Nothing ticked means all of them. The codes under each group are made up here; when built, they are the publisher's own list.</span>
+<button class="hov" onClick="{{ pn.remove }}" style="align-self: flex-start; height: 28px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; color: #5E5E5E">Remove this filter</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pn.isList }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px">
+<label style="height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #D2D2D2"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#5E5E5E" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="m10.5 10.5 3.5 3.5"></path></svg><input aria-label="{{ pn.searchLabel }}" placeholder="{{ pn.searchLabel }}" value="{{ lq }}" onInput="{{ setLq }}" style="flex: 1 1 auto; min-width: 0; border: 0; background: transparent; outline: none"></input></label>
+<div style="display: flex; align-items: center; justify-content: space-between"><span class="num" style="font-size: 12px; color: #5E5E5E">{{ pn.picked }}</span><button class="hov" onClick="{{ pn.clear }}" style="height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; font-weight: 500">Clear</button></div>
+<div style="display: flex; flex-direction: column; margin: 0 -8px">
+<sc-for list="{{ pn.options }}" as="o" hint-placeholder-count="8">
+<div class="trow" style="display: flex; border-radius: 6px">
+<button role="checkbox" aria-checked="{{ o.cb.aria }}" aria-label="{{ o.name }}" onClick="{{ o.tick }}" style="flex: 1 1 auto; min-width: 0; height: 32px; display: grid; grid-template-columns: 16px 1fr auto; align-items: center; column-gap: 8px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; text-align: left">
+<span style="{{ o.cb.box }}"><sc-if value="{{ o.cb.on }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 14 14" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 6 10.5 11 4"></path></svg></sc-if></span>
+<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ o.name }}</span>
+<span class="num" style="font-size: 12px; color: #5E5E5E">{{ o.count }}</span>
+</button>
+</div>
+</sc-for>
+<sc-if value="{{ pn.noMatch }}" hint-placeholder-val="{{ false }}"><span style="padding: 8px; color: #5E5E5E">Nothing matches. Try another word.</span></sc-if>
+</div>
+<span style="font-size: 12px; color: #5E5E5E">Nothing ticked means all of them.</span>
+<button class="hov" onClick="{{ pn.remove }}" style="align-self: flex-start; height: 28px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; color: #5E5E5E">Remove this filter</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pn.isRange }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px">
+<div style="display: flex; gap: 8px">
+<label style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #5E5E5E">{{ pn.fromLabel }}</span><input type="{{ pn.type }}" value="{{ pn.from }}" onChange="{{ pn.setFrom }}" style="height: 30px; min-width: 0; box-sizing: border-box; padding: 0 8px; border: 1px solid #D2D2D2; border-radius: 6px; background: #FFFFFF"></input></label>
+<label style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #5E5E5E">{{ pn.toLabel }}</span><input type="{{ pn.type }}" value="{{ pn.to }}" onChange="{{ pn.setTo }}" style="height: 30px; min-width: 0; box-sizing: border-box; padding: 0 8px; border: 1px solid #D2D2D2; border-radius: 6px; background: #FFFFFF"></input></label>
+</div>
+<sc-if value="{{ pn.hasPresets }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-weight: 600; padding-bottom: 2px">Quick ranges</span>
+<sc-for list="{{ pn.presets }}" as="p" hint-placeholder-count="4">
+<button class="hov" onClick="{{ p.pick }}" style="height: 30px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; text-align: left">{{ p.name }}</button>
+</sc-for>
+</div>
+</sc-if>
+<span style="font-size: 12px; color: #5E5E5E">{{ pn.note }}</span>
+<button class="hov" onClick="{{ pn.remove }}" style="align-self: flex-start; height: 28px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; color: #5E5E5E">Remove this filter</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ pn.isOther }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; padding: 16px; color: #5E5E5E">{{ pn.note }}</p>
+</sc-if>
+
+</div>
+</section>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = {
+on: { wells: true, pipes: true, sales: false, forms: false },
+open: { wells: true, pipes: false },
+fOpen: { 'wells:status': true },
+gOpen: { producing: true },
+pGOpen: { producing: true, suspended: true },
+panel: { layer: 'wells', view: 'status' }, sel: 'wells/status', menu: null, confirm: null, gone: {},
+sec: { dots: true, legs: true, zoom: false, lines: true },
+picker: null, pq: '', lq: '', addMenu: null, said: '',
+wells: {
+filters: [
+{ id: 'spud', on: true, from: '2020-01-01', to: '2026-12-31' },
+{ id: 'status', on: true, values: ['P-1', 'P-2', 'P-3', 'A-1', 'S-2'] },
+{ id: 'op', on: false, values: ['Operator Alder', 'Operator Birch'] }
+],
+dots: { on: true, colour: 'status', one: '#2F6FDE', size: 6, auto: true, opacity: 90, label: 'none' },
+legs: { on: true, colour: 'status', one: '#2F6FDE', size: 2, auto: true, opacity: 80, label: 'none', planned: true },
+zoom: { shade: true }
+},
+pipes: {
+filters: [
+{ id: 'sub', on: true, values: ['Natural gas', 'Crude oil'] },
+{ id: 'pst', on: false, values: ['Operating'] }
+],
+lines: { on: true, colour: 'sub', one: '#E4572E', size: 2, auto: false, opacity: 100, label: 'none' }
+}
+};
+}
+status() {
+return [
+{ id: 'producing', name: 'Producing or injecting', color: '#1F9D6B', codes: ['P-1', 'P-2', 'P-3'] },
+{ id: 'awaiting', name: 'Drilled, awaiting production', color: '#1F4FB8', codes: ['A-1', 'A-2'] },
+{ id: 'drilling', name: 'Drilling or completing', color: '#5ED1F0', codes: ['D-1', 'D-2'] },
+{ id: 'inactive', name: 'Closed, not suspended', color: '#F2C200', codes: ['I-1', 'I-2'] },
+{ id: 'suspended', name: 'Suspended', color: '#B42318', codes: ['S-1', 'S-2', 'S-3'] },
+{ id: 'abandoned', name: 'Abandoned', color: '#4A4F57', codes: ['B-1', 'B-2'] },
+{ id: 'licensed', name: 'Licensed, not drilled', color: '#9AA1AB', codes: ['L-1'] }
+];
+}
+fields() {
+return {
+wells: [
+{ id: 'spud', name: 'Spud date', type: 'range', unit: 'date', key: 'spud' },
+{ id: 'status', name: 'Status', type: 'status' },
+{ id: 'op', name: 'Operator', type: 'list', key: 'op', plural: 'operators' },
+{ id: 'depth', name: 'Total depth', type: 'range', unit: 'm', key: 'td' },
+{ id: 'field', name: 'Field', type: 'list', key: 'field', plural: 'fields' },
+{ id: 'pool', name: 'Pool', type: 'list', key: 'pool', plural: 'pools' }
+],
+pipes: [
+{ id: 'sub', name: 'Substance', type: 'list', key: 'sub', plural: 'substances' },
+{ id: 'pst', name: 'Status', type: 'list', key: 'st', plural: 'statuses' },
+{ id: 'comp', name: 'Company', type: 'list', key: 'comp', plural: 'companies' },
+{ id: 'diam', name: 'Diameter', type: 'range', unit: 'mm', key: 'diam' }
+]
+};
+}
+data() {
+if (this._d) return this._d;
+let s = 20261208;
+const r = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+const p2 = (n) => String(n).padStart(2, '0');
+const ST = this.status();
+const weights = [5, 2, 1, 1, 2, 3, 1];
+const tot = weights.reduce((a, b) => a + b, 0);
+const ops = ['Operator Alder', 'Operator Birch', 'Operator Cedar', 'Operator Dogwood', 'Operator Elm', 'Operator Fir', 'Operator Hazel', 'Operator Juniper'];
+const fieldsN = ['Alder Creek Field', 'Birchview Field', 'Example Field', 'Sample Field'];
+const pools = ['Made-up pool A', 'Made-up pool B', 'Made-up pool C', 'Made-up pool D'];
+const centres = [[640, 300], [760, 420], [700, 640], [860, 300], [880, 620], [580, 520]];
+const wells = [];
+for (let i = 0; i < 150; i++) {
+let k = r() * tot, si = 0;
+for (; si < weights.length - 1; si++) { k -= weights[si]; if (k < 0) break; }
+const st = ST[si];
+const code = st.codes[Math.floor(r() * st.codes.length)];
+const c = centres[i % centres.length];
+const x = c[0] + (r() - 0.5) * 150, y = c[1] + (r() - 0.5) * 200;
+const year = 2026 - Math.floor(Math.pow(r(), 1.5) * 14);
+const drilled = st.id !== 'licensed';
+const leg = r() < 0.65;
+const ang = r() < 0.5 ? Math.PI / 2 : -Math.PI / 2;
+const len = 40 + r() * 50;
+wells.push({
+id: 'w' + i, st: st.id, code, x, y,
+op: ops[Math.floor(r() * r() * ops.length)],
+field: fieldsN[Math.floor(r() * fieldsN.length)],
+pool: pools[Math.floor(r() * pools.length)],
+spud: drilled ? year + '-' + p2(1 + Math.floor(r() * 12)) + '-' + p2(1 + Math.floor(r() * 28)) : null,
+spudYear: drilled ? year : null,
+td: drilled ? 1600 + Math.floor(r() * 2600) : null,
+uwi: '1' + p2(Math.floor(r() * 99)) + '/' + p2(1 + Math.floor(r() * 16)) + '-' + p2(1 + Math.floor(r() * 36)) + '-0XX-XXW5',
+lic: 'X' + String(Math.floor(r() * 9999999)).padStart(7, '0'),
+name: 'Example ' + (100 + i),
+leg: leg ? { x2: x + Math.cos(ang) * len * 0.55, y2: y + Math.sin(ang) * len, planned: !drilled } : null
+});
+}
+const subs = ['Natural gas', 'Crude oil', 'Sour gas', 'Fresh water', 'Salt water'];
+const sts = ['Operating', 'Discontinued', 'Abandoned', 'Permitted'];
+const comps = ['Company Aspen', 'Company Bluestem', 'Company Copper', 'Company Delta'];
+const paths = [
+[[540, 900], [600, 720], [690, 600], [760, 470], [820, 380], [960, 300]],
+[[760, 470], [860, 560], [980, 600]],
+[[620, 120], [660, 260], [700, 360], [760, 470]],
+[[700, 640], [780, 760], [820, 920]],
+[[820, 380], [900, 420], [990, 430]],
+[[600, 520], [680, 560], [700, 640]],
+[[860, 300], [880, 180], [920, 60]],
+[[560, 300], [640, 300], [700, 360]]
+];
+const pipes = paths.map((p, i) => ({ id: 'p' + i, points: p.map((q) => q.join(',')).join(' '), sub: subs[i % subs.length], st: sts[(i * 3) % sts.length], comp: comps[i % comps.length], diam: [60, 114, 168, 219, 273, 323, 89, 141][i], lic: 'X' + String(10000 + i * 37), line: String(1 + (i % 4)) }));
+return (this._d = { wells, pipes });
+}
+renderVals() {
+const st = this.state, ST = this.status(), F = this.fields(), D = this.data();
+const set = (p) => this.setState(p);
+const PAL = ['#2F6FDE', '#E4572E', '#1F9D6B', '#8B5CF6', '#C98A00', '#0F8B8D', '#B4369A', '#4A4F57'];
+const SW = [['Blue', '#2F6FDE'], ['Orange', '#E4572E'], ['Green', '#1F9D6B'], ['Purple', '#8B5CF6'], ['Ochre', '#C98A00'], ['Teal', '#0F8B8D'], ['Graphite', '#2A2A2A']];
+const stOf = (id) => ST.find((x) => x.id === id);
+const fmt = (n) => Number(n).toLocaleString('en-CA');
+const fieldOf = (layer, id) => F[layer].find((f) => f.id === id);
+
+const sw = (on) => ({
+btn: 'width: 36px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer',
+track: 'position: relative; width: 28px; height: 16px; border-radius: 999px; background: ' + (on ? '#111111' : '#7A7A7A') + '; transition: background .12s',
+knob: 'position: absolute; top: 2px; left: ' + (on ? '14px' : '2px') + '; width: 12px; height: 12px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .12s'
+});
+const cb = (state) => ({
+aria: state, on: state === 'true', mixed: state === 'mixed',
+box: 'width: 14px; height: 14px; box-sizing: border-box; border-radius: 3px; display: flex; align-items: center; justify-content: center; ' + (state === 'false' ? 'border: 1.5px solid #5E5E5E; background: #FFFFFF' : 'background: #111111')
+});
+const chev = (open) => 'flex-shrink: 0; transition: transform .12s; transform: rotate(' + (open ? '90deg' : '0deg') + ')';
+const dot = (c, n) => 'width: ' + (n || 10) + 'px; height: ' + (n || 10) + 'px; border-radius: 50%; flex-shrink: 0; background: ' + c + '; box-shadow: 0 0 0 1px rgba(255,255,255,.9), 0 0 0 2px rgba(17,17,17,.12)';
+
+const editLayer = (layer, patch) => this.setState({ [layer]: { ...st[layer], ...patch } });
+const setFilter = (layer, id, patch) => editLayer(layer, { filters: st[layer].filters.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+const flip = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+const openPanel = (layer, view) => this.setState({ panel: { layer, view }, lq: '', picker: null, pq: '' });
+
+const passes = (layer, o) => st[layer].filters.every((f) => {
+if (!f.on) return true;
+const d = fieldOf(layer, f.id);
+if (d.type === 'status') return !f.values.length || f.values.includes(o.code);
+if (d.type === 'list') return !f.values.length || f.values.includes(o[d.key]);
+if (f.from === '' && f.to === '') return true;
+const v = o[d.key];
+if (v == null) return false;
+if (d.unit === 'date') return (!f.from || v >= f.from) && (!f.to || v <= f.to);
+return (f.from === '' || v >= Number(f.from)) && (f.to === '' || v <= Number(f.to));
+});
+const shownWells = D.wells.filter((w) => passes('wells', w));
+const shownPipes = D.pipes.filter((p) => passes('pipes', p));
+
+const countBy = (list, key) => { const m = {}; list.forEach((o) => { const v = o[key]; if (v != null) m[v] = (m[v] || 0) + 1; }); return m; };
+const valuesOf = (list, key) => Object.keys(countBy(list, key)).sort();
+
+const summary = (layer, f) => {
+const d = fieldOf(layer, f.id);
+if (d.type === 'status') {
+if (!f.values.length) return 'All statuses';
+const groups = ST.filter((g) => g.codes.some((c) => f.values.includes(c))).length;
+return f.values.length + ' of 16 codes, in ' + groups + (groups === 1 ? ' group' : ' groups');
+}
+if (d.type === 'list') {
+const all = valuesOf(layer === 'wells' ? D.wells : D.pipes, d.key).length;
+if (!f.values.length) return 'All ' + d.plural;
+return f.values.length === 1 ? f.values[0] : f.values.length + ' of ' + all + ' ' + d.plural;
+}
+const u = d.unit === 'date' ? '' : ' ' + d.unit;
+const v = (x) => (d.unit === 'date' ? x : fmt(x));
+if (f.from !== '' && f.to !== '') return v(f.from) + ' to ' + v(f.to) + u;
+if (f.from !== '') return 'From ' + v(f.from) + u;
+if (f.to !== '') return 'Up to ' + v(f.to) + u;
+return d.unit === 'date' ? 'Any date' : 'Any depth';
+};
+
+const statusGroups = (layer, f, fold, setFold, q) => ST.map((g) => {
+const codes = g.codes.filter((c) => !q || ('code ' + c + ' ' + g.name).toLowerCase().includes(q));
+if (q && !codes.length) return null;
+const inG = g.codes.filter((c) => f.values.includes(c)).length;
+const counts = countBy(D.wells, 'code');
+const open = !!fold[g.id] || !!q;
+return {
+id: g.id, name: g.name, dot: dot(g.color),
+count: fmt(g.codes.reduce((a, c) => a + (counts[c] || 0), 0)),
+cb: cb(inG === 0 ? 'false' : inG === g.codes.length ? 'true' : 'mixed'),
+open, chev: chev(open), foldLabel: (open ? 'Fold ' : 'Show the codes of ') + g.name,
+fold: () => setFold(g.id),
+tick: () => setFilter(layer, f.id, { values: inG === g.codes.length ? f.values.filter((c) => !g.codes.includes(c)) : [...new Set([...f.values, ...g.codes])] }),
+codes: codes.map((c) => ({ name: 'Code ' + c, count: fmt(counts[c] || 0), cb: cb(f.values.includes(c) ? 'true' : 'false'), tick: () => setFilter(layer, f.id, { values: flip(f.values, c) }) }))
+};
+}).filter(Boolean);
+
+// The column: each layer, and under an unfolded one its filters as a tree.
+const LAYERS = [
+{ key: 'wells', name: 'Wells', swatch: 'conic-gradient(#1F9D6B 0 30%, #1F4FB8 0 50%, #B42318 0 70%, #4A4F57 0 90%, #9AA1AB 0)', date: 'Data as of 2026-12-07' },
+{ key: 'pipes', name: 'Pipelines', swatch: '#E4572E', date: 'Data as of 2026-12-01' },
+{ key: 'sales', name: 'Land sales', swatch: '#2A2A2A', date: 'Sale of 2026-12-03' },
+{ key: 'forms', name: 'Formations', swatch: '#C98A00', date: 'Map of 2025-06' }
+];
+// The selection, as Figma's: the row picked in blue, everything under it in a paler blue. Proposed
+// tokens (F-502): selectedRow #DCE9FC, selectedRowInner #EEF4FD; no edge (the owner, 2026-12-08).
+const SEL = { row: '#DCE9FC', inner: '#EEF4FD' };
+// A click on a row only selects it; its menu (the three dots, left of the eye) edits, shows the data
+// or removes it, as the column's menu does today (the owner, 2026-12-08).
+const choose = (key) => this.setState({ sel: key, addMenu: null, menu: null, confirm: null });
+const isOpen = (layer, view) => !!st.panel && st.panel.layer === layer && st.panel.view === view;
+const ICON = { edit: 'M10.5 2.5l3 3L6 13H3v-3zM9 4l3 3', data: 'M2.5 3.5h11v9h-11zM2.5 6.5h11M2.5 9.5h11M6.5 6.5v6', zoom: 'M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3', remove: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9' };
+const item = (name, icon, act, quiet) => ({ name, icon: ICON[icon] || '', iconColour: quiet ? 'transparent' : '#3A3A3A', act, style: 'height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; text-align: left; white-space: nowrap' + (icon === 'remove' && !quiet ? '; color: #111111' : '') });
+const menuOf = (key, label, list) => {
+const open = st.menu === key;
+return { menuOpen: open, moreLabel: 'More for ' + label, moreStyle: open ? 'background: rgba(17,17,17,.08)' : '', toggleMenu: () => set({ menu: open ? null : key, confirm: null, addMenu: null }), menuItems: open ? list : [] };
+};
+const openIn = (key, layer, view) => this.setState({ sel: key, panel: { layer, view }, lq: '', picker: null, pq: '', menu: null, confirm: null });
+const rows = [];
+const pad = (n) => 'position: relative; display: flex; align-items: center; gap: 2px; margin: 0 6px; padding: 0 6px 0 ' + (n - 6) + 'px';
+const eye = (on, name) => ({ on, off: !on, eyeLabel: (on ? 'Turn off the ' : 'Turn on the ') + name + ' filter' });
+LAYERS.forEach((L) => {
+if (st.gone && st.gone[L.key]) return;
+const has = !!st[L.key] && !!st[L.key].filters;
+const open = has && !!st.open[L.key];
+const on = st.on[L.key];
+const nOn = has ? st[L.key].filters.filter((f) => f.on).length : 0;
+let sub = 'No filters';
+if (L.key === 'wells') sub = fmt(shownWells.length) + ' of ' + fmt(D.wells.length) + ' wells · ' + nOn + ' filter' + (nOn === 1 ? '' : 's') + ' on';
+if (L.key === 'pipes') sub = shownPipes.length + ' of ' + D.pipes.length + ' lines · ' + nOn + ' filter' + (nOn === 1 ? '' : 's') + ' on';
+rows.push({
+isLayer: true, key: L.key, name: L.name, sub, date: L.date, on, off: !on, canFold: has, noFold: !has, open, chev: chev(open),
+foldLabel: (open ? 'Fold the filters of ' : 'Show the filters of ') + L.name,
+fold: () => set({ open: { ...st.open, [L.key]: !open }, addMenu: null }),
+toggle: () => set({ on: { ...st.on, [L.key]: !on } }),
+eyeLabel: (on ? 'Hide ' : 'Show ') + L.name,
+select: () => choose(L.key),
+...menuOf(L.key, L.name, st.confirm === L.key
+? [item('Yes, remove ' + L.name, 'remove', () => this.setState({ menu: null, confirm: null, sel: null, panel: st.panel && st.panel.layer === L.key ? null : st.panel, gone: { ...st.gone, [L.key]: true }, said: L.name + ' removed' })), item('Cancel', 'remove', () => set({ menu: null, confirm: null }), true)]
+: [item('Edit the layer', 'edit', () => openIn(L.key, L.key, 'layer')), ...(L.key === 'wells' || L.key === 'pipes' ? [item('View the data', 'data', () => set({ menu: null, said: 'The table opens, as today' }))] : []), item('Zoom to the layer', 'zoom', () => set({ menu: null, said: 'Zooms to the layer' })), item('Remove', 'remove', () => set({ confirm: L.key }))]),
+swatch: 'width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; background: ' + L.swatch + (on ? '' : '; opacity: .4'),
+nameStyle: 'font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: ' + (on ? '#111111' : '#5E5E5E'),
+base: 'position: relative; margin: 0 6px'
+});
+if (!open) return;
+const layer = L.key;
+st[layer].filters.forEach((f) => {
+const d = fieldOf(layer, f.id);
+const fk = layer + ':' + f.id;
+const fo = !!st.fOpen[fk];
+const key = layer + '/' + f.id;
+rows.push({
+isFilter: true, key, name: d.name, sub: summary(layer, f), open: fo, chev: chev(fo), ...eye(f.on, d.name),
+foldLabel: (fo ? 'Fold ' : 'Show the choices of ') + d.name,
+nameStyle: 'font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; color: ' + (f.on ? '#111111' : '#5E5E5E'),
+fold: () => set({ fOpen: { ...st.fOpen, [fk]: !fo } }),
+toggle: () => { setFilter(layer, f.id, { on: !f.on }); },
+select: () => choose(key),
+...menuOf(key, 'the ' + d.name + ' filter', [item('Edit the filter', 'edit', () => openIn(key, layer, f.id)), item('Remove the filter', 'remove', () => this.setState({ menu: null, sel: layer, panel: isOpen(layer, f.id) ? null : st.panel, said: d.name + ' filter removed', [layer]: { ...st[layer], filters: st[layer].filters.filter((x) => x.id !== f.id) } }))]),
+base: pad(24)
+});
+if (!fo) return;
+if (d.type === 'status') {
+statusGroups(layer, f, st.gOpen, (id) => set({ gOpen: { ...st.gOpen, [id]: !st.gOpen[id] } }), '').forEach((g) => {
+const gk = key + '/' + g.id;
+rows.push({ ...g, isGroup: true, key: gk, select: () => choose(gk), base: pad(40) });
+if (g.open) g.codes.forEach((c) => { const ck = gk + '/' + c.name; rows.push({ ...c, isTick: true, key: ck, select: () => choose(ck), base: pad(84) }); });
+});
+} else if (d.type === 'list') {
+const list = layer === 'wells' ? D.wells : D.pipes;
+const counts = countBy(list, d.key);
+const vals = valuesOf(list, d.key);
+vals.slice(0, 6).forEach((v) => { const vk = key + '/' + v; rows.push({ isTick: true, key: vk, name: v, count: fmt(counts[v]), cb: cb(f.values.includes(v) ? 'true' : 'false'), tick: () => setFilter(layer, f.id, { values: flip(f.values, v) }), select: () => choose(vk), base: pad(44) }); });
+if (vals.length > 6) rows.push({ isMore: true, key: key + '/more', name: 'All ' + vals.length + ' ' + d.plural + ' in the panel', openPanel: () => this.setState({ sel: key, panel: { layer, view: f.id }, lq: '', picker: null }), base: pad(44) });
+} else {
+const isDate = d.unit === 'date';
+rows.push({ isRange: true, key: key + '/range', type: isDate ? 'date' : 'number', from: f.from, to: f.to, fromLabel: isDate ? 'From' : 'From (' + d.unit + ')', toLabel: isDate ? 'To' : 'To (' + d.unit + ')', setFrom: (e) => setFilter(layer, f.id, { from: e.target.value }), setTo: (e) => setFilter(layer, f.id, { to: e.target.value }), base: 'display: flex; gap: 8px; margin: 0 6px; padding: 2px 6px 8px 38px' });
+}
+});
+const missing = F[layer].filter((d) => !st[layer].filters.some((f) => f.id === d.id));
+const menuOpen = st.addMenu === layer;
+rows.push({
+isAdd: true, key: layer + '/+add', menuOpen, menuLabel: 'Add a filter to ' + L.name, noChoices: !missing.length,
+toggleMenu: () => set({ addMenu: menuOpen ? null : layer }),
+choices: missing.map((d) => ({ name: d.name, add: () => {
+const nf = d.type === 'range' ? { id: d.id, on: true, from: '', to: '' } : { id: d.id, on: true, values: [] };
+this.setState({ addMenu: null, sel: layer + '/' + d.id, said: d.name + ' filter added to ' + L.name, fOpen: { ...st.fOpen, [layer + ':' + d.id]: true }, panel: { layer, view: d.id }, lq: '', [layer]: { ...st[layer], filters: [...st[layer].filters, nf] } });
+} })),
+base: 'position: relative; margin: 0 6px; padding: 2px 6px 6px 18px'
+});
+});
+// Each row's shade: the picked one, the rows under it, and rounded ends to the block.
+rows.forEach((r, i) => {
+const tone = r.key === st.sel ? 'row' : st.sel && r.key.startsWith(st.sel + '/') ? 'inner' : '';
+const next = rows[i + 1];
+const nextIn = next && st.sel && next.key.startsWith(st.sel + '/');
+r.selected = tone === 'row';
+r.box = r.base + (tone ? '; background: ' + SEL[tone] + '; border-radius: ' + (tone === 'row' ? '6px 6px ' : '0 0 ') + (nextIn ? '0 0' : '6px 6px') : '');
+});
+
+// The slide-out panel.
+const pn = { show: !!st.panel };
+if (st.panel) {
+const layer = st.panel.layer;
+const L = LAYERS.find((x) => x.key === layer);
+const view = st.panel.view;
+pn.label = L.name + (view === 'layer' ? ', its look' : ', a filter');
+pn.date = L.date + '. Made-up records.';
+if (view === 'layer' && (layer === 'wells' || layer === 'pipes')) {
+pn.isLayer = true; pn.over = 'Edit the layer'; pn.title = L.name;
+const COL = layer === 'wells'
+? [{ name: 'Simple', items: [['one', 'One colour']] }, { name: 'Well', items: [['status', 'Status'], ['op', 'Operator'], ['spudYear', 'Spud year'], ['td', 'Total depth']] }, { name: 'Place', items: [['field', 'Field'], ['pool', 'Pool']] }]
+: [{ name: 'Simple', items: [['one', 'One colour']] }, { name: 'Line', items: [['st', 'Status'], ['sub', 'Substance'], ['comp', 'Company'], ['diam', 'Diameter']] }];
+const LABELS = layer === 'wells' ? [['none', 'None'], ['uwi', 'UWI'], ['lic', 'Licence'], ['name', 'Well name'], ['op', 'Operator']] : [['none', 'None'], ['lic', 'Licence'], ['line', 'Line'], ['comp', 'Company']];
+const RAMP = { spudYear: 1, td: 1, diam: 1 };
+const list = layer === 'wells' ? shownWells : shownPipes;
+const section = (id, title, cfg) => {
+const v = st[layer][id];
+const open = !!st.sec[id];
+const edit = (p) => editLayer(layer, { [id]: { ...v, ...p } });
+const out = { title, open, chev: chev(open), fold: () => set({ sec: { ...st.sec, [id]: !open }, picker: null }), body: 'display: flex; flex-direction: column; gap: 14px; padding: 2px 16px 16px 32px' + (v && v.on === false ? '; opacity: .55' : ''), checks: [] };
+if (cfg.kind === 'zoom') {
+out.hint = 'Shading';
+out.checks = [{ name: 'Shade where wells are dense', note: 'When zoomed out, the dots give way to shading.', on: v.shade, toggle: () => edit({ shade: !v.shade }) }];
+return out;
+}
+out.hasSwitch = true; out.on = v.on; out.sw = sw(v.on);
+out.switchLabel = (v.on ? 'Hide the ' : 'Show the ') + title.toLowerCase();
+out.toggle = () => edit({ on: !v.on });
+const colName = COL.flatMap((g) => g.items).find((it) => it[0] === v.colour)[1];
+out.hint = v.on ? colName : 'Hidden';
+out.hasColour = true; out.colourName = colName; out.colourLabel = 'Colour ' + title.toLowerCase() + ' by';
+out.pickerOpen = st.picker === id; out.pickChev = chev(false).replace('0deg', out.pickerOpen ? '180deg' : '0deg');
+out.togglePicker = () => set({ picker: out.pickerOpen ? null : id, pq: '' });
+const q = (st.pq || '').toLowerCase();
+out.groups = COL.map((g) => ({ name: g.name, items: g.items.filter((it) => !q || it[1].toLowerCase().includes(q)).map((it) => ({ name: it[1], on: it[0] === v.colour, pick: () => { this.setState({ picker: null, pq: '', [layer]: { ...st[layer], [id]: { ...v, colour: it[0] } } }); } })) })).filter((g) => g.items.length);
+out.noMatch = !out.groups.length;
+out.isOne = v.colour === 'one'; out.oneLabel = title + ' colour';
+out.swatches = SW.map(([n, c]) => ({ name: n, on: v.one === c, pick: () => edit({ one: c }), style: 'width: 26px; height: 26px; border: 0; border-radius: 50%; cursor: pointer; background: ' + c + '; box-shadow: ' + (v.one === c ? '0 0 0 2px #FFFFFF, 0 0 0 4px #111111' : '0 0 0 1px rgba(17,17,17,.12)') }));
+if (v.colour === 'one') out.strip = dot(v.one, 12);
+else if (v.colour === 'status') out.strip = 'width: 30px; height: 10px; border-radius: 3px; background: linear-gradient(90deg,#1F9D6B 0 20%,#1F4FB8 0 40%,#F2C200 0 55%,#B42318 0 75%,#4A4F57 0 90%,#9AA1AB 0)';
+else if (RAMP[v.colour]) out.strip = 'width: 30px; height: 10px; border-radius: 3px; background: linear-gradient(90deg,#A9C8F2,#123A8C)';
+else out.strip = 'width: 30px; height: 10px; border-radius: 3px; background: linear-gradient(90deg,' + PAL.slice(0, 5).map((c, i) => c + ' ' + i * 20 + '% ' + (i + 1) * 20 + '%').join(',') + ')';
+if (v.colour === 'status') {
+const counts = countBy(list, 'st');
+out.hasKey = true; out.keyNote = 'The status colours keep their meaning on every layer.';
+out.key = ST.map((g) => ({ name: g.name, count: fmt(counts[g.id] || 0), dot: dot(g.color) }));
+} else if (RAMP[v.colour]) {
+const nums = list.map((o) => o[v.colour]).filter((x) => x != null);
+out.hasRamp = true; out.ramp = 'height: 10px; border-radius: 3px; background: linear-gradient(90deg,#A9C8F2,#123A8C)';
+const unit = v.colour === 'td' ? ' m' : v.colour === 'diam' ? ' mm' : '';
+out.rampMin = nums.length ? (v.colour === 'spudYear' ? Math.min(...nums) : fmt(Math.min(...nums)) + unit) : '–';
+out.rampMax = nums.length ? (v.colour === 'spudYear' ? Math.max(...nums) : fmt(Math.max(...nums)) + unit) : '–';
+} else if (v.colour !== 'one') {
+const vals = valuesOf(layer === 'wells' ? D.wells : D.pipes, v.colour);
+const counts = countBy(list, v.colour);
+out.hasKey = true; out.keyNote = vals.length > 8 ? 'The first 8 of ' + vals.length + '; the rest in grey.' : 'Colours given in turn, in this order.';
+out.key = vals.slice(0, 8).map((x, i) => ({ name: x, count: fmt(counts[x] || 0), dot: dot(PAL[i % PAL.length]) }));
+}
+out.hasSize = true; out.sizeName = cfg.kind === 'dots' ? 'Size' : 'Line width'; out.min = cfg.kind === 'dots' ? 3 : 1; out.max = cfg.kind === 'dots' ? 14 : 6;
+out.size = v.size; out.auto = v.auto; out.sizeText = v.auto ? 'Auto' : v.size + ' px';
+out.toggleAuto = () => edit({ auto: !v.auto });
+out.setSize = (e) => edit({ size: Number(e.target.value) });
+out.hasOpacity = true; out.opacity = v.opacity; out.opacityText = v.opacity + ' %';
+out.setOpacity = (e) => edit({ opacity: Number(e.target.value) });
+out.hasLabel = true; out.labelLabel = title + ' label';
+out.labels = LABELS.map(([k, n]) => ({ name: n, on: v.label === k, pick: () => edit({ label: k }), style: 'height: 28px; padding: 0 10px; border: 0; border-radius: 999px; cursor: pointer; font-size: 12px; font-weight: 500; ' + (v.label === k ? 'background: #111111; color: #FFFFFF' : 'background: #FFFFFF; box-shadow: inset 0 0 0 1px #D2D2D2') }));
+if (cfg.kind === 'legs') out.checks = [{ name: 'Planned legs, dashed', note: 'A licensed well not yet drilled shows where it is planned to end.', on: v.planned, toggle: () => edit({ planned: !v.planned }) }];
+return out;
+};
+pn.sections = layer === 'wells'
+? [section('dots', 'Surface holes', { kind: 'dots' }), section('legs', 'Laterals', { kind: 'legs' }), section('zoom', 'Zoomed out', { kind: 'zoom' })]
+: [section('lines', 'Lines', { kind: 'lines' })];
+} else if (view === 'layer') {
+pn.isOther = true; pn.over = 'Edit the layer'; pn.title = L.name;
+pn.note = 'This layer’s editor is drawn on a later board; it follows the same sections.';
+} else {
+const f = st[layer].filters.find((x) => x.id === view);
+const d = fieldOf(layer, view);
+pn.hasBack = true; pn.backLabel = 'Back to ' + L.name; pn.back = () => this.setState({ sel: layer, panel: { layer, view: 'layer' }, lq: '', picker: null });
+pn.over = L.name + ' · Filter'; pn.title = d.name;
+pn.hasSwitch = true; pn.on = f.on; pn.sw = sw(f.on); pn.switchLabel = (f.on ? 'Turn off the ' : 'Turn on the ') + d.name + ' filter';
+pn.off = !f.on; pn.toggle = () => setFilter(layer, f.id, { on: !f.on });
+pn.remove = () => this.setState({ sel: layer, panel: { layer, view: 'layer' }, said: d.name + ' filter removed', [layer]: { ...st[layer], filters: st[layer].filters.filter((x) => x.id !== f.id) } });
+pn.clear = () => setFilter(layer, f.id, { values: [] });
+const q = (st.lq || '').toLowerCase();
+if (d.type === 'status') {
+pn.isStatus = true;
+pn.groups = statusGroups(layer, f, st.pGOpen, (id) => set({ pGOpen: { ...st.pGOpen, [id]: !st.pGOpen[id] } }), q);
+pn.noMatch = !pn.groups.length;
+pn.picked = f.values.length ? summary(layer, f) : 'None ticked';
+pn.all = () => setFilter(layer, f.id, { values: ST.flatMap((g) => g.codes) });
+} else if (d.type === 'list') {
+pn.isList = true;
+const all = layer === 'wells' ? D.wells : D.pipes;
+const counts = countBy(all, d.key);
+pn.searchLabel = 'Search ' + d.plural;
+pn.options = valuesOf(all, d.key).filter((v) => !q || v.toLowerCase().includes(q)).map((v) => ({ name: v, count: fmt(counts[v]), cb: cb(f.values.includes(v) ? 'true' : 'false'), tick: () => setFilter(layer, f.id, { values: flip(f.values, v) }) }));
+pn.noMatch = !pn.options.length;
+pn.picked = f.values.length ? f.values.length + ' ticked' : 'None ticked';
+} else {
+pn.isRange = true;
+const isDate = d.unit === 'date';
+pn.type = isDate ? 'date' : 'number'; pn.from = f.from; pn.to = f.to;
+pn.fromLabel = isDate ? 'From' : 'From (' + d.unit + ')'; pn.toLabel = isDate ? 'To' : 'To (' + d.unit + ')';
+pn.setFrom = (e) => setFilter(layer, f.id, { from: e.target.value });
+pn.setTo = (e) => setFilter(layer, f.id, { to: e.target.value });
+pn.hasPresets = isDate;
+pn.presets = [['2026', '2026-01-01', '2026-12-31'], ['2025', '2025-01-01', '2025-12-31'], ['2022 to 2026', '2022-01-01', '2026-12-31'], ['Any date', '', '']].map(([n, a, b]) => ({ name: n, pick: () => setFilter(layer, f.id, { from: a, to: b }) }));
+pn.note = isDate ? 'A well with no spud date is left out while this filter is on.' : 'A ' + (layer === 'wells' ? 'well' : 'line') + ' with no value is left out while this filter is on.';
+}
+}
+}
+
+// The map, drawn from the settings.
+const colourOf = (o, v, kindList) => {
+if (v.colour === 'one') return v.one;
+if (v.colour === 'status') return stOf(o.st).color;
+if (RAMP_ALL[v.colour]) {
+const nums = kindList.map((x) => x[v.colour]).filter((x) => x != null);
+const lo = Math.min(...nums), hi = Math.max(...nums), t = hi > lo && o[v.colour] != null ? (o[v.colour] - lo) / (hi - lo) : 0.5;
+const a = [169, 200, 242], b = [18, 58, 140];
+return 'rgb(' + a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',') + ')';
+}
+const vals = valuesOf(kindList, v.colour);
+const i = vals.indexOf(String(o[v.colour]));
+return i >= 0 && i < 8 ? PAL[i] : '#A6A6A6';
+};
+const RAMP_ALL = { spudYear: 1, td: 1, diam: 1 };
+const W = st.wells, P = st.pipes;
+const map = { dots: [], legs: [], pipes: [], labels: [], shade: st.on.wells && W.zoom.shade };
+if (st.on.pipes && P.lines.on) {
+shownPipes.forEach((p) => map.pipes.push({ points: p.points, colour: colourOf(p, P.lines, D.pipes), width: P.lines.auto ? 2.5 : P.lines.size, opacity: P.lines.opacity / 100 }));
+}
+if (st.on.wells) {
+shownWells.forEach((w) => {
+if (W.legs.on && w.leg && (!w.leg.planned || W.legs.planned)) {
+map.legs.push({ x1: w.x, y1: w.y, x2: w.leg.x2, y2: w.leg.y2, colour: colourOf(w, W.legs, D.wells), width: W.legs.auto ? 2 : W.legs.size, opacity: W.legs.opacity / 100, dash: w.leg.planned ? '4 3' : 'none' });
+}
+if (W.dots.on) {
+const n = W.dots.auto ? 7 : W.dots.size;
+map.dots.push({ style: 'position: absolute; left: ' + (w.x / 10) + '%; top: ' + (w.y / 10) + '%; width: ' + n + 'px; height: ' + n + 'px; margin: -' + n / 2 + 'px 0 0 -' + n / 2 + 'px; border-radius: 50%; background: ' + colourOf(w, W.dots, D.wells) + '; opacity: ' + W.dots.opacity / 100 + '; box-shadow: 0 0 0 1px rgba(255,255,255,.9); pointer-events: none' });
+}
+});
+const lab = W.dots.on && W.dots.label !== 'none' ? W.dots.label : null;
+if (lab) shownWells.slice(0, 14).forEach((w) => map.labels.push({ text: w[lab], style: 'position: absolute; left: calc(' + (w.x / 10) + '% + 7px); top: calc(' + (w.y / 10) + '% - 8px); font-size: 11px; font-weight: 500; color: #2A2A2A; white-space: nowrap; text-shadow: 0 0 2px #FFFFFF, 0 0 2px #FFFFFF, 0 0 3px #FFFFFF; pointer-events: none' }));
+}
+map.count = (st.on.wells ? fmt(shownWells.length) + ' wells' : 'Wells hidden') + ' · ' + (st.on.pipes ? shownPipes.length + ' pipeline segments' : 'Pipelines hidden');
+
+return {
+rows, pn, map, said: st.said,
+pq: st.pq, setPq: (e) => set({ pq: e.target.value }),
+lq: st.lq, setLq: (e) => set({ lq: e.target.value }),
+close: () => set({ panel: null, picker: null }),
+// A click anywhere but a row or the panel lets the selection go (the owner, 2026-12-08); the panel stays.
+deselect: () => { if (st.sel || st.menu) set({ sel: null, menu: null, confirm: null }); },
+deselectHere: (e) => { if (e.target === e.currentTarget && (st.sel || st.menu)) set({ sel: null, menu: null, confirm: null }); }
+};
+}
+}
+</script>
+</body>
+</html>

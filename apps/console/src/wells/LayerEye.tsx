@@ -7,18 +7,26 @@ export function LayerEye({
   name,
   on,
   onToggle,
+  label,
 }: {
   name: string;
   on: boolean;
   onToggle: () => void;
+  /**
+   * Its name where "Show <name>" would mislead: a filter's eye is "Apply the <filter> filter",
+   * pressed while it applies, its title "Turn off" or "Turn on" (F-502-1).
+   */
+  label?: string;
 }) {
   return (
     <button
       type="button"
       className="ib hv eye"
-      aria-label={`Show ${name}`}
+      aria-label={label ?? `Show ${name}`}
       aria-pressed={on}
-      title={on ? `Hide ${name}` : `Show ${name}`}
+      title={
+        label ? (on ? `Turn off ${name}` : `Turn on ${name}`) : on ? `Hide ${name}` : `Show ${name}`
+      }
       onClick={onToggle}
     >
       {on ? (

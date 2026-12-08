@@ -96,7 +96,7 @@ describe('the workspace tabs (F-456-14)', () => {
   it('the first workspace and a new one start with every layer off, the grid not among them (F-468)', async () => {
     show();
     const column = () => screen.getByRole('complementary', { name: 'Layers' });
-    expect(within(column()).getAllByRole('button', { name: /^Show / })).toHaveLength(4);
+    expect(within(column()).getAllByRole('button', { name: /^Show (?!the )/ })).toHaveLength(4);
     expect(eyeFor('Wells')).toHaveAttribute('aria-pressed', 'false');
     expect(eyeFor('Pipelines')).toHaveAttribute('aria-pressed', 'false');
     expect(eyeFor('Land sales')).toHaveAttribute('aria-pressed', 'false');
@@ -105,7 +105,7 @@ describe('the workspace tabs (F-456-14)', () => {
     expect(tabs()).toHaveLength(2);
     expect(selected()).toBe(tabs()[1]);
     expect(selected()).toHaveFocus();
-    expect(within(column()).getAllByRole('button', { name: /^Show / })).toHaveLength(4);
+    expect(within(column()).getAllByRole('button', { name: /^Show (?!the )/ })).toHaveLength(4);
     expect(eyeFor('Wells')).toHaveAttribute('aria-pressed', 'false');
     expect(eyeFor('Pipelines')).toHaveAttribute('aria-pressed', 'false');
     expect(eyeFor('Land sales')).toHaveAttribute('aria-pressed', 'false');

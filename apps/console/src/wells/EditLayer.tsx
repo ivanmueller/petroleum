@@ -17,6 +17,7 @@ import {
   fieldName,
   filterText,
   isEmpty,
+  isOff,
   albertaToday,
   operatorOptions,
   poolFor,
@@ -38,10 +39,11 @@ import { StatusMark, wellsDate } from './legendParts';
 import type { WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
-type Page = 'layer' | 'add' | FilterKind;
+/** A page of the editor: the layer's, the list of fields to filter by, or a filter's own. */
+export type Page = 'layer' | 'add' | FilterKind;
 
-const NOT_READY = 'Counts show once the wells in view have loaded.';
-const CUT = 'Not every well in view is shown; counts are of the wells received.';
+export const NOT_READY = 'Counts show once the wells in view have loaded.';
+export const CUT = 'Not every well in view is shown; counts are of the wells received.';
 
 function Chevron() {
   return (
@@ -67,8 +69,11 @@ export function EditLayer({
   attached = false,
   onBack,
 }: {
-  /** The page it opens on: "Add a filter" when opened by "Add & filter" (F-481-1). */
-  startPage?: 'layer' | 'add';
+  /**
+   * The page it opens on: "Add a filter" when opened by "Add & filter" (F-481-1), a filter's own when
+   * opened from its row in the column (F-502-1).
+   */
+  startPage?: Page;
   /** Drawn in the place of "Add a layer", against the column, as the board's "Add & filter". */
   attached?: boolean;
   /** Back from the page it opened on, where that leads elsewhere (to "Add a layer"). */
@@ -91,9 +96,23 @@ export function EditLayer({
 }) {
   const [page, setPage] = useState<Page>(startPage);
   const heading = useRef<HTMLHeadingElement>(null);
+  // A page left because its filter went elsewhere (its row in the column) does not take the focus
+  // from where that removal put it (F-502-1-D1-05).
+  const quiet = useRef(false);
   useEffect(() => {
+    if (quiet.current) {
+      quiet.current = false;
+      return;
+    }
     heading.current?.focus();
   }, [page]);
+  // A filter's page whose filter is gone leads back to the layer's page (F-502-1-D1-05).
+  const gone = page !== 'layer' && page !== 'add' && !filters.some((f) => f.kind === page);
+  useEffect(() => {
+    if (!gone) return;
+    quiet.current = true;
+    setPage('layer');
+  }, [gone]);
 
   const ready = state.phase === 'ready' ? state : null;
   const wells = useMemo(() => ready?.wells ?? [], [ready]);
@@ -247,7 +266,9 @@ export function EditLayer({
                 >
                   <span className="fly-row-text">
                     <span className="small quiet">{fieldName(f.kind)}</span>
-                    <span className="fly-row-value">{filterText(f)}</span>
+                    <span className="fly-row-value">
+                      {isOff(f) ? `Off · ${filterText(f)}` : filterText(f)}
+                    </span>
                   </span>
                   <Chevron />
                 </button>
@@ -295,6 +316,11 @@ export function EditLayer({
 
         {filter && (
           <>
+            {isOff(filter) && (
+              <p className="small quiet">
+                This filter is off: its choices are kept, and it narrows nothing.
+              </p>
+            )}
             {status && <p className="small quiet">{status}</p>}
             {ready && others(filter.kind) && (
               <p className="small quiet">Counts are of the wells that pass the other filters.</p>
@@ -304,6 +330,7 @@ export function EditLayer({
                 filter={filter}
                 pool={ready ? poolFor('spud', applied, wells) : null}
                 narrowed={others('spud')}
+                off={isOff(filter)}
                 today={today}
                 onChange={(f) => {
                   onFilters(setFilter(filters, f));
@@ -361,9 +388,12 @@ function SpudPage({
   filter,
   pool,
   narrowed,
+  off,
   today,
   onChange,
 }: {
+  /** Turned off by its eye: what it would do is said as what it would do (F-502-1-R1-01). */
+  off: boolean;
   filter: SpudFilter;
   /** The wells the other filters let through, or null while no answer is held. */
   pool: readonly WellRow[] | null;
@@ -420,8 +450,8 @@ function SpudPage({
       )}
       {backwards(filter) && filter.from && filter.to && (
         <p className="small" role="status">
-          No day is both from {dateWords(filter.from)} and to {dateWords(filter.to)}, so no well is
-          kept.
+          No day is both from {dateWords(filter.from)} and to {dateWords(filter.to)}, so no well
+          {off ? ' would be kept once it is on.' : ' is kept.'}
         </p>
       )}
       <label className="fly-check">
@@ -460,12 +490,13 @@ function SpudPage({
       </fieldset>
       {n && (
         <p className="small quiet num">
+          {off ? 'On, it would keep ' : ''}
           {count(n.kept)} of {count(n.of)}{' '}
           {narrowed ? 'wells that pass the other filters.' : 'wells received.'}{' '}
           {n.noDate > 0 &&
             !empty &&
             (filter.noNull || backwards(filter)
-              ? `${count(n.noDate)} have no spud date (a well not yet drilled has none), so they are left out.`
+              ? `${count(n.noDate)} have no spud date (a well not yet drilled has none), so they ${off ? 'would be' : 'are'} left out.`
               : `${count(n.noDate)} have no spud date (a well not yet drilled has none) and are kept.`)}
         </p>
       )}

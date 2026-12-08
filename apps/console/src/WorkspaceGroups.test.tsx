@@ -72,7 +72,7 @@ const column = () => screen.getByRole('complementary', { name: 'Layers' });
 /** The layers' rows, top first, by their eyes. */
 const order = () =>
   within(column())
-    .getAllByRole('button', { name: /^Show (?!the group)/ })
+    .getAllByRole('button', { name: /^Show (?!the )/ })
     .map((b) => b.getAttribute('aria-label')?.replace('Show ', ''));
 const said = () => column().querySelector('[aria-live]')?.textContent;
 

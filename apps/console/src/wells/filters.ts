@@ -38,13 +38,19 @@ export interface SpudFilter {
   to: string | null;
   preset: SpudPreset | null;
   noNull: boolean;
+  off?: true;
 }
 
+/**
+ * A filter of the person's own. `off` (F-502-1, its eye in the column): its choices are kept, and
+ * saved with the workspace, but it narrows nothing; absent, it is on, so a filter made before the
+ * eye reads as on.
+ */
 export type WellFilter =
   | SpudFilter
-  | { kind: 'status'; values: St37StatusClass[] }
+  | { kind: 'status'; values: St37StatusClass[]; off?: true }
   /** `null` is a well whose operator is not named. */
-  | { kind: 'operator'; values: (string | null)[] };
+  | { kind: 'operator'; values: (string | null)[]; off?: true };
 
 export type FilterKind = WellFilter['kind'];
 
@@ -142,15 +148,22 @@ export function spudRange(
   return f.preset ? { from: presetStart(f.preset, today), to: today } : { from: f.from, to: f.to };
 }
 
+/** Whether a filter is turned off by its eye (F-502-1). The Formations limit is never off. */
+export const isOff = (f: AppliedFilter): boolean => f.kind !== 'limit' && f.off === true;
+
 /**
- * The filters with each preset turned into its dates for `today` (F-499-1-D1-01): the workspace
- * does this once, with one date for all, so the map, the legend, the table and the search keep the
- * same wells, and a new day gives new filters, which every one of them redraws from.
+ * The filters as applied (F-499-1-D1-01, F-502-1): those turned off left out, each preset turned
+ * into its dates for `today`. The workspace does this once, with one date for all, so the map, the
+ * legend, the table and the search keep the same wells, and a new day gives new filters, which
+ * every one of them redraws from. Every reader runs this first: it is the one place where a filter
+ * that is off stops applying (`applyFilters` and `passes` apply whatever they are given).
  */
 export function resolveFilters<F extends AppliedFilter>(filters: readonly F[], today: string): F[] {
-  return filters.map((f) =>
-    f.kind === 'spud' && f.preset ? { ...f, ...spudRange(f, today), preset: null } : f,
-  );
+  return filters
+    .filter((f) => !isOff(f))
+    .map((f) =>
+      f.kind === 'spud' && f.preset ? { ...f, ...spudRange(f, today), preset: null } : f,
+    );
 }
 
 /**
@@ -304,11 +317,31 @@ export function spudCounts(
   return { kept, of: pool.length, noDate };
 }
 
-/** Replaces the filter of one kind, or adds it; at most one filter of each kind. */
+/**
+ * Replaces the filter of one kind, or adds it; at most one filter of each kind. The filter it
+ * replaces keeps its eye (F-502-1): a change of its choices never turns it on or off; only
+ * `setFilterOff` does.
+ */
 export function setFilter(filters: readonly WellFilter[], next: WellFilter): WellFilter[] {
-  return filters.some((f) => f.kind === next.kind)
-    ? filters.map((f) => (f.kind === next.kind ? next : f))
-    : [...filters, next];
+  const was = filters.find((f) => f.kind === next.kind);
+  const kept = withOff(next, was?.off === true);
+  return was ? filters.map((f) => (f.kind === next.kind ? kept : f)) : [...filters, kept];
+}
+
+/** The filter with its eye set: `off` present only when it is off. */
+function withOff(f: WellFilter, off: boolean): WellFilter {
+  const copy = { ...f };
+  delete copy.off;
+  return off ? { ...copy, off: true } : copy;
+}
+
+/**
+ * A filter turned off or on by its eye (F-502-1). A kind not held, or already so, changes nothing:
+ * the same list is given back, so the workspace is not marked as changed.
+ */
+export function setFilterOff(filters: WellFilter[], kind: FilterKind, off: boolean): WellFilter[] {
+  if (!filters.some((f) => f.kind === kind && (f.off === true) !== off)) return filters;
+  return filters.map((f) => (f.kind === kind ? withOff(f, off) : f));
 }
 
 export const removeFilter = (filters: readonly WellFilter[], kind: FilterKind): WellFilter[] =>

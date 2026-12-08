@@ -7,7 +7,10 @@ import type { St37StatusClass } from '@grain/domain';
 
 import type { BaseMapKind } from '../map/baseMap';
 
-/** Layer 1: raw values. One grey scale with no blue in it, and the data colours. */
+/**
+ * Layer 1: raw values. One grey scale, the data colours, and two pale blues for the selection only
+ * (F-502-1; the owner, 2026-12-08: "a nice blue colour like figma"): never a status or data colour.
+ */
 export const RAW = {
   grey0: '#FFFFFF',
   grey50: '#F7F7F7',
@@ -19,6 +22,8 @@ export const RAW = {
   grey600: '#5E5E5E',
   grey800: '#2A2A2A',
   grey950: '#111111',
+  blue100: '#DCE9FC',
+  blue50: '#EEF4FD',
   shadeInkLight: '#0D0600',
   shadeInkSatellite: '#E6E4E2',
   data1: '#E4572E',
@@ -85,6 +90,9 @@ export const ROLES = {
   action: RAW.grey950,
   actionText: RAW.grey0,
   selected: RAW.grey950,
+  /** A row picked in the layers column (F-502-1), and the rows under it, a paler blue. */
+  selectedRow: RAW.blue100,
+  selectedRowInner: RAW.blue50,
   focus: RAW.grey950,
   positive: RAW.green,
   avatar: RAW.grey800,
@@ -298,6 +306,8 @@ export function cssProperties(): Record<string, string> {
     '--action': ROLES.action,
     '--action-text': ROLES.actionText,
     '--selected': ROLES.selected,
+    '--selected-row': ROLES.selectedRow,
+    '--selected-row-inner': ROLES.selectedRowInner,
     '--focus': ROLES.focus,
     '--positive': ROLES.positive,
     '--avatar': ROLES.avatar,

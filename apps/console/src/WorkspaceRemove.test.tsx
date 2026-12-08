@@ -67,7 +67,7 @@ const plus = () => within(column()).getByRole('button', { name: 'Add a layer or 
 const said = () => column().querySelector('.layer-list [aria-live]')?.textContent;
 const rows = () =>
   within(column())
-    .queryAllByRole('button', { name: /^Show (?!the group)/ })
+    .queryAllByRole('button', { name: /^Show (?!the )/ })
     .map((b) => b.getAttribute('aria-label')?.replace(/^Show /, ''));
 
 /** "Remove" in the layer's menu, then the answer to its question. */

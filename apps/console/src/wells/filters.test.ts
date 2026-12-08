@@ -11,6 +11,7 @@ import {
   poolFor,
   removeFilter,
   setFilter,
+  setFilterOff,
   albertaToday,
   presetStart,
   resolveFilters,
@@ -230,5 +231,53 @@ describe('the counts of the options', () => {
       of: 4,
       noDate: 1,
     });
+  });
+});
+
+describe('a filter turned off by its eye (F-502-1)', () => {
+  const wells = [
+    well('1', { statusClass: 'producing' }),
+    well('2', { statusClass: 'suspended' }),
+    well('3', { statusClass: 'abandoned' }),
+  ];
+  const status: WellFilter = { kind: 'status', values: ['suspended'] };
+  const today = '2026-12-08';
+
+  it('applies to nothing once resolved, and narrows again once on', () => {
+    const off = setFilterOff([status], 'status', true);
+    expect(off[0]).toEqual({ kind: 'status', values: ['suspended'], off: true });
+    expect(resolveFilters(off, today)).toEqual([]);
+    expect(applyFilters(resolveFilters(off, today), wells)).toHaveLength(3);
+    const on = setFilterOff(off, 'status', false);
+    expect(on[0]).toEqual(status);
+    expect(applyFilters(resolveFilters(on, today), wells).map((w) => w.uwi)).toEqual(['2']);
+  });
+
+  it('a filter made before the eye reads as on', () => {
+    expect(resolveFilters([status], today)).toEqual([status]);
+  });
+
+  it('a change of its choices keeps it off; only its eye turns it on', () => {
+    const off = setFilterOff([status], 'status', true);
+    const changed = setFilter(off, { kind: 'status', values: ['abandoned'] });
+    expect(changed[0]).toEqual({ kind: 'status', values: ['abandoned'], off: true });
+    // A new filter given as off is still added on: its eye is set only by setFilterOff.
+    expect(setFilter([], { kind: 'status', values: [], off: true })[0]).toEqual({
+      kind: 'status',
+      values: [],
+    });
+  });
+
+  it('a kind not held, or already so, gives the same list back', () => {
+    const list = [status];
+    expect(setFilterOff(list, 'operator', true)).toBe(list);
+    expect(setFilterOff(list, 'status', false)).toBe(list);
+  });
+
+  it('the spud preset of an off filter is not resolved, and the others are', () => {
+    const spud: WellFilter = { kind: 'spud', from: null, to: null, preset: '7d', noNull: true };
+    const list = setFilterOff([spud, status], 'spud', true);
+    expect(resolveFilters(list, today)).toEqual([status]);
+    expect(removeFilter(list, 'spud')).toEqual([status]);
   });
 });

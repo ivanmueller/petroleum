@@ -94,7 +94,7 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
     show();
     const column = screen.getByRole('complementary', { name: 'Layers' });
     const eyes = within(column)
-      .getAllByRole('button', { name: /^Show / })
+      .getAllByRole('button', { name: /^Show (?!the )/ })
       .map((s) => s.getAttribute('aria-label'));
     // The Township grid is a map setting, not a layer (F-468).
     expect(eyes).toEqual(['Show Wells', 'Show Pipelines', 'Show Formations', 'Show Land sales']);
