@@ -53,6 +53,11 @@ Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATUR
 
 **F-456-5 (in part):** the made-up wells on the map in the seven marks, the Wells row in Layers, the legend and its counts; the map's zero height fixed.
 
+## 2026-12-08 — From `docs/items/F-510.md`, moved with F-510-3b (word for word), to keep the item under its size
+
+- **F-510-1 (governance, built):** the exception, in `AGENTS.md`, the `frontend` skill and `docs/DECISIONS.md`.
+- **F-510-2 (built):** `docs/design/layers-inventory.md`, the inventory the owner chooses from.
+
 ## 2026-12-05 — From `docs/items/F-456.md`, moved with F-456-5 (word for word), to keep the item under its size
 
 **Approved again** (the owner, 2026-12-04, "Approve version 1796422605-a18d"): the canvas had moved on from version 1796420467-7053, first approved; and "Build it from version 1796422605-a18d". A later canvas version (1796424089-705a) changed only the canvas tool's own files, the board's file the same (SHA-256). The board is frozen at `docs/design/console/map-workspace-1796422605-a18d.dc.html` (F-456-2), and the build reads it there, not the canvas.
