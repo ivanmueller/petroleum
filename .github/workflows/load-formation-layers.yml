@@ -101,9 +101,8 @@ jobs:
           cd "$RUNNER_TEMP/gfa"
           url='https://aercclrsuatagsgispub01.blob.core.windows.net/arcgis-online/projects/GFA/Bulk_download/Modelled%20elevation%20surfaces.zip'
           curl -sSfL --retry 3 -D headers.txt -o surfaces.zip "$url"
-          # The file's own date, when the server sends one.
-          modified=$(grep -i '^last-modified:' headers.txt | cut -d' ' -f2- | tr -d '\r' || true)
-          date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
+          # The file's own date, when the server sends one; "-" when it does not (F-508).
+          date=$(node "$GITHUB_WORKSPACE/scripts/last-modified.js" headers.txt)
           echo "SOURCE_URL=$url" >> "$GITHUB_ENV"
           echo "SOURCE_DATE=$date" >> "$GITHUB_ENV"
           echo "Downloaded $(( $(stat -c %s surfaces.zip) / 1048576 )) MB, dated $date."
