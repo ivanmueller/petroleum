@@ -66,6 +66,7 @@ import {
 import { WellPanel, type PickedWell } from './wells/WellPanel';
 import { day, dayOf } from './wells/format';
 import { WellsTable } from './wells/WellsTable';
+import { bottomsLookOf } from './wells/look';
 import { orderedSymbols } from './wells/symbol';
 
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
@@ -205,6 +206,8 @@ export function Workspace({
     wellsHolesLook,
     wellsLateralsLook,
     wellsHiddenSymbols,
+    wellsBottoms,
+    wellsBottomsLook,
   } = ws;
   const { formsOn, formsShown, formsZones, formsLimit, column } = ws;
   const setColumn = layer('column');
@@ -237,6 +240,8 @@ export function Workspace({
       holesLook: wellsHolesLook,
       lateralsLook: wellsLateralsLook,
       hiddenSymbols: wellsHiddenSymbols,
+      bottoms: wellsBottoms,
+      bottomsLook: wellsBottomsLook,
     }),
     [
       wellsHoles,
@@ -246,6 +251,8 @@ export function Workspace({
       wellsHolesLook,
       wellsLateralsLook,
       wellsHiddenSymbols,
+      wellsBottoms,
+      wellsBottomsLook,
     ],
   );
   const setWellsOn = layer('wellsOn');
@@ -257,6 +264,8 @@ export function Workspace({
   const setHolesLook = layer('wellsHolesLook');
   const setHiddenSymbols = layer('wellsHiddenSymbols');
   const setLateralsLook = layer('wellsLateralsLook');
+  const setBottoms = layer('wellsBottoms');
+  const setBottomsLook = layer('wellsBottomsLook');
   const setPipesOn = layer('pipesOn');
   const setSalesOn = layer('salesOn');
   const setFormsOn = layer('formsOn');
@@ -758,6 +767,9 @@ export function Workspace({
               if (next.lateralsLook) setLateralsLook(next.lateralsLook);
               // Only the symbols' ids, in the legend's order (F-510-3b).
               if (next.hiddenSymbols) setHiddenSymbols(orderedSymbols(next.hiddenSymbols));
+              // Only a value among the looks, else the default (F-512).
+              if (next.bottoms !== undefined) setBottoms(next.bottoms);
+              if (next.bottomsLook !== undefined) setBottomsLook(bottomsLookOf(next.bottomsLook));
             }}
             onToggle={() => {
               setWellsOn((v) => !v);

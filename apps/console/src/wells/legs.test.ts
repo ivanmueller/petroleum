@@ -98,6 +98,7 @@ describe('legFeatures', () => {
       uwi: '100/00-00-001-01W0/00',
       status: 'suspended',
       lic: 'X000001',
+      symbol: 'unclassified',
       role: 'surface',
     });
   });
@@ -124,6 +125,7 @@ describe('legFeatures', () => {
     expect(of(named.uwi, 'bottom')).toEqual({
       uwi: named.uwi,
       status: 'producing',
+      symbol: 'unclassified',
       role: 'bottom',
     });
     // An empty or null value is left out, never replaced.

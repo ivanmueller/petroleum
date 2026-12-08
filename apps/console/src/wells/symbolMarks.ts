@@ -80,10 +80,10 @@ export const SYMBOL_PARTS: Record<WellSymbol, readonly SymbolPart[]> = {
   unclassified: [...RING, ...DASH],
 };
 
-/** The base map a symbol is inked for. */
+/** The ink a symbol is drawn in: for a base map, or grey for a bottom hole on one (F-512). */
 export type SymbolBackdrop = keyof typeof WELL_SYMBOL_INK;
 
-/** The image id of a symbol inked for a base map. */
+/** The image id of a symbol in an ink. */
 export const symbolImageId = (symbol: WellSymbol, backdrop: SymbolBackdrop): string =>
   `well-symbol-${symbol}-${backdrop}`;
 

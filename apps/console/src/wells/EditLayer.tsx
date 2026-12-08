@@ -39,14 +39,17 @@ import { StatusMark, wellsDate } from './legendParts';
 import type { WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 import {
+  BOTTOMS_LOOKS,
   DEFAULT_HOLES_LOOK,
   DEFAULT_LATERALS_LOOK,
   HOLE_COLOURS,
   HOLE_SIZES,
   LATERAL_COLOURS,
   LINE_WIDTHS,
+  bottomsLookOf,
 } from './look';
-import { LookSettings, colourName } from './LookSettings';
+import { LookSettings, Picker, colourName } from './LookSettings';
+import { SymbolSwitches } from './SymbolSwitches';
 
 /** A page of the editor: the layer's, the list of fields to filter by, or a filter's own. */
 export type Page = 'layer' | 'add' | FilterKind;
@@ -99,8 +102,9 @@ export function EditLayer({
   const [page, setPage] = useState<Page>(startPage);
   const holesLook = display.holesLook ?? DEFAULT_HOLES_LOOK;
   const lateralsLook = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
+  const bottomsLook = bottomsLookOf(display.bottomsLook);
   // The sections' folds, the editor's own (F-502-2a): open as on the board.
-  const [open, setOpen] = useState({ holes: true, laterals: true, zoom: false });
+  const [open, setOpen] = useState({ holes: true, laterals: true, bottoms: true, zoom: false });
   const heading = useRef<HTMLHeadingElement>(null);
   // A page left because its filter went elsewhere (its row in the column) does not take the focus
   // from where that removal put it (F-502-1-D1-05).
@@ -209,7 +213,16 @@ export function EditLayer({
                 fallback={DEFAULT_HOLES_LOOK}
                 range={HOLE_SIZES}
                 colours={HOLE_COLOURS}
-                withLaterals={display.laterals}
+                switches={
+                  <SymbolSwitches
+                    wells={shownWells}
+                    hidden={display.hiddenSymbols ?? []}
+                    onHidden={(hiddenSymbols) => {
+                      onDisplay({ ...display, hiddenSymbols });
+                    }}
+                    label="Surface holes by symbol, in the editor"
+                  />
+                }
                 sizeName="Size"
                 wells={shownWells}
                 status={status}
@@ -259,6 +272,40 @@ export function EditLayer({
                   </span>
                 </span>
               </label>
+            </Section>
+            <Section
+              title="Bottom holes"
+              hint={
+                display.laterals && display.bottoms === true
+                  ? (BOTTOMS_LOOKS.find((b) => b.key === bottomsLook)?.name ?? '')
+                  : 'Off'
+              }
+              open={open.bottoms}
+              onFold={() => {
+                setOpen({ ...open, bottoms: !open.bottoms });
+              }}
+              on={display.bottoms === true}
+              switchName={
+                display.bottoms === true ? 'Hide the bottom holes' : 'Show the bottom holes'
+              }
+              onSwitch={() => {
+                onDisplay({ ...display, bottoms: display.bottoms !== true });
+              }}
+            >
+              <div className="sec-setting">
+                <span className="small quiet">Draw bottom holes as</span>
+                <Picker
+                  label="Draw bottom holes as"
+                  groups={[{ name: 'Bottom hole', items: BOTTOMS_LOOKS }]}
+                  value={bottomsLook}
+                  onPick={(next) => {
+                    onDisplay({ ...display, bottomsLook: next });
+                  }}
+                />
+                {!display.laterals && (
+                  <span className="small quiet">Drawn only with the laterals.</span>
+                )}
+              </div>
             </Section>
             <Section
               title="Zoomed out"

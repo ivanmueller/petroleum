@@ -16,7 +16,14 @@ import {
 } from '../layers/column';
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
-import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, sameLook, type Look } from '../wells/look';
+import {
+  DEFAULT_BOTTOMS_LOOK,
+  DEFAULT_HOLES_LOOK,
+  DEFAULT_LATERALS_LOOK,
+  sameLook,
+  type BottomsLook,
+  type Look,
+} from '../wells/look';
 import type { WellSymbol } from '../wells/symbol';
 import type { PickedWell } from '../wells/WellPanel';
 
@@ -37,6 +44,9 @@ export interface WorkspaceLayers {
   wellsLateralsLook: Look;
   /** The symbols switched off in the legend (F-510-3b), in the legend's order. */
   wellsHiddenSymbols: readonly WellSymbol[];
+  /** The bottom holes, with the laterals, and how they are drawn (F-512). */
+  wellsBottoms: boolean;
+  wellsBottomsLook: BottomsLook;
   pipesOn: boolean;
   salesOn: boolean;
   /** The Formations layer (F-475-5a): its switch, the formations on (keys, in the catalogue's order) and its zones. */
@@ -92,6 +102,8 @@ const NEW_LAYERS: WorkspaceLayers = {
   wellsHolesLook: DEFAULT_HOLES_LOOK,
   wellsLateralsLook: DEFAULT_LATERALS_LOOK,
   wellsHiddenSymbols: [],
+  wellsBottoms: false,
+  wellsBottomsLook: DEFAULT_BOTTOMS_LOOK,
   pipesOn: false,
   salesOn: false,
   formsOn: false,
@@ -160,6 +172,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     sameLook(a.wellsLateralsLook, b.wellsLateralsLook) &&
     a.wellsHiddenSymbols.length === b.wellsHiddenSymbols.length &&
     a.wellsHiddenSymbols.every((s, i) => b.wellsHiddenSymbols[i] === s) &&
+    a.wellsBottoms === b.wellsBottoms &&
+    a.wellsBottomsLook === b.wellsBottomsLook &&
     a.pipesOn === b.pipesOn &&
     a.salesOn === b.salesOn &&
     a.formsOn === b.formsOn &&
@@ -199,6 +213,8 @@ function startingSettings(key: LayerKey): Partial<WorkspaceLayers> {
         wellsHolesLook: n.wellsHolesLook,
         wellsLateralsLook: n.wellsLateralsLook,
         wellsHiddenSymbols: n.wellsHiddenSymbols,
+        wellsBottoms: n.wellsBottoms,
+        wellsBottomsLook: n.wellsBottomsLook,
       };
     case 'forms':
       return {

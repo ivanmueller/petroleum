@@ -168,7 +168,7 @@ describe('the search in the workspace (F-456-9)', () => {
       );
     };
     await pick();
-    await userEvent.click(screen.getByRole('button', { name: 'Show the filters of Wells' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Unfold Wells' }));
     const eye = () => screen.getByRole('button', { name: 'Apply the Operator filter' });
     await userEvent.click(eye());
     expect(eye()).toHaveAttribute('aria-pressed', 'false');

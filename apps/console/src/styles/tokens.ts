@@ -277,6 +277,9 @@ export const FORMATION_ZONE_INK: Record<BaseMapKind, string> = {
 
 /** The swatches of a layer's "One colour" (F-502-2b), in the board's order, named one by one. */
 export const LAYER_SWATCHES = {
+  // Black, the laterals' default (F-512): a line or bottom-hole dot in it is drawn white on
+  // Satellite, as the symbols' ink is (wells/mapLayer.ts, lineColour).
+  black: { name: 'Black', colour: RAW.grey950 },
   blue: { name: 'Blue', colour: RAW.swatchBlue },
   orange: { name: 'Orange', colour: RAW.swatchOrange },
   magenta: { name: 'Magenta', colour: RAW.swatchMagenta },
@@ -299,6 +302,9 @@ export const WELL_MARK_RINGS = { inner: RAW.grey0, edge: RAW.grey950 } as const;
 export const WELL_SYMBOL_INK = {
   light: { ink: RAW.grey950, halo: RAW.grey0 },
   satellite: { ink: RAW.grey0, halo: RAW.grey950 },
+  // A bottom hole drawn as its well's symbol in grey (F-512), told apart from the surface hole.
+  greyLight: { ink: RAW.grey500, halo: RAW.grey0 },
+  greySatellite: { ink: RAW.grey300, halo: RAW.grey950 },
 } as const;
 
 /** A lit leg's ink, a surface dot's white edge, and the colour of a status not known (F-475-3). */

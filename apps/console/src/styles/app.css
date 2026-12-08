@@ -1580,6 +1580,43 @@ p {
   color: var(--text-quiet);
 }
 
+/* The Wells layer's parts (F-512): Surface holes, Laterals, and Bottom holes under Laterals. */
+.layer-slot > .parts-tree {
+  grid-column: 1 / -1;
+}
+
+.tree-part {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-left: 30px;
+}
+
+.tree-part.sub {
+  padding-left: 50px;
+}
+
+.tree-part .tree-title {
+  font-weight: 600;
+}
+
+.tree-part.off .tree-title {
+  color: var(--text-quiet);
+}
+
+/* The symbols' switches in the column: under Surface holes, a little tighter (the board). */
+.symbol-rows.in-tree {
+  margin: 0 6px 4px 0;
+  padding-left: 54px;
+}
+
+.symbol-rows.in-tree .symbol-row {
+  height: 26px;
+  column-gap: 8px;
+}
+
+.symbol-rows.in-tree .symbol-row.symbol-all {
+  height: 28px;
+}
+
 .tree-choice {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px;

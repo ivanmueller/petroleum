@@ -3,7 +3,7 @@
 // through clampLook, so nothing outside the ranges reaches the map.
 
 import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { LAYER_SWATCHES } from '../styles/tokens';
 import type { WellRow } from './answer';
@@ -43,7 +43,7 @@ export function LookSettings({
   fallback,
   range,
   colours,
-  withLaterals = false,
+  switches = null,
   sizeName,
   onLook,
   wells = null,
@@ -58,8 +58,8 @@ export function LookSettings({
   range: SizeRange;
   /** What the section may be drawn by: the surface holes Symbol too (F-510-3b). */
   colours: readonly ColourBy[];
-  /** The laterals are drawn: the surface holes are then their legs' dots, by status, not symbols. */
-  withLaterals?: boolean;
+  /** Under Symbol, the symbols' switches (F-512); nothing under it otherwise. */
+  switches?: ReactNode;
   /** "Size" for the surface holes, "Line width" for the laterals. */
   sizeName: string;
   onLook: (next: Look) => void;
@@ -88,21 +88,19 @@ export function LookSettings({
       <div className="sec-setting">
         {/* The surface holes are drawn by a symbol or a colour; a lateral only coloured. */}
         <span className="small quiet">{symbols ? 'Draw each well by' : 'Colour by'}</span>
-        <ColourPicker
+        <Picker
           label={symbols ? `Draw ${lower} by` : `Colour ${lower} by`}
-          colours={colours}
+          groups={COLOUR_GROUPS.map((g) => ({
+            name: g.name,
+            items: g.items.filter((it) => colours.includes(it.key)),
+          }))}
           value={look.colour}
           onPick={(colour) => {
             set({ colour });
           }}
         />
         {look.colour === 'symbol' ? (
-          <span className="small quiet">
-            Each well the industry&rsquo;s symbol for its fluid and state, in one ink: black on the
-            Light map, white on Satellite. The legend keys each symbol, with its switch.
-            {withLaterals &&
-              ' While the laterals are on, each surface hole is its leg’s dot, coloured by status.'}
-          </span>
+          switches
         ) : look.colour === 'one' ? (
           <>
             <div className="swatches" role="group" aria-label={`${title} colour`}>
@@ -236,21 +234,29 @@ export function LookSettings({
   );
 }
 
+/** A picker's choices, in named groups. */
+export type PickerGroups<K extends string> = readonly {
+  name: string;
+  items: readonly { key: K; name: string }[];
+}[];
+
 /**
- * "Colour by": a button that opens a searchable list in groups. Escape closes the list only and
- * gives the focus back to the button; so does a pick. A press outside closes it.
+ * "Colour by" and its kin (F-512: "Draw bottom holes as"): a button that opens a searchable list in
+ * groups. Escape closes the list only and gives the focus back to the button; so does a pick. A
+ * press outside closes it.
  */
-function ColourPicker({
+export function Picker<K extends string>({
   label,
-  colours,
+  groups: all,
   value,
   onPick,
 }: {
   label: string;
-  colours: readonly ColourBy[];
-  value: ColourBy;
-  onPick: (c: ColourBy) => void;
+  groups: PickerGroups<K>;
+  value: K;
+  onPick: (k: K) => void;
 }) {
+  const nameOf = (k: K) => all.flatMap((g) => g.items).find((it) => it.key === k)?.name ?? '';
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const box = useRef<HTMLDivElement>(null);
@@ -275,12 +281,12 @@ function ColourPicker({
     button.current?.focus();
   };
   const q = query.trim().toLowerCase();
-  const groups = COLOUR_GROUPS.map((g) => ({
-    ...g,
-    items: g.items.filter(
-      (it) => colours.includes(it.key) && (!q || it.name.toLowerCase().includes(q)),
-    ),
-  })).filter((g) => g.items.length > 0);
+  const groups = all
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((it) => !q || it.name.toLowerCase().includes(q)),
+    }))
+    .filter((g) => g.items.length > 0);
   const options = () =>
     Array.from(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);
   const onKeyDown = (e: KeyboardEvent) => {
@@ -311,13 +317,13 @@ function ColourPicker({
         className="colour-by-button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${label}: ${colourName(value)}`}
+        aria-label={`${label}: ${nameOf(value)}`}
         onClick={() => {
           if (open) close();
           else setOpen(true);
         }}
       >
-        <span>{colourName(value)}</span>
+        <span>{nameOf(value)}</span>
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
           <path d="M1.5 3 5 7l3.5-4" fill="none" stroke="currentColor" strokeWidth="1.4" />
         </svg>

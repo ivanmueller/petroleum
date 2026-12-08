@@ -11,6 +11,7 @@ import {
   WELL_LABEL_COLOURS,
   WELL_LEG_COLOURS,
   WELL_STATUS_COLOURS,
+  WELL_SYMBOL_INK,
   shadeRgba,
 } from '../styles/tokens';
 import { LABEL_PROPERTY, labelFields, labelText, type LabelFields } from './labels';
@@ -19,7 +20,9 @@ import {
   DEFAULT_HOLES_LOOK,
   DEFAULT_LATERALS_LOOK,
   SYMBOL_SIZES,
+  bottomsLookOf,
   oneColour,
+  type BottomsLook,
   type Look,
 } from './look';
 import {
@@ -32,7 +35,14 @@ import {
   type MarkImage,
 } from './marks';
 import { wellSymbol, type WellSymbol } from './symbol';
-import { HALO_WIDTH, SYMBOL_EXTENT, SYMBOL_IDS, drawSymbol, symbolImageId } from './symbolMarks';
+import {
+  HALO_WIDTH,
+  SYMBOL_EXTENT,
+  SYMBOL_IDS,
+  drawSymbol,
+  symbolImageId,
+  type SymbolBackdrop,
+} from './symbolMarks';
 
 /** The part of Mapbox's map the wells use. */
 export interface WellsMap {
@@ -118,6 +128,10 @@ export const LEGS_LINE = 'wells-legs-line';
 export const LEGS_PLANNED = 'wells-legs-planned';
 export const LEGS_BOTTOM = 'wells-legs-bottom';
 export const LEGS_SURFACE = 'wells-legs-surface';
+/** With the laterals on, a surface hole drawn as its symbol, over its line's start (F-512). */
+export const LEGS_SURFACE_SYMBOL = 'wells-legs-surface-symbol';
+/** A bottom hole drawn as its well's symbol, smaller or in grey (F-512). */
+export const LEGS_BOTTOM_SYMBOL = 'wells-legs-bottom-symbol';
 export const HOVER_LINE = 'wells-hover-line';
 export const HOVER_PLANNED = 'wells-hover-planned';
 export const HOVER_BOTTOM = 'wells-hover-bottom';
@@ -147,7 +161,13 @@ export function wellsAnchor(map: { getLayer(id: string): unknown }): string | un
 }
 
 /** The layers that draw a mark (a point), then those that draw a line: a mark is picked first. */
-export const WELLS_MARK_LAYERS = [WELLS_LAYER, LEGS_SURFACE, LEGS_BOTTOM] as const;
+export const WELLS_MARK_LAYERS = [
+  WELLS_LAYER,
+  LEGS_SURFACE_SYMBOL,
+  LEGS_SURFACE,
+  LEGS_BOTTOM_SYMBOL,
+  LEGS_BOTTOM,
+] as const;
 export const WELLS_LINE_LAYERS = [LEGS_LINE, LEGS_PLANNED] as const;
 /** Every base layer of the wells that answers a pointer; the lit layers never do. */
 export const WELLS_HIT_LAYERS: readonly string[] = [...WELLS_MARK_LAYERS, ...WELLS_LINE_LAYERS];
@@ -172,19 +192,21 @@ export interface WellsDisplay {
   holesLook?: Look;
   /** The laterals' colour, line width and opacity (F-502-2b); the default's when not given. */
   lateralsLook?: Look;
-  /** The symbols switched off in the legend (F-510-3b): their surface holes are not drawn. */
+  /** The symbols switched off (F-510-3b): their wells are not drawn. */
   hiddenSymbols?: readonly WellSymbol[];
+  /** Bottom holes, with the laterals (F-512): off unless given. */
+  bottoms?: boolean;
+  /** How a bottom hole is drawn (F-512): a dot unless given. */
+  bottomsLook?: BottomsLook;
 }
 
 /**
- * The symbols whose surface holes are left out: only while the surface holes are drawn as symbols
- * (laterals off), so a switch never hides a well that the look draws otherwise.
+ * The symbols whose wells are left out, each whole: its surface hole, its line and its bottom hole
+ * (F-512). Only while the surface holes are drawn as symbols, the laterals on or off, so a switch
+ * never hides a well that the look draws otherwise or that no symbol on the map stands for.
  */
 export function hiddenNow(display: WellsDisplay): ReadonlySet<WellSymbol> {
-  const symbols =
-    display.holes &&
-    !display.laterals &&
-    (display.holesLook ?? DEFAULT_HOLES_LOOK).colour === 'symbol';
+  const symbols = display.holes && (display.holesLook ?? DEFAULT_HOLES_LOOK).colour === 'symbol';
   return new Set(symbols ? (display.hiddenSymbols ?? []) : []);
 }
 
@@ -431,21 +453,40 @@ const SURFACE_RADIUS: [number, number, number][] = [
 /** A mark's visible width in its 18 px image: its outer disc, the black edge's 6.5 radius. */
 export const MARK_DISC = 13;
 
-/** A section's colour; a surface hole drawn as a leg's dot under Symbol is by status (F-510-3b). */
+/** A section's colour: its one colour, or by status. */
 const colourOf = (look: Look): unknown => oneColour(look) ?? statusColour;
+
+/**
+ * A lateral's line and bottom dot's colour: as colourOf, but Black is white on Satellite, as the
+ * symbols' ink (the owner, 2026-12-08, F-512).
+ */
+export function lineColour(look: Look, backdrop: Backdrop): unknown {
+  if (look.colour === 'one' && look.one === 'black' && backdrop === 'satellite')
+    return WELL_SYMBOL_INK.satellite.ink;
+  return colourOf(look);
+}
+
+/** Where the surface holes are drawn as symbols: the marks, or the legs' own symbols. */
+const bySymbol = (display: WellsDisplay): boolean =>
+  (display.holesLook ?? DEFAULT_HOLES_LOOK).colour === 'symbol';
+
+/** The ink of a bottom hole's symbol, or null where it is a dot (F-512). */
+function bottomInk(display: WellsDisplay, backdrop: Backdrop): SymbolBackdrop | null {
+  const look = bottomsLookOf(display.bottomsLook);
+  if (look === 'dot') return null;
+  if (look === 'small') return backdrop;
+  return backdrop === 'satellite' ? 'greySatellite' : 'greyLight';
+}
+
+/** A small bottom symbol's share of its surface hole's (the board's 11 of 18 px). */
+export const BOTTOM_SYMBOL_SCALE = 0.6;
 
 /**
  * Each well's mark: its symbol, inked for the base map (F-510-3b); or its status's mark, in its own
  * colour or its shape in the look's one colour (F-502-2b).
  */
 function markImage(look: Look, backdrop: Backdrop): unknown {
-  if (look.colour === 'symbol')
-    return [
-      'match',
-      ['get', 'symbol'],
-      ...SYMBOL_IDS.flatMap((s) => [s, symbolImageId(s, backdrop)]),
-      '',
-    ];
+  if (look.colour === 'symbol') return symbolImage(backdrop);
   const swatch = look.colour === 'one' ? look.one : null;
   return [
     'match',
@@ -455,14 +496,27 @@ function markImage(look: Look, backdrop: Backdrop): unknown {
   ];
 }
 
+/** The symbols in an ink, added on first use (again after a change of map type). */
+function addSymbolImages(map: WellsMap, ink: SymbolBackdrop): void {
+  for (const symbol of SYMBOL_IDS) {
+    const id = symbolImageId(symbol, ink);
+    if (!map.hasImage(id))
+      map.addImage(id, drawSymbol(symbol, ink), { pixelRatio: MARK_PIXEL_RATIO });
+  }
+}
+
+/** The symbols' match on a feature's symbol, in an ink. */
+const symbolImage = (ink: SymbolBackdrop): unknown => [
+  'match',
+  ['get', 'symbol'],
+  ...SYMBOL_IDS.flatMap((s) => [s, symbolImageId(s, ink)]),
+  '',
+];
+
 /** The marks of a one colour or the symbols, added on first use (again after a change of map type). */
 function addMarkImages(map: WellsMap, look: Look, backdrop: Backdrop): void {
   if (look.colour === 'symbol') {
-    for (const symbol of SYMBOL_IDS) {
-      const id = symbolImageId(symbol, backdrop);
-      if (!map.hasImage(id))
-        map.addImage(id, drawSymbol(symbol, backdrop), { pixelRatio: MARK_PIXEL_RATIO });
-    }
+    addSymbolImages(map, backdrop);
     return;
   }
   const colour = oneColour(look);
@@ -485,6 +539,20 @@ export function markSize(look: Look, picked: string | null): unknown {
     look.colour === 'symbol'
       ? Math.min(max, Math.max(min, look.size)) / SYMBOL_EXTENT
       : look.size / MARK_DISC;
+  return pickedOr(picked, n * PICKED_SIZE, n);
+}
+
+/**
+ * A bottom hole's symbol's scale (F-512): its surface hole's symbol's, at Auto or at the surface
+ * holes' fixed size where they are drawn as symbols; smaller for Small symbol.
+ */
+export function bottomSymbolSize(holes: Look, look: BottomsLook, picked: string | null): unknown {
+  const { min, max } = SYMBOL_SIZES;
+  const base =
+    holes.colour === 'symbol' && !holes.auto
+      ? Math.min(max, Math.max(min, holes.size)) / SYMBOL_EXTENT
+      : 1;
+  const n = look === 'small' ? base * BOTTOM_SYMBOL_SCALE : base;
   return pickedOr(picked, n * PICKED_SIZE, n);
 }
 
@@ -544,9 +612,37 @@ function lineWidth(look: Look, picked: string | null, stops: [number, number, nu
 }
 
 /**
- * Sets the wells' look (F-502-2b): colours, sizes, line widths and opacities, and the marks a one
- * colour needs. No data is set: a look's change is drawn without the wells again. Before the first
- * draw, there is nothing to set.
+ * Which of the wells' layers are on show (F-512-D1-01): set with every paint, so a change of look
+ * that draws the same features (Symbol to Status, a bottom hole's look) shows the right layers.
+ * With the laterals, the legs' own layers draw the surface holes (as circles, or as symbols over
+ * the lines' starts); without them, the marks do (F-502-2a).
+ */
+function setShown(map: WellsMap, display: WellsDisplay): void {
+  const legs = display.laterals;
+  const symbols = bySymbol(display);
+  const bottoms = legs && display.bottoms === true;
+  const dot = bottomsLookOf(display.bottomsLook) === 'dot';
+  const show = (id: string, on: boolean) => {
+    map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  };
+  show(LEGS_LINE, legs);
+  show(LEGS_PLANNED, legs);
+  show(LEGS_BOTTOM, bottoms && dot);
+  show(LEGS_BOTTOM_SYMBOL, bottoms && !dot);
+  show(LEGS_SURFACE, legs && display.holes && !symbols);
+  show(LEGS_SURFACE_SYMBOL, legs && display.holes && symbols);
+  // The lit ends follow their base layers: a lateral under the pointer never brings back a surface
+  // hole or a bottom hole a switch hides (F-502-2a-D1-01, F-512-D1-03).
+  show(HOVER_SURFACE, display.holes);
+  show(HOVER_BOTTOM, bottoms);
+  show(WELLS_LAYER, !legs && display.holes);
+  show(SHADE_LAYER, display.shade);
+}
+
+/**
+ * Sets the wells' look (F-502-2b): colours, sizes, line widths and opacities, the marks a one colour
+ * or a symbol needs, and which layers show. No data is set: a look's change is drawn without the
+ * wells again. Before the first draw, there is nothing to set.
  */
 export function paintLook(
   map: WellsMap,
@@ -557,28 +653,51 @@ export function paintLook(
   if (!map.getLayer(WELLS_LAYER) || !map.getLayer(LEGS_SURFACE)) return;
   const holes = display.holesLook ?? DEFAULT_HOLES_LOOK;
   const lat = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
+  setShown(map, display);
   addMarkImages(map, holes, backdrop);
-  map.setLayoutProperty(WELLS_LAYER, 'icon-image', markImage(holes, backdrop));
-  map.setLayoutProperty(WELLS_LAYER, 'icon-size', markSize(holes, picked));
-  if (map.getLayer(WELLS_LABELS))
-    map.setLayoutProperty(WELLS_LABELS, 'text-radial-offset', labelOffset(holes, picked));
+  const image = markImage(holes, backdrop);
+  const size = markSize(holes, picked);
+  const offset = labelOffset(holes, picked);
+  map.setLayoutProperty(WELLS_LAYER, 'icon-image', image);
+  map.setLayoutProperty(WELLS_LAYER, 'icon-size', size);
+  map.setLayoutProperty(LEGS_SURFACE_SYMBOL, 'icon-image', image);
+  map.setLayoutProperty(LEGS_SURFACE_SYMBOL, 'icon-size', size);
+  if (map.getLayer(WELLS_LABELS)) {
+    map.setLayoutProperty(WELLS_LABELS, 'text-radial-offset', offset);
+    map.setLayoutProperty(LEGS_SURFACE_LABELS, 'text-radial-offset', offset);
+  }
   const opacity = markOpacity(display.shade, picked, holes.opacity / 100);
   map.setPaintProperty(WELLS_LAYER, 'icon-opacity', opacity);
+  map.setPaintProperty(LEGS_SURFACE_SYMBOL, 'icon-opacity', opacity);
   map.setPaintProperty(LEGS_SURFACE, 'circle-opacity', opacity);
   map.setPaintProperty(LEGS_SURFACE, 'circle-stroke-opacity', opacity);
   map.setPaintProperty(LEGS_SURFACE, 'circle-color', colourOf(holes));
   map.setPaintProperty(LEGS_SURFACE, 'circle-radius', surfaceRadius(holes, picked));
   map.setPaintProperty(LEGS_SURFACE, 'circle-stroke-width', surfaceEdgeWidth(holes, picked));
   const k = lat.opacity / 100;
-  map.setPaintProperty(LEGS_LINE, 'line-color', colourOf(lat));
+  const line = lineColour(lat, backdrop);
+  map.setPaintProperty(LEGS_LINE, 'line-color', line);
   map.setPaintProperty(LEGS_LINE, 'line-width', lineWidth(lat, picked, LINE_WIDTH));
   map.setPaintProperty(LEGS_LINE, 'line-opacity', fade(0.9, k, picked));
-  map.setPaintProperty(LEGS_PLANNED, 'line-color', colourOf(lat));
+  map.setPaintProperty(LEGS_PLANNED, 'line-color', line);
   map.setPaintProperty(LEGS_PLANNED, 'line-width', lineWidth(lat, picked, PLANNED_WIDTH));
   map.setPaintProperty(LEGS_PLANNED, 'line-opacity', fade(1, k, picked));
-  map.setPaintProperty(LEGS_BOTTOM, 'circle-color', colourOf(lat));
+  map.setPaintProperty(LEGS_BOTTOM, 'circle-color', line);
   map.setPaintProperty(LEGS_BOTTOM, 'circle-radius', ramp(picked, BOTTOM_RADIUS));
   map.setPaintProperty(LEGS_BOTTOM, 'circle-opacity', fade(1, k, picked));
+  // A bottom hole's symbol takes its own ink's images, whatever the surface holes' look
+  // (F-512-D1-04), and only while it is drawn.
+  const ink = display.laterals && display.bottoms === true ? bottomInk(display, backdrop) : null;
+  if (ink !== null) {
+    addSymbolImages(map, ink);
+    map.setLayoutProperty(LEGS_BOTTOM_SYMBOL, 'icon-image', symbolImage(ink));
+    map.setLayoutProperty(
+      LEGS_BOTTOM_SYMBOL,
+      'icon-size',
+      bottomSymbolSize(holes, bottomsLookOf(display.bottomsLook), picked),
+    );
+  }
+  map.setPaintProperty(LEGS_BOTTOM_SYMBOL, 'icon-opacity', fade(1, k, picked));
   paintLabels(map, display, picked);
 }
 
@@ -722,6 +841,23 @@ function addLegLayers(map: WellsMap, picked: string | null): void {
         'circle-opacity': fade(1),
       },
     });
+  // Symbols drawn whatever else is near, never moved or dropped by placement (F-512-D1-05): a
+  // symbol a collision dropped could not be clicked either.
+  if (!map.getLayer(LEGS_BOTTOM_SYMBOL))
+    map.addLayer({
+      id: LEGS_BOTTOM_SYMBOL,
+      type: 'symbol',
+      source: WELLS_LEGS_SOURCE,
+      minzoom: DETAIL_GONE,
+      filter: role('bottom'),
+      layout: {
+        visibility: 'none',
+        'icon-image': '',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+      paint: { 'icon-opacity': fade(1) },
+    });
   if (!map.getLayer(LEGS_SURFACE))
     map.addLayer({
       id: LEGS_SURFACE,
@@ -734,6 +870,20 @@ function addLegLayers(map: WellsMap, picked: string | null): void {
         'circle-radius': ramp(picked, SURFACE_RADIUS),
         'circle-stroke-color': WELL_LEG_COLOURS.edge,
         'circle-stroke-width': SURFACE_EDGE,
+      },
+    });
+  if (!map.getLayer(LEGS_SURFACE_SYMBOL))
+    map.addLayer({
+      id: LEGS_SURFACE_SYMBOL,
+      type: 'symbol',
+      source: WELLS_LEGS_SOURCE,
+      filter: role('surface'),
+      layout: {
+        visibility: 'none',
+        'icon-image': '',
+        'icon-size': iconSize(picked),
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     });
   // The lit leg, over everything else of the wells, shown from zoom 8 and never a hit.
@@ -804,18 +954,18 @@ export function drawWells(
   }
   if (!map.hasImage(SQUARE_IMAGE_ID))
     map.addImage(SQUARE_IMAGE_ID, SQUARE, { pixelRatio: MARK_PIXEL_RATIO });
-  // With the laterals, the legs' own layers draw the surface holes too (as circles, under the
-  // lines' ends); without them, the marks do (F-502-2a).
+  // With the laterals, the legs' own layers draw the surface holes too; without them, the marks do
+  // (F-502-2a).
   const legs = display.laterals;
-  // A symbol switched off in the legend leaves its wells' surface holes out (F-510-3b), the picked
-  // well's too: the legend's total and the map agree (F-510-3b-R1-01).
+  // A symbol switched off leaves its wells out whole, surface hole, line and bottom hole (F-512),
+  // the picked well's too: the legend's total and the map agree (F-510-3b-R1-01).
   const hidden = hiddenNow(display);
-  const holes = hidden.size === 0 ? wells : wells.filter((w) => !hidden.has(wellSymbol(w)));
-  const data = toFeatures(legs || !display.holes ? [] : holes, true);
+  const drawnWells = hidden.size === 0 ? wells : wells.filter((w) => !hidden.has(wellSymbol(w)));
+  const data = toFeatures(legs || !display.holes ? [] : drawnWells, true);
   const source = map.getSource(WELLS_SOURCE) as { setData(d: FeatureCollection): void } | undefined;
   if (source) source.setData(data);
   else map.addSource(WELLS_SOURCE, { type: 'geojson', data });
-  const built = legs ? legFeatures(wells, display.planned) : null;
+  const built = legs ? legFeatures(drawnWells, display.planned) : null;
   const legData = built?.data ?? { type: 'FeatureCollection' as const, features: [] };
   const legSource = map.getSource(WELLS_LEGS_SOURCE) as { setData(d: unknown): void } | undefined;
   if (legSource) legSource.setData(legData);
@@ -872,14 +1022,6 @@ export function drawWells(
     });
   addLegLayers(map, picked);
   addLabelLayers(map);
-  for (const id of [LEGS_LINE, LEGS_PLANNED, LEGS_BOTTOM])
-    map.setLayoutProperty(id, 'visibility', legs ? 'visible' : 'none');
-  map.setLayoutProperty(LEGS_SURFACE, 'visibility', legs && display.holes ? 'visible' : 'none');
-  // The lit surface hole follows its base layer: a lateral under the pointer never brings back a
-  // surface hole the switch hides (F-502-2a-D1-01).
-  map.setLayoutProperty(HOVER_SURFACE, 'visibility', display.holes ? 'visible' : 'none');
-  map.setLayoutProperty(WELLS_LAYER, 'visibility', !legs && display.holes ? 'visible' : 'none');
-  map.setLayoutProperty(SHADE_LAYER, 'visibility', display.shade ? 'visible' : 'none');
   map.setPaintProperty(SHADE_LAYER, 'heatmap-color', heatColour(backdrop));
   drawn.set(map, { shade: display.shade, picked });
   paintLook(map, display, picked, backdrop);
