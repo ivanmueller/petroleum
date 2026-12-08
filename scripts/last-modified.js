@@ -37,14 +37,16 @@ export function lastModifiedDay(text) {
   const lines = String(text)
     .split('\n')
     .map((l) => l.replace(/\r$/, ''));
-  let value = null;
+  let values = [];
   for (const line of lines) {
     // Each response begins with its status line: what came before belongs to another response.
-    if (/^HTTP\/\S+\s/.test(line)) value = null;
+    if (/^HTTP\/\S+\s/.test(line)) values = [];
     const m = /^last-modified[ \t]*:(.*)$/i.exec(line);
-    if (m) value = m[1].trim();
+    if (m) values.push(m[1].trim());
   }
-  return value === null ? null : httpDay(value);
+  // Two different dates in one response are no date: neither is known to be the file's (R1-01).
+  if (values.length === 0 || values.some((v) => v !== values[0])) return null;
+  return httpDay(values[0]);
 }
 
 function main(argv) {

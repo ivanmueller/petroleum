@@ -49,6 +49,13 @@ describe('the day of a Last-Modified', () => {
     assert.equal(lastModifiedDay(failed + block(OK, LM)), '2026-11-03');
   });
 
+  test('two different dates in one response are no date; the same one twice is that day (R1-01)', () => {
+    const other = 'Last-Modified: Mon, 02 Nov 2026 10:00:00 GMT';
+    assert.equal(lastModifiedDay(block(OK, LM, other)), null);
+    assert.equal(lastModifiedDay(block(OK, other, LM)), null);
+    assert.equal(lastModifiedDay(block(OK, LM, LM)), '2026-11-03');
+  });
+
   test('anything but a real day in the standard form is no date', () => {
     for (const value of [
       'Tue, 31 Feb 2026 10:00:00 GMT', // no such day
