@@ -72,8 +72,12 @@ export const WHOLE_WELL_ABANDONED_MODES = new Set(['02', '08', '14']);
 
 type SymbolFields = Pick<WellRow, 'statusClass' | 'statusFluid' | 'statusType' | 'statusMode'>;
 
+/** The AER's code 0, "Not Applicable": no type, the same as none given. */
+const NO_TYPE = symbolKey('Not Applicable');
+
 function family(row: SymbolFields): Family | null {
-  const type = symbolKey(row.statusType);
+  const written = symbolKey(row.statusType);
+  const type = written === NO_TYPE ? null : written;
   if (type !== null && INJECTION_TYPES.has(type)) return 'injection';
   if (type !== null && SOURCE_TYPES.has(type)) return 'source';
   if (type !== null && !FLUID_TYPES.has(type)) return null;

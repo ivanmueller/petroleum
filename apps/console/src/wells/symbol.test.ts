@@ -75,7 +75,7 @@ const FLUIDS: readonly [string, 'oil' | 'gas' | null][] = [
 ];
 
 const TYPES: readonly [string, 'injection' | 'source' | 'fluid' | null][] = [
-  ['Not Applicable', null],
+  ['Not Applicable', 'fluid'],
   ['Reproducer', null],
   ['Storage', 'injection'],
   ['Injection', 'injection'],
@@ -182,6 +182,13 @@ describe('wellSymbol', () => {
       [row('abandoned', 'Water', 'Source', '02'), 'source-abandoned'],
     ];
     for (const [r, s] of cases) expect(wellSymbol(r)).toBe(s);
+  });
+
+  it('reads the type "Not Applicable" as no type, so the fluid decides (F-510-3a-R1-01)', () => {
+    // As the loader's own made-up string writes it: crude oil, pumping, type Not Applicable.
+    expect(wellSymbol(row('producing', 'CRUDE OIL', 'Not Applicable', '11'))).toBe('oil');
+    expect(wellSymbol(row('suspended', 'Gas', 'NOT APPLICABLE', '01'))).toBe('gas-suspended');
+    expect(wellSymbol(row('producing', 'Water', 'Not Applicable'))).toBe('unclassified');
   });
 
   it('lets the type decide over the fluid', () => {
