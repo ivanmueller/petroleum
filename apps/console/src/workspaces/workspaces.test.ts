@@ -129,6 +129,11 @@ describe('the open workspaces', () => {
       wellsPlanned: false,
       saved: false,
     });
+    // A label alone is a change too (F-502-2c).
+    const labelled = editLayers(saved, () => ({
+      wellsLateralsLook: { ...DEFAULT_LATERALS_LOOK, label: 'uwi' },
+    }));
+    expect(activeOf(labelled).saved).toBe(false);
     // A new workspace starts with the defaults, whatever the one in force chose.
     expect(activeOf(addWorkspace(s))).toMatchObject({
       wellsHoles: true,
@@ -228,7 +233,7 @@ describe('removing a layer (F-496)', () => {
       filters: [{ kind: 'operator', values: ['Made-up Energy'] }] as never,
       wellsLaterals: true,
       wellsShade: false,
-      wellsHolesLook: { ...DEFAULT_HOLES_LOOK, colour: 'one', one: 'teal' },
+      wellsHolesLook: { ...DEFAULT_HOLES_LOOK, colour: 'one', one: 'teal', label: 'name' },
       wellsLateralsLook: { ...DEFAULT_LATERALS_LOOK, auto: false, size: 5, opacity: 40 },
     }));
     s = saveWorkspace(s);
@@ -243,7 +248,8 @@ describe('removing a layer (F-496)', () => {
       formsOn: true,
       saved: false,
     });
-    // Added back, it starts fresh (the owner, 2026-12-08), its looks too (F-502-2b-D1-03).
+    // Added back, it starts fresh (the owner, 2026-12-08), its looks and labels too
+    // (F-502-2b-D1-03, F-502-2c).
     s = addLayer(s, 'wells');
     expect(activeOf(s)).toMatchObject({
       wellsOn: true,

@@ -7,18 +7,27 @@ import {
   HOVER_LINE,
   HOVER_PLANNED,
   HOVER_SURFACE,
+  LABELS_FROM,
   LEGS_BOTTOM,
   LEGS_LINE,
   LEGS_PLANNED,
+  LEGS_LINE_LABELS,
   LEGS_SURFACE,
+  LEGS_SURFACE_LABELS,
   NONE_LIT,
   SHADE_LAYER,
+  WELLS_HIT_LAYERS,
+  WELLS_LABELS,
+  WELLS_LABEL_LAYERS,
   WELLS_LAYER,
   WELLS_LEGS_SOURCE,
   WELLS_SOURCE,
   drawWells,
+  paintLook,
   setLit,
+  type WellsDisplay,
 } from './mapLayer';
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, type WellLabel } from './look';
 
 const row = (uwi: string, over: Partial<WellRow> = {}): WellRow => ({
   uwi,
@@ -138,12 +147,12 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
     expect(vis(h, HOVER_SURFACE)).toBe('visible');
   });
 
-  it('every layer is made on the first draw, the dots first, the lit leg last', () => {
+  it('every layer is made on the first draw, the dots first, the lit leg then the labels last (F-502-2c-D1-02)', () => {
     const h = new FakeHost();
     drawWells(h.gl, []);
-    expect(h.order).toEqual([SHADE_LAYER, WELLS_LAYER, ...BASE, ...LIT]);
+    expect(h.order).toEqual([SHADE_LAYER, WELLS_LAYER, ...BASE, ...LIT, ...WELLS_LABEL_LAYERS]);
     drawWells(h.gl, WELLS, null, { holes: true, laterals: true, planned: true, shade: true });
-    expect(h.order).toHaveLength(10);
+    expect(h.order).toHaveLength(13);
   });
 
   it('a change of way draws from the wells given, with no second layer or source', () => {
@@ -151,7 +160,7 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
     drawWells(h.gl, WELLS, null, { holes: true, laterals: true, planned: true, shade: true });
     drawWells(h.gl, WELLS, null, { holes: true, laterals: false, planned: true, shade: true });
     drawWells(h.gl, WELLS, null, { holes: true, laterals: true, planned: true, shade: true });
-    expect(h.order).toHaveLength(10);
+    expect(h.order).toHaveLength(13);
     expect(h.sources.size).toBe(3);
     expect(vis(h, WELLS_LAYER)).toBe('none');
   });
@@ -211,7 +220,7 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
     h.restyle();
     expect(h.order).toEqual([]);
     drawWells(h.gl, WELLS, null, { holes: true, laterals: true, planned: true, shade: true });
-    expect(h.order).toHaveLength(10);
+    expect(h.order).toHaveLength(13);
     expect(roles(h)).toContain('path');
   });
 
@@ -223,5 +232,125 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
     expect(
       JSON.stringify((h.layers.get(LEGS_LINE)?.paint as Record<string, unknown>)['line-width']),
     ).toContain('"a"');
+  });
+});
+
+describe('the labels (F-502-2c)', () => {
+  const NAMED = [
+    row('a', {
+      wellName: 'MADE UP 1',
+      licensee: 'Example Ltd.',
+      path: PATH,
+      bottom: [-114.01, 53.01],
+    }),
+    row('b', { statusClass: 'licensed', plannedBottom: [-114.02, 53.02] }),
+  ];
+  const lay = (h: FakeHost, id: string) =>
+    h.layers.get(id)?.layout as Record<string, unknown> | undefined;
+  const display = (
+    laterals: boolean,
+    holes: WellLabel,
+    lat: WellLabel,
+    on = true,
+  ): WellsDisplay => ({
+    holes: on,
+    laterals,
+    planned: true,
+    shade: true,
+    holesLook: { ...DEFAULT_HOLES_LOOK, label: holes },
+    lateralsLook: { ...DEFAULT_LATERALS_LOOK, label: lat },
+  });
+
+  it('draws none by default: the three layers made and hidden', () => {
+    const h = new FakeHost();
+    drawWells(h.gl, NAMED);
+    drawWells(h.gl, NAMED, null, { holes: true, laterals: true, planned: true, shade: true });
+    for (const id of WELLS_LABEL_LAYERS) expect(vis(h, id)).toBe('none');
+  });
+
+  it('the marks carry the label’s fields exactly, a missing one left out; the shading none', () => {
+    const h = new FakeHost();
+    drawWells(h.gl, NAMED);
+    const props = (h.features(WELLS_SOURCE) as { properties: Record<string, unknown> }[]).map(
+      (f) => f.properties,
+    );
+    expect(props[0]).toEqual({
+      uwi: 'a',
+      status: 'producing',
+      lic: 'Xa',
+      name: 'MADE UP 1',
+      op: 'Example Ltd.',
+    });
+    expect(props[1]).toEqual({ uwi: 'b', status: 'licensed', lic: 'Xb' });
+    expect(
+      (h.features('wells-shade') as { properties: Record<string, unknown> }[])[0]?.properties,
+    ).toEqual({ uwi: 'a', status: 'producing' });
+  });
+
+  it('shows each label beside what is drawn: the marks, else the circles, and along the legs', () => {
+    const h = new FakeHost();
+    drawWells(h.gl, NAMED, null, display(false, 'name', 'uwi'));
+    expect(vis(h, WELLS_LABELS)).toBe('visible');
+    expect(vis(h, LEGS_SURFACE_LABELS)).toBe('none');
+    expect(vis(h, LEGS_LINE_LABELS)).toBe('none');
+    expect(lay(h, WELLS_LABELS)?.['text-field']).toEqual(['coalesce', ['get', 'name'], '']);
+    drawWells(h.gl, NAMED, null, display(true, 'operator', 'licence'));
+    expect(vis(h, WELLS_LABELS)).toBe('none');
+    expect(vis(h, LEGS_SURFACE_LABELS)).toBe('visible');
+    expect(vis(h, LEGS_LINE_LABELS)).toBe('visible');
+    expect(lay(h, LEGS_SURFACE_LABELS)?.['text-field']).toEqual(['coalesce', ['get', 'op'], '']);
+    expect(lay(h, LEGS_LINE_LABELS)?.['text-field']).toEqual(['coalesce', ['get', 'lic'], '']);
+    expect(lay(h, LEGS_LINE_LABELS)?.['symbol-placement']).toBe('line');
+    expect(h.layers.get(LEGS_LINE_LABELS)?.filter).toEqual([
+      'any',
+      ['==', ['get', 'role'], 'path'],
+      ['==', ['get', 'role'], 'planned'],
+    ]);
+    // The surface holes switched off: their labels go, the laterals' stay.
+    drawWells(h.gl, NAMED, null, display(true, 'uwi', 'uwi', false));
+    expect(vis(h, LEGS_SURFACE_LABELS)).toBe('none');
+    expect(vis(h, WELLS_LABELS)).toBe('none');
+    expect(vis(h, LEGS_LINE_LABELS)).toBe('visible');
+    // None hides a section's labels; the laterals off hide theirs.
+    drawWells(h.gl, NAMED, null, display(true, 'none', 'uwi'));
+    expect(vis(h, LEGS_SURFACE_LABELS)).toBe('none');
+    drawWells(h.gl, NAMED, null, display(false, 'uwi', 'uwi'));
+    expect(vis(h, LEGS_LINE_LABELS)).toBe('none');
+    expect(lay(h, WELLS_LABELS)?.['text-field']).toEqual(['coalesce', ['get', 'uwi'], '']);
+  });
+
+  it('a label from zoom 7.8 only, never a hit, over every other layer of the wells', () => {
+    const h = new FakeHost();
+    drawWells(h.gl, NAMED);
+    expect(LABELS_FROM).toBe(7.8);
+    for (const id of WELLS_LABEL_LAYERS) {
+      expect(h.layers.get(id)?.minzoom).toBe(LABELS_FROM);
+      expect(WELLS_HIT_LAYERS).not.toContain(id);
+    }
+    expect(h.order.slice(-3)).toEqual([...WELLS_LABEL_LAYERS]);
+  });
+
+  it('a change of label alone sets no data; the picked well’s label is placed first (D1-01)', () => {
+    const h = new FakeHost();
+    drawWells(h.gl, NAMED, null, display(true, 'none', 'none'));
+    const data = h.sources.get(WELLS_LEGS_SOURCE);
+    paintLook(h.gl, display(true, 'name', 'uwi'), 'a');
+    expect(h.sources.get(WELLS_LEGS_SOURCE)).toBe(data);
+    expect(vis(h, LEGS_SURFACE_LABELS)).toBe('visible');
+    const key = ['case', ['==', ['get', 'uwi'], 'a'], 0, 1];
+    for (const id of WELLS_LABEL_LAYERS) expect(lay(h, id)?.['symbol-sort-key']).toEqual(key);
+    paintLook(h.gl, display(true, 'name', 'uwi'), null);
+    for (const id of WELLS_LABEL_LAYERS) expect(lay(h, id)?.['symbol-sort-key']).toBe(1);
+    // The surface holes' labels are above the laterals', so placed before them in a collision.
+    expect(h.order.indexOf(LEGS_SURFACE_LABELS)).toBeGreaterThan(h.order.indexOf(LEGS_LINE_LABELS));
+    expect(h.order.indexOf(WELLS_LABELS)).toBeGreaterThan(h.order.indexOf(LEGS_LINE_LABELS));
+  });
+
+  it('draws them again after a change of map type', () => {
+    const h = new FakeHost();
+    drawWells(h.gl, NAMED, null, display(true, 'uwi', 'uwi'));
+    h.restyle();
+    drawWells(h.gl, NAMED, null, display(true, 'uwi', 'uwi'));
+    expect(vis(h, LEGS_LINE_LABELS)).toBe('visible');
   });
 });

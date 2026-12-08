@@ -298,6 +298,12 @@ export const WELL_LEG_COLOURS = {
   unknown: RAW.grey500,
 } as const;
 
+/** A well's label on the map (F-502-2c; the board's): dark text in a white halo, on either map. */
+export const WELL_LABEL_COLOURS = {
+  text: RAW.grey800,
+  halo: RAW.grey0,
+} as const;
+
 /** The Light base map's own colours, set on Mapbox's Light style (map/baseMap.ts). */
 export const BASE_MAP_LIGHT = {
   land: RAW.mapLand,

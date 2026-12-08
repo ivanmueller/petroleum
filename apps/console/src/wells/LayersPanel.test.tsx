@@ -731,6 +731,43 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(opacities[1]).toHaveAttribute('aria-valuetext', '45 %');
   });
 
+  it('each section’s label: five choices, None first, by click or arrows; none in Zoomed out (F-502-2c)', async () => {
+    const seen = vi.fn();
+    const user = await open({ state: ready([well('a')]), seenDisplay: seen });
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    const groups = within(editor).getAllByRole('radiogroup');
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual([
+      'Surface holes label',
+      'Laterals label',
+    ]);
+    const holes = within(editor).getByRole('radiogroup', { name: 'Surface holes label' });
+    expect(
+      within(holes)
+        .getAllByRole('radio')
+        .map((r) => r.getAttribute('value')),
+    ).toEqual(['none', 'uwi', 'licence', 'name', 'operator']);
+    expect(within(holes).getByRole('radio', { name: 'None' })).toBeChecked();
+    expect(within(editor).queryByText(/Labels show when zoomed in/)).toBeNull();
+    await user.click(within(holes).getByRole('radio', { name: 'Well name' }));
+    expect(last(seen)).toMatchObject({ holesLook: { label: 'name' } });
+    expect((last(seen) as WellsDisplay).lateralsLook?.label ?? 'none').toBe('none');
+    expect(within(holes).getByRole('radio', { name: 'Well name' })).toHaveFocus();
+    expect(
+      within(editor).getByText('Labels show when zoomed in; a well with no well name has none.'),
+    ).toBeVisible();
+    // The arrows move the choice, as in any radio group.
+    await user.keyboard('{ArrowRight}');
+    expect(within(holes).getByRole('radio', { name: 'Operator' })).toBeChecked();
+    expect(last(seen)).toMatchObject({ holesLook: { label: 'operator' } });
+    const laterals = within(editor).getByRole('radiogroup', { name: 'Laterals label' });
+    await user.click(within(laterals).getByRole('radio', { name: 'UWI' }));
+    expect(last(seen)).toMatchObject({
+      holesLook: { label: 'operator' },
+      lateralsLook: { label: 'uwi' },
+    });
+    expect(within(holes).getByRole('radio', { name: 'Operator' })).toBeChecked();
+  });
+
   it('a press outside the Colour by list closes it', async () => {
     const user = await open({ state: ready([well('a')]) });
     const editor = screen.getByRole('region', { name: 'Wells' });

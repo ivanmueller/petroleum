@@ -3,7 +3,7 @@
 // through clampLook, so nothing outside the ranges reaches the map.
 
 import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { LAYER_SWATCHES } from '../styles/tokens';
 import type { WellRow } from './answer';
@@ -11,6 +11,7 @@ import { statusCounts } from './counts';
 import { count } from './format';
 import { StatusMark } from './legendParts';
 import {
+  LABELS,
   OPACITY_MIN,
   OPACITY_STEP,
   SWATCH_KEYS,
@@ -62,6 +63,7 @@ export function LookSettings({
     onLook(clampLook({ ...look, ...p }, range, fallback));
   };
   const lower = title.toLowerCase();
+  const idBase = useId();
   const counts = wells ? new Map(statusCounts(wells).map((c) => [c.status, c.count])) : null;
   return (
     <>
@@ -174,6 +176,34 @@ export function LookSettings({
             set({ opacity: Number(e.target.value) });
           }}
         />
+      </div>
+      <div className="sec-setting">
+        <span className="small quiet">Label</span>
+        {/* Native radios, one name a section: arrows and Tab work as in any radio group. */}
+        <div className="label-pills" role="radiogroup" aria-label={`${title} label`}>
+          {LABELS.map((l) => (
+            <label key={l.key} className="label-pill">
+              <input
+                type="radio"
+                name={`${idBase}-label`}
+                value={l.key}
+                checked={look.label === l.key}
+                onChange={() => {
+                  set({ label: l.key });
+                }}
+              />
+              <span>{l.name}</span>
+            </label>
+          ))}
+        </div>
+        {look.label !== 'none' && (
+          <span className="small quiet">
+            Labels show when zoomed in
+            {look.label === 'name' || look.label === 'operator'
+              ? `; a well with no ${look.label === 'name' ? 'well name' : 'operator'} has none.`
+              : '.'}
+          </span>
+        )}
       </div>
     </>
   );

@@ -19,6 +19,7 @@ import {
   LEGS_PLANNED,
   LEGS_SURFACE,
   SHADE_LAYER,
+  WELLS_LABEL_LAYERS,
   WELLS_LAYER,
   type LayerHost,
 } from '../wells/mapLayer';
@@ -37,6 +38,7 @@ export const MAP_LAYERS: Record<LayerKey, readonly string[]> = {
     HOVER_PLANNED,
     HOVER_BOTTOM,
     HOVER_SURFACE,
+    ...WELLS_LABEL_LAYERS,
   ],
   pipes: [PIPELINES_LAYER],
   forms: FORMATIONS_LAYERS,

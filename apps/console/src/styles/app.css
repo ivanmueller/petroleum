@@ -3088,3 +3088,46 @@ p {
   gap: 4px;
   padding: 2px 0 8px 24px;
 }
+
+/* A section's label, as the board's pills (F-502-2c): native radios, the chosen pill in ink. */
+.label-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.label-pill {
+  position: relative;
+  display: flex;
+}
+
+.label-pill input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.label-pill span {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.label-pill input:checked + span {
+  background: var(--action);
+  color: var(--action-text);
+  box-shadow: none;
+}
+
+.label-pill input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
