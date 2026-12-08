@@ -7,10 +7,14 @@ import type { WellRow } from './answer';
 import {
   DEFAULT_HOLES_LOOK,
   DEFAULT_LATERALS_LOOK,
+  HOLE_COLOURS,
   HOLE_SIZES,
   LABELS,
+  LATERAL_COLOURS,
   LINE_WIDTHS,
+  SYMBOL_SIZES,
   clampLook,
+  sizeRange,
   sameLook,
   type Look,
 } from './look';
@@ -24,10 +28,16 @@ import {
   WELLS_LAYER,
   WELLS_LEGS_SOURCE,
   WELLS_SOURCE,
+  LABEL_OFFSET,
+  WELLS_LABELS,
   drawWells,
+  hiddenNow,
+  labelOffset,
   paintLook,
+  sameWays,
   type WellsDisplay,
 } from './mapLayer';
+import { HALO_WIDTH, SYMBOL_EXTENT, SYMBOL_IDS, symbolImageId } from './symbolMarks';
 import { MARK_PIXEL_RATIO, MARK_SIZE, drawMark, markImageId } from './marks';
 
 const row = (uwi: string, over: Partial<WellRow> = {}): WellRow => ({
@@ -68,6 +78,7 @@ const ONE: Look = {
   opacity: 100,
   label: 'none',
 };
+const STATUS: Look = { ...ONE, colour: 'status', one: 'blue' };
 const BASE: WellsDisplay = { holes: true, laterals: false, planned: true, shade: false };
 
 /** Every ['zoom'] in an expression, with whether it is the input of a top-level interpolation. */
@@ -132,12 +143,16 @@ describe('a look (F-502-2b)', () => {
 });
 
 describe('the wells drawn with a look (F-502-2b)', () => {
-  it('by default nothing changes: the status marks at their size, fully opaque', () => {
+  it('by default the symbols at their size, fully opaque; by Status the status marks (F-510-3b)', () => {
     const h = new FakeHost();
     drawWells(h.gl, WELLS, null, BASE);
     expect(layout(h, WELLS_LAYER)['icon-size']).toBe(1);
-    expect(JSON.stringify(layout(h, WELLS_LAYER)['icon-image'])).toContain('"well-producing"');
+    expect(JSON.stringify(layout(h, WELLS_LAYER)['icon-image'])).toContain(
+      '"well-symbol-oil-light"',
+    );
     expect(paint(h, WELLS_LAYER)['icon-opacity']).toBe(1);
+    drawWells(h.gl, WELLS, null, { ...BASE, holesLook: STATUS });
+    expect(JSON.stringify(layout(h, WELLS_LAYER)['icon-image'])).toContain('"well-producing"');
   });
 
   it('One colour sets the swatch on every layer of its section, and its marks are added once, again after a change of map type', () => {
@@ -176,7 +191,7 @@ describe('the wells drawn with a look (F-502-2b)', () => {
 
   it('a fixed size is the mark’s outside width either way, the picked well 1.6 times (F-502-2b-D1-04)', () => {
     const h = new FakeHost();
-    const look: Look = { ...DEFAULT_HOLES_LOOK, auto: false, size: 3 };
+    const look: Look = { ...STATUS, auto: false, size: 3 };
     drawWells(h.gl, WELLS, 'a', { ...BASE, holesLook: look });
     expect(layout(h, WELLS_LAYER)['icon-size']).toEqual([
       'case',
@@ -262,5 +277,123 @@ describe('the label (F-502-2c)', () => {
     expect(clampLook(odd, HOLE_SIZES, DEFAULT_HOLES_LOOK).label).toBe('none');
     expect(sameLook(ONE, { ...ONE, label: 'uwi' })).toBe(false);
     expect(sameLook(ONE, { ...ONE })).toBe(true);
+  });
+});
+
+describe('the Symbol look (F-510-3b)', () => {
+  const FLUID = [
+    row('o', { statusFluid: 'Crude Oil' }),
+    row('g', { statusFluid: 'Gas', statusClass: 'suspended' }),
+    row('u', { statusFluid: null }),
+  ];
+  const props = (h: FakeHost) =>
+    (h.features(WELLS_SOURCE) as { properties: Record<string, unknown> }[]).map(
+      (f) => f.properties,
+    );
+
+  it('is the surface holes’ default; a lateral cannot take it', () => {
+    expect(DEFAULT_HOLES_LOOK.colour).toBe('symbol');
+    expect(DEFAULT_LATERALS_LOOK.colour).toBe('status');
+    expect(HOLE_COLOURS).toContain('symbol');
+    expect(LATERAL_COLOURS).not.toContain('symbol');
+    const asked: Look = { ...DEFAULT_LATERALS_LOOK, colour: 'symbol' };
+    expect(clampLook(asked, LINE_WIDTHS, DEFAULT_LATERALS_LOOK).colour).toBe('status');
+    expect(clampLook(asked, HOLE_SIZES, DEFAULT_HOLES_LOOK, HOLE_COLOURS).colour).toBe('symbol');
+    // A symbol has its own size range; Status and One colour keep the section's (F-510-3b-D1-02).
+    expect(sizeRange(DEFAULT_HOLES_LOOK, HOLE_SIZES)).toBe(SYMBOL_SIZES);
+    expect(sizeRange(STATUS, HOLE_SIZES)).toBe(HOLE_SIZES);
+    const small = { ...DEFAULT_HOLES_LOOK, auto: false, size: 3 };
+    expect(
+      clampLook(small, sizeRange(small, HOLE_SIZES), DEFAULT_HOLES_LOOK, HOLE_COLOURS).size,
+    ).toBe(SYMBOL_SIZES.min);
+    const odd = { ...DEFAULT_HOLES_LOOK, colour: 'odd' } as unknown as Look;
+    expect(clampLook(odd, HOLE_SIZES, DEFAULT_HOLES_LOOK, HOLE_COLOURS).colour).toBe('symbol');
+  });
+
+  it('each mark is its well’s symbol, inked for the base map; the images added once a map type', () => {
+    const h = new FakeHost();
+    const images = new Set<string>();
+    h.gl.hasImage = (id) => images.has(id);
+    h.gl.addImage = (id) => images.add(id);
+    drawWells(h.gl, FLUID, null, BASE);
+    expect(props(h).map((p) => p.symbol)).toEqual(['oil', 'gas-suspended', 'unclassified']);
+    for (const id of SYMBOL_IDS) expect(images.has(symbolImageId(id, 'light'))).toBe(true);
+    expect(images.has(symbolImageId('oil', 'satellite'))).toBe(false);
+    const image = JSON.stringify(layout(h, WELLS_LAYER)['icon-image']);
+    expect(image).toContain('["get","symbol"]');
+    expect(image).toContain('"well-symbol-gas-suspended-light"');
+    // On Satellite, the white ink.
+    images.clear();
+    h.restyle();
+    drawWells(h.gl, FLUID, null, BASE, 'satellite');
+    for (const id of SYMBOL_IDS) expect(images.has(symbolImageId(id, 'satellite'))).toBe(true);
+    expect(JSON.stringify(layout(h, WELLS_LAYER)['icon-image'])).toContain(
+      '"well-symbol-oil-satellite"',
+    );
+    // A paint of the look alone keeps the base map's ink.
+    paintLook(h.gl, BASE, null, 'satellite');
+    expect(JSON.stringify(layout(h, WELLS_LAYER)['icon-image'])).toContain(
+      '"well-symbol-oil-satellite"',
+    );
+  });
+
+  it('a fixed size is the symbol’s widest ink; with the laterals on, the surface hole’s dot is by status', () => {
+    const h = new FakeHost();
+    const look: Look = { ...DEFAULT_HOLES_LOOK, auto: false, size: 16 };
+    drawWells(h.gl, FLUID, null, { ...BASE, holesLook: look });
+    expect(layout(h, WELLS_LAYER)['icon-size']).toBe(16 / SYMBOL_EXTENT);
+    // Never below the symbols' own least size, whatever the look holds (F-510-3b-D1-02).
+    drawWells(h.gl, FLUID, null, { ...BASE, holesLook: { ...look, size: 3 } });
+    expect(layout(h, WELLS_LAYER)['icon-size']).toBe(SYMBOL_SIZES.min / SYMBOL_EXTENT);
+    drawWells(h.gl, FLUID, null, { ...BASE, laterals: true });
+    const colour = paint(h, LEGS_SURFACE)['circle-color'];
+    expect(Array.isArray(colour) && colour[0] === 'match').toBe(true);
+    expect(JSON.stringify(colour)).toContain(WELL_STATUS_COLOURS.producing);
+  });
+
+  it('a symbol switched off leaves its wells out of the marks; only while the symbols are drawn', () => {
+    const h = new FakeHost();
+    const off: WellsDisplay = { ...BASE, hiddenSymbols: ['oil', 'unclassified'] };
+    drawWells(h.gl, FLUID, null, off);
+    expect(props(h).map((p) => p.uwi)).toEqual(['g']);
+    expect([...hiddenNow(off)]).toEqual(['oil', 'unclassified']);
+    // The picked well too: the map shows what the legend counts (F-510-3b-R1-01).
+    drawWells(h.gl, FLUID, 'o', off);
+    expect(props(h).map((p) => p.uwi)).toEqual(['g']);
+    // By Status, or with the laterals on, the switches do not apply.
+    const byStatus = { ...off, holesLook: STATUS };
+    drawWells(h.gl, FLUID, null, byStatus);
+    expect(props(h).map((p) => p.uwi)).toEqual(['o', 'g', 'u']);
+    expect(hiddenNow(byStatus).size).toBe(0);
+    expect(hiddenNow({ ...off, laterals: true }).size).toBe(0);
+    // A switch redraws the wells; under Status it changes nothing drawn.
+    expect(sameWays(BASE, off)).toBe(false);
+    expect(sameWays({ ...BASE, holesLook: STATUS }, byStatus)).toBe(true);
+    expect(sameWays(off, { ...off, hiddenSymbols: ['unclassified', 'oil'] })).toBe(true);
+    // Symbol to Status and back with Oil off, the map not moved (F-510-3b-D1-01): each is a redraw,
+    // and the marks follow.
+    expect(sameWays(off, byStatus)).toBe(false);
+    expect(sameWays(byStatus, off)).toBe(false);
+    drawWells(h.gl, FLUID, null, off);
+    expect(props(h).map((p) => p.uwi)).toEqual(['g']);
+  });
+
+  it('a surface hole’s label stands clear of its symbol, the picked one’s at the largest size too (F-510-3b-R2-01)', () => {
+    const h = new FakeHost();
+    const big: Look = { ...DEFAULT_HOLES_LOOK, auto: false, size: SYMBOL_SIZES.max, label: 'uwi' };
+    drawWells(h.gl, FLUID, 'g', { ...BASE, holesLook: big });
+    const offset = layout(h, WELLS_LABELS)['text-radial-offset'];
+    expect(offset).toEqual(labelOffset(big, 'g'));
+    const [, , picked, normal] = offset as [string, unknown, number, number];
+    // The label's near edge (in 11 px ems) lies beyond the symbol's half width and halo.
+    const half = (k: number) =>
+      (SYMBOL_EXTENT / 2 + HALO_WIDTH) * (SYMBOL_SIZES.max / SYMBOL_EXTENT) * k;
+    expect(picked * 11).toBeGreaterThan(half(PICKED_SIZE));
+    expect(normal * 11).toBeGreaterThan(half(1));
+    // Auto, nothing picked: clear of the 18 px symbol, never nearer than before.
+    expect((labelOffset(DEFAULT_HOLES_LOOK, null) as number) * 11).toBeGreaterThan(
+      half(1) * (SYMBOL_EXTENT / SYMBOL_SIZES.max),
+    );
+    expect(labelOffset(STATUS, 'g')).toBe(LABEL_OFFSET);
   });
 });

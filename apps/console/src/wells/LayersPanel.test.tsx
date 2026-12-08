@@ -11,7 +11,7 @@ import type { WellRow } from './answer';
 import { albertaToday, presetStart, type WellFilter } from './filters';
 import { LayersColumn, MapLegend } from './LayersPanel';
 import { MADE_UP_SOURCE_META } from './madeUp';
-import { DEFAULT_HOLES_LOOK } from './look';
+import { DEFAULT_HOLES_LOOK, type Look } from './look';
 import { DEFAULT_DISPLAY, type LegsSummary, type WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
@@ -47,6 +47,10 @@ const ready = (wells = WELLS, truncated = false): WellsState => ({
   wells,
 });
 
+/** The tests of the Status look start from it; the Symbol look's start from DEFAULT_DISPLAY. */
+const STATUS_LOOK: Look = { ...DEFAULT_HOLES_LOOK, colour: 'status' };
+const BY_STATUS: WellsDisplay = { ...DEFAULT_DISPLAY, holesLook: STATUS_LOOK };
+
 function Harness({
   state,
   initial = [],
@@ -56,7 +60,7 @@ function Harness({
   onViewData,
   legs = null,
   seenDisplay,
-  initialDisplay = DEFAULT_DISPLAY,
+  initialDisplay = BY_STATUS,
   zoom = null,
 }: {
   initialDisplay?: WellsDisplay;
@@ -141,6 +145,11 @@ function Harness({
         columnOpen
         onShowColumn={() => undefined}
         display={display}
+        onHiddenSymbols={(hiddenSymbols) => {
+          const d = { ...display, hiddenSymbols };
+          seenDisplay?.(d);
+          setDisplay(d);
+        }}
         legs={legs}
         zoom={zoom}
         state={state}
@@ -549,6 +558,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       laterals: true,
       planned: true,
       shade: true,
+      holesLook: STATUS_LOOK,
     });
     expect(screen.getByRole('switch', { name: 'Hide the laterals' })).toHaveAttribute(
       'aria-checked',
@@ -560,6 +570,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       laterals: true,
       planned: true,
       shade: true,
+      holesLook: STATUS_LOOK,
     });
     expect(within(editor).getByRole('button', { name: /^Surface holes/ })).toHaveTextContent(
       'Hidden',
@@ -572,15 +583,16 @@ describe('how the wells are drawn (F-475-3)', () => {
       laterals: true,
       planned: false,
       shade: true,
+      holesLook: STATUS_LOOK,
     });
     // No filter rows and no "Add a filter" in the slide-out: the filters are in the column's tree
     // (F-502-1). Each drawn section has its Colour by (F-502-2b).
     expect(within(editor).queryByRole('button', { name: /Add a filter/ })).toBeNull();
     expect(
       within(editor)
-        .getAllByRole('button', { name: /^Colour/ })
+        .getAllByRole('button', { name: /^(Colour|Draw)/ })
         .map((b) => b.getAttribute('aria-label')),
-    ).toEqual(['Colour surface holes by: Status', 'Colour laterals by: Status']);
+    ).toEqual(['Draw surface holes by: Status', 'Colour laterals by: Status']);
   });
 
   it('Zoomed out holds the shading, on; the date is at the foot (F-475-4, F-502-2a)', async () => {
@@ -599,6 +611,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       laterals: false,
       planned: true,
       shade: false,
+      holesLook: STATUS_LOOK,
     });
     expect(within(editor).getByText(/\(made up\)$/)).toHaveClass('sec-date');
   });
@@ -662,7 +675,7 @@ describe('how the wells are drawn (F-475-3)', () => {
     const seen = vi.fn();
     const user = await open({ state: ready([well('a')]), seenDisplay: seen });
     const editor = screen.getByRole('region', { name: 'Wells' });
-    const colour = within(editor).getByRole('button', { name: 'Colour surface holes by: Status' });
+    const colour = within(editor).getByRole('button', { name: 'Draw surface holes by: Status' });
     expect(colour).toHaveAttribute('aria-expanded', 'false');
     await user.click(colour);
     expect(colour).toHaveAttribute('aria-expanded', 'true');
@@ -677,13 +690,14 @@ describe('how the wells are drawn (F-475-3)', () => {
     await user.keyboard('zzz');
     expect(within(editor).getByText('No field matches. Try another word.')).toBeVisible();
     await user.clear(within(editor).getByRole('searchbox', { name: 'Search the fields' }));
-    const list = within(editor).getByRole('listbox', { name: 'Colour surface holes by' });
+    const list = within(editor).getByRole('listbox', { name: 'Draw surface holes by' });
     expect(
       within(list)
         .getAllByRole('option')
         .map((o) => [o.textContent, o.getAttribute('aria-selected')]),
     ).toEqual([
       ['One colour', 'false'],
+      ['Symbol', 'false'],
       ['Status', 'true'],
     ]);
     await user.keyboard('{ArrowDown}');
@@ -692,7 +706,7 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(within(editor).queryByRole('listbox')).toBeNull();
     expect(last(seen)).toMatchObject({ holesLook: { colour: 'one', one: 'blue' } });
     const holes = within(editor).getByRole('button', {
-      name: 'Colour surface holes by: One colour',
+      name: 'Draw surface holes by: One colour',
     });
     expect(holes).toHaveFocus();
     expect(within(editor).getByRole('button', { name: /^Surface holes/ })).toHaveTextContent(
@@ -849,7 +863,7 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(
       legend({ ...both, laterals: false, holesLook: one('orange'), lateralsLook: one('teal') }),
     ).toEqual({ rows: ['Surface holes: Orange'], marks: false, lateralsLine: false });
-    expect(legend({ ...both, laterals: false })).toEqual({
+    expect(legend({ ...both, laterals: false, holesLook: STATUS_LOOK })).toEqual({
       rows: [],
       marks: true,
       lateralsLine: false,
@@ -1215,5 +1229,117 @@ describe('the layers column’s rows hold their names alone (F-503)', () => {
     const name = screen.getByRole('button', { name: /^Wells/ });
     expect(name).toHaveAccessibleName('Wells Could not be loaded');
     expect(within(name).getByTitle('Could not be loaded')).toBeInTheDocument();
+  });
+});
+
+describe('the Symbol look in the legend and the editor (F-510-3b)', () => {
+  const FLUIDS = [
+    well('o1', { statusFluid: 'Crude Oil' }),
+    well('o2', { statusFluid: 'Crude Oil' }),
+    well('g', { statusFluid: 'Gas', statusClass: 'suspended' }),
+    well('u', { statusFluid: null }),
+  ];
+  const rows = () => within(panel()).getByRole('group', { name: 'Wells by symbol, in view' });
+  const row = (name: RegExp) => within(rows()).getByRole('button', { name });
+  const last = (seen: ReturnType<typeof vi.fn>): unknown => seen.mock.lastCall?.[0];
+
+  it('by default the legend keys every symbol with its switch and count, and no status marks', () => {
+    render(<Harness state={ready(FLUIDS)} initialDisplay={DEFAULT_DISPLAY} />);
+    const buttons = within(rows()).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      'Toggle all4',
+      'Oil2',
+      'Suspended Oil0',
+      'Abandoned Oil0',
+      'Gas0',
+      'Suspended Gas1',
+      'Abandoned Gas0',
+      'Injection0',
+      'Suspended Injection0',
+      'Abandoned Injection0',
+      'Source0',
+      'Suspended Source0',
+      'Abandoned Source0',
+      'Dry or Abandoned0',
+      'Location0',
+      'Not classified1',
+    ]);
+    for (const b of buttons) expect(b).toHaveAttribute('aria-pressed', 'true');
+    // Each row's symbol is drawn beside its name.
+    expect(row(/^Oil/).querySelector('svg circle')).not.toBeNull();
+    expect(within(panel()).queryByRole('list', { name: 'Wells by status, in view' })).toBeNull();
+    expect(within(panel()).getByText(/never drawn as another/)).toBeVisible();
+  });
+
+  it('a row switches its wells off and on; Toggle all switches every row, part-ticked between', async () => {
+    const user = userEvent.setup();
+    const seen = vi.fn();
+    render(<Harness state={ready(FLUIDS)} initialDisplay={DEFAULT_DISPLAY} seenDisplay={seen} />);
+    await user.click(row(/^Oil/));
+    expect(last(seen)).toMatchObject({ hiddenSymbols: ['oil'] });
+    expect(row(/^Oil/)).toHaveAttribute('aria-pressed', 'false');
+    expect(row(/^Oil/)).toHaveTextContent('Off');
+    expect(row(/^Toggle all/)).toHaveAttribute('aria-pressed', 'mixed');
+    expect(row(/^Toggle all/)).toHaveTextContent('2');
+    // Toggle all with some off switches every row back on.
+    await user.click(row(/^Toggle all/));
+    expect(last(seen)).toMatchObject({ hiddenSymbols: [] });
+    expect(row(/^Toggle all/)).toHaveAttribute('aria-pressed', 'true');
+    // With every row on, it switches every row off.
+    await user.click(row(/^Toggle all/));
+    expect((last(seen) as { hiddenSymbols: string[] }).hiddenSymbols).toHaveLength(15);
+    expect(row(/^Toggle all/)).toHaveAttribute('aria-pressed', 'false');
+    expect(row(/^Toggle all/)).toHaveTextContent('0');
+    // Back on by its row, by keyboard.
+    row(/^Gas/).focus();
+    await user.keyboard('{Enter}');
+    expect(row(/^Gas/)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a row switched off fades only its symbol: its words keep their contrast (F-510-3b-R1-02)', () => {
+    const css = readFileSync('src/styles/app.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]*\.symbol-row\.off[^{}]*)\{([^}]*)\}/g)];
+    expect(rules.map((r) => r[1]?.trim())).toEqual(['.symbol-row.off > svg']);
+    expect(rules[0]?.[2]).toMatch(/opacity: 0\.5/);
+  });
+
+  it('with the laterals on, the surface holes are keyed by status, and the switches are not shown', () => {
+    render(
+      <Harness
+        state={ready(FLUIDS)}
+        initialDisplay={{ ...DEFAULT_DISPLAY, laterals: true, shade: false }}
+        zoom={10}
+      />,
+    );
+    expect(within(panel()).queryByRole('group', { name: 'Wells by symbol, in view' })).toBeNull();
+    const list = within(panel()).getByRole('list', { name: 'Wells by status, in view' });
+    expect(list.querySelectorAll('svg').length).toBeGreaterThan(0);
+  });
+
+  it('the editor draws the surface holes by Symbol by default; the laterals are not offered it', async () => {
+    const user = userEvent.setup();
+    render(<Harness state={ready(FLUIDS)} initialDisplay={DEFAULT_DISPLAY} />);
+    await openEditor();
+    const draw = within(editor()).getByRole('button', { name: 'Draw surface holes by: Symbol' });
+    expect(within(editor()).getByText('Draw each well by')).toBeVisible();
+    expect(
+      within(editor()).getByText(/black on the\s+Light map, white on Satellite/),
+    ).toBeVisible();
+    expect(within(editor()).getByRole('button', { name: /^Surface holes/ })).toHaveTextContent(
+      'Symbol',
+    );
+    await user.click(draw);
+    expect(
+      within(within(editor()).getByRole('listbox', { name: 'Draw surface holes by' }))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['One colour', 'Symbol', 'Status']);
+    await user.keyboard('{Escape}');
+    await user.click(within(editor()).getByRole('button', { name: 'Colour laterals by: Status' }));
+    expect(
+      within(within(editor()).getByRole('listbox', { name: 'Colour laterals by' }))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['One colour', 'Status']);
   });
 });

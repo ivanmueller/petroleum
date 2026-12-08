@@ -11,6 +11,7 @@ import {
   type WellsDisplay,
   type WellsMap,
 } from './mapLayer';
+import { DEFAULT_HOLES_LOOK } from './look';
 import { mergeAnswers, useWells } from './useWells';
 
 const well = (uwi: string, lon = -114): WellRow => ({
@@ -171,6 +172,35 @@ describe('what the wells layer keeps (the plan’s one rule)', () => {
     expect(asked).toHaveLength(0);
   });
 
+  it('a change of look with a symbol off draws the wells again, the map not moved (F-510-3b-D1-01)', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const symbol: WellsDisplay = {
+      holes: true,
+      laterals: false,
+      planned: true,
+      shade: false,
+      hiddenSymbols: ['unclassified'],
+    };
+    const status: WellsDisplay = {
+      ...symbol,
+      holesLook: { ...DEFAULT_HOLES_LOOK, colour: 'status' },
+    };
+    const { rerender } = renderHook(
+      ({ display }) => useWells(host, source, true, undefined, null, display),
+      { initialProps: { display: symbol } },
+    );
+    asked[0]?.resolve(answer([well('a'), well('b')]));
+    await flush();
+    // Both wells are Not classified (no fluid given), switched off.
+    expect(host.drawn()).toBe(0);
+    rerender({ display: status });
+    expect(host.drawn()).toBe(2);
+    rerender({ display: symbol });
+    expect(host.drawn()).toBe(0);
+    expect(asked).toHaveLength(1);
+  });
+
   it('asks for the view once the map is there, and draws the answer', async () => {
     const host = new FakeHost();
     const { source, asked } = heldSource();
@@ -181,7 +211,8 @@ describe('what the wells layer keeps (the plan’s one rule)', () => {
     await flush();
     expect(result.current.state.phase).toBe('ready');
     expect(host.drawn()).toBe(2);
-    expect(host.images.size).toBe(8); // the seven marks and the lit leg’s square
+    // The seven status marks, the lit leg’s square and the fifteen symbols of the default look.
+    expect(host.images.size).toBe(23);
   });
 
   it('a move clears the view before at once, and its late answer is never drawn (D1-01)', async () => {

@@ -66,6 +66,7 @@ import {
 import { WellPanel, type PickedWell } from './wells/WellPanel';
 import { day, dayOf } from './wells/format';
 import { WellsTable } from './wells/WellsTable';
+import { orderedSymbols } from './wells/symbol';
 
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
 /** The wells read the made-up records until their switch to the route (the contract, section 1). */
@@ -203,6 +204,7 @@ export function Workspace({
     wellsShade,
     wellsHolesLook,
     wellsLateralsLook,
+    wellsHiddenSymbols,
   } = ws;
   const { formsOn, formsShown, formsZones, formsLimit, column } = ws;
   const setColumn = layer('column');
@@ -234,8 +236,17 @@ export function Workspace({
       shade: wellsShade,
       holesLook: wellsHolesLook,
       lateralsLook: wellsLateralsLook,
+      hiddenSymbols: wellsHiddenSymbols,
     }),
-    [wellsHoles, wellsLaterals, wellsPlanned, wellsShade, wellsHolesLook, wellsLateralsLook],
+    [
+      wellsHoles,
+      wellsLaterals,
+      wellsPlanned,
+      wellsShade,
+      wellsHolesLook,
+      wellsLateralsLook,
+      wellsHiddenSymbols,
+    ],
   );
   const setWellsOn = layer('wellsOn');
   const setFilters = layer('filters');
@@ -244,6 +255,7 @@ export function Workspace({
   const setPlanned = layer('wellsPlanned');
   const setShade = layer('wellsShade');
   const setHolesLook = layer('wellsHolesLook');
+  const setHiddenSymbols = layer('wellsHiddenSymbols');
   const setLateralsLook = layer('wellsLateralsLook');
   const setPipesOn = layer('pipesOn');
   const setSalesOn = layer('salesOn');
@@ -744,6 +756,8 @@ export function Workspace({
               // Each look is made by the editor's controls through clampLook (F-502-2b).
               if (next.holesLook) setHolesLook(next.holesLook);
               if (next.lateralsLook) setLateralsLook(next.lateralsLook);
+              // Only the symbols' ids, in the legend's order (F-510-3b).
+              if (next.hiddenSymbols) setHiddenSymbols(orderedSymbols(next.hiddenSymbols));
             }}
             onToggle={() => {
               setWellsOn((v) => !v);
@@ -800,6 +814,9 @@ export function Workspace({
               landSales={layerParts.landSales}
               formations={layerParts.formations}
               display={display}
+              onHiddenSymbols={(list) => {
+                setHiddenSymbols(orderedSymbols(list));
+              }}
               legs={wells.legs}
               zoom={wells.zoom}
             />

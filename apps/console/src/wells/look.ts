@@ -3,7 +3,15 @@
 
 import { LAYER_SWATCHES, type SwatchKey } from '../styles/tokens';
 
-export type ColourBy = 'status' | 'one';
+/**
+ * Symbol: each surface hole the industry's symbol for its fluid and state (F-510-3b), the surface
+ * holes' default; Status: each well its status's colour; One colour: every well the swatch's.
+ */
+export type ColourBy = 'symbol' | 'status' | 'one';
+
+/** What each section may be drawn by: a lateral is a line, and has no symbol. */
+export const HOLE_COLOURS: readonly ColourBy[] = ['symbol', 'status', 'one'];
+export const LATERAL_COLOURS: readonly ColourBy[] = ['status', 'one'];
 
 /** What a section's wells are labelled with (F-502-2c): nothing, or one field of the well. */
 export type WellLabel = 'none' | 'uwi' | 'licence' | 'name' | 'operator';
@@ -20,7 +28,7 @@ export const LABELS: readonly { key: WellLabel; name: string }[] = [
 const isLabel = (v: unknown): v is WellLabel => LABELS.some((l) => l.key === v);
 
 export interface Look {
-  /** Status: each well its status's colour; One colour: every well the swatch's. */
+  /** Symbol, Status or One colour (ColourBy); Symbol for the surface holes only. */
   colour: ColourBy;
   /** The swatch of One colour, kept while Status is chosen. */
   one: SwatchKey;
@@ -42,13 +50,26 @@ export interface SizeRange {
 
 export const HOLE_SIZES: SizeRange = { min: 3, max: 14 };
 export const LINE_WIDTHS: SizeRange = { min: 1, max: 6 };
+/**
+ * A symbol's fixed size, its widest ink (F-510-3b-D1-02): below 12 px the ring's stroke, a source's
+ * centre and the gap between them fall under a pixel, and the shapes that tell the symbols apart are
+ * lost; Auto draws about 16 px.
+ */
+export const SYMBOL_SIZES: SizeRange = { min: 12, max: 24 };
+
+/** The size range a look takes: a symbol's own, else its section's. */
+export const sizeRange = (look: Pick<Look, 'colour'>, section: SizeRange): SizeRange =>
+  look.colour === 'symbol' ? SYMBOL_SIZES : section;
 
 export const OPACITY_MIN = 10;
 export const OPACITY_STEP = 5;
 
-/** The defaults draw the map as before F-502-2b: by status, Auto, fully opaque. */
+/**
+ * The defaults: the surface holes as symbols (the owner, 2026-12-08, F-510-3), the laterals by
+ * status; Auto; fully opaque.
+ */
 export const DEFAULT_HOLES_LOOK: Look = {
-  colour: 'status',
+  colour: 'symbol',
   one: 'blue',
   size: 6,
   auto: true,
@@ -73,15 +94,20 @@ const finite = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallba
 
 /**
  * The one way a look is made from the controls: the size a whole number within its range, the
- * opacity within 10 to 100 on steps of 5, the swatch one of the seven. A number that is not one, or
- * a swatch or a label not among them, takes the default's value, so no value outside can reach the
- * map.
+ * opacity within 10 to 100 on steps of 5, the swatch one of the seven, the colour one the section
+ * may take (`colours`). A number that is not one, or a swatch, a label or a colour not among them,
+ * takes the default's value, so no value outside can reach the map.
  */
-export function clampLook(look: Look, range: SizeRange, fallback: Look): Look {
+export function clampLook(
+  look: Look,
+  range: SizeRange,
+  fallback: Look,
+  colours: readonly ColourBy[] = LATERAL_COLOURS,
+): Look {
   const size = Math.round(finite(look.size, fallback.size));
   const opacity = Math.round(finite(look.opacity, fallback.opacity) / OPACITY_STEP) * OPACITY_STEP;
   return {
-    colour: look.colour,
+    colour: colours.includes(look.colour) ? look.colour : fallback.colour,
     one: isSwatch(look.one) ? look.one : fallback.one,
     size: Math.min(range.max, Math.max(range.min, size)),
     auto: look.auto,

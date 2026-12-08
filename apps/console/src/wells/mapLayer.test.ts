@@ -270,7 +270,7 @@ describe('the labels (F-502-2c)', () => {
     for (const id of WELLS_LABEL_LAYERS) expect(vis(h, id)).toBe('none');
   });
 
-  it('the marks carry the label’s fields exactly, a missing one left out; the shading none', () => {
+  it('the marks carry their symbol and the label’s fields exactly, a missing one left out; the shading none', () => {
     const h = new FakeHost();
     drawWells(h.gl, NAMED);
     const props = (h.features(WELLS_SOURCE) as { properties: Record<string, unknown> }[]).map(
@@ -279,11 +279,13 @@ describe('the labels (F-502-2c)', () => {
     expect(props[0]).toEqual({
       uwi: 'a',
       status: 'producing',
+      // No fluid given: the symbol is Not classified (F-510-3a), never guessed.
+      symbol: 'unclassified',
       lic: 'Xa',
       name: 'MADE UP 1',
       op: 'Example Ltd.',
     });
-    expect(props[1]).toEqual({ uwi: 'b', status: 'licensed', lic: 'Xb' });
+    expect(props[1]).toEqual({ uwi: 'b', status: 'licensed', symbol: 'unclassified', lic: 'Xb' });
     expect(
       (h.features('wells-shade') as { properties: Record<string, unknown> }[])[0]?.properties,
     ).toEqual({ uwi: 'a', status: 'producing' });

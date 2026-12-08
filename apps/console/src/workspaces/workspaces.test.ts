@@ -142,6 +142,17 @@ describe('the open workspaces', () => {
     });
   });
 
+  it('the symbols switched off are kept with the workspace, none in a new one; a change is not saved (F-510-3b)', () => {
+    const s = saveWorkspace(initialWorkspaces());
+    expect(activeOf(s).wellsHiddenSymbols).toEqual([]);
+    const off = editLayers(s, () => ({ wellsHiddenSymbols: ['oil'] }));
+    expect(activeOf(off)).toMatchObject({ wellsHiddenSymbols: ['oil'], saved: false });
+    // The same list again is no change.
+    const same = saveWorkspace(off);
+    expect(editLayers(same, () => ({ wellsHiddenSymbols: ['oil'] }))).toBe(same);
+    expect(activeOf(addWorkspace(off)).wellsHiddenSymbols).toEqual([]);
+  });
+
   it('the shading when zoomed out is on in a new workspace, kept with its workspace, a change unsaved (F-475-4)', () => {
     let s = saveWorkspace(addWorkspace(saveWorkspace(initialWorkspaces())));
     expect(activeOf(s)).toMatchObject({ wellsShade: true, saved: true });

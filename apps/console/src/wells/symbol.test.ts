@@ -10,6 +10,7 @@ import {
   OIL_FLUIDS,
   SOURCE_TYPES,
   WELL_SYMBOLS,
+  orderedSymbols,
   symbolKey,
   wellSymbol,
   type WellSymbol,
@@ -242,5 +243,15 @@ describe('the made-up wells', () => {
         expect(w.statusMode).toMatch(/^\d{2}$/);
       }
     }
+  });
+});
+
+describe('orderedSymbols (F-510-3b)', () => {
+  it('keeps the symbols once each, in the legend’s order, and nothing else', () => {
+    expect(orderedSymbols(['unclassified', 'oil', 'oil', 'not-a-symbol', 3, null])).toEqual([
+      'oil',
+      'unclassified',
+    ]);
+    expect(orderedSymbols([])).toEqual([]);
   });
 });

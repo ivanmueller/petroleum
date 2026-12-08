@@ -4,6 +4,7 @@
 import { ST37_STATUS_CLASSES, type St37StatusClass } from '@grain/domain';
 
 import type { OilMonth, WellRow } from './answer';
+import { wellSymbol, type WellSymbol } from './symbol';
 
 const STATUSES = new Set<string>(ST37_STATUS_CLASSES);
 
@@ -31,6 +32,16 @@ export function statusCounts(
     status: s,
     count: counts.get(s) ?? 0,
   }));
+}
+
+/** How many wells of each symbol (F-510-3b); a symbol with none is not in the map. */
+export function symbolCounts(wells: readonly WellRow[]): Map<WellSymbol, number> {
+  const counts = new Map<WellSymbol, number>();
+  for (const w of wells) {
+    const s = wellSymbol(w);
+    counts.set(s, (counts.get(s) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /** The operators with the most wells, at most `limit`; ties by name, so the order is stable. */
