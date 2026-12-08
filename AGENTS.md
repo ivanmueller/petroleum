@@ -18,7 +18,7 @@ A land and market analysis platform for oil and gas, Alberta first: wells, produ
 
 ## Intended architecture
 
-- One public GitHub repository (the owner, 2026-12-03, F-437; `docs/DECISIONS.md`): anyone can read it, so nothing secret and no real record goes into it (rules 2 and 5), and a pull request from another repository fails the Merge policy before anything of it is read, which then tries to close it; a run from a fork is never approved. React, Vite and strict TypeScript for the web app; a Hono API on one Cloudflare Worker that also serves the app and runs the scheduled job.
+- One public GitHub repository. React, Vite and strict TypeScript for the web app; a Hono API on one Cloudflare Worker that also serves the app and runs the scheduled job.
 - One Supabase project of its own, for sign-in and data: schema `app` for accounts (organizations, members, the audit record) and schema `petro` for the data, one ordered list of migrations (two folders today, made one in step 2). The database works out the person's organization and role itself from the verified person's ID; the Worker supplies only that ID (built before any real data is hosted).
 - Mapbox GL JS for the map, in one map component. Map layers from ArcGIS and WMS services are fetched by the Worker, never by the browser.
 - Claude through Anthropic's API and place names through Geocodio, from the Worker only, with their keys as Worker secrets: for the map's Ask bar, where Claude chooses settings from a fixed list and is sent no data.
