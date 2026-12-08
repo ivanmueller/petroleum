@@ -196,13 +196,20 @@ describe('the workspace', () => {
     expect(screen.queryByRole('region', { name: 'Legend' })).toBeNull();
     await userEvent.click(legendButton);
     const legend = screen.getByRole('region', { name: 'Legend' });
-    // Every layer is off at start (F-468).
+    // No layer at start (F-468), and none in the column until added (F-481-1).
     expect(
       within(legend).getByText('No layer is on. Show one in the layers column, or add one.'),
     ).toBeVisible();
+    expect(
+      within(column).getByText('No layers yet. Add one, or a group, with the plus above.'),
+    ).toBeVisible();
+    expect(within(column).queryByRole('button', { name: 'Show Wells' })).toBeNull();
+    // Added, the Wells layer is on, with its row.
+    await userEvent.click(within(column).getByRole('button', { name: 'Add a layer or a group' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Add a layer' }));
+    const panel = screen.getByRole('region', { name: 'Add a layer' });
+    await userEvent.click(within(panel).getByRole('button', { name: 'Add Wells to your layers' }));
     const wells = within(column).getByRole('button', { name: 'Show Wells' });
-    expect(wells).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.click(wells);
     expect(wells).toHaveAttribute('aria-pressed', 'true');
     expect(within(column).getByText('Waiting for the map')).toBeVisible();
     expect(within(legend).getByText('The wells are drawn once the map has loaded.')).toBeVisible();
@@ -213,9 +220,6 @@ describe('the workspace', () => {
     // Its close button closes it.
     await userEvent.click(within(legend).getByRole('button', { name: 'Close the legend' }));
     expect(screen.queryByRole('region', { name: 'Legend' })).toBeNull();
-    await userEvent.click(within(column).getByRole('button', { name: 'Add a layer or a group' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Add a layer' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Adding a layer is not built yet.');
     expect(requests).toEqual(['/api/v1/me']);
   });
 

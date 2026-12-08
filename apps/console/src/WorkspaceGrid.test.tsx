@@ -20,6 +20,7 @@ import { ME } from './test/fakeAuth';
 import type { WellsSource } from './wells/answer';
 import { madeUpSource } from './wells/madeUp';
 import { Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const host = { current: new FakeHost() };
 
@@ -107,7 +108,15 @@ function counted(grid: GridSource = madeUpGridSource()) {
 }
 
 const show = (sources: Partial<ReturnType<typeof counted>['sources']> = {}) => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" {...sources} />);
+  render(
+    <Workspace
+      startColumn={FOUR_ROWS}
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken="pk.made-up"
+      {...sources}
+    />,
+  );
 };
 const column = () => screen.getByRole('complementary', { name: 'Layers' });
 const legend = () => screen.getByRole('region', { name: 'Legend' });

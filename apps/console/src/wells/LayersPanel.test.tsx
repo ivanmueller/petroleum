@@ -1,4 +1,5 @@
-import { NEW_COLUMN, type Column } from '../layers/column';
+import type { Column } from '../layers/column';
+import { FOUR_ROWS } from '../test/rows';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -66,7 +67,7 @@ function Harness({
 }) {
   const [filters, setFilters] = useState<WellFilter[]>(initial);
   const [display, setDisplay] = useState<WellsDisplay>(initialDisplay);
-  const [column, setColumn] = useState<Column>(NEW_COLUMN);
+  const [column, setColumn] = useState<Column>(FOUR_ROWS);
   // The legend open, so its counts can be read at once.
   const [legendOpen, setLegendOpen] = useState(true);
   const parts = {

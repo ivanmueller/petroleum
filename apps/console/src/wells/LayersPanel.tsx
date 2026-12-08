@@ -2,11 +2,14 @@ import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { EditFormations } from '../formations/EditFormations';
+import { AddLayerPanel } from '../layers/AddLayerPanel';
 import { ColumnTree } from '../layers/ColumnTree';
 import {
   addGroup,
   groupOf,
   hiddenByGroup,
+  inColumn,
+  LAYER_NAMES,
   nextGroupId,
   type Column,
   type LayerKey,
@@ -311,7 +314,22 @@ export function LayersColumn({
   column,
   onColumn,
   workspaceId,
+  workspaceName = '',
+  addAsked = 0,
+  onAddLayer,
+  onAddClose,
 }: {
+  /** Counts the map toolbar's "Add a layer" presses: each opens the panel (none on mounting). */
+  addAsked?: number;
+  /** The workspace's name, over "Add a layer". */
+  workspaceName?: string;
+  /** "Add a layer" (F-481-1): the layer put in the column, on, with its starting settings. */
+  onAddLayer?: ((key: LayerKey) => void) | undefined;
+  /**
+   * Told when "Add a layer" closes, or the Wells editor it opened: the shared place is released,
+   * the focus going back to the plus, not to a well's panel (F-481-1-D1-03).
+   */
+  onAddClose?: (() => void) | undefined;
   /** The workspace in force: a name being typed is dropped when another takes over. */
   workspaceId?: string;
   /** The column's order and its groups (F-491-2, F-495), and its change. */
@@ -351,6 +369,12 @@ export function LayersColumn({
   // One editor at a time: the Wells' or the Formations' (F-475-5a).
   const [editing, setEditing] = useState(false);
   const [editingForms, setEditingForms] = useState(false);
+  // "Add a layer" (F-481-1), and whether the Wells editor was opened from it ("Add & filter"): then
+  // it stands in its place, opens on "Add a filter", and its back leads to "Add a layer".
+  const [adding, setAdding] = useState(false);
+  const [editFromAdd, setEditFromAdd] = useState(false);
+  const [said, setSaid] = useState('');
+  const addClosed = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
   const formsOpener = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
@@ -363,8 +387,62 @@ export function LayersColumn({
   }, [workspaceId]);
   const openEditor = () => {
     setEditingForms(false);
+    setAdding(false);
+    setEditFromAdd(false);
     setEditing(true);
     onEdit?.();
+  };
+  const openAdd = () => {
+    setEditing(false);
+    setEditingForms(false);
+    setEditFromAdd(false);
+    setSaid('');
+    setAdding(true);
+    onEdit?.();
+  };
+  // Closing "Add a layer", or the editor it opened: the focus back on the plus once drawn.
+  const closeAdd = () => {
+    addClosed.current = true;
+    setAdding(false);
+    setEditing(false);
+    setEditFromAdd(false);
+    onAddClose?.();
+  };
+  useEffect(() => {
+    if (!adding && !editing && addClosed.current) {
+      addClosed.current = false;
+      (addOpener.current?.isConnected ? addOpener.current : null)?.focus();
+    }
+  }, [adding, editing]);
+  // The map toolbar's "Add a layer" opens it here; a press before this column was drawn (another
+  // workspace's) opens nothing.
+  const asked = useRef(addAsked);
+  useEffect(() => {
+    if (addAsked === asked.current) return;
+    asked.current = addAsked;
+    openAdd();
+  }, [addAsked]);
+  // Hiding the column closes "Add a layer", and the editor standing in its place.
+  useEffect(() => {
+    if (open) return;
+    setAdding(false);
+    if (editFromAdd) setEditing(false);
+    setEditFromAdd(false);
+  }, [open]);
+  const add = (key: LayerKey) => {
+    const name = LAYER_NAMES[key];
+    if (inColumn(column, key)) {
+      onNotBuilt(`A second ${name} layer is not built yet.`);
+      return;
+    }
+    onAddLayer?.(key);
+    setSaid(`${name} added to your layers`);
+  };
+  const addAndFilter = () => {
+    if (!inColumn(column, 'wells')) onAddLayer?.('wells');
+    setAdding(false);
+    setEditFromAdd(true);
+    setEditing(true);
   };
   // Back to the button that opened the editor; where its group has been folded since, to the
   // group's name (F-495-D1-04); where the column has been hidden, to the map's "Show the layers".
@@ -406,9 +484,8 @@ export function LayersColumn({
               items={() => [
                 {
                   name: 'Add a layer',
-                  act: () => {
-                    onNotBuilt('Adding a layer is not built yet.');
-                  },
+                  keepFocus: true,
+                  act: openAdd,
                 },
                 {
                   name: 'Add a group',
@@ -438,6 +515,11 @@ export function LayersColumn({
             />
           </div>
           <div className="column-body">
+            {column.length === 0 && (
+              <p className="column-empty quiet">
+                No layers yet. Add one, or a group, with the plus above.
+              </p>
+            )}
             <ColumnTree
               column={column}
               onColumn={onColumn}
@@ -466,6 +548,8 @@ export function LayersColumn({
                     opener={formsOpener}
                     onEdit={() => {
                       setEditing(false);
+                      setAdding(false);
+                      setEditFromAdd(false);
                       setEditingForms(true);
                       onEdit?.();
                     }}
@@ -501,8 +585,31 @@ export function LayersColumn({
           }}
         />
       )}
+      {adding && open && (
+        <AddLayerPanel
+          over={workspaceName}
+          onCount={(key) => (inColumn(column, key) ? 1 : 0)}
+          onAdd={add}
+          onAddFilter={{ wells: addAndFilter }}
+          onClose={closeAdd}
+          said={said}
+        />
+      )}
       {editing && (
         <EditLayer
+          key={editFromAdd ? 'from-add' : 'from-row'}
+          startPage={editFromAdd ? 'add' : 'layer'}
+          attached={editFromAdd}
+          onBack={
+            editFromAdd
+              ? () => {
+                  setEditing(false);
+                  setEditFromAdd(false);
+                  setSaid('');
+                  setAdding(true);
+                }
+              : undefined
+          }
           state={state}
           madeUp={madeUp}
           filters={filters}
@@ -513,6 +620,10 @@ export function LayersColumn({
           onDisplay={onDisplay}
           onNotBuilt={onNotBuilt}
           onClose={() => {
+            if (editFromAdd) {
+              closeAdd();
+              return;
+            }
             closed.current = true;
             setEditing(false);
             onEditClose?.();

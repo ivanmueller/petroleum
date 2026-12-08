@@ -12,6 +12,7 @@ import type { MapHandle } from './map/BaseMap';
 import { FakeHost } from './pipelines/testHost';
 import { ME } from './test/fakeAuth';
 import { Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const host = { current: new FakeHost() };
 
@@ -60,7 +61,14 @@ const FILE = {
 };
 
 const show = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+  render(
+    <Workspace
+      startColumn={FOUR_ROWS}
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken="pk.made-up"
+    />,
+  );
 };
 
 describe('the Formations layer on the files (F-475-5c)', () => {

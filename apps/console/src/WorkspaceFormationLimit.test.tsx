@@ -16,6 +16,7 @@ import { ME } from './test/fakeAuth';
 import { MADE_UP_WELLS } from './wells/madeUp';
 import { WELLS_SOURCE } from './wells/mapLayer';
 import { Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const host = { current: new FakeHost() };
 
@@ -86,6 +87,7 @@ async function zonesOfDuvernay(): Promise<Zone[]> {
 const start = async () => {
   render(
     <Workspace
+      startColumn={FOUR_ROWS}
       me={me}
       onSignOut={() => undefined}
       mapboxToken="pk.made-up"
@@ -129,6 +131,7 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
   it('the pools are listed with the Wells layer off, and ticking one limits the wells once Wells is on', async () => {
     render(
       <Workspace
+        startColumn={FOUR_ROWS}
         me={me}
         onSignOut={() => undefined}
         mapboxToken="pk.made-up"
@@ -302,6 +305,7 @@ describe('the limit to a formation, and the pools and zones ticked under it (F-4
   it('with Formations off the editor offers no ticks and says they are kept (F-475-5b-R1-01)', async () => {
     render(
       <Workspace
+        startColumn={FOUR_ROWS}
         me={me}
         onSignOut={() => undefined}
         mapboxToken="pk.made-up"
@@ -344,6 +348,7 @@ describe('an outline that is not held while the limit is on (F-484)', () => {
     const failing = { madeUp: true, formation: () => Promise.reject(new Error('refused')) };
     render(
       <Workspace
+        startColumn={FOUR_ROWS}
         me={me}
         onSignOut={() => undefined}
         mapboxToken="pk.made-up"
@@ -375,6 +380,7 @@ describe('an outline that is not held while the limit is on (F-484)', () => {
     };
     render(
       <Workspace
+        startColumn={FOUR_ROWS}
         me={me}
         onSignOut={() => undefined}
         mapboxToken="pk.made-up"

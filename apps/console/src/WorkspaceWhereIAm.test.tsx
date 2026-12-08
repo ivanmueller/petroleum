@@ -12,6 +12,7 @@ import type { MapHandle } from './map/BaseMap';
 import { WHERE_I_AM_ZOOM } from './map/whereIAm';
 import { ME } from './test/fakeAuth';
 import { Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const noop = () => undefined;
 type Listener = () => void;
@@ -117,7 +118,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const show = () => render(<Workspace me={me} onSignOut={noop} mapboxToken="pk.made-up" />);
+const show = () =>
+  render(<Workspace startColumn={FOUR_ROWS} me={me} onSignOut={noop} mapboxToken="pk.made-up" />);
 const button = () => screen.getByRole('button', { name: 'Show where I am' });
 
 describe('Show where I am in the workspace (F-456-13)', () => {
@@ -176,6 +178,29 @@ describe('Show where I am in the workspace (F-456-13)', () => {
       answer?.ok(at(-113.25, 53.75));
     }).not.toThrow();
     expect(zoomTo).not.toHaveBeenCalled();
+  });
+
+  it('Add a layer, against the column, is kept clear of the point (F-481-1-D1-02)', async () => {
+    show();
+    const rect = (left: number, width: number) => new DOMRect(left, 0, width, 600);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains('map')) return rect(0, 900);
+      if (this.classList.contains('layers-column')) return rect(0, 300);
+      if (this.classList.contains('add-layer')) return rect(300, 340);
+      return rect(0, 0);
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a layer or a group' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Add a layer' }));
+    expect(document.querySelector('.work .add-layer')).not.toBeNull();
+    await userEvent.click(button());
+    act(() => {
+      answer?.ok(at(-113.25, 53.75));
+    });
+    // A 900 pixel map under the column (0 to 300) and the panel (300 to 640): the point goes right
+    // of the panel, not at 600, which the panel covers.
+    expect(zoomTo.mock.calls[0]?.[2]).toEqual({ top: 0, bottom: 0, left: 640, right: 0 });
   });
 
   it('the layers column and the layer’s editor are kept clear of the point (F-456-13-D1-01, F-491)', async () => {

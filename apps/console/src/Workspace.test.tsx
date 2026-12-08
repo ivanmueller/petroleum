@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseMe } from './api/me';
 import { ME } from './test/fakeAuth';
 import { ONE_PANEL, Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const me = parseMe(ME('a'));
 if (!me) throw new Error('the made-up account does not parse');
@@ -35,7 +36,9 @@ const tableButton = () =>
   });
 /** The workspace as the page starts it (F-468: every layer off, the table closed). */
 const start = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken={null} />);
+  render(
+    <Workspace startColumn={FOUR_ROWS} me={me} onSignOut={() => undefined} mapboxToken={null} />,
+  );
 };
 /**
  * The workspace with Wells shown in the layers column and the table opened by its button, as most of
@@ -266,6 +269,37 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     // The stage lets the editor show; the pick, and so the row's mark, stay.
     expect(document.querySelector('.stage')).not.toHaveClass('has-well');
     expect(button.closest('tr')).toHaveAttribute('aria-current', 'true');
+    vi.unstubAllGlobals();
+  });
+
+  it('closing Add a layer, or the Wells editor it opened, at the shared width puts the focus on the plus, the well’s panel back (F-481-1-D1-03)', async () => {
+    onShow(false);
+    width.narrow = true;
+    width.listeners.clear();
+    vi.stubGlobal('matchMedia', (q: string) => width.query(q));
+    show();
+    const button = firstUwi();
+    if (!button) throw new Error('no row');
+    await userEvent.click(button);
+    const plus = screen.getByRole('button', { name: 'Add a layer or a group' });
+    const openAdd = async () => {
+      await userEvent.click(plus);
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Add a layer' }));
+    };
+    await openAdd();
+    expect(screen.getByRole('region', { name: 'Add a layer' })).toBeVisible();
+    expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Add a layer' })).toBeNull();
+    expect(plus).toHaveFocus();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    // The same from the Wells editor that "Add & filter" opens in its place.
+    await openAdd();
+    await userEvent.click(screen.getByRole('button', { name: 'Add Wells and choose its filters' }));
+    expect(screen.getByRole('heading', { name: 'Add a filter' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(plus).toHaveFocus();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
     vi.unstubAllGlobals();
   });
 
