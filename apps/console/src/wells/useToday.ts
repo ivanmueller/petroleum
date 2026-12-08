@@ -1,26 +1,24 @@
-// The workspace's date (F-499-1-D1-01): the browser's local calendar day, read once and moved on at
-// the next local midnight, so the spud date's presets are resolved with one date for the map, the
-// legend, the table and the search, and a new day redraws them all together.
+// The workspace's date (F-499-1-D1-01, R1-01): Alberta's calendar day, read once and checked each
+// minute, so the spud date's presets are resolved with one date for the map, the legend, the table
+// and the search, and a new day in Alberta redraws them all together, whatever the browser's zone.
 
 import { useEffect, useState } from 'react';
 
-import { localToday } from './filters';
+import { albertaToday } from './filters';
 
-/** Milliseconds from `now` to just after the next local midnight. */
-export function untilTomorrow(now: Date): number {
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
-  return Math.max(1000, next.getTime() - now.getTime());
-}
+/** How often the day is checked: a new day is taken up within this long. */
+export const CHECK_MS = 60_000;
 
 export function useToday(): string {
-  const [today, setToday] = useState(() => localToday());
+  const [today, setToday] = useState(() => albertaToday());
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setToday(localToday());
-    }, untilTomorrow(new Date()));
+    // The same text again changes nothing, so the filters are resolved again only on a new day.
+    const timer = setInterval(() => {
+      setToday(albertaToday());
+    }, CHECK_MS);
     return () => {
-      clearTimeout(timer);
+      clearInterval(timer);
     };
-  }, [today]);
+  }, []);
   return today;
 }

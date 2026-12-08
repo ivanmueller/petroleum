@@ -11,7 +11,7 @@ import {
   poolFor,
   removeFilter,
   setFilter,
-  localToday,
+  albertaToday,
   presetStart,
   resolveFilters,
   spudCounts,
@@ -61,8 +61,13 @@ describe('the spud date', () => {
     expect(calendarDate('0099-01-01')).toBe('0099-01-01');
   });
 
-  it('takes today from the local calendar', () => {
-    expect(localToday(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+  it('takes today from Alberta’s calendar, whatever the browser’s zone (F-499-1-R1-01)', () => {
+    // 03:00 UTC on 8 Dec is still 7 Dec in Alberta (UTC-7).
+    expect(albertaToday(new Date('2026-12-08T03:00:00Z'))).toBe('2026-12-07');
+    expect(albertaToday(new Date('2026-12-08T07:00:00Z'))).toBe('2026-12-08');
+    // Summer time, UTC-6.
+    expect(albertaToday(new Date('2026-07-01T05:59:00Z'))).toBe('2026-06-30');
+    expect(albertaToday(new Date('2026-07-01T06:00:00Z'))).toBe('2026-07-01');
   });
 });
 
@@ -76,11 +81,19 @@ const spud = (over: Partial<SpudFilter> = {}): SpudFilter => ({
 });
 
 describe('the presets', () => {
-  it('count whole days back, today included', () => {
+  it('hold as many days as they say, today one of them (F-499-1-R1-02)', () => {
     expect(presetStart('today', '2026-03-01')).toBe('2026-03-01');
-    expect(presetStart('7d', '2026-03-01')).toBe('2026-02-22');
-    expect(presetStart('30d', '2024-03-01')).toBe('2024-01-31');
-    expect(presetStart('90d', '2026-01-15')).toBe('2025-10-17');
+    expect(presetStart('7d', '2026-03-01')).toBe('2026-02-23');
+    expect(presetStart('30d', '2024-03-01')).toBe('2024-02-01');
+    expect(presetStart('90d', '2026-01-15')).toBe('2025-10-18');
+    const days = (from: string, to: string) =>
+      (Date.parse(`${to}T00:00Z`) - Date.parse(`${from}T00:00Z`)) / 86_400_000 + 1;
+    for (const [key, n] of [
+      ['7d', 7],
+      ['30d', 30],
+      ['90d', 90],
+    ] as const)
+      expect(days(presetStart(key, '2026-12-08'), '2026-12-08')).toBe(n);
   });
 
   it('count calendar months back, a shorter month ending at its last day', () => {
@@ -94,11 +107,11 @@ describe('the presets', () => {
   it('are turned into dates for one day, and only the spud filter changes', () => {
     const fs: WellFilter[] = [spud({ preset: '7d' }), { kind: 'status', values: ['producing'] }];
     expect(resolveFilters(fs, '2026-03-01')).toEqual([
-      spud({ from: '2026-02-22', to: '2026-03-01' }),
+      spud({ from: '2026-02-23', to: '2026-03-01' }),
       { kind: 'status', values: ['producing'] },
     ]);
     expect(resolveFilters(fs, '2026-03-02')[0]).toEqual(
-      spud({ from: '2026-02-23', to: '2026-03-02' }),
+      spud({ from: '2026-02-24', to: '2026-03-02' }),
     );
   });
 });
@@ -128,8 +141,8 @@ describe('the filters', () => {
   it('keep the wells of a preset, counted from the day given', async () => {
     const { passes } = await import('./filters');
     const f = spud({ preset: '30d' });
-    expect(passes(f, well('x', { spudDate: '2026-01-01' }), '2026-01-31')).toBe(true);
-    expect(passes(f, well('x', { spudDate: '2025-12-31' }), '2026-01-31')).toBe(false);
+    expect(passes(f, well('x', { spudDate: '2026-01-02' }), '2026-01-31')).toBe(true);
+    expect(passes(f, well('x', { spudDate: '2026-01-01' }), '2026-01-31')).toBe(false);
     expect(passes(f, well('x', { spudDate: '2026-02-01' }), '2026-01-31')).toBe(false);
     expect(passes(f, well('x', { spudDate: null }), '2026-01-31')).toBe(false);
   });

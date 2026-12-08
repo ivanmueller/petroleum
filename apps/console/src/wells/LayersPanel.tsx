@@ -27,7 +27,7 @@ import type { LimitFilter } from '../formations/limit';
 import {
   applyFilters,
   isEmpty,
-  localToday,
+  albertaToday,
   resolveFilters,
   type AppliedFilter,
   type WellFilter,
@@ -284,7 +284,7 @@ function useShown(
   limit: LimitFilter | null,
   today: string | undefined,
 ) {
-  const day = today ?? localToday();
+  const day = today ?? albertaToday();
   const applied = useMemo<readonly AppliedFilter[]>(() => {
     const resolved = resolveFilters(filters, day);
     return limit ? [...resolved, limit] : resolved;

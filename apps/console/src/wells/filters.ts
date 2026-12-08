@@ -18,9 +18,10 @@ export const SPUD_PRESETS: readonly {
   back: { days: number } | { months: number };
 }[] = [
   { key: 'today', name: 'Today', back: { days: 0 } },
-  { key: '7d', name: 'Last 7 days', back: { days: 7 } },
-  { key: '30d', name: 'Last 30 days', back: { days: 30 } },
-  { key: '90d', name: 'Last 90 days', back: { days: 90 } },
+  // Today is one of the days, so "Last 7 days" reaches back 6 (F-499-1-R1-02).
+  { key: '7d', name: 'Last 7 days', back: { days: 6 } },
+  { key: '30d', name: 'Last 30 days', back: { days: 29 } },
+  { key: '90d', name: 'Last 90 days', back: { days: 89 } },
   { key: '6m', name: 'Last 6 months', back: { months: 6 } },
   { key: '9m', name: 'Last 9 months', back: { months: 9 } },
   { key: '1y', name: 'Last year', back: { months: 12 } },
@@ -94,9 +95,21 @@ export const spudDate = (w: Pick<WellRow, 'spudDate'>): string | null => calenda
 const iso = (y: number, m: number, d: number) =>
   `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
-/** The browser's local calendar date, `YYYY-MM-DD`: the day the person is in. */
-export const localToday = (now: Date = new Date()): string =>
-  iso(now.getFullYear(), now.getMonth() + 1, now.getDate());
+const ALBERTA_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Edmonton',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Today's date in Alberta, `YYYY-MM-DD`, whatever the browser's own time zone (F-499-1-R1-01): the
+ * spud dates are Alberta's, so the presets count Alberta's days.
+ */
+export function albertaToday(now: Date = new Date()): string {
+  const part = (type: string) => ALBERTA_DAY.formatToParts(now).find((p) => p.type === type)?.value;
+  return iso(Number(part('year')), Number(part('month')), Number(part('day')));
+}
 
 /**
  * The date a preset reaches back to from `today`: whole days back, or whole calendar months back
@@ -145,7 +158,7 @@ export function resolveFilters<F extends AppliedFilter>(filters: readonly F[], t
  * from `today`; the workspace hands over filters already resolved (`resolveFilters`), so the default
  * is only for a lone call.
  */
-export function passes(f: AppliedFilter, w: WellRow, today: string = localToday()): boolean {
+export function passes(f: AppliedFilter, w: WellRow, today: string = albertaToday()): boolean {
   switch (f.kind) {
     case 'spud': {
       if (isEmpty(f)) return true;
@@ -172,7 +185,7 @@ export function applyFilters(
 ): WellRow[] {
   const live = filters.filter((f) => !isEmpty(f));
   if (live.length === 0) return [...wells];
-  const today = localToday();
+  const today = albertaToday();
   return wells.filter((w) => live.every((f) => passes(f, w, today)));
 }
 

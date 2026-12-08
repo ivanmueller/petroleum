@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WellRow } from './answer';
-import { localToday, presetStart, type WellFilter } from './filters';
+import { albertaToday, presetStart, type WellFilter } from './filters';
 import { LayersColumn, MapLegend } from './LayersPanel';
 import { MADE_UP_SOURCE_META } from './madeUp';
 import { DEFAULT_DISPLAY, type LegsSummary, type WellsDisplay } from './mapLayer';
@@ -321,7 +321,7 @@ describe('the layer’s editor (F-456-6)', () => {
     expect(seen).toHaveBeenLastCalledWith([
       { kind: 'spud', from: null, to: null, preset: '30d', noNull: true },
     ]);
-    const today = localToday();
+    const today = albertaToday();
     expect(screen.getByLabelText('From')).toHaveValue(presetStart('30d', today));
     expect(screen.getByLabelText('To')).toHaveValue(today);
     expect(screen.getByText('Last 30 days moves with today’s date.')).toBeVisible();
