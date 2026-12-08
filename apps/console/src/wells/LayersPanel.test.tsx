@@ -1,12 +1,12 @@
 import type { Column } from '../layers/column';
 import { FOUR_ROWS } from '../test/rows';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WellRow } from './answer';
-import type { WellFilter } from './filters';
+import { localToday, presetStart, type WellFilter } from './filters';
 import { LayersColumn, MapLegend } from './LayersPanel';
 import { MADE_UP_SOURCE_META } from './madeUp';
 import { DEFAULT_DISPLAY, type LegsSummary, type WellsDisplay } from './mapLayer';
@@ -214,25 +214,148 @@ describe('the layer’s editor (F-456-6)', () => {
     expect(within(panel()).getByText('Wells shown').nextSibling).toHaveTextContent('2');
   });
 
-  it('a spud year leaves out wells with no real spud date, and a backwards range keeps none', async () => {
+  it('Add a filter lists the filters by name, with a search (F-499)', async () => {
+    render(<Harness state={ready()} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    const list = screen.getByRole('list', { name: 'Filters' });
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Spud date', 'Status', 'Operator']);
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search for a filter' }), 'OPER');
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Operator']);
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search for a filter' }), 'zz');
+    expect(within(list).queryAllByRole('button')).toHaveLength(0);
+    expect(within(list).getByText('Nothing matches. Try another word.')).toBeVisible();
+  });
+
+  it('a filter’s Back leads to the list of filters, and the list’s to the layer (F-499)', async () => {
+    render(<Harness state={ready()} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Status' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the filters' }));
+    expect(within(editor()).getByRole('heading', { name: 'Add a filter' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the layer' }));
+    expect(within(editor()).getByRole('heading', { name: 'Wells' })).toBeVisible();
+  });
+
+  it('a spud date range leaves out wells with no real spud date, and a backwards range keeps none', async () => {
     const seen = vi.fn();
     render(<Harness state={ready()} seen={seen} />);
     await openEditor();
     await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
-    await userEvent.click(screen.getByRole('button', { name: /^Spud date/ }));
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'From' }), '2020');
-    expect(seen).toHaveBeenLastCalledWith([{ kind: 'spud', from: 2020, to: null }]);
+    await userEvent.click(screen.getByRole('button', { name: 'Spud date' }));
+    expect(seen).toHaveBeenLastCalledWith([
+      { kind: 'spud', from: null, to: null, preset: null, noNull: true },
+    ]);
+    // With nothing set the box cannot change anything, and says why (F-499-1-D1-02).
+    const box = screen.getByRole('checkbox', { name: 'Leave out wells with no spud date' });
+    expect(box).toBeDisabled();
+    expect(box).toHaveAccessibleDescription(/every well is kept/);
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2020-01-01' } });
+    expect(seen).toHaveBeenLastCalledWith([
+      { kind: 'spud', from: '2020-01-01', to: null, preset: null, noNull: true },
+    ]);
     // b (2020) only: c's date is not a real day, d has none.
     expect(within(editor()).getByText(/1 of 4 wells received/)).toBeVisible();
-    expect(within(editor()).getByText(/2 have no spud date/)).toBeVisible();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'To' }), '2019');
+    expect(within(editor()).getByText(/2 have no spud date .* so they are left out/)).toBeVisible();
+    await userEvent.click(box);
+    expect(seen).toHaveBeenLastCalledWith([
+      { kind: 'spud', from: '2020-01-01', to: null, preset: null, noNull: false },
+    ]);
+    expect(within(editor()).getByText(/3 of 4 wells received/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2019-06-30' } });
     expect(
-      screen.getByText('No year is both from 2020 and to 2019, so no well is kept.'),
+      screen.getByText('No day is both from 1 Jan 2020 and to 30 Jun 2019, so no well is kept.'),
     ).toBeVisible();
-    // Years far outside the view can be chosen (F-456-6-D1-02).
+    expect(within(editor()).getByText(/0 of 4 wells received/)).toBeVisible();
+  });
+
+  it('a half-typed spud date is refused, not taken for a cleared end (F-499-1-D1-04)', async () => {
+    const seen = vi.fn();
+    render(
+      <Harness
+        state={ready()}
+        seen={seen}
+        initial={[{ kind: 'spud', from: '2020-01-01', to: null, preset: null, noNull: true }]}
+      />,
+    );
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /^Spud date/ }));
+    const from = screen.getByLabelText<HTMLInputElement>('From');
+    Object.defineProperty(from, 'validity', { value: { badInput: true }, configurable: true });
+    seen.mockClear();
+    fireEvent.change(from, { target: { value: '' } });
+    expect(seen).not.toHaveBeenCalled();
+    expect(screen.getByText(/That start date cannot be used/)).toBeVisible();
+  });
+
+  it('a preset moves with today, and typing a date makes it a fixed range (F-499)', async () => {
+    const seen = vi.fn();
+    render(<Harness state={ready()} seen={seen} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Spud date' }));
+    const presets = screen.getByRole('group', { name: 'Preset date ranges' });
     expect(
-      within(screen.getByRole('combobox', { name: 'From' })).getByRole('option', { name: '1955' }),
-    ).toBeInTheDocument();
+      within(presets)
+        .getAllByRole('radio')
+        .map((r) => r.closest('label')?.textContent),
+    ).toEqual([
+      'Today',
+      'Last 7 days',
+      'Last 30 days',
+      'Last 90 days',
+      'Last 6 months',
+      'Last 9 months',
+      'Last year',
+    ]);
+    await userEvent.click(within(presets).getByRole('radio', { name: 'Last 30 days' }));
+    expect(seen).toHaveBeenLastCalledWith([
+      { kind: 'spud', from: null, to: null, preset: '30d', noNull: true },
+    ]);
+    const today = localToday();
+    expect(screen.getByLabelText('From')).toHaveValue(presetStart('30d', today));
+    expect(screen.getByLabelText('To')).toHaveValue(today);
+    expect(screen.getByText('Last 30 days moves with today’s date.')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2030-01-01' } });
+    expect(seen).toHaveBeenLastCalledWith([
+      {
+        kind: 'spud',
+        from: presetStart('30d', today),
+        to: '2030-01-01',
+        preset: null,
+        noNull: true,
+      },
+    ]);
+    expect(within(presets).getByRole('radio', { name: 'Last 30 days' })).not.toBeChecked();
+  });
+
+  it('the status and operator lists have a search of their own (F-499)', async () => {
+    render(<Harness state={ready()} />);
+    await openEditor();
+    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Operator' }));
+    const list = screen.getByRole('group', { name: 'Operator' });
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search operators' }), 'birch');
+    expect(
+      within(list)
+        .getAllByRole('checkbox')
+        .map((c) => c.closest('label')?.textContent),
+    ).toEqual(['Operator Birch1']);
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search operators' }), 'zz');
+    expect(within(list).queryAllByRole('checkbox')).toHaveLength(0);
+    expect(within(editor()).getByText(/Nothing matches/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the filters' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Status' }));
+    expect(screen.getByRole('searchbox', { name: 'Search statuses' })).toHaveValue('');
   });
 
   it('an operator filter offers "No operator named", and Clear and Remove work', async () => {
@@ -291,12 +414,14 @@ describe('the layer’s editor (F-456-6)', () => {
     );
   });
 
-  it('every filter in use: none left to add', async () => {
+  it('every filter in use: each opens its own settings (F-499)', async () => {
+    const seen = vi.fn();
     render(
       <Harness
         state={ready()}
+        seen={seen}
         initial={[
-          { kind: 'spud', from: null, to: null },
+          { kind: 'spud', from: null, to: null, preset: null, noNull: true },
           { kind: 'status', values: [] },
           { kind: 'operator', values: [] },
         ]}
@@ -304,7 +429,10 @@ describe('the layer’s editor (F-456-6)', () => {
     );
     await openEditor();
     await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
-    expect(screen.getByText('Every filter is in use.')).toBeVisible();
+    // A filter in use is still listed; choosing it opens its settings, adding no second one.
+    await userEvent.click(screen.getByRole('button', { name: 'Spud date' }));
+    expect(within(editor()).getByRole('heading', { name: 'Spud date' })).toBeVisible();
+    expect(seen).not.toHaveBeenCalled();
   });
 
   it('a chosen operator the view lacks stays, at 0; no match is said of the wells received', async () => {
@@ -363,7 +491,7 @@ describe('the layer’s editor (F-456-6)', () => {
     await openEditor();
     await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
     await userEvent.click(screen.getByRole('button', { name: /^Spud date/ }));
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'From' }), '2020');
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2020-01-01' } });
     // b and c are suspended; only b has a real spud date of 2020 or later.
     expect(screen.getByText(/1 of 2\s+wells that pass the other filters\./)).toBeVisible();
     expect(screen.getByText('Counts are of the wells that pass the other filters.')).toBeVisible();

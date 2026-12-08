@@ -41,7 +41,8 @@ import {
 import { coveredAbove } from './layers/pick';
 import type { LayerEvent, LayerHost } from './wells/mapLayer';
 import { useLayerOrder } from './layers/stack';
-import { setFilter, type AppliedFilter } from './wells/filters';
+import { resolveFilters, setFilter, type AppliedFilter } from './wells/filters';
+import { useToday } from './wells/useToday';
 import { LayersColumn, MapLegend } from './wells/LayersPanel';
 import { madeUpSource } from './wells/madeUp';
 import { usePickOnMap } from './wells/pick';
@@ -292,9 +293,12 @@ export function Workspace({
       ),
     [formsDrawn, formsShown, formsLimit, formations.state],
   );
+  // One date for every reader of the filters, a preset turned into its dates with it (F-499-1-D1-01).
+  const today = useToday();
+  const resolved = useMemo(() => resolveFilters(filters, today), [filters, today]);
   const applied = useMemo<readonly AppliedFilter[]>(
-    () => (limit ? [...filters, limit] : filters),
-    [filters, limit],
+    () => (limit ? [...resolved, limit] : resolved),
+    [resolved, limit],
   );
   const wells = useWells(
     map?.layers ?? null,
@@ -699,6 +703,7 @@ export function Workspace({
             formations={layerParts.formations}
             filters={filters}
             limit={limit}
+            today={today}
             onFilters={setFilters}
             display={display}
             onDisplay={(next) => {
@@ -748,6 +753,7 @@ export function Workspace({
               oilMonth={wellsSource.oilMonth}
               filters={filters}
               limit={limit}
+              today={today}
               onRetry={wells.retry}
               pipelines={layerParts.pipelines}
               landSales={layerParts.landSales}

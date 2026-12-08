@@ -9,21 +9,27 @@ import type { WellRow } from './answer';
 
 import {
   FILTER_FIELDS,
+  SPUD_PRESETS,
   backwards,
+  calendarDate,
+  dateWords,
   emptyFilter,
   fieldName,
   filterText,
   isEmpty,
+  localToday,
   operatorOptions,
   poolFor,
   removeFilter,
+  resolveFilters,
   setFilter,
   spudCounts,
+  spudRange,
   statusOptions,
-  yearOptions,
   type AppliedFilter,
   type FilterKind,
   type FilterOption,
+  type SpudFilter,
   type WellFilter,
 } from './filters';
 import type { LimitFilter } from '../formations/limit';
@@ -53,7 +59,7 @@ export function EditLayer({
   onFilters,
   onClose,
   onNotBuilt,
-  thisYear = new Date().getFullYear(),
+  today = localToday(),
   layerOperators,
   display,
   onDisplay,
@@ -75,7 +81,8 @@ export function EditLayer({
   onFilters: (next: WellFilter[]) => void;
   onClose: () => void;
   onNotBuilt: (text: string) => void;
-  thisYear?: number;
+  /** The workspace's date, for the presets and their counts (F-499-1-D1-01). */
+  today?: string | undefined;
   /** Every operator of the whole layer, offered at 0 where the view holds none of its wells. */
   layerOperators?: readonly (string | null)[] | undefined;
   /** How the wells are drawn, and the way to change it (F-475-3). */
@@ -102,7 +109,10 @@ export function EditLayer({
   const status = ready ? (ready.truncated ? CUT : null) : NOT_READY;
   /** True when another filter narrows the wells a page's counts are taken over. */
   // The limit the Formations layer's ticks make counts with the other filters (F-475-5b).
-  const applied: readonly AppliedFilter[] = limit ? [...filters, limit] : filters;
+  const applied: readonly AppliedFilter[] = resolveFilters(
+    limit ? [...filters, limit] : filters,
+    today,
+  );
   const others = (kind: FilterKind) => applied.some((f) => f.kind !== kind && !isEmpty(f));
   const title = page === 'layer' ? 'Wells' : page === 'add' ? 'Add a filter' : fieldName(page);
 
@@ -117,9 +127,18 @@ export function EditLayer({
           <button
             type="button"
             className="ib"
-            aria-label={page === startPage && onBack ? 'Back to Add a layer' : 'Back to the layer'}
+            aria-label={
+              page !== 'add'
+                ? 'Back to the filters'
+                : startPage === 'add' && onBack
+                  ? 'Back to Add a layer'
+                  : 'Back to the layer'
+            }
             onClick={() => {
-              if (page === startPage && onBack) onBack();
+              // A filter's settings lead back to the list of filters (F-499); the list, to where it
+              // was opened from.
+              if (page !== 'add') setPage('add');
+              else if (startPage === 'add' && onBack) onBack();
               else setPage('layer');
             }}
           >
@@ -263,25 +282,15 @@ export function EditLayer({
         )}
 
         {page === 'add' && (
-          <div className="fly-rows">
-            {FILTER_FIELDS.filter((x) => !filters.some((f) => f.kind === x.kind)).map((x) => (
-              <button
-                key={x.kind}
-                type="button"
-                className="fly-field"
-                onClick={() => {
-                  onFilters(setFilter(filters, emptyFilter(x.kind)));
-                  setPage(x.kind);
-                }}
-              >
-                <span className="fly-field-name">{x.name}</span>
-                <span className="small quiet">{x.what}</span>
-              </button>
-            ))}
-            {filters.length >= FILTER_FIELDS.length && (
-              <p className="quiet fly-pad">Every filter is in use.</p>
-            )}
-          </div>
+          <FilterList
+            group="Wells"
+            onPick={(kind) => {
+              // One in use opens its own settings; a new one is added, keeping every well, and opened.
+              if (!filters.some((f) => f.kind === kind))
+                onFilters(setFilter(filters, emptyFilter(kind)));
+              setPage(kind);
+            }}
+          />
         )}
 
         {filter && (
@@ -295,7 +304,7 @@ export function EditLayer({
                 filter={filter}
                 pool={ready ? poolFor('spud', applied, wells) : null}
                 narrowed={others('spud')}
-                years={yearOptions(thisYear, wells, [filter.from, filter.to])}
+                today={today}
                 onChange={(f) => {
                   onFilters(setFilter(filters, f));
                 }}
@@ -303,6 +312,7 @@ export function EditLayer({
             ) : filter.kind === 'status' ? (
               <TickList<St37StatusClass>
                 label="Status"
+                search="Search statuses"
                 options={statusOptions(ready ? poolFor('status', applied, wells) : [])}
                 chosen={filter.values}
                 counts={ready !== null}
@@ -314,6 +324,7 @@ export function EditLayer({
             ) : (
               <TickList<string | null>
                 label="Operator"
+                search="Search operators"
                 options={operatorOptions(ready ? poolFor('operator', applied, wells) : [], [
                   ...filter.values,
                   ...(layerOperators ?? []),
@@ -350,65 +361,195 @@ function SpudPage({
   filter,
   pool,
   narrowed,
-  years,
+  today,
   onChange,
 }: {
-  filter: Extract<WellFilter, { kind: 'spud' }>;
+  filter: SpudFilter;
   /** The wells the other filters let through, or null while no answer is held. */
   pool: readonly WellRow[] | null;
   /** Another filter narrows the pool, so it is not every well received (F-456-6-R1-01). */
   narrowed: boolean;
-  years: number[];
+  today: string;
   onChange: (f: WellFilter) => void;
 }) {
-  const year = (v: string): number | null => (v === 'any' ? null : Number(v));
-  const select = (label: 'From' | 'To', value: number | null, set: (v: number | null) => void) => (
-    <select
+  // A date the filter cannot compare is not applied, and said, never taken for a cleared end
+  // (F-499-1-D1-04).
+  const [refused, setRefused] = useState<'From' | 'To' | null>(null);
+  const shown = spudRange(filter, today);
+  const preset = SPUD_PRESETS.find((p) => p.key === filter.preset) ?? null;
+  const date = (label: 'From' | 'To') => (
+    <input
+      type="date"
       aria-label={label}
-      value={value === null ? 'any' : String(value)}
+      className="num"
+      value={(label === 'From' ? shown.from : shown.to) ?? ''}
       onChange={(e) => {
-        set(year(e.target.value));
+        const raw = e.target.value;
+        // A browser gives an empty value for a date half typed: that is refused, not a cleared end.
+        const v = raw === '' ? null : calendarDate(raw);
+        if ((raw !== '' && v === null) || (raw === '' && e.target.validity.badInput)) {
+          setRefused(label);
+          return;
+        }
+        setRefused(null);
+        // A date typed in turns a preset into its dates, the other end kept as shown.
+        onChange({
+          ...filter,
+          preset: null,
+          from: label === 'From' ? v : shown.from,
+          to: label === 'To' ? v : shown.to,
+        });
       }}
-    >
-      <option value="any">Any</option>
-      {years.map((y) => (
-        <option key={y} value={String(y)}>
-          {y}
-        </option>
-      ))}
-    </select>
+    />
   );
-  const n = pool ? spudCounts(filter, pool) : null;
+  const n = pool ? spudCounts(filter, pool, today) : null;
+  const empty = isEmpty(filter);
   return (
     <>
-      <div className="years">
-        {select('From', filter.from, (from) => {
-          onChange({ ...filter, from });
-        })}
+      <div className="dates">
+        {date('From')}
         <span className="quiet">to</span>
-        {select('To', filter.to, (to) => {
-          onChange({ ...filter, to });
-        })}
+        {date('To')}
       </div>
-      {backwards(filter) && (
+      {preset && <p className="small quiet">{preset.name} moves with today’s date.</p>}
+      {refused && (
         <p className="small" role="status">
-          No year is both from {filter.from} and to {filter.to}, so no well is kept.
+          That {refused === 'From' ? 'start' : 'end'} date cannot be used: enter a day, a month and
+          a four-digit year.
         </p>
       )}
+      {backwards(filter) && filter.from && filter.to && (
+        <p className="small" role="status">
+          No day is both from {dateWords(filter.from)} and to {dateWords(filter.to)}, so no well is
+          kept.
+        </p>
+      )}
+      <label className="fly-check">
+        <input
+          type="checkbox"
+          checked={filter.noNull}
+          disabled={empty}
+          aria-describedby={empty ? 'spud-null-note' : undefined}
+          onChange={() => {
+            onChange({ ...filter, noNull: !filter.noNull });
+          }}
+        />
+        Leave out wells with no spud date
+      </label>
+      {empty && (
+        <p className="small quiet" id="spud-null-note">
+          With no dates and no preset every well is kept; this applies once one is set.
+        </p>
+      )}
+      <fieldset className="presets">
+        <legend>Preset date ranges</legend>
+        {SPUD_PRESETS.map((p) => (
+          <label key={p.key} className="tick preset">
+            <input
+              type="radio"
+              name="spud-preset"
+              checked={filter.preset === p.key}
+              onChange={() => {
+                setRefused(null);
+                onChange({ ...filter, preset: p.key, from: null, to: null });
+              }}
+            />
+            <span>{p.name}</span>
+          </label>
+        ))}
+      </fieldset>
       {n && (
         <p className="small quiet num">
           {count(n.kept)} of {count(n.of)}{' '}
           {narrowed ? 'wells that pass the other filters.' : 'wells received.'}{' '}
-          {n.noYear > 0 &&
-            `${count(n.noYear)} have no spud date (a well not yet drilled has none), so a year leaves them out.`}
+          {n.noDate > 0 &&
+            !empty &&
+            (filter.noNull || backwards(filter)
+              ? `${count(n.noDate)} have no spud date (a well not yet drilled has none), so they are left out.`
+              : `${count(n.noDate)} have no spud date (a well not yet drilled has none) and are kept.`)}
         </p>
       )}
     </>
   );
 }
 
+/** "Add a filter" (F-499): a search, the layer's name, and its filters by name only. */
+function FilterList({ group, onPick }: { group: string; onPick: (kind: FilterKind) => void }) {
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const found = FILTER_FIELDS.filter((x) => !q || x.name.toLowerCase().includes(q));
+  return (
+    <>
+      <SearchBox label="Search for a filter" value={query} onChange={setQuery} />
+      <div className="filter-list">
+        <h3 className="filter-group">{group}</h3>
+        <ul aria-label="Filters">
+          {found.map((x) => (
+            <li key={x.kind}>
+              <button
+                type="button"
+                className="filter-row"
+                onClick={() => {
+                  onPick(x.kind);
+                }}
+              >
+                {x.name}
+              </button>
+            </li>
+          ))}
+          {found.length === 0 && (
+            <li className="add-row-none quiet">Nothing matches. Try another word.</li>
+          )}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+/** The longest search kept: the input refuses more. */
+const SEARCH_MAX = 100;
+
+function SearchBox({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="add-layer-search">
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <circle cx="7" cy="7" r="4.5" />
+        <path d="m10.5 10.5 3.5 3.5" />
+      </svg>
+      <input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        maxLength={SEARCH_MAX}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      />
+    </label>
+  );
+}
+
 function TickList<V extends string | null>({
   label,
+  search,
   options,
   chosen,
   counts,
@@ -416,14 +557,21 @@ function TickList<V extends string | null>({
   onChange,
 }: {
   label: string;
+  /** The search box's words, above the list (F-499). */
+  search: string;
   options: FilterOption<V>[];
   chosen: readonly V[];
   counts: boolean;
   mark?: (v: NonNullable<V>) => ReactNode;
   onChange: (values: V[]) => void;
 }) {
+  // The search narrows the rows shown, never the filter: a value ticked stays ticked when hidden.
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const shown = q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options;
   return (
     <>
+      <SearchBox label={search} value={query} onChange={setQuery} />
       <div className="tick-head">
         <span className="small quiet num">
           {chosen.length ? `${count(chosen.length)} chosen` : 'All shown'}
@@ -444,7 +592,10 @@ function TickList<V extends string | null>({
         {counts && options.length === 0 && (
           <p className="small quiet">No operator among the wells received.</p>
         )}
-        {options.map((o) => {
+        {options.length > 0 && shown.length === 0 && (
+          <p className="small quiet">Nothing matches. Try another word.</p>
+        )}
+        {shown.map((o) => {
           const on = chosen.includes(o.value);
           return (
             <label key={o.value ?? '\u0000none'} className="tick">

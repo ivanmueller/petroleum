@@ -4,16 +4,20 @@ import type { WellRow } from './answer';
 import {
   applyFilters,
   backwards,
+  calendarDate,
   emptyFilter,
   filterText,
   operatorOptions,
   poolFor,
   removeFilter,
   setFilter,
+  localToday,
+  presetStart,
+  resolveFilters,
   spudCounts,
-  spudYear,
+  spudDate,
   statusOptions,
-  yearOptions,
+  type SpudFilter,
   type WellFilter,
 } from './filters';
 
@@ -43,16 +47,59 @@ const wells = [
 ];
 const uwis = (ws: WellRow[]) => ws.map((w) => w.uwi);
 
-describe('the spud year', () => {
-  it('is read only from a real calendar date (F-456-6-D1-04)', () => {
-    expect(spudYear({ spudDate: '2024-02-29' })).toBe(2024);
-    expect(spudYear({ spudDate: '2025-02-29' })).toBeNull();
-    expect(spudYear({ spudDate: '2025-13-01' })).toBeNull();
-    expect(spudYear({ spudDate: '2025-04-31' })).toBeNull();
-    expect(spudYear({ spudDate: '2025-1-01' })).toBeNull();
-    expect(spudYear({ spudDate: '2025-01-01T00:00' })).toBeNull();
-    expect(spudYear({ spudDate: '' })).toBeNull();
-    expect(spudYear({ spudDate: null })).toBeNull();
+describe('the spud date', () => {
+  it('is read only from a real calendar date (F-456-6-D1-04, F-499-1-D1-04)', () => {
+    expect(spudDate({ spudDate: '2024-02-29' })).toBe('2024-02-29');
+    expect(spudDate({ spudDate: '2025-02-29' })).toBeNull();
+    expect(spudDate({ spudDate: '2025-13-01' })).toBeNull();
+    expect(spudDate({ spudDate: '2025-04-31' })).toBeNull();
+    expect(spudDate({ spudDate: '2025-1-01' })).toBeNull();
+    expect(spudDate({ spudDate: '2025-01-01T00:00' })).toBeNull();
+    expect(spudDate({ spudDate: '' })).toBeNull();
+    expect(spudDate({ spudDate: null })).toBeNull();
+    expect(calendarDate('10000-01-01')).toBeNull();
+    expect(calendarDate('0099-01-01')).toBe('0099-01-01');
+  });
+
+  it('takes today from the local calendar', () => {
+    expect(localToday(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+  });
+});
+
+const spud = (over: Partial<SpudFilter> = {}): SpudFilter => ({
+  kind: 'spud',
+  from: null,
+  to: null,
+  preset: null,
+  noNull: true,
+  ...over,
+});
+
+describe('the presets', () => {
+  it('count whole days back, today included', () => {
+    expect(presetStart('today', '2026-03-01')).toBe('2026-03-01');
+    expect(presetStart('7d', '2026-03-01')).toBe('2026-02-22');
+    expect(presetStart('30d', '2024-03-01')).toBe('2024-01-31');
+    expect(presetStart('90d', '2026-01-15')).toBe('2025-10-17');
+  });
+
+  it('count calendar months back, a shorter month ending at its last day', () => {
+    expect(presetStart('6m', '2026-08-31')).toBe('2026-02-28');
+    expect(presetStart('6m', '2024-08-31')).toBe('2024-02-29');
+    expect(presetStart('9m', '2026-03-15')).toBe('2025-06-15');
+    expect(presetStart('1y', '2024-02-29')).toBe('2023-02-28');
+    expect(presetStart('1y', '2026-12-31')).toBe('2025-12-31');
+  });
+
+  it('are turned into dates for one day, and only the spud filter changes', () => {
+    const fs: WellFilter[] = [spud({ preset: '7d' }), { kind: 'status', values: ['producing'] }];
+    expect(resolveFilters(fs, '2026-03-01')).toEqual([
+      spud({ from: '2026-02-22', to: '2026-03-01' }),
+      { kind: 'status', values: ['producing'] },
+    ]);
+    expect(resolveFilters(fs, '2026-03-02')[0]).toEqual(
+      spud({ from: '2026-02-23', to: '2026-03-02' }),
+    );
   });
 });
 
@@ -63,19 +110,35 @@ describe('the filters', () => {
     expect(uwis(applyFilters(empty, wells))).toEqual(['a', 'b', 'c', 'd']);
   });
 
-  it('keep a year or a range, and leave out a well with no spud year once a bound is set', () => {
-    const f = (from: number | null, to: number | null): WellFilter => ({ kind: 'spud', from, to });
-    expect(uwis(applyFilters([f(2020, 2020)], wells))).toEqual(['b']);
-    expect(uwis(applyFilters([f(2019, 2025)], wells))).toEqual(['a', 'b', 'c']);
-    expect(uwis(applyFilters([f(null, 2019)], wells))).toEqual(['a']);
-    expect(uwis(applyFilters([f(2021, null)], wells))).toEqual(['c']);
+  it('keep a day or a range, and leave out a well with no spud date once one is set', () => {
+    const f = (from: string | null, to: string | null) => spud({ from, to });
+    expect(uwis(applyFilters([f('2020-06-30', '2020-06-30')], wells))).toEqual(['b']);
+    expect(uwis(applyFilters([f('2019-01-01', '2025-12-31')], wells))).toEqual(['a', 'b', 'c']);
+    expect(uwis(applyFilters([f(null, '2019-01-01')], wells))).toEqual(['a']);
+    expect(uwis(applyFilters([f('2020-07-01', null)], wells))).toEqual(['c']);
   });
 
-  it('keep nothing for a range that runs backwards, and say it runs backwards', () => {
-    const f: WellFilter = { kind: 'spud', from: 2025, to: 2019 };
+  it('keep a well with no spud date when asked to (F-499)', () => {
+    const f = spud({ from: '2020-07-01', noNull: false });
+    expect(uwis(applyFilters([f], wells))).toEqual(['c', 'd']);
+    // With no range, the box changes nothing: every well is kept.
+    expect(uwis(applyFilters([spud({ noNull: true })], wells))).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('keep the wells of a preset, counted from the day given', async () => {
+    const { passes } = await import('./filters');
+    const f = spud({ preset: '30d' });
+    expect(passes(f, well('x', { spudDate: '2026-01-01' }), '2026-01-31')).toBe(true);
+    expect(passes(f, well('x', { spudDate: '2025-12-31' }), '2026-01-31')).toBe(false);
+    expect(passes(f, well('x', { spudDate: '2026-02-01' }), '2026-01-31')).toBe(false);
+    expect(passes(f, well('x', { spudDate: null }), '2026-01-31')).toBe(false);
+  });
+
+  it('keep nothing for a range that runs backwards, wells with no date too (F-499-1-D1-03)', () => {
+    const f = spud({ from: '2025-01-01', to: '2019-01-01', noNull: false });
     expect(backwards(f)).toBe(true);
     expect(applyFilters([f], wells)).toEqual([]);
-    expect(backwards({ kind: 'spud', from: 2019, to: 2025 })).toBe(false);
+    expect(backwards(spud({ from: '2019-01-01', to: '2025-01-01' }))).toBe(false);
   });
 
   it('keep the ticked statuses and operators, a missing operator as its own choice', () => {
@@ -90,7 +153,7 @@ describe('the filters', () => {
 
   it('all have to pass', () => {
     const fs: WellFilter[] = [
-      { kind: 'spud', from: 2019, to: 2025 },
+      spud({ from: '2019-01-01', to: '2025-12-31' }),
       { kind: 'operator', values: ['Operator Alder'] },
     ];
     expect(uwis(applyFilters(fs, wells))).toEqual(['a']);
@@ -109,10 +172,13 @@ describe('the filters', () => {
 describe('the summaries', () => {
   it('say the board’s words', () => {
     expect(filterText(emptyFilter('spud'))).toBe('Any');
-    expect(filterText({ kind: 'spud', from: 2025, to: 2025 })).toBe('2025');
-    expect(filterText({ kind: 'spud', from: 2019, to: 2025 })).toBe('2019 to 2025');
-    expect(filterText({ kind: 'spud', from: null, to: 2020 })).toBe('Up to 2020');
-    expect(filterText({ kind: 'spud', from: 2020, to: null })).toBe('2020 to now');
+    expect(filterText(spud({ from: '2025-11-07', to: '2025-11-07' }))).toBe('7 Nov 2025');
+    expect(filterText(spud({ from: '2019-01-01', to: '2025-12-31' }))).toBe(
+      '1 Jan 2019 to 31 Dec 2025',
+    );
+    expect(filterText(spud({ to: '2020-03-09' }))).toBe('To 9 Mar 2020');
+    expect(filterText(spud({ from: '2020-03-09' }))).toBe('From 9 Mar 2020');
+    expect(filterText(spud({ preset: '6m' }))).toBe('Last 6 months');
     expect(filterText(emptyFilter('status'))).toBe('Any');
     expect(filterText({ kind: 'operator', values: ['B', null] })).toBe('B, No operator named');
     expect(
@@ -145,27 +211,11 @@ describe('the counts of the options', () => {
     ]);
   });
 
-  it('count the wells a spud filter keeps, and those with no year', () => {
-    expect(spudCounts({ kind: 'spud', from: 2020, to: null }, wells)).toEqual({
+  it('count the wells a spud filter keeps, and those with no date', () => {
+    expect(spudCounts(spud({ from: '2020-01-01' }), wells, '2026-01-01')).toEqual({
       kept: 2,
       of: 4,
-      noYear: 1,
+      noDate: 1,
     });
-  });
-});
-
-describe('the years offered', () => {
-  it('run from this year down to 1900 whatever is in view (F-456-6-D1-02)', () => {
-    const years = yearOptions(2026, [], []);
-    expect(years[0]).toBe(2026);
-    expect(years.at(-1)).toBe(1900);
-    expect(years).toHaveLength(127);
-    expect(years).toContain(2019);
-  });
-
-  it('add a year received or chosen outside that range, newest first', () => {
-    const years = yearOptions(2026, [well('x', { spudDate: '2027-01-01' })], [1890]);
-    expect(years[0]).toBe(2027);
-    expect(years.at(-1)).toBe(1890);
   });
 });
