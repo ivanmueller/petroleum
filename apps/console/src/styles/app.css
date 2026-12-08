@@ -1899,7 +1899,9 @@ p {
   font-weight: 400;
 }
 
-.symbol-row.off > :not(.symbol-box) {
+/* A row switched off: its symbol faded, its words at full contrast; the empty box and "Off" say
+   it (F-510-3b-R1-02). */
+.symbol-row.off > svg {
   opacity: 0.5;
 }
 

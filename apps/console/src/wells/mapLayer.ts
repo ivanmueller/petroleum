@@ -771,11 +771,10 @@ export function drawWells(
   // With the laterals, the legs' own layers draw the surface holes too (as circles, under the
   // lines' ends); without them, the marks do (F-502-2a).
   const legs = display.laterals;
-  // A symbol switched off in the legend leaves its wells' surface holes out (F-510-3b); the picked
-  // well, whose panel is open, stays drawn, as it does under the shading.
+  // A symbol switched off in the legend leaves its wells' surface holes out (F-510-3b), the picked
+  // well's too: the legend's total and the map agree (F-510-3b-R1-01).
   const hidden = hiddenNow(display);
-  const holes =
-    hidden.size === 0 ? wells : wells.filter((w) => w.uwi === picked || !hidden.has(wellSymbol(w)));
+  const holes = hidden.size === 0 ? wells : wells.filter((w) => !hidden.has(wellSymbol(w)));
   const data = toFeatures(legs || !display.holes ? [] : holes, true);
   const source = map.getSource(WELLS_SOURCE) as { setData(d: FeatureCollection): void } | undefined;
   if (source) source.setData(data);

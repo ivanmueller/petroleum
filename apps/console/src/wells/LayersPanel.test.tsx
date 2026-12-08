@@ -1296,6 +1296,13 @@ describe('the Symbol look in the legend and the editor (F-510-3b)', () => {
     expect(row(/^Gas/)).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('a row switched off fades only its symbol: its words keep their contrast (F-510-3b-R1-02)', () => {
+    const css = readFileSync('src/styles/app.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]*\.symbol-row\.off[^{}]*)\{([^}]*)\}/g)];
+    expect(rules.map((r) => r[1]?.trim())).toEqual(['.symbol-row.off > svg']);
+    expect(rules[0]?.[2]).toMatch(/opacity: 0\.5/);
+  });
+
   it('with the laterals on, the surface holes are keyed by status, and the switches are not shown', () => {
     render(
       <Harness

@@ -342,9 +342,9 @@ describe('the Symbol look (F-510-3b)', () => {
     drawWells(h.gl, FLUID, null, off);
     expect(props(h).map((p) => p.uwi)).toEqual(['g']);
     expect([...hiddenNow(off)]).toEqual(['oil', 'unclassified']);
-    // The picked well stays drawn, its panel open.
+    // The picked well too: the map shows what the legend counts (F-510-3b-R1-01).
     drawWells(h.gl, FLUID, 'o', off);
-    expect(props(h).map((p) => p.uwi)).toEqual(['o', 'g']);
+    expect(props(h).map((p) => p.uwi)).toEqual(['g']);
     // By Status, or with the laterals on, the switches do not apply.
     const byStatus = { ...off, holesLook: STATUS };
     drawWells(h.gl, FLUID, null, byStatus);
