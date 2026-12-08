@@ -17,6 +17,7 @@ import { day } from './wells/format';
 import { WELLS_LAYER } from './wells/mapLayer';
 import { MADE_UP_WELLS } from './wells/madeUp';
 import { Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const host = { current: new FakeHost() };
 
@@ -54,7 +55,14 @@ afterEach(() => {
 });
 
 const show = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+  render(
+    <Workspace
+      startColumn={FOUR_ROWS}
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken="pk.made-up"
+    />,
+  );
 };
 
 /** Switches the layer on and waits for its dots (the map starts far out). */

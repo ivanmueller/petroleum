@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseMe } from './api/me';
 import { ME } from './test/fakeAuth';
 import { ONE_PANEL, Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
+import { MADE_UP_WELLS } from './wells/madeUp';
 
 const me = parseMe(ME('a'));
 if (!me) throw new Error('the made-up account does not parse');
@@ -35,7 +37,9 @@ const tableButton = () =>
   });
 /** The workspace as the page starts it (F-468: every layer off, the table closed). */
 const start = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken={null} />);
+  render(
+    <Workspace startColumn={FOUR_ROWS} me={me} onSignOut={() => undefined} mapboxToken={null} />,
+  );
 };
 /**
  * The workspace with Wells shown in the layers column and the table opened by its button, as most of
@@ -266,6 +270,57 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     // The stage lets the editor show; the pick, and so the row's mark, stay.
     expect(document.querySelector('.stage')).not.toHaveClass('has-well');
     expect(button.closest('tr')).toHaveAttribute('aria-current', 'true');
+    vi.unstubAllGlobals();
+  });
+
+  it('closing Add a layer, or the Wells editor it opened, at the shared width puts the focus on the plus, the well’s panel back (F-481-1-D1-03)', async () => {
+    onShow(false);
+    width.narrow = true;
+    width.listeners.clear();
+    vi.stubGlobal('matchMedia', (q: string) => width.query(q));
+    // The Wells not yet in the column, so that "Add & filter" adds them (F-481-1-R1-05).
+    render(
+      <Workspace
+        startColumn={FOUR_ROWS.filter((r) => !(r.kind === 'layer' && r.key === 'wells'))}
+        me={me}
+        onSignOut={() => undefined}
+        mapboxToken={null}
+      />,
+    );
+    const uwi = MADE_UP_WELLS[0]?.uwi ?? '';
+    await userEvent.type(
+      screen.getByRole('combobox', { name: 'Search wells, licences and operators' }),
+      uwi,
+    );
+    await userEvent.click(screen.getAllByRole('option', { name: new RegExp(uwi) })[0] as Element);
+    expect(document.querySelector('.well-panel')).not.toBeNull();
+    const plus = screen.getByRole('button', { name: 'Add a layer or a group' });
+    const openAdd = async () => {
+      await userEvent.click(plus);
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Add a layer' }));
+    };
+    await openAdd();
+    expect(screen.getByRole('region', { name: 'Add a layer' })).toBeVisible();
+    expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Add a layer' })).toBeNull();
+    expect(plus).toHaveFocus();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    // The same from the Wells editor that "Add & filter" opens in its place.
+    await openAdd();
+    await userEvent.click(screen.getByRole('button', { name: 'Add Wells and choose its filters' }));
+    expect(screen.getByRole('heading', { name: 'Add a filter' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(plus).toHaveFocus();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    // Hiding the layers with the panel open gives the space back too, the focus left on "Show the
+    // layers" (F-481-1-R1-03).
+    await openAdd();
+    expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the layers' }));
+    expect(screen.queryByRole('region', { name: 'Add a layer' })).toBeNull();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('button', { name: 'Show the layers' })).toHaveFocus();
     vi.unstubAllGlobals();
   });
 

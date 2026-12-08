@@ -57,7 +57,16 @@ export function EditLayer({
   layerOperators,
   display,
   onDisplay,
+  startPage = 'layer',
+  attached = false,
+  onBack,
 }: {
+  /** The page it opens on: "Add a filter" when opened by "Add & filter" (F-481-1). */
+  startPage?: 'layer' | 'add';
+  /** Drawn in the place of "Add a layer", against the column, as the board's "Add & filter". */
+  attached?: boolean;
+  /** Back from the page it opened on, where that leads elsewhere (to "Add a layer"). */
+  onBack?: (() => void) | undefined;
   state: WellsState;
   madeUp: boolean;
   filters: readonly WellFilter[];
@@ -73,7 +82,7 @@ export function EditLayer({
   display: WellsDisplay;
   onDisplay: (next: WellsDisplay) => void;
 }) {
-  const [page, setPage] = useState<Page>('layer');
+  const [page, setPage] = useState<Page>(startPage);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -98,15 +107,20 @@ export function EditLayer({
   const title = page === 'layer' ? 'Wells' : page === 'add' ? 'Add a filter' : fieldName(page);
 
   return (
-    <section className="edit-layer glass" aria-labelledby="edit-layer-title" onKeyDown={onKeyDown}>
+    <section
+      className={attached ? 'edit-layer attached' : 'edit-layer glass'}
+      aria-labelledby="edit-layer-title"
+      onKeyDown={onKeyDown}
+    >
       <div className="fly-head">
         {page !== 'layer' && (
           <button
             type="button"
             className="ib"
-            aria-label="Back to the layer"
+            aria-label={page === startPage && onBack ? 'Back to Add a layer' : 'Back to the layer'}
             onClick={() => {
-              setPage('layer');
+              if (page === startPage && onBack) onBack();
+              else setPage('layer');
             }}
           >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">

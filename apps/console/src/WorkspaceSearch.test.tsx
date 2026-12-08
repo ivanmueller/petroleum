@@ -11,6 +11,7 @@ import type { MapHandle } from './map/BaseMap';
 import { ME } from './test/fakeAuth';
 import { MADE_UP_WELLS } from './wells/madeUp';
 import { Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const zoomTo = vi.fn();
 const noop = () => undefined;
@@ -85,7 +86,7 @@ afterEach(() => {
 });
 
 const show = () => {
-  render(<Workspace me={me} onSignOut={noop} mapboxToken="pk.made-up" />);
+  render(<Workspace startColumn={FOUR_ROWS} me={me} onSignOut={noop} mapboxToken="pk.made-up" />);
 };
 const box = () => screen.getByRole('combobox', { name: 'Search wells, licences and operators' });
 const first = MADE_UP_WELLS[0];

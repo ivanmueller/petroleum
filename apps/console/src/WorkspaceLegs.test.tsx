@@ -20,6 +20,7 @@ import {
   WELLS_SOURCE,
 } from './wells/mapLayer';
 import { Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const host = { current: new FakeHost() };
 
@@ -61,7 +62,14 @@ if (!legWell) throw new Error('the made-up wells have no path');
 
 /** Wells on, then Legs chosen in Edit the layer. */
 const legs = async () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+  render(
+    <Workspace
+      startColumn={FOUR_ROWS}
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken="pk.made-up"
+    />,
+  );
   await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
   await waitFor(() => {
     expect(host.current.features(WELLS_SOURCE).length).toBeGreaterThan(0);

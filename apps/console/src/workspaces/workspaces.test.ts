@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  addLayer,
   activeOf,
   addWorkspace,
   closeWorkspace,
@@ -166,5 +167,37 @@ describe('the open workspaces', () => {
     const s = saveWorkspace(s0);
     expect(activeOf(s).saved).toBe(true);
     expect(s.savedOnce).toBe(true);
+  });
+});
+
+describe('adding a layer (F-481-1)', () => {
+  it('a new workspace starts with no layer in its column', () => {
+    expect(activeOf(initialWorkspaces()).column).toEqual([]);
+    expect(activeOf(addWorkspace(initialWorkspaces())).column).toEqual([]);
+  });
+
+  it('puts the layer in the column, on, with its starting settings, and marks it not saved', () => {
+    let s = saveWorkspace(initialWorkspaces());
+    s = addLayer(s, 'forms');
+    expect(activeOf(s)).toMatchObject({
+      formsOn: true,
+      formsShown: ['duvernay'],
+      formsZones: true,
+      saved: false,
+      column: [{ kind: 'layer', key: 'forms' }],
+    });
+    s = addLayer(s, 'wells');
+    expect(activeOf(s)).toMatchObject({ wellsOn: true, filters: [], wellsShowAs: 'dots' });
+    expect(activeOf(s).column.map((n) => (n.kind === 'layer' ? n.key : n.id))).toEqual([
+      'wells',
+      'forms',
+    ]);
+  });
+
+  it('a layer in the column already changes nothing, its settings kept', () => {
+    let s = addLayer(initialWorkspaces(), 'pipes');
+    s = editLayers(s, () => ({ pipesOn: false }));
+    s = saveWorkspace(s);
+    expect(addLayer(s, 'pipes')).toBe(s);
   });
 });

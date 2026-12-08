@@ -36,16 +36,23 @@ export const LAYER_NAMES: Record<LayerKey, string> = {
 };
 
 /**
- * A new workspace's column: the order the map drew its layers in before the column could change it
- * (the wells over the pipelines, over the formations, over the land sales), so nothing moves on the
- * map until the person moves it.
+ * A new workspace's column: empty, its layers added with "Add a layer" (F-481-1; the owner,
+ * 2026-12-08). A layer not in the column is never drawn and asks for nothing (Workspace.tsx).
  */
-export const NEW_COLUMN: Column = [
-  { kind: 'layer', key: 'wells' },
-  { kind: 'layer', key: 'pipes' },
-  { kind: 'layer', key: 'forms' },
-  { kind: 'layer', key: 'sales' },
-];
+export const NEW_COLUMN: Column = [];
+
+/** Whether the layer is in the column, in a group or not. */
+export function inColumn(column: Column, key: LayerKey): boolean {
+  return column.some((n) => (n.kind === 'group' ? n.layers.includes(key) : n.key === key));
+}
+
+/**
+ * The column with the layer added at its top, outside any group (the board); unchanged when the
+ * layer is in it already, since a second copy of a layer is not built (F-497).
+ */
+export function addToColumn(column: Column, key: LayerKey): Column {
+  return inColumn(column, key) ? column : [{ kind: 'layer', key }, ...column];
+}
 
 /** The layers from the top of the column down, those in groups included. */
 export function layerOrder(column: Column): LayerKey[] {

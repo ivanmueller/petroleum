@@ -888,6 +888,228 @@ p {
   }
 }
 
+/* "Add a layer" (F-481-1; the board "Add a layer: search, scroll, a plus and Add & filter"): it
+   slides out from the column, against its right edge, full height, its right corners rounded, in the
+   column's glass; the Wells editor "Add & filter" opens stands in the same place. */
+.add-layer,
+.edit-layer.attached {
+  position: absolute;
+  top: 0;
+  /* Above the base map's credit and scale, which stay readable and clickable (F-481-1-R1-02). */
+  bottom: 56px;
+  left: 300px;
+  z-index: 19;
+  width: min(340px, calc(100% - 300px));
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0 10px 10px 0;
+  background: var(--glass-column);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
+  animation: add-layer-in 0.18s ease-out;
+}
+
+.edit-layer.attached {
+  overflow: auto;
+}
+
+.sat .add-layer,
+.sat .edit-layer.attached {
+  background: var(--glass-column-satellite);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .add-layer,
+  .edit-layer.attached,
+  .sat .add-layer,
+  .sat .edit-layer.attached {
+    background: var(--glass-no-filter);
+  }
+}
+
+@keyframes add-layer-in {
+  from {
+    transform: translateX(-12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .add-layer,
+  .edit-layer.attached {
+    animation: none;
+  }
+}
+
+.add-layer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 16px 8px;
+}
+
+.add-layer-search {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-quiet);
+}
+
+.add-layer-search:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.add-layer-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  outline: none;
+}
+
+.add-layer-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.add-layer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--divider-on-glass);
+}
+
+.add-row {
+  position: relative;
+  min-height: 32px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 2px 12px 2px 16px;
+  border-bottom: 1px solid var(--divider-on-glass);
+}
+
+.add-row:hover,
+.add-row:focus-within {
+  background: var(--pressed-on-glass);
+}
+
+.add-row-text,
+.add-row-name {
+  display: flex;
+  min-width: 0;
+}
+
+.add-row-text {
+  flex-direction: column;
+}
+
+.add-row-name {
+  align-items: baseline;
+  gap: 6px;
+}
+
+.add-row-label,
+.add-row-hit {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-row-label {
+  font-weight: 500;
+}
+
+.add-row.not-built .add-row-label {
+  font-weight: 400;
+  color: var(--text-quiet);
+}
+
+.add-row-count {
+  flex-shrink: 0;
+  color: var(--text-quiet);
+}
+
+.add-row-kind {
+  white-space: nowrap;
+}
+
+/* The kind gives way to the buttons on hover or with the focus in the row; always the buttons where
+   there is no hover (the board). Where there is hover, the buttons out of sight are only clipped, not
+   removed, so the keyboard still reaches them and its focus shows them (F-481-1-R1-01). */
+.add-row-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .add-row:not(:hover, :focus-within) .add-row-acts {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .add-row:hover .add-row-kind,
+  .add-row:focus-within .add-row-kind {
+    display: none;
+  }
+}
+
+@media (hover: none) {
+  .add-row .add-row-kind {
+    display: none;
+  }
+}
+
+.add-button {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.add-button:hover {
+  background: var(--tint);
+}
+
+.add-row-none {
+  padding: 12px 16px;
+}
+
+.column-empty {
+  padding: 16px;
+}
+
 .column-head {
   height: 48px;
   flex-shrink: 0;
@@ -1899,6 +2121,18 @@ p {
     box-shadow: var(--glass-edge);
   }
 
+  /* At phone width "Add a layer" takes the column's place over the map, above it. */
+  .add-layer,
+  .edit-layer.attached {
+    left: 0;
+    right: auto;
+    top: 0;
+    bottom: 56px;
+    width: min(340px, calc(100% - 48px));
+    max-height: none;
+    z-index: 31;
+  }
+
   .edit-layer {
     z-index: 31;
     left: 8px;
@@ -2128,7 +2362,8 @@ p {
   }
 
   .work.has-well .layers-legend,
-  .work.has-well .edit-layer {
+  .work.has-well .edit-layer,
+  .work.has-well .add-layer {
     display: none;
   }
 
@@ -2143,7 +2378,8 @@ p {
    (and out of the tab order) while a well is open (F-456-8-R1-03): it ends 596 px into the map,
    and the well's panel takes the last 332. */
 @media (max-width: 1000px) {
-  .work.has-well .edit-layer {
+  .work.has-well .edit-layer,
+  .work.has-well .add-layer {
     display: none;
   }
 }

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseMe } from './api/me';
 import { ME } from './test/fakeAuth';
 import { PHONE, Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const me = parseMe(ME('a'));
 if (!me) throw new Error('the made-up account does not parse');
@@ -35,7 +36,9 @@ afterEach(() => {
 });
 
 const start = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken={null} />);
+  render(
+    <Workspace startColumn={FOUR_ROWS} me={me} onSignOut={() => undefined} mapboxToken={null} />,
+  );
 };
 const column = () => screen.queryByRole('complementary', { name: 'Layers' });
 
