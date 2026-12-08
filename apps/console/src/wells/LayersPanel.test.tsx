@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import type { Column } from '../layers/column';
 import { FOUR_ROWS } from '../test/rows';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -729,6 +731,54 @@ describe('how the wells are drawn (F-475-3)', () => {
     fireEvent.change(opacities[1] as HTMLInputElement, { target: { value: '45' } });
     expect(last(seen)).toMatchObject({ lateralsLook: { opacity: 45 } });
     expect(opacities[1]).toHaveAttribute('aria-valuetext', '45 %');
+  });
+
+  it('each section’s label: five choices, None first, by click or arrows; none in Zoomed out (F-502-2c)', async () => {
+    const seen = vi.fn();
+    const user = await open({ state: ready([well('a')]), seenDisplay: seen });
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    const groups = within(editor).getAllByRole('radiogroup');
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual([
+      'Surface holes label',
+      'Laterals label',
+    ]);
+    const holes = within(editor).getByRole('radiogroup', { name: 'Surface holes label' });
+    expect(
+      within(holes)
+        .getAllByRole('radio')
+        .map((r) => r.getAttribute('value')),
+    ).toEqual(['none', 'uwi', 'licence', 'name', 'operator']);
+    expect(within(holes).getByRole('radio', { name: 'None' })).toBeChecked();
+    expect(within(editor).queryByText(/Labels show when zoomed in/)).toBeNull();
+    await user.click(within(holes).getByRole('radio', { name: 'Well name' }));
+    expect(last(seen)).toMatchObject({ holesLook: { label: 'name' } });
+    expect((last(seen) as WellsDisplay).lateralsLook?.label ?? 'none').toBe('none');
+    expect(within(holes).getByRole('radio', { name: 'Well name' })).toHaveFocus();
+    expect(
+      within(editor).getByText('Labels show when zoomed in; a well with no well name has none.'),
+    ).toBeVisible();
+    // The arrows move the choice, as in any radio group.
+    await user.keyboard('{ArrowRight}');
+    expect(within(holes).getByRole('radio', { name: 'Operator' })).toBeChecked();
+    expect(last(seen)).toMatchObject({ holesLook: { label: 'operator' } });
+    const laterals = within(editor).getByRole('radiogroup', { name: 'Laterals label' });
+    await user.click(within(laterals).getByRole('radio', { name: 'UWI' }));
+    expect(last(seen)).toMatchObject({
+      holesLook: { label: 'operator' },
+      lateralsLook: { label: 'uwi' },
+    });
+    expect(within(holes).getByRole('radio', { name: 'Operator' })).toBeChecked();
+  });
+
+  it('the chosen label keeps its white on ink in a section switched off (F-502-2c-R1-02)', () => {
+    const css = readFileSync('src/styles/app.css', 'utf8');
+    // The off section's quiet grey reaches every span; the chosen pill's own rule outranks it.
+    expect(css).toMatch(
+      /\.sec\.off \.sec-body :is\(span, li, label\) \{\s*color: var\(--text-quiet\);/,
+    );
+    expect(css).toMatch(
+      /\.sec\.off \.sec-body \.label-pill input:checked \+ span \{\s*background: var\(--action\);\s*color: var\(--action-text\);/,
+    );
   });
 
   it('a press outside the Colour by list closes it', async () => {

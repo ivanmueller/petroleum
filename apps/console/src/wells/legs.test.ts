@@ -92,13 +92,43 @@ describe('legFeatures', () => {
     expect(roles([row(), row({ uwi: 'b' })])).toEqual(['surface', 'surface']);
   });
 
-  it('carries the uwi and status of each feature', () => {
+  it('carries the uwi and status of each feature, and the label’s fields given (F-502-2c)', () => {
     const f = legFeatures([row({ statusClass: 'suspended' })], true).data.features[0];
     expect(f?.properties).toEqual({
       uwi: '100/00-00-001-01W0/00',
       status: 'suspended',
+      lic: 'X000001',
       role: 'surface',
     });
+  });
+
+  it('puts the label’s fields, exactly as given, on the lines and the surface hole only (F-502-2c)', () => {
+    const named = row({
+      wellName: 'MADE UP 7-1 HZ  ',
+      licensee: 'Example Energy Ltd.',
+      path: [
+        [-114, 53],
+        [-114.01, 53.01],
+      ],
+      bottom: [-114.01, 53.01],
+    });
+    const planned = row({ uwi: 'p', wellName: '', plannedBottom: [-114.02, 53.02] });
+    const props = legFeatures([named, planned], true).data.features.map((f) => f.properties);
+    const of = (uwi: string, role: string) => props.find((p) => p.uwi === uwi && p.role === role);
+    for (const r of ['path', 'surface'])
+      expect(of(named.uwi, r)).toMatchObject({
+        lic: 'X000001',
+        name: 'MADE UP 7-1 HZ  ',
+        op: 'Example Energy Ltd.',
+      });
+    expect(of(named.uwi, 'bottom')).toEqual({
+      uwi: named.uwi,
+      status: 'producing',
+      role: 'bottom',
+    });
+    // An empty or null value is left out, never replaced.
+    expect(of('p', 'planned')).not.toHaveProperty('name');
+    expect(of('p', 'planned')).not.toHaveProperty('op');
   });
 
   it('stops at the vertex budget: a leg past it keeps its dot and is counted', () => {

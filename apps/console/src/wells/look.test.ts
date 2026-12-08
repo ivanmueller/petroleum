@@ -8,8 +8,10 @@ import {
   DEFAULT_HOLES_LOOK,
   DEFAULT_LATERALS_LOOK,
   HOLE_SIZES,
+  LABELS,
   LINE_WIDTHS,
   clampLook,
+  sameLook,
   type Look,
 } from './look';
 import {
@@ -58,7 +60,14 @@ const WELLS = [
 
 const paint = (h: FakeHost, id: string) => h.layers.get(id)?.paint as Record<string, unknown>;
 const layout = (h: FakeHost, id: string) => h.layers.get(id)?.layout as Record<string, unknown>;
-const ONE: Look = { colour: 'one', one: 'orange', size: 6, auto: true, opacity: 100 };
+const ONE: Look = {
+  colour: 'one',
+  one: 'orange',
+  size: 6,
+  auto: true,
+  opacity: 100,
+  label: 'none',
+};
 const BASE: WellsDisplay = { holes: true, laterals: false, planned: true, shade: false };
 
 /** Every ['zoom'] in an expression, with whether it is the input of a top-level interpolation. */
@@ -236,5 +245,22 @@ describe('the wells drawn with a look (F-502-2b)', () => {
     paintLook(h.gl, { ...BASE, holesLook: ONE }, null);
     expect([h.sources.get(WELLS_SOURCE), h.sources.get(WELLS_LEGS_SOURCE)]).toEqual(before);
     expect(paint(h, LEGS_SURFACE)['circle-color']).toBe(LAYER_SWATCHES.orange.colour);
+  });
+});
+
+describe('the label (F-502-2c)', () => {
+  it('starts at None in both sections and keeps each of the five', () => {
+    expect(DEFAULT_HOLES_LOOK.label).toBe('none');
+    expect(DEFAULT_LATERALS_LOOK.label).toBe('none');
+    expect(LABELS.map((l) => l.name)).toEqual(['None', 'UWI', 'Licence', 'Well name', 'Operator']);
+    for (const { key } of LABELS)
+      expect(clampLook({ ...ONE, label: key }, HOLE_SIZES, DEFAULT_HOLES_LOOK).label).toBe(key);
+  });
+
+  it('a label not among them takes the default’s; a changed label is another look', () => {
+    const odd = { ...ONE, label: 'spud' } as unknown as Look;
+    expect(clampLook(odd, HOLE_SIZES, DEFAULT_HOLES_LOOK).label).toBe('none');
+    expect(sameLook(ONE, { ...ONE, label: 'uwi' })).toBe(false);
+    expect(sameLook(ONE, { ...ONE })).toBe(true);
   });
 });

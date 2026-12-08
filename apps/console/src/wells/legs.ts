@@ -7,13 +7,14 @@
 // dot and is counted in `omitted`, so the screen can say so (F-475-3-D1-06).
 
 import type { WellRow } from './answer';
+import { labelFields, type LabelFields } from './labels';
 
 export const MAX_PATH_VERTICES = 5_000;
 export const LEG_VERTEX_BUDGET = 400_000;
 
 export type LegRole = 'path' | 'planned' | 'bottom' | 'surface';
 
-export interface LegProperties {
+export interface LegProperties extends LabelFields {
   uwi: string;
   status: string;
   role: LegRole;
@@ -85,6 +86,8 @@ export function legFeatures(rows: readonly WellRow[], planned: boolean): LegsRes
     if (!validPoint(w.surface)) continue;
     const surface: [number, number] = [w.surface[0], w.surface[1]];
     const base = { uwi: w.uwi, status: w.statusClass };
+    // The label's fields only on what a label is drawn on: the lines and the surface hole.
+    const named = { ...base, ...labelFields(w) };
     const path = usablePath(w.path);
     const plannedEnd =
       path === null && planned && validPoint(w.plannedBottom) ? w.plannedBottom : null;
@@ -96,7 +99,7 @@ export function legFeatures(rows: readonly WellRow[], planned: boolean): LegsRes
         features.push({
           type: 'Feature',
           geometry: { type: 'LineString', coordinates: path },
-          properties: { ...base, role: 'path' },
+          properties: { ...named, role: 'path' },
         });
         // A bottom hole is drawn only where the publisher gives one (D1-05).
         if (validPoint(w.bottom))
@@ -110,14 +113,14 @@ export function legFeatures(rows: readonly WellRow[], planned: boolean): LegsRes
         features.push({
           type: 'Feature',
           geometry: { type: 'LineString', coordinates: [surface, [plannedEnd[0], plannedEnd[1]]] },
-          properties: { ...base, role: 'planned' },
+          properties: { ...named, role: 'planned' },
         });
       }
     } else if (need > 0) omitted += 1;
     features.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: surface },
-      properties: { ...base, role: 'surface' },
+      properties: { ...named, role: 'surface' },
     });
   }
   return {

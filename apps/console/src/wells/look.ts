@@ -5,6 +5,20 @@ import { LAYER_SWATCHES, type SwatchKey } from '../styles/tokens';
 
 export type ColourBy = 'status' | 'one';
 
+/** What a section's wells are labelled with (F-502-2c): nothing, or one field of the well. */
+export type WellLabel = 'none' | 'uwi' | 'licence' | 'name' | 'operator';
+
+/** The labels, in the board's order, with its names; Operator is the well's licensee. */
+export const LABELS: readonly { key: WellLabel; name: string }[] = [
+  { key: 'none', name: 'None' },
+  { key: 'uwi', name: 'UWI' },
+  { key: 'licence', name: 'Licence' },
+  { key: 'name', name: 'Well name' },
+  { key: 'operator', name: 'Operator' },
+];
+
+const isLabel = (v: unknown): v is WellLabel => LABELS.some((l) => l.key === v);
+
 export interface Look {
   /** Status: each well its status's colour; One colour: every well the swatch's. */
   colour: ColourBy;
@@ -16,6 +30,8 @@ export interface Look {
   auto: boolean;
   /** In per cent, 10 to 100 on steps of 5. */
   opacity: number;
+  /** The label beside each surface hole or along each lateral; None draws none. */
+  label: WellLabel;
 }
 
 /** The range of a size: a surface hole's width, or a lateral's line width. */
@@ -37,6 +53,7 @@ export const DEFAULT_HOLES_LOOK: Look = {
   size: 6,
   auto: true,
   opacity: 100,
+  label: 'none',
 };
 export const DEFAULT_LATERALS_LOOK: Look = {
   colour: 'status',
@@ -44,6 +61,7 @@ export const DEFAULT_LATERALS_LOOK: Look = {
   size: 2,
   auto: true,
   opacity: 100,
+  label: 'none',
 };
 
 export const SWATCH_KEYS = Object.keys(LAYER_SWATCHES) as SwatchKey[];
@@ -56,7 +74,8 @@ const finite = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallba
 /**
  * The one way a look is made from the controls: the size a whole number within its range, the
  * opacity within 10 to 100 on steps of 5, the swatch one of the seven. A number that is not one, or
- * a swatch not among them, takes the default's value, so no value outside can reach the map.
+ * a swatch or a label not among them, takes the default's value, so no value outside can reach the
+ * map.
  */
 export function clampLook(look: Look, range: SizeRange, fallback: Look): Look {
   const size = Math.round(finite(look.size, fallback.size));
@@ -67,6 +86,7 @@ export function clampLook(look: Look, range: SizeRange, fallback: Look): Look {
     size: Math.min(range.max, Math.max(range.min, size)),
     auto: look.auto,
     opacity: Math.min(100, Math.max(OPACITY_MIN, opacity)),
+    label: isLabel(look.label) ? look.label : fallback.label,
   };
 }
 
@@ -75,7 +95,8 @@ export const sameLook = (a: Look, b: Look): boolean =>
   a.one === b.one &&
   a.size === b.size &&
   a.auto === b.auto &&
-  a.opacity === b.opacity;
+  a.opacity === b.opacity &&
+  a.label === b.label;
 
 /** The swatch's colour when the look is One colour, else null (by status). */
 export const oneColour = (look: Look): string | null =>

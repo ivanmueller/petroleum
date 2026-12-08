@@ -6,7 +6,14 @@
 import { ST37_STATUS_CLASSES } from '@grain/domain';
 
 import type { WellRow } from './answer';
-import { SHADE_ALPHA, WELL_LEG_COLOURS, WELL_STATUS_COLOURS, shadeRgba } from '../styles/tokens';
+import {
+  SHADE_ALPHA,
+  WELL_LABEL_COLOURS,
+  WELL_LEG_COLOURS,
+  WELL_STATUS_COLOURS,
+  shadeRgba,
+} from '../styles/tokens';
+import { LABEL_PROPERTY, labelFields, labelText, type LabelFields } from './labels';
 import { legFeatures } from './legs';
 import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour, type Look } from './look';
 import {
@@ -92,7 +99,7 @@ interface FeatureCollection {
   features: {
     type: 'Feature';
     geometry: { type: 'Point'; coordinates: [number, number] };
-    properties: { uwi: string; status: string };
+    properties: { uwi: string; status: string } & LabelFields;
   }[];
 }
 
@@ -110,6 +117,19 @@ export const HOVER_SURFACE = 'wells-hover-surface';
 /** The zoomed-out shading (F-475-4): the lowest of the wells' layers, drawn under every mark. */
 export const SHADE_SOURCE = 'wells-shade';
 export const SHADE_LAYER = 'wells-shade';
+/** The labels (F-502-2c): beside the marks, beside the circles (laterals on), along the legs. */
+export const WELLS_LABELS = 'wells-labels';
+export const LEGS_SURFACE_LABELS = 'wells-legs-surface-labels';
+export const LEGS_LINE_LABELS = 'wells-legs-line-labels';
+/** The picked well's labels along its legs, over every other label (F-502-2c-D1-01). */
+export const PICKED_LINE_LABELS = 'wells-legs-picked-line-labels';
+/** Bottom first, as they are added. */
+export const WELLS_LABEL_LAYERS = [
+  LEGS_LINE_LABELS,
+  LEGS_SURFACE_LABELS,
+  WELLS_LABELS,
+  PICKED_LINE_LABELS,
+] as const;
 
 /** The layer the layers drawn under the wells go under: the shading, else the dots (F-475-4-D1-02). */
 export function wellsAnchor(map: { getLayer(id: string): unknown }): string | undefined {
@@ -210,11 +230,12 @@ interface FeatureCollection {
   features: {
     type: 'Feature';
     geometry: { type: 'Point'; coordinates: [number, number] };
-    properties: { uwi: string; status: string };
+    properties: { uwi: string; status: string } & LabelFields;
   }[];
 }
 
-export function toFeatures(wells: readonly WellRow[]): FeatureCollection {
+/** Each well's surface hole; `named`: with the label's fields (the marks, not the shading). */
+export function toFeatures(wells: readonly WellRow[], named = false): FeatureCollection {
   return {
     type: 'FeatureCollection',
     features: wells.flatMap((w) =>
@@ -223,7 +244,11 @@ export function toFeatures(wells: readonly WellRow[]): FeatureCollection {
             {
               type: 'Feature' as const,
               geometry: { type: 'Point' as const, coordinates: w.surface },
-              properties: { uwi: w.uwi, status: w.statusClass },
+              properties: {
+                uwi: w.uwi,
+                status: w.statusClass,
+                ...(named ? labelFields(w) : {}),
+              },
             },
           ]
         : [],
@@ -465,6 +490,113 @@ export function paintLook(map: WellsMap, display: WellsDisplay, picked: string |
   map.setPaintProperty(LEGS_BOTTOM, 'circle-color', colourOf(lat));
   map.setPaintProperty(LEGS_BOTTOM, 'circle-radius', ramp(picked, BOTTOM_RADIUS));
   map.setPaintProperty(LEGS_BOTTOM, 'circle-opacity', fade(1, k, picked));
+  paintLabels(map, display, picked);
+}
+
+/** The zoom from which a label is drawn: every mark and leg at full strength, shading or not. */
+export const LABELS_FROM = DETAIL_FULL;
+
+const LABEL_LAYOUT = {
+  'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
+  'text-size': 11,
+  'text-max-width': 12,
+  'text-allow-overlap': false,
+  visibility: 'none',
+};
+
+/** A point's label stands clear of the largest mark, on whichever side has room. */
+const POINT_LABEL_LAYOUT = {
+  ...LABEL_LAYOUT,
+  'text-variable-anchor': ['left', 'right', 'top', 'bottom'],
+  'text-radial-offset': 0.9,
+  'text-justify': 'auto',
+};
+
+const LABEL_PAINT = {
+  'text-color': WELL_LABEL_COLOURS.text,
+  'text-halo-color': WELL_LABEL_COLOURS.halo,
+  'text-halo-width': 1.5,
+};
+
+/**
+ * The labels' layers, over every other layer of the wells; hidden until a label is chosen. Mapbox
+ * places the top layer's labels first: the picked well's lateral label, in a layer of its own, then
+ * the surface holes' labels, then the other laterals'; in each, the picked well's comes first
+ * (F-502-2c-D1-01).
+ */
+function addLabelLayers(map: WellsMap): void {
+  if (!map.getLayer(LEGS_LINE_LABELS))
+    map.addLayer({
+      id: LEGS_LINE_LABELS,
+      type: 'symbol',
+      source: WELLS_LEGS_SOURCE,
+      minzoom: LABELS_FROM,
+      filter: lineLabels(null, false),
+      layout: { ...LABEL_LAYOUT, 'symbol-placement': 'line', 'text-field': '' },
+      paint: LABEL_PAINT,
+    });
+  if (!map.getLayer(LEGS_SURFACE_LABELS))
+    map.addLayer({
+      id: LEGS_SURFACE_LABELS,
+      type: 'symbol',
+      source: WELLS_LEGS_SOURCE,
+      minzoom: LABELS_FROM,
+      filter: role('surface'),
+      layout: { ...POINT_LABEL_LAYOUT, 'text-field': '' },
+      paint: LABEL_PAINT,
+    });
+  if (!map.getLayer(WELLS_LABELS))
+    map.addLayer({
+      id: WELLS_LABELS,
+      type: 'symbol',
+      source: WELLS_SOURCE,
+      minzoom: LABELS_FROM,
+      layout: { ...POINT_LABEL_LAYOUT, 'text-field': '' },
+      paint: LABEL_PAINT,
+    });
+  if (!map.getLayer(PICKED_LINE_LABELS))
+    map.addLayer({
+      id: PICKED_LINE_LABELS,
+      type: 'symbol',
+      source: WELLS_LEGS_SOURCE,
+      minzoom: LABELS_FROM,
+      filter: lineLabels(null, true),
+      layout: { ...LABEL_LAYOUT, 'symbol-placement': 'line', 'text-field': '' },
+      paint: LABEL_PAINT,
+    });
+}
+
+/** A leg's lines; with a well picked, its own (`mine`) or every other well's. */
+function lineLabels(picked: string | null, mine: boolean): unknown {
+  const lines = ['any', role('path'), role('planned')];
+  if (picked === null) return mine ? NONE_LIT : lines;
+  return ['all', lines, [mine ? '==' : '!=', ['get', 'uwi'], picked]];
+}
+
+/**
+ * The labels (F-502-2c): a layer shows only while its base layer is drawn and its section's label
+ * is not None; its text is the chosen field, and the picked well's label is placed first.
+ */
+function paintLabels(map: WellsMap, display: WellsDisplay, picked: string | null): void {
+  if (!map.getLayer(WELLS_LABELS)) return;
+  const holes = (display.holesLook ?? DEFAULT_HOLES_LOOK).label;
+  const lat = (display.lateralsLook ?? DEFAULT_LATERALS_LOOK).label;
+  const shown = (on: boolean, label: typeof holes) =>
+    on && LABEL_PROPERTY[label] !== null ? 'visible' : 'none';
+  const sortKey = picked === null ? 1 : ['case', isPicked(picked), 0, 1];
+  const set = (id: string, on: boolean, label: typeof holes) => {
+    map.setLayoutProperty(id, 'text-field', labelText(label));
+    map.setLayoutProperty(id, 'symbol-sort-key', sortKey);
+    map.setLayoutProperty(id, 'visibility', shown(on, label));
+  };
+  set(WELLS_LABELS, !display.laterals && display.holes, holes);
+  set(LEGS_SURFACE_LABELS, display.laterals && display.holes, holes);
+  set(LEGS_LINE_LABELS, display.laterals, lat);
+  // The picked well's lateral label stands in its own layer, over the surface holes' labels, so
+  // no other well's label takes its place (F-502-2c-D1-01); the others' layer leaves it out.
+  set(PICKED_LINE_LABELS, display.laterals, lat);
+  map.setFilter(LEGS_LINE_LABELS, lineLabels(picked, false));
+  map.setFilter(PICKED_LINE_LABELS, lineLabels(picked, true));
 }
 
 function addLegLayers(map: WellsMap, picked: string | null): void {
@@ -586,7 +718,7 @@ export function drawWells(
   // With the laterals, the legs' own layers draw the surface holes too (as circles, under the
   // lines' ends); without them, the marks do (F-502-2a).
   const legs = display.laterals;
-  const data = toFeatures(legs || !display.holes ? [] : wells);
+  const data = toFeatures(legs || !display.holes ? [] : wells, true);
   const source = map.getSource(WELLS_SOURCE) as { setData(d: FeatureCollection): void } | undefined;
   if (source) source.setData(data);
   else map.addSource(WELLS_SOURCE, { type: 'geojson', data });
@@ -646,6 +778,7 @@ export function drawWells(
       },
     });
   addLegLayers(map, picked);
+  addLabelLayers(map);
   for (const id of [LEGS_LINE, LEGS_PLANNED, LEGS_BOTTOM])
     map.setLayoutProperty(id, 'visibility', legs ? 'visible' : 'none');
   map.setLayoutProperty(LEGS_SURFACE, 'visibility', legs && display.holes ? 'visible' : 'none');

@@ -498,6 +498,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       size: 13,
       auto: false,
       opacity: 50,
+      label: 'none' as const,
     };
     rerender({ display: { ...base, holesLook: look } });
     expect(host.data).toBe(data);
