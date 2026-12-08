@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type { Box, WellRow, WellsAnswer, WellsSource } from './answer';
-import type { WellFilter } from './filters';
+import type { AppliedFilter, WellFilter } from './filters';
 import { MADE_UP_SOURCE_META } from './madeUp';
 import {
   WELLS_LAYER,
@@ -50,6 +50,13 @@ class FakeHost implements LayerHost {
   others = new Map<string, { features: unknown[] }>();
   /** The marks' size as last set (F-456-8). */
   size: unknown = null;
+  zoom = 5;
+  zoomListeners = new Set<() => void>();
+  /** A step of a zoom gesture, before its moveend. */
+  zoomStep(z: number) {
+    this.zoom = z;
+    for (const l of this.zoomListeners) l();
+  }
   pick: LayerHost['pick'] = {
     on: () => undefined,
     off: () => undefined,
@@ -63,9 +70,9 @@ class FakeHost implements LayerHost {
       getEast: () => this.bounds.east,
       getNorth: () => this.bounds.north,
     }),
-    getZoom: () => 5,
-    on: (_t, l) => this.moveListeners.add(l),
-    off: (_t, l) => this.moveListeners.delete(l),
+    getZoom: () => this.zoom,
+    on: (t, l) => (t === 'zoom' ? this.zoomListeners : this.moveListeners).add(l),
+    off: (t, l) => (t === 'zoom' ? this.zoomListeners : this.moveListeners).delete(l),
     hasImage: (id) => this.images.has(id),
     addImage: (id) => {
       this.images.add(id);
@@ -469,6 +476,66 @@ describe('how the wells are drawn (F-475-3)', () => {
     });
     expect(host.others.get('wells-shade')?.features).toHaveLength(2);
     expect(asked).toHaveLength(1);
+  });
+
+  it('a look’s change sets its paint alone, drawing no wells again (F-502-2b)', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const base: WellsDisplay = { holes: true, laterals: false, planned: true, shade: true };
+    // The same filters from render to render, as the workspace's are (memoized).
+    const none: AppliedFilter[] = [];
+    const { rerender } = renderHook(
+      ({ display }: { display: WellsDisplay }) => useWells(host, source, true, none, null, display),
+      { initialProps: { display: base } },
+    );
+    asked[0]?.resolve(answer([well('a'), well('b')]));
+    await flush();
+    const data = host.data;
+    expect(host.size).toBe(1);
+    const look = {
+      colour: 'one' as const,
+      one: 'teal' as const,
+      size: 13,
+      auto: false,
+      opacity: 50,
+    };
+    rerender({ display: { ...base, holesLook: look } });
+    expect(host.data).toBe(data);
+    expect(host.size).toBe(1);
+    expect(host.images.has('well-producing-teal')).toBe(true);
+    // A change of the way still draws the wells again, the look kept.
+    rerender({ display: { ...base, shade: false, holesLook: look } });
+    expect(host.data).not.toBe(data);
+    expect(host.drawn()).toBe(2);
+    expect(host.size).toBe(1);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('reports the map’s zoom after each move and as a gesture crosses 7.3, and none while off (F-502-2b-R1-01, R2-01)', () => {
+    const host = new FakeHost();
+    const { source } = heldSource();
+    const { result, rerender } = renderHook(
+      ({ on }: { on: boolean }) => useWells(host, source, on),
+      { initialProps: { on: true } },
+    );
+    expect(result.current.zoom).toBe(5);
+    // A gesture's step that crosses the laterals' zoom (7.3) is reported before its moveend;
+    // one that does not cross changes nothing (F-502-2b-R2-01).
+    act(() => {
+      host.zoomStep(7.2);
+    });
+    expect(result.current.zoom).toBe(5);
+    act(() => {
+      host.zoomStep(7.5);
+    });
+    expect(result.current.zoom).toBe(7.5);
+    act(() => {
+      host.zoomStep(7.3);
+    });
+    expect(result.current.zoom).toBe(7.3);
+    rerender({ on: false });
+    expect(host.zoomListeners.size).toBe(0);
+    expect(result.current.zoom).toBeNull();
   });
 
   it('the legs’ summary is dropped when the layer goes off', async () => {

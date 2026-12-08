@@ -201,6 +201,8 @@ export function Workspace({
     wellsLaterals,
     wellsPlanned,
     wellsShade,
+    wellsHolesLook,
+    wellsLateralsLook,
   } = ws;
   const { formsOn, formsShown, formsZones, formsLimit, column } = ws;
   const setColumn = layer('column');
@@ -230,8 +232,10 @@ export function Workspace({
       laterals: wellsLaterals,
       planned: wellsPlanned,
       shade: wellsShade,
+      holesLook: wellsHolesLook,
+      lateralsLook: wellsLateralsLook,
     }),
-    [wellsHoles, wellsLaterals, wellsPlanned, wellsShade],
+    [wellsHoles, wellsLaterals, wellsPlanned, wellsShade, wellsHolesLook, wellsLateralsLook],
   );
   const setWellsOn = layer('wellsOn');
   const setFilters = layer('filters');
@@ -239,6 +243,8 @@ export function Workspace({
   const setLaterals = layer('wellsLaterals');
   const setPlanned = layer('wellsPlanned');
   const setShade = layer('wellsShade');
+  const setHolesLook = layer('wellsHolesLook');
+  const setLateralsLook = layer('wellsLateralsLook');
   const setPipesOn = layer('pipesOn');
   const setSalesOn = layer('salesOn');
   const setFormsOn = layer('formsOn');
@@ -735,6 +741,9 @@ export function Workspace({
               setLaterals(next.laterals);
               setPlanned(next.planned);
               setShade(next.shade);
+              // Each look is made by the editor's controls through clampLook (F-502-2b).
+              if (next.holesLook) setHolesLook(next.holesLook);
+              if (next.lateralsLook) setLateralsLook(next.lateralsLook);
             }}
             onToggle={() => {
               setWellsOn((v) => !v);
@@ -792,6 +801,7 @@ export function Workspace({
               formations={layerParts.formations}
               display={display}
               legs={wells.legs}
+              zoom={wells.zoom}
             />
             {picked && (
               <WellPanel

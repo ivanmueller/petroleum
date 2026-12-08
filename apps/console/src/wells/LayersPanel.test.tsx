@@ -9,6 +9,7 @@ import type { WellRow } from './answer';
 import { albertaToday, presetStart, type WellFilter } from './filters';
 import { LayersColumn, MapLegend } from './LayersPanel';
 import { MADE_UP_SOURCE_META } from './madeUp';
+import { DEFAULT_HOLES_LOOK } from './look';
 import { DEFAULT_DISPLAY, type LegsSummary, type WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
@@ -54,8 +55,11 @@ function Harness({
   legs = null,
   seenDisplay,
   initialDisplay = DEFAULT_DISPLAY,
+  zoom = null,
 }: {
   initialDisplay?: WellsDisplay;
+  /** The map's zoom the legend is given (F-502-2b-R1-01). */
+  zoom?: number | null;
   legs?: LegsSummary | null;
   seenDisplay?: (d: WellsDisplay) => void;
   state: WellsState;
@@ -136,6 +140,7 @@ function Harness({
         onShowColumn={() => undefined}
         display={display}
         legs={legs}
+        zoom={zoom}
         state={state}
         madeUp
         oilMonth={undefined}
@@ -566,10 +571,14 @@ describe('how the wells are drawn (F-475-3)', () => {
       planned: false,
       shade: true,
     });
-    // No filter rows, no "Add a filter" and no "not built" colour row in the slide-out: the
-    // filters are in the column's tree (F-502-1).
+    // No filter rows and no "Add a filter" in the slide-out: the filters are in the column's tree
+    // (F-502-1). Each drawn section has its Colour by (F-502-2b).
     expect(within(editor).queryByRole('button', { name: /Add a filter/ })).toBeNull();
-    expect(within(editor).queryByRole('button', { name: /^Colour/ })).toBeNull();
+    expect(
+      within(editor)
+        .getAllByRole('button', { name: /^Colour/ })
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Colour surface holes by: Status', 'Colour laterals by: Status']);
   });
 
   it('Zoomed out holds the shading, on; the date is at the foot (F-475-4, F-502-2a)', async () => {
@@ -625,9 +634,8 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(counts.find(([n]) => n === 'Suspended')?.[1]).toBe('2');
     for (const [n, c] of counts) if (n !== 'Suspended') expect(c).toBe('0');
     // A well counted may have no line, so the Laterals key names the colours and counts nothing.
-    const laterals = within(editor).getByRole('list', {
-      name: 'Laterals: wells by status, in view',
-    });
+    // Named as a key to the colours, not as wells in view (F-502-2a-R3-01).
+    const laterals = within(editor).getByRole('list', { name: 'Laterals status colours' });
     const rows = within(laterals).getAllByRole('listitem');
     expect(rows).toHaveLength(7);
     for (const li of rows) expect(li.textContent).not.toMatch(/\d/);
@@ -643,6 +651,159 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(
       within(editor).getByText('Counts show once the wells in view have loaded.'),
     ).toBeVisible();
+  });
+
+  /** The display the editor last handed on. */
+  const last = (seen: ReturnType<typeof vi.fn>): unknown => seen.mock.lastCall?.[0];
+
+  it('each section’s look: Colour by from a list by keyboard, the swatches, Auto and the size, the opacity (F-502-2b)', async () => {
+    const seen = vi.fn();
+    const user = await open({ state: ready([well('a')]), seenDisplay: seen });
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    const colour = within(editor).getByRole('button', { name: 'Colour surface holes by: Status' });
+    expect(colour).toHaveAttribute('aria-expanded', 'false');
+    await user.click(colour);
+    expect(colour).toHaveAttribute('aria-expanded', 'true');
+    // The search box takes the focus; Escape closes the list only, the focus back on its button.
+    expect(within(editor).getByRole('searchbox', { name: 'Search the fields' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('region', { name: 'Wells' })).toBeInTheDocument();
+    expect(within(editor).queryByRole('listbox')).toBeNull();
+    expect(colour).toHaveFocus();
+    // A search with no match says so; arrows reach the options, Enter picks.
+    await user.keyboard('{Enter}');
+    await user.keyboard('zzz');
+    expect(within(editor).getByText('No field matches. Try another word.')).toBeVisible();
+    await user.clear(within(editor).getByRole('searchbox', { name: 'Search the fields' }));
+    const list = within(editor).getByRole('listbox', { name: 'Colour surface holes by' });
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((o) => [o.textContent, o.getAttribute('aria-selected')]),
+    ).toEqual([
+      ['One colour', 'false'],
+      ['Status', 'true'],
+    ]);
+    await user.keyboard('{ArrowDown}');
+    expect(within(list).getByRole('option', { name: 'One colour' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(within(editor).queryByRole('listbox')).toBeNull();
+    expect(last(seen)).toMatchObject({ holesLook: { colour: 'one', one: 'blue' } });
+    const holes = within(editor).getByRole('button', {
+      name: 'Colour surface holes by: One colour',
+    });
+    expect(holes).toHaveFocus();
+    expect(within(editor).getByRole('button', { name: /^Surface holes/ })).toHaveTextContent(
+      'One colour',
+    );
+    // In one colour, no status key: the seven swatches, the status said to be not shown by colour.
+    expect(within(editor).queryByRole('list', { name: /^Surface holes: wells/ })).toBeNull();
+    const swatches = within(editor).getByRole('group', { name: 'Surface holes colour' });
+    expect(
+      within(swatches)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Blue', 'Orange', 'Magenta', 'Purple', 'Ochre', 'Teal', 'Graphite']);
+    expect(within(swatches).getByRole('button', { name: 'Blue' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(within(swatches).getByRole('button', { name: 'Magenta' }));
+    expect(last(seen)).toMatchObject({ holesLook: { one: 'magenta' } });
+    expect(within(editor).getByText(/the status is not shown by colour/)).toBeVisible();
+    // Size: Auto, the range off; unticked, the range on at its own value.
+    const sizes = within(editor).getAllByRole('slider', { name: 'Size' });
+    expect(sizes).toHaveLength(1);
+    const size = sizes[0] as HTMLInputElement;
+    expect(size).toBeDisabled();
+    expect(size).toHaveAttribute('aria-valuetext', 'Auto');
+    await user.click(within(editor).getByRole('checkbox', { name: 'Size: Auto' }));
+    expect(size).toBeEnabled();
+    expect(size).toHaveAttribute('aria-valuetext', '6 px');
+    fireEvent.change(size, { target: { value: '9' } });
+    expect(last(seen)).toMatchObject({ holesLook: { auto: false, size: 9 } });
+    // The laterals' line width and both opacities.
+    expect(within(editor).getByRole('slider', { name: 'Line width' })).toBeDisabled();
+    const opacities = within(editor).getAllByRole('slider', { name: 'Opacity' });
+    expect(opacities).toHaveLength(2);
+    fireEvent.change(opacities[1] as HTMLInputElement, { target: { value: '45' } });
+    expect(last(seen)).toMatchObject({ lateralsLook: { opacity: 45 } });
+    expect(opacities[1]).toHaveAttribute('aria-valuetext', '45 %');
+  });
+
+  it('a press outside the Colour by list closes it', async () => {
+    const user = await open({ state: ready([well('a')]) });
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    await user.click(within(editor).getByRole('button', { name: 'Colour laterals by: Status' }));
+    expect(within(editor).getByRole('listbox', { name: 'Colour laterals by' })).toBeVisible();
+    await user.click(within(editor).getByRole('heading', { name: 'Wells' }));
+    expect(within(editor).queryByRole('listbox')).toBeNull();
+  });
+
+  it('the legend keys only what is drawn: each section in one colour by its row, the status marks while a drawn section is by status (F-502-2b-D1-01)', () => {
+    const one = (k: 'orange' | 'teal') => ({
+      ...DEFAULT_HOLES_LOOK,
+      colour: 'one' as const,
+      one: k,
+    });
+    const legend = (display: WellsDisplay, zoom = 10) => {
+      const { unmount } = render(
+        <Harness state={ready([well('a')])} initialDisplay={display} zoom={zoom} />,
+      );
+      const colours = within(panel()).queryByRole('list', { name: 'Colours' });
+      const rows = colours
+        ? within(colours)
+            .getAllByRole('listitem')
+            .map((li) => li.textContent)
+        : [];
+      const marks = within(panel())
+        .getByRole('list', { name: 'Wells by status, in view' })
+        .querySelectorAll('svg').length;
+      const lateralsLine = within(panel()).queryByText('Status colours: the laterals.');
+      unmount();
+      return { rows, marks: marks > 0, lateralsLine: lateralsLine !== null };
+    };
+    const both = { holes: true, laterals: true, planned: false, shade: false };
+    // Two swatches, planned legs off: each keyed by name; no status marks.
+    expect(legend({ ...both, holesLook: one('orange'), lateralsLook: one('teal') })).toEqual({
+      rows: ['Surface holes: Orange', 'Laterals: Teal'],
+      marks: false,
+      lateralsLine: false,
+    });
+    // Surface holes in one colour, laterals by status: the marks key the laterals, said so.
+    expect(legend({ ...both, holesLook: one('orange') })).toEqual({
+      rows: ['Surface holes: Orange'],
+      marks: true,
+      lateralsLine: true,
+    });
+    // Laterals in one colour, surface holes by status.
+    expect(legend({ ...both, lateralsLook: one('teal') })).toEqual({
+      rows: ['Laterals: Teal'],
+      marks: true,
+      lateralsLine: false,
+    });
+    // At or below the zoom where the laterals start (7.3), they are not keyed (F-502-2b-R1-01):
+    // with the surface holes in one colour, no status marks; the counts stay.
+    expect(legend({ ...both, holesLook: one('orange') }, 7.3)).toEqual({
+      rows: ['Surface holes: Orange'],
+      marks: false,
+      lateralsLine: false,
+    });
+    expect(legend({ ...both, holesLook: one('orange'), lateralsLook: one('teal') }, 7)).toEqual({
+      rows: ['Surface holes: Orange'],
+      marks: false,
+      lateralsLine: false,
+    });
+    expect(legend({ ...both, holesLook: one('orange') }, 7.31)).toMatchObject({ marks: true });
+    // A section switched off is not keyed.
+    expect(
+      legend({ ...both, laterals: false, holesLook: one('orange'), lateralsLook: one('teal') }),
+    ).toEqual({ rows: ['Surface holes: Orange'], marks: false, lateralsLine: false });
+    expect(legend({ ...both, laterals: false })).toEqual({
+      rows: [],
+      marks: true,
+      lateralsLine: false,
+    });
   });
 
   it('the legend names the shading only while it is on, says when it is of the wells loaded, and the far-out note follows it (F-475-4)', () => {

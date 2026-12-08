@@ -19,7 +19,7 @@ import {
 import { FormationsLegend, FormationsRow, type FormationsLayer } from '../formations/LayerParts';
 import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
-import { WELL_STATUS_COLOURS } from '../styles/tokens';
+import { LAYER_SWATCHES, WELL_STATUS_COLOURS } from '../styles/tokens';
 import type { OilMonth } from './answer';
 import { oilTotal, statusCounts, topOperators } from './counts';
 import { EditLayer, type Page } from './EditLayer';
@@ -38,7 +38,8 @@ import {
 } from './filters';
 import { count, day, month, unit } from './format';
 import { StatusMark, wellsDate } from './legendParts';
-import type { LegsSummary, WellsDisplay } from './mapLayer';
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour } from './look';
+import { DETAIL_GONE, type LegsSummary, type WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
 export { menuPlace } from './LayerMenu';
@@ -64,10 +65,16 @@ function Legend({
   onRetry,
   display,
   legs,
+  zoom = null,
 }: {
   display: WellsDisplay;
   /** What the legs came to when drawn (F-475-3), or null. */
   legs: LegsSummary | null;
+  /**
+   * The map's zoom, or null when not known: the laterals are keyed only above the zoom where they
+   * are drawn (F-502-2b-R1-01).
+   */
+  zoom?: number | null;
   /** With a ready answer, `wells` holds the wells the filters let through. */
   state: WellsState;
   madeUp: boolean;
@@ -79,6 +86,25 @@ function Legend({
 }) {
   if (state.phase === 'off') return null;
   const note = waiting(state);
+  // The key keys only what the map draws (F-502-2b-D1-01): the status marks while a drawn section
+  // is coloured by status, and each drawn section in one colour by its own row. The counts by
+  // status are facts, shown whatever the colours.
+  const holesLook = display.holesLook ?? DEFAULT_HOLES_LOOK;
+  const lateralsLook = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
+  const holesByStatus = display.holes && holesLook.colour === 'status';
+  // The laterals are drawn only above DETAIL_GONE: below it they are not keyed (F-502-2b-R1-01).
+  const lateralsDrawn = display.laterals && (zoom === null || zoom > DETAIL_GONE);
+  const lateralsByStatus = lateralsDrawn && lateralsLook.colour === 'status';
+  const byStatus = holesByStatus || lateralsByStatus;
+  const ones = [
+    ...(display.holes && holesLook.colour === 'one'
+      ? [{ name: 'Surface holes', swatch: LAYER_SWATCHES[holesLook.one] }]
+      : []),
+    ...(lateralsDrawn && lateralsLook.colour === 'one'
+      ? [{ name: 'Laterals', swatch: LAYER_SWATCHES[lateralsLook.one] }]
+      : []),
+  ];
+  const plannedColour = oneColour(lateralsLook);
   return (
     <>
       <div className="legend-group">
@@ -130,18 +156,42 @@ function Legend({
             The shading is drawn from the wells loaded, not every well in view.
           </p>
         )}
+        {state.phase === 'ready' && ones.length > 0 && (
+          <ul className="legend-rows" aria-label="Colours">
+            {ones.map((o) => (
+              <li key={o.name}>
+                <span
+                  className="one-swatch"
+                  aria-hidden="true"
+                  style={{ background: o.swatch.colour }}
+                />
+                <span>
+                  {o.name}: {o.swatch.name}
+                </span>
+                <span />
+              </li>
+            ))}
+          </ul>
+        )}
+        {state.phase === 'ready' && byStatus && !holesByStatus && (
+          <p className="small quiet">Status colours: the laterals.</p>
+        )}
         {state.phase === 'ready' && (
           <ul className="legend-rows" aria-label="Wells by status, in view">
             {statusCounts(state.wells).map(({ status, count: n }) => (
               <li key={status}>
-                <StatusMark status={status} />
+                {byStatus ? <StatusMark status={status} /> : <span />}
                 <span>{ST37_STATUS_LABELS[status]}</span>
                 <span className="num quiet">{count(n)}</span>
               </li>
             ))}
             {display.laterals && display.planned && legs && legs.planned > 0 && (
               <li>
-                <span className="planned-swatch" aria-hidden="true" />
+                <span
+                  className="planned-swatch"
+                  aria-hidden="true"
+                  style={plannedColour ? { borderTopColor: plannedColour } : undefined}
+                />
                 <span>Planned line</span>
                 <span className="num quiet">{count(legs.planned)}</span>
               </li>
@@ -816,6 +866,7 @@ export function MapLegend({
   formations,
   display,
   legs,
+  zoom = null,
 }: {
   legendOpen: boolean;
   onLegend: (open: boolean) => void;
@@ -824,6 +875,8 @@ export function MapLegend({
   display: WellsDisplay;
   /** What the legs came to when drawn (F-475-3), or null. */
   legs: LegsSummary | null;
+  /** The map's zoom after its last move, or null (F-502-2b-R1-01). */
+  zoom?: number | null;
   state: WellsState;
   madeUp: boolean;
   oilMonth: OilMonth | undefined;
@@ -886,6 +939,7 @@ export function MapLegend({
               onRetry={onRetry}
               display={display}
               legs={legs}
+              zoom={zoom}
             />
             <FormationsLegend layer={formations} />
             <LandSalesLegend layer={landSales} />
