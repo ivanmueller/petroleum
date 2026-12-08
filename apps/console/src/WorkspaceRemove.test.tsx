@@ -114,7 +114,7 @@ describe('removing a layer (F-496)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Legs' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Show the laterals' }));
     await waitFor(() => {
       expect(host.current.features(WELLS_LEGS_SOURCE).length).toBeGreaterThan(0);
     });

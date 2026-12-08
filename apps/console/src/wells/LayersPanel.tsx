@@ -104,16 +104,25 @@ function Legend({
             </button>
           </p>
         )}
-        {state.phase === 'ready' && display.showAs === 'legs' && legs && legs.omitted > 0 && (
+        {state.phase === 'ready' && !display.holes && !display.laterals && (
+          <p className="small quiet">Surface holes and laterals are both off.</p>
+        )}
+        {state.phase === 'ready' && display.laterals && legs && legs.omitted > 0 && (
           <p className="small quiet">
-            Legs are drawn for the first wells loaded; {count(legs.omitted)} are shown as dots.
+            {display.holes
+              ? `Lines are drawn for the first wells loaded; ${count(legs.omitted)} are shown by their surface holes alone.`
+              : `Lines are drawn for the first wells loaded; ${count(legs.omitted)} have none and are not shown while Surface holes is off.`}
           </p>
         )}
-        {state.phase === 'ready' && display.showAs === 'legs' && (
+        {state.phase === 'ready' && display.laterals && (
           <p className="small quiet">
-            {display.shade
-              ? 'Lines show when zoomed in; farther out the shading shows, with the dots of wells not yet drilled.'
-              : 'Lines show when zoomed in; farther out only the dots show.'}
+            {display.holes
+              ? display.shade
+                ? 'Laterals show when zoomed in; farther out the shading shows, with the surface holes of wells not yet drilled.'
+                : 'Laterals show when zoomed in; farther out only the surface holes show.'
+              : display.shade
+                ? 'Laterals show when zoomed in; farther out only the shading shows.'
+                : 'Laterals show when zoomed in; farther out nothing of the wells is drawn.'}
           </p>
         )}
         {state.phase === 'ready' && display.shade && state.truncated && (
@@ -130,7 +139,7 @@ function Legend({
                 <span className="num quiet">{count(n)}</span>
               </li>
             ))}
-            {display.showAs === 'legs' && display.planned && legs && legs.planned > 0 && (
+            {display.laterals && display.planned && legs && legs.planned > 0 && (
               <li>
                 <span className="planned-swatch" aria-hidden="true" />
                 <span>Planned line</span>
@@ -768,7 +777,6 @@ export function LayersColumn({
           layerOperators={layerOperators}
           display={display}
           onDisplay={onDisplay}
-          onNotBuilt={onNotBuilt}
           onClose={() => {
             if (editFromAdd) {
               closeAdd();
