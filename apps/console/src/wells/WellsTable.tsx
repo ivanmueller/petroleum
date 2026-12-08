@@ -71,7 +71,10 @@ export function WellsTable({
   onClose,
   picked = null,
   onPick,
+  hiddenBy = null,
 }: {
+  /** The group hiding the Wells, their own eye on (F-495-D1-02). */
+  hiddenBy?: string | null;
   state: WellsState;
   on: boolean;
   madeUp: boolean;
@@ -223,7 +226,11 @@ export function WellsTable({
             {all && ' Choose All to list the whole layer.'}
           </p>
         ) : body.kind !== 'rows' ? (
-          <p className="table-message quiet">{MESSAGES[body.kind]}</p>
+          <p className="table-message quiet">
+            {body.kind === 'off' && hiddenBy !== null
+              ? `The Wells are hidden with the group ${hiddenBy}.`
+              : MESSAGES[body.kind]}
+          </p>
         ) : (
           <table>
             <caption className="visually-hidden">Wells, {countText}</caption>

@@ -19,7 +19,17 @@ export function parcelIdOf(e: LayerEvent): string | null {
   return typeof v === 'string' && /^[1-9]\d{0,17}$/.test(v) ? v : null;
 }
 
-/** Whether a well's mark or a pipeline is drawn at the click's point, so the click is theirs. */
+/** Whether a parcel, its fill or its dot, is drawn at the click's point (F-495-D1-01). */
+export function parcelUnder(host: LayerHost, e: LayerEvent): boolean {
+  if (!e.point) return false;
+  const layers = [LAND_SALES_FILL, LAND_SALES_DOTS].filter((l) => host.gl.getLayer(l));
+  return layers.length > 0 && host.pick.queryRenderedFeatures(e.point, { layers }).length > 0;
+}
+
+/**
+ * Whether a well's mark or a pipeline is drawn at the click's point, so the click is theirs: the
+ * order of a new workspace's column. The workspace passes its column's own order (F-495-D1-01).
+ */
 export function aboveUnder(host: LayerHost, e: LayerEvent): boolean {
   if (!e.point) return false;
   if (wellUnder(host, e)) return true;
@@ -27,16 +37,22 @@ export function aboveUnder(host: LayerHost, e: LayerEvent): boolean {
   return host.pick.queryRenderedFeatures(e.point, { layers: [PIPELINES_LAYER] }).length > 0;
 }
 
-export function usePickParcel(host: LayerHost | null, onPick: (id: string) => void): void {
+export function usePickParcel(
+  host: LayerHost | null,
+  onPick: (id: string) => void,
+  covered: (host: LayerHost, e: LayerEvent) => boolean = aboveUnder,
+): void {
   const latest = useRef(onPick);
+  const over = useRef(covered);
   useEffect(() => {
     latest.current = onPick;
-  }, [onPick]);
+    over.current = covered;
+  }, [onPick, covered]);
   useEffect(() => {
     if (!host) return;
     const { pick } = host;
     const click = (e: LayerEvent) => {
-      if (aboveUnder(host, e)) return;
+      if (over.current(host, e)) return;
       const id = parcelIdOf(e);
       if (id !== null) latest.current(id);
     };

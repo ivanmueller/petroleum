@@ -82,14 +82,14 @@ const LAST = 'Sale of 11 Mar 2026, loaded 12 Mar 2026 (made up)';
 const PLACED = 'Placed on the grid by its land, not drawn by the publisher.';
 
 describe('the Land sales layer in the workspace (F-456-11)', () => {
-  it('starts off, asks nothing and draws nothing; its row comes after Wells', async () => {
+  it('starts off, asks nothing and draws nothing; its row comes last, the map’s order (F-491-2)', async () => {
     show();
     const column = screen.getByRole('complementary', { name: 'Layers' });
     const eyes = within(column)
       .getAllByRole('button', { name: /^Show / })
       .map((s) => s.getAttribute('aria-label'));
     // The Township grid is a map setting, not a layer (F-468).
-    expect(eyes).toEqual(['Show Wells', 'Show Formations', 'Show Land sales', 'Show Pipelines']);
+    expect(eyes).toEqual(['Show Wells', 'Show Pipelines', 'Show Formations', 'Show Land sales']);
     expect(screen.getByRole('button', { name: 'Show Land sales' })).toHaveAttribute(
       'aria-pressed',
       'false',

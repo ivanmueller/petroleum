@@ -17,16 +17,32 @@ export function segmentIdOf(e: LayerEvent): number | null {
   return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null;
 }
 
-export function usePickSegment(host: LayerHost | null, onPick: (id: number) => void): void {
+/** Whether a pipeline is drawn at the click's point (F-495-D1-01). */
+export function segmentUnder(host: LayerHost, e: LayerEvent): boolean {
+  if (!e.point || !host.gl.getLayer(PIPELINES_LAYER)) return false;
+  return host.pick.queryRenderedFeatures(e.point, { layers: [PIPELINES_LAYER] }).length > 0;
+}
+
+/**
+ * Picks a segment unless something drawn above the pipelines is at the click's point: by default
+ * the wells, as in a new workspace's column; the workspace passes its column's order (F-495-D1-01).
+ */
+export function usePickSegment(
+  host: LayerHost | null,
+  onPick: (id: number) => void,
+  covered: (host: LayerHost, e: LayerEvent) => boolean = wellUnder,
+): void {
   const latest = useRef(onPick);
+  const over = useRef(covered);
   useEffect(() => {
     latest.current = onPick;
-  }, [onPick]);
+    over.current = covered;
+  }, [onPick, covered]);
   useEffect(() => {
     if (!host) return;
     const { pick } = host;
     const click = (e: LayerEvent) => {
-      if (wellUnder(host, e)) return;
+      if (over.current(host, e)) return;
       const id = segmentIdOf(e);
       if (id !== null) latest.current(id);
     };

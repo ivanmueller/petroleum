@@ -69,11 +69,22 @@ export function wellUnder(host: LayerHost, e: LayerEvent): boolean {
   return lines.length > 0 && host.pick.queryRenderedFeatures(e.point, { layers: lines }).length > 0;
 }
 
-export function usePickOnMap(host: LayerHost | null, onPick: (uwi: string) => void): void {
+/**
+ * Picks a well unless something drawn above the wells is at the click's point: nothing, in a new
+ * workspace's column, where the wells are on top; the workspace passes its column's order
+ * (F-495-D1-01).
+ */
+export function usePickOnMap(
+  host: LayerHost | null,
+  onPick: (uwi: string) => void,
+  covered: (host: LayerHost, e: LayerEvent) => boolean = () => false,
+): void {
   const latest = useRef(onPick);
+  const over = useRef(covered);
   useEffect(() => {
     latest.current = onPick;
-  }, [onPick]);
+    over.current = covered;
+  }, [onPick, covered]);
   useEffect(() => {
     if (!host) return;
     const { pick } = host;
@@ -84,11 +95,13 @@ export function usePickOnMap(host: LayerHost | null, onPick: (uwi: string) => vo
         if (named.has(e.originalEvent)) return;
         named.add(e.originalEvent);
       }
+      if (over.current(host, e)) return;
       const uwi = wellAt(host, e);
       if (uwi !== null) latest.current(uwi);
     };
     const move = (e: LayerEvent) => {
-      const uwi = wellAt(host, e);
+      // Lit and a hand only where a click would pick the well (F-495-R2-03).
+      const uwi = over.current(host, e) ? null : wellAt(host, e);
       setHover(pick.getCanvas(), WELLS_LAYER, uwi !== null);
       setLit(host.gl, uwi);
     };

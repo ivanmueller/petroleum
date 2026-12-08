@@ -2,6 +2,15 @@ import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { EditFormations } from '../formations/EditFormations';
+import { ColumnTree } from '../layers/ColumnTree';
+import {
+  addGroup,
+  groupOf,
+  hiddenByGroup,
+  nextGroupId,
+  type Column,
+  type LayerKey,
+} from '../layers/column';
 import { FormationsLegend, FormationsRow, type FormationsLayer } from '../formations/LayerParts';
 import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
@@ -10,7 +19,7 @@ import type { OilMonth } from './answer';
 import { oilTotal, statusCounts, topOperators } from './counts';
 import { EditLayer } from './EditLayer';
 import { LayerEye, LegendIcon, SidebarIcon } from './LayerEye';
-import { LayerMenu } from './LayerMenu';
+import { LayerMenu, PopMenu } from './LayerMenu';
 import type { LimitFilter } from '../formations/limit';
 import { applyFilters, isEmpty, type AppliedFilter, type WellFilter } from './filters';
 import { count, day, month, unit } from './format';
@@ -209,29 +218,23 @@ const statusSwatch = `conic-gradient(${ST37_STATUS_CLASSES.map((s, i) => {
   return `${WELL_STATUS_COLOURS[s]} ${String(i * step)}% ${String((i + 1) * step)}%`;
 }).join(', ')})`;
 
-function Layers({
+/** The Wells layer's row: its name and date, its menu, its eye. */
+function WellsRow({
   state,
   madeUp,
   on,
+  inHiddenGroup,
   opener,
   onToggle,
   onEdit,
   onViewData,
   onNotBuilt,
-  pipelines,
-  landSales,
-  formations,
-  formsOpener,
-  onEditForms,
 }: {
   state: WellsState;
   madeUp: boolean;
   on: boolean;
-  pipelines: PipelinesLayer;
-  landSales: LandSalesLayer;
-  formations: FormationsLayer;
-  formsOpener: RefObject<HTMLButtonElement | null>;
-  onEditForms: () => void;
+  /** Its group's eye hides it, its own eye apart (F-495). */
+  inHiddenGroup: boolean;
   opener: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
   onEdit: () => void;
@@ -240,39 +243,26 @@ function Layers({
 }) {
   const sub = !on
     ? 'Hidden'
-    : state.phase === 'ready'
-      ? wellsDate(state, madeUp)
-      : state.phase === 'failed'
-        ? 'Could not be loaded'
-        : state.phase === 'no-map'
-          ? 'Waiting for the map'
-          : 'Loading';
+    : inHiddenGroup
+      ? 'Hidden with its group'
+      : state.phase === 'ready'
+        ? wellsDate(state, madeUp)
+        : state.phase === 'failed'
+          ? 'Could not be loaded'
+          : state.phase === 'no-map'
+            ? 'Waiting for the map'
+            : 'Loading';
   return (
-    <div className="layer-list">
-      <div className="layer-row">
-        <div className="layer-name">
-          <span className="layer-swatch" style={{ background: statusSwatch }} />
-          <span className="layer-text">
-            <span>Wells</span>
-            <span className="small quiet num">{sub}</span>
-          </span>
-        </div>
-        <LayerMenu
-          opener={opener}
-          onEdit={onEdit}
-          onViewData={onViewData}
-          onNotBuilt={onNotBuilt}
-        />
-        <LayerEye name="Wells" on={on} onToggle={onToggle} />
+    <div className="layer-row">
+      <div className="layer-name">
+        <span className="layer-swatch" style={{ background: statusSwatch }} />
+        <span className="layer-text">
+          <span>Wells</span>
+          <span className="small quiet num">{sub}</span>
+        </span>
       </div>
-      <FormationsRow
-        layer={formations}
-        opener={formsOpener}
-        onEdit={onEditForms}
-        onNotBuilt={onNotBuilt}
-      />
-      <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />
-      <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />
+      <LayerMenu opener={opener} onEdit={onEdit} onViewData={onViewData} onNotBuilt={onNotBuilt} />
+      <LayerEye name="Wells" on={on} onToggle={onToggle} />
     </div>
   );
 }
@@ -318,7 +308,15 @@ export function LayersColumn({
   formations,
   display,
   onDisplay,
+  column,
+  onColumn,
+  workspaceId,
 }: {
+  /** The workspace in force: a name being typed is dropped when another takes over. */
+  workspaceId?: string;
+  /** The column's order and its groups (F-491-2, F-495), and its change. */
+  column: Column;
+  onColumn: (next: Column) => void;
   /** Whether the column is on show (the workspace's choice, F-491). */
   open: boolean;
   /** Hides the column; the map's "Show the layers" button takes the focus. */
@@ -357,18 +355,39 @@ export function LayersColumn({
   const formsOpener = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
   const closedForms = useRef(false);
+  const addOpener = useRef<HTMLButtonElement>(null);
+  // The group whose name is being typed: a new group's at once (the board).
+  const [renaming, setRenaming] = useState<string | null>(null);
   useEffect(() => {
-    // Back to the button that opened the editor; where the column has been hidden since, to the
-    // map's "Show the layers" button.
+    setRenaming(null);
+  }, [workspaceId]);
+  const openEditor = () => {
+    setEditingForms(false);
+    setEditing(true);
+    onEdit?.();
+  };
+  // Back to the button that opened the editor; where its group has been folded since, to the
+  // group's name (F-495-D1-04); where the column has been hidden, to the map's "Show the layers".
+  const columnNow = useRef(column);
+  columnNow.current = column;
+  const backTo = (button: HTMLButtonElement | null, key: LayerKey) => {
+    const g = groupOf(columnNow.current, key);
+    const target =
+      (button?.isConnected ? button : null) ??
+      (g ? document.querySelector<HTMLElement>(`.layers-column [data-name="${g.id}"]`) : null) ??
+      document.querySelector<HTMLElement>('.show-layers');
+    target?.focus();
+  };
+  useEffect(() => {
     if (!editing && closed.current) {
       closed.current = false;
-      (opener.current ?? document.querySelector<HTMLElement>('.show-layers'))?.focus();
+      backTo(opener.current, 'wells');
     }
   }, [editing]);
   useEffect(() => {
     if (!editingForms && closedForms.current) {
       closedForms.current = false;
-      (formsOpener.current ?? document.querySelector<HTMLElement>('.show-layers'))?.focus();
+      backTo(formsOpener.current, 'forms');
     }
   }, [editingForms]);
 
@@ -378,55 +397,84 @@ export function LayersColumn({
         <aside className="layers-column" aria-label="Layers">
           <div className="column-head">
             <h2>Layers</h2>
-            <button
-              type="button"
+            <PopMenu
+              id="column-add-menu"
+              label="Add a layer or a group"
+              title="Add a layer or a group"
               className="ib column-add"
-              aria-label="Add a layer"
-              title="Add a layer"
-              onClick={() => {
-                onNotBuilt('Adding a layer is not built yet.');
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <circle cx="8" cy="8" r="6" />
-                <path d="M8 5v6M5 8h6" />
-              </svg>
-            </button>
+              opener={addOpener}
+              items={() => [
+                {
+                  name: 'Add a layer',
+                  act: () => {
+                    onNotBuilt('Adding a layer is not built yet.');
+                  },
+                },
+                {
+                  name: 'Add a group',
+                  keepFocus: true,
+                  act: () => {
+                    const id = nextGroupId(column);
+                    onColumn(addGroup(column, id));
+                    setRenaming(id);
+                  },
+                },
+              ]}
+              button={
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M8 5v6M5 8h6" />
+                </svg>
+              }
+            />
           </div>
           <div className="column-body">
-            <Layers
-              state={state}
-              madeUp={madeUp}
-              on={on}
-              pipelines={pipelines}
-              landSales={landSales}
-              formations={formations}
-              formsOpener={formsOpener}
-              onEditForms={() => {
-                setEditing(false);
-                setEditingForms(true);
-                onEdit?.();
-              }}
-              opener={opener}
-              onToggle={onToggle}
-              onEdit={() => {
-                setEditingForms(false);
-                setEditing(true);
-                onEdit?.();
-              }}
-              onViewData={() => {
-                onViewData?.(opener.current);
-              }}
+            <ColumnTree
+              column={column}
+              onColumn={onColumn}
+              renaming={renaming}
+              onRenaming={setRenaming}
               onNotBuilt={onNotBuilt}
+              rows={{
+                wells: (
+                  <WellsRow
+                    state={state}
+                    madeUp={madeUp}
+                    on={on}
+                    inHiddenGroup={hiddenByGroup(column, 'wells')}
+                    opener={opener}
+                    onToggle={onToggle}
+                    onEdit={openEditor}
+                    onViewData={() => {
+                      onViewData?.(opener.current);
+                    }}
+                    onNotBuilt={onNotBuilt}
+                  />
+                ),
+                forms: (
+                  <FormationsRow
+                    layer={formations}
+                    opener={formsOpener}
+                    onEdit={() => {
+                      setEditing(false);
+                      setEditingForms(true);
+                      onEdit?.();
+                    }}
+                    onNotBuilt={onNotBuilt}
+                  />
+                ),
+                sales: <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />,
+                pipes: <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />,
+              }}
             />
           </div>
           <div className="column-foot">

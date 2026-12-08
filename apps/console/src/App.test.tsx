@@ -213,7 +213,8 @@ describe('the workspace', () => {
     // Its close button closes it.
     await userEvent.click(within(legend).getByRole('button', { name: 'Close the legend' }));
     expect(screen.queryByRole('region', { name: 'Legend' })).toBeNull();
-    await userEvent.click(within(column).getByRole('button', { name: 'Add a layer' }));
+    await userEvent.click(within(column).getByRole('button', { name: 'Add a layer or a group' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Add a layer' }));
     expect(screen.getByRole('status')).toHaveTextContent('Adding a layer is not built yet.');
     expect(requests).toEqual(['/api/v1/me']);
   });
