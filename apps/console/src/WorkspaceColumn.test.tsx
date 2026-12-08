@@ -154,6 +154,13 @@ describe('the style sheet of the layers column (F-491)', () => {
     );
   });
 
+  it('starts the legend and the map’s corner past the attached editor, where the three fit and no well is open (F-505)', () => {
+    expect(css).toMatch(
+      /@media \(min-width: 936px\) \{\s*\.work\.has-column:not\(\.has-well\):has\(\.edit-layer\.attached\) \{\s*--edge: 651px;/,
+    );
+    expect(css).not.toMatch(/:has\(\.add-layer/);
+  });
+
   it('at phone width, stops the open column above the base map’s credit, and hides the legend’s button with the legend while a detail panel is open (F-491-R1-02, R1-03)', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
     expect(phone).toMatch(/\.layers-column \{[^}]*bottom: 56px;/);

@@ -22,9 +22,12 @@ const NO_ITEMS: Readonly<Record<string, FormationItem>> = {};
 export function EditFormations({
   layer,
   onClose,
+  attached = false,
 }: {
   layer: FormationsLayer;
   onClose: () => void;
+  /** Against the column's right edge, as the board draws the editor, while the column is on show (F-505). */
+  attached?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -53,7 +56,7 @@ export function EditFormations({
   };
   return (
     <section
-      className="edit-layer glass"
+      className={attached ? 'edit-layer attached' : 'edit-layer glass'}
       aria-labelledby="edit-formations-title"
       onKeyDown={onKeyDown}
     >
