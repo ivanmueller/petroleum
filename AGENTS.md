@@ -9,7 +9,7 @@ Standing facts every task respects:
 - **No connection to the other platform, ever:** not its names, addresses, Worker, databases, sign-in, keys or secrets. The copied files that still name them are the ones switched off, or are rewritten in step 2.
 - **Everything in the copy counts as unreviewed** until its review section is done (the audits below). "It was already there" excuses nothing in the data layer.
 - **The platform serves one person, the owner, until the owner ends that** (owner-only mode, below).
-- **A new front end** (F-455): no old screen, component or mock-up is reused; old code serves the backend only. Each screen is first a live canvas mock-up on made-up records, for the owner's approval; code only on the owner's "build it", in a new standalone app. Palette "1. Neutral", glass panels on the map, until the owner changes it.
+- **A new front end** (F-455): nothing old is reused but the backend and the map layers' look and behaviour (F-510). Each screen is first a live canvas mock-up on made-up records, for the owner's approval; code only on the owner's "build it", in a new app. Palette "1. Neutral", glass panels on the map, until the owner changes it.
 - **The process is strict:** Codex reviews, four tiers, the owner's approval for governance. There is no light process here.
 
 ## Mission
