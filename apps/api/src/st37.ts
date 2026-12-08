@@ -114,6 +114,14 @@ export function st37Answer(
           ]
         : [],
     ),
+    // Each well's date (F-507-1, gap G6): the entry whose formation is the row's own (null with
+    // null), the latest load of that play or of the rectangle, newest first. A row without an
+    // entry has no date, never the newest load's.
+    loads: loads.map((load) => ({
+      formation: load.formation,
+      loadedAt: load.loadedAt,
+      sourceDate: load.sourceDate,
+    })),
     truncated,
     wells: truncated ? rows.slice(0, ST37_MAX_WELLS) : rows,
   };

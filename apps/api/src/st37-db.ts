@@ -225,10 +225,16 @@ function wellRow(r: WellDbRow): St37WellRow {
   };
 }
 
+/**
+ * One snapshot for the wells answer (F-507-1): a load committing between its statements cannot
+ * pair one load's wells with another load's date.
+ */
+export const ST37_SNAPSHOT = 'isolation level repeatable read read only';
+
 export function st37Queries(sql: postgres.Sql): St37Database {
   return {
     st37Wells(ctx, box, limit) {
-      return sql.begin(async (tx) => {
+      return sql.begin(ST37_SNAPSHOT, async (tx) => {
         await asMember(tx, ctx);
         // Each play's latest load; a play whose wells are gone is not listed.
         const loads = await tx<LoadDbRow[]>`

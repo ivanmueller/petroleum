@@ -243,6 +243,50 @@ describe('the ST37 wells as petro_api', () => {
       await db.close();
     }
   });
+  it("dates each well by its own play's latest load, each with its own day (F-507-1)", async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const [OLD, NEW] = ['example_play_old', 'example_play_new'];
+    try {
+      await admin`delete from petro.st37_wells where uwi in ${admin(UWIS)}`;
+      await admin`delete from petro.st37_loads where formation in ${admin([OLD, NEW])}`;
+      // The older play was loaded twice: only its later load dates its wells. The newer play's
+      // file came undated.
+      await admin`
+        insert into petro.st37_loads (source_url, west, south, east, north, wells, formation,
+          loaded_at, source_date)
+        values ('https://static.aer.ca/x', -119.99, 59.9, -119.8, 60, 1, ${OLD},
+                '2026-09-01T06:00:00Z', '2026-08-28'),
+               ('https://static.aer.ca/x', -119.99, 59.9, -119.8, 60, 1, ${OLD},
+                '2026-10-01T06:00:00Z', '2026-09-29'),
+               ('https://static.aer.ca/x', -119.99, 59.9, -119.8, 60, 1, ${NEW},
+                '2026-11-20T06:00:00Z', null)`;
+      await admin`
+        insert into petro.st37_wells (uwi, licence_number, status_class, formation,
+          surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
+        values (${ONE}, '0999001', 'producing', ${OLD}, -119.9, 59.95, -119.9, 59.95),
+               (${TWO}, '0999002', 'licensed', ${NEW}, -119.88, 59.96, -119.88, 59.96)`;
+
+      const { loads, wells } = await db.st37Wells(member(), BOX, 10);
+      const dateOf = (uwi: string) => {
+        const row = wells.find((w) => w.uwi === uwi);
+        const load = loads.find((l) => l.formation === row?.formation);
+        return load && { loadedAt: load.loadedAt, sourceDate: load.sourceDate };
+      };
+      expect(loads.filter((l) => l.formation === OLD)).toHaveLength(1);
+      expect(dateOf(ONE)).toEqual({
+        loadedAt: '2026-10-01T06:00:00.000Z',
+        sourceDate: '2026-09-29',
+      });
+      expect(dateOf(TWO)).toEqual({ loadedAt: '2026-11-20T06:00:00.000Z', sourceDate: null });
+    } finally {
+      await admin`delete from petro.st37_wells where uwi in ${admin(UWIS)}`;
+      await admin`delete from petro.st37_loads where formation in ${admin([OLD, NEW])}`;
+      await admin.end();
+      await db.close();
+    }
+  });
+
   // F-452: every leg of one licence, wherever its surface hole lies, for the well's panel.
   it('reads every leg of a licence, wherever it lies, and says when there are more', async () => {
     const admin = postgres(ADMIN, { max: 1 });
