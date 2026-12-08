@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Well symbols, the Symbol look</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:2px solid #111111;outline-offset:2px}
+.glass{background:rgba(255,255,255,.68);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),0 0 0 1px rgba(17,17,17,.06),0 10px 30px -10px rgba(17,17,17,.16)}
+.sat .glass{background:rgba(255,255,255,.88)}
+.num{font-variant-numeric:tabular-nums}
+.hov:hover{background:#F4F4F4}
+.well{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;padding:0;border:0;background:transparent;cursor:pointer;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+.well[aria-pressed="true"]{box-shadow:0 0 0 2px #FFFFFF,0 0 0 4px #111111}
+@media (max-width:760px){.lg{left:8px !important;right:8px !important;width:auto !important;top:auto !important;bottom:8px !important;max-height:55% !important}.dt{display:none !important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #F7F7F7; color: #111111; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px; max-width: 760px">
+<h1 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Wells drawn as symbols: the Symbol look, for approval</h1>
+<p style="margin: 0; color: #5E5E5E">Each well drawn as the industry's symbol for its fluid and its state, in one ink: black on the Light map, white on Satellite; the shape carries the meaning. Symbol is the Wells layer's default look; Colour by status stays the other choice. Made-up wells on a made-up map; no real record.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<div role="group" aria-label="Map type" style="display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #E5E5E5">
+<sc-for list="{{ maps }}" as="m" hint-placeholder-count="2"><button aria-pressed="{{ m.on }}" onClick="{{ m.pick }}" style="{{ m.style }}">{{ m.name }}</button></sc-for>
+</div>
+</div>
+</header>
+
+<main class="{{ mapClass }}" style="position: relative; height: 640px; overflow: hidden; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; background: {{ bm.land }}">
+<svg aria-hidden="true" viewBox="0 0 1440 640" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%">
+<rect width="1440" height="640" fill="{{ bm.land }}"></rect>
+<path d="M0 80 C180 60 300 120 420 100 S640 40 760 70 L760 0 L0 0Z" fill="{{ bm.green }}"></path>
+<path d="M980 420 C1080 390 1200 440 1320 420 L1440 440 L1440 640 L940 640 C960 560 900 470 980 420Z" fill="{{ bm.green }}"></path>
+<path d="M-20 380 C140 350 260 410 400 380 S620 320 760 350 S1000 440 1160 400 S1360 320 1460 340" fill="none" stroke="{{ bm.water }}" stroke-width="9" stroke-linecap="round"></path>
+<ellipse cx="1060" cy="170" rx="88" ry="40" fill="{{ bm.water }}"></ellipse>
+<path d="M0 240 L1440 220" stroke="{{ bm.road }}" stroke-width="6"></path>
+<path d="M700 0 C720 200 660 390 740 640" fill="none" stroke="{{ bm.road }}" stroke-width="4.5"></path>
+<path d="M0 80H1440M0 160H1440M0 240H1440M0 320H1440M0 400H1440M0 480H1440M0 560H1440M180 0V640M360 0V640M540 0V640M720 0V640M900 0V640M1080 0V640M1260 0V640" stroke="{{ bm.grid }}" stroke-width="1" stroke-dasharray="3 4"></path>
+<text x="1022" y="176" font-size="13" font-style="italic" fill="{{ bm.waterLabel }}">Example Lake</text>
+<text x="760" y="210" font-size="14" font-weight="500" fill="{{ bm.label }}">Alder Creek</text>
+<text x="1140" y="320" font-size="14" font-weight="500" fill="{{ bm.label }}">Birchview</text>
+</svg>
+<sc-for list="{{ wells }}" as="w" hint-placeholder-count="60">
+<button class="well" aria-label="{{ w.label }}" aria-pressed="{{ w.isSel }}" onClick="{{ w.pick }}" style="{{ w.pos }}">
+<sc-if value="{{ symbolLook }}" hint-placeholder-val="{{ true }}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex-shrink: 0; overflow: visible; {{ w.halo }}">
+<sc-if value="{{ w.dot }}" hint-placeholder-val="{{ true }}"><circle cx="9" cy="9" r="3" fill="{{ w.ink }}"></circle></sc-if>
+<sc-if value="{{ w.ring }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="3.2" fill="none" stroke="{{ w.ink }}" stroke-width="1.4"></circle></sc-if>
+<sc-if value="{{ w.core }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="1.5" fill="{{ w.ink }}"></circle></sc-if>
+<sc-if value="{{ w.rays }}" hint-placeholder-val="{{ false }}"><path d="M9 1.8V4.6M9 13.4V16.2M1.8 9H4.6M13.4 9H16.2M3.9 3.9 5.9 5.9M12.1 12.1 14.1 14.1M14.1 3.9 12.1 5.9M5.9 12.1 3.9 14.1" stroke="{{ w.ink }}" stroke-width="1.3" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ w.slash }}" hint-placeholder-val="{{ false }}"><path d="M3 3 15 15" stroke="{{ w.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ w.bslash }}" hint-placeholder-val="{{ false }}"><path d="M15 3 3 15" stroke="{{ w.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ w.cross }}" hint-placeholder-val="{{ false }}"><path d="M9 2V16M2 9H16" stroke="{{ w.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ w.xcross }}" hint-placeholder-val="{{ false }}"><path d="M4 4 14 14M14 4 4 14" stroke="{{ w.ink }}" stroke-width="1.3" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ w.ticks }}" hint-placeholder-val="{{ false }}"><path d="M9 1.8V5.8M9 12.2V16.2M1.8 9H5.8M12.2 9H16.2" stroke="{{ w.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ w.arrow }}" hint-placeholder-val="{{ false }}"><path d="M3 3 15.2 15.2M11.2 15.4H15.4V11.2" fill="none" stroke="{{ w.ink }}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></sc-if>
+<sc-if value="{{ w.dash }}" hint-placeholder-val="{{ false }}"><path d="M7.2 9H10.8" stroke="{{ w.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+</svg></sc-if>
+<sc-if value="{{ statusLook }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex-shrink: 0">
+<circle cx="9" cy="9" r="6.5" fill="#111111"></circle><circle cx="9" cy="9" r="5.5" fill="#FFFFFF"></circle>
+<sc-if value="{{ w.filled }}" hint-placeholder-val="{{ true }}"><circle cx="9" cy="9" r="4.25" fill="{{ w.colour }}"></circle></sc-if>
+<sc-if value="{{ w.ringed }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="3.4" fill="none" stroke="{{ w.colour }}" stroke-width="1.7"></circle></sc-if>
+<sc-if value="{{ w.struck }}" hint-placeholder-val="{{ false }}"><path d="M6.2 11.8 11.8 6.2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"></path></sc-if>
+</svg></sc-if>
+</button>
+</sc-for>
+
+<section class="lg glass" aria-label="Legend" style="position: absolute; left: 12px; top: 12px; bottom: 12px; width: 292px; border-radius: 12px; display: flex; flex-direction: column; padding: 4px 0 8px; overflow-y: auto">
+<div style="padding: 10px 16px 6px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; line-height: 20px; font-weight: 600">Wells</span><span style="font-size: 12px; color: #5E5E5E">File of 15 Jan 2026, loaded 16 Jan 2026 (made up)</span></div>
+<sc-if value="{{ symbolLook }}" hint-placeholder-val="{{ true }}">
+<button class="hov" aria-pressed="{{ all.on }}" onClick="{{ all.toggle }}" style="height: 32px; width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 16px; border: 0; background: transparent; cursor: pointer; text-align: left; font-weight: 600"><span aria-hidden="true" style="{{ all.box }}"><sc-if value="{{ all.on }}" hint-placeholder-val="{{ true }}"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 5.2 4 7.4 8.2 2.6"></path></svg></sc-if><sc-if value="{{ all.some }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 10 10" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"><path d="M2 5H8"></path></svg></sc-if></span><span style="flex: 1 1 auto">Toggle all</span><span class="num" style="color: #5E5E5E; font-weight: 400">{{ all.count }}</span></button>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="15">
+<button class="hov" aria-pressed="{{ r.on }}" onClick="{{ r.toggle }}" style="{{ r.style }}"><span aria-hidden="true" style="{{ r.box }}"><sc-if value="{{ r.on }}" hint-placeholder-val="{{ true }}"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 5.2 4 7.4 8.2 2.6"></path></svg></sc-if></span><span style="width: 22px; height: 22px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; background: {{ r.tile }}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex-shrink: 0; overflow: visible; {{ r.halo }}">
+<sc-if value="{{ r.dot }}" hint-placeholder-val="{{ true }}"><circle cx="9" cy="9" r="3" fill="{{ r.ink }}"></circle></sc-if>
+<sc-if value="{{ r.ring }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="3.2" fill="none" stroke="{{ r.ink }}" stroke-width="1.4"></circle></sc-if>
+<sc-if value="{{ r.core }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="1.5" fill="{{ r.ink }}"></circle></sc-if>
+<sc-if value="{{ r.rays }}" hint-placeholder-val="{{ false }}"><path d="M9 1.8V4.6M9 13.4V16.2M1.8 9H4.6M13.4 9H16.2M3.9 3.9 5.9 5.9M12.1 12.1 14.1 14.1M14.1 3.9 12.1 5.9M5.9 12.1 3.9 14.1" stroke="{{ r.ink }}" stroke-width="1.3" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ r.slash }}" hint-placeholder-val="{{ false }}"><path d="M3 3 15 15" stroke="{{ r.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ r.bslash }}" hint-placeholder-val="{{ false }}"><path d="M15 3 3 15" stroke="{{ r.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ r.cross }}" hint-placeholder-val="{{ false }}"><path d="M9 2V16M2 9H16" stroke="{{ r.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ r.xcross }}" hint-placeholder-val="{{ false }}"><path d="M4 4 14 14M14 4 4 14" stroke="{{ r.ink }}" stroke-width="1.3" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ r.ticks }}" hint-placeholder-val="{{ false }}"><path d="M9 1.8V5.8M9 12.2V16.2M1.8 9H5.8M12.2 9H16.2" stroke="{{ r.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ r.arrow }}" hint-placeholder-val="{{ false }}"><path d="M3 3 15.2 15.2M11.2 15.4H15.4V11.2" fill="none" stroke="{{ r.ink }}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></sc-if>
+<sc-if value="{{ r.dash }}" hint-placeholder-val="{{ false }}"><path d="M7.2 9H10.8" stroke="{{ r.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+</svg></span><span style="flex: 1 1 auto; text-align: left">{{ r.name }}</span><span class="num" style="color: #5E5E5E">{{ r.count }}</span></button>
+</sc-for>
+<p style="margin: 8px 16px 0; font-size: 12px; color: #5E5E5E">A row switches its wells off and on. Not classified: a well whose fluid, use or state the AER's fields do not establish; never drawn as another.</p>
+</sc-if>
+<sc-if value="{{ statusLook }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ srows }}" as="r" hint-placeholder-count="7">
+<div style="height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 16px"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex-shrink: 0">
+<circle cx="9" cy="9" r="6.5" fill="#111111"></circle><circle cx="9" cy="9" r="5.5" fill="#FFFFFF"></circle>
+<sc-if value="{{ r.filled }}" hint-placeholder-val="{{ true }}"><circle cx="9" cy="9" r="4.25" fill="{{ r.colour }}"></circle></sc-if>
+<sc-if value="{{ r.ringed }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="3.4" fill="none" stroke="{{ r.colour }}" stroke-width="1.7"></circle></sc-if>
+<sc-if value="{{ r.struck }}" hint-placeholder-val="{{ false }}"><path d="M6.2 11.8 11.8 6.2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"></path></sc-if>
+</svg><span style="flex: 1 1 auto">{{ r.name }}</span><span class="num" style="color: #5E5E5E">{{ r.count }}</span></div>
+</sc-for>
+<p style="margin: 8px 16px 0; font-size: 12px; color: #5E5E5E">Colour by status: the seven colours approved on 5 Dec 2026, unchanged.</p>
+</sc-if>
+</section>
+
+<section class="dt glass" aria-label="The Wells editor, its look" style="position: absolute; right: 12px; top: 12px; width: 300px; border-radius: 12px; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px">
+<span style="font-size: 15px; line-height: 20px; font-weight: 600">Wells · Surface holes</span>
+<span style="font-size: 12px; color: #5E5E5E">Draw each well by</span>
+<div role="radiogroup" aria-label="Draw each well by" style="display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{ looks }}" as="l" hint-placeholder-count="2">
+<button role="radio" aria-checked="{{ l.on }}" onClick="{{ l.pick }}" class="hov" style="{{ l.style }}"><span aria-hidden="true" style="{{ l.dot }}"></span><span style="display: flex; flex-direction: column; gap: 1px; text-align: left"><span style="font-weight: 500">{{ l.name }}</span><span style="font-size: 12px; color: #5E5E5E">{{ l.note }}</span></span></button>
+</sc-for>
+</div>
+<sc-if value="{{ symbolLook }}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; color: #5E5E5E">Ink follows the map: {{ inkWords }}.</span></sc-if>
+</section>
+
+<sc-if value="{{ hasSel }}" hint-placeholder-val="{{ false }}">
+<section class="dt glass" aria-label="Selected well" style="position: absolute; right: 12px; bottom: 36px; width: 300px; border-radius: 12px; display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 14px">
+<span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px">{{ sel.uwi }}</span>
+<span style="font-weight: 500">{{ sel.name }}</span>
+<span style="font-size: 12px; color: #5E5E5E">{{ sel.means }}</span>
+</section>
+</sc-if>
+<div style="position: absolute; right: 12px; bottom: 8px; font-size: 11px; color: {{ bm.creditColour }}">© Mapbox © OpenStreetMap</div>
+</main>
+
+<section aria-label="The fifteen symbols" style="background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; overflow-x: auto">
+<table style="width: 100%; min-width: 980px; border-collapse: collapse; font-size: 13px">
+<thead><tr style="height: 34px; text-align: left; color: #5E5E5E; background: #F4F4F4">
+<th scope="col" style="font-weight: 500; padding: 0 16px">Symbol</th>
+<th scope="col" style="font-weight: 500; padding: 0 12px">Name</th>
+<th scope="col" style="font-weight: 500; padding: 0 12px">How it is drawn</th>
+<th scope="col" style="font-weight: 500; padding: 0 16px">Proposed rule from the AER's fields (settled in its own reviewed change, before it is built)</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ table }}" as="t" hint-placeholder-count="15">
+<tr style="height: 44px; box-shadow: inset 0 1px 0 #E5E5E5">
+<td style="padding: 0 16px"><span role="img" aria-label="{{ t.name }}" style="display: inline-flex"><svg width="28" height="28" viewBox="0 0 18 18" aria-hidden="true" style="flex-shrink: 0; overflow: visible; {{ t.halo }}">
+<sc-if value="{{ t.dot }}" hint-placeholder-val="{{ true }}"><circle cx="9" cy="9" r="3" fill="{{ t.ink }}"></circle></sc-if>
+<sc-if value="{{ t.ring }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="3.2" fill="none" stroke="{{ t.ink }}" stroke-width="1.4"></circle></sc-if>
+<sc-if value="{{ t.core }}" hint-placeholder-val="{{ false }}"><circle cx="9" cy="9" r="1.5" fill="{{ t.ink }}"></circle></sc-if>
+<sc-if value="{{ t.rays }}" hint-placeholder-val="{{ false }}"><path d="M9 1.8V4.6M9 13.4V16.2M1.8 9H4.6M13.4 9H16.2M3.9 3.9 5.9 5.9M12.1 12.1 14.1 14.1M14.1 3.9 12.1 5.9M5.9 12.1 3.9 14.1" stroke="{{ t.ink }}" stroke-width="1.3" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ t.slash }}" hint-placeholder-val="{{ false }}"><path d="M3 3 15 15" stroke="{{ t.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ t.bslash }}" hint-placeholder-val="{{ false }}"><path d="M15 3 3 15" stroke="{{ t.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ t.cross }}" hint-placeholder-val="{{ false }}"><path d="M9 2V16M2 9H16" stroke="{{ t.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ t.xcross }}" hint-placeholder-val="{{ false }}"><path d="M4 4 14 14M14 4 4 14" stroke="{{ t.ink }}" stroke-width="1.3" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ t.ticks }}" hint-placeholder-val="{{ false }}"><path d="M9 1.8V5.8M9 12.2V16.2M1.8 9H5.8M12.2 9H16.2" stroke="{{ t.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+<sc-if value="{{ t.arrow }}" hint-placeholder-val="{{ false }}"><path d="M3 3 15.2 15.2M11.2 15.4H15.4V11.2" fill="none" stroke="{{ t.ink }}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></path></sc-if>
+<sc-if value="{{ t.dash }}" hint-placeholder-val="{{ false }}"><path d="M7.2 9H10.8" stroke="{{ t.ink }}" stroke-width="1.4" stroke-linecap="round"></path></sc-if>
+</svg></span></td>
+<td style="padding: 0 12px; font-weight: 500; white-space: nowrap">{{ t.name }}</td>
+<td style="padding: 0 12px; color: #5E5E5E">{{ t.drawn }}</td>
+<td style="padding: 6px 16px; color: #5E5E5E">{{ t.rule }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</section>
+
+<section aria-label="How the symbols work" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px">
+<div style="background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; padding: 16px; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">The shape carries the meaning</span><span style="color: #5E5E5E">One ink for every symbol: black on Light, white on Satellite, with a thin halo of the other tone so a symbol reads over roads and water. The fluid is the base (a dot for oil, a sun for gas, an arrow for injection, a ring with a centre for a source); a single stroke marks suspended, a cross marks abandoned.</span></div>
+<div style="background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; padding: 16px; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Not classified, never guessed</span><span style="color: #5E5E5E">Ours, not in the reference: a ring with a short dash, the sign of a value not known. A well whose fluid, use or state the AER's fields do not establish is drawn so and counted, with its own switch. A Location (licensed, not drilled) needs the AER's positive word that the well is not drilled; a missing date is never that word.</span></div>
+<div style="background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; padding: 16px; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">What this board does not settle</span><span style="color: #5E5E5E">The exact list of the AER's fluid and type words behind each symbol, and where a drilled well that is neither producing, suspended nor abandoned goes, are settled from the AER's own field descriptions in the mapping's reviewed change. The legs, planned lines and shading are as today.</span></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1640}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { bm: 'light', look: 'symbol', off: {}, sel: null };
+}
+syms() {
+return [
+{ k: 'oil', name: 'Oil', p: ['dot'], n: 38, drawn: 'A filled dot.', rule: 'Fluid crude oil (or heavy oil, bitumen), not suspended or abandoned.' },
+{ k: 'susOil', name: 'Suspended Oil', p: ['dot', 'slash'], n: 9, drawn: 'The dot, one stroke through it.', rule: 'Fluid crude oil; status suspended.' },
+{ k: 'abOil', name: 'Abandoned Oil', p: ['dot', 'cross'], n: 7, drawn: 'The dot, a cross through it.', rule: 'Fluid crude oil; status abandoned.' },
+{ k: 'gas', name: 'Gas', p: ['ring', 'rays'], n: 31, drawn: 'A ring with eight rays.', rule: 'Fluid gas (or coalbed methane), not suspended or abandoned.' },
+{ k: 'susGas', name: 'Suspended Gas', p: ['ring', 'rays', 'slash'], n: 8, drawn: 'The sun, one stroke through it.', rule: 'Fluid gas; status suspended.' },
+{ k: 'abGas', name: 'Abandoned Gas', p: ['ring', 'rays', 'xcross'], n: 6, drawn: 'The sun, a cross through it.', rule: 'Fluid gas; status abandoned.' },
+{ k: 'inj', name: 'Injection', p: ['ring', 'arrow'], n: 5, drawn: 'A ring, an arrow through it, pointing down and out.', rule: 'Type injection, disposal or storage, not suspended or abandoned.' },
+{ k: 'susInj', name: 'Suspended Injection', p: ['ring', 'arrow', 'bslash'], n: 2, drawn: 'The injection symbol, one stroke across it.', rule: 'Type injection, disposal or storage; status suspended.' },
+{ k: 'abInj', name: 'Abandoned Injection', p: ['ring', 'arrow', 'cross'], n: 2, drawn: 'The injection symbol, a cross through it.', rule: 'Type injection, disposal or storage; status abandoned.' },
+{ k: 'src', name: 'Source', p: ['ring', 'core'], n: 3, drawn: 'A ring with a dot at its centre.', rule: 'Type source (a water source well), not suspended or abandoned.' },
+{ k: 'susSrc', name: 'Suspended Source', p: ['ring', 'core', 'slash'], n: 1, drawn: 'The source symbol, one stroke through it.', rule: 'Type source; status suspended.' },
+{ k: 'abSrc', name: 'Abandoned Source', p: ['ring', 'core', 'xcross'], n: 1, drawn: 'The source symbol, a cross through it.', rule: 'Type source; status abandoned.' },
+{ k: 'dry', name: 'Dry or Abandoned', p: ['ring', 'ticks'], n: 12, drawn: 'A ring with four short strokes outward.', rule: 'Abandoned, and the AER names no fluid and no use for it.' },
+{ k: 'loc', name: 'Location', p: ['ring'], n: 14, drawn: 'An open ring.', rule: 'Licensed, and the AER shows positively that it is not drilled.' },
+{ k: 'unk', name: 'Not classified', p: ['ring', 'dash'], n: 4, drawn: 'A ring with a short dash (ours).', rule: 'Anything the fields above do not establish: a fluid or use not on the list, or missing.' }
+];
+}
+statuses() {
+return [
+{ k: 'producing', name: 'Producing or injecting', colour: '#1F9D6B', m: 'filled', from: ['oil', 'gas', 'inj', 'src'] },
+{ k: 'suspended', name: 'Suspended', colour: '#B42318', m: 'filled', from: ['susOil', 'susGas', 'susInj', 'susSrc'] },
+{ k: 'abandoned', name: 'Abandoned', colour: '#4A4F57', m: 'slash', from: ['abOil', 'abGas', 'abInj', 'abSrc', 'dry'] },
+{ k: 'licensed', name: 'Licensed, not drilled', colour: '#9AA1AB', m: 'ring', from: ['loc'] },
+{ k: 'awaiting', name: 'Drilled, awaiting production', colour: '#1F4FB8', m: 'filled', from: ['unk'] }
+];
+}
+wells() {
+if (this._w) return this._w;
+let s = 11; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+const out = []; let i = 0;
+this.syms().forEach((m) => { for (let j = 0; j < m.n; j++) { let x, y; do { x = 3 + r() * 94; y = 5 + r() * 90; } while ((x < 25 && y < 98) || (x > 76 && y < 36)); out.push({ id: 'w' + i, k: m.k, x, y, uwi: '100/' + String(10 + (i % 80)).padStart(2, '0') + '-' + String(1 + (i % 36)).padStart(2, '0') + '-0' + (40 + (i % 9)) + '-0' + (1 + (i % 8)) + 'W0/00' }); i++; } });
+return (this._w = out);
+}
+parts(m, ink, halo) {
+const o = { ink, halo, dot: false, ring: false, core: false, rays: false, slash: false, bslash: false, cross: false, xcross: false, ticks: false, arrow: false, dash: false };
+m.p.forEach((k) => { o[k] = true; });
+return o;
+}
+renderVals() {
+const st = this.state, S = this.syms(), byK = {}; S.forEach((m) => { byK[m.k] = m; });
+const sat = st.bm === 'satellite';
+const ink = sat ? '#FFFFFF' : '#111111';
+const halo = sat ? 'filter: drop-shadow(0 0 1px rgba(17,17,17,.9)) drop-shadow(0 0 1px rgba(17,17,17,.6));' : 'filter: drop-shadow(0 0 1px rgba(255,255,255,.95)) drop-shadow(0 0 1px rgba(255,255,255,.7));';
+const pill = (on) => 'height: 26px; padding: 0 10px; border: 0; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500; background: ' + (on ? '#111111' : 'transparent') + '; color: ' + (on ? '#FFFFFF' : '#111111');
+const BM = {
+light: { land: '#EEF0EA', green: '#DFE8D6', water: '#BFD6E5', road: '#FFFFFF', label: '#5E5E5E', waterLabel: '#4F6B80', grid: '#BDC2B6', creditColour: '#2A2A2A' },
+satellite: { land: '#56634B', green: '#45553C', water: '#2D4757', road: '#A8A69A', label: '#FFFFFF', waterLabel: '#D8E6EE', grid: 'rgba(255,255,255,.35)', creditColour: '#FFFFFF' }
+};
+const maps = [['light', 'Light'], ['satellite', 'Satellite']].map(([k, name]) => ({ name, on: st.bm === k, style: pill(st.bm === k), pick: () => this.setState({ bm: k }) }));
+const symbolLook = st.look === 'symbol';
+const box = (on, part) => 'width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; ' + (on || part ? 'background: #111111;' : 'background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #7A7A7A;');
+const offCount = S.filter((m) => st.off[m.k]).length;
+const total = S.reduce((a, m) => a + (st.off[m.k] ? 0 : m.n), 0);
+const all = { on: offCount === 0, some: offCount > 0 && offCount < S.length, count: String(total), box: box(offCount === 0, offCount > 0 && offCount < S.length), toggle: () => { const off = {}; if (offCount === 0) S.forEach((m) => { off[m.k] = true; }); this.setState({ off }); } };
+const tileInk = '#111111';
+const rows = S.map((m) => { const on = !st.off[m.k]; return { ...this.parts(m, tileInk, ''), name: m.name, count: on ? String(m.n) : 'Off', on, box: box(on, false), tile: 'transparent', style: 'height: 30px; width: 100%; display: flex; align-items: center; gap: 10px; padding: 0 16px; border: 0; background: transparent; cursor: pointer; text-align: left; opacity: ' + (on ? '1' : '.5'), toggle: () => this.setState({ off: { ...st.off, [m.k]: on } }) }; });
+const statusOf = {}; this.statuses().forEach((s) => s.from.forEach((k) => { statusOf[k] = s; }));
+const W = this.wells();
+const shown = W.filter((w) => !symbolLook || !st.off[w.k]);
+const wells = shown.map((w) => { const m = byK[w.k], s = statusOf[w.k]; return { ...this.parts(m, ink, halo), colour: s.colour, filled: s.m !== 'ring', ringed: s.m === 'ring', struck: s.m === 'slash', isSel: st.sel === w.id, label: w.uwi + ', ' + (symbolLook ? m.name : s.name), pos: 'left: ' + w.x.toFixed(2) + '%; top: ' + w.y.toFixed(2) + '%', pick: () => this.setState({ sel: st.sel === w.id ? null : w.id }) }; });
+const srows = this.statuses().map((s) => ({ name: s.name, colour: s.colour, filled: s.m !== 'ring', ringed: s.m === 'ring', struck: s.m === 'slash', count: String(s.from.reduce((a, k) => a + byK[k].n, 0)) }));
+const lookStyle = (on) => 'display: flex; align-items: flex-start; gap: 10px; padding: 8px; border: 0; border-radius: 8px; cursor: pointer; background: ' + (on ? '#FFFFFF' : 'transparent') + '; box-shadow: ' + (on ? 'inset 0 0 0 1px #D2D2D2' : 'none');
+const dot = (on) => 'margin-top: 2px; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; box-sizing: border-box; ' + (on ? 'border: 4.5px solid #111111; background: #FFFFFF;' : 'border: 1.5px solid #7A7A7A; background: #FFFFFF;');
+const looks = [['symbol', 'Symbol', 'The default: the industry symbol for its fluid and state'], ['status', 'Colour by status', 'The seven colours, as today']].map(([k, name, note]) => ({ name, note, on: st.look === k, style: lookStyle(st.look === k), dot: dot(st.look === k), pick: () => this.setState({ look: k }) }));
+const table = S.map((m) => ({ ...this.parts(m, '#111111', ''), name: m.name, drawn: m.drawn, rule: m.rule }));
+const selW = shown.find((w) => w.id === st.sel);
+const sel = selW ? { uwi: selW.uwi, name: symbolLook ? byK[selW.k].name : statusOf[selW.k].name, means: byK[selW.k].rule } : { uwi: '', name: '', means: '' };
+return { maps, bm: BM[st.bm], mapClass: sat ? 'sat' : '', symbolLook, statusLook: !symbolLook, all, rows, srows, looks, wells, table, inkWords: sat ? 'white on Satellite' : 'black on Light', hasSel: !!selW, sel };
+}
+}
+</script>
+</body>
+</html>
