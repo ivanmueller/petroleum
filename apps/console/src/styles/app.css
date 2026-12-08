@@ -889,14 +889,15 @@ p {
 }
 
 /* "Add a layer" (F-481-1; the board "Add a layer: search, scroll, a plus and Add & filter"): it
-   slides out from the column, against its right edge, full height, its right corners rounded, in the
-   column's glass; the Wells editor "Add & filter" opens stands in the same place. */
+   slides out from the column, against its right edge, its right corners rounded, in the column's
+   glass; the Wells editor "Add & filter" opens stands in the same place. Space above and below it,
+   and only a hairline at its right edge, no shadow (F-499). Open, it may cover the base map's credit
+   (F-498). */
 .add-layer,
 .edit-layer.attached {
   position: absolute;
-  top: 0;
-  /* Above the base map's credit and scale, which stay readable and clickable (F-481-1-R1-02). */
-  bottom: 56px;
+  top: 12px;
+  bottom: 12px;
   left: 300px;
   z-index: 19;
   width: min(340px, calc(100% - 300px));
@@ -908,7 +909,7 @@ p {
   background: var(--glass-column);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-  box-shadow: var(--glass-edge);
+  box-shadow: 1px 0 0 var(--divider-on-glass);
   animation: add-layer-in 0.18s ease-out;
 }
 
@@ -1104,6 +1105,108 @@ p {
 
 .add-row-none {
   padding: 12px 16px;
+}
+
+/* "Add a filter" (F-499): a search, the layer's name, and its filters by name only, one row each;
+   a row opens the filter's settings. */
+.filter-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -16px;
+}
+
+.filter-group {
+  margin: 0;
+  padding: 4px 16px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--divider-on-glass);
+}
+
+.filter-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.filter-row {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 2px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--divider-on-glass);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.filter-row:hover {
+  background: var(--tint);
+}
+
+.filter-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The spud date (F-499): two dates, the box for wells with no date, and the presets. */
+.dates {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 6px;
+  align-items: center;
+}
+
+.dates input {
+  height: 30px;
+  min-width: 0;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.fly-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.fly-check input {
+  margin: 0;
+  accent-color: var(--action);
+}
+
+.fly-check:has(input:disabled) {
+  color: var(--text-quiet);
+  cursor: default;
+}
+
+.presets {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.presets legend {
+  padding: 0 0 4px;
+  font-weight: 600;
+}
+
+.tick.preset {
+  height: 30px;
+  min-height: 30px;
+  display: flex;
+  gap: 8px;
+  margin: 0 -6px;
 }
 
 .column-empty {
@@ -1852,22 +1955,6 @@ p {
   font-weight: 400;
 }
 
-.years {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 6px;
-  align-items: center;
-}
-
-.years select {
-  height: 30px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-}
-
 .tick-head {
   display: flex;
   align-items: center;
@@ -2126,8 +2213,8 @@ p {
   .edit-layer.attached {
     left: 0;
     right: auto;
-    top: 0;
-    bottom: 56px;
+    top: 12px;
+    bottom: 12px;
     width: min(340px, calc(100% - 48px));
     max-height: none;
     z-index: 31;

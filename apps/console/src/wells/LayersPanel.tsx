@@ -24,7 +24,14 @@ import { EditLayer } from './EditLayer';
 import { LayerEye, LegendIcon, SidebarIcon } from './LayerEye';
 import { LayerMenu, PopMenu } from './LayerMenu';
 import type { LimitFilter } from '../formations/limit';
-import { applyFilters, isEmpty, type AppliedFilter, type WellFilter } from './filters';
+import {
+  applyFilters,
+  isEmpty,
+  albertaToday,
+  resolveFilters,
+  type AppliedFilter,
+  type WellFilter,
+} from './filters';
 import { count, day, month, unit } from './format';
 import { StatusMark, wellsDate } from './legendParts';
 import type { LegsSummary, WellsDisplay } from './mapLayer';
@@ -271,11 +278,17 @@ function WellsRow({
 }
 
 /** The wells the legend counts: the same function over the same wells as the map draws. */
-function useShown(state: WellsState, filters: readonly WellFilter[], limit: LimitFilter | null) {
-  const applied = useMemo<readonly AppliedFilter[]>(
-    () => (limit ? [...filters, limit] : filters),
-    [filters, limit],
-  );
+function useShown(
+  state: WellsState,
+  filters: readonly WellFilter[],
+  limit: LimitFilter | null,
+  today: string | undefined,
+) {
+  const day = today ?? albertaToday();
+  const applied = useMemo<readonly AppliedFilter[]>(() => {
+    const resolved = resolveFilters(filters, day);
+    return limit ? [...resolved, limit] : resolved;
+  }, [filters, limit, day]);
   const shown = useMemo(
     () => (state.phase === 'ready' ? applyFilters(applied, state.wells) : []),
     [state, applied],
@@ -299,6 +312,7 @@ export function LayersColumn({
   on,
   filters,
   limit = null,
+  today,
   onFilters,
   onToggle,
   layerOperators,
@@ -354,6 +368,8 @@ export function LayersColumn({
   filters: readonly WellFilter[];
   /** The limit the Formations layer's pool and zone ticks make (F-475-5b), applied after the filters. */
   limit?: LimitFilter | null;
+  /** The workspace's date, the one the presets are resolved with (F-499-1-D1-01). */
+  today?: string | undefined;
   onFilters: (next: WellFilter[]) => void;
   onToggle: () => void;
   /** Every operator of the whole layer, where the source holds it all (F-456-7-D1-03). */
@@ -623,6 +639,7 @@ export function LayersColumn({
           madeUp={madeUp}
           filters={filters}
           limit={limit}
+          today={today}
           onFilters={onFilters}
           layerOperators={layerOperators}
           display={display}
@@ -659,6 +676,7 @@ export function MapLegend({
   oilMonth,
   filters,
   limit = null,
+  today,
   onRetry,
   pipelines,
   landSales,
@@ -681,9 +699,11 @@ export function MapLegend({
   formations: FormationsLayer;
   filters: readonly WellFilter[];
   limit?: LimitFilter | null;
+  /** The workspace's date, the one the presets are resolved with (F-499-1-D1-01). */
+  today?: string | undefined;
   onRetry: () => void;
 }) {
-  const { narrowed, legendState } = useShown(state, filters, limit);
+  const { narrowed, legendState } = useShown(state, filters, limit, today);
   const button = useRef<HTMLButtonElement>(null);
   const close = () => {
     onLegend(false);

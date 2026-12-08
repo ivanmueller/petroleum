@@ -8,8 +8,40 @@ import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS, type St37StatusClass } from '@
 import { limitPasses, type LimitFilter } from '../formations/limit';
 import type { WellRow } from './answer';
 
+/** A preset range of spud dates, counted back from today and moving with it (F-499). */
+export type SpudPreset = 'today' | '7d' | '30d' | '90d' | '6m' | '9m' | '1y';
+
+/** The presets in the board's order, each with its words and how far back it reaches. */
+export const SPUD_PRESETS: readonly {
+  key: SpudPreset;
+  name: string;
+  back: { days: number } | { months: number };
+}[] = [
+  { key: 'today', name: 'Today', back: { days: 0 } },
+  // Today is one of the days, so "Last 7 days" reaches back 6 (F-499-1-R1-02).
+  { key: '7d', name: 'Last 7 days', back: { days: 6 } },
+  { key: '30d', name: 'Last 30 days', back: { days: 29 } },
+  { key: '90d', name: 'Last 90 days', back: { days: 89 } },
+  { key: '6m', name: 'Last 6 months', back: { months: 6 } },
+  { key: '9m', name: 'Last 9 months', back: { months: 9 } },
+  { key: '1y', name: 'Last year', back: { months: 12 } },
+];
+
+/**
+ * The spud date filter (F-499): a range of calendar dates (`YYYY-MM-DD`, either end open), or a
+ * preset counted back from today; with no range and no preset it keeps every well. `noNull` leaves
+ * out the wells with no spud date once a range is set.
+ */
+export interface SpudFilter {
+  kind: 'spud';
+  from: string | null;
+  to: string | null;
+  preset: SpudPreset | null;
+  noNull: boolean;
+}
+
 export type WellFilter =
-  | { kind: 'spud'; from: number | null; to: number | null }
+  | SpudFilter
   | { kind: 'status'; values: St37StatusClass[] }
   /** `null` is a well whose operator is not named. */
   | { kind: 'operator'; values: (string | null)[] };
@@ -22,11 +54,11 @@ export type FilterKind = WellFilter['kind'];
  */
 export type AppliedFilter = WellFilter | LimitFilter;
 
-/** The fields a filter can be on, in the board's order, with its words. */
-export const FILTER_FIELDS: readonly { kind: FilterKind; name: string; what: string }[] = [
-  { kind: 'spud', name: 'Spud date', what: 'A year, or a range of years' },
-  { kind: 'status', name: 'Status', what: 'Producing, suspended and the rest' },
-  { kind: 'operator', name: 'Operator', what: 'One or more operators' },
+/** The fields a filter can be on, in the board's order: by name only (F-499). */
+export const FILTER_FIELDS: readonly { kind: FilterKind; name: string }[] = [
+  { kind: 'spud', name: 'Spud date' },
+  { kind: 'status', name: 'Status' },
+  { kind: 'operator', name: 'Operator' },
 ];
 
 export const fieldName = (kind: FilterKind): string =>
@@ -34,33 +66,108 @@ export const fieldName = (kind: FilterKind): string =>
 
 /** A new, empty filter of a kind: it passes every well. */
 export function emptyFilter(kind: FilterKind): WellFilter {
-  return kind === 'spud' ? { kind, from: null, to: null } : { kind, values: [] };
+  return kind === 'spud'
+    ? { kind, from: null, to: null, preset: null, noNull: true }
+    : { kind, values: [] };
 }
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
- * The year of a well's spud date, only from a real calendar date (F-456-6-D1-04); anything else,
- * `2025-02-29` included, is unknown and never guessed.
+ * A real calendar date as `YYYY-MM-DD`, four-digit year, or null (F-456-6-D1-04, F-499-1-D1-04):
+ * anything else, `2025-02-29` and `10000-01-01` included, is not a date the filter compares, so
+ * comparing the text keeps the calendar's order.
  */
-export function spudYear(w: Pick<WellRow, 'spudDate'>): number | null {
-  const m = typeof w.spudDate === 'string' ? DATE.exec(w.spudDate) : null;
+export function calendarDate(v: unknown): string | null {
+  const m = typeof v === 'string' ? DATE.exec(v) : null;
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const date = new Date(Date.UTC(y, mo - 1, d));
   date.setUTCFullYear(y);
   return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
-    ? y
+    ? (v as string)
     : null;
 }
 
-/** Does this filter let the well through? An empty filter lets every well through. */
-export function passes(f: AppliedFilter, w: WellRow): boolean {
+/** A well's spud date, only when it is a real calendar date; anything else is unknown, never guessed. */
+export const spudDate = (w: Pick<WellRow, 'spudDate'>): string | null => calendarDate(w.spudDate);
+
+const iso = (y: number, m: number, d: number) =>
+  `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+const ALBERTA_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Edmonton',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Today's date in Alberta, `YYYY-MM-DD`, whatever the browser's own time zone (F-499-1-R1-01): the
+ * spud dates are Alberta's, so the presets count Alberta's days.
+ */
+export function albertaToday(now: Date = new Date()): string {
+  const part = (type: string) => ALBERTA_DAY.formatToParts(now).find((p) => p.type === type)?.value;
+  return iso(Number(part('year')), Number(part('month')), Number(part('day')));
+}
+
+/**
+ * The date a preset reaches back to from `today`: whole days back, or whole calendar months back
+ * with the day kept, or the month's last day where the month is shorter (31 Aug, six months back, is
+ * 28 or 29 Feb).
+ */
+export function presetStart(preset: SpudPreset, today: string): string {
+  const p = SPUD_PRESETS.find((x) => x.key === preset);
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  if (!p) return today;
+  if ('days' in p.back) {
+    const t = new Date(Date.UTC(y, m - 1, d));
+    t.setUTCFullYear(y);
+    t.setUTCDate(t.getUTCDate() - p.back.days);
+    return iso(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+  }
+  const months = y * 12 + (m - 1) - p.back.months;
+  const [ny, nm] = [Math.floor(months / 12), (months % 12) + 1];
+  const lastDay = nm === 2 ? (isLeap(ny) ? 29 : 28) : [4, 6, 9, 11].includes(nm) ? 30 : 31;
+  return iso(ny, nm, Math.min(d, lastDay));
+}
+
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+/** The range a spud filter keeps, as dates: a preset's from `today`, else its own ends. */
+export function spudRange(
+  f: SpudFilter,
+  today: string,
+): { from: string | null; to: string | null } {
+  return f.preset ? { from: presetStart(f.preset, today), to: today } : { from: f.from, to: f.to };
+}
+
+/**
+ * The filters with each preset turned into its dates for `today` (F-499-1-D1-01): the workspace
+ * does this once, with one date for all, so the map, the legend, the table and the search keep the
+ * same wells, and a new day gives new filters, which every one of them redraws from.
+ */
+export function resolveFilters<F extends AppliedFilter>(filters: readonly F[], today: string): F[] {
+  return filters.map((f) =>
+    f.kind === 'spud' && f.preset ? { ...f, ...spudRange(f, today), preset: null } : f,
+  );
+}
+
+/**
+ * Does this filter let the well through? An empty filter lets every well through. A preset is read
+ * from `today`; the workspace hands over filters already resolved (`resolveFilters`), so the default
+ * is only for a lone call.
+ */
+export function passes(f: AppliedFilter, w: WellRow, today: string = albertaToday()): boolean {
   switch (f.kind) {
     case 'spud': {
-      if (f.from === null && f.to === null) return true;
-      const y = spudYear(w);
-      return y !== null && (f.from === null || y >= f.from) && (f.to === null || y <= f.to);
+      if (isEmpty(f)) return true;
+      // A range that can hold no date keeps no well, those with no spud date too (F-499-1-D1-03).
+      if (backwards(f)) return false;
+      const { from, to } = spudRange(f, today);
+      const d = spudDate(w);
+      if (d === null) return !f.noNull;
+      return (from === null || d >= from) && (to === null || d <= to);
     }
     case 'status':
       return f.values.length === 0 || f.values.includes(w.statusClass);
@@ -78,17 +185,20 @@ export function applyFilters(
 ): WellRow[] {
   const live = filters.filter((f) => !isEmpty(f));
   if (live.length === 0) return [...wells];
-  return wells.filter((w) => live.every((f) => passes(f, w)));
+  const today = albertaToday();
+  return wells.filter((w) => live.every((f) => passes(f, w, today)));
 }
 
 export function isEmpty(f: AppliedFilter): boolean {
   if (f.kind === 'limit') return f.parts.length === 0;
-  return f.kind === 'spud' ? f.from === null && f.to === null : f.values.length === 0;
+  return f.kind === 'spud'
+    ? f.preset === null && f.from === null && f.to === null
+    : f.values.length === 0;
 }
 
-/** True when a spud range can hold no year. */
-export const backwards = (f: WellFilter): boolean =>
-  f.kind === 'spud' && f.from !== null && f.to !== null && f.from > f.to;
+/** True when a spud range can hold no date (a preset never is). */
+export const backwards = (f: AppliedFilter): boolean =>
+  f.kind === 'spud' && f.preset === null && f.from !== null && f.to !== null && f.from > f.to;
 
 /** The wells the other filters let through: what a filter's own counts are taken over. */
 export function poolFor(
@@ -108,6 +218,14 @@ export const statusName = (s: St37StatusClass): string => ST37_STATUS_LABELS[s];
 /** The words for an operator value. */
 export const operatorName = (v: string | null): string => v ?? 'No operator named';
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A calendar date in words, "7 Nov 2026". */
+export function dateWords(d: string): string {
+  const [y, m, day] = d.split('-');
+  return `${String(Number(day))} ${MONTHS[Number(m) - 1] ?? ''} ${y ?? ''}`;
+}
+
 function names(f: Exclude<WellFilter, { kind: 'spud' }>): string[] {
   return f.kind === 'status'
     ? ST37_STATUS_CLASSES.filter((s) => f.values.includes(s)).map(statusName)
@@ -117,10 +235,11 @@ function names(f: Exclude<WellFilter, { kind: 'spud' }>): string[] {
 /** A filter's summary on its row (the board's words). */
 export function filterText(f: WellFilter): string {
   if (f.kind === 'spud') {
+    if (f.preset) return SPUD_PRESETS.find((p) => p.key === f.preset)?.name ?? 'Any';
     if (f.from === null && f.to === null) return 'Any';
     if (f.from !== null && f.to !== null)
-      return f.from === f.to ? String(f.from) : `${String(f.from)} to ${String(f.to)}`;
-    return f.from === null ? `Up to ${String(f.to)}` : `${String(f.from)} to now`;
+      return f.from === f.to ? dateWords(f.from) : `${dateWords(f.from)} to ${dateWords(f.to)}`;
+    return f.from === null ? `To ${dateWords(f.to ?? '')}` : `From ${dateWords(f.from)}`;
   }
   const n = names(f);
   if (n.length === 0) return 'Any';
@@ -170,40 +289,19 @@ export function operatorOptions(
   return out;
 }
 
-/** The earliest year offered whatever the view (F-456-6-D1-02). */
-export const FIRST_YEAR = 1900;
-
-/**
- * The years offered, newest first: every year from this one down to 1900, whatever is in view
- * (F-456-6-D1-02), and any year of the wells received or already chosen outside that range.
- */
-export function yearOptions(
-  thisYear: number,
-  wells: readonly WellRow[],
-  chosen: readonly (number | null)[],
-): number[] {
-  const years = new Set<number>();
-  for (let y = thisYear; y >= FIRST_YEAR; y -= 1) years.add(y);
-  for (const w of wells) {
-    const y = spudYear(w);
-    if (y !== null) years.add(y);
-  }
-  for (const c of chosen) if (c !== null) years.add(c);
-  return [...years].sort((a, b) => b - a);
-}
-
-/** How many wells of the pool a spud filter keeps, and how many of the pool have no year. */
+/** How many wells of the pool a spud filter keeps on `today`, and how many have no spud date. */
 export function spudCounts(
-  f: Extract<WellFilter, { kind: 'spud' }>,
+  f: SpudFilter,
   pool: readonly WellRow[],
-): { kept: number; of: number; noYear: number } {
+  today: string,
+): { kept: number; of: number; noDate: number } {
   let kept = 0;
-  let noYear = 0;
+  let noDate = 0;
   for (const w of pool) {
-    if (spudYear(w) === null) noYear += 1;
-    if (passes(f, w)) kept += 1;
+    if (spudDate(w) === null) noDate += 1;
+    if (passes(f, w, today)) kept += 1;
   }
-  return { kept, of: pool.length, noYear };
+  return { kept, of: pool.length, noDate };
 }
 
 /** Replaces the filter of one kind, or adds it; at most one filter of each kind. */
