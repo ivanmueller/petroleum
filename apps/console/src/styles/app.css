@@ -1691,6 +1691,13 @@ p {
   background: var(--selected-row-inner);
 }
 
+/* Inside the selection, the row under the pointer takes the selection's stronger blue, as Figma's
+   layers do, not the grey of a row outside it (F-504). */
+.tree-row.selected-inner:hover,
+.layer-slot.selected .tree-row:not(.selected, .tree-note):hover {
+  background: var(--selected-row);
+}
+
 .eye {
   color: var(--text-quiet);
 }
