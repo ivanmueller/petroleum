@@ -7,9 +7,12 @@ import { day, dayOf } from './format';
 import { MARK_SHAPES } from './marks';
 import type { WellsState } from './useWells';
 
-/** A status's mark as the map draws it (wells/marks.ts), for the legend. */
-export function StatusMark({ status }: { status: St37StatusClass }) {
-  const colour = WELL_STATUS_COLOURS[status];
+/**
+ * A status's mark as the map draws it (wells/marks.ts), for the legend: in its colour, or in a
+ * layer's one colour with its shape kept (F-502-2b).
+ */
+export function StatusMark({ status, colour: one }: { status: St37StatusClass; colour?: string }) {
+  const colour = one ?? WELL_STATUS_COLOURS[status];
   const shape = MARK_SHAPES[status];
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">

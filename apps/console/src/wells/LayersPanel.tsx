@@ -19,7 +19,7 @@ import {
 import { FormationsLegend, FormationsRow, type FormationsLayer } from '../formations/LayerParts';
 import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
-import { WELL_STATUS_COLOURS } from '../styles/tokens';
+import { LAYER_SWATCHES, WELL_STATUS_COLOURS } from '../styles/tokens';
 import type { OilMonth } from './answer';
 import { oilTotal, statusCounts, topOperators } from './counts';
 import { EditLayer, type Page } from './EditLayer';
@@ -38,6 +38,7 @@ import {
 } from './filters';
 import { count, day, month, unit } from './format';
 import { StatusMark, wellsDate } from './legendParts';
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour } from './look';
 import type { LegsSummary, WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
@@ -79,6 +80,23 @@ function Legend({
 }) {
   if (state.phase === 'off') return null;
   const note = waiting(state);
+  // The key keys only what the map draws (F-502-2b-D1-01): the status marks while a drawn section
+  // is coloured by status, and each drawn section in one colour by its own row. The counts by
+  // status are facts, shown whatever the colours.
+  const holesLook = display.holesLook ?? DEFAULT_HOLES_LOOK;
+  const lateralsLook = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
+  const holesByStatus = display.holes && holesLook.colour === 'status';
+  const lateralsByStatus = display.laterals && lateralsLook.colour === 'status';
+  const byStatus = holesByStatus || lateralsByStatus;
+  const ones = [
+    ...(display.holes && holesLook.colour === 'one'
+      ? [{ name: 'Surface holes', swatch: LAYER_SWATCHES[holesLook.one], note: '' }]
+      : []),
+    ...(display.laterals && lateralsLook.colour === 'one'
+      ? [{ name: 'Laterals', swatch: LAYER_SWATCHES[lateralsLook.one], note: ', when zoomed in' }]
+      : []),
+  ];
+  const plannedColour = oneColour(lateralsLook);
   return (
     <>
       <div className="legend-group">
@@ -130,18 +148,43 @@ function Legend({
             The shading is drawn from the wells loaded, not every well in view.
           </p>
         )}
+        {state.phase === 'ready' && ones.length > 0 && (
+          <ul className="legend-rows" aria-label="Colours">
+            {ones.map((o) => (
+              <li key={o.name}>
+                <span
+                  className="one-swatch"
+                  aria-hidden="true"
+                  style={{ background: o.swatch.colour }}
+                />
+                <span>
+                  {o.name}: {o.swatch.name}
+                  {o.note}
+                </span>
+                <span />
+              </li>
+            ))}
+          </ul>
+        )}
+        {state.phase === 'ready' && byStatus && !holesByStatus && (
+          <p className="small quiet">Status colours: the laterals, when zoomed in.</p>
+        )}
         {state.phase === 'ready' && (
           <ul className="legend-rows" aria-label="Wells by status, in view">
             {statusCounts(state.wells).map(({ status, count: n }) => (
               <li key={status}>
-                <StatusMark status={status} />
+                {byStatus ? <StatusMark status={status} /> : <span />}
                 <span>{ST37_STATUS_LABELS[status]}</span>
                 <span className="num quiet">{count(n)}</span>
               </li>
             ))}
             {display.laterals && display.planned && legs && legs.planned > 0 && (
               <li>
-                <span className="planned-swatch" aria-hidden="true" />
+                <span
+                  className="planned-swatch"
+                  aria-hidden="true"
+                  style={plannedColour ? { borderTopColor: plannedColour } : undefined}
+                />
                 <span>Planned line</span>
                 <span className="num quiet">{count(legs.planned)}</span>
               </li>

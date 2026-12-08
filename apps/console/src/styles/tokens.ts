@@ -70,6 +70,15 @@ export const RAW = {
   // The Satellite choice's small picture in the map type menu (the board).
   thumbSatelliteLand: '#56634B',
   thumbSatelliteWater: '#2D4757',
+  // The seven swatches of a layer's "One colour" (F-502-2b; the layer editor's board).
+  swatchBlue: '#2F6FDE',
+  swatchOrange: '#E4572E',
+  // Magenta in Green's place, which was the producing status's own colour (the owner, 2026-12-08).
+  swatchMagenta: '#C2378A',
+  swatchPurple: '#8B5CF6',
+  swatchOchre: '#C98A00',
+  swatchTeal: '#0F8B8D',
+  swatchGraphite: '#2A2A2A',
 } as const;
 
 /**
@@ -265,6 +274,19 @@ export const FORMATION_ZONE_INK: Record<BaseMapKind, string> = {
   light: '#44403c',
   satellite: '#e7e5e4',
 };
+
+/** The swatches of a layer's "One colour" (F-502-2b), in the board's order, named one by one. */
+export const LAYER_SWATCHES = {
+  blue: { name: 'Blue', colour: RAW.swatchBlue },
+  orange: { name: 'Orange', colour: RAW.swatchOrange },
+  magenta: { name: 'Magenta', colour: RAW.swatchMagenta },
+  purple: { name: 'Purple', colour: RAW.swatchPurple },
+  ochre: { name: 'Ochre', colour: RAW.swatchOchre },
+  teal: { name: 'Teal', colour: RAW.swatchTeal },
+  graphite: { name: 'Graphite', colour: RAW.swatchGraphite },
+} as const;
+
+export type SwatchKey = keyof typeof LAYER_SWATCHES;
 
 /** A well mark's two rings: the white ring and the thin black edge outside it. */
 export const WELL_MARK_RINGS = { inner: RAW.grey0, edge: RAW.grey950 } as const;

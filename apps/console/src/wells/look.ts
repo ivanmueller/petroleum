@@ -1,0 +1,82 @@
+// A drawn section's look (F-502-2b; the layer editor's board): what it is coloured by, its size or
+// line width, and its opacity. A setting of the layer, kept with the workspace in this page's memory.
+
+import { LAYER_SWATCHES, type SwatchKey } from '../styles/tokens';
+
+export type ColourBy = 'status' | 'one';
+
+export interface Look {
+  /** Status: each well its status's colour; One colour: every well the swatch's. */
+  colour: ColourBy;
+  /** The swatch of One colour, kept while Status is chosen. */
+  one: SwatchKey;
+  /** The size (a mark's width) or the line width, in pixels, used once Auto is unticked. */
+  size: number;
+  /** Auto: drawn as by default. */
+  auto: boolean;
+  /** In per cent, 10 to 100 on steps of 5. */
+  opacity: number;
+}
+
+/** The range of a size: a surface hole's width, or a lateral's line width. */
+export interface SizeRange {
+  min: number;
+  max: number;
+}
+
+export const HOLE_SIZES: SizeRange = { min: 3, max: 14 };
+export const LINE_WIDTHS: SizeRange = { min: 1, max: 6 };
+
+export const OPACITY_MIN = 10;
+export const OPACITY_STEP = 5;
+
+/** The defaults draw the map as before F-502-2b: by status, Auto, fully opaque. */
+export const DEFAULT_HOLES_LOOK: Look = {
+  colour: 'status',
+  one: 'blue',
+  size: 6,
+  auto: true,
+  opacity: 100,
+};
+export const DEFAULT_LATERALS_LOOK: Look = {
+  colour: 'status',
+  one: 'blue',
+  size: 2,
+  auto: true,
+  opacity: 100,
+};
+
+export const SWATCH_KEYS = Object.keys(LAYER_SWATCHES) as SwatchKey[];
+
+const isSwatch = (v: unknown): v is SwatchKey =>
+  typeof v === 'string' && (SWATCH_KEYS as string[]).includes(v);
+
+const finite = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallback);
+
+/**
+ * The one way a look is made from the controls: the size a whole number within its range, the
+ * opacity within 10 to 100 on steps of 5, the swatch one of the seven. A number that is not one, or
+ * a swatch not among them, takes the default's value, so no value outside can reach the map.
+ */
+export function clampLook(look: Look, range: SizeRange, fallback: Look): Look {
+  const size = Math.round(finite(look.size, fallback.size));
+  const opacity = Math.round(finite(look.opacity, fallback.opacity) / OPACITY_STEP) * OPACITY_STEP;
+  return {
+    colour: look.colour,
+    one: isSwatch(look.one) ? look.one : fallback.one,
+    size: Math.min(range.max, Math.max(range.min, size)),
+    auto: look.auto,
+    opacity: Math.min(100, Math.max(OPACITY_MIN, opacity)),
+  };
+}
+
+export const sameLook = (a: Look, b: Look): boolean =>
+  a.colour === b.colour &&
+  a.one === b.one &&
+  a.size === b.size &&
+  a.auto === b.auto &&
+  a.opacity === b.opacity;
+
+/** The swatch's colour when the look is One colour, else null (by status). */
+export const oneColour = (look: Look): string | null =>
+  look.colour === 'one' ? LAYER_SWATCHES[look.one].colour : null;

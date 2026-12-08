@@ -16,6 +16,7 @@ import {
 } from '../layers/column';
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, sameLook, type Look } from '../wells/look';
 import type { PickedWell } from '../wells/WellPanel';
 
 /** A workspace's layers: what Save keeps, and what a change of marks as not saved. */
@@ -30,6 +31,9 @@ export interface WorkspaceLayers {
   wellsPlanned: boolean;
   /** The shading when zoomed out (F-475-4), whatever else is drawn. */
   wellsShade: boolean;
+  /** The surface holes' and the laterals' colour, size and opacity (F-502-2b). */
+  wellsHolesLook: Look;
+  wellsLateralsLook: Look;
   pipesOn: boolean;
   salesOn: boolean;
   /** The Formations layer (F-475-5a): its switch, the formations on (keys, in the catalogue's order) and its zones. */
@@ -82,6 +86,8 @@ const NEW_LAYERS: WorkspaceLayers = {
   wellsLaterals: false,
   wellsPlanned: true,
   wellsShade: true,
+  wellsHolesLook: DEFAULT_HOLES_LOOK,
+  wellsLateralsLook: DEFAULT_LATERALS_LOOK,
   pipesOn: false,
   salesOn: false,
   formsOn: false,
@@ -146,6 +152,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.wellsLaterals === b.wellsLaterals &&
     a.wellsPlanned === b.wellsPlanned &&
     a.wellsShade === b.wellsShade &&
+    sameLook(a.wellsHolesLook, b.wellsHolesLook) &&
+    sameLook(a.wellsLateralsLook, b.wellsLateralsLook) &&
     a.pipesOn === b.pipesOn &&
     a.salesOn === b.salesOn &&
     a.formsOn === b.formsOn &&
@@ -182,6 +190,8 @@ function startingSettings(key: LayerKey): Partial<WorkspaceLayers> {
         wellsLaterals: n.wellsLaterals,
         wellsPlanned: n.wellsPlanned,
         wellsShade: n.wellsShade,
+        wellsHolesLook: n.wellsHolesLook,
+        wellsLateralsLook: n.wellsLateralsLook,
       };
     case 'forms':
       return {

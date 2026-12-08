@@ -2,7 +2,7 @@
 // and operator. Every count is taken over the wells of the answer held, and withheld while there
 // is none (F-456-6-D1-03); the filters stay editable all the same. Nothing here asks for anything.
 
-import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS, type St37StatusClass } from '@grain/domain';
+import type { St37StatusClass } from '@grain/domain';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { WellRow } from './answer';
@@ -36,9 +36,10 @@ import {
 import type { LimitFilter } from '../formations/limit';
 import { count } from './format';
 import { StatusMark, wellsDate } from './legendParts';
-import { statusCounts } from './counts';
 import type { WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, HOLE_SIZES, LINE_WIDTHS } from './look';
+import { LookSettings, colourName } from './LookSettings';
 
 /** A page of the editor: the layer's, the list of fields to filter by, or a filter's own. */
 export type Page = 'layer' | 'add' | FilterKind;
@@ -89,6 +90,8 @@ export function EditLayer({
   onDisplay: (next: WellsDisplay) => void;
 }) {
   const [page, setPage] = useState<Page>(startPage);
+  const holesLook = display.holesLook ?? DEFAULT_HOLES_LOOK;
+  const lateralsLook = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
   // The sections' folds, the editor's own (F-502-2a): open as on the board.
   const [open, setOpen] = useState({ holes: true, laterals: true, zoom: false });
   const heading = useRef<HTMLHeadingElement>(null);
@@ -182,7 +185,7 @@ export function EditLayer({
           <>
             <Section
               title="Surface holes"
-              hint={display.holes ? 'Status' : 'Hidden'}
+              hint={display.holes ? colourName(holesLook.colour) : 'Hidden'}
               open={open.holes}
               onFold={() => {
                 setOpen({ ...open, holes: !open.holes });
@@ -193,11 +196,22 @@ export function EditLayer({
                 onDisplay({ ...display, holes: !display.holes });
               }}
             >
-              <ColourByStatus label="Surface holes" wells={shownWells} status={status} />
+              <LookSettings
+                title="Surface holes"
+                look={holesLook}
+                fallback={DEFAULT_HOLES_LOOK}
+                range={HOLE_SIZES}
+                sizeName="Size"
+                wells={shownWells}
+                status={status}
+                onLook={(next) => {
+                  onDisplay({ ...display, holesLook: next });
+                }}
+              />
             </Section>
             <Section
               title="Laterals"
-              hint={display.laterals ? 'Status' : 'Hidden'}
+              hint={display.laterals ? colourName(lateralsLook.colour) : 'Hidden'}
               open={open.laterals}
               onFold={() => {
                 setOpen({ ...open, laterals: !open.laterals });
@@ -208,7 +222,17 @@ export function EditLayer({
                 onDisplay({ ...display, laterals: !display.laterals });
               }}
             >
-              <ColourByStatus label="Laterals" wells={null} status={null} keyOnly />
+              <LookSettings
+                title="Laterals"
+                look={lateralsLook}
+                fallback={DEFAULT_LATERALS_LOOK}
+                range={LINE_WIDTHS}
+                sizeName="Line width"
+                keyOnly
+                onLook={(next) => {
+                  onDisplay({ ...display, lateralsLook: next });
+                }}
+              />
               <label className="fly-check sec-check">
                 <input
                   type="checkbox"
@@ -395,53 +419,6 @@ function Section({
         <div className="sec-body" id={body}>
           {children}
         </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * "Colour by": Status, the only choice until F-502-2b, and, where `wells` is given, its key: each
- * of the seven statuses with its mark and its count among the wells in view the filters let through,
- * the legend's figures. `status` is the editor's line when there are no counts or not all of them.
- */
-function ColourByStatus({
-  label,
-  wells,
-  status,
-  keyOnly = false,
-}: {
-  /** The section it keys, which names its list. */
-  label: string;
-  /**
-   * The statuses' colours and names alone, no figures: a well counted may have no line to draw, so
-   * the Laterals key counts nothing (F-502-2a-R2-01).
-   */
-  keyOnly?: boolean;
-  wells: readonly WellRow[] | null;
-  status: string | null;
-}) {
-  const counts = wells ? new Map(statusCounts(wells).map((c) => [c.status, c.count])) : null;
-  return (
-    <div className="sec-setting">
-      <span className="small quiet">Colour by</span>
-      <span>Status</span>
-      {(keyOnly || wells !== null || status !== null) && (
-        <>
-          <ul className="legend-rows" aria-label={`${label}: wells by status, in view`}>
-            {ST37_STATUS_CLASSES.map((s) => (
-              <li key={s}>
-                <StatusMark status={s} />
-                <span>{ST37_STATUS_LABELS[s]}</span>
-                {!keyOnly && (
-                  <span className="num quiet">{counts ? count(counts.get(s) ?? 0) : ''}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-          {status && <span className="small quiet">{status}</span>}
-          <span className="small quiet">The status colours keep their meaning on every layer.</span>
-        </>
       )}
     </div>
   );

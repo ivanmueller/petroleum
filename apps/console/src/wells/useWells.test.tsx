@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type { Box, WellRow, WellsAnswer, WellsSource } from './answer';
-import type { WellFilter } from './filters';
+import type { AppliedFilter, WellFilter } from './filters';
 import { MADE_UP_SOURCE_META } from './madeUp';
 import {
   WELLS_LAYER,
@@ -468,6 +468,39 @@ describe('how the wells are drawn (F-475-3)', () => {
       backdrop: 'satellite',
     });
     expect(host.others.get('wells-shade')?.features).toHaveLength(2);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('a look’s change sets its paint alone, drawing no wells again (F-502-2b)', async () => {
+    const host = new FakeHost();
+    const { source, asked } = heldSource();
+    const base: WellsDisplay = { holes: true, laterals: false, planned: true, shade: true };
+    // The same filters from render to render, as the workspace's are (memoized).
+    const none: AppliedFilter[] = [];
+    const { rerender } = renderHook(
+      ({ display }: { display: WellsDisplay }) => useWells(host, source, true, none, null, display),
+      { initialProps: { display: base } },
+    );
+    asked[0]?.resolve(answer([well('a'), well('b')]));
+    await flush();
+    const data = host.data;
+    expect(host.size).toBe(1);
+    const look = {
+      colour: 'one' as const,
+      one: 'teal' as const,
+      size: 13,
+      auto: false,
+      opacity: 50,
+    };
+    rerender({ display: { ...base, holesLook: look } });
+    expect(host.data).toBe(data);
+    expect(host.size).toBe(1);
+    expect(host.images.has('well-producing-teal')).toBe(true);
+    // A change of the way still draws the wells again, the look kept.
+    rerender({ display: { ...base, shade: false, holesLook: look } });
+    expect(host.data).not.toBe(data);
+    expect(host.drawn()).toBe(2);
+    expect(host.size).toBe(1);
     expect(asked).toHaveLength(1);
   });
 

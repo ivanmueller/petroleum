@@ -1,5 +1,6 @@
 // The open workspaces (F-456-14): pure state, no records at all.
 
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK } from '../wells/look';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -227,6 +228,8 @@ describe('removing a layer (F-496)', () => {
       filters: [{ kind: 'operator', values: ['Made-up Energy'] }] as never,
       wellsLaterals: true,
       wellsShade: false,
+      wellsHolesLook: { ...DEFAULT_HOLES_LOOK, colour: 'one', one: 'teal' },
+      wellsLateralsLook: { ...DEFAULT_LATERALS_LOOK, auto: false, size: 5, opacity: 40 },
     }));
     s = saveWorkspace(s);
     s = removeLayers(s, ['wells']);
@@ -240,13 +243,15 @@ describe('removing a layer (F-496)', () => {
       formsOn: true,
       saved: false,
     });
-    // Added back, it starts fresh (the owner, 2026-12-08).
+    // Added back, it starts fresh (the owner, 2026-12-08), its looks too (F-502-2b-D1-03).
     s = addLayer(s, 'wells');
     expect(activeOf(s)).toMatchObject({
       wellsOn: true,
       filters: [],
       wellsHoles: true,
       wellsLaterals: false,
+      wellsHolesLook: DEFAULT_HOLES_LOOK,
+      wellsLateralsLook: DEFAULT_LATERALS_LOOK,
     });
   });
 

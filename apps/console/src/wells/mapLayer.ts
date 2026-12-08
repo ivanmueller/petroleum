@@ -8,9 +8,11 @@ import { ST37_STATUS_CLASSES } from '@grain/domain';
 import type { WellRow } from './answer';
 import { SHADE_ALPHA, WELL_LEG_COLOURS, WELL_STATUS_COLOURS, shadeRgba } from '../styles/tokens';
 import { legFeatures } from './legs';
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour, type Look } from './look';
 import {
   MARK_PIXEL_RATIO,
   MARKS,
+  drawMark,
   SQUARE,
   SQUARE_IMAGE_ID,
   markImageId,
@@ -137,7 +139,18 @@ export interface WellsDisplay {
   planned: boolean;
   /** The shading when zoomed out (F-475-4), whatever else is on. */
   shade: boolean;
+  /** The surface holes' colour, size and opacity (F-502-2b); the default's when not given. */
+  holesLook?: Look;
+  /** The laterals' colour, line width and opacity (F-502-2b); the default's when not given. */
+  lateralsLook?: Look;
 }
+
+/** Whether two displays draw the same features: everything but the looks (F-502-2b). */
+export const sameWays = (a: WellsDisplay, b: WellsDisplay): boolean =>
+  a.holes === b.holes &&
+  a.laterals === b.laterals &&
+  a.planned === b.planned &&
+  a.shade === b.shade;
 
 export const DEFAULT_DISPLAY: WellsDisplay = {
   holes: true,
@@ -228,6 +241,10 @@ export function iconSize(picked: string | null): unknown {
 const isPicked = (picked: string | null): unknown =>
   picked === null ? false : ['==', ['get', 'uwi'], picked];
 
+/** A value for every well, the picked well's apart where one is picked. */
+const pickedOr = (picked: string | null, big: unknown, normal: unknown): unknown =>
+  picked === null || big === normal ? normal : ['case', isPicked(picked), big, normal];
+
 const statusColour = [
   'match',
   ['get', 'status'],
@@ -250,14 +267,19 @@ function ramp(picked: string | null, stops: [number, number, number][]): unknown
   ];
 }
 
-const fade = (top: number): unknown => [
+/**
+ * Fading in from DETAIL_GONE to `top` at DETAIL_FULL; `top` times the look's opacity `k` for every
+ * well but the picked one (F-502-2b). The opacity is multiplied into the stops: Mapbox takes the
+ * zoom only as the input of a top-level interpolation, never inside a product.
+ */
+const fade = (top: number, k = 1, picked: string | null = null): unknown => [
   'interpolate',
   ['linear'],
   ['zoom'],
   DETAIL_GONE,
   0,
   DETAIL_FULL,
-  top,
+  k === 1 ? top : pickedOr(picked, top, top * k),
 ];
 
 const role = (r: string): unknown => ['==', ['get', 'role'], r];
@@ -274,17 +296,34 @@ export function setLit(map: WellsMap, uwi: string | null): void {
   map.setFilter(HOVER_SURFACE, uwi === null ? NONE_LIT : lit('surface', uwi));
 }
 
-/** The opacity of a mark: 1 always, or, under the shading, 0 up to DETAIL_GONE rising to 1 at
- * DETAIL_FULL, but 1 at every zoom for a pending well and the picked well. */
-function markOpacity(shade: boolean, picked: string | null): unknown {
-  if (!shade) return 1;
-  const keep = [
+/**
+ * The opacity of a mark: the look's `k` always, or, under the shading, 0 up to DETAIL_GONE rising
+ * to `k` at DETAIL_FULL, but `k` at every zoom for a pending well. The picked well is at 1 at every
+ * zoom, whatever the look's opacity (F-502-2b): it is the one whose panel is open.
+ */
+export function markOpacity(shade: boolean, picked: string | null, k = 1): unknown {
+  if (!shade) return pickedOr(picked, 1, k);
+  const pending = [
     'any',
     ['==', ['get', 'status'], 'licensed'],
     ['==', ['get', 'status'], 'drilling'],
-    isPicked(picked),
   ];
-  return ['interpolate', ['linear'], ['zoom'], DETAIL_GONE, ['case', keep, 1, 0], DETAIL_FULL, 1];
+  // At full opacity the picked well and a pending well are one case, as before F-502-2b.
+  const low =
+    picked === null
+      ? ['case', pending, k, 0]
+      : k === 1
+        ? ['case', ['any', ...pending.slice(1), isPicked(picked)], 1, 0]
+        : ['case', isPicked(picked), 1, pending, k, 0];
+  return [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    DETAIL_GONE,
+    low,
+    DETAIL_FULL,
+    pickedOr(picked, 1, k),
+  ];
 }
 
 /** The board's five steps of strength, as the heatmap's density meets them. */
@@ -331,6 +370,88 @@ const SURFACE_RADIUS: [number, number, number][] = [
   [13, 7, 9],
 ];
 
+/** A mark's visible width in its 18 px image: its outer disc, the black edge's 6.5 radius. */
+export const MARK_DISC = 13;
+
+const colourOf = (look: Look): unknown => oneColour(look) ?? statusColour;
+
+/** Each status's mark: in its own colour, or its shape in the look's one colour (F-502-2b). */
+function markImage(look: Look): unknown {
+  const swatch = look.colour === 'one' ? look.one : null;
+  return [
+    'match',
+    ['get', 'status'],
+    ...ST37_STATUS_CLASSES.flatMap((s) => [s, markImageId(s, swatch)]),
+    '',
+  ];
+}
+
+/** The marks of a one colour, added on first use (and again after a change of map type). */
+function addMarkImages(map: WellsMap, look: Look): void {
+  const colour = oneColour(look);
+  if (colour === null) return;
+  for (const status of ST37_STATUS_CLASSES) {
+    const id = markImageId(status, look.one);
+    if (!map.hasImage(id))
+      map.addImage(id, drawMark(status, colour), { pixelRatio: MARK_PIXEL_RATIO });
+  }
+}
+
+/** A mark's scale: Auto, as drawn by default; or the look's width over the mark's disc. */
+export function markSize(look: Look, picked: string | null): unknown {
+  if (look.auto) return iconSize(picked);
+  const n = look.size / MARK_DISC;
+  return pickedOr(picked, n * PICKED_SIZE, n);
+}
+
+/** A surface hole's circle's white edge, drawn outside its radius. */
+const SURFACE_EDGE = 1.4;
+
+/**
+ * A surface hole's circle (laterals on): Auto, the ramp; or the radius whose outside width, its
+ * edge included, is the look's width, as a mark's (F-502-2b-D1-04).
+ */
+function surfaceRadius(look: Look, picked: string | null): unknown {
+  if (look.auto) return ramp(picked, SURFACE_RADIUS);
+  const r = (width: number) => Math.max(0, width / 2 - SURFACE_EDGE);
+  return pickedOr(picked, r(look.size * PICKED_SIZE), r(look.size));
+}
+
+/** A lateral's line width: Auto, the ramp; or the look's width. */
+function lineWidth(look: Look, picked: string | null, stops: [number, number, number][]): unknown {
+  return look.auto ? ramp(picked, stops) : pickedOr(picked, look.size * PICKED_SIZE, look.size);
+}
+
+/**
+ * Sets the wells' look (F-502-2b): colours, sizes, line widths and opacities, and the marks a one
+ * colour needs. No data is set: a look's change is drawn without the wells again. Before the first
+ * draw, there is nothing to set.
+ */
+export function paintLook(map: WellsMap, display: WellsDisplay, picked: string | null): void {
+  if (!map.getLayer(WELLS_LAYER) || !map.getLayer(LEGS_SURFACE)) return;
+  const holes = display.holesLook ?? DEFAULT_HOLES_LOOK;
+  const lat = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
+  addMarkImages(map, holes);
+  map.setLayoutProperty(WELLS_LAYER, 'icon-image', markImage(holes));
+  map.setLayoutProperty(WELLS_LAYER, 'icon-size', markSize(holes, picked));
+  const opacity = markOpacity(display.shade, picked, holes.opacity / 100);
+  map.setPaintProperty(WELLS_LAYER, 'icon-opacity', opacity);
+  map.setPaintProperty(LEGS_SURFACE, 'circle-opacity', opacity);
+  map.setPaintProperty(LEGS_SURFACE, 'circle-stroke-opacity', opacity);
+  map.setPaintProperty(LEGS_SURFACE, 'circle-color', colourOf(holes));
+  map.setPaintProperty(LEGS_SURFACE, 'circle-radius', surfaceRadius(holes, picked));
+  const k = lat.opacity / 100;
+  map.setPaintProperty(LEGS_LINE, 'line-color', colourOf(lat));
+  map.setPaintProperty(LEGS_LINE, 'line-width', lineWidth(lat, picked, LINE_WIDTH));
+  map.setPaintProperty(LEGS_LINE, 'line-opacity', fade(0.9, k, picked));
+  map.setPaintProperty(LEGS_PLANNED, 'line-color', colourOf(lat));
+  map.setPaintProperty(LEGS_PLANNED, 'line-width', lineWidth(lat, picked, PLANNED_WIDTH));
+  map.setPaintProperty(LEGS_PLANNED, 'line-opacity', fade(1, k, picked));
+  map.setPaintProperty(LEGS_BOTTOM, 'circle-color', colourOf(lat));
+  map.setPaintProperty(LEGS_BOTTOM, 'circle-radius', ramp(picked, BOTTOM_RADIUS));
+  map.setPaintProperty(LEGS_BOTTOM, 'circle-opacity', fade(1, k, picked));
+}
+
 function addLegLayers(map: WellsMap, picked: string | null): void {
   const line = (id: string, r: string, dash: boolean) => {
     if (map.getLayer(id)) return;
@@ -376,7 +497,7 @@ function addLegLayers(map: WellsMap, picked: string | null): void {
         'circle-color': statusColour,
         'circle-radius': ramp(picked, SURFACE_RADIUS),
         'circle-stroke-color': WELL_LEG_COLOURS.edge,
-        'circle-stroke-width': 1.4,
+        'circle-stroke-width': SURFACE_EDGE,
       },
     });
   // The lit leg, over everything else of the wells, shown from zoom 8 and never a hit.
@@ -509,7 +630,6 @@ export function drawWells(
         'icon-ignore-placement': true,
       },
     });
-  else map.setLayoutProperty(WELLS_LAYER, 'icon-size', iconSize(picked));
   addLegLayers(map, picked);
   for (const id of [LEGS_LINE, LEGS_PLANNED, LEGS_BOTTOM])
     map.setLayoutProperty(id, 'visibility', legs ? 'visible' : 'none');
@@ -520,15 +640,8 @@ export function drawWells(
   map.setLayoutProperty(WELLS_LAYER, 'visibility', !legs && display.holes ? 'visible' : 'none');
   map.setLayoutProperty(SHADE_LAYER, 'visibility', display.shade ? 'visible' : 'none');
   map.setPaintProperty(SHADE_LAYER, 'heatmap-color', heatColour(backdrop));
-  const opacity = markOpacity(display.shade, picked);
-  map.setPaintProperty(WELLS_LAYER, 'icon-opacity', opacity);
-  map.setPaintProperty(LEGS_SURFACE, 'circle-opacity', opacity);
-  map.setPaintProperty(LEGS_SURFACE, 'circle-stroke-opacity', opacity);
   drawn.set(map, { shade: display.shade, picked });
-  map.setPaintProperty(LEGS_LINE, 'line-width', ramp(picked, LINE_WIDTH));
-  map.setPaintProperty(LEGS_PLANNED, 'line-width', ramp(picked, PLANNED_WIDTH));
-  map.setPaintProperty(LEGS_BOTTOM, 'circle-radius', ramp(picked, BOTTOM_RADIUS));
-  map.setPaintProperty(LEGS_SURFACE, 'circle-radius', ramp(picked, SURFACE_RADIUS));
+  paintLook(map, display, picked);
   setLit(map, null);
   return built ? { paths: built.paths, planned: built.planned, omitted: built.omitted } : NO_LEGS;
 }

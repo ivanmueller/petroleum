@@ -7,7 +7,7 @@
 import { ST37_STATUS_CLASSES, type St37StatusClass } from '@grain/domain';
 
 import { parseHex, type Srgb } from '../styles/colour';
-import { WELL_MARK_RINGS, WELL_STATUS_COLOURS } from '../styles/tokens';
+import { WELL_MARK_RINGS, WELL_STATUS_COLOURS, type SwatchKey } from '../styles/tokens';
 
 export const MARK_SIZE = 18;
 /** Drawn at twice the size, for sharp marks on high-density screens. */
@@ -25,7 +25,8 @@ export const MARK_SHAPES: Record<St37StatusClass, MarkShape> = {
   licensed: 'ring',
 };
 
-export const markImageId = (status: St37StatusClass) => `well-${status}`;
+export const markImageId = (status: St37StatusClass, swatch: SwatchKey | null = null) =>
+  swatch === null ? `well-${status}` : `well-${status}-${swatch}`;
 
 /** The distance from a point to the segment a-b. */
 function toSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
@@ -60,9 +61,15 @@ export interface MarkImage {
   data: Uint8ClampedArray;
 }
 
-/** One status's mark as RGBA pixels, each pixel the average of 4 × 4 samples (smooth edges). */
-export function drawMark(status: St37StatusClass): MarkImage {
-  const colour = parseHex(WELL_STATUS_COLOURS[status]);
+/**
+ * One status's mark as RGBA pixels, each pixel the average of 4 × 4 samples (smooth edges): in its
+ * status's colour, or in a layer's one colour, its shape kept (F-502-2b).
+ */
+export function drawMark(
+  status: St37StatusClass,
+  hex: string = WELL_STATUS_COLOURS[status],
+): MarkImage {
+  const colour = parseHex(hex);
   const inner = parseHex(WELL_MARK_RINGS.inner);
   const edge = parseHex(WELL_MARK_RINGS.edge);
   const shape = MARK_SHAPES[status];

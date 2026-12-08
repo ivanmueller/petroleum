@@ -31,6 +31,8 @@ import {
   DEFAULT_DISPLAY,
   type Backdrop,
   drawWells,
+  paintLook,
+  sameWays,
   type LayerHost,
   type LegsSummary,
   type WellsDisplay,
@@ -94,12 +96,21 @@ export function useWells(
   const displayRef = useRef(display);
   const backdropRef = useRef(backdrop);
   useEffect(() => {
+    // Only a look changed (a slider's step, a colour): its paint alone, no wells drawn again
+    // (F-502-2b). Anything else draws them in full.
+    const lookOnly =
+      filtersRef.current === filters &&
+      pickedRef.current === picked &&
+      backdropRef.current === backdrop &&
+      sameWays(displayRef.current, display);
     filtersRef.current = filters;
     pickedRef.current = picked;
     displayRef.current = display;
     backdropRef.current = backdrop;
-    repaint.current?.();
-  }, [filters, picked, display, backdrop]);
+    if (lookOnly && repaint.current) {
+      if (host?.isStyled()) paintLook(host.gl, display, picked);
+    } else repaint.current?.();
+  }, [host, filters, picked, display, backdrop]);
 
   useEffect(() => {
     if (!on) {
