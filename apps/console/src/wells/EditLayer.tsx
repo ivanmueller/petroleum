@@ -205,7 +205,7 @@ export function EditLayer({
                 onDisplay({ ...display, laterals: !display.laterals });
               }}
             >
-              <ColourByStatus label="Laterals" wells={shownWells} status={status} />
+              <ColourByStatus label="Laterals" wells={null} status={null} keyOnly />
               <label className="fly-check sec-check">
                 <input
                   type="checkbox"
@@ -406,9 +406,15 @@ function ColourByStatus({
   label,
   wells,
   status,
+  keyOnly = false,
 }: {
   /** The section it keys, which names its list. */
   label: string;
+  /**
+   * The statuses' colours and names alone, no figures: a well counted may have no line to draw, so
+   * the Laterals key counts nothing (F-502-2a-R2-01).
+   */
+  keyOnly?: boolean;
   wells: readonly WellRow[] | null;
   status: string | null;
 }) {
@@ -417,14 +423,16 @@ function ColourByStatus({
     <div className="sec-setting">
       <span className="small quiet">Colour by</span>
       <span>Status</span>
-      {(wells !== null || status !== null) && (
+      {(keyOnly || wells !== null || status !== null) && (
         <>
           <ul className="legend-rows" aria-label={`${label}: wells by status, in view`}>
             {ST37_STATUS_CLASSES.map((s) => (
               <li key={s}>
                 <StatusMark status={s} />
                 <span>{ST37_STATUS_LABELS[s]}</span>
-                <span className="num quiet">{counts ? count(counts.get(s) ?? 0) : ''}</span>
+                {!keyOnly && (
+                  <span className="num quiet">{counts ? count(counts.get(s) ?? 0) : ''}</span>
+                )}
               </li>
             ))}
           </ul>
