@@ -5,7 +5,7 @@
 
 import type { FormsLimit } from '../formations/limit';
 import { NO_LIMIT } from '../formations/limit';
-import { NEW_COLUMN, type Column } from '../layers/column';
+import { NEW_COLUMN, addToColumn, inColumn, type Column, type LayerKey } from '../layers/column';
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
 import type { ShowAs } from '../wells/mapLayer';
@@ -63,7 +63,7 @@ function open(next: number, layers: WorkspaceLayers): OpenWorkspace {
 }
 
 /**
- * A new workspace, the page's first included (F-468; the owner, 2026-12-05): every layer off, no
+ * A new workspace, the page's first included (F-468; the owner, 2026-12-05): every layer off and none in the column (F-481-1), no
  * filters, nothing picked. The Township grid is not a layer but a map setting (Workspace.tsx).
  */
 const NEW_LAYERS: WorkspaceLayers = {
@@ -81,9 +81,17 @@ const NEW_LAYERS: WorkspaceLayers = {
   column: NEW_COLUMN,
 };
 
+/**
+ * The layers a new workspace starts with: none (F-481-1). Only the tests give the column rows, to
+ * try the rows of a layer with no step of adding it; each layer is off either way.
+ */
+function newLayers(column: Column): WorkspaceLayers {
+  return column === NEW_COLUMN ? NEW_LAYERS : { ...NEW_LAYERS, column };
+}
+
 /** The page's start: one untitled, empty workspace. */
-export function initialWorkspaces(): Workspaces {
-  const first = open(1, NEW_LAYERS);
+export function initialWorkspaces(column: Column = NEW_COLUMN): Workspaces {
+  const first = open(1, newLayers(column));
   return { list: [first], active: first.id, next: 2, savedOnce: false };
 }
 
@@ -94,8 +102,8 @@ export function activeOf(s: Workspaces): OpenWorkspace {
   return found;
 }
 
-export function addWorkspace(s: Workspaces): Workspaces {
-  const w = open(s.next, NEW_LAYERS);
+export function addWorkspace(s: Workspaces, column: Column = NEW_COLUMN): Workspaces {
+  const w = open(s.next, newLayers(column));
   return { ...s, list: [...s.list, w], active: w.id, next: s.next + 1 };
 }
 
@@ -107,12 +115,12 @@ export function selectWorkspace(s: Workspaces, id: string): Workspaces {
  * Closes a workspace, as the board: the one before it takes over when it was in force; the last one
  * closed is replaced by a new one. A workspace not open changes nothing.
  */
-export function closeWorkspace(s: Workspaces, id: string): Workspaces {
+export function closeWorkspace(s: Workspaces, id: string, column: Column = NEW_COLUMN): Workspaces {
   const at = s.list.findIndex((w) => w.id === id);
   if (at < 0) return s;
   const rest = s.list.filter((w) => w.id !== id);
   if (rest.length === 0) {
-    const w = open(s.next, NEW_LAYERS);
+    const w = open(s.next, newLayers(column));
     return { ...s, list: [w], active: w.id, next: s.next + 1 };
   }
   if (s.active !== id) return { ...s, list: rest };
@@ -149,6 +157,43 @@ export function editLayers(
     ...s,
     list: s.list.map((x) => (x.id === w.id ? { ...next, saved: false } : x)),
   };
+}
+
+/** Each layer's settings as it starts, taken from a new workspace's so the two cannot differ. */
+function startingSettings(key: LayerKey): Partial<WorkspaceLayers> {
+  const n = NEW_LAYERS;
+  switch (key) {
+    case 'wells':
+      return {
+        wellsOn: true,
+        filters: n.filters,
+        wellsShowAs: n.wellsShowAs,
+        wellsPlanned: n.wellsPlanned,
+        wellsShade: n.wellsShade,
+      };
+    case 'forms':
+      return {
+        formsOn: true,
+        formsShown: n.formsShown,
+        formsZones: n.formsZones,
+        formsLimit: n.formsLimit,
+      };
+    case 'pipes':
+      return { pipesOn: true };
+    case 'sales':
+      return { salesOn: true };
+  }
+}
+
+/**
+ * "Add a layer" (F-481-1): the layer put at the top of the column of the workspace in force, on,
+ * with its starting settings, in one change, so it is never in the column without its settings nor
+ * drawn without its row. A layer in the column already changes nothing: a second copy is not built
+ * (F-497).
+ */
+export function addLayer(s: Workspaces, key: LayerKey): Workspaces {
+  if (inColumn(activeOf(s).column, key)) return s;
+  return editLayers(s, (w) => ({ ...startingSettings(key), column: addToColumn(w.column, key) }));
 }
 
 /** What is picked in the workspace in force: kept with it, its saved state untouched. */

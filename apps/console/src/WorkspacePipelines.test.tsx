@@ -14,6 +14,7 @@ import { ME } from './test/fakeAuth';
 import { WELLS_LAYER } from './wells/mapLayer';
 import { MADE_UP_WELLS } from './wells/madeUp';
 import { ONE_PANEL, Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const host = { current: new FakeHost() };
 
@@ -51,7 +52,14 @@ afterEach(() => {
 });
 
 const show = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+  render(
+    <Workspace
+      startColumn={FOUR_ROWS}
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken="pk.made-up"
+    />,
+  );
 };
 
 /** Switches the layer on and waits for its lines; gives the first line drawn. */

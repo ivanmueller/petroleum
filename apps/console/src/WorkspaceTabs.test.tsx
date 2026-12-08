@@ -11,6 +11,7 @@ import { ME } from './test/fakeAuth';
 import type { ProductionSource } from './wells/production';
 import { ONE_PANEL, Workspace } from './Workspace';
 import { SAVED_IN_PAGE_NOTE } from './workspaces/workspaces';
+import { FOUR_ROWS } from './test/rows';
 
 const me = parseMe(ME('a'));
 if (!me) throw new Error('the made-up account does not parse');
@@ -49,6 +50,7 @@ afterEach(() => {
 const show = (production?: ProductionSource) => {
   render(
     <Workspace
+      startColumn={FOUR_ROWS}
       me={me}
       onSignOut={() => undefined}
       mapboxToken={null}

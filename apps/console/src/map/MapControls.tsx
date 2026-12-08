@@ -37,7 +37,10 @@ export function MapToolbar({
   tableButton,
   onTable,
   onNotBuilt,
+  onAddLayer,
 }: {
+  /** Opens "Add a layer" beside the layers column (F-481-1; the board). */
+  onAddLayer?: (() => void) | undefined;
   kind: BaseMapKind;
   onKind: (kind: BaseMapKind) => void;
   grid: GridSettingProps;
@@ -118,7 +121,8 @@ export function MapToolbar({
           aria-label="Add a layer"
           title="Add a layer"
           onClick={() => {
-            onNotBuilt('Layers are not built yet.');
+            if (onAddLayer) onAddLayer();
+            else onNotBuilt('Layers are not built yet.');
           }}
         >
           <Icon d={PATHS.addLayer} />

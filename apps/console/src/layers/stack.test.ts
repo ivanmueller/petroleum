@@ -1,6 +1,9 @@
+import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { keepOrder, restack, wanted, type StackMap } from './stack';
+import { FakeHost } from '../pipelines/testHost';
+import type { LayerKey } from './column';
+import { keepOrder, restack, useLayerOrder, wanted, type StackMap } from './stack';
 
 /** A stand-in for the map's style: its layers' ids, bottom first. */
 class FakeStack implements StackMap {
@@ -92,5 +95,23 @@ describe('the map draws the layers in the column’s order (F-491-2)', () => {
     apply();
     expect(map.ids).toEqual([...BASE, 'pipelines-lines', 'land-sales-fill']);
     expect(map.moves).toBe(2);
+  });
+});
+
+describe('an empty column orders nothing (F-481-1-D1-01)', () => {
+  it('loads a styled map with no layers in the column, then stacks the first layer added', () => {
+    const host = new FakeHost();
+    host.gl.addLayer({ id: 'land' });
+    const { rerender } = renderHook(
+      ({ order }) => {
+        useLayerOrder(host, order);
+      },
+      { initialProps: { order: [] as LayerKey[] } },
+    );
+    expect(host.order).toEqual(['land']);
+    host.gl.addLayer({ id: 'pipelines-lines' });
+    host.gl.addLayer({ id: 'wells-points' }, 'pipelines-lines');
+    rerender({ order: ['pipes', 'wells'] });
+    expect(host.order).toEqual(['land', 'wells-points', 'pipelines-lines']);
   });
 });

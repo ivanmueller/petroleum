@@ -28,7 +28,16 @@ import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
 import { buildLimit } from './formations/limit';
-import { groupOf, hiddenByGroup, layerOrder, type LayerKey } from './layers/column';
+import {
+  addToColumn,
+  groupOf,
+  hiddenByGroup,
+  inColumn,
+  layerOrder,
+  NEW_COLUMN,
+  type Column,
+  type LayerKey,
+} from './layers/column';
 import { coveredAbove } from './layers/pick';
 import type { LayerEvent, LayerHost } from './wells/mapLayer';
 import { useLayerOrder } from './layers/stack';
@@ -40,6 +49,7 @@ import { madeUpProductionSource, type ProductionSource } from './wells/productio
 import { useWells } from './wells/useWells';
 import {
   activeOf,
+  addLayer,
   addWorkspace,
   closeWorkspace,
   editLayers,
@@ -120,7 +130,13 @@ export function Workspace({
   landSalesSource = LAND_SALES,
   gridSource = GRID,
   formationsSource = FORMATIONS,
+  startColumn = NEW_COLUMN,
 }: {
+  /**
+   * The column a new workspace starts with: empty (F-481-1). Tests give it rows, each layer off, to
+   * try a layer's row without adding it first.
+   */
+  startColumn?: Column;
   me: Me;
   onSignOut: () => void;
   mapboxToken?: string | null;
@@ -160,7 +176,7 @@ export function Workspace({
   // The open workspaces and their tabs (F3; F-456-14): this page's memory only, never stored or
   // sent. Each holds its own layers and filters and its own pick; only the one in force reaches the
   // layers below, so a workspace not in force asks for nothing and holds no answer.
-  const [spaces, setSpaces] = useState<Workspaces>(initialWorkspaces);
+  const [spaces, setSpaces] = useState<Workspaces>(() => initialWorkspaces(startColumn));
   const ws = activeOf(spaces);
   const layer =
     <K extends keyof WorkspaceLayers>(key: K) =>
@@ -179,7 +195,9 @@ export function Workspace({
   const setColumn = layer('column');
   // What the map draws: each layer by its own eye, and by its group's (F-495). The rows keep showing
   // each layer's own eye; a layer its group hides says so.
-  const drawn = (own: boolean, key: LayerKey) => own && !hiddenByGroup(column, key);
+  // A layer not in the column is never drawn and asks for nothing (F-481-1), whatever its eye.
+  const drawn = (own: boolean, key: LayerKey) =>
+    own && inColumn(column, key) && !hiddenByGroup(column, key);
   const order = useMemo(() => layerOrder(column), [column]);
   // A click picks the topmost in the column of the layers drawn at its point (F-495-D1-01).
   const covered = useMemo(
@@ -219,6 +237,8 @@ export function Workspace({
   // layers column, on show at the start but on a phone, where it would cover the map: shared by the
   // workspaces, as the panel's tab was (F-456-14-R1-03); this page's memory only.
   const [legendOpen, setLegendOpen] = useState(false);
+  // Each press of the map toolbar's "Add a layer" (F-481-1): the column opens it.
+  const [addAsked, setAddAsked] = useState(0);
   const [columnOpen, setColumnOpen] = useState(
     () => !(typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches),
   );
@@ -424,20 +444,18 @@ export function Workspace({
     const at = picked?.row.surface;
     const box = document.querySelector('.stage .map');
     const panel = document.querySelector('.stage .well-panel');
-    // The layers column lies over the map's left (F-491): the free part starts after it.
-    const column = document.querySelector<HTMLElement>('.work .layers-column');
+    // The layers column lies over the map's left (F-491), and "Add a layer" or the editor it opened
+    // beside it (F-481-1-R1-04): the free part starts after the furthest of them.
+    const over = [
+      ...document.querySelectorAll<HTMLElement>(
+        '.work .layers-column, .work .add-layer, .work .edit-layer.attached',
+      ),
+    ].filter(isShown);
     if (map && at && box) {
       const rect = box.getBoundingClientRect();
       const padding = freePadding(rect, panel?.getBoundingClientRect() ?? null);
-      const left = isShown(column)
-        ? Math.max(
-            0,
-            Math.min(
-              column.getBoundingClientRect().right - rect.left,
-              rect.width - padding.right - 40,
-            ),
-          )
-        : 0;
+      const right = Math.max(0, ...over.map((el) => el.getBoundingClientRect().right - rect.left));
+      const left = Math.max(0, Math.min(right, rect.width - padding.right - 40));
       map.zoomTo(at[0], at[1], { ...padding, left });
     }
   }, [map, picked]);
@@ -512,7 +530,7 @@ export function Workspace({
         if (!map || !box) return;
         const panels = [
           ...document.querySelectorAll<HTMLElement>(
-            '.work .layers-column, .work .layers-legend, .work .edit-layer, .work .well-panel',
+            '.work .layers-column, .work .layers-legend, .work .edit-layer, .work .add-layer, .work .well-panel',
           ),
         ]
           .filter(isShown)
@@ -610,10 +628,10 @@ export function Workspace({
             changeSpaces(selectWorkspace(spaces, id));
           }}
           onAdd={() => {
-            changeSpaces(addWorkspace(spaces));
+            changeSpaces(addWorkspace(spaces, startColumn));
           }}
           onClose={(id) => {
-            changeSpaces(closeWorkspace(spaces, id));
+            changeSpaces(closeWorkspace(spaces, id, startColumn));
           }}
           onSave={() => {
             // Saved in this page only, and the first Save says so (the owner, 2026-12-05).
@@ -633,6 +651,10 @@ export function Workspace({
                 // The Wells layer shows that operator's wells only (F-456-6's operator filter), its
                 // other filters kept; switched on if it was off, since the person asked to see them.
                 setFilters((f) => setFilter(f, { kind: 'operator', values: [name] }));
+                // Not in the column, the Wells layer is added to it, at its top, so it has its row
+                // and is drawn (F-481-1); its starting settings keep the filter just set.
+                const added = !inColumn(column, 'wells');
+                if (added) setColumn((c) => addToColumn(c, 'wells'));
                 setWellsOn(true);
                 // A group hiding the Wells is left as it is, and named, so the empty map is explained
                 // (F-495-R1-03): showing it would show its other layers too.
@@ -640,7 +662,9 @@ export function Workspace({
                 showNote(
                   hider
                     ? `Wells filtered to the operator ${name}. They are hidden with the group ${hider.name}: show the group to see them.`
-                    : `Wells filtered to the operator ${name}`,
+                    : added
+                      ? `Wells added and filtered to the operator ${name}`
+                      : `Wells filtered to the operator ${name}`,
                 );
               }}
             />
@@ -699,6 +723,15 @@ export function Workspace({
               setEditorLast(false);
             }}
             onNotBuilt={showNote}
+            workspaceName={ws.name}
+            addAsked={addAsked}
+            onAddLayer={(key) => {
+              setSpaces((s) => addLayer(s, key));
+            }}
+            onAddClose={() => {
+              // The well's panel comes back, the focus staying on the plus (F-481-1-D1-03).
+              setEditorLast(false);
+            }}
           />
           <main className={detailOpen && !wellAside ? 'stage has-well' : 'stage'}>
             <BaseMap token={mapboxToken} kind={kind} onReady={setMap} onFailed={onMapFailed} />
@@ -751,6 +784,10 @@ export function Workspace({
               {note}
             </p>
             <MapToolbar
+              onAddLayer={() => {
+                setColumnOpen(true);
+                setAddAsked((n) => n + 1);
+              }}
               kind={kind}
               onKind={setKind}
               grid={{

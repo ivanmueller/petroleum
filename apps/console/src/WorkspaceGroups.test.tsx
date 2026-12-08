@@ -23,6 +23,7 @@ import { FakeHost } from './pipelines/testHost';
 import { ME } from './test/fakeAuth';
 import { MADE_UP_WELLS } from './wells/madeUp';
 import { Workspace } from './Workspace';
+import { FOUR_ROWS } from './test/rows';
 
 const host = { current: new FakeHost() };
 
@@ -58,7 +59,14 @@ afterEach(() => {
 });
 
 const show = () => {
-  render(<Workspace me={me} onSignOut={() => undefined} mapboxToken="pk.made-up" />);
+  render(
+    <Workspace
+      startColumn={FOUR_ROWS}
+      me={me}
+      onSignOut={() => undefined}
+      mapboxToken="pk.made-up"
+    />,
+  );
 };
 const column = () => screen.getByRole('complementary', { name: 'Layers' });
 /** The layers' rows, top first, by their eyes. */

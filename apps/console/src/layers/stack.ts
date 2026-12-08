@@ -118,7 +118,8 @@ export function useLayerOrder(host: LayerHost | null, order: readonly LayerKey[]
     if (!host) return;
     const map = host.gl as unknown as StackMap;
     if (typeof map.moveLayer !== 'function' || typeof map.getStyle !== 'function') return;
-    const keys = key.split(' ') as LayerKey[];
+    // An empty column orders nothing (F-481-1-D1-01): ''.split(' ') would give one blank key.
+    const keys = (key ? key.split(' ') : []) as LayerKey[];
     const apply = keepOrder(map, keys, () => host.isStyled());
     apply();
     map.on('styledata', apply);

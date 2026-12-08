@@ -10,6 +10,8 @@ import {
   moveGroupBeside,
   moveOutOfGroup,
   NEW_COLUMN,
+  addToColumn,
+  inColumn,
   newGroupName,
   nextGroupId,
   placeOf,
@@ -20,6 +22,7 @@ import {
   ungroup,
   type Column,
 } from './column';
+import { FOUR_ROWS } from '../test/rows';
 
 /** Wells; the group "Land and lines" holding Land sales and Pipelines; Formations. */
 const grouped: Column = [
@@ -55,7 +58,8 @@ const show = (c: Column | null) =>
 
 describe('the column (F-491-2, F-495)', () => {
   it('starts in the order the map drew its layers in', () => {
-    expect(layerOrder(NEW_COLUMN)).toEqual(['wells', 'pipes', 'forms', 'sales']);
+    expect(NEW_COLUMN).toEqual([]);
+    expect(layerOrder(FOUR_ROWS)).toEqual(['wells', 'pipes', 'forms', 'sales']);
   });
 
   it('lists the layers from the top down, those in groups included', () => {
@@ -178,5 +182,28 @@ describe('the column (F-491-2, F-495)', () => {
   it('says where a moved layer now stands', () => {
     expect(placeOf(grouped, 'pipes')).toBe('Pipelines, in Land and lines, 2 of 2');
     expect(placeOf(grouped, 'forms')).toBe('Formations, 3 of 3');
+  });
+});
+
+describe('adding a layer to the column (F-481-1)', () => {
+  it('puts it at the top, outside any group; a layer in the column already changes nothing', () => {
+    expect(inColumn(NEW_COLUMN, 'wells')).toBe(false);
+    const one = addToColumn(NEW_COLUMN, 'pipes');
+    expect(one).toEqual([{ kind: 'layer', key: 'pipes' }]);
+    const grouped = [
+      {
+        kind: 'group' as const,
+        id: 'g1',
+        name: 'Group 1',
+        open: true,
+        on: true,
+        layers: ['sales' as const],
+      },
+      ...one,
+    ];
+    expect(inColumn(grouped, 'sales')).toBe(true);
+    expect(addToColumn(grouped, 'sales')).toBe(grouped);
+    expect(addToColumn(grouped, 'pipes')).toBe(grouped);
+    expect(layerOrder(addToColumn(grouped, 'wells'))).toEqual(['wells', 'sales', 'pipes']);
   });
 });
