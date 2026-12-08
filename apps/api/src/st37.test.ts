@@ -17,7 +17,13 @@ import {
   st37LoadZones,
   st37Well3dAnswer,
 } from './st37';
-import type { St37DeepLeg, St37Load, St37WellRow } from './st37-db';
+import {
+  ST37_SNAPSHOT,
+  st37Queries,
+  type St37DeepLeg,
+  type St37Load,
+  type St37WellRow,
+} from './st37-db';
 import { ENV, fakeDatabase, mockAuthServer, USER_ID, VALID_TOKEN } from './testing/helpers';
 import { fakePetroleum } from './testing/petroleum';
 
@@ -119,6 +125,25 @@ describe('st37Answer', () => {
     expect(answer.source.name).toMatch(/Alberta Energy Regulator/);
     expect(answer.formations).toEqual([]);
     expect(answer.source.licenceSource).toBeNull();
+    expect(answer.loads).toEqual([]);
+  });
+
+  it("dates each load it sends, newest first, the rectangle's with no formation (F-507-1)", () => {
+    const older: St37Load = {
+      ...DUVERNAY,
+      id: '2',
+      formation: null,
+      loadedAt: '2026-10-02T08:00:00.000Z',
+      sourceDate: null,
+    };
+    const answer = st37Answer([DUVERNAY, older], new Map(), [well('00/09-07-030-26W4/0')]);
+    expect(answer.loads).toEqual([
+      { formation: 'duvernay', loadedAt: DUVERNAY.loadedAt, sourceDate: DUVERNAY.sourceDate },
+      // An undated file stays undated; never the newest load's date.
+      { formation: null, loadedAt: '2026-10-02T08:00:00.000Z', sourceDate: null },
+    ]);
+    // The newest load still describes the copy, for the old map.
+    expect(answer.source).toMatchObject({ loadedAt: DUVERNAY.loadedAt });
   });
 
   it('names each play loaded whole, with its area, its wells by status and its zones', () => {
@@ -146,6 +171,33 @@ describe('st37Answer', () => {
     // The rectangle beside the plays keeps its own area.
     expect(answer.source.area).toEqual(rectangle.area);
     expect(answer.source.licenceSource).toMatch(/Petrinex.*Government of Alberta/);
+  });
+});
+
+describe('the wells read', () => {
+  it('is one read-only snapshot, so no load can land between its statements (F-507-1)', async () => {
+    expect(ST37_SNAPSHOT).toBe('isolation level repeatable read read only');
+    const modes: unknown[] = [];
+    const statements: string[] = [];
+    const tx = (strings: TemplateStringsArray) => {
+      statements.push(strings.join('?'));
+      return Promise.resolve([]);
+    };
+    const sql = {
+      begin: (mode: unknown, fn: (t: typeof tx) => unknown) => {
+        modes.push(mode);
+        return fn(tx);
+      },
+    };
+    const db = st37Queries(sql as unknown as Parameters<typeof st37Queries>[0]);
+    const ctx = { userId: 'u', organizationId: 'o', role: 'viewer', requestId: 'r' };
+    expect(await db.st37Wells(ctx, { west: -1, south: -1, east: 1, north: 1 }, 10)).toEqual({
+      loads: [],
+      wells: [],
+    });
+    // Every statement of the answer, the member's settings first, inside that one transaction.
+    expect(modes).toEqual([ST37_SNAPSHOT]);
+    expect(statements).toHaveLength(4);
   });
 });
 
@@ -241,6 +293,9 @@ describe('GET /api/v1/petroleum/st37/wells', () => {
     expect(body.truncated).toBe(false);
     expect(body.wells).toEqual([well('00/09-07-030-26W4/0')]);
     expect(body.source).toMatchObject({ sourceDate: '2026-11-01' });
+    expect(body.loads).toEqual([
+      { formation: 'duvernay', loadedAt: DUVERNAY.loadedAt, sourceDate: '2026-11-01' },
+    ]);
     // The play's zones, worked out from its drilled wells, read as the same member.
     expect(body.formations.map((f) => [f.key, f.zones.length])).toEqual([['duvernay', 1]]);
     expect(petroleum.st37Drilled).toHaveBeenCalledWith(

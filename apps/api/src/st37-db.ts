@@ -225,10 +225,16 @@ function wellRow(r: WellDbRow): St37WellRow {
   };
 }
 
+/**
+ * One snapshot for the wells answer (F-507-1): a load committing between its statements cannot
+ * pair one load's wells with another load's date.
+ */
+export const ST37_SNAPSHOT = 'isolation level repeatable read read only';
+
 export function st37Queries(sql: postgres.Sql): St37Database {
   return {
     st37Wells(ctx, box, limit) {
-      return sql.begin(async (tx) => {
+      return sql.begin(ST37_SNAPSHOT, async (tx) => {
         await asMember(tx, ctx);
         // Each play's latest load; a play whose wells are gone is not listed.
         const loads = await tx<LoadDbRow[]>`
@@ -237,7 +243,8 @@ export function st37Queries(sql: postgres.Sql): St37Database {
           from petro.st37_loads l
           where exists (select 1 from petro.st37_wells w
                         where w.formation is not distinct from l.formation)
-          order by formation, id desc`;
+          -- The load's number, not its text: load 10 is later than load 9 (F-507-1-R1-01).
+          order by l.formation, l.id desc`;
         const totals = await tx<
           { formation: string | null; status_class: St37StatusClass; wells: number }[]
         >`
