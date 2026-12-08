@@ -2873,7 +2873,8 @@ p {
 
 /* A section whose switch is off: its words quieter, never faded below their contrast (the board
    fades the whole body; text kept readable here). */
-.sec.off .sec-body {
+.sec.off .sec-body,
+.sec.off .sec-body :is(span, li, label) {
   color: var(--text-quiet);
 }
 
