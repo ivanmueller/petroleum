@@ -649,6 +649,9 @@ describe('how the wells are drawn (F-475-3)', () => {
     ).toBeVisible();
   });
 
+  /** The display the editor last handed on. */
+  const last = (seen: ReturnType<typeof vi.fn>): unknown => seen.mock.lastCall?.[0];
+
   it('each section’s look: Colour by from a list by keyboard, the swatches, Auto and the size, the opacity (F-502-2b)', async () => {
     const seen = vi.fn();
     const user = await open({ state: ready([well('a')]), seenDisplay: seen });
@@ -681,11 +684,7 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(within(list).getByRole('option', { name: 'One colour' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(within(editor).queryByRole('listbox')).toBeNull();
-    expect(seen).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        holesLook: expect.objectContaining({ colour: 'one', one: 'blue' }),
-      }),
-    );
+    expect(last(seen)).toMatchObject({ holesLook: { colour: 'one', one: 'blue' } });
     const holes = within(editor).getByRole('button', {
       name: 'Colour surface holes by: One colour',
     });
@@ -706,9 +705,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       'true',
     );
     await user.click(within(swatches).getByRole('button', { name: 'Magenta' }));
-    expect(seen).toHaveBeenLastCalledWith(
-      expect.objectContaining({ holesLook: expect.objectContaining({ one: 'magenta' }) }),
-    );
+    expect(last(seen)).toMatchObject({ holesLook: { one: 'magenta' } });
     expect(within(editor).getByText(/the status is not shown by colour/)).toBeVisible();
     // Size: Auto, the range off; unticked, the range on at its own value.
     const sizes = within(editor).getAllByRole('slider', { name: 'Size' });
@@ -720,17 +717,13 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(size).toBeEnabled();
     expect(size).toHaveAttribute('aria-valuetext', '6 px');
     fireEvent.change(size, { target: { value: '9' } });
-    expect(seen).toHaveBeenLastCalledWith(
-      expect.objectContaining({ holesLook: expect.objectContaining({ auto: false, size: 9 }) }),
-    );
+    expect(last(seen)).toMatchObject({ holesLook: { auto: false, size: 9 } });
     // The laterals' line width and both opacities.
     expect(within(editor).getByRole('slider', { name: 'Line width' })).toBeDisabled();
     const opacities = within(editor).getAllByRole('slider', { name: 'Opacity' });
     expect(opacities).toHaveLength(2);
     fireEvent.change(opacities[1] as HTMLInputElement, { target: { value: '45' } });
-    expect(seen).toHaveBeenLastCalledWith(
-      expect.objectContaining({ lateralsLook: expect.objectContaining({ opacity: 45 }) }),
-    );
+    expect(last(seen)).toMatchObject({ lateralsLook: { opacity: 45 } });
     expect(opacities[1]).toHaveAttribute('aria-valuetext', '45 %');
   });
 
