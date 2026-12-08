@@ -831,6 +831,7 @@ export function Workspace({
               }}
               legs={wells.legs}
               zoom={wells.zoom}
+              backdrop={kind}
             />
             {picked && (
               <WellPanel

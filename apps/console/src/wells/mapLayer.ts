@@ -11,7 +11,6 @@ import {
   WELL_LABEL_COLOURS,
   WELL_LEG_COLOURS,
   WELL_STATUS_COLOURS,
-  WELL_SYMBOL_INK,
   shadeRgba,
 } from '../styles/tokens';
 import { LABEL_PROPERTY, labelFields, labelText, type LabelFields } from './labels';
@@ -21,6 +20,7 @@ import {
   DEFAULT_LATERALS_LOOK,
   SYMBOL_SIZES,
   bottomsLookOf,
+  lineOneColour,
   oneColour,
   type BottomsLook,
   type Look,
@@ -463,9 +463,7 @@ const colourOf = (look: Look): unknown => oneColour(look) ?? statusColour;
  * symbols' ink (the owner, 2026-12-08, F-512).
  */
 export function lineColour(look: Look, backdrop: Backdrop): unknown {
-  if (look.colour === 'one' && look.one === 'black' && backdrop === 'satellite')
-    return WELL_SYMBOL_INK.satellite.ink;
-  return colourOf(look);
+  return lineOneColour(look, backdrop) ?? statusColour;
 }
 
 /** Where the surface holes are drawn as symbols: the marks, or the legs' own symbols. */

@@ -68,7 +68,10 @@ function Harness({
   seenDisplay,
   initialDisplay = BY_STATUS,
   zoom = null,
+  backdrop = 'light',
 }: {
+  /** The base map under the wells (F-512-BOT-01). */
+  backdrop?: 'light' | 'satellite';
   initialDisplay?: WellsDisplay;
   /** The map's zoom the legend is given (F-502-2b-R1-01). */
   zoom?: number | null;
@@ -158,6 +161,7 @@ function Harness({
         }}
         legs={legs}
         zoom={zoom}
+        backdrop={backdrop}
         state={state}
         madeUp
         oilMonth={undefined}
@@ -1541,5 +1545,40 @@ describe('the wells’ parts in the column and the editor (F-512)', () => {
       'Off',
     );
     expect(within(editor()).getByText('Drawn only with the laterals.')).toBeVisible();
+  });
+});
+
+describe('the laterals’ key on Satellite (F-512-BOT-01)', () => {
+  it('Black laterals are keyed white on Satellite, as drawn, the planned line too; another swatch keeps its colour', () => {
+    const legs: LegsSummary = { paths: 3, planned: 2, omitted: 0 };
+    const key = (display: WellsDisplay, backdrop: 'light' | 'satellite') => {
+      const { unmount } = render(
+        <Harness
+          state={ready([well('a')])}
+          initialDisplay={display}
+          legs={legs}
+          zoom={10}
+          backdrop={backdrop}
+        />,
+      );
+      const row = within(within(panel()).getByRole('list', { name: 'Colours' })).getByText(
+        /^Laterals:/,
+      ).parentElement;
+      const swatch = row?.querySelector<HTMLElement>('.one-swatch')?.style.background;
+      const planned = panel().querySelector<HTMLElement>('.planned-swatch')?.style.borderTopColor;
+      const text = row?.textContent;
+      unmount();
+      return { text, swatch, planned };
+    };
+    const on = { ...DEFAULT_DISPLAY, laterals: true, shade: false };
+    const light = key(on, 'light');
+    const sat = key(on, 'satellite');
+    expect(light.text).toBe('Laterals: Black');
+    expect(sat.text).toBe('Laterals: Black, white on Satellite');
+    expect(sat.swatch).not.toBe(light.swatch);
+    expect(sat.planned).toBe(sat.swatch);
+    expect(light.planned).toBe(light.swatch);
+    const teal = { ...on, lateralsLook: { ...DEFAULT_LATERALS_LOOK, one: 'teal' as const } };
+    expect(key(teal, 'satellite')).toEqual(key(teal, 'light'));
   });
 });

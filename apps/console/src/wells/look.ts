@@ -1,7 +1,7 @@
 // A drawn section's look (F-502-2b; the layer editor's board): what it is coloured by, its size or
 // line width, and its opacity. A setting of the layer, kept with the workspace in this page's memory.
 
-import { LAYER_SWATCHES, type SwatchKey } from '../styles/tokens';
+import { LAYER_SWATCHES, WELL_SYMBOL_INK, type SwatchKey } from '../styles/tokens';
 
 /**
  * Symbol: each surface hole the industry's symbol for its fluid and state (F-510-3b), the surface
@@ -127,6 +127,16 @@ export const sameLook = (a: Look, b: Look): boolean =>
 /** The swatch's colour when the look is One colour, else null (by status). */
 export const oneColour = (look: Look): string | null =>
   look.colour === 'one' ? LAYER_SWATCHES[look.one].colour : null;
+
+/**
+ * The laterals' one colour as drawn on a base map, or null (by status): Black is white on Satellite,
+ * as the symbols' ink (the owner, 2026-12-08, F-512). The map and the legend both take it from here,
+ * so the key never differs from the lines (F-512-BOT-01).
+ */
+export const lineOneColour = (look: Look, backdrop: 'light' | 'satellite'): string | null =>
+  look.colour === 'one' && look.one === 'black' && backdrop === 'satellite'
+    ? WELL_SYMBOL_INK.satellite.ink
+    : oneColour(look);
 
 /**
  * How a bottom hole is drawn (F-512; the board "Wells: surface holes, laterals and bottom holes"):

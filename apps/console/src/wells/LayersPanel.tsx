@@ -39,8 +39,8 @@ import {
 } from './filters';
 import { count, day, month, unit } from './format';
 import { StatusMark, wellsDate } from './legendParts';
-import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour } from './look';
-import { DETAIL_GONE, type LegsSummary, type WellsDisplay } from './mapLayer';
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, lineOneColour } from './look';
+import { DETAIL_GONE, type Backdrop, type LegsSummary, type WellsDisplay } from './mapLayer';
 import { SymbolSwitches } from './SymbolSwitches';
 import type { WellSymbol } from './symbol';
 import type { WellsState } from './useWells';
@@ -70,11 +70,14 @@ function Legend({
   onHiddenSymbols,
   legs,
   zoom = null,
+  backdrop = 'light',
 }: {
   display: WellsDisplay;
   onHiddenSymbols: (hidden: readonly WellSymbol[]) => void;
   /** What the legs came to when drawn (F-475-3), or null. */
   legs: LegsSummary | null;
+  /** The base map: Black laterals are keyed white on Satellite, as drawn (F-512-BOT-01). */
+  backdrop?: Backdrop;
   /**
    * The map's zoom, or null when not known: the laterals are keyed only above the zoom where they
    * are drawn (F-502-2b-R1-01).
@@ -110,10 +113,21 @@ function Legend({
       ? [{ name: 'Surface holes', swatch: LAYER_SWATCHES[holesLook.one] }]
       : []),
     ...(lateralsDrawn && lateralsLook.colour === 'one'
-      ? [{ name: 'Laterals', swatch: LAYER_SWATCHES[lateralsLook.one] }]
+      ? [
+          {
+            name: 'Laterals',
+            swatch: {
+              name:
+                lineOneColour(lateralsLook, backdrop) === LAYER_SWATCHES[lateralsLook.one].colour
+                  ? LAYER_SWATCHES[lateralsLook.one].name
+                  : `${LAYER_SWATCHES[lateralsLook.one].name}, white on Satellite`,
+              colour: lineOneColour(lateralsLook, backdrop) ?? '',
+            },
+          },
+        ]
       : []),
   ];
-  const plannedColour = oneColour(lateralsLook);
+  const plannedColour = lineOneColour(lateralsLook, backdrop);
   return (
     <>
       <div className="legend-group">
@@ -941,6 +955,7 @@ export function MapLegend({
   onHiddenSymbols,
   legs,
   zoom = null,
+  backdrop = 'light',
 }: {
   legendOpen: boolean;
   onLegend: (open: boolean) => void;
@@ -953,6 +968,8 @@ export function MapLegend({
   legs: LegsSummary | null;
   /** The map's zoom after its last move, or null (F-502-2b-R1-01). */
   zoom?: number | null;
+  /** The base map under the wells (F-512-BOT-01). */
+  backdrop?: Backdrop;
   state: WellsState;
   madeUp: boolean;
   oilMonth: OilMonth | undefined;
@@ -1017,6 +1034,7 @@ export function MapLegend({
               onHiddenSymbols={onHiddenSymbols}
               legs={legs}
               zoom={zoom}
+              backdrop={backdrop}
             />
             <FormationsLegend layer={formations} />
             <LandSalesLegend layer={landSales} />
