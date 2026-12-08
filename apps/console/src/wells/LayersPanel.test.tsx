@@ -595,7 +595,9 @@ describe('how the wells are drawn (F-475-3)', () => {
   it('Surface holes keys the seven statuses with the legend’s counts, and says when they cannot be counted (F-502-2a)', async () => {
     await open({ state: ready() });
     const editor = () => screen.getByRole('region', { name: 'Wells' });
-    const key = within(editor()).getByRole('list', { name: 'Wells by status, in view' });
+    const key = within(editor()).getByRole('list', {
+      name: 'Surface holes: wells by status, in view',
+    });
     const rows = within(key).getAllByRole('listitem');
     expect(rows).toHaveLength(7);
     // The legend lists the statuses that occur; the key gives the same count for each of them.
@@ -606,18 +608,34 @@ describe('how the wells are drawn (F-475-3)', () => {
       expect(row?.children[2]?.textContent).toBe(n);
     }
     expect(
-      within(editor()).getByText('The status colours keep their meaning on every layer.'),
-    ).toBeVisible();
+      within(editor()).getAllByText('The status colours keep their meaning on every layer.'),
+    ).toHaveLength(2);
+  });
+
+  it('the keys count only the wells the filters let through, and Laterals has its own (F-502-2a-R1-01, R1-02)', async () => {
+    await open({ state: ready(), initial: [{ kind: 'status', values: ['suspended'] }] });
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    for (const name of ['Surface holes', 'Laterals']) {
+      const key = within(editor).getByRole('list', { name: `${name}: wells by status, in view` });
+      const counts = within(key)
+        .getAllByRole('listitem')
+        .map((li) => [li.children[1]?.textContent, li.children[2]?.textContent]);
+      // Two suspended wells pass; every other status is at 0, as the legend and the map have it.
+      expect(counts.find(([n]) => n === 'Suspended')?.[1]).toBe('2');
+      for (const [n, c] of counts) if (n !== 'Suspended') expect(c).toBe('0');
+    }
   });
 
   it('with no answer held, the key names the statuses without counts and says why (F-502-2a)', async () => {
     await open({ state: { phase: 'failed' } });
     const editor = screen.getByRole('region', { name: 'Wells' });
-    const key = within(editor).getByRole('list', { name: 'Wells by status, in view' });
+    const key = within(editor).getByRole('list', {
+      name: 'Surface holes: wells by status, in view',
+    });
     for (const li of within(key).getAllByRole('listitem')) expect(li.textContent).not.toMatch(/\d/);
     expect(
-      within(editor).getByText('Counts show once the wells in view have loaded.'),
-    ).toBeVisible();
+      within(editor).getAllByText('Counts show once the wells in view have loaded.'),
+    ).toHaveLength(2);
   });
 
   it('the legend names the shading only while it is on, says when it is of the wells loaded, and the far-out note follows it (F-475-4)', () => {

@@ -9,6 +9,7 @@ import type { WellRow } from './answer';
 
 import {
   FILTER_FIELDS,
+  applyFilters,
   SPUD_PRESETS,
   backwards,
   calendarDate,
@@ -124,6 +125,9 @@ export function EditLayer({
     limit ? [...filters, limit] : filters,
     today,
   );
+  // The display key counts what the map and the legend show: the wells past every filter and the
+  // Formations layer's limit (F-502-2a-R1-01).
+  const shownWells = ready ? applyFilters(applied, wells) : null;
   const others = (kind: FilterKind) => applied.some((f) => f.kind !== kind && !isEmpty(f));
   const title = page === 'layer' ? 'Wells' : page === 'add' ? 'Add a filter' : fieldName(page);
 
@@ -186,7 +190,7 @@ export function EditLayer({
                 onDisplay({ ...display, holes: !display.holes });
               }}
             >
-              <ColourByStatus wells={ready ? wells : null} status={status} />
+              <ColourByStatus label="Surface holes" wells={shownWells} status={status} />
             </Section>
             <Section
               title="Laterals"
@@ -201,7 +205,7 @@ export function EditLayer({
                 onDisplay({ ...display, laterals: !display.laterals });
               }}
             >
-              <ColourByStatus wells={null} status={null} />
+              <ColourByStatus label="Laterals" wells={shownWells} status={status} />
               <label className="fly-check sec-check">
                 <input
                   type="checkbox"
@@ -213,7 +217,8 @@ export function EditLayer({
                 <span className="fly-switch-text">
                   <span>Planned legs, dashed</span>
                   <span className="small quiet">
-                    A licensed well not yet drilled shows where it is planned to end.
+                    Dashed, from the surface hole to the planned bottom hole, where a well has no
+                    drilled path.
                   </span>
                 </span>
               </label>
@@ -398,9 +403,12 @@ function Section({
  * the legend's figures. `status` is the editor's line when there are no counts or not all of them.
  */
 function ColourByStatus({
+  label,
   wells,
   status,
 }: {
+  /** The section it keys, which names its list. */
+  label: string;
   wells: readonly WellRow[] | null;
   status: string | null;
 }) {
@@ -411,7 +419,7 @@ function ColourByStatus({
       <span>Status</span>
       {(wells !== null || status !== null) && (
         <>
-          <ul className="legend-rows" aria-label="Wells by status, in view">
+          <ul className="legend-rows" aria-label={`${label}: wells by status, in view`}>
             {ST37_STATUS_CLASSES.map((s) => (
               <li key={s}>
                 <StatusMark status={s} />
