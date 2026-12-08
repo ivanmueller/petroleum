@@ -92,20 +92,25 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
       'false',
     );
     // Wells, Formations, Land sales and Pipelines: every layer off at start (F-468).
-    expect(screen.getAllByText('Hidden')).toHaveLength(4);
+    for (const name of ['Wells', 'Formations', 'Land sales', 'Pipelines'])
+      expect(screen.getByRole('button', { name: `Show ${name}` })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
     expect(host.current.features(PIPELINES_SOURCE)).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     expect(screen.queryByRole('heading', { name: 'Pipelines' })).toBeNull();
   });
 
-  it('switched on: its lines drawn under the wells, its date in its row and its legend', async () => {
+  it('switched on: its lines drawn under the wells, its date in its legend, its row its name alone (F-503)', async () => {
     show();
     await switchOn();
     expect(host.current.order.indexOf(PIPELINES_LAYER)).toBeLessThan(
       host.current.order.indexOf(WELLS_LAYER),
     );
     const date = 'File of 15 Jan 2026, loaded 16 Jan 2026 (made up)';
-    expect(screen.getAllByText(date).length).toBeGreaterThan(0);
+    const column = screen.getByRole('complementary', { name: 'Layers' });
+    expect(within(column).queryByText(date)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const group = screen.getByRole('heading', { name: 'Pipelines' }).parentElement;
     if (!group) throw new Error('no legend group');
