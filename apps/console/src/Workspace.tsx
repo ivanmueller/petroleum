@@ -801,6 +801,7 @@ export function Workspace({
               formations={layerParts.formations}
               display={display}
               legs={wells.legs}
+              zoom={wells.zoom}
             />
             {picked && (
               <WellPanel

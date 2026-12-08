@@ -413,8 +413,21 @@ const SURFACE_EDGE = 1.4;
  */
 function surfaceRadius(look: Look, picked: string | null): unknown {
   if (look.auto) return ramp(picked, SURFACE_RADIUS);
-  const r = (width: number) => Math.max(0, width / 2 - SURFACE_EDGE);
+  const r = (width: number) => width / 2 - surfaceEdge(width);
   return pickedOr(picked, r(look.size * PICKED_SIZE), r(look.size));
+}
+
+/**
+ * A fixed-size circle's edge: the Auto edge, or less on a small circle, so its colour keeps most of
+ * its width (F-502-2b-R1-02): at most a seventh of the width, about the Auto circle's share.
+ */
+export function surfaceEdge(width: number): number {
+  return Math.min(SURFACE_EDGE, width / 7);
+}
+
+function surfaceEdgeWidth(look: Look, picked: string | null): unknown {
+  if (look.auto) return SURFACE_EDGE;
+  return pickedOr(picked, surfaceEdge(look.size * PICKED_SIZE), surfaceEdge(look.size));
 }
 
 /** A lateral's line width: Auto, the ramp; or the look's width. */
@@ -440,6 +453,7 @@ export function paintLook(map: WellsMap, display: WellsDisplay, picked: string |
   map.setPaintProperty(LEGS_SURFACE, 'circle-stroke-opacity', opacity);
   map.setPaintProperty(LEGS_SURFACE, 'circle-color', colourOf(holes));
   map.setPaintProperty(LEGS_SURFACE, 'circle-radius', surfaceRadius(holes, picked));
+  map.setPaintProperty(LEGS_SURFACE, 'circle-stroke-width', surfaceEdgeWidth(holes, picked));
   const k = lat.opacity / 100;
   map.setPaintProperty(LEGS_LINE, 'line-color', colourOf(lat));
   map.setPaintProperty(LEGS_LINE, 'line-width', lineWidth(lat, picked, LINE_WIDTH));

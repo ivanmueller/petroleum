@@ -504,6 +504,18 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('reports the map’s zoom after each move, and none while off (F-502-2b-R1-01)', () => {
+    const host = new FakeHost();
+    const { source } = heldSource();
+    const { result, rerender } = renderHook(
+      ({ on }: { on: boolean }) => useWells(host, source, on),
+      { initialProps: { on: true } },
+    );
+    expect(result.current.zoom).toBe(5);
+    rerender({ on: false });
+    expect(result.current.zoom).toBeNull();
+  });
+
   it('the legs’ summary is dropped when the layer goes off', async () => {
     const host = new FakeHost();
     const { source, asked } = heldSource();

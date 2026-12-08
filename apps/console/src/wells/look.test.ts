@@ -180,7 +180,8 @@ describe('the wells drawn with a look (F-502-2b)', () => {
     const edge = paint(h, LEGS_SURFACE)['circle-stroke-width'] as number;
     // The circle's edge is drawn outside its radius: the outside width is the size.
     expect(2 * (r + edge)).toBeCloseTo(3);
-    expect(r).toBeGreaterThan(0);
+    // The colour keeps most of the width at the smallest size (F-502-2b-R1-02).
+    expect(2 * r).toBeGreaterThanOrEqual(2);
   });
 
   it('a fixed line width is the lines’ width, Auto the ramp', () => {

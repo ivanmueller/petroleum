@@ -55,8 +55,11 @@ function Harness({
   legs = null,
   seenDisplay,
   initialDisplay = DEFAULT_DISPLAY,
+  zoom = null,
 }: {
   initialDisplay?: WellsDisplay;
+  /** The map's zoom the legend is given (F-502-2b-R1-01). */
+  zoom?: number | null;
   legs?: LegsSummary | null;
   seenDisplay?: (d: WellsDisplay) => void;
   state: WellsState;
@@ -137,6 +140,7 @@ function Harness({
         onShowColumn={() => undefined}
         display={display}
         legs={legs}
+        zoom={zoom}
         state={state}
         madeUp
         oilMonth={undefined}
@@ -742,8 +746,10 @@ describe('how the wells are drawn (F-475-3)', () => {
       colour: 'one' as const,
       one: k,
     });
-    const legend = (display: WellsDisplay) => {
-      const { unmount } = render(<Harness state={ready([well('a')])} initialDisplay={display} />);
+    const legend = (display: WellsDisplay, zoom = 10) => {
+      const { unmount } = render(
+        <Harness state={ready([well('a')])} initialDisplay={display} zoom={zoom} />,
+      );
       const colours = within(panel()).queryByRole('list', { name: 'Colours' });
       const rows = colours
         ? within(colours)
@@ -753,16 +759,14 @@ describe('how the wells are drawn (F-475-3)', () => {
       const marks = within(panel())
         .getByRole('list', { name: 'Wells by status, in view' })
         .querySelectorAll('svg').length;
-      const lateralsLine = within(panel()).queryByText(
-        'Status colours: the laterals, when zoomed in.',
-      );
+      const lateralsLine = within(panel()).queryByText('Status colours: the laterals.');
       unmount();
       return { rows, marks: marks > 0, lateralsLine: lateralsLine !== null };
     };
     const both = { holes: true, laterals: true, planned: false, shade: false };
     // Two swatches, planned legs off: each keyed by name; no status marks.
     expect(legend({ ...both, holesLook: one('orange'), lateralsLook: one('teal') })).toEqual({
-      rows: ['Surface holes: Orange', 'Laterals: Teal, when zoomed in'],
+      rows: ['Surface holes: Orange', 'Laterals: Teal'],
       marks: false,
       lateralsLine: false,
     });
@@ -774,10 +778,23 @@ describe('how the wells are drawn (F-475-3)', () => {
     });
     // Laterals in one colour, surface holes by status.
     expect(legend({ ...both, lateralsLook: one('teal') })).toEqual({
-      rows: ['Laterals: Teal, when zoomed in'],
+      rows: ['Laterals: Teal'],
       marks: true,
       lateralsLine: false,
     });
+    // At or below the zoom where the laterals start (7.3), they are not keyed (F-502-2b-R1-01):
+    // with the surface holes in one colour, no status marks; the counts stay.
+    expect(legend({ ...both, holesLook: one('orange') }, 7.3)).toEqual({
+      rows: ['Surface holes: Orange'],
+      marks: false,
+      lateralsLine: false,
+    });
+    expect(legend({ ...both, holesLook: one('orange'), lateralsLook: one('teal') }, 7)).toEqual({
+      rows: ['Surface holes: Orange'],
+      marks: false,
+      lateralsLine: false,
+    });
+    expect(legend({ ...both, holesLook: one('orange') }, 7.31)).toMatchObject({ marks: true });
     // A section switched off is not keyed.
     expect(
       legend({ ...both, laterals: false, holesLook: one('orange'), lateralsLook: one('teal') }),

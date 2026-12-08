@@ -86,6 +86,8 @@ export function useWells(
   const [state, setState] = useState<WellsState>({ phase: on ? 'no-map' : 'off' });
   const [attempt, setAttempt] = useState(0);
   const [legs, setLegs] = useState<LegsSummary | null>(null);
+  // The map's zoom after its last move, for the legend's key (F-502-2b-R1-01); null while off.
+  const [zoom, setZoom] = useState<number | null>(null);
   const retry = useCallback(() => {
     setAttempt((n) => n + 1);
   }, []);
@@ -116,6 +118,7 @@ export function useWells(
     if (!on) {
       setState({ phase: 'off' });
       setLegs(null);
+      setZoom(null);
       if (host?.isStyled()) drawWells(host.gl, [], null, displayRef.current, backdropRef.current);
       return;
     }
@@ -143,6 +146,7 @@ export function useWells(
     };
     repaint.current = paint;
     const ask = () => {
+      setZoom(host.gl.getZoom());
       generation += 1;
       const mine = generation;
       controller?.abort();
@@ -199,5 +203,5 @@ export function useWells(
     };
   }, [host, source, on, attempt]);
 
-  return { state, retry, legs };
+  return { state, retry, legs, zoom };
 }

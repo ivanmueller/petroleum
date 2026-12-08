@@ -39,7 +39,7 @@ import {
 import { count, day, month, unit } from './format';
 import { StatusMark, wellsDate } from './legendParts';
 import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour } from './look';
-import type { LegsSummary, WellsDisplay } from './mapLayer';
+import { DETAIL_GONE, type LegsSummary, type WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
 export { menuPlace } from './LayerMenu';
@@ -65,10 +65,16 @@ function Legend({
   onRetry,
   display,
   legs,
+  zoom = null,
 }: {
   display: WellsDisplay;
   /** What the legs came to when drawn (F-475-3), or null. */
   legs: LegsSummary | null;
+  /**
+   * The map's zoom, or null when not known: the laterals are keyed only above the zoom where they
+   * are drawn (F-502-2b-R1-01).
+   */
+  zoom?: number | null;
   /** With a ready answer, `wells` holds the wells the filters let through. */
   state: WellsState;
   madeUp: boolean;
@@ -86,14 +92,16 @@ function Legend({
   const holesLook = display.holesLook ?? DEFAULT_HOLES_LOOK;
   const lateralsLook = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
   const holesByStatus = display.holes && holesLook.colour === 'status';
-  const lateralsByStatus = display.laterals && lateralsLook.colour === 'status';
+  // The laterals are drawn only above DETAIL_GONE: below it they are not keyed (F-502-2b-R1-01).
+  const lateralsDrawn = display.laterals && (zoom === null || zoom > DETAIL_GONE);
+  const lateralsByStatus = lateralsDrawn && lateralsLook.colour === 'status';
   const byStatus = holesByStatus || lateralsByStatus;
   const ones = [
     ...(display.holes && holesLook.colour === 'one'
-      ? [{ name: 'Surface holes', swatch: LAYER_SWATCHES[holesLook.one], note: '' }]
+      ? [{ name: 'Surface holes', swatch: LAYER_SWATCHES[holesLook.one] }]
       : []),
-    ...(display.laterals && lateralsLook.colour === 'one'
-      ? [{ name: 'Laterals', swatch: LAYER_SWATCHES[lateralsLook.one], note: ', when zoomed in' }]
+    ...(lateralsDrawn && lateralsLook.colour === 'one'
+      ? [{ name: 'Laterals', swatch: LAYER_SWATCHES[lateralsLook.one] }]
       : []),
   ];
   const plannedColour = oneColour(lateralsLook);
@@ -159,7 +167,6 @@ function Legend({
                 />
                 <span>
                   {o.name}: {o.swatch.name}
-                  {o.note}
                 </span>
                 <span />
               </li>
@@ -167,7 +174,7 @@ function Legend({
           </ul>
         )}
         {state.phase === 'ready' && byStatus && !holesByStatus && (
-          <p className="small quiet">Status colours: the laterals, when zoomed in.</p>
+          <p className="small quiet">Status colours: the laterals.</p>
         )}
         {state.phase === 'ready' && (
           <ul className="legend-rows" aria-label="Wells by status, in view">
@@ -859,6 +866,7 @@ export function MapLegend({
   formations,
   display,
   legs,
+  zoom = null,
 }: {
   legendOpen: boolean;
   onLegend: (open: boolean) => void;
@@ -867,6 +875,8 @@ export function MapLegend({
   display: WellsDisplay;
   /** What the legs came to when drawn (F-475-3), or null. */
   legs: LegsSummary | null;
+  /** The map's zoom after its last move, or null (F-502-2b-R1-01). */
+  zoom?: number | null;
   state: WellsState;
   madeUp: boolean;
   oilMonth: OilMonth | undefined;
@@ -929,6 +939,7 @@ export function MapLegend({
               onRetry={onRetry}
               display={display}
               legs={legs}
+              zoom={zoom}
             />
             <FormationsLegend layer={formations} />
             <LandSalesLegend layer={landSales} />
