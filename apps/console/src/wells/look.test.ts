@@ -28,13 +28,16 @@ import {
   WELLS_LAYER,
   WELLS_LEGS_SOURCE,
   WELLS_SOURCE,
+  LABEL_OFFSET,
+  WELLS_LABELS,
   drawWells,
   hiddenNow,
+  labelOffset,
   paintLook,
   sameWays,
   type WellsDisplay,
 } from './mapLayer';
-import { SYMBOL_EXTENT, SYMBOL_IDS, symbolImageId } from './symbolMarks';
+import { HALO_WIDTH, SYMBOL_EXTENT, SYMBOL_IDS, symbolImageId } from './symbolMarks';
 import { MARK_PIXEL_RATIO, MARK_SIZE, drawMark, markImageId } from './marks';
 
 const row = (uwi: string, over: Partial<WellRow> = {}): WellRow => ({
@@ -373,5 +376,24 @@ describe('the Symbol look (F-510-3b)', () => {
     expect(sameWays(byStatus, off)).toBe(false);
     drawWells(h.gl, FLUID, null, off);
     expect(props(h).map((p) => p.uwi)).toEqual(['g']);
+  });
+
+  it('a surface hole’s label stands clear of its symbol, the picked one’s at the largest size too (F-510-3b-R2-01)', () => {
+    const h = new FakeHost();
+    const big: Look = { ...DEFAULT_HOLES_LOOK, auto: false, size: SYMBOL_SIZES.max, label: 'uwi' };
+    drawWells(h.gl, FLUID, 'g', { ...BASE, holesLook: big });
+    const offset = layout(h, WELLS_LABELS)['text-radial-offset'];
+    expect(offset).toEqual(labelOffset(big, 'g'));
+    const [, , picked, normal] = offset as [string, unknown, number, number];
+    // The label's near edge (in 11 px ems) lies beyond the symbol's half width and halo.
+    const half = (k: number) =>
+      (SYMBOL_EXTENT / 2 + HALO_WIDTH) * (SYMBOL_SIZES.max / SYMBOL_EXTENT) * k;
+    expect(picked * 11).toBeGreaterThan(half(PICKED_SIZE));
+    expect(normal * 11).toBeGreaterThan(half(1));
+    // Auto, nothing picked: clear of the 18 px symbol, never nearer than before.
+    expect((labelOffset(DEFAULT_HOLES_LOOK, null) as number) * 11).toBeGreaterThan(
+      half(1) * (SYMBOL_EXTENT / SYMBOL_SIZES.max),
+    );
+    expect(labelOffset(STATUS, 'g')).toBe(LABEL_OFFSET);
   });
 });

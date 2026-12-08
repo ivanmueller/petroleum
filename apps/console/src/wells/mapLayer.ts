@@ -32,7 +32,7 @@ import {
   type MarkImage,
 } from './marks';
 import { wellSymbol, type WellSymbol } from './symbol';
-import { SYMBOL_EXTENT, SYMBOL_IDS, drawSymbol, symbolImageId } from './symbolMarks';
+import { HALO_WIDTH, SYMBOL_EXTENT, SYMBOL_IDS, drawSymbol, symbolImageId } from './symbolMarks';
 
 /** The part of Mapbox's map the wells use. */
 export interface WellsMap {
@@ -488,6 +488,30 @@ export function markSize(look: Look, picked: string | null): unknown {
   return pickedOr(picked, n * PICKED_SIZE, n);
 }
 
+/** The labels' text size, in pixels: a point label's offset is counted in it. */
+const LABEL_TEXT_SIZE = 11;
+/** A point label's offset from its mark, in ems, as before the symbols (F-502-2c). */
+export const LABEL_OFFSET = 0.9;
+/** The space between a symbol's halo and its label, in pixels. */
+const LABEL_GAP = 2;
+
+/**
+ * A surface hole's label offset under Symbol, in ems (F-510-3b-R2-01): clear of the symbol as drawn,
+ * half its widest ink and its halo at its scale, the picked well's larger, and never nearer than
+ * before. Another look keeps the old offset.
+ */
+export function labelOffset(look: Look, picked: string | null): unknown {
+  if (look.colour !== 'symbol') return LABEL_OFFSET;
+  const { min, max } = SYMBOL_SIZES;
+  const scale = look.auto ? 1 : Math.min(max, Math.max(min, look.size)) / SYMBOL_EXTENT;
+  const em = (k: number) =>
+    Math.max(
+      LABEL_OFFSET,
+      ((SYMBOL_EXTENT / 2 + HALO_WIDTH) * scale * k + LABEL_GAP) / LABEL_TEXT_SIZE,
+    );
+  return pickedOr(picked, em(PICKED_SIZE), em(1));
+}
+
 /** A surface hole's circle's white edge, drawn outside its radius. */
 const SURFACE_EDGE = 1.4;
 
@@ -536,6 +560,8 @@ export function paintLook(
   addMarkImages(map, holes, backdrop);
   map.setLayoutProperty(WELLS_LAYER, 'icon-image', markImage(holes, backdrop));
   map.setLayoutProperty(WELLS_LAYER, 'icon-size', markSize(holes, picked));
+  if (map.getLayer(WELLS_LABELS))
+    map.setLayoutProperty(WELLS_LABELS, 'text-radial-offset', labelOffset(holes, picked));
   const opacity = markOpacity(display.shade, picked, holes.opacity / 100);
   map.setPaintProperty(WELLS_LAYER, 'icon-opacity', opacity);
   map.setPaintProperty(LEGS_SURFACE, 'circle-opacity', opacity);
@@ -561,7 +587,7 @@ export const LABELS_FROM = DETAIL_FULL;
 
 const LABEL_LAYOUT = {
   'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
-  'text-size': 11,
+  'text-size': LABEL_TEXT_SIZE,
   'text-max-width': 12,
   'text-allow-overlap': false,
   visibility: 'none',
@@ -571,7 +597,7 @@ const LABEL_LAYOUT = {
 const POINT_LABEL_LAYOUT = {
   ...LABEL_LAYOUT,
   'text-variable-anchor': ['left', 'right', 'top', 'bottom'],
-  'text-radial-offset': 0.9,
+  'text-radial-offset': LABEL_OFFSET,
   'text-justify': 'auto',
 };
 
