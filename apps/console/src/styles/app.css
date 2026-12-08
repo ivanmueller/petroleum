@@ -856,9 +856,9 @@ p {
 
 /* A layer's editor against the column's edge widens it: the legend, the map's corner and its notes
    start past the editor, so the layers' dates stay in view beside it, where the window holds the
-   three side by side and no well's panel is open; elsewhere the editor lies over them, as "Add a
-   layer" does (F-505; F-506). */
-@media (min-width: 960px) {
+   three side by side (651 + 284 px) and no well's panel is open; elsewhere the editor lies over
+   them, as "Add a layer" does (F-505; F-506). */
+@media (min-width: 936px) {
   .work.has-column:not(.has-well):has(.edit-layer.attached) {
     --edge: 651px;
   }

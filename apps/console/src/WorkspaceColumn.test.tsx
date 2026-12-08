@@ -156,7 +156,7 @@ describe('the style sheet of the layers column (F-491)', () => {
 
   it('starts the legend and the map’s corner past the attached editor, where the three fit and no well is open (F-505)', () => {
     expect(css).toMatch(
-      /@media \(min-width: 960px\) \{\s*\.work\.has-column:not\(\.has-well\):has\(\.edit-layer\.attached\) \{\s*--edge: 651px;/,
+      /@media \(min-width: 936px\) \{\s*\.work\.has-column:not\(\.has-well\):has\(\.edit-layer\.attached\) \{\s*--edge: 651px;/,
     );
     expect(css).not.toMatch(/:has\(\.add-layer/);
   });
