@@ -5,11 +5,14 @@
 // (EditLayer), taken over the same wells, so the two never disagree. Nothing here asks for anything.
 
 import type { St37StatusClass } from '@grain/domain';
-import { useRef, type DragEvent, type RefObject } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
+
+import { CUT, NOT_READY } from './EditLayer';
 
 import {
   fieldName,
   filterText,
+  isEmpty,
   operatorOptions,
   poolFor,
   removeFilter,
@@ -49,11 +52,31 @@ export function operatorRows<V>(
   return [...ticked, ...rest.slice(0, Math.max(0, OPERATOR_ROWS - ticked.length))];
 }
 
-/** A drag that starts in the tree is cancelled: only the layer's own row moves it (F-502-1-D1-04). */
-const noDrag = (e: DragEvent) => {
-  e.preventDefault();
-  e.stopPropagation();
-};
+/**
+ * What a group's counts are of, said under its choices as the editor says it (F-502-1-R1-02): the
+ * wells received for the view, those that pass the other filters where another narrows them, and
+ * not every well in view where the answer was cut.
+ */
+function CountNote({ ready, narrowed }: { ready: WellsState | null; narrowed: boolean }) {
+  const lines =
+    ready?.phase !== 'ready'
+      ? [NOT_READY]
+      : [
+          narrowed
+            ? 'Counts are of the wells in view that pass the other filters.'
+            : 'Counts are of the wells in view.',
+          ...(ready.truncated ? [CUT] : []),
+        ];
+  return (
+    <div className="tree-row tree-note">
+      {lines.map((l) => (
+        <span key={l} className="small quiet">
+          {l}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -108,6 +131,8 @@ export function FilterTree({
   const applied: readonly AppliedFilter[] = limit ? [...resolved, limit] : resolved;
   const pool = (kind: FilterKind) => (ready ? poolFor(kind, applied, wells) : []);
   const list = [...filters];
+  // Whether another filter, or the Formations limit, narrows the wells a group's counts are of.
+  const narrows = (kind: FilterKind) => applied.some((f) => f.kind !== kind && !isEmpty(f));
   const shade = (path: SelPath) => toneClass(toneOf(sel?.selected ?? null, path));
 
   // An operator picked, then no longer among the rows drawn, is let go: the column lets go of any
@@ -122,7 +147,7 @@ export function FilterTree({
       : [];
 
   return (
-    <div className="filter-tree" role="group" aria-label="Filters of Wells" onDragStart={noDrag}>
+    <div className="filter-tree" role="group" aria-label="Filters of Wells">
       {list.map((f) => (
         <FilterRows
           key={f.kind}
@@ -138,6 +163,7 @@ export function FilterTree({
           foldButton={foldButton}
           shade={shade}
           counts={ready !== null}
+          note={<CountNote ready={ready} narrowed={narrows(f.kind)} />}
           statusRows={f.kind === 'status' ? statusOptions(pool('status')) : []}
           opRows={f.kind === 'operator' ? opRows : []}
           opTotal={
@@ -179,7 +205,10 @@ function FilterRows({
   statusRows,
   opRows,
   opTotal,
+  note,
 }: {
+  /** What the counts under it are of (F-502-1-R1-02). */
+  note: ReactNode;
   filter: WellFilter;
   filters: WellFilter[];
   open: boolean;
@@ -284,6 +313,7 @@ function FilterRows({
             </SelectName>
           </div>
         ))}
+      {open && filter.kind === 'status' && note}
       {open && filter.kind === 'operator' && (
         <>
           {opRows.map((o, i) => (
@@ -325,6 +355,7 @@ function FilterRows({
               </button>
             </div>
           )}
+          {note}
         </>
       )}
     </>

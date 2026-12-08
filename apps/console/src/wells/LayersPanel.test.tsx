@@ -800,11 +800,62 @@ describe('the Wells layer’s filters as a tree (F-502-1)', () => {
     );
   });
 
-  it('a drag that starts in the tree is cancelled; the column keeps its order (F-502-1-D1-04)', async () => {
+  it('a drag that starts in the tree is cancelled; one from the layer’s own row is not (F-502-1-D1-04)', () => {
     render(<Harness state={ready()} initial={[STATUS]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the filters of Wells' }));
+    const slot = tree().closest('.layer-slot');
+    if (!slot) throw new Error('the tree stands in the Wells slot');
+    // The browser fires the drag on the draggable slot, wherever in it the press began.
+    fireEvent.pointerDown(within(tree()).getByText('Status'));
+    expect(fireEvent.dragStart(slot)).toBe(false);
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Wells/ }));
+    const dataTransfer = { effectAllowed: 'none', setData: () => undefined };
+    expect(fireEvent.dragStart(slot, { dataTransfer })).toBe(true);
+    expect(dataTransfer.effectAllowed).toBe('move');
+  });
+
+  it('says what the counts under a group are of: the wells in view, past the other filters, and when not all were received (F-502-1-R1-02)', async () => {
+    const { rerender } = render(<Harness state={ready()} initial={[STATUS]} />);
     await unfold();
-    const row = within(tree()).getByText('Status');
-    const allowed = fireEvent.dragStart(row);
-    expect(allowed).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Show the choices of Status' }));
+    expect(within(tree()).getByText('Counts are of the wells in view.')).toBeInTheDocument();
+    rerender(<Harness state={ready(WELLS, true)} initial={[STATUS]} />);
+    expect(
+      within(tree()).getByText(
+        'Not every well in view is shown; counts are of the wells received.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('with another filter on, the counts are said to be of the wells that pass it (F-502-1-R1-02)', async () => {
+    render(<Harness state={ready()} initial={[STATUS, OPERATOR]} />);
+    await unfold();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the choices of Status' }));
+    expect(
+      within(tree()).getByText('Counts are of the wells in view that pass the other filters.'),
+    ).toBeInTheDocument();
+  });
+
+  it('an off spud filter’s page says what it would keep and leave out, not what it does (F-502-1-R1-01)', async () => {
+    const spud: WellFilter = {
+      kind: 'spud',
+      from: '2020-01-01',
+      to: '2030-12-31',
+      preset: null,
+      noNull: true,
+      off: true,
+    };
+    render(<Harness state={ready()} initial={[spud]} />);
+    await unfold();
+    await userEvent.click(screen.getByRole('button', { name: 'More for the Spud date filter' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the filter' }));
+    const editor = screen.getByRole('region', { name: 'Spud date' });
+    const line = [...editor.querySelectorAll('p')].find((p) =>
+      p.textContent.startsWith('On, it would keep'),
+    );
+    // One spud in the range; the one with no date and the one with an impossible day would go.
+    expect(line).toHaveTextContent(
+      'On, it would keep 1 of 4 wells received. 2 have no spud date (a well not yet drilled has none), so they would be left out.',
+    );
   });
 });

@@ -1554,6 +1554,13 @@ p {
   padding-left: 50px;
 }
 
+.tree-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 6px 6px 54px;
+}
+
 /* A row's name picks the row (F-502-1): a plain button, no box of its own. */
 .select-name {
   width: 100%;

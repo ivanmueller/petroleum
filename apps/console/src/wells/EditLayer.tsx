@@ -42,8 +42,8 @@ import type { WellsState } from './useWells';
 /** A page of the editor: the layer's, the list of fields to filter by, or a filter's own. */
 export type Page = 'layer' | 'add' | FilterKind;
 
-const NOT_READY = 'Counts show once the wells in view have loaded.';
-const CUT = 'Not every well in view is shown; counts are of the wells received.';
+export const NOT_READY = 'Counts show once the wells in view have loaded.';
+export const CUT = 'Not every well in view is shown; counts are of the wells received.';
 
 function Chevron() {
   return (
@@ -330,6 +330,7 @@ export function EditLayer({
                 filter={filter}
                 pool={ready ? poolFor('spud', applied, wells) : null}
                 narrowed={others('spud')}
+                off={isOff(filter)}
                 today={today}
                 onChange={(f) => {
                   onFilters(setFilter(filters, f));
@@ -387,9 +388,12 @@ function SpudPage({
   filter,
   pool,
   narrowed,
+  off,
   today,
   onChange,
 }: {
+  /** Turned off by its eye: what it would do is said as what it would do (F-502-1-R1-01). */
+  off: boolean;
   filter: SpudFilter;
   /** The wells the other filters let through, or null while no answer is held. */
   pool: readonly WellRow[] | null;
@@ -446,8 +450,8 @@ function SpudPage({
       )}
       {backwards(filter) && filter.from && filter.to && (
         <p className="small" role="status">
-          No day is both from {dateWords(filter.from)} and to {dateWords(filter.to)}, so no well is
-          kept.
+          No day is both from {dateWords(filter.from)} and to {dateWords(filter.to)}, so no well
+          {off ? ' would be kept once it is on.' : ' is kept.'}
         </p>
       )}
       <label className="fly-check">
@@ -486,12 +490,13 @@ function SpudPage({
       </fieldset>
       {n && (
         <p className="small quiet num">
+          {off ? 'On, it would keep ' : ''}
           {count(n.kept)} of {count(n.of)}{' '}
           {narrowed ? 'wells that pass the other filters.' : 'wells received.'}{' '}
           {n.noDate > 0 &&
             !empty &&
             (filter.noNull || backwards(filter)
-              ? `${count(n.noDate)} have no spud date (a well not yet drilled has none), so they are left out.`
+              ? `${count(n.noDate)} have no spud date (a well not yet drilled has none), so they ${off ? 'would be' : 'are'} left out.`
               : `${count(n.noDate)} have no spud date (a well not yet drilled has none) and are kept.`)}
         </p>
       )}
