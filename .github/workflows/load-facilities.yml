@@ -112,8 +112,7 @@ jobs:
             -o facilities.zip https://static.aer.ca/prd/data/codes/ST102-SHP.zip
           unzip -q -o facilities.zip 'ST102_Facility_GCS_NAD83.shp' 'ST102_Facility_GCS_NAD83.dbf'
           # The file's own date, from its Last-Modified, as YYYY-MM-DD; "-" when there is none.
-          modified=$(grep -i '^last-modified:' headers.txt | head -1 | cut -d' ' -f2- | tr -d '\r')
-          day=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
+          day=$(node "$GITHUB_WORKSPACE/scripts/last-modified.js" headers.txt)
           [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || day=-
           echo "FILE_DATE=$day" >> "$GITHUB_ENV"
           echo "The AER's facility list of $day."
