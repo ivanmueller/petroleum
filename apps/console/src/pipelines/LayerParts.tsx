@@ -6,7 +6,7 @@
 import { useRef } from 'react';
 
 import { day, dayOf } from '../wells/format';
-import { SelectName } from '../layers/selection';
+import { LayerName } from '../layers/LayerName';
 import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
 import type { PipelineLoad } from './answer';
@@ -67,30 +67,15 @@ export function PipelinesRow({
 }) {
   const opener = useRef<HTMLButtonElement>(null);
   const { state, on } = layer;
-  const sub = !on
-    ? 'Hidden'
-    : layer.inHiddenGroup
-      ? 'Hidden with its group'
-      : state.phase === 'ready'
-        ? pipelinesDate(state, layer.madeUp)
-        : state.phase === 'failed'
-          ? 'Could not be loaded'
-          : state.phase === 'no-map'
-            ? 'Waiting for the map'
-            : state.phase === 'too-wide'
-              ? 'Zoom in to see them'
-              : state.phase === 'no-view'
-                ? 'None in this view'
-                : 'Loading';
   return (
     <div className="layer-row">
-      <SelectName path={['pipes']} className="layer-name">
-        <LineSwatch />
-        <span className="layer-text">
-          <span>Pipelines</span>
-          <span className="small quiet num">{sub}</span>
-        </span>
-      </SelectName>
+      <LayerName
+        path={['pipes']}
+        swatch={<LineSwatch />}
+        name="Pipelines"
+        failed={on && state.phase === 'failed'}
+        groupHidden={on && layer.inHiddenGroup === true}
+      />
       <LayerMenu name="Pipelines" opener={opener} onNotBuilt={onNotBuilt} />
       <LayerEye name="Pipelines" on={on} onToggle={layer.onToggle} />
     </div>
