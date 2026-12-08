@@ -29,6 +29,7 @@ import { drawable } from './counts';
 import { applyFilters, type AppliedFilter } from './filters';
 import {
   DEFAULT_DISPLAY,
+  DETAIL_GONE,
   type Backdrop,
   drawWells,
   paintLook,
@@ -192,12 +193,20 @@ export function useWells(
     };
     ask();
     host.gl.on('moveend', ask);
+    // During a zoom gesture the map hides or shows the laterals as it crosses DETAIL_GONE: the
+    // legend follows at once, rendered again only at the crossing (F-502-2b-R2-01).
+    const onZoom = () => {
+      const z = host.gl.getZoom();
+      setZoom((was) => (was === null || was > DETAIL_GONE !== z > DETAIL_GONE ? z : was));
+    };
+    host.gl.on('zoom', onZoom);
     const stopStyled = host.onStyled(paint);
     return () => {
       generation += 1;
       repaint.current = null;
       controller?.abort();
       host.gl.off('moveend', ask);
+      host.gl.off('zoom', onZoom);
       stopStyled();
       if (host.isStyled()) drawWells(host.gl, [], null, displayRef.current, backdropRef.current);
     };

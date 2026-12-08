@@ -50,6 +50,13 @@ class FakeHost implements LayerHost {
   others = new Map<string, { features: unknown[] }>();
   /** The marks' size as last set (F-456-8). */
   size: unknown = null;
+  zoom = 5;
+  zoomListeners = new Set<() => void>();
+  /** A step of a zoom gesture, before its moveend. */
+  zoomStep(z: number) {
+    this.zoom = z;
+    for (const l of this.zoomListeners) l();
+  }
   pick: LayerHost['pick'] = {
     on: () => undefined,
     off: () => undefined,
@@ -63,9 +70,9 @@ class FakeHost implements LayerHost {
       getEast: () => this.bounds.east,
       getNorth: () => this.bounds.north,
     }),
-    getZoom: () => 5,
-    on: (_t, l) => this.moveListeners.add(l),
-    off: (_t, l) => this.moveListeners.delete(l),
+    getZoom: () => this.zoom,
+    on: (t, l) => (t === 'zoom' ? this.zoomListeners : this.moveListeners).add(l),
+    off: (t, l) => (t === 'zoom' ? this.zoomListeners : this.moveListeners).delete(l),
     hasImage: (id) => this.images.has(id),
     addImage: (id) => {
       this.images.add(id);
@@ -504,7 +511,7 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(asked).toHaveLength(1);
   });
 
-  it('reports the map’s zoom after each move, and none while off (F-502-2b-R1-01)', () => {
+  it('reports the map’s zoom after each move and as a gesture crosses 7.3, and none while off (F-502-2b-R1-01, R2-01)', () => {
     const host = new FakeHost();
     const { source } = heldSource();
     const { result, rerender } = renderHook(
@@ -512,7 +519,22 @@ describe('how the wells are drawn (F-475-3)', () => {
       { initialProps: { on: true } },
     );
     expect(result.current.zoom).toBe(5);
+    // A gesture's step that crosses the laterals' zoom (7.3) is reported before its moveend;
+    // one that does not cross changes nothing (F-502-2b-R2-01).
+    act(() => {
+      host.zoomStep(7.2);
+    });
+    expect(result.current.zoom).toBe(5);
+    act(() => {
+      host.zoomStep(7.5);
+    });
+    expect(result.current.zoom).toBe(7.5);
+    act(() => {
+      host.zoomStep(7.3);
+    });
+    expect(result.current.zoom).toBe(7.3);
     rerender({ on: false });
+    expect(host.zoomListeners.size).toBe(0);
     expect(result.current.zoom).toBeNull();
   });
 

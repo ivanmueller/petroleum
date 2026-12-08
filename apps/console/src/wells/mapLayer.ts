@@ -29,8 +29,9 @@ export interface WellsMap {
   } | null;
   /** The map's zoom, which chooses the pipelines' level (F-456-10). */
   getZoom(): number;
-  on(type: 'moveend', listener: () => void): unknown;
-  off(type: 'moveend', listener: () => void): unknown;
+  /** `zoom`: each step of a zoom, a gesture's included (the legend's key, F-502-2b-R2-01). */
+  on(type: 'moveend' | 'zoom', listener: () => void): unknown;
+  off(type: 'moveend' | 'zoom', listener: () => void): unknown;
   hasImage(id: string): boolean;
   addImage(id: string, image: MarkImage, options: { pixelRatio: number }): void;
   getSource(id: string): unknown;
