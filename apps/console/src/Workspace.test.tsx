@@ -6,6 +6,7 @@ import { parseMe } from './api/me';
 import { ME } from './test/fakeAuth';
 import { ONE_PANEL, Workspace } from './Workspace';
 import { FOUR_ROWS } from './test/rows';
+import { MADE_UP_WELLS } from './wells/madeUp';
 
 const me = parseMe(ME('a'));
 if (!me) throw new Error('the made-up account does not parse');
@@ -277,10 +278,22 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     width.narrow = true;
     width.listeners.clear();
     vi.stubGlobal('matchMedia', (q: string) => width.query(q));
-    show();
-    const button = firstUwi();
-    if (!button) throw new Error('no row');
-    await userEvent.click(button);
+    // The Wells not yet in the column, so that "Add & filter" adds them (F-481-1-R1-05).
+    render(
+      <Workspace
+        startColumn={FOUR_ROWS.filter((r) => !(r.kind === 'layer' && r.key === 'wells'))}
+        me={me}
+        onSignOut={() => undefined}
+        mapboxToken={null}
+      />,
+    );
+    const uwi = MADE_UP_WELLS[0]?.uwi ?? '';
+    await userEvent.type(
+      screen.getByRole('combobox', { name: 'Search wells, licences and operators' }),
+      uwi,
+    );
+    await userEvent.click(screen.getAllByRole('option', { name: new RegExp(uwi) })[0] as Element);
+    expect(document.querySelector('.well-panel')).not.toBeNull();
     const plus = screen.getByRole('button', { name: 'Add a layer or a group' });
     const openAdd = async () => {
       await userEvent.click(plus);
@@ -300,6 +313,14 @@ describe('the well’s panel in the workspace (F-456-8)', () => {
     await userEvent.keyboard('{Escape}');
     expect(plus).toHaveFocus();
     expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    // Hiding the layers with the panel open gives the space back too, the focus left on "Show the
+    // layers" (F-481-1-R1-03).
+    await openAdd();
+    expect(document.querySelector('.well-panel')).toHaveAttribute('hidden');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the layers' }));
+    expect(screen.queryByRole('region', { name: 'Add a layer' })).toBeNull();
+    expect(document.querySelector('.well-panel')).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('button', { name: 'Show the layers' })).toHaveFocus();
     vi.unstubAllGlobals();
   });
 

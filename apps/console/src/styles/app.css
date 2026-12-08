@@ -895,7 +895,8 @@ p {
 .edit-layer.attached {
   position: absolute;
   top: 0;
-  bottom: 0;
+  /* Above the base map's credit and scale, which stay readable and clickable (F-481-1-R1-02). */
+  bottom: 56px;
   left: 300px;
   z-index: 19;
   width: min(340px, calc(100% - 300px));
@@ -995,6 +996,7 @@ p {
 }
 
 .add-row {
+  position: relative;
   min-height: 32px;
   display: grid;
   grid-template-columns: 1fr auto;
@@ -1050,31 +1052,33 @@ p {
 }
 
 /* The kind gives way to the buttons on hover or with the focus in the row; always the buttons where
-   there is no hover (the board). */
+   there is no hover (the board). Where there is hover, the buttons out of sight are only clipped, not
+   removed, so the keyboard still reaches them and its focus shows them (F-481-1-R1-01). */
 .add-row-acts {
-  display: none;
+  display: flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
 }
 
-.add-row:hover .add-row-kind,
-.add-row:focus-within .add-row-kind {
-  display: none;
-}
+@media (hover: hover) {
+  .add-row:not(:hover, :focus-within) .add-row-acts {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 
-.add-row:hover .add-row-acts,
-.add-row:focus-within .add-row-acts {
-  display: flex;
+  .add-row:hover .add-row-kind,
+  .add-row:focus-within .add-row-kind {
+    display: none;
+  }
 }
 
 @media (hover: none) {
   .add-row .add-row-kind {
     display: none;
-  }
-
-  .add-row .add-row-acts {
-    display: flex;
   }
 }
 

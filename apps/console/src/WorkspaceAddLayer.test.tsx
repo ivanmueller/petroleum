@@ -180,6 +180,18 @@ describe('Add a layer (F-481-1)', () => {
     expect(screen.getByRole('region', { name: 'Add a layer' })).toBeVisible();
   });
 
+  it('Add & filter with the Wells already added says a second copy is not built, and leaves their filters (F-481-1-R1-05)', async () => {
+    show();
+    const panel = await openAdd();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Add Wells to your layers' }));
+    await userEvent.click(
+      within(panel).getByRole('button', { name: 'Add Wells and choose its filters' }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('A second Wells layer is not built yet.');
+    expect(screen.queryByRole('heading', { name: 'Add a filter' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Add a layer' })).toBeVisible();
+  });
+
   it('Escape closes the panel and gives the focus back to the plus; hiding the column closes it', async () => {
     show();
     await openAdd();

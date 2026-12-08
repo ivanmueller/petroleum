@@ -423,8 +423,11 @@ export function LayersColumn({
     openAdd();
   }, [addAsked]);
   // Hiding the column closes "Add a layer", and the editor standing in its place.
+  // The space they held goes back to the well's panel; the focus stays on "Show the layers"
+  // (F-481-1-R1-03).
   useEffect(() => {
     if (open) return;
+    if (adding || editFromAdd) onAddClose?.();
     setAdding(false);
     if (editFromAdd) setEditing(false);
     setEditFromAdd(false);
@@ -438,8 +441,14 @@ export function LayersColumn({
     onAddLayer?.(key);
     setSaid(`${name} added to your layers`);
   };
+  // With the Wells already in the column, nothing is added and their filters stay as they are: a
+  // second copy is F-497 (F-481-1-R1-05).
   const addAndFilter = () => {
-    if (!inColumn(column, 'wells')) onAddLayer?.('wells');
+    if (inColumn(column, 'wells')) {
+      onNotBuilt(`A second ${LAYER_NAMES.wells} layer is not built yet.`);
+      return;
+    }
+    onAddLayer?.('wells');
     setAdding(false);
     setEditFromAdd(true);
     setEditing(true);

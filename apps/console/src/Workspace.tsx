@@ -444,20 +444,18 @@ export function Workspace({
     const at = picked?.row.surface;
     const box = document.querySelector('.stage .map');
     const panel = document.querySelector('.stage .well-panel');
-    // The layers column lies over the map's left (F-491): the free part starts after it.
-    const column = document.querySelector<HTMLElement>('.work .layers-column');
+    // The layers column lies over the map's left (F-491), and "Add a layer" or the editor it opened
+    // beside it (F-481-1-R1-04): the free part starts after the furthest of them.
+    const over = [
+      ...document.querySelectorAll<HTMLElement>(
+        '.work .layers-column, .work .add-layer, .work .edit-layer.attached',
+      ),
+    ].filter(isShown);
     if (map && at && box) {
       const rect = box.getBoundingClientRect();
       const padding = freePadding(rect, panel?.getBoundingClientRect() ?? null);
-      const left = isShown(column)
-        ? Math.max(
-            0,
-            Math.min(
-              column.getBoundingClientRect().right - rect.left,
-              rect.width - padding.right - 40,
-            ),
-          )
-        : 0;
+      const right = Math.max(0, ...over.map((el) => el.getBoundingClientRect().right - rect.left));
+      const left = Math.max(0, Math.min(right, rect.width - padding.right - 40));
       map.zoomTo(at[0], at[1], { ...padding, left });
     }
   }, [map, picked]);

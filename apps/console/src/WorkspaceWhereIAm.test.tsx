@@ -2,7 +2,7 @@
 // move on to the layers as Mapbox would, and a stand-in for the browser's position. Made-up
 // positions only.
 
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -224,5 +224,35 @@ describe('Show where I am in the workspace (F-456-13)', () => {
     // A 1,400 pixel map under the column (0 to 300) and the editor (608 to 896): the point goes in
     // the widest span left free, right of the editor.
     expect(zoomTo.mock.calls[0]?.[2]).toEqual({ top: 0, bottom: 0, left: 896, right: 0 });
+  });
+
+  it('Zoom to well keeps the well clear of Add a layer too (F-481-1-R1-04)', async () => {
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Show Wells' }));
+    await userEvent.click(
+      within(screen.getByRole('toolbar', { name: 'Map tools' })).getByRole('button', {
+        name: 'Table',
+      }),
+    );
+    const uwi = within(screen.getByRole('table')).getAllByRole('button')[0];
+    if (!uwi) throw new Error('no row');
+    await userEvent.click(uwi);
+    const rect = (left: number, width: number) => new DOMRect(left, 0, width, 600);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.classList.contains('map')) return rect(0, 1100);
+      if (this.classList.contains('layers-column')) return rect(0, 300);
+      if (this.classList.contains('add-layer')) return rect(300, 340);
+      if (this.classList.contains('well-panel')) return rect(800, 300);
+      return rect(0, 0);
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a layer or a group' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Add a layer' }));
+    zoomTo.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Zoom to well' }));
+    // The column (0 to 300), Add a layer (300 to 640) and the well's panel (800 to 1,100): the well
+    // goes between them, not at about 550, which Add a layer covers.
+    expect(zoomTo.mock.calls[0]?.[2]).toMatchObject({ left: 640, right: 300 });
   });
 });
