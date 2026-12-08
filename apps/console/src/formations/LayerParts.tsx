@@ -5,6 +5,7 @@
 
 import { FORMATION_OUTLINES } from '@grain/domain';
 
+import { SelectName } from '../layers/selection';
 import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
 import { FORMATION_COLOURS } from '../styles/tokens';
@@ -103,13 +104,13 @@ export function FormationsRow({
 }) {
   return (
     <div className="layer-row">
-      <div className="layer-name">
+      <SelectName path={['forms']} className="layer-name">
         <FormationSwatch k="duvernay" tone={layer.tone} />
         <span className="layer-text">
           <span>Formations</span>
           <span className="small quiet num">{sub(layer)}</span>
         </span>
-      </div>
+      </SelectName>
       <LayerMenu name="Formations" opener={opener} onEdit={onEdit} onNotBuilt={onNotBuilt} />
       <LayerEye name="Formations" on={layer.on} onToggle={layer.onToggle} />
     </div>

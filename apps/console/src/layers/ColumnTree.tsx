@@ -14,6 +14,7 @@ import {
 } from 'react';
 
 import { LayerEye } from '../wells/LayerEye';
+import { toneClass, toneOf, useSelection } from './selection';
 import {
   LayerMovesContext,
   LayerRemoveContext,
@@ -142,6 +143,13 @@ export function ColumnTree({
   // The handle or name to give the focus back to once the moved row is drawn in its new place.
   const [focus, setFocus] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  // A selection no row shows any more (its layer removed or folded into its group, its filter
+  // removed or folded, its operator no longer listed) is let go (F-502-1-D1-02).
+  const sel = useSelection();
+  useEffect(() => {
+    if (!sel?.selected) return;
+    if (!body.current?.querySelector('.select-name[aria-pressed="true"]')) sel.select(null);
+  });
   useEffect(() => {
     if (focus === null) return;
     setFocus(null);
@@ -268,7 +276,7 @@ export function ColumnTree({
   const layerRow = (key: LayerKey, inGroup: boolean) => (
     <div
       key={key}
-      className={`layer-slot${inGroup ? ' in-group' : ''}${hiddenByGroup(column, key) ? ' group-hidden' : ''}${dragged?.kind === 'layer' && dragged.key === key ? ' dragging' : ''}${marks(key)}`}
+      className={`layer-slot${toneClass(toneOf(sel?.selected ?? null, [key]))}${inGroup ? ' in-group' : ''}${hiddenByGroup(column, key) ? ' group-hidden' : ''}${dragged?.kind === 'layer' && dragged.key === key ? ' dragging' : ''}${marks(key)}`}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move';

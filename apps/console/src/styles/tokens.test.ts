@@ -41,7 +41,7 @@ const NON_TEXT = 3;
 const APART = 10;
 
 const TEXT_ROLES = ['text', 'textQuiet'] as const;
-const OPAQUE_GROUNDS = ['ground', 'panel', 'tint'] as const;
+const OPAQUE_GROUNDS = ['ground', 'panel', 'tint', 'selectedRow', 'selectedRowInner'] as const;
 
 /**
  * What a glass panel's text actually sits on: the glass's white laid over the base map behind it.
@@ -302,6 +302,16 @@ describe('the layers', () => {
   it('every role points at a raw value', () => {
     const raw = new Set<string>(Object.values(RAW));
     for (const [role, value] of Object.entries(ROLES)) expect(raw.has(value), role).toBe(true);
+  });
+
+  it('the selection’s blues are never a data or a status colour (F-502-1)', () => {
+    const taken = new Set<string>([
+      ...DATA_COLOURS,
+      DATA_OTHER,
+      ...Object.values(WELL_STATUS_COLOURS),
+    ]);
+    expect(taken.has(ROLES.selectedRow)).toBe(false);
+    expect(taken.has(ROLES.selectedRowInner)).toBe(false);
   });
 
   it('a status colour is never a data colour', () => {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { EditFormations } from '../formations/EditFormations';
 import { AddLayerPanel } from '../layers/AddLayerPanel';
 import { ColumnTree } from '../layers/ColumnTree';
+import { SelectionContext, SelectName, type SelPath } from '../layers/selection';
 import {
   addGroup,
   groupOf,
@@ -20,7 +21,8 @@ import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines
 import { WELL_STATUS_COLOURS } from '../styles/tokens';
 import type { OilMonth } from './answer';
 import { oilTotal, statusCounts, topOperators } from './counts';
-import { EditLayer } from './EditLayer';
+import { EditLayer, type Page } from './EditLayer';
+import { FilterTree, type EditAt } from './FilterTree';
 import { LayerEye, LegendIcon, SidebarIcon } from './LayerEye';
 import { LayerMenu, PopMenu } from './LayerMenu';
 import type { LimitFilter } from '../formations/limit';
@@ -30,6 +32,7 @@ import {
   albertaToday,
   resolveFilters,
   type AppliedFilter,
+  type FilterKind,
   type WellFilter,
 } from './filters';
 import { count, day, month, unit } from './format';
@@ -228,7 +231,7 @@ const statusSwatch = `conic-gradient(${ST37_STATUS_CLASSES.map((s, i) => {
   return `${WELL_STATUS_COLOURS[s]} ${String(i * step)}% ${String((i + 1) * step)}%`;
 }).join(', ')})`;
 
-/** The Wells layer's row: its name and date, its menu, its eye. */
+/** The Wells layer's row: the fold of its filters, its name and date, its menu, its eye. */
 function WellsRow({
   state,
   madeUp,
@@ -239,7 +242,14 @@ function WellsRow({
   onEdit,
   onViewData,
   onNotBuilt,
+  unfolded,
+  onFold,
+  foldButton,
 }: {
+  /** Whether its filters stand open under it (F-502-1), and the button that folds them. */
+  unfolded: boolean;
+  onFold: () => void;
+  foldButton: RefObject<HTMLButtonElement | null>;
   state: WellsState;
   madeUp: boolean;
   on: boolean;
@@ -263,14 +273,34 @@ function WellsRow({
             ? 'Waiting for the map'
             : 'Loading';
   return (
-    <div className="layer-row">
-      <div className="layer-name">
+    <div className="layer-row has-fold">
+      <button
+        ref={foldButton}
+        type="button"
+        className="ib tree-fold"
+        aria-expanded={unfolded}
+        aria-label={unfolded ? 'Fold the filters of Wells' : 'Show the filters of Wells'}
+        onClick={onFold}
+      >
+        <svg
+          className={unfolded ? 'tree-chevron open' : 'tree-chevron'}
+          width="9"
+          height="9"
+          viewBox="0 0 10 10"
+          fill="currentColor"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M3 1.5 7.5 5 3 8.5z" />
+        </svg>
+      </button>
+      <SelectName path={['wells']} className="layer-name">
         <span className="layer-swatch" style={{ background: statusSwatch }} />
         <span className="layer-text">
           <span>Wells</span>
           <span className="small quiet num">{sub}</span>
         </span>
-      </div>
+      </SelectName>
       <LayerMenu opener={opener} onEdit={onEdit} onViewData={onViewData} onNotBuilt={onNotBuilt} />
       <LayerEye name="Wells" on={on} onToggle={onToggle} />
     </div>
@@ -396,6 +426,44 @@ export function LayersColumn({
   const [adding, setAdding] = useState(false);
   const [editFromAdd, setEditFromAdd] = useState(false);
   const [said, setSaid] = useState('');
+  // The Wells layer's filters as a tree under its row (F-502-1): whether they stand open, which of
+  // them are unfolded, the row picked in the column, the page the editor opens on, and the button
+  // it gives the focus back to. This page's memory, each let go when another workspace takes over.
+  const [wellsUnfolded, setWellsUnfolded] = useState(false);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<FilterKind>>(new Set());
+  const [selected, setSelected] = useState<SelPath | null>(null);
+  const [editPage, setEditPage] = useState<Page>('layer');
+  const [editTurn, setEditTurn] = useState(0);
+  const [treeSaid, setTreeSaid] = useState('');
+  const editOpener = useRef<HTMLElement | null>(null);
+  const foldButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setWellsUnfolded(false);
+    setUnfolded(new Set());
+    setSelected(null);
+  }, [workspaceId]);
+  // A click anywhere but on the column's rows, the editor or a menu lets the selection go (the
+  // owner, 2026-12-08), the map, the top bar, the column's heading and its empty space included.
+  useEffect(() => {
+    if (selected === null) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target;
+      if (
+        t instanceof Element &&
+        t.closest('.layers-column .layer-slot, .edit-layer, [role="menu"]') !== null
+      )
+        return;
+      setSelected(null);
+    };
+    document.addEventListener('pointerdown', away, true);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+    };
+  }, [selected]);
+  const selection = useMemo(() => ({ selected, select: setSelected }), [selected]);
+  const say = (line: string) => {
+    setTreeSaid((was) => (was === line ? `${line}\u00a0` : line));
+  };
   const addClosed = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
   const formsOpener = useRef<HTMLButtonElement>(null);
@@ -407,10 +475,14 @@ export function LayersColumn({
   useEffect(() => {
     setRenaming(null);
   }, [workspaceId]);
-  const openEditor = () => {
+  const openEditor = (at: Page = 'layer', from: HTMLElement | null = null) => {
     setEditingForms(false);
     setAdding(false);
     setEditFromAdd(false);
+    setEditPage(at);
+    // Opened again while open, it opens anew on the page asked for.
+    setEditTurn((n) => n + 1);
+    editOpener.current = from;
     setEditing(true);
     onEdit?.();
   };
@@ -479,7 +551,7 @@ export function LayersColumn({
   // group's name (F-495-D1-04); where the column has been hidden, to the map's "Show the layers".
   const columnNow = useRef(column);
   columnNow.current = column;
-  const backTo = (button: HTMLButtonElement | null, key: LayerKey) => {
+  const backTo = (button: HTMLElement | null, key: LayerKey) => {
     const g = groupOf(columnNow.current, key);
     const target =
       (button?.isConnected ? button : null) ??
@@ -508,7 +580,10 @@ export function LayersColumn({
   useEffect(() => {
     if (!editing && closed.current) {
       closed.current = false;
-      backTo(opener.current, 'wells');
+      // To the tree's button that opened it, while it is still drawn; otherwise More for Wells.
+      const from = editOpener.current?.isConnected ? editOpener.current : opener.current;
+      editOpener.current = null;
+      backTo(from, 'wells');
     }
   }, [editing]);
   useEffect(() => {
@@ -569,47 +644,84 @@ export function LayersColumn({
                 No layers yet. Add one, or a group, with the plus above.
               </p>
             )}
-            <ColumnTree
-              column={column}
-              onColumn={onColumn}
-              renaming={renaming}
-              onRenaming={setRenaming}
-              onRemove={onRemove}
-              onNotBuilt={onNotBuilt}
-              rows={{
-                wells: (
-                  <WellsRow
-                    state={state}
-                    madeUp={madeUp}
-                    on={on}
-                    inHiddenGroup={hiddenByGroup(column, 'wells')}
-                    opener={opener}
-                    onToggle={onToggle}
-                    onEdit={openEditor}
-                    onViewData={() => {
-                      onViewData?.(opener.current);
-                    }}
-                    onNotBuilt={onNotBuilt}
-                  />
-                ),
-                forms: (
-                  <FormationsRow
-                    layer={formations}
-                    opener={formsOpener}
-                    onEdit={() => {
-                      setEditing(false);
-                      setAdding(false);
-                      setEditFromAdd(false);
-                      setEditingForms(true);
-                      onEdit?.();
-                    }}
-                    onNotBuilt={onNotBuilt}
-                  />
-                ),
-                sales: <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />,
-                pipes: <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />,
-              }}
-            />
+            <SelectionContext.Provider value={selection}>
+              <ColumnTree
+                column={column}
+                onColumn={onColumn}
+                renaming={renaming}
+                onRenaming={setRenaming}
+                onRemove={onRemove}
+                onNotBuilt={onNotBuilt}
+                rows={{
+                  wells: (
+                    <>
+                      <WellsRow
+                        state={state}
+                        madeUp={madeUp}
+                        on={on}
+                        inHiddenGroup={hiddenByGroup(column, 'wells')}
+                        opener={opener}
+                        onToggle={onToggle}
+                        onEdit={() => {
+                          openEditor();
+                        }}
+                        onViewData={() => {
+                          onViewData?.(opener.current);
+                        }}
+                        onNotBuilt={onNotBuilt}
+                        unfolded={wellsUnfolded}
+                        onFold={() => {
+                          setWellsUnfolded((u) => !u);
+                        }}
+                        foldButton={foldButton}
+                      />
+                      {wellsUnfolded && (
+                        <FilterTree
+                          state={state}
+                          filters={filters}
+                          limit={limit}
+                          today={today ?? albertaToday()}
+                          layerOperators={layerOperators}
+                          open={unfolded}
+                          onFold={(kind) => {
+                            setUnfolded((was) => {
+                              const next = new Set(was);
+                              if (!next.delete(kind)) next.add(kind);
+                              return next;
+                            });
+                          }}
+                          onFilters={onFilters}
+                          onEdit={(at: EditAt, from) => {
+                            openEditor(at, from);
+                          }}
+                          onSaid={say}
+                          foldButton={foldButton}
+                        />
+                      )}
+                    </>
+                  ),
+                  forms: (
+                    <FormationsRow
+                      layer={formations}
+                      opener={formsOpener}
+                      onEdit={() => {
+                        setEditing(false);
+                        setAdding(false);
+                        setEditFromAdd(false);
+                        setEditingForms(true);
+                        onEdit?.();
+                      }}
+                      onNotBuilt={onNotBuilt}
+                    />
+                  ),
+                  sales: <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />,
+                  pipes: <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />,
+                }}
+              />
+            </SelectionContext.Provider>
+            <p className="visually-hidden" aria-live="polite">
+              {treeSaid}
+            </p>
           </div>
           <div className="column-foot">
             <button
@@ -647,8 +759,8 @@ export function LayersColumn({
       )}
       {editing && (
         <EditLayer
-          key={editFromAdd ? 'from-add' : 'from-row'}
-          startPage={editFromAdd ? 'add' : 'layer'}
+          key={editFromAdd ? 'from-add' : `from-row-${String(editTurn)}`}
+          startPage={editFromAdd ? 'add' : editPage}
           attached={editFromAdd}
           onBack={
             editFromAdd

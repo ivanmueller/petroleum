@@ -6,6 +6,7 @@
 import { useRef } from 'react';
 
 import { day, dayOf } from '../wells/format';
+import { SelectName } from '../layers/selection';
 import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
 import type { PipelineLoad } from './answer';
@@ -83,13 +84,13 @@ export function PipelinesRow({
                 : 'Loading';
   return (
     <div className="layer-row">
-      <div className="layer-name">
+      <SelectName path={['pipes']} className="layer-name">
         <LineSwatch />
         <span className="layer-text">
           <span>Pipelines</span>
           <span className="small quiet num">{sub}</span>
         </span>
-      </div>
+      </SelectName>
       <LayerMenu name="Pipelines" opener={opener} onNotBuilt={onNotBuilt} />
       <LayerEye name="Pipelines" on={on} onToggle={layer.onToggle} />
     </div>

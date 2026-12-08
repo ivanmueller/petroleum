@@ -17,6 +17,7 @@ import {
   fieldName,
   filterText,
   isEmpty,
+  isOff,
   albertaToday,
   operatorOptions,
   poolFor,
@@ -38,7 +39,8 @@ import { StatusMark, wellsDate } from './legendParts';
 import type { WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
 
-type Page = 'layer' | 'add' | FilterKind;
+/** A page of the editor: the layer's, the list of fields to filter by, or a filter's own. */
+export type Page = 'layer' | 'add' | FilterKind;
 
 const NOT_READY = 'Counts show once the wells in view have loaded.';
 const CUT = 'Not every well in view is shown; counts are of the wells received.';
@@ -67,8 +69,11 @@ export function EditLayer({
   attached = false,
   onBack,
 }: {
-  /** The page it opens on: "Add a filter" when opened by "Add & filter" (F-481-1). */
-  startPage?: 'layer' | 'add';
+  /**
+   * The page it opens on: "Add a filter" when opened by "Add & filter" (F-481-1), a filter's own when
+   * opened from its row in the column (F-502-1).
+   */
+  startPage?: Page;
   /** Drawn in the place of "Add a layer", against the column, as the board's "Add & filter". */
   attached?: boolean;
   /** Back from the page it opened on, where that leads elsewhere (to "Add a layer"). */
@@ -91,9 +96,23 @@ export function EditLayer({
 }) {
   const [page, setPage] = useState<Page>(startPage);
   const heading = useRef<HTMLHeadingElement>(null);
+  // A page left because its filter went elsewhere (its row in the column) does not take the focus
+  // from where that removal put it (F-502-1-D1-05).
+  const quiet = useRef(false);
   useEffect(() => {
+    if (quiet.current) {
+      quiet.current = false;
+      return;
+    }
     heading.current?.focus();
   }, [page]);
+  // A filter's page whose filter is gone leads back to the layer's page (F-502-1-D1-05).
+  const gone = page !== 'layer' && page !== 'add' && !filters.some((f) => f.kind === page);
+  useEffect(() => {
+    if (!gone) return;
+    quiet.current = true;
+    setPage('layer');
+  }, [gone]);
 
   const ready = state.phase === 'ready' ? state : null;
   const wells = useMemo(() => ready?.wells ?? [], [ready]);
@@ -247,7 +266,9 @@ export function EditLayer({
                 >
                   <span className="fly-row-text">
                     <span className="small quiet">{fieldName(f.kind)}</span>
-                    <span className="fly-row-value">{filterText(f)}</span>
+                    <span className="fly-row-value">
+                      {isOff(f) ? `Off · ${filterText(f)}` : filterText(f)}
+                    </span>
                   </span>
                   <Chevron />
                 </button>
@@ -295,6 +316,11 @@ export function EditLayer({
 
         {filter && (
           <>
+            {isOff(filter) && (
+              <p className="small quiet">
+                This filter is off: its choices are kept, and it narrows nothing.
+              </p>
+            )}
             {status && <p className="small quiet">{status}</p>}
             {ready && others(filter.kind) && (
               <p className="small quiet">Counts are of the wells that pass the other filters.</p>

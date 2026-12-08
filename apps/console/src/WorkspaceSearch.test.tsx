@@ -159,6 +159,24 @@ describe('the search in the workspace (F-456-9)', () => {
     expect(zoomTo).not.toHaveBeenCalled();
   });
 
+  it('picking an operator turns the Operator filter on where its eye had it off (F-502-1-D1-01)', async () => {
+    show();
+    const pick = async () => {
+      await userEvent.type(box(), operator);
+      await userEvent.click(
+        screen.getByRole('option', { name: new RegExp(operator.replace('.', '\\.')) }),
+      );
+    };
+    await pick();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the filters of Wells' }));
+    const eye = () => screen.getByRole('button', { name: 'Apply the Operator filter' });
+    await userEvent.click(eye());
+    expect(eye()).toHaveAttribute('aria-pressed', 'false');
+    await pick();
+    expect(eye()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('group', { name: 'Filters of Wells' })).not.toHaveTextContent('Off ·');
+  });
+
   it('switches the Wells layer on when an operator is picked with it off', async () => {
     show();
     // Off at start (F-468).
