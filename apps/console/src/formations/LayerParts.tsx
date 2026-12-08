@@ -5,7 +5,7 @@
 
 import { FORMATION_OUTLINES } from '@grain/domain';
 
-import { SelectName } from '../layers/selection';
+import { LayerName } from '../layers/LayerName';
 import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
 import { FORMATION_COLOURS } from '../styles/tokens';
@@ -78,17 +78,11 @@ export function formationsDate(madeUp: boolean): string {
   return madeUp ? 'Outlines and zones made up' : '';
 }
 
-function sub(layer: FormationsLayer): string {
+/** Every formation switched on could not be loaded. */
+function allFailed(layer: FormationsLayer): boolean {
   const { state, on, shown } = layer;
-  if (!on) return 'Hidden';
-  if (layer.inHiddenGroup) return 'Hidden with its group';
-  if (state.phase === 'no-map') return 'Waiting for the map';
-  if (shown.length === 0) return 'No formation is switched on';
-  if (state.phase !== 'on') return 'Loading';
-  const items = shown.map((k) => state.items[k]);
-  if (items.some((i) => i === undefined || i.phase === 'loading')) return 'Loading';
-  if (items.every((i) => i?.phase === 'failed')) return 'Could not be loaded';
-  return formationsDate(layer.madeUp);
+  if (!on || shown.length === 0 || state.phase !== 'on') return false;
+  return shown.every((k) => state.items[k]?.phase === 'failed');
 }
 
 export function FormationsRow({
@@ -104,13 +98,13 @@ export function FormationsRow({
 }) {
   return (
     <div className="layer-row">
-      <SelectName path={['forms']} className="layer-name">
-        <FormationSwatch k="duvernay" tone={layer.tone} />
-        <span className="layer-text">
-          <span>Formations</span>
-          <span className="small quiet num">{sub(layer)}</span>
-        </span>
-      </SelectName>
+      <LayerName
+        path={['forms']}
+        swatch={<FormationSwatch k="duvernay" tone={layer.tone} />}
+        name="Formations"
+        failed={allFailed(layer)}
+        groupHidden={layer.on && layer.inHiddenGroup === true}
+      />
       <LayerMenu name="Formations" opener={opener} onEdit={onEdit} onNotBuilt={onNotBuilt} />
       <LayerEye name="Formations" on={layer.on} onToggle={layer.onToggle} />
     </div>

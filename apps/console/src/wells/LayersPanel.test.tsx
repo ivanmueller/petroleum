@@ -964,3 +964,20 @@ describe('the Wells layer’s filters as a tree (F-502-1)', () => {
     );
   });
 });
+
+describe('the layers column’s rows hold their names alone (F-503)', () => {
+  it('a loaded layer’s row is its icon and its name, its date in the legend', () => {
+    render(<Harness state={ready()} />);
+    const name = screen.getByRole('button', { name: 'Wells' });
+    expect(name).toHaveTextContent(/^Wells$/);
+    const legend = screen.getByRole('region', { name: 'Legend' });
+    expect(within(legend).getAllByText(/made up/).length).toBeGreaterThan(0);
+  });
+
+  it('a layer that could not be loaded says so in its row, with a warning sign', () => {
+    render(<Harness state={{ phase: 'failed' }} />);
+    const name = screen.getByRole('button', { name: /^Wells/ });
+    expect(name).toHaveAccessibleName('Wells Could not be loaded');
+    expect(within(name).getByTitle('Could not be loaded')).toBeInTheDocument();
+  });
+});

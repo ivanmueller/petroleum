@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { EditFormations } from '../formations/EditFormations';
 import { AddLayerPanel } from '../layers/AddLayerPanel';
 import { ColumnTree } from '../layers/ColumnTree';
-import { SelectionContext, SelectName, type SelPath } from '../layers/selection';
+import { LayerName } from '../layers/LayerName';
+import { SelectionContext, type SelPath } from '../layers/selection';
 import {
   addGroup,
   groupOf,
@@ -243,7 +244,6 @@ const statusSwatch = `conic-gradient(${ST37_STATUS_CLASSES.map((s, i) => {
 /** The Wells layer's row: the fold of its filters, its name and date, its menu, its eye. */
 function WellsRow({
   state,
-  madeUp,
   on,
   inHiddenGroup,
   opener,
@@ -260,7 +260,6 @@ function WellsRow({
   onFold: () => void;
   foldButton: RefObject<HTMLButtonElement | null>;
   state: WellsState;
-  madeUp: boolean;
   on: boolean;
   /** Its group's eye hides it, its own eye apart (F-495). */
   inHiddenGroup: boolean;
@@ -270,17 +269,6 @@ function WellsRow({
   onViewData: () => void;
   onNotBuilt: (text: string) => void;
 }) {
-  const sub = !on
-    ? 'Hidden'
-    : inHiddenGroup
-      ? 'Hidden with its group'
-      : state.phase === 'ready'
-        ? wellsDate(state, madeUp)
-        : state.phase === 'failed'
-          ? 'Could not be loaded'
-          : state.phase === 'no-map'
-            ? 'Waiting for the map'
-            : 'Loading';
   return (
     <div className="layer-row has-fold">
       <button
@@ -303,13 +291,13 @@ function WellsRow({
           <path d="M3 1.5 7.5 5 3 8.5z" />
         </svg>
       </button>
-      <SelectName path={['wells']} className="layer-name">
-        <span className="layer-swatch" style={{ background: statusSwatch }} />
-        <span className="layer-text">
-          <span>Wells</span>
-          <span className="small quiet num">{sub}</span>
-        </span>
-      </SelectName>
+      <LayerName
+        path={['wells']}
+        swatch={<span className="layer-swatch" style={{ background: statusSwatch }} />}
+        name="Wells"
+        failed={on && state.phase === 'failed'}
+        groupHidden={on && inHiddenGroup}
+      />
       <LayerMenu opener={opener} onEdit={onEdit} onViewData={onViewData} onNotBuilt={onNotBuilt} />
       <LayerEye name="Wells" on={on} onToggle={onToggle} />
     </div>
@@ -666,7 +654,6 @@ export function LayersColumn({
                     <>
                       <WellsRow
                         state={state}
-                        madeUp={madeUp}
                         on={on}
                         inHiddenGroup={hiddenByGroup(column, 'wells')}
                         opener={opener}

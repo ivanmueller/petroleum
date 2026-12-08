@@ -6,7 +6,7 @@
 import { useRef } from 'react';
 
 import { day, dayOf } from '../wells/format';
-import { SelectName } from '../layers/selection';
+import { LayerName } from '../layers/LayerName';
 import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
 import type { LandSalesSourceMeta } from './answer';
@@ -66,28 +66,15 @@ export function LandSalesRow({
 }) {
   const opener = useRef<HTMLButtonElement>(null);
   const { state, on } = layer;
-  const sub = !on
-    ? 'Hidden'
-    : layer.inHiddenGroup
-      ? 'Hidden with its group'
-      : state.phase === 'ready'
-        ? landSalesDate(state, layer.madeUp)
-        : state.phase === 'failed'
-          ? 'Could not be loaded'
-          : state.phase === 'no-map'
-            ? 'Waiting for the map'
-            : state.phase === 'no-view'
-              ? 'None in this view'
-              : 'Loading';
   return (
     <div className="layer-row">
-      <SelectName path={['sales']} className="layer-name">
-        <ParcelSwatch />
-        <span className="layer-text">
-          <span>Land sales</span>
-          <span className="small quiet num">{sub}</span>
-        </span>
-      </SelectName>
+      <LayerName
+        path={['sales']}
+        swatch={<ParcelSwatch />}
+        name="Land sales"
+        failed={on && state.phase === 'failed'}
+        groupHidden={on && layer.inHiddenGroup === true}
+      />
       <LayerMenu name="Land sales" opener={opener} onNotBuilt={onNotBuilt} />
       <LayerEye name="Land sales" on={on} onToggle={layer.onToggle} />
     </div>

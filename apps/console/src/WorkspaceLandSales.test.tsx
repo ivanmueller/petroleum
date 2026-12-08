@@ -107,13 +107,14 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
     expect(screen.queryByRole('heading', { name: 'Land sales' })).toBeNull();
   });
 
-  it('switched on: its dots drawn under the wells, its date in its row and its legend', async () => {
+  it('switched on: its dots drawn under the wells, its date in its legend, its row its name alone (F-503)', async () => {
     show();
     await switchOn();
     expect(host.current.order.indexOf(LAND_SALES_DOTS)).toBeLessThan(
       host.current.order.indexOf(WELLS_LAYER),
     );
-    expect(screen.getAllByText(LAST).length).toBeGreaterThan(0);
+    const column = screen.getByRole('complementary', { name: 'Layers' });
+    expect(within(column).queryByText(LAST)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const group = screen.getByRole('heading', { name: 'Land sales' }).parentElement;
     if (!group) throw new Error('no legend group');
