@@ -76,11 +76,11 @@ const legs = async () => {
   });
   await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Legs' }));
+  await userEvent.click(screen.getByRole('switch', { name: 'Show the laterals' }));
 };
 
 describe('the wells as legs in the workspace (F-475-3)', () => {
-  it('Legs draws the legs from the wells held, asks for nothing more, and Dots draws them back', async () => {
+  it('Laterals draws the legs from the wells held, asks for nothing more, and off draws the marks back', async () => {
     await legs();
     const asked = fetchSpy.mock.calls.length;
     await waitFor(() => {
@@ -98,15 +98,15 @@ describe('the wells as legs in the workspace (F-475-3)', () => {
     expect(screen.getByText('Planned line')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Dots' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Hide the laterals' }));
     expect(host.current.features(WELLS_LEGS_SOURCE)).toHaveLength(0);
     expect(host.current.features(WELLS_SOURCE).length).toBeGreaterThan(0);
     expect(fetchSpy.mock.calls).toHaveLength(asked);
   });
 
-  it('switching Planned lines off takes the planned lines out and keeps every dot', async () => {
+  it('Planned legs off takes the planned lines out and keeps every surface hole', async () => {
     await legs();
-    await userEvent.click(screen.getByRole('switch', { name: 'Planned lines' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Planned legs, dashed/ }));
     await waitFor(() => {
       const roles = (
         host.current.features(WELLS_LEGS_SOURCE) as { properties: { role: string } }[]

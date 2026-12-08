@@ -27,7 +27,8 @@ describe('the open workspaces', () => {
       name: UNTITLED,
       saved: false,
       wellsOn: false,
-      wellsShowAs: 'dots',
+      wellsHoles: true,
+      wellsLaterals: false,
       wellsPlanned: true,
       wellsShade: true,
       pipesOn: false,
@@ -119,16 +120,20 @@ describe('the open workspaces', () => {
 
   it('how the wells are drawn is kept with the workspace, and a change of it is not saved (F-475-3)', () => {
     let s = saveWorkspace(addWorkspace(saveWorkspace(initialWorkspaces())));
-    s = editLayers(s, () => ({ wellsShowAs: 'legs' }));
-    expect(activeOf(s)).toMatchObject({ wellsShowAs: 'legs', wellsPlanned: true, saved: false });
-    expect(s.list[0]).toMatchObject({ wellsShowAs: 'dots', saved: true });
+    s = editLayers(s, () => ({ wellsLaterals: true }));
+    expect(activeOf(s)).toMatchObject({ wellsLaterals: true, wellsPlanned: true, saved: false });
+    expect(s.list[0]).toMatchObject({ wellsHoles: true, wellsLaterals: false, saved: true });
     const saved = saveWorkspace(s);
     expect(activeOf(editLayers(saved, () => ({ wellsPlanned: false })))).toMatchObject({
       wellsPlanned: false,
       saved: false,
     });
     // A new workspace starts with the defaults, whatever the one in force chose.
-    expect(activeOf(addWorkspace(s))).toMatchObject({ wellsShowAs: 'dots', wellsPlanned: true });
+    expect(activeOf(addWorkspace(s))).toMatchObject({
+      wellsHoles: true,
+      wellsLaterals: false,
+      wellsPlanned: true,
+    });
   });
 
   it('the shading when zoomed out is on in a new workspace, kept with its workspace, a change unsaved (F-475-4)', () => {
@@ -190,7 +195,12 @@ describe('adding a layer (F-481-1)', () => {
       column: [{ kind: 'layer', key: 'forms' }],
     });
     s = addLayer(s, 'wells');
-    expect(activeOf(s)).toMatchObject({ wellsOn: true, filters: [], wellsShowAs: 'dots' });
+    expect(activeOf(s)).toMatchObject({
+      wellsOn: true,
+      filters: [],
+      wellsHoles: true,
+      wellsLaterals: false,
+    });
     expect(activeOf(s).column.map((n) => (n.kind === 'layer' ? n.key : n.id))).toEqual([
       'wells',
       'forms',
@@ -215,7 +225,7 @@ describe('removing a layer (F-496)', () => {
     let s = addLayer(addLayer(initialWorkspaces(), 'forms'), 'wells');
     s = editLayers(s, () => ({
       filters: [{ kind: 'operator', values: ['Made-up Energy'] }] as never,
-      wellsShowAs: 'legs',
+      wellsLaterals: true,
       wellsShade: false,
     }));
     s = saveWorkspace(s);
@@ -224,14 +234,20 @@ describe('removing a layer (F-496)', () => {
     expect(activeOf(s)).toMatchObject({
       wellsOn: false,
       filters: [],
-      wellsShowAs: 'dots',
+      wellsHoles: true,
+      wellsLaterals: false,
       wellsShade: true,
       formsOn: true,
       saved: false,
     });
     // Added back, it starts fresh (the owner, 2026-12-08).
     s = addLayer(s, 'wells');
-    expect(activeOf(s)).toMatchObject({ wellsOn: true, filters: [], wellsShowAs: 'dots' });
+    expect(activeOf(s)).toMatchObject({
+      wellsOn: true,
+      filters: [],
+      wellsHoles: true,
+      wellsLaterals: false,
+    });
   });
 
   it('a layer not in the column changes nothing', () => {

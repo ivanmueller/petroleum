@@ -39,7 +39,7 @@ const row = (uwi: string, over: Partial<WellRow> = {}): WellRow => ({
   ...over,
 });
 const WELLS = [row('a'), row('b', { statusClass: 'licensed' }), row('c', { surface: null })];
-const ON: WellsDisplay = { showAs: 'dots', planned: true, shade: true };
+const ON: WellsDisplay = { holes: true, laterals: false, planned: true, shade: true };
 const OFF: WellsDisplay = { ...ON, shade: false };
 const paint = (h: FakeHost, id: string) => h.layers.get(id)?.paint as Record<string, unknown>;
 const vis = (h: FakeHost, id: string) =>

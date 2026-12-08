@@ -2804,6 +2804,100 @@ p {
   flex-direction: column;
 }
 
+/* The Wells editor's sections (F-502-2a; the board's): a fold with its title and hint, a switch,
+   and the settings under it, indented past the chevron. */
+.sec {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+
+.sec-head {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sec-fold {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sec-fold:hover {
+  background: var(--pressed-on-glass);
+}
+
+.sec-fold svg {
+  flex: none;
+  transition: transform 0.12s;
+}
+
+.sec-fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sec-fold svg {
+    transition: none;
+  }
+}
+
+.sec-title {
+  font-weight: 600;
+}
+
+.sec-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 2px 8px 16px 29px;
+}
+
+/* A section whose switch is off: its words quieter, never faded below their contrast (the board
+   fades the whole body; text kept readable here). */
+.sec.off .sec-body,
+.sec.off .sec-body :is(span, li, label) {
+  color: var(--text-quiet);
+}
+
+.sec-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sec-check {
+  align-items: flex-start;
+}
+
+.sec-check input {
+  margin-top: 2px;
+}
+
+.sec-date {
+  margin: 4px -16px 0;
+  padding: 12px 16px 0;
+  border-top: 1px solid var(--line);
+}
+
 /* The zoomed-out shading in the legend: its ramp, in the base map's own ink (F-475-4). */
 .shade-swatch {
   width: 18px;

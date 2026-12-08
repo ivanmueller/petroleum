@@ -16,18 +16,19 @@ import {
 } from '../layers/column';
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
-import type { ShowAs } from '../wells/mapLayer';
 import type { PickedWell } from '../wells/WellPanel';
 
 /** A workspace's layers: what Save keeps, and what a change of marks as not saved. */
 export interface WorkspaceLayers {
   wellsOn: boolean;
   filters: WellFilter[];
-  /** How the wells are drawn (F-475-3): a dot each, or each leg's line. */
-  wellsShowAs: ShowAs;
-  /** Under Legs, the planned lines. */
+  /** The wells' surface holes, drawn (F-502-2a). */
+  wellsHoles: boolean;
+  /** The wells' laterals, each leg's line, drawn (F-502-2a). */
+  wellsLaterals: boolean;
+  /** With the laterals, the planned legs. */
   wellsPlanned: boolean;
-  /** The shading when zoomed out (F-475-4), with Dots and with Legs. */
+  /** The shading when zoomed out (F-475-4), whatever else is drawn. */
   wellsShade: boolean;
   pipesOn: boolean;
   salesOn: boolean;
@@ -77,7 +78,8 @@ function open(next: number, layers: WorkspaceLayers): OpenWorkspace {
 const NEW_LAYERS: WorkspaceLayers = {
   wellsOn: false,
   filters: [],
-  wellsShowAs: 'dots',
+  wellsHoles: true,
+  wellsLaterals: false,
   wellsPlanned: true,
   wellsShade: true,
   pipesOn: false,
@@ -140,7 +142,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
   return (
     a.wellsOn === b.wellsOn &&
     a.filters === b.filters &&
-    a.wellsShowAs === b.wellsShowAs &&
+    a.wellsHoles === b.wellsHoles &&
+    a.wellsLaterals === b.wellsLaterals &&
     a.wellsPlanned === b.wellsPlanned &&
     a.wellsShade === b.wellsShade &&
     a.pipesOn === b.pipesOn &&
@@ -175,7 +178,8 @@ function startingSettings(key: LayerKey): Partial<WorkspaceLayers> {
       return {
         wellsOn: true,
         filters: n.filters,
-        wellsShowAs: n.wellsShowAs,
+        wellsHoles: n.wellsHoles,
+        wellsLaterals: n.wellsLaterals,
         wellsPlanned: n.wellsPlanned,
         wellsShade: n.wellsShade,
       };

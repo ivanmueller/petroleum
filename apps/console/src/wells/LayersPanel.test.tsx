@@ -156,6 +156,24 @@ async function openEditor() {
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
 }
 
+/** A filter's page, opened from its row under the layer in the column (F-502-1). */
+async function openFilter(name: string) {
+  await userEvent.click(screen.getByRole('button', { name: 'Show the filters of Wells' }));
+  await userEvent.click(screen.getByRole('button', { name: `More for the ${name} filter` }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the filter' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Fold the filters of Wells' }));
+}
+
+/** "Add a filter", under the layer in the column since F-502-1; the slide-out has none (F-502-2a). */
+async function openAddFilter() {
+  await userEvent.click(screen.getByRole('button', { name: 'Show the filters of Wells' }));
+  const add = document.querySelector<HTMLElement>('.tree-add-button');
+  if (!add) throw new Error('no Add a filter in the tree');
+  await userEvent.click(add);
+  // Folded again, so the tree's rows do not share the editor's names.
+  await userEvent.click(screen.getByRole('button', { name: 'Fold the filters of Wells' }));
+}
+
 describe('the layer’s menu (F-456-6)', () => {
   it('opens on More for Wells, moves with the arrows, and Escape returns to its button', async () => {
     render(<Harness state={ready()} />);
@@ -200,7 +218,7 @@ describe('the layer’s editor (F-456-6)', () => {
     render(<Harness state={ready()} />);
     await openEditor();
     expect(within(editor()).getByRole('heading', { name: 'Wells' })).toHaveFocus();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
     const list = screen.getByRole('group', { name: 'Status' });
     const suspended = within(list).getByRole('checkbox', { name: /Suspended/ });
@@ -217,8 +235,7 @@ describe('the layer’s editor (F-456-6)', () => {
 
   it('Add a filter lists the filters by name, with a search (F-499)', async () => {
     render(<Harness state={ready()} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     const list = screen.getByRole('list', { name: 'Filters' });
     expect(
       within(list)
@@ -238,8 +255,7 @@ describe('the layer’s editor (F-456-6)', () => {
 
   it('a filter’s Back leads to the list of filters, and the list’s to the layer (F-499)', async () => {
     render(<Harness state={ready()} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: 'Status' }));
     await userEvent.click(screen.getByRole('button', { name: 'Back to the filters' }));
     expect(within(editor()).getByRole('heading', { name: 'Add a filter' })).toBeVisible();
@@ -250,8 +266,7 @@ describe('the layer’s editor (F-456-6)', () => {
   it('a spud date range leaves out wells with no real spud date, and a backwards range keeps none', async () => {
     const seen = vi.fn();
     render(<Harness state={ready()} seen={seen} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: 'Spud date' }));
     expect(seen).toHaveBeenLastCalledWith([
       { kind: 'spud', from: null, to: null, preset: null, noNull: true },
@@ -288,8 +303,7 @@ describe('the layer’s editor (F-456-6)', () => {
         initial={[{ kind: 'spud', from: '2020-01-01', to: null, preset: null, noNull: true }]}
       />,
     );
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /^Spud date/ }));
+    await openFilter('Spud date');
     const from = screen.getByLabelText<HTMLInputElement>('From');
     Object.defineProperty(from, 'validity', { value: { badInput: true }, configurable: true });
     seen.mockClear();
@@ -301,8 +315,7 @@ describe('the layer’s editor (F-456-6)', () => {
   it('a preset moves with today, and typing a date makes it a fixed range (F-499)', async () => {
     const seen = vi.fn();
     render(<Harness state={ready()} seen={seen} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: 'Spud date' }));
     const presets = screen.getByRole('group', { name: 'Preset date ranges' });
     expect(
@@ -341,8 +354,7 @@ describe('the layer’s editor (F-456-6)', () => {
 
   it('the status and operator lists have a search of their own (F-499)', async () => {
     render(<Harness state={ready()} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: 'Operator' }));
     const list = screen.getByRole('group', { name: 'Operator' });
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search operators' }), 'birch');
@@ -362,8 +374,7 @@ describe('the layer’s editor (F-456-6)', () => {
   it('an operator filter offers "No operator named", and Clear and Remove work', async () => {
     const seen = vi.fn();
     render(<Harness state={ready()} seen={seen} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: /^Operator/ }));
     const list = screen.getByRole('group', { name: 'Operator' });
     expect(
@@ -382,8 +393,7 @@ describe('the layer’s editor (F-456-6)', () => {
 
   it('offers the whole layer’s operators, at 0 where the view has none of their wells (F-456-7-D1-03)', async () => {
     render(<Harness state={ready()} layerOperators={['Operator Cedar', 'Operator Alder']} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: /^Operator/ }));
     const list = screen.getByRole('group', { name: 'Operator' });
     expect(
@@ -398,8 +408,7 @@ describe('the layer’s editor (F-456-6)', () => {
     render(
       <Harness state={{ phase: 'loading' }} layerOperators={['Operator Cedar']} seen={seen} />,
     );
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: /^Operator/ }));
     await userEvent.click(screen.getByRole('checkbox', { name: /Operator Cedar/ }));
     expect(seen).toHaveBeenLastCalledWith([{ kind: 'operator', values: ['Operator Cedar'] }]);
@@ -428,8 +437,7 @@ describe('the layer’s editor (F-456-6)', () => {
         ]}
       />,
     );
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     // A filter in use is still listed; choosing it opens its settings, adding no second one.
     await userEvent.click(screen.getByRole('button', { name: 'Spud date' }));
     expect(within(editor()).getByRole('heading', { name: 'Spud date' })).toBeVisible();
@@ -442,8 +450,7 @@ describe('the layer’s editor (F-456-6)', () => {
     expect(
       within(panel()).getByText('No well received for this view passes the filters.'),
     ).toBeVisible();
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /^Operator/ }));
+    await openFilter('Operator');
     const zed = screen.getByRole('checkbox', { name: /Operator Zed/ });
     expect(zed).toBeChecked();
     expect(zed.closest('label')).toHaveTextContent('Operator Zed0');
@@ -451,8 +458,7 @@ describe('the layer’s editor (F-456-6)', () => {
 
   it('a cut answer says its counts are of the wells received (F-456-6-D1-03)', async () => {
     render(<Harness state={ready(WELLS, true)} initial={[{ kind: 'status', values: [] }]} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    await openFilter('Status');
     expect(
       screen.getByText('Not every well in view is shown; counts are of the wells received.'),
     ).toBeVisible();
@@ -467,8 +473,7 @@ describe('the layer’s editor (F-456-6)', () => {
         seen={seen}
       />,
     );
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    await openFilter('Status');
     expect(screen.getByText('Counts show once the wells in view have loaded.')).toBeVisible();
     const list = screen.getByRole('group', { name: 'Status' });
     for (const label of within(list)
@@ -489,8 +494,7 @@ describe('the layer’s editor (F-456-6)', () => {
 
   it('with another filter on, the spud count names what it is of (F-456-6-R1-01)', async () => {
     render(<Harness state={ready()} initial={[{ kind: 'status', values: ['suspended'] }]} />);
-    await openEditor();
-    await userEvent.click(screen.getByRole('button', { name: /Add a filter/ }));
+    await openAddFilter();
     await userEvent.click(screen.getByRole('button', { name: /^Spud date/ }));
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2020-01-01' } });
     // b and c are suspended; only b has a real spud date of 2020 or later.
@@ -503,7 +507,7 @@ describe('the layer’s editor (F-456-6)', () => {
     await openEditor();
     const region = () => screen.getByRole('region', { name: /Wells|Status/ });
     expect(within(region()).getByText(/\(made up\)$/)).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: /^Status/ }));
+    await openFilter('Status');
     expect(within(region()).getByText(/\(made up\)$/)).toBeVisible();
   });
 });
@@ -517,41 +521,128 @@ describe('how the wells are drawn (F-475-3)', () => {
     return user;
   };
 
-  it('offers Dots and Legs, Dots chosen, and the Planned lines switch only under Legs', async () => {
+  it('in sections, Surface holes and Laterals each with its switch, Zoomed out folded (F-502-2a)', async () => {
     const seen = vi.fn();
     const user = await open({ state: ready([well('a')]), seenDisplay: seen });
-    expect(screen.getByRole('button', { name: 'Dots' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Legs' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByRole('switch', { name: 'Planned lines' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Legs' }));
-    expect(seen).toHaveBeenLastCalledWith({ showAs: 'legs', planned: true, shade: true });
-    expect(screen.getByRole('button', { name: 'Legs' })).toHaveAttribute('aria-pressed', 'true');
-    const planned = screen.getByRole('switch', { name: 'Planned lines' });
-    expect(planned).toHaveAttribute('aria-checked', 'true');
-    await user.click(planned);
-    expect(seen).toHaveBeenLastCalledWith({ showAs: 'legs', planned: false, shade: true });
-    expect(screen.getByRole('switch', { name: 'Planned lines' })).toHaveAttribute(
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    const folds = within(editor).getAllByRole('button', { expanded: true });
+    expect(folds.map((b) => b.querySelector('.sec-title')?.textContent)).toEqual([
+      'Surface holes',
+      'Laterals',
+    ]);
+    const zoom = within(editor).getByRole('button', { name: /^Zoomed out/ });
+    expect(zoom).toHaveAttribute('aria-expanded', 'false');
+    const holes = screen.getByRole('switch', { name: 'Hide the surface holes' });
+    expect(holes).toHaveAttribute('aria-checked', 'true');
+    const laterals = screen.getByRole('switch', { name: 'Show the laterals' });
+    expect(laterals).toHaveAttribute('aria-checked', 'false');
+    await user.click(laterals);
+    expect(seen).toHaveBeenLastCalledWith({
+      holes: true,
+      laterals: true,
+      planned: true,
+      shade: true,
+    });
+    expect(screen.getByRole('switch', { name: 'Hide the laterals' })).toHaveAttribute(
       'aria-checked',
-      'false',
+      'true',
     );
-    await user.click(screen.getByRole('button', { name: 'Dots' }));
-    expect(seen).toHaveBeenLastCalledWith({ showAs: 'dots', planned: false, shade: true });
-    expect(screen.queryByRole('switch', { name: 'Planned lines' })).toBeNull();
+    await user.click(screen.getByRole('switch', { name: 'Hide the surface holes' }));
+    expect(seen).toHaveBeenLastCalledWith({
+      holes: false,
+      laterals: true,
+      planned: true,
+      shade: true,
+    });
+    expect(within(editor).getByRole('button', { name: /^Surface holes/ })).toHaveTextContent(
+      'Hidden',
+    );
+    const planned = screen.getByRole('checkbox', { name: /Planned legs, dashed/ });
+    expect(planned).toBeChecked();
+    await user.click(planned);
+    expect(seen).toHaveBeenLastCalledWith({
+      holes: false,
+      laterals: true,
+      planned: false,
+      shade: true,
+    });
+    // No filter rows, no "Add a filter" and no "not built" colour row in the slide-out: the
+    // filters are in the column's tree (F-502-1).
+    expect(within(editor).queryByRole('button', { name: /Add a filter/ })).toBeNull();
+    expect(within(editor).queryByRole('button', { name: /^Colour/ })).toBeNull();
   });
 
-  it('has a Shading when zoomed out switch, on, under Dots and under Legs (F-475-4)', async () => {
+  it('Zoomed out holds the shading, on; the date is at the foot (F-475-4, F-502-2a)', async () => {
     const seen = vi.fn();
     const user = await open({ state: ready([well('a')]), seenDisplay: seen });
-    const shade = screen.getByRole('switch', { name: 'Shading when zoomed out' });
-    expect(shade).toHaveAttribute('aria-checked', 'true');
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    expect(
+      within(editor).queryByRole('checkbox', { name: /Shade where wells are dense/ }),
+    ).toBeNull();
+    await user.click(within(editor).getByRole('button', { name: /^Zoomed out/ }));
+    const shade = within(editor).getByRole('checkbox', { name: /Shade where wells are dense/ });
+    expect(shade).toBeChecked();
     await user.click(shade);
-    expect(seen).toHaveBeenLastCalledWith({ showAs: 'dots', planned: true, shade: false });
-    expect(screen.getByRole('switch', { name: 'Shading when zoomed out' })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
-    await user.click(screen.getByRole('button', { name: 'Legs' }));
-    expect(screen.getByRole('switch', { name: 'Shading when zoomed out' })).toBeVisible();
+    expect(seen).toHaveBeenLastCalledWith({
+      holes: true,
+      laterals: false,
+      planned: true,
+      shade: false,
+    });
+    expect(within(editor).getByText(/\(made up\)$/)).toHaveClass('sec-date');
+  });
+
+  it('Surface holes keys the seven statuses with the legend’s counts, and says when they cannot be counted (F-502-2a)', async () => {
+    await open({ state: ready() });
+    const editor = () => screen.getByRole('region', { name: 'Wells' });
+    const key = within(editor()).getByRole('list', {
+      name: 'Surface holes: wells by status, in view',
+    });
+    const rows = within(key).getAllByRole('listitem');
+    expect(rows).toHaveLength(7);
+    // The legend lists the statuses that occur; the key gives the same count for each of them.
+    const legend = within(panel()).getByRole('list', { name: 'Wells by status, in view' });
+    for (const li of within(legend).getAllByRole('listitem')) {
+      const [name, n] = [li.children[1]?.textContent, li.children[2]?.textContent];
+      const row = rows.find((r) => r.children[1]?.textContent === name);
+      expect(row?.children[2]?.textContent).toBe(n);
+    }
+    expect(
+      within(editor()).getAllByText('The status colours keep their meaning on every layer.'),
+    ).toHaveLength(2);
+  });
+
+  it('the Surface holes key counts only the wells the filters let through; Laterals keys the colours without figures (F-502-2a-R1-01, R1-02, R2-01)', async () => {
+    await open({ state: ready(), initial: [{ kind: 'status', values: ['suspended'] }] });
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    const holes = within(editor).getByRole('list', {
+      name: 'Surface holes: wells by status, in view',
+    });
+    const counts = within(holes)
+      .getAllByRole('listitem')
+      .map((li) => [li.children[1]?.textContent, li.children[2]?.textContent]);
+    // Two suspended wells pass; every other status is at 0, as the legend and the map have it.
+    expect(counts.find(([n]) => n === 'Suspended')?.[1]).toBe('2');
+    for (const [n, c] of counts) if (n !== 'Suspended') expect(c).toBe('0');
+    // A well counted may have no line, so the Laterals key names the colours and counts nothing.
+    const laterals = within(editor).getByRole('list', {
+      name: 'Laterals: wells by status, in view',
+    });
+    const rows = within(laterals).getAllByRole('listitem');
+    expect(rows).toHaveLength(7);
+    for (const li of rows) expect(li.textContent).not.toMatch(/\d/);
+  });
+
+  it('with no answer held, the key names the statuses without counts and says why (F-502-2a)', async () => {
+    await open({ state: { phase: 'failed' } });
+    const editor = screen.getByRole('region', { name: 'Wells' });
+    const key = within(editor).getByRole('list', {
+      name: 'Surface holes: wells by status, in view',
+    });
+    for (const li of within(key).getAllByRole('listitem')) expect(li.textContent).not.toMatch(/\d/);
+    expect(
+      within(editor).getByText('Counts show once the wells in view have loaded.'),
+    ).toBeVisible();
   });
 
   it('the legend names the shading only while it is on, says when it is of the wells loaded, and the far-out note follows it (F-475-4)', () => {
@@ -559,7 +650,7 @@ describe('how the wells are drawn (F-475-3)', () => {
     const { unmount } = render(
       <Harness
         state={ready(wells, true)}
-        initialDisplay={{ showAs: 'legs', planned: true, shade: true }}
+        initialDisplay={{ holes: true, laterals: true, planned: true, shade: true }}
       />,
     );
     expect(screen.getByRole('list', { name: 'Shading' })).toBeVisible();
@@ -570,12 +661,12 @@ describe('how the wells are drawn (F-475-3)', () => {
     render(
       <Harness
         state={ready(wells, true)}
-        initialDisplay={{ showAs: 'legs', planned: true, shade: false }}
+        initialDisplay={{ holes: true, laterals: true, planned: true, shade: false }}
       />,
     );
     expect(screen.queryByRole('list', { name: 'Shading' })).toBeNull();
     expect(screen.queryByText(/shading is drawn/)).toBeNull();
-    expect(screen.getByText(/farther out only the dots show/)).toBeVisible();
+    expect(screen.getByText(/farther out only the surface holes show/)).toBeVisible();
   });
 
   it('the legend names a planned line by its geometry, only under Legs with the switch on', () => {
@@ -588,13 +679,13 @@ describe('how the wells are drawn (F-475-3)', () => {
       <Harness
         state={ready(wells)}
         legs={legs}
-        initialDisplay={{ showAs: 'legs', planned: true, shade: true }}
+        initialDisplay={{ holes: true, laterals: true, planned: true, shade: true }}
       />,
     );
     expect(screen.getByText('Planned line')).toBeInTheDocument();
     expect(screen.getByText('1,234')).toBeInTheDocument();
     // The count is of lines made for the map, which hides them far out (F-475-3-R1-02).
-    expect(screen.getByText(/Lines show when zoomed in/)).toBeInTheDocument();
+    expect(screen.getByText(/Laterals show when zoomed in/)).toBeInTheDocument();
     // It says nothing of the well's status: a drilling well may have a plan (D1-04).
     expect(screen.queryByText(/not drilled yet/i)).toBeNull();
   });
@@ -605,7 +696,7 @@ describe('how the wells are drawn (F-475-3)', () => {
       <Harness
         state={ready(wells)}
         legs={{ paths: 1, planned: 0, omitted: 0 }}
-        initialDisplay={{ showAs: 'legs', planned: true, shade: true }}
+        initialDisplay={{ holes: true, laterals: true, planned: true, shade: true }}
       />,
     );
     expect(screen.queryByText('Planned line')).toBeNull();
@@ -614,21 +705,60 @@ describe('how the wells are drawn (F-475-3)', () => {
       <Harness
         state={ready(wells)}
         legs={{ paths: 1, planned: 4, omitted: 0 }}
-        initialDisplay={{ showAs: 'legs', planned: false, shade: true }}
+        initialDisplay={{ holes: true, laterals: true, planned: false, shade: true }}
       />,
     );
     expect(screen.queryByText('Planned line')).toBeNull();
   });
 
-  it('says so when the budget left legs as dots', () => {
+  it('says so when the budget left legs to their surface holes, or, with those off, unshown', () => {
+    const { unmount } = render(
+      <Harness
+        state={ready([well('a')])}
+        legs={{ paths: 5, planned: 0, omitted: 2 }}
+        initialDisplay={{ holes: true, laterals: true, planned: true, shade: true }}
+      />,
+    );
+    expect(screen.getByText(/2 are shown by their surface holes alone/)).toBeInTheDocument();
+    unmount();
     render(
       <Harness
         state={ready([well('a')])}
         legs={{ paths: 5, planned: 0, omitted: 2 }}
-        initialDisplay={{ showAs: 'legs', planned: true, shade: true }}
+        initialDisplay={{ holes: false, laterals: true, planned: true, shade: true }}
       />,
     );
-    expect(screen.getByText(/2 are shown as dots/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/2 have none and are not shown while Surface holes is off/),
+    ).toBeInTheDocument();
+  });
+
+  it('with Surface holes off, the far-out note promises no surface hole; with both off, it says so (F-502-2a-D1-02)', () => {
+    const wells = [well('a')];
+    const { unmount } = render(
+      <Harness
+        state={ready(wells)}
+        initialDisplay={{ holes: false, laterals: true, planned: true, shade: true }}
+      />,
+    );
+    expect(screen.getByText(/farther out only the shading shows/)).toBeVisible();
+    unmount();
+    const second = render(
+      <Harness
+        state={ready(wells)}
+        initialDisplay={{ holes: false, laterals: true, planned: true, shade: false }}
+      />,
+    );
+    expect(screen.getByText(/farther out nothing of the wells is drawn/)).toBeVisible();
+    expect(screen.queryByText(/surface holes show/)).toBeNull();
+    second.unmount();
+    render(
+      <Harness
+        state={ready(wells)}
+        initialDisplay={{ holes: false, laterals: false, planned: true, shade: true }}
+      />,
+    );
+    expect(screen.getByText('Surface holes and laterals are both off.')).toBeVisible();
   });
 });
 
