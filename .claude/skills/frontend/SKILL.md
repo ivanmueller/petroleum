@@ -72,7 +72,7 @@ Plain words from the user's side, not the system's. Sentence case. An action kee
 - Text contrast WCAG AA; glass panels keep it over any part of the map.
 - Works at phone width; nothing scrolls sideways but a wide table in its own box.
 - Numbers that line up use tabular figures, with their unit shown.
-- Each layer shows its data's date (a carried value, its own file's or load's date); the data's warnings stay beside it; no licence, terms or credit wording on any screen; the base map's own credit stays (`AGENTS.md`, rule 4).
+- Each layer shows its data's date (a carried value, its own file's or load's date); the data's warnings stay beside it; no licence, terms or credit wording on any screen; the base map's own credit stays, covered only by a panel the person opens, while it is open (`AGENTS.md`, rule 4; F-498).
 - Drawings, mock-ups, tests and screenshots use made-up records only (`AGENTS.md`, rule 2).
 
 ## 9. Pictures
