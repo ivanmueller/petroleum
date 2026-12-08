@@ -85,7 +85,8 @@ describe('the ST37 wells as petro_api', () => {
     const admin = postgres(ADMIN, { max: 1 });
     const db = postgresPetroleum(PETRO_URL);
     // One well of two legs (one not drilled yet), a well 1 km away, one 2 km away with no
-    // depths, and one far beyond the 3 km asked for.
+    // depths, and one far beyond the 3 km asked for. At a place and under licences of their own:
+    // the other database tests, run at the same time, write wells at 59.95 N (F-507-1).
     const [LEG, NEAR, FLAT, FAR] = [
       '02/01-01-125-01W6/0',
       '00/03-01-125-01W6/0',
@@ -106,18 +107,18 @@ describe('the ST37 wells as petro_api', () => {
           surface_longitude, surface_latitude, bottom_longitude, bottom_latitude, path_3d,
           path_surveyed, kb_elevation_m, ground_elevation_m)
         values
-          (${ONE}, '0999001', 'Example Energy Ltd.', 'producing', -119.9, 59.95, -119.92, 59.95,
-           ${deep(-119.9, 59.95)}, true, 700.5, 695),
-          (${LEG}, '0999001', 'Example Energy Ltd.', 'licensed', -119.9, 59.95, -119.9, 59.95,
+          (${ONE}, '0997101', 'Example Energy Ltd.', 'producing', -119.9, 58.45, -119.92, 58.45,
+           ${deep(-119.9, 58.45)}, true, 700.5, 695),
+          (${LEG}, '0997101', 'Example Energy Ltd.', 'licensed', -119.9, 58.45, -119.9, 58.45,
            null, null, null, null),
-          (${NEAR}, '0999003', 'Example Resources Inc', 'suspended', -119.9, 59.959, -119.92,
-           59.959, ${deep(-119.9, 59.959)}, false, 701, null),
-          (${TWO}, '0999002', null, 'abandoned', -119.9, 59.955, -119.92, 59.955,
-           ${deep(-119.9, 59.955)}, true, null, null),
-          (${FLAT}, '0999004', null, 'producing', -119.9, 59.968, -119.9, 59.968, null, null,
+          (${NEAR}, '0997103', 'Example Resources Inc', 'suspended', -119.9, 58.459, -119.92,
+           58.459, ${deep(-119.9, 58.459)}, false, 701, null),
+          (${TWO}, '0997102', null, 'abandoned', -119.9, 58.455, -119.92, 58.455,
+           ${deep(-119.9, 58.455)}, true, null, null),
+          (${FLAT}, '0997104', null, 'producing', -119.9, 58.468, -119.9, 58.468, null, null,
            null, null),
-          (${FAR}, '0999005', null, 'producing', -119.9, 59.99, -119.92, 59.99,
-           ${deep(-119.9, 59.99)}, true, null, null)`;
+          (${FAR}, '0997105', null, 'producing', -119.9, 58.49, -119.92, 58.49,
+           ${deep(-119.9, 58.49)}, true, null, null)`;
 
       const { legs, loadedAt } = await db.st37Well3d(member(), ONE, 3, 10);
       // The leg asked for, its well's other leg, then the others by distance; not the well
@@ -129,15 +130,15 @@ describe('the ST37 wells as petro_api', () => {
         [NEAR, false],
       ]);
       expect(legs[0]).toMatchObject({
-        licenceNumber: '0999001',
+        licenceNumber: '0997101',
         licensee: 'Example Energy Ltd.',
         statusClass: 'producing',
         surveyed: true,
-        surface: [-119.9, 59.95],
+        surface: [-119.9, 58.45],
         kbElevationM: 700.5,
         groundElevationM: 695,
       });
-      expect(legs[0]?.points?.[2]).toEqual([-119.92, 59.95, -1550.2]);
+      expect(legs[0]?.points?.[2]).toEqual([-119.92, 58.45, -1550.2]);
       expect(legs[1]?.points).toBeNull();
       expect(legs[3]).toMatchObject({ surveyed: false, kbElevationM: 701 });
       expect(loadedAt === null || typeof loadedAt === 'string').toBe(true);
