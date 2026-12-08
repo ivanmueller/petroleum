@@ -291,6 +291,16 @@ export type SwatchKey = keyof typeof LAYER_SWATCHES;
 /** A well mark's two rings: the white ring and the thin black edge outside it. */
 export const WELL_MARK_RINGS = { inner: RAW.grey0, edge: RAW.grey950 } as const;
 
+/**
+ * A well's symbol in the Symbol look (F-510-3b; the board "Wells drawn as symbols"): one ink, black
+ * on the Light map and white on Satellite, with a thin halo of the other tone so a symbol reads over
+ * roads and water. The legend, on its white glass, draws the Light ink without the halo.
+ */
+export const WELL_SYMBOL_INK = {
+  light: { ink: RAW.grey950, halo: RAW.grey0 },
+  satellite: { ink: RAW.grey0, halo: RAW.grey950 },
+} as const;
+
 /** A lit leg's ink, a surface dot's white edge, and the colour of a status not known (F-475-3). */
 export const WELL_LEG_COLOURS = {
   ink: RAW.grey950,

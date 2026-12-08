@@ -17,6 +17,7 @@ import {
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
 import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, sameLook, type Look } from '../wells/look';
+import type { WellSymbol } from '../wells/symbol';
 import type { PickedWell } from '../wells/WellPanel';
 
 /** A workspace's layers: what Save keeps, and what a change of marks as not saved. */
@@ -34,6 +35,8 @@ export interface WorkspaceLayers {
   /** The surface holes' and the laterals' colour, size and opacity (F-502-2b). */
   wellsHolesLook: Look;
   wellsLateralsLook: Look;
+  /** The symbols switched off in the legend (F-510-3b), in the legend's order. */
+  wellsHiddenSymbols: readonly WellSymbol[];
   pipesOn: boolean;
   salesOn: boolean;
   /** The Formations layer (F-475-5a): its switch, the formations on (keys, in the catalogue's order) and its zones. */
@@ -88,6 +91,7 @@ const NEW_LAYERS: WorkspaceLayers = {
   wellsShade: true,
   wellsHolesLook: DEFAULT_HOLES_LOOK,
   wellsLateralsLook: DEFAULT_LATERALS_LOOK,
+  wellsHiddenSymbols: [],
   pipesOn: false,
   salesOn: false,
   formsOn: false,
@@ -154,6 +158,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.wellsShade === b.wellsShade &&
     sameLook(a.wellsHolesLook, b.wellsHolesLook) &&
     sameLook(a.wellsLateralsLook, b.wellsLateralsLook) &&
+    a.wellsHiddenSymbols.length === b.wellsHiddenSymbols.length &&
+    a.wellsHiddenSymbols.every((s, i) => b.wellsHiddenSymbols[i] === s) &&
     a.pipesOn === b.pipesOn &&
     a.salesOn === b.salesOn &&
     a.formsOn === b.formsOn &&
@@ -192,6 +198,7 @@ function startingSettings(key: LayerKey): Partial<WorkspaceLayers> {
         wellsShade: n.wellsShade,
         wellsHolesLook: n.wellsHolesLook,
         wellsLateralsLook: n.wellsLateralsLook,
+        wellsHiddenSymbols: n.wellsHiddenSymbols,
       };
     case 'forms':
       return {

@@ -21,19 +21,28 @@ import {
   type SizeRange,
 } from './look';
 
-/** The fields a section may be coloured by, in the board's groups: only these two until F-502-3. */
+/** The fields a section may be drawn by, in the board's groups; a section offers only its own. */
 const COLOUR_GROUPS: { name: string; items: { key: ColourBy; name: string }[] }[] = [
   { name: 'Simple', items: [{ key: 'one', name: 'One colour' }] },
-  { name: 'Well', items: [{ key: 'status', name: 'Status' }] },
+  {
+    name: 'Well',
+    items: [
+      { key: 'symbol', name: 'Symbol' },
+      { key: 'status', name: 'Status' },
+    ],
+  },
 ];
 
-export const colourName = (c: ColourBy): string => (c === 'one' ? 'One colour' : 'Status');
+export const colourName = (c: ColourBy): string =>
+  c === 'one' ? 'One colour' : c === 'symbol' ? 'Symbol' : 'Status';
 
 export function LookSettings({
   title,
   look,
   fallback,
   range,
+  colours,
+  withLaterals = false,
   sizeName,
   onLook,
   wells = null,
@@ -46,6 +55,10 @@ export function LookSettings({
   /** The section's default look, for a value the controls cannot give. */
   fallback: Look;
   range: SizeRange;
+  /** What the section may be drawn by: the surface holes Symbol too (F-510-3b). */
+  colours: readonly ColourBy[];
+  /** The laterals are drawn: the surface holes are then their legs' dots, by status, not symbols. */
+  withLaterals?: boolean;
   /** "Size" for the surface holes, "Line width" for the laterals. */
   sizeName: string;
   onLook: (next: Look) => void;
@@ -60,23 +73,33 @@ export function LookSettings({
   keyOnly?: boolean;
 }) {
   const set = (p: Partial<Look>) => {
-    onLook(clampLook({ ...look, ...p }, range, fallback));
+    onLook(clampLook({ ...look, ...p }, range, fallback, colours));
   };
   const lower = title.toLowerCase();
+  const symbols = colours.includes('symbol');
   const idBase = useId();
   const counts = wells ? new Map(statusCounts(wells).map((c) => [c.status, c.count])) : null;
   return (
     <>
       <div className="sec-setting">
-        <span className="small quiet">Colour by</span>
+        {/* The surface holes are drawn by a symbol or a colour; a lateral only coloured. */}
+        <span className="small quiet">{symbols ? 'Draw each well by' : 'Colour by'}</span>
         <ColourPicker
-          label={`Colour ${lower} by`}
+          label={symbols ? `Draw ${lower} by` : `Colour ${lower} by`}
+          colours={colours}
           value={look.colour}
           onPick={(colour) => {
             set({ colour });
           }}
         />
-        {look.colour === 'one' ? (
+        {look.colour === 'symbol' ? (
+          <span className="small quiet">
+            Each well the industry&rsquo;s symbol for its fluid and state, in one ink: black on the
+            Light map, white on Satellite. The legend keys each symbol, with its switch.
+            {withLaterals &&
+              ' While the laterals are on, each surface hole is its leg’s dot, coloured by status.'}
+          </span>
+        ) : look.colour === 'one' ? (
           <>
             <div className="swatches" role="group" aria-label={`${title} colour`}>
               {SWATCH_KEYS.map((k) => (
@@ -215,10 +238,12 @@ export function LookSettings({
  */
 function ColourPicker({
   label,
+  colours,
   value,
   onPick,
 }: {
   label: string;
+  colours: readonly ColourBy[];
   value: ColourBy;
   onPick: (c: ColourBy) => void;
 }) {
@@ -248,7 +273,9 @@ function ColourPicker({
   const q = query.trim().toLowerCase();
   const groups = COLOUR_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((it) => !q || it.name.toLowerCase().includes(q)),
+    items: g.items.filter(
+      (it) => colours.includes(it.key) && (!q || it.name.toLowerCase().includes(q)),
+    ),
   })).filter((g) => g.items.length > 0);
   const options = () =>
     Array.from(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);

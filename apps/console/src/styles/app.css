@@ -1867,6 +1867,67 @@ p {
   column-gap: 8px;
 }
 
+/* The symbols' key (F-510-3b; the board's): each row a switch, its box, its symbol, its count. */
+.symbol-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
+}
+
+.symbol-row {
+  height: 30px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 16px 18px 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.symbol-row.symbol-all {
+  height: 32px;
+  grid-template-columns: 16px 1fr auto;
+  font-weight: 600;
+}
+
+.symbol-row.symbol-all .num {
+  font-weight: 400;
+}
+
+.symbol-row.off > :not(.symbol-box) {
+  opacity: 0.5;
+}
+
+@media (hover: hover) {
+  .symbol-row:hover {
+    background: var(--pressed);
+  }
+}
+
+.symbol-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel);
+  /* The empty box's edge at 3:1 or more against the glass, as a control's must be. */
+  box-shadow: inset 0 0 0 1.5px var(--text-quiet);
+  color: var(--action-text);
+}
+
+.symbol-box.on {
+  background: var(--action);
+  box-shadow: none;
+}
+
 .divider {
   height: 1px;
   background: var(--divider-on-glass);

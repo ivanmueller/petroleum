@@ -2,9 +2,11 @@
 
 import type { St37StatusClass } from '@grain/domain';
 
-import { WELL_MARK_RINGS, WELL_STATUS_COLOURS } from '../styles/tokens';
+import { WELL_MARK_RINGS, WELL_STATUS_COLOURS, WELL_SYMBOL_INK } from '../styles/tokens';
 import { day, dayOf } from './format';
 import { MARK_SHAPES } from './marks';
+import type { WellSymbol } from './symbol';
+import { SYMBOL_PARTS } from './symbolMarks';
 import type { WellsState } from './useWells';
 
 /**
@@ -30,6 +32,33 @@ export function StatusMark({ status, colour: one }: { status: St37StatusClass; c
           strokeWidth="1.6"
           strokeLinecap="round"
         />
+      )}
+    </svg>
+  );
+}
+
+/**
+ * A well's symbol as the map draws it (wells/symbolMarks.ts: the same parts), for the legend: in the
+ * Light map's ink, on the legend's white glass, without the halo (F-510-3b).
+ */
+export function SymbolMark({ symbol }: { symbol: WellSymbol }) {
+  const ink = WELL_SYMBOL_INK.light.ink;
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" overflow="visible">
+      {SYMBOL_PARTS[symbol].map((p, i) =>
+        p.kind === 'disc' ? (
+          <circle key={i} cx="9" cy="9" r={p.r} fill={ink} />
+        ) : p.kind === 'ring' ? (
+          <circle key={i} cx="9" cy="9" r={p.r} fill="none" stroke={ink} strokeWidth={p.width} />
+        ) : (
+          <path
+            key={i}
+            d={`M${String(p.from[0])} ${String(p.from[1])} ${String(p.to[0])} ${String(p.to[1])}`}
+            stroke={ink}
+            strokeWidth={p.width}
+            strokeLinecap="round"
+          />
+        ),
       )}
     </svg>
   );

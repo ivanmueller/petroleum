@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { OilMonth, WellRow } from './answer';
-import { drawable, oilTotal, statusCounts, topOperators } from './counts';
+import { drawable, oilTotal, statusCounts, symbolCounts, topOperators } from './counts';
 
 const well = (uwi: string, patch: Partial<WellRow> = {}): WellRow => ({
   uwi,
@@ -107,5 +107,22 @@ describe('the oil total (F-456-5-D1-04)', () => {
       known: 1,
       of: 1,
     });
+  });
+});
+
+describe('symbolCounts (F-510-3b)', () => {
+  it('counts each symbol of the wells given; a well its fields do not place is Not classified', () => {
+    const counts = symbolCounts([
+      well('a', { statusFluid: 'Crude Oil' }),
+      well('b', { statusFluid: 'Crude Oil' }),
+      well('c', { statusFluid: 'Gas', statusClass: 'suspended' }),
+      well('d'),
+    ]);
+    expect([...counts.entries()]).toEqual([
+      ['oil', 2],
+      ['gas-suspended', 1],
+      ['unclassified', 1],
+    ]);
+    expect(symbolCounts([]).size).toBe(0);
   });
 });

@@ -38,7 +38,14 @@ import { count } from './format';
 import { StatusMark, wellsDate } from './legendParts';
 import type { WellsDisplay } from './mapLayer';
 import type { WellsState } from './useWells';
-import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, HOLE_SIZES, LINE_WIDTHS } from './look';
+import {
+  DEFAULT_HOLES_LOOK,
+  DEFAULT_LATERALS_LOOK,
+  HOLE_COLOURS,
+  HOLE_SIZES,
+  LATERAL_COLOURS,
+  LINE_WIDTHS,
+} from './look';
 import { LookSettings, colourName } from './LookSettings';
 
 /** A page of the editor: the layer's, the list of fields to filter by, or a filter's own. */
@@ -201,6 +208,8 @@ export function EditLayer({
                 look={holesLook}
                 fallback={DEFAULT_HOLES_LOOK}
                 range={HOLE_SIZES}
+                colours={HOLE_COLOURS}
+                withLaterals={display.laterals}
                 sizeName="Size"
                 wells={shownWells}
                 status={status}
@@ -227,6 +236,7 @@ export function EditLayer({
                 look={lateralsLook}
                 fallback={DEFAULT_LATERALS_LOOK}
                 range={LINE_WIDTHS}
+                colours={LATERAL_COLOURS}
                 sizeName="Line width"
                 keyOnly
                 onLook={(next) => {

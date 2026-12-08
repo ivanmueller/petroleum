@@ -181,7 +181,8 @@ describe('what the wells layer keeps (the plan’s one rule)', () => {
     await flush();
     expect(result.current.state.phase).toBe('ready');
     expect(host.drawn()).toBe(2);
-    expect(host.images.size).toBe(8); // the seven marks and the lit leg’s square
+    // The seven status marks, the lit leg’s square and the fifteen symbols of the default look.
+    expect(host.images.size).toBe(23);
   });
 
   it('a move clears the view before at once, and its late answer is never drawn (D1-01)', async () => {

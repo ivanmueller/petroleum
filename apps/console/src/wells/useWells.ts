@@ -111,7 +111,7 @@ export function useWells(
     displayRef.current = display;
     backdropRef.current = backdrop;
     if (lookOnly && repaint.current) {
-      if (host?.isStyled()) paintLook(host.gl, display, picked);
+      if (host?.isStyled()) paintLook(host.gl, display, picked, backdrop);
     } else repaint.current?.();
   }, [host, filters, picked, display, backdrop]);
 

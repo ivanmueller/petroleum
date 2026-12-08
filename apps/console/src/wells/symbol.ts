@@ -111,3 +111,8 @@ export function wellSymbol(row: SymbolFields): WellSymbol {
       return 'unclassified';
   }
 }
+
+/** Symbols as a list in the legend's order, each once; anything not a symbol is left out. */
+export function orderedSymbols(list: readonly unknown[]): WellSymbol[] {
+  return WELL_SYMBOLS.map((s) => s.id).filter((id) => list.includes(id));
+}

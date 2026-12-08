@@ -20,8 +20,8 @@ import { FormationsLegend, FormationsRow, type FormationsLayer } from '../format
 import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
 import { LAYER_SWATCHES, WELL_STATUS_COLOURS } from '../styles/tokens';
-import type { OilMonth } from './answer';
-import { oilTotal, statusCounts, topOperators } from './counts';
+import type { OilMonth, WellRow } from './answer';
+import { oilTotal, statusCounts, symbolCounts, topOperators } from './counts';
 import { EditLayer, type Page } from './EditLayer';
 import { FilterTree, type EditAt } from './FilterTree';
 import { LayerEye, LegendIcon, SidebarIcon } from './LayerEye';
@@ -37,9 +37,10 @@ import {
   type WellFilter,
 } from './filters';
 import { count, day, month, unit } from './format';
-import { StatusMark, wellsDate } from './legendParts';
+import { StatusMark, SymbolMark, wellsDate } from './legendParts';
 import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour } from './look';
 import { DETAIL_GONE, type LegsSummary, type WellsDisplay } from './mapLayer';
+import { WELL_SYMBOLS, type WellSymbol } from './symbol';
 import type { WellsState } from './useWells';
 
 export { menuPlace } from './LayerMenu';
@@ -64,10 +65,12 @@ function Legend({
   limited,
   onRetry,
   display,
+  onHiddenSymbols,
   legs,
   zoom = null,
 }: {
   display: WellsDisplay;
+  onHiddenSymbols: (hidden: readonly WellSymbol[]) => void;
   /** What the legs came to when drawn (F-475-3), or null. */
   legs: LegsSummary | null;
   /**
@@ -91,7 +94,12 @@ function Legend({
   // status are facts, shown whatever the colours.
   const holesLook = display.holesLook ?? DEFAULT_HOLES_LOOK;
   const lateralsLook = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
-  const holesByStatus = display.holes && holesLook.colour === 'status';
+  // The surface holes as symbols (F-510-3b): only while the laterals are off; with them on, each
+  // surface hole is its leg's dot, coloured by status.
+  const holesBySymbol = display.holes && !display.laterals && holesLook.colour === 'symbol';
+  const holesByStatus =
+    display.holes &&
+    (holesLook.colour === 'status' || (holesLook.colour === 'symbol' && display.laterals));
   // The laterals are drawn only above DETAIL_GONE: below it they are not keyed (F-502-2b-R1-01).
   const lateralsDrawn = display.laterals && (zoom === null || zoom > DETAIL_GONE);
   const lateralsByStatus = lateralsDrawn && lateralsLook.colour === 'status';
@@ -176,7 +184,14 @@ function Legend({
         {state.phase === 'ready' && byStatus && !holesByStatus && (
           <p className="small quiet">Status colours: the laterals.</p>
         )}
-        {state.phase === 'ready' && (
+        {state.phase === 'ready' && holesBySymbol && (
+          <SymbolRows
+            wells={state.wells}
+            hidden={display.hiddenSymbols ?? []}
+            onHidden={onHiddenSymbols}
+          />
+        )}
+        {state.phase === 'ready' && !holesBySymbol && (
           <ul className="legend-rows" aria-label="Wells by status, in view">
             {statusCounts(state.wells).map(({ status, count: n }) => (
               <li key={status}>
@@ -208,6 +223,89 @@ function Legend({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * The symbols' key (F-510-3b; the board's): "Toggle all", then each symbol with its switch and its
+ * count of the wells in view. A row switched off draws none of its wells and says Off.
+ */
+function SymbolRows({
+  wells,
+  hidden,
+  onHidden,
+}: {
+  wells: readonly WellRow[];
+  hidden: readonly WellSymbol[];
+  onHidden: (hidden: readonly WellSymbol[]) => void;
+}) {
+  const counts = symbolCounts(wells);
+  const off = new Set(hidden);
+  const shown = WELL_SYMBOLS.reduce((n, s) => n + (off.has(s.id) ? 0 : (counts.get(s.id) ?? 0)), 0);
+  const allOn = off.size === 0;
+  return (
+    <>
+      <div className="symbol-rows" role="group" aria-label="Wells by symbol, in view">
+        <button
+          type="button"
+          className="symbol-row symbol-all"
+          aria-pressed={allOn ? 'true' : off.size === WELL_SYMBOLS.length ? 'false' : 'mixed'}
+          onClick={() => {
+            onHidden(allOn ? WELL_SYMBOLS.map((s) => s.id) : []);
+          }}
+        >
+          <SymbolBox on={allOn} some={!allOn && off.size < WELL_SYMBOLS.length} />
+          <span>Toggle all</span>
+          <span className="num quiet">{count(shown)}</span>
+        </button>
+        {WELL_SYMBOLS.map((s) => {
+          const on = !off.has(s.id);
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className={on ? 'symbol-row' : 'symbol-row off'}
+              aria-pressed={on}
+              onClick={() => {
+                onHidden(on ? [...hidden, s.id] : hidden.filter((h) => h !== s.id));
+              }}
+            >
+              <SymbolBox on={on} some={false} />
+              <SymbolMark symbol={s.id} />
+              <span>{s.label}</span>
+              <span className="num quiet">{on ? count(counts.get(s.id) ?? 0) : 'Off'}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="small quiet">
+        A row switches its wells off and on. Not classified: a well whose fluid, use or state the
+        AER&rsquo;s fields do not establish; never drawn as another.
+      </p>
+    </>
+  );
+}
+
+/** A switch's box: ticked, part-ticked (Toggle all, some off) or empty. */
+function SymbolBox({ on, some }: { on: boolean; some: boolean }) {
+  return (
+    <span className={on || some ? 'symbol-box on' : 'symbol-box'} aria-hidden="true">
+      {on && (
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor">
+          <path
+            d="M1.8 5.2 4 7.4 8.2 2.6"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+      {some && (
+        <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor">
+          <path d="M2 5H8" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      )}
+    </span>
   );
 }
 
@@ -865,6 +963,7 @@ export function MapLegend({
   landSales,
   formations,
   display,
+  onHiddenSymbols,
   legs,
   zoom = null,
 }: {
@@ -873,6 +972,8 @@ export function MapLegend({
   columnOpen: boolean;
   onShowColumn: () => void;
   display: WellsDisplay;
+  /** A symbol's switch in the legend, or Toggle all (F-510-3b): the symbols now off. */
+  onHiddenSymbols: (hidden: readonly WellSymbol[]) => void;
   /** What the legs came to when drawn (F-475-3), or null. */
   legs: LegsSummary | null;
   /** The map's zoom after its last move, or null (F-502-2b-R1-01). */
@@ -938,6 +1039,7 @@ export function MapLegend({
               limited={limit !== null}
               onRetry={onRetry}
               display={display}
+              onHiddenSymbols={onHiddenSymbols}
               legs={legs}
               zoom={zoom}
             />
