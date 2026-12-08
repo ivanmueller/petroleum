@@ -854,13 +854,13 @@ p {
   --edge: 312px;
 }
 
-/* A panel against the column's edge ("Add a layer", a layer's editor) widens it: the legend, the map's
-   corner and its notes start past the panel, so the layers' dates stay in view beside it; where the
-   window is too narrow for that, as far right as the legend fits (F-505). Not at phone width, where
-   the panel takes the column's place. */
-@media (min-width: 761px) {
-  .work.has-column:has(.add-layer, .edit-layer.attached) {
-    --edge: min(651px, calc(100% - 296px));
+/* A layer's editor against the column's edge widens it: the legend, the map's corner and its notes
+   start past the editor, so the layers' dates stay in view beside it, where the window holds the
+   three side by side and no well's panel is open; elsewhere the editor lies over them, as "Add a
+   layer" does (F-505; F-506). */
+@media (min-width: 960px) {
+  .work.has-column:not(.has-well):has(.edit-layer.attached) {
+    --edge: 651px;
   }
 }
 
@@ -900,9 +900,9 @@ p {
 
 /* "Add a layer" (F-481-1; the board "Add a layer: search, scroll, a plus and Add & filter"): it
    slides out from the column, against its right edge, its right corners rounded, in the column's
-   glass; a layer's editor stands in the same place while the column is on show (F-505). Space above and below it,
-   one even grey line all round, over the column's own edge, no shadow (F-499, F-503). Open, it may
-   cover the base map's credit (F-498). */
+   glass; a layer's editor stands in the same place while the column is on show (F-505). Space
+   above and below it, one even grey line all round, over the column's own edge, no shadow (F-499,
+   F-503). Open, it may cover the base map's credit (F-498). */
 .add-layer,
 .edit-layer.attached {
   position: absolute;
