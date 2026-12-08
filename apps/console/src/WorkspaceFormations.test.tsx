@@ -88,10 +88,13 @@ describe('the Formations layer in the workspace (F-475-5a)', () => {
     await switchOn();
     expect(host.current.features(FORMATIONS_SOURCE)).toHaveLength(1);
     expect(host.current.features(FORMATION_ZONES_SOURCE)).toHaveLength(3);
-    expect(screen.getAllByText('Outlines and zones made up').length).toBeGreaterThan(0);
+    // Its row holds its name alone; the legend says it is made up (F-503).
+    const column = screen.getByRole('complementary', { name: 'Layers' });
+    expect(within(column).queryByText('Outlines and zones made up')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const group = screen.getByRole('heading', { name: 'Formations' }).parentElement;
     if (!group) throw new Error('no legend group');
+    expect(within(group).getByText('Outlines and zones made up')).toBeVisible();
     expect(within(group).getByText('Duvernay')).toBeVisible();
     expect(within(group).queryByText(/full extent/)).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();

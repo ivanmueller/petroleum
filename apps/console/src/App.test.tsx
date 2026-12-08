@@ -211,7 +211,8 @@ describe('the workspace', () => {
     await userEvent.click(within(panel).getByRole('button', { name: 'Add Wells to your layers' }));
     const wells = within(column).getByRole('button', { name: 'Show Wells' });
     expect(wells).toHaveAttribute('aria-pressed', 'true');
-    expect(within(column).getByText('Waiting for the map')).toBeVisible();
+    // The row holds its name alone; the legend says what the layer waits for (F-503).
+    expect(within(column).queryByText('Waiting for the map')).toBeNull();
     expect(within(legend).getByText('The wells are drawn once the map has loaded.')).toBeVisible();
     await userEvent.click(wells);
     expect(

@@ -891,25 +891,26 @@ p {
 /* "Add a layer" (F-481-1; the board "Add a layer: search, scroll, a plus and Add & filter"): it
    slides out from the column, against its right edge, its right corners rounded, in the column's
    glass; the Wells editor "Add & filter" opens stands in the same place. Space above and below it,
-   and only a hairline at its right edge, no shadow (F-499). Open, it may cover the base map's credit
-   (F-498). */
+   one even grey line all round, over the column's own edge, no shadow (F-499, F-503). Open, it may
+   cover the base map's credit (F-498). */
 .add-layer,
 .edit-layer.attached {
   position: absolute;
   top: 12px;
   bottom: 12px;
-  left: 300px;
-  z-index: 19;
-  width: min(340px, calc(100% - 300px));
+  left: 299px;
+  z-index: 21;
+  box-sizing: border-box;
+  width: min(340px, calc(100% - 299px));
   max-height: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  border: 1px solid var(--line-strong);
   border-radius: 0 10px 10px 0;
   background: var(--glass-column);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-  box-shadow: 1px 0 0 var(--divider-on-glass);
   animation: add-layer-in 0.18s ease-out;
 }
 
@@ -1008,7 +1009,7 @@ p {
 }
 
 .add-row:hover,
-.add-row:focus-within {
+.add-row:has(:focus-visible) {
   background: var(--pressed-on-glass);
 }
 
@@ -1052,9 +1053,10 @@ p {
   white-space: nowrap;
 }
 
-/* The kind gives way to the buttons on hover or with the focus in the row; always the buttons where
-   there is no hover (the board). Where there is hover, the buttons out of sight are only clipped, not
-   removed, so the keyboard still reaches them and its focus shows them (F-481-1-R1-01). */
+/* The kind gives way to the buttons on hover or with the keyboard's focus in the row; always the
+   buttons where there is no hover (the board). Where there is hover, the buttons out of sight are only
+   clipped, not removed, so the keyboard still reaches them and its focus shows them (F-481-1-R1-01);
+   a click leaves no focus that keeps them, so they go when the pointer leaves (F-503). */
 .add-row-acts {
   display: flex;
   align-items: center;
@@ -1063,7 +1065,7 @@ p {
 }
 
 @media (hover: hover) {
-  .add-row:not(:hover, :focus-within) .add-row-acts {
+  .add-row:not(:hover, :has(:focus-visible)) .add-row-acts {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1072,7 +1074,7 @@ p {
   }
 
   .add-row:hover .add-row-kind,
-  .add-row:focus-within .add-row-kind {
+  .add-row:has(:focus-visible) .add-row-kind {
     display: none;
   }
 }
@@ -1303,7 +1305,7 @@ p {
 }
 
 /* A layer its group's eye hides: its name quieter, and its row says so in words. */
-.layer-slot.group-hidden .layer-text > span:first-child {
+.layer-slot.group-hidden .layer-title {
   color: var(--text-quiet);
 }
 
@@ -1461,6 +1463,31 @@ p {
   align-items: center;
   gap: 10px;
   padding: 8px 4px 8px 16px;
+}
+
+/* A layer's icon, in a box of one width so the names line up (F-503). */
+.layer-icon {
+  width: 18px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* A layer's name, on one line with its icon, nothing under it (F-503). */
+.layer-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A layer that could not be loaded: a warning sign after its name, the words on hover and for a
+   screen reader (F-503); what to do is in the legend. */
+.layer-problem {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--text-quiet);
 }
 
 /* The eye and More for a layer show while the pointer is over the row or the focus is in it; the
