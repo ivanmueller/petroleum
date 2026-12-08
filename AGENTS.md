@@ -18,7 +18,7 @@ A land and market analysis platform for oil and gas, Alberta first: wells, produ
 
 ## Intended architecture
 
-- One private GitHub repository. React, Vite and strict TypeScript for the web app; a Hono API on one Cloudflare Worker that also serves the app and runs the scheduled job.
+- One public GitHub repository. React, Vite and strict TypeScript for the web app; a Hono API on one Cloudflare Worker that also serves the app and runs the scheduled job.
 - One Supabase project of its own, for sign-in and data: schema `app` for accounts (organizations, members, the audit record) and schema `petro` for the data, one ordered list of migrations (two folders today, made one in step 2). The database works out the person's organization and role itself from the verified person's ID; the Worker supplies only that ID (built before any real data is hosted).
 - Mapbox GL JS for the map, in one map component. Map layers from ArcGIS and WMS services are fetched by the Worker, never by the browser.
 - Claude through Anthropic's API and place names through Geocodio, from the Worker only, with their keys as Worker secrets: for the map's Ask bar, where Claude chooses settings from a fixed list and is sent no data.
