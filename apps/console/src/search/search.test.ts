@@ -127,6 +127,11 @@ describe('hiddenWhy (F-456-9-D1-02)', () => {
       hiddenWhy(w, [{ kind: 'operator', values: ['Mock Exploration Ltd.'] }], false, false),
     ).toBe('The Wells layer is off');
   });
+  it('names the group hiding the layer, its own eye on (F-495-D1-02)', () => {
+    expect(hiddenWhy(w, [], false, false, 'Land and lines')).toBe(
+      'Hidden with the group Land and lines',
+    );
+  });
   it('says a filter leaves it out, and nothing when it is drawn', () => {
     expect(
       hiddenWhy(w, [{ kind: 'operator', values: ['Mock Exploration Ltd.'] }], true, false),

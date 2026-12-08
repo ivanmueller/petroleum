@@ -33,6 +33,7 @@ export function Search({
   madeUp,
   filters,
   on,
+  hiddenBy = null,
   mapMissing,
   onPickWell,
   onPickOperator,
@@ -41,6 +42,8 @@ export function Search({
   madeUp: boolean;
   filters: readonly AppliedFilter[];
   on: boolean;
+  /** The group hiding the Wells, their own eye on (F-495-D1-02). */
+  hiddenBy?: string | null;
   mapMissing: boolean;
   onPickWell: (row: WellRow, from: WellsAnswer, opener: HTMLElement | null) => void;
   onPickOperator: (name: string) => void;
@@ -205,7 +208,7 @@ export function Search({
                 </span>
               </div>
               {found.wells.map((row, i) => {
-                const why = hiddenWhy(row, filters, on, mapMissing);
+                const why = hiddenWhy(row, filters, on, mapMissing, hiddenBy);
                 return (
                   <div
                     key={row.uwi}

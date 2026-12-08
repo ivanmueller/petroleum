@@ -3,7 +3,14 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { EditFormations } from '../formations/EditFormations';
 import { ColumnTree } from '../layers/ColumnTree';
-import { addGroup, hiddenByGroup, nextGroupId, type Column } from '../layers/column';
+import {
+  addGroup,
+  groupOf,
+  hiddenByGroup,
+  nextGroupId,
+  type Column,
+  type LayerKey,
+} from '../layers/column';
 import { FormationsLegend, FormationsRow, type FormationsLayer } from '../formations/LayerParts';
 import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
@@ -359,18 +366,28 @@ export function LayersColumn({
     setEditing(true);
     onEdit?.();
   };
+  // Back to the button that opened the editor; where its group has been folded since, to the
+  // group's name (F-495-D1-04); where the column has been hidden, to the map's "Show the layers".
+  const columnNow = useRef(column);
+  columnNow.current = column;
+  const backTo = (button: HTMLButtonElement | null, key: LayerKey) => {
+    const g = groupOf(columnNow.current, key);
+    const target =
+      (button?.isConnected ? button : null) ??
+      (g ? document.querySelector<HTMLElement>(`.layers-column [data-name="${g.id}"]`) : null) ??
+      document.querySelector<HTMLElement>('.show-layers');
+    target?.focus();
+  };
   useEffect(() => {
-    // Back to the button that opened the editor; where the column has been hidden since, to the
-    // map's "Show the layers" button.
     if (!editing && closed.current) {
       closed.current = false;
-      (opener.current ?? document.querySelector<HTMLElement>('.show-layers'))?.focus();
+      backTo(opener.current, 'wells');
     }
   }, [editing]);
   useEffect(() => {
     if (!editingForms && closedForms.current) {
       closedForms.current = false;
-      (formsOpener.current ?? document.querySelector<HTMLElement>('.show-layers'))?.focus();
+      backTo(formsOpener.current, 'forms');
     }
   }, [editingForms]);
 

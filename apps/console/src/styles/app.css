@@ -1418,6 +1418,10 @@ p {
   position: fixed;
   z-index: 30;
   width: 204px;
+  /* In a window too short for the tallest menu, it scrolls: every action stays reachable
+     (F-495-D1-03). */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 4px;
   border-radius: 10px;
   display: flex;

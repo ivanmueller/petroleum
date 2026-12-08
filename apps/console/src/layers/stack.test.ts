@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { restack, wanted, type StackMap } from './stack';
+import { keepOrder, restack, wanted, type StackMap } from './stack';
 
 /** A stand-in for the map's style: its layers' ids, bottom first. */
 class FakeStack implements StackMap {
@@ -77,5 +77,20 @@ describe('the map draws the layers in the column’s order (F-491-2)', () => {
     expect(
       wanted(['land', 'wells-points', 'pipelines-lines'], ['wells', 'pipes', 'forms', 'sales']),
     ).toEqual(['pipelines-lines', 'wells-points']);
+  });
+
+  it('puts the order right once, when the map tells of each move inside the move (F-495-R1-01)', () => {
+    // As the stand-in for the workspace does: each move tells of a change to the style at once.
+    const map = new FakeStack([...BASE, 'land-sales-fill', 'pipelines-lines']);
+    const order = ['sales', 'pipes', 'wells', 'forms'] as const;
+    const apply = keepOrder(map, order, () => true);
+    const move = map.moveLayer.bind(map);
+    map.moveLayer = (id: string) => {
+      move(id);
+      apply();
+    };
+    apply();
+    expect(map.ids).toEqual([...BASE, 'pipelines-lines', 'land-sales-fill']);
+    expect(map.moves).toBe(2);
   });
 });

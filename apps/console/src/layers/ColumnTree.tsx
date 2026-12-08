@@ -284,9 +284,10 @@ export function ColumnTree({
       onStartRename={() => {
         onRenaming(g.id);
       }}
-      onRename={(name) => {
+      onRename={(name, refocus) => {
         onRenaming(null);
-        setFocus(g.id);
+        // Left by Tab or a click, the focus goes where the person sent it (F-495-R1-02).
+        if (refocus) setFocus(g.id);
         change(renameGroup(column, g.id, name), () => `Renamed to ${name.trim()}`);
       }}
       onCancelRename={() => {
@@ -419,7 +420,8 @@ function GroupRow({
   onFold: () => void;
   onEye: () => void;
   onStartRename: () => void;
-  onRename: (name: string) => void;
+  /** The name typed; refocus when kept by Enter, not when the focus left the field. */
+  onRename: (name: string, refocus: boolean) => void;
   onCancelRename: () => void;
   menu: () => readonly MenuItem[];
 }) {
@@ -449,7 +451,7 @@ function GroupRow({
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   done.current = true;
-                  onRename(e.currentTarget.value);
+                  onRename(e.currentTarget.value, true);
                 } else if (e.key === 'Escape') {
                   e.preventDefault();
                   e.stopPropagation();
@@ -458,7 +460,7 @@ function GroupRow({
                 }
               }}
               onBlur={(e) => {
-                if (!done.current) onRename(e.currentTarget.value);
+                if (!done.current) onRename(e.currentTarget.value, false);
               }}
             />
           ) : (

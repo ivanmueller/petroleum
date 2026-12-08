@@ -98,9 +98,11 @@ export function hiddenWhy(
   filters: readonly AppliedFilter[],
   on: boolean,
   mapMissing: boolean,
+  /** The group hiding the Wells, their own eye on (F-495-D1-02). */
+  group: string | null = null,
 ): string | null {
   if (mapMissing) return 'The map cannot be shown';
-  if (!on) return 'The Wells layer is off';
+  if (!on) return group === null ? 'The Wells layer is off' : `Hidden with the group ${group}`;
   // The person's own filters first; a limit from the Formations layer's ticks has its own words
   // (F-475-5b), so a well it hides is never put down to a filter the person did not set.
   if (

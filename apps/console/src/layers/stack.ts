@@ -86,6 +86,28 @@ export function restack(map: StackMap, order: readonly LayerKey[]): void {
 }
 
 /**
+ * What to run whenever the map's style changes: the order put right, once at a time. A move can make
+ * the map tell of a change at once, inside the move; that call is skipped, since the moves under way
+ * finish the order (F-495-R1-01).
+ */
+export function keepOrder(
+  map: StackMap,
+  order: readonly LayerKey[],
+  isStyled: () => boolean,
+): () => void {
+  let busy = false;
+  return () => {
+    if (busy || !isStyled()) return;
+    busy = true;
+    try {
+      restack(map, order);
+    } finally {
+      busy = false;
+    }
+  };
+}
+
+/**
  * Keeps the map in the column's order: now, at each change of the order, and whenever the map's
  * style changes (a layer drawn for the first time, or a change of map type, adds its layers where its
  * module puts them).
@@ -97,9 +119,7 @@ export function useLayerOrder(host: LayerHost | null, order: readonly LayerKey[]
     const map = host.gl as unknown as StackMap;
     if (typeof map.moveLayer !== 'function' || typeof map.getStyle !== 'function') return;
     const keys = key.split(' ') as LayerKey[];
-    const apply = () => {
-      if (host.isStyled()) restack(map, keys);
-    };
+    const apply = keepOrder(map, keys, () => host.isStyled());
     apply();
     map.on('styledata', apply);
     return () => {

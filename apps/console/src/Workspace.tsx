@@ -28,7 +28,9 @@ import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
 import { drawable } from './wells/counts';
 import { buildLimit } from './formations/limit';
-import { hiddenByGroup, layerOrder, type LayerKey } from './layers/column';
+import { groupOf, hiddenByGroup, layerOrder, type LayerKey } from './layers/column';
+import { coveredAbove } from './layers/pick';
+import type { LayerEvent, LayerHost } from './wells/mapLayer';
 import { useLayerOrder } from './layers/stack';
 import { setFilter, type AppliedFilter } from './wells/filters';
 import { LayersColumn, MapLegend } from './wells/LayersPanel';
@@ -179,8 +181,19 @@ export function Workspace({
   // each layer's own eye; a layer its group hides says so.
   const drawn = (own: boolean, key: LayerKey) => own && !hiddenByGroup(column, key);
   const order = useMemo(() => layerOrder(column), [column]);
+  // A click picks the topmost in the column of the layers drawn at its point (F-495-D1-01).
+  const covered = useMemo(
+    () => ({
+      wells: (h: LayerHost, e: LayerEvent) => coveredAbove(h, e, order, 'wells'),
+      pipes: (h: LayerHost, e: LayerEvent) => coveredAbove(h, e, order, 'pipes'),
+      sales: (h: LayerHost, e: LayerEvent) => coveredAbove(h, e, order, 'sales'),
+    }),
+    [order],
+  );
   useLayerOrder(map?.layers ?? null, order);
   const wellsDrawn = drawn(wellsOn, 'wells');
+  // The group hiding the Wells while their own eye is on, named where they are said to be hidden.
+  const wellsHiddenBy = wellsOn && !wellsDrawn ? (groupOf(column, 'wells')?.name ?? null) : null;
   const formsDrawn = drawn(formsOn, 'forms');
   const display = useMemo(
     () => ({ showAs: wellsShowAs, planned: wellsPlanned, shade: wellsShade }),
@@ -353,7 +366,7 @@ export function Workspace({
     },
     [wells.state, all, pick],
   );
-  usePickOnMap(map?.layers ?? null, pickOnMap);
+  usePickOnMap(map?.layers ?? null, pickOnMap, covered.wells);
   // A click on a line opens only a segment among the lines held for the view (F-456-10).
   const pickSegment = useCallback(
     (id: number) => {
@@ -376,7 +389,7 @@ export function Workspace({
     },
     [pipelines.state, pipelinesSource, setPicked, setOther],
   );
-  usePickSegment(map?.layers ?? null, pickSegment);
+  usePickSegment(map?.layers ?? null, pickSegment, covered.pipes);
   // A click on a parcel opens only a parcel among those held (F-456-11), with its sale's date, its
   // load's date and, for a parcel placed by its land, the warning that says so.
   const pickParcel = useCallback(
@@ -403,7 +416,7 @@ export function Workspace({
     },
     [landSales.state, landSalesSource, setPicked, setOther],
   );
-  usePickParcel(map?.layers ?? null, pickParcel);
+  usePickParcel(map?.layers ?? null, pickParcel, covered.sales);
   // The map flies to the picked well (Zoom to well, and a well picked in the search), to the middle
   // of the part of the map the panel leaves free. Only the map moves: the base map then loads its
   // tiles as on any move (F-456-9-D1-01).
@@ -613,6 +626,7 @@ export function Workspace({
               madeUp={wellsSource.madeUp}
               filters={applied}
               on={wellsDrawn}
+              hiddenBy={wellsHiddenBy}
               mapMissing={!mapboxToken || mapFailed}
               onPickWell={pickFromSearch}
               onPickOperator={(name) => {
@@ -620,7 +634,14 @@ export function Workspace({
                 // other filters kept; switched on if it was off, since the person asked to see them.
                 setFilters((f) => setFilter(f, { kind: 'operator', values: [name] }));
                 setWellsOn(true);
-                showNote(`Wells filtered to the operator ${name}`);
+                // A group hiding the Wells is left as it is, and named, so the empty map is explained
+                // (F-495-R1-03): showing it would show its other layers too.
+                const hider = hiddenByGroup(column, 'wells') ? groupOf(column, 'wells') : null;
+                showNote(
+                  hider
+                    ? `Wells filtered to the operator ${name}. They are hidden with the group ${hider.name}: show the group to see them.`
+                    : `Wells filtered to the operator ${name}`,
+                );
               }}
             />
           }
@@ -755,6 +776,7 @@ export function Workspace({
             <WellsTable
               state={wells.state}
               on={wellsDrawn}
+              hiddenBy={wellsHiddenBy}
               madeUp={wellsSource.madeUp}
               oilMonth={wellsSource.oilMonth}
               all={all}

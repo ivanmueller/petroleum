@@ -21,6 +21,7 @@ import type { MapHandle } from './map/BaseMap';
 import { PIPELINES_LAYER, PIPELINES_SOURCE } from './pipelines/mapLayer';
 import { FakeHost } from './pipelines/testHost';
 import { ME } from './test/fakeAuth';
+import { MADE_UP_WELLS } from './wells/madeUp';
 import { Workspace } from './Workspace';
 
 const host = { current: new FakeHost() };
@@ -153,6 +154,66 @@ describe('the layers column’s groups (F-495)', () => {
     // Leaving the field keeps the name.
     await userEvent.click(screen.getByRole('heading', { name: 'Layers' }));
     expect(name()).toHaveAccessibleName(/^Wells I watch/);
+  });
+
+  it('names the group hiding the Wells when an operator is chosen in the search (F-495-R1-03)', async () => {
+    show();
+    await addGroup();
+    await userEvent.keyboard('{Enter}');
+    within(column()).getByRole('button', { name: 'Move Wells' }).focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(said()).toBe('Moved Wells, in Group 1, 1 of 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Show the group Group 1' }));
+    const operator = MADE_UP_WELLS[0]?.licensee ?? '';
+    await userEvent.type(
+      screen.getByRole('combobox', { name: 'Search wells, licences and operators' }),
+      operator,
+    );
+    await userEvent.click(
+      screen.getByRole('option', { name: new RegExp(operator.replace('.', '\\.')) }),
+    );
+    expect(
+      screen.getByText(
+        `Wells filtered to the operator ${operator}. They are hidden with the group Group 1: show the group to see them.`,
+      ),
+    ).toBeInTheDocument();
+    // The group stays hidden: showing it would show its other layers too.
+    expect(screen.getByRole('button', { name: 'Show the group Group 1' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    // The table says what hides them (F-495-D1-02); shown, the group's wells are that operator's.
+    await userEvent.click(screen.getByRole('button', { name: 'Table' }));
+    const table = screen.getByRole('region', { name: 'Table' });
+    expect(within(table).getByText('The Wells are hidden with the group Group 1.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the group Group 1' }));
+    const rows = await within(table).findAllByRole('row');
+    expect(rows.length - 1).toBe(MADE_UP_WELLS.filter((w) => w.licensee === operator).length);
+  });
+
+  it('gives the focus back to a folded group’s name when its layer’s editor closes (F-495-D1-04)', async () => {
+    show();
+    await addGroup();
+    await userEvent.keyboard('{Enter}');
+    within(column()).getByRole('button', { name: 'Move Wells' }).focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+    await userEvent.click(screen.getByRole('button', { name: 'More for Wells' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    await userEvent.click(within(column()).getByRole('button', { name: 'Group 1' }));
+    expect(within(column()).queryByRole('button', { name: 'More for Wells' })).toBeNull();
+    screen.getByRole('button', { name: 'Dots' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(within(column()).getByRole('button', { name: 'Group 1' })).toHaveFocus();
+  });
+
+  it('keeps a name on Tab and leaves the focus where Tab sent it (F-495-R1-02)', async () => {
+    show();
+    await addGroup();
+    await userEvent.keyboard('{Control>}a{/Control}Lines');
+    await userEvent.tab();
+    expect(
+      within(column()).getByRole('button', { name: 'More for the group Lines' }),
+    ).toHaveFocus();
   });
 
   it('takes a layer stepped into it, folds, and its eye hides its layers, each keeping its own', async () => {
