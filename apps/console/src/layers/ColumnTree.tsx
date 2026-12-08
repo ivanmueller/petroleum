@@ -14,7 +14,13 @@ import {
 } from 'react';
 
 import { LayerEye } from '../wells/LayerEye';
-import { LayerMovesContext, MoreIcon, PopMenu, type MenuItem } from '../wells/LayerMenu';
+import {
+  LayerMovesContext,
+  LayerRemoveContext,
+  MoreIcon,
+  PopMenu,
+  type MenuItem,
+} from '../wells/LayerMenu';
 import {
   dropOnGroup,
   dropOnLayer,
@@ -27,7 +33,6 @@ import {
   moveLayerTo,
   moveOutOfGroup,
   placeOf,
-  removeEmptyGroup,
   renameGroup,
   stepGroup,
   stepLayer,
@@ -112,11 +117,17 @@ export function ColumnTree({
   rows,
   renaming,
   onRenaming,
+  onRemove,
   onNotBuilt,
 }: {
   column: Column;
   /** A change of the column, and what to announce of it. */
   onColumn: (next: Column, said: string) => void;
+  /**
+   * Layers removed, or a group with its layers (F-496): out of the column, each one's settings back
+   * to its start, in one change of the workspace.
+   */
+  onRemove: (removed: { layer: LayerKey } | { group: string }) => void;
   rows: Record<LayerKey, ReactNode>;
   /** The group whose name is being typed (a new group's at once), or null. */
   renaming: string | null;
@@ -148,6 +159,17 @@ export function ColumnTree({
   };
   const stepL = (key: LayerKey, step: -1 | 1) => {
     change(stepLayer(column, key, step), (c) => `Moved ${placeOf(c, key)}`, key);
+  };
+  // A removal takes the row away: the announcement is made, and the focus goes to the column's plus.
+  const removed = (said: string) => {
+    setSaid(said);
+    document.querySelector<HTMLElement>('.layers-column .column-add')?.focus();
+  };
+  const remove = (name: string) => {
+    const key = KEY_OF_NAME.get(name);
+    if (!key) return;
+    onRemove({ layer: key });
+    removed(`${name} removed`);
   };
   const stepG = (id: string, step: -1 | 1) => {
     change(stepGroup(column, id, step), (c) => `Moved ${groupPlaceOf(c, id)}`, `grip:${id}`);
@@ -318,17 +340,14 @@ export function ColumnTree({
                 n === 0
                   ? 'Yes, remove the group'
                   : `Yes, remove it and its ${n === 1 ? '1 layer' : `${String(n)} layers`}`,
-              keepFocus: n === 0,
+              keepFocus: true,
               act: () => {
-                if (n > 0) {
-                  // Not built (F-496): no layer can be added back yet.
-                  onNotBuilt(
-                    'Removing a group’s layers is not built yet, as removing a layer is not. Ungroup keeps them in the column.',
-                  );
-                  return;
-                }
-                change(removeEmptyGroup(column, g.id), () => `${g.name} removed`);
-                document.querySelector<HTMLElement>('.layers-column .column-add')?.focus();
+                onRemove({ group: g.id });
+                removed(
+                  n === 0
+                    ? `${g.name} removed`
+                    : `${g.name} removed with its ${n === 1 ? '1 layer' : `${String(n)} layers`}`,
+                );
               },
             },
             { name: 'Cancel', quiet: true, act: () => undefined },
@@ -434,12 +453,14 @@ export function ColumnTree({
 
   return (
     <LayerMovesContext.Provider value={moves}>
-      <div className="layer-list" ref={body}>
-        {list}
-        <p className="visually-hidden" aria-live="polite">
-          {said}
-        </p>
-      </div>
+      <LayerRemoveContext.Provider value={remove}>
+        <div className="layer-list" ref={body}>
+          {list}
+          <p className="visually-hidden" aria-live="polite">
+            {said}
+          </p>
+        </div>
+      </LayerRemoveContext.Provider>
     </LayerMovesContext.Provider>
   );
 }

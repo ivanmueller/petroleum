@@ -65,6 +65,13 @@ export type LayerMoves = (name: string) => readonly MenuItem[];
 export const LayerMovesContext = createContext<LayerMoves | null>(null);
 
 /**
+ * Removing the layer of this name (F-496), given by the column; without it (a row drawn outside the
+ * column) Remove says it is not built.
+ */
+export type LayerRemove = (name: string) => void;
+export const LayerRemoveContext = createContext<LayerRemove | null>(null);
+
+/**
  * A button and its pop-up menu (the board): drawn in the work area, outside the glass column, whose
  * backdrop filter would hold a fixed menu inside its own scrolling box and cut it off. Arrow keys,
  * Home and End move through it; Escape and Tab close it, the focus back on its button.
@@ -237,13 +244,37 @@ export function LayerMenu({
   onNotBuilt: (text: string) => void;
 }) {
   const moves = useContext(LayerMovesContext);
+  const remove = useContext(LayerRemoveContext);
+  // Remove asks first, briefly (the owner, 2026-12-08, F-496), as a group's removal does.
+  const [confirming, setConfirming] = useState(false);
   const items = (): MenuItem[] => {
+    if (confirming && remove)
+      return [
+        {
+          name: `Yes, remove ${name}`,
+          keepFocus: true,
+          act: () => {
+            remove(name);
+          },
+        },
+        { name: 'Cancel', quiet: true, act: () => undefined },
+      ];
     const list: MenuItem[] = [];
     if (onEdit) list.push({ name: 'Edit the layer', act: onEdit, keepFocus: true });
     const rest = onEdit
       ? MENU_ITEMS.filter(([, note]) => note !== null || onViewData)
       : notBuiltItems(name).filter(([item]) => item !== 'Edit the layer' || !onEdit);
     for (const [item, note] of rest) {
+      if (item === 'Remove' && remove) {
+        list.push({
+          name: 'Remove',
+          stay: true,
+          act: () => {
+            setConfirming(true);
+          },
+        });
+        continue;
+      }
       list.push({
         name: item,
         quiet: note !== null,
@@ -263,6 +294,9 @@ export function LayerMenu({
       opener={opener}
       items={items}
       button={<MoreIcon />}
+      onClose={() => {
+        setConfirming(false);
+      }}
     />
   );
 }

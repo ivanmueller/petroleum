@@ -332,7 +332,13 @@ export function LayersColumn({
   addAsked = 0,
   onAddLayer,
   onAddClose,
+  onRemove,
 }: {
+  /**
+   * A layer removed, or a group with its layers (F-496): out of the column, its settings back to
+   * its start, in one change of the workspace.
+   */
+  onRemove: (removed: { layer: LayerKey } | { group: string }) => void;
   /** Counts the map toolbar's "Add a layer" presses: each opens the panel (none on mounting). */
   addAsked?: number;
   /** The workspace's name, over "Add a layer". */
@@ -481,6 +487,24 @@ export function LayersColumn({
       document.querySelector<HTMLElement>('.show-layers');
     target?.focus();
   };
+  // A layer removed takes its editor with it (F-496), the one "Add & filter" opened included: the
+  // shared place is released, the focus staying where the removal put it, on the column's plus.
+  // "Add a layer" open on its own stays open.
+  const wellsIn = inColumn(column, 'wells');
+  const formsIn = inColumn(column, 'forms');
+  useEffect(() => {
+    if (!wellsIn && editing) {
+      setEditing(false);
+      setEditFromAdd(false);
+      onAddClose?.();
+    }
+  }, [wellsIn]);
+  useEffect(() => {
+    if (!formsIn && editingForms) {
+      setEditingForms(false);
+      onAddClose?.();
+    }
+  }, [formsIn]);
   useEffect(() => {
     if (!editing && closed.current) {
       closed.current = false;
@@ -550,6 +574,7 @@ export function LayersColumn({
               onColumn={onColumn}
               renaming={renaming}
               onRenaming={setRenaming}
+              onRemove={onRemove}
               onNotBuilt={onNotBuilt}
               rows={{
                 wells: (
