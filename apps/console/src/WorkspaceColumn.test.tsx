@@ -140,9 +140,17 @@ describe('the style sheet of the layers column (F-491)', () => {
     expect(css).toMatch(/@media \(hover: none\) \{\s*\.layer-row \.hv \{\s*opacity: 1;/);
   });
 
-  it('keeps the layer’s editor inside the window beside the column (F-491-R1-01)', () => {
+  it('opens the layer’s editor beside the column, and beside the legend while it is open, inside the window (F-501, F-491-R1-01)', () => {
     expect(css).toMatch(
-      /\.edit-layer \{[^}]*left: max\(var\(--edge\), min\(calc\(var\(--edge\) \+ 296px\), calc\(100% - 300px\)\)\);[^}]*width: min\(288px, calc\(100% - var\(--edge\) - 12px\)\);/,
+      /\.edit-layer \{[^}]*left: var\(--edge\);[^}]*width: min\(288px, calc\(100% - var\(--edge\) - 12px\)\);/,
+    );
+    expect(css).toMatch(
+      /\.work\.has-legend \.edit-layer:not\(\.attached\) \{\s*left: max\(var\(--edge\), min\(calc\(var\(--edge\) \+ 296px\), calc\(100% - 300px\)\)\);/,
+    );
+    // At phone width the editor keeps its place at the bottom, the legend open or not.
+    const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
+    expect(phone).toMatch(
+      /\.edit-layer,\s*\.work\.has-legend \.edit-layer:not\(\.attached\) \{[^}]*left: 8px;/,
     );
   });
 

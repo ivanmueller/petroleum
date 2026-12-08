@@ -1787,10 +1787,9 @@ p {
 
 .edit-layer {
   position: absolute;
-  /* Beside the open legend, or where it opens (F-491); where the window is too narrow for that, as
-     far right as it fits, over the legend, and never wider than the map left of the column
-     (F-491-R1-01). */
-  left: max(var(--edge), min(calc(var(--edge) + 296px), calc(100% - 300px)));
+  /* Beside the column, as the board draws it, while the legend is closed (F-501); beside the legend
+     while it is open (below). */
+  left: var(--edge);
   top: 12px;
   width: min(288px, calc(100% - var(--edge) - 12px));
   max-height: calc(100% - 24px);
@@ -1799,6 +1798,13 @@ p {
   display: flex;
   flex-direction: column;
   z-index: 11;
+}
+
+/* With the legend open, the editor stands beside it (F-491); where the window is too narrow for
+   that, as far right as it fits, over the legend, and never wider than the map left of the column
+   (F-491-R1-01). The editor "Add & filter" opens keeps its own place against the column. */
+.work.has-legend .edit-layer:not(.attached) {
+  left: max(var(--edge), min(calc(var(--edge) + 296px), calc(100% - 300px)));
 }
 
 .fly-head {
@@ -2220,7 +2226,8 @@ p {
     z-index: 31;
   }
 
-  .edit-layer {
+  .edit-layer,
+  .work.has-legend .edit-layer:not(.attached) {
     z-index: 31;
     left: 8px;
     right: 8px;
