@@ -19,6 +19,12 @@ export interface WellRow {
   licensee: string | null;
   /** One of the seven, as the Worker classifies them; anything else is never drawn. */
   statusClass: St37StatusClass;
+  /** The AER's fluid of the string the loader chose, in its words (`Crude oil`); absent reads as null (F-510-3a). */
+  statusFluid?: string | null;
+  /** The AER's type of that string (`Injection`, `Source`); absent reads as null. */
+  statusType?: string | null;
+  /** The AER's two-digit mode of that string; absent reads as null. The route does not send it yet (F-511). */
+  statusMode?: string | null;
   spudDate: string | null;
   totalDepthM: number | null;
   surface: [number, number] | null;
