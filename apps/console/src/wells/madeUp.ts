@@ -122,7 +122,73 @@ function generate(): { wells: WellRow[]; oil: Map<string, number | null> } {
   addLegs(wells);
   // The play each well lies in, from the made-up outlines: a pass of its own, no other value moves.
   for (const w of wells) w.formation = w.surface ? madeUpFormationAt(w.surface) : null;
+  addStatusWords(wells);
   return { wells, oil };
+}
+
+/** A mode that fits each status, as the loader would have read it (`st37StatusClass`). */
+const MODES: Record<St37StatusClass, readonly (string | null)[]> = {
+  producing: ['10', '11', '12'],
+  awaiting: ['06', '07', '13'],
+  drilling: ['15'],
+  inactive: ['09'],
+  suspended: ['01'],
+  // 03 is one zone abandoned, which the Symbol look leaves not classified (F-510-3a-D1-01).
+  abandoned: ['02', '02', '02', '08', '14', '03'],
+  licensed: [null],
+};
+
+/** Fluid and type pairs in the AER's words; the last two are ones the Symbol look does not place. */
+const STRINGS: readonly { fluid: string | null; type: string | null; weight: number }[] = [
+  { fluid: 'Crude oil', type: null, weight: 40 },
+  { fluid: 'Gas', type: null, weight: 30 },
+  { fluid: 'Shale gas only', type: null, weight: 5 },
+  { fluid: 'Crude bitumen', type: 'Cyclical', weight: 4 },
+  { fluid: 'Water', type: 'Injection', weight: 6 },
+  { fluid: 'Water', type: 'Disposal', weight: 4 },
+  { fluid: 'Water', type: 'Source', weight: 5 },
+  { fluid: 'Water', type: 'Observation', weight: 3 },
+  { fluid: 'Condensate', type: null, weight: 3 },
+];
+
+/**
+ * The AER's fluid, type and mode of the string the loader would have chosen (F-510-3a), from a
+ * generator of their own so no other value of a row moves. A licensed well has no string; the
+ * first wells of each status are given one of each pair in turn, so every symbol the rule can
+ * reach is on show.
+ */
+function addStatusWords(wells: WellRow[]): void {
+  const next = seeded(51003);
+  const total = STRINGS.reduce((sum, s) => sum + s.weight, 0);
+  const seen = new Map<St37StatusClass, number>();
+  for (const w of wells) {
+    const modes = MODES[w.statusClass];
+    const mode = modes[Math.floor(next() * modes.length)] ?? null;
+    if (mode === null) {
+      w.statusFluid = null;
+      w.statusType = null;
+      w.statusMode = null;
+      continue;
+    }
+    const n = seen.get(w.statusClass) ?? 0;
+    seen.set(w.statusClass, n + 1);
+    let chosen = STRINGS[n];
+    if (!chosen) {
+      let r = next() * total;
+      for (const s of STRINGS) {
+        r -= s.weight;
+        if (r < 0) {
+          chosen = s;
+          break;
+        }
+      }
+    }
+    const pair = chosen ?? STRINGS[0];
+    w.statusFluid = pair?.fluid ?? null;
+    w.statusType = pair?.type ?? null;
+    // The first abandoned wells take a whole-well mode, so each family shows its Abandoned symbol.
+    w.statusMode = w.statusClass === 'abandoned' && n < STRINGS.length ? '02' : mode;
+  }
 }
 
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
