@@ -120,9 +120,8 @@ jobs:
           cd "$RUNNER_TEMP/st37"
           url=https://static.aer.ca/prd/documents/sts/st37/ST_37_GeoDB.zip
           curl -sSfL --retry 3 -D headers.txt -o st37.zip "$url"
-          # The file's own date, when the AER sends one.
-          modified=$(grep -i '^last-modified:' headers.txt | cut -d' ' -f2- | tr -d '\r' || true)
-          date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
+          # The file's own date, when the AER sends one; "-" when it does not (F-508).
+          date=$(node "$GITHUB_WORKSPACE/scripts/last-modified.js" headers.txt)
           echo "SOURCE_URL=$url" >> "$GITHUB_ENV"
           echo "SOURCE_DATE=$date" >> "$GITHUB_ENV"
           echo "Downloaded $(( $(stat -c %s st37.zip) / 1048576 )) MB, dated $date."
@@ -227,8 +226,7 @@ jobs:
           cd "$RUNNER_TEMP/st37"
           url=https://static.aer.ca/prd/data/codes/FieldPoolList.txt
           curl -sSfL --retry 3 -D codes-headers.txt -o FieldPoolList.txt "$url"
-          modified=$(grep -i '^last-modified:' codes-headers.txt | cut -d' ' -f2- | tr -d '\r' || true)
-          date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
+          date=$(node "$GITHUB_WORKSPACE/scripts/last-modified.js" codes-headers.txt)
           node --experimental-strip-types "$GITHUB_WORKSPACE/scripts/load-st37.js" codes             FieldPoolList.txt "$url" "$date" > codes.sql
           psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f codes.sql
       - name: Remove the AER's files from the runner

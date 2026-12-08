@@ -116,8 +116,7 @@ jobs:
             'Pipelines_SHP/Pipelines_GCS_NAD83.shp' 'Pipelines_SHP/Pipelines_GCS_NAD83.dbf'
           rm pipelines.zip
           # The file's own date, from its Last-Modified, as YYYY-MM-DD; "-" when there is none.
-          modified=$(grep -i '^last-modified:' headers.txt | head -1 | cut -d' ' -f2- | tr -d '\r')
-          day=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
+          day=$(node "$GITHUB_WORKSPACE/scripts/last-modified.js" headers.txt)
           [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || day=-
           echo "FILE_DATE=$day" >> "$GITHUB_ENV"
           echo "The AER's pipeline file of $day."

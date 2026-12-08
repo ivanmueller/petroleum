@@ -100,8 +100,7 @@ jobs:
           fi
           url='https://aercclrsuatagsgispub01.blob.core.windows.net/arcgis-online/projects/GFA/Bulk_download/Point%20data.zip'
           curl -sSf --retry 3 --max-redirs 0 -D "$dir/headers.txt" -o "$dir/points.zip" "$url"
-          modified=$(grep -i '^last-modified:' "$dir/headers.txt" | cut -d' ' -f2- | tr -d '\r' || true)
-          date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
+          date=$(node "$GITHUB_WORKSPACE/scripts/last-modified.js" "$dir/headers.txt")
           echo "Downloaded $(( $(stat -c %s "$dir/points.zip") / 1048576 )) MB, dated $date."
           node --experimental-strip-types scripts/load-geology.js picks "$dir/points.zip" "$dir/held.csv" "$dir/picks.json"
           node --experimental-strip-types scripts/load-geology.js sql picks "$dir/picks.json" "$url" "$date" 0 > "$dir/picks.sql"
@@ -115,8 +114,7 @@ jobs:
           dir="$RUNNER_TEMP/geology"
           url='https://static.ags.aer.ca/files/document/DIG/DIG_2013_0003.zip'
           curl -sSf --retry 3 --max-redirs 0 -D "$dir/headers-dig.txt" -o "$dir/dig.zip" "$url"
-          modified=$(grep -i '^last-modified:' "$dir/headers-dig.txt" | cut -d' ' -f2- | tr -d '\r' || true)
-          date=$(date -u -d "$modified" +%F 2>/dev/null || echo -)
+          date=$(node "$GITHUB_WORKSPACE/scripts/last-modified.js" "$dir/headers-dig.txt")
           node --experimental-strip-types scripts/load-geology.js samples "$dir/dig.zip" "$dir/samples.json"
           node --experimental-strip-types scripts/load-geology.js sql samples "$dir/samples.json" "$url" "$date" 0 > "$dir/samples.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$dir/samples.sql"
