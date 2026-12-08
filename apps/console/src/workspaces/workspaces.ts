@@ -5,7 +5,15 @@
 
 import type { FormsLimit } from '../formations/limit';
 import { NO_LIMIT } from '../formations/limit';
-import { NEW_COLUMN, addToColumn, inColumn, type Column, type LayerKey } from '../layers/column';
+import {
+  NEW_COLUMN,
+  addToColumn,
+  inColumn,
+  removeGroup,
+  removeLayer,
+  type Column,
+  type LayerKey,
+} from '../layers/column';
 import type { PickedOther } from '../map/ComingSoonPanel';
 import type { WellFilter } from '../wells/filters';
 import type { ShowAs } from '../wells/mapLayer';
@@ -194,6 +202,61 @@ function startingSettings(key: LayerKey): Partial<WorkspaceLayers> {
 export function addLayer(s: Workspaces, key: LayerKey): Workspaces {
   if (inColumn(activeOf(s).column, key)) return s;
   return editLayers(s, (w) => ({ ...startingSettings(key), column: addToColumn(w.column, key) }));
+}
+
+/** A removed layer's settings: its starting settings with its own eye off, nothing of the old kept. */
+function removedSettings(key: LayerKey): Partial<WorkspaceLayers> {
+  const n = NEW_LAYERS;
+  const start = startingSettings(key);
+  switch (key) {
+    case 'wells':
+      return { ...start, wellsOn: n.wellsOn };
+    case 'forms':
+      return { ...start, formsOn: n.formsOn };
+    case 'pipes':
+      return { pipesOn: n.pipesOn };
+    case 'sales':
+      return { salesOn: n.salesOn };
+  }
+}
+
+/** Whether what is picked came from one of these layers: a well, a segment or a parcel. */
+const PICK_PREFIX: Partial<Record<LayerKey, string>> = { pipes: 'segment:', sales: 'parcel:' };
+
+/**
+ * Layers removed (F-496): out of the column of the workspace in force (and the group, where `group`
+ * names one, with them), each layer's settings put back to its start with its eye off, in one
+ * change, so it is never drawn with its old settings nor kept to come back with them (the owner,
+ * 2026-12-08: "Fresh start"). What was picked from a removed layer is dropped with it.
+ */
+export function removeLayers(s: Workspaces, keys: readonly LayerKey[], group?: string): Workspaces {
+  const w = activeOf(s);
+  let column = w.column;
+  let gone = keys.filter((k) => inColumn(column, k));
+  if (group !== undefined) {
+    const r = removeGroup(column, group);
+    if (!r) return s;
+    column = r.column;
+    gone = [...r.layers];
+  } else {
+    for (const k of gone) column = removeLayer(column, k);
+  }
+  if (column === w.column) return s;
+  const settings = Object.assign({}, ...gone.map(removedSettings)) as Partial<WorkspaceLayers>;
+  const next = editLayers(s, () => ({ ...settings, column }));
+  const dropWell = gone.includes('wells') && w.picked !== null;
+  const other = w.other;
+  const dropOther =
+    other !== null &&
+    gone.some((k) => {
+      const prefix = PICK_PREFIX[k];
+      return prefix !== undefined && other.key.startsWith(prefix);
+    });
+  if (!dropWell && !dropOther) return next;
+  return setPick(next, {
+    ...(dropWell ? { picked: null } : {}),
+    ...(dropOther ? { other: null } : {}),
+  });
 }
 
 /** What is picked in the workspace in force: kept with it, its saved state untouched. */

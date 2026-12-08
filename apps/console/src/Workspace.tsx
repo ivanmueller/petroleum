@@ -51,6 +51,7 @@ import { useWells } from './wells/useWells';
 import {
   activeOf,
   addLayer,
+  removeLayers,
   addWorkspace,
   closeWorkspace,
   editLayers,
@@ -736,6 +737,13 @@ export function Workspace({
             onAddClose={() => {
               // The well's panel comes back, the focus staying on the plus (F-481-1-D1-03).
               setEditorLast(false);
+            }}
+            onRemove={(removed) => {
+              setSpaces((s) =>
+                'group' in removed
+                  ? removeLayers(s, [], removed.group)
+                  : removeLayers(s, [removed.layer]),
+              );
             }}
           />
           <main className={detailOpen && !wellAside ? 'stage has-well' : 'stage'}>

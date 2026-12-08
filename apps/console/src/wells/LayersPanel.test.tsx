@@ -122,6 +122,7 @@ function Harness({
           setFilters(f);
         }}
         onToggle={() => undefined}
+        onRemove={() => undefined}
         column={column}
         onColumn={setColumn}
         layerOperators={layerOperators}

@@ -15,7 +15,8 @@ import {
   newGroupName,
   nextGroupId,
   placeOf,
-  removeEmptyGroup,
+  removeGroup,
+  removeLayer,
   renameGroup,
   stepGroup,
   stepLayer,
@@ -39,7 +40,7 @@ const grouped: Column = [
 ];
 
 /** The column, or the test fails. */
-const sure = (c: Column | null): Column => {
+const sure = <T>(c: T | null): T => {
   if (c === null) throw new Error('no column');
   return c;
 };
@@ -173,10 +174,24 @@ describe('the column (F-491-2, F-495)', () => {
     expect(show(ungroup(grouped, 'g1'))).toBe('wells sales pipes forms');
   });
 
-  it('removes a group only while it is empty', () => {
-    expect(removeEmptyGroup(grouped, 'g1')).toBeNull();
+  it('removes a layer, from the top level or from its group, the group staying (F-496)', () => {
+    expect(show(removeLayer(grouped, 'wells'))).toBe('Land and lines[sales,pipes] forms');
+    expect(show(removeLayer(grouped, 'pipes'))).toBe('wells Land and lines[sales] forms');
+    const once = removeLayer(removeLayer(grouped, 'pipes'), 'sales');
+    expect(show(once)).toBe('wells Land and lines[] forms');
+    // A layer not in the column changes nothing.
+    expect(removeLayer(once, 'sales')).toBe(once);
+  });
+
+  it('removes a group with its layers, and an empty group (F-496, F-495)', () => {
+    const r = sure(removeGroup(grouped, 'g1'));
+    expect(show(r.column)).toBe('wells forms');
+    expect(r.layers).toEqual(['sales', 'pipes']);
     const c = addGroup(grouped, 'g2');
-    expect(show(removeEmptyGroup(c, 'g2'))).toBe(show(grouped));
+    const empty = sure(removeGroup(c, 'g2'));
+    expect(show(empty.column)).toBe(show(grouped));
+    expect(empty.layers).toEqual([]);
+    expect(removeGroup(grouped, 'g9')).toBeNull();
   });
 
   it('says where a moved layer now stands', () => {

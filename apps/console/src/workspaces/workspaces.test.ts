@@ -9,11 +9,14 @@ import {
   closeWorkspace,
   editLayers,
   initialWorkspaces,
+  removeLayers,
   saveWorkspace,
   selectWorkspace,
   setPick,
   UNTITLED,
 } from './workspaces';
+import type { PickedOther } from '../map/ComingSoonPanel';
+import type { PickedWell } from '../wells/WellPanel';
 
 describe('the open workspaces', () => {
   it('start with one untitled workspace, not saved, every layer off (F-468)', () => {
@@ -199,5 +202,79 @@ describe('adding a layer (F-481-1)', () => {
     s = editLayers(s, () => ({ pipesOn: false }));
     s = saveWorkspace(s);
     expect(addLayer(s, 'pipes')).toBe(s);
+  });
+});
+
+describe('removing a layer (F-496)', () => {
+  const keys = (s: ReturnType<typeof initialWorkspaces>) =>
+    activeOf(s).column.map((n) => (n.kind === 'layer' ? n.key : n.id));
+  const segment = { key: 'segment:1', kind: 'Pipeline segment' } as unknown as PickedOther;
+  const well = { row: { uwi: 'made-up' } } as unknown as PickedWell;
+
+  it('takes the layer out, its eye off and its settings back to the start, and marks it not saved', () => {
+    let s = addLayer(addLayer(initialWorkspaces(), 'forms'), 'wells');
+    s = editLayers(s, () => ({
+      filters: [{ kind: 'operator', values: ['Made-up Energy'] }] as never,
+      wellsShowAs: 'legs',
+      wellsShade: false,
+    }));
+    s = saveWorkspace(s);
+    s = removeLayers(s, ['wells']);
+    expect(keys(s)).toEqual(['forms']);
+    expect(activeOf(s)).toMatchObject({
+      wellsOn: false,
+      filters: [],
+      wellsShowAs: 'dots',
+      wellsShade: true,
+      formsOn: true,
+      saved: false,
+    });
+    // Added back, it starts fresh (the owner, 2026-12-08).
+    s = addLayer(s, 'wells');
+    expect(activeOf(s)).toMatchObject({ wellsOn: true, filters: [], wellsShowAs: 'dots' });
+  });
+
+  it('a layer not in the column changes nothing', () => {
+    const s = addLayer(initialWorkspaces(), 'pipes');
+    expect(removeLayers(s, ['sales'])).toBe(s);
+  });
+
+  it('drops what was picked from a removed layer only', () => {
+    let s = addLayer(addLayer(initialWorkspaces(), 'pipes'), 'wells');
+    s = setPick(s, { picked: well, other: segment });
+    const noPipes = removeLayers(s, ['pipes']);
+    expect(activeOf(noPipes)).toMatchObject({ picked: well, other: null });
+    const noWells = removeLayers(s, ['wells']);
+    expect(activeOf(noWells)).toMatchObject({ picked: null, other: segment });
+  });
+
+  it('removes a group with its layers, each back to its start', () => {
+    let s = addLayer(addLayer(addLayer(initialWorkspaces(), 'sales'), 'pipes'), 'wells');
+    s = editLayers(s, (w) => ({
+      column: [
+        { kind: 'layer', key: 'wells' },
+        {
+          kind: 'group',
+          id: 'g1',
+          name: 'Lines',
+          open: true,
+          on: false,
+          layers: ['pipes', 'sales'],
+        },
+        ...w.column.filter((n) => n.kind === 'group'),
+      ],
+    }));
+    s = removeLayers(s, [], 'g1');
+    expect(keys(s)).toEqual(['wells']);
+    expect(activeOf(s)).toMatchObject({ pipesOn: false, salesOn: false, wellsOn: true });
+    expect(removeLayers(s, [], 'g1')).toBe(s);
+  });
+
+  it('touches only the workspace in force', () => {
+    let s = addLayer(initialWorkspaces(), 'pipes');
+    s = addLayer(addWorkspace(s), 'pipes');
+    s = removeLayers(s, ['pipes']);
+    expect(keys(s)).toEqual([]);
+    expect(s.list[0]?.column).toEqual([{ kind: 'layer', key: 'pipes' }]);
   });
 });

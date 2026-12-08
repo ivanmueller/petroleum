@@ -278,7 +278,7 @@ describe('the layers column’s groups (F-495)', () => {
     expect(order()).toEqual(['Wells', 'Pipelines', 'Land sales', 'Formations']);
   });
 
-  it('removes an empty group; one holding layers says removing its layers is not built yet', async () => {
+  it('removes a group, asked first: Cancel keeps it; Yes removes it and its layer (F-496)', async () => {
     show();
     await addGroup();
     await userEvent.keyboard('{Enter}');
@@ -298,18 +298,7 @@ describe('the layers column’s groups (F-495)', () => {
       screen.getByRole('menuitem', { name: 'Remove the group and its layers' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Yes, remove it and its 1 layer' }));
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Removing a group’s layers is not built yet',
-    );
-    expect(order()).toContain('Land sales');
-    // Emptied, then removed.
-    await userEvent.click(screen.getByRole('button', { name: 'More for Land sales' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Move out of Group 1' }));
-    await userEvent.click(screen.getByRole('button', { name: 'More for the group Group 1' }));
-    await userEvent.click(
-      screen.getByRole('menuitem', { name: 'Remove the group and its layers' }),
-    );
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Yes, remove the group' }));
+    expect(order()).not.toContain('Land sales');
     expect(within(column()).queryByRole('button', { name: /^Group 1/ })).toBeNull();
     expect(within(column()).getByRole('button', { name: 'Add a layer or a group' })).toHaveFocus();
   });

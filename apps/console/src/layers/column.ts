@@ -286,11 +286,22 @@ export function ungroup(column: Column, group: string): Column {
   ];
 }
 
-/** An empty group removed (a group holding layers is not: removing a layer is not built yet). */
-export function removeEmptyGroup(column: Column, group: string): Column | null {
+/** The column without this layer, taken out of its group if it is in one; the group stays (F-496). */
+export function removeLayer(column: Column, key: LayerKey): Column {
+  return inColumn(column, key) ? without(column, key) : column;
+}
+
+/**
+ * A group removed with its layers (F-496; an empty group too, F-495): the column without it, and the
+ * layers it held, whose settings the caller puts back to their start. Null if there is no such group.
+ */
+export function removeGroup(
+  column: Column,
+  group: string,
+): { column: Column; layers: readonly LayerKey[] } | null {
   const g = column.find((n) => n.kind === 'group' && n.id === group);
-  if (g?.kind !== 'group' || g.layers.length > 0) return null;
-  return column.filter((n) => n !== g);
+  if (g?.kind !== 'group') return null;
+  return { column: column.filter((n) => n !== g), layers: g.layers };
 }
 
 /** What a move is announced as: where the layer now stands. */
