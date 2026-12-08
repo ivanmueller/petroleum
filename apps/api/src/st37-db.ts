@@ -243,7 +243,8 @@ export function st37Queries(sql: postgres.Sql): St37Database {
           from petro.st37_loads l
           where exists (select 1 from petro.st37_wells w
                         where w.formation is not distinct from l.formation)
-          order by formation, id desc`;
+          -- The load's number, not its text: load 10 is later than load 9 (F-507-1-R1-01).
+          order by l.formation, l.id desc`;
         const totals = await tx<
           { formation: string | null; status_class: St37StatusClass; wells: number }[]
         >`

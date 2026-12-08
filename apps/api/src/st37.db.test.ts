@@ -279,6 +279,21 @@ describe('the ST37 wells as petro_api', () => {
         sourceDate: '2026-09-29',
       });
       expect(dateOf(TWO)).toEqual({ loadedAt: '2026-11-20T06:00:00.000Z', sourceDate: null });
+
+      // The later load by its number, not its text: 1000000000 is after 999999999, though
+      // '999999999' sorts after '1000000000' as text (F-507-1-R1-01).
+      await admin`
+        insert into petro.st37_loads (id, source_url, west, south, east, north, wells, formation,
+          loaded_at, source_date)
+        overriding system value
+        values (999999999, 'https://static.aer.ca/x', -119.99, 59.9, -119.8, 60, 1, ${NEW},
+                '2026-11-21T06:00:00Z', '2026-11-19'),
+               (1000000000, 'https://static.aer.ca/x', -119.99, 59.9, -119.8, 60, 1, ${NEW},
+                '2026-11-22T06:00:00Z', '2026-11-21')`;
+      const later = await db.st37Wells(member(), BOX, 10);
+      expect(later.loads.filter((l) => l.formation === NEW)).toEqual([
+        expect.objectContaining({ id: '1000000000', sourceDate: '2026-11-21' }),
+      ]);
     } finally {
       await admin`delete from petro.st37_wells where uwi in ${admin(UWIS)}`;
       await admin`delete from petro.st37_loads where formation in ${admin([OLD, NEW])}`;
