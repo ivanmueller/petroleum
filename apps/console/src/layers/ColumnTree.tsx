@@ -281,7 +281,7 @@ export function ColumnTree({
       draggable
       onPointerDown={(e) => {
         pressedInTree.current =
-          e.target instanceof Element && e.target.closest('.filter-tree') !== null;
+          e.target instanceof Element && e.target.closest('.filter-tree, .parts-tree') !== null;
       }}
       onDragStart={(e) => {
         // The browser starts the slot's drag wherever in it the press began: one begun in the

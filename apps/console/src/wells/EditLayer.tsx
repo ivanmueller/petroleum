@@ -299,7 +299,13 @@ export function EditLayer({
                   groups={[{ name: 'Bottom hole', items: BOTTOMS_LOOKS }]}
                   value={bottomsLook}
                   onPick={(next) => {
-                    onDisplay({ ...display, bottomsLook: next });
+                    // A look chosen is a look wanted: with the laterals on, the bottom holes come
+                    // on with it, as on the board (F-512-R1-03).
+                    onDisplay({
+                      ...display,
+                      bottomsLook: next,
+                      bottoms: display.laterals ? true : display.bottoms === true,
+                    });
                   }}
                 />
                 {!display.laterals && (

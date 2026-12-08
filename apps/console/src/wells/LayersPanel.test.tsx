@@ -1185,6 +1185,11 @@ describe('the Wells layer’s filters as a tree (F-502-1)', () => {
     // The browser fires the drag on the draggable slot, wherever in it the press began.
     fireEvent.pointerDown(within(tree()).getByText('Status'));
     expect(fireEvent.dragStart(slot)).toBe(false);
+    // So is one from a part's row, Surface holes and the rest (F-512-R1-02).
+    fireEvent.pointerDown(
+      within(screen.getByRole('group', { name: 'Parts of Wells' })).getByText('Surface holes'),
+    );
+    expect(fireEvent.dragStart(slot)).toBe(false);
     fireEvent.pointerDown(screen.getByRole('button', { name: /^Wells/ }));
     const dataTransfer = { effectAllowed: 'none', setData: () => undefined };
     expect(fireEvent.dragStart(slot, { dataTransfer })).toBe(true);
@@ -1370,6 +1375,10 @@ describe('the Symbol look in the legend and the editor (F-510-3b)', () => {
     expect(keyed.laterals?.[7]).toEqual([false, 'Planned line']);
     // One colour and a planned line: the line alone, in the laterals' list.
     expect(legend(on, planned).laterals).toEqual([[false, 'Planned line']]);
+    // The surface holes off: the switches stay, for they still keep a well's lateral off
+    // (F-512-R1-01).
+    expect(legend({ ...on, holes: false })).toMatchObject({ switches: true, status: false });
+    expect(legend({ ...on, holes: false, laterals: false }).switches).toBe(false);
   });
 
   it('the editor draws the surface holes by Symbol by default; the laterals are not offered it', async () => {
@@ -1502,6 +1511,25 @@ describe('the wells’ parts in the column and the editor (F-512)', () => {
     await user.click(within(list).getByRole('option', { name: 'Grey symbol' }));
     expect(last(seen).bottomsLook).toBe('grey');
     expect(section).toHaveTextContent('Grey symbol');
+  });
+
+  it('choosing a bottom holes’ look while they are off turns them on, the laterals on (F-512-R1-03)', async () => {
+    const user = userEvent.setup();
+    const seen = vi.fn();
+    render(
+      <Harness
+        state={ready(FLUIDS)}
+        initialDisplay={{ ...DEFAULT_DISPLAY, laterals: true }}
+        seenDisplay={seen}
+      />,
+    );
+    await openEditor();
+    await user.click(within(editor()).getByRole('button', { name: 'Draw bottom holes as: Dot' }));
+    await user.click(within(editor()).getByRole('option', { name: 'Small symbol' }));
+    expect(last(seen)).toMatchObject({ bottoms: true, bottomsLook: 'small' });
+    expect(within(editor()).getByRole('button', { name: /^Bottom holes/ })).toHaveTextContent(
+      'Small symbol',
+    );
   });
 
   it('the editor’s Bottom holes, the laterals off: Off, and said to be drawn only with them', async () => {

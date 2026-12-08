@@ -370,8 +370,8 @@ describe('the Symbol look (F-510-3b)', () => {
     expect(props(h).map((p) => p.uwi)).toEqual(['o', 'g', 'u']);
     expect(hiddenNow(byStatus).size).toBe(0);
     expect([...hiddenNow({ ...off, laterals: true })]).toEqual(['oil', 'unclassified']);
-    // Nor with the surface holes off: nothing is drawn by symbol.
-    expect(hiddenNow({ ...off, holes: false }).size).toBe(0);
+    // With the surface holes off too: their laterals stay off (F-512-R1-01).
+    expect([...hiddenNow({ ...off, holes: false })]).toEqual(['oil', 'unclassified']);
     // A switch redraws the wells; under Status it changes nothing drawn.
     expect(sameWays(BASE, off)).toBe(false);
     expect(sameWays({ ...BASE, holesLook: STATUS }, byStatus)).toBe(true);

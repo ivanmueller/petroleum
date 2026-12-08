@@ -97,7 +97,9 @@ function Legend({
   const holesLook = display.holesLook ?? DEFAULT_HOLES_LOOK;
   const lateralsLook = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
   // The surface holes as symbols (F-510-3b), the laterals on or off (F-512).
-  const holesBySymbol = display.holes && holesLook.colour === 'symbol';
+  // The symbols' switches stay in the legend while anything of the wells is drawn: a symbol switched
+  // off keeps its laterals off with the surface holes hidden (F-512-R1-01).
+  const holesBySymbol = (display.holes || display.laterals) && holesLook.colour === 'symbol';
   const holesByStatus = display.holes && holesLook.colour === 'status';
   // The laterals are drawn only above DETAIL_GONE: below it they are not keyed (F-502-2b-R1-01).
   const lateralsDrawn = display.laterals && (zoom === null || zoom > DETAIL_GONE);

@@ -235,6 +235,10 @@ describe('the wells’ parts on the map (F-512)', () => {
       (h.features(WELLS_SOURCE) as { properties: { uwi: string } }[]).map((f) => f.properties.uwi),
     ).toEqual(['g', 'u']);
     expect([...hiddenNow(off)]).toEqual(['oil']);
+    // With the surface holes off, the well switched off keeps its lateral and bottom off (F-512-R1-01).
+    drawWells(h.gl, WELLS, null, { ...off, holes: false });
+    expect(legs(h).some((l) => l.startsWith('o:'))).toBe(false);
+    expect(legs(h)).toContain('g:bottom');
     // By status, the switches do not apply: every leg is drawn.
     drawWells(h.gl, WELLS, 'o', { ...off, holesLook: STATUS });
     expect(legs(h)).toContain('o:surface');

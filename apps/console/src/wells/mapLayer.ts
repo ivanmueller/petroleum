@@ -206,7 +206,9 @@ export interface WellsDisplay {
  * never hides a well that the look draws otherwise or that no symbol on the map stands for.
  */
 export function hiddenNow(display: WellsDisplay): ReadonlySet<WellSymbol> {
-  const symbols = display.holes && (display.holesLook ?? DEFAULT_HOLES_LOOK).colour === 'symbol';
+  // Under Symbol, whether or not the surface holes are shown: a well switched off keeps its
+  // lateral and bottom hole off too (F-512-R1-01).
+  const symbols = (display.holesLook ?? DEFAULT_HOLES_LOOK).colour === 'symbol';
   return new Set(symbols ? (display.hiddenSymbols ?? []) : []);
 }
 
