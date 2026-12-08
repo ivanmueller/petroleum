@@ -736,6 +736,7 @@ export function LayersColumn({
       {editingForms && (
         <EditFormations
           layer={formations}
+          attached={open}
           onClose={() => {
             closedForms.current = true;
             setEditingForms(false);
@@ -757,7 +758,7 @@ export function LayersColumn({
         <EditLayer
           key={editFromAdd ? 'from-add' : `from-row-${String(editTurn)}`}
           startPage={editFromAdd ? 'add' : editPage}
-          attached={editFromAdd}
+          attached={editFromAdd || open}
           onBack={
             editFromAdd
               ? () => {

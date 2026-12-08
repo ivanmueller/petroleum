@@ -854,6 +854,16 @@ p {
   --edge: 312px;
 }
 
+/* A panel against the column's edge ("Add a layer", a layer's editor) widens it: the legend, the map's
+   corner and its notes start past the panel, so the layers' dates stay in view beside it; where the
+   window is too narrow for that, as far right as the legend fits (F-505). Not at phone width, where
+   the panel takes the column's place. */
+@media (min-width: 761px) {
+  .work.has-column:has(.add-layer, .edit-layer.attached) {
+    --edge: min(651px, calc(100% - 296px));
+  }
+}
+
 .work.has-column .wells-table {
   margin-left: 300px;
 }
@@ -890,7 +900,7 @@ p {
 
 /* "Add a layer" (F-481-1; the board "Add a layer: search, scroll, a plus and Add & filter"): it
    slides out from the column, against its right edge, its right corners rounded, in the column's
-   glass; the Wells editor "Add & filter" opens stands in the same place. Space above and below it,
+   glass; a layer's editor stands in the same place while the column is on show (F-505). Space above and below it,
    one even grey line all round, over the column's own edge, no shadow (F-499, F-503). Open, it may
    cover the base map's credit (F-498). */
 .add-layer,
@@ -2002,8 +2012,8 @@ p {
 
 .edit-layer {
   position: absolute;
-  /* Beside the column, as the board draws it, while the legend is closed (F-501); beside the legend
-     while it is open (below). */
+  /* With the column hidden, the editor floats at the map's left while the legend is closed (F-501);
+     beside the legend while it is open (below). With the column on show it is attached (F-505). */
   left: var(--edge);
   top: 12px;
   width: min(288px, calc(100% - var(--edge) - 12px));

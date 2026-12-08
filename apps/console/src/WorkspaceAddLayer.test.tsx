@@ -214,6 +214,26 @@ describe('Add a layer (F-481-1)', () => {
     expect(screen.queryByRole('region', { name: 'Add a layer' })).toBeNull();
   });
 
+  it('a layer’s editor opened from its row stands against the column, and floats once the column is hidden (F-505)', async () => {
+    show();
+    const panel = await openAdd();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Add Wells to your layers' }));
+    await userEvent.click(
+      within(panel).getByRole('button', { name: 'Add Formations to your layers' }),
+    );
+    for (const name of ['Wells', 'Formations']) {
+      await userEvent.click(within(column()).getByRole('button', { name: `More for ${name}` }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+      const editor = screen.getByRole('heading', { name }).closest('.edit-layer');
+      expect(editor).toHaveClass('attached');
+      expect(editor).not.toHaveClass('glass');
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the layers' }));
+    const floating = screen.getByRole('heading', { name: 'Formations' }).closest('.edit-layer');
+    expect(floating).toHaveClass('glass');
+    expect(floating).not.toHaveClass('attached');
+  });
+
   it('the map toolbar’s Add a layer opens the same panel, the column shown if it was hidden', async () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Hide the layers' }));

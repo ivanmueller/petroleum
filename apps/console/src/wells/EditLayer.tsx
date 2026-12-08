@@ -66,7 +66,10 @@ export function EditLayer({
    * opened from its row in the column (F-502-1).
    */
   startPage?: Page;
-  /** Drawn in the place of "Add a layer", against the column, as the board's "Add & filter". */
+  /**
+   * Against the column's right edge, as the board draws it: opened by "Add & filter" in the place of
+   * "Add a layer", or from the layer's row while the column is on show (F-505).
+   */
   attached?: boolean;
   /** Back from the page it opened on, where that leads elsewhere (to "Add a layer"). */
   onBack?: (() => void) | undefined;

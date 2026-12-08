@@ -154,6 +154,12 @@ describe('the style sheet of the layers column (F-491)', () => {
     );
   });
 
+  it('starts the legend and the map’s corner past a panel against the column, but at phone width (F-505)', () => {
+    expect(css).toMatch(
+      /@media \(min-width: 761px\) \{\s*\.work\.has-column:has\(\.add-layer, \.edit-layer\.attached\) \{\s*--edge: min\(651px, calc\(100% - 296px\)\);/,
+    );
+  });
+
   it('at phone width, stops the open column above the base map’s credit, and hides the legend’s button with the legend while a detail panel is open (F-491-R1-02, R1-03)', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 760px)'));
     expect(phone).toMatch(/\.layers-column \{[^}]*bottom: 56px;/);
