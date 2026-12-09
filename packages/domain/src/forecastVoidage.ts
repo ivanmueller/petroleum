@@ -3,7 +3,15 @@
  * voidage left by production is refilled under an injection plan, as a material-balance
  * constraint, and an oil response only where the case states its size with a source. Pure.
  *
- * **Every input's provenance** (F-534-D1-05):
+ * **Every input's provenance** (F-534-D1-05, F-534-R1-01): every cited value, the stated gas-oil
+ * ratio, a stated or scenario injection plan and a stated response name, as their source, the ID of
+ * a dated fact of the case file that the seal admitted, dated on or before D; anything else is
+ * refused, so a schedule or a property from a later document cannot enter a forecast.
+ *
+ * **One reservoir scope** (F-534-R1-04): the starting deficit counts every well of the case, so
+ * every producer still producing at the cutoff must be in M1's group, whose projection is the only
+ * future withdrawal; otherwise the timing is unavailable.
+ *
  * - The starting deficit comes from the sealed history only: every month from the first expected
  *   one to the cutoff, oil, gas, water and injection, all wells of the case. A month with any
  *   volume unknown makes the timing unavailable (never counted as zero).
@@ -35,6 +43,7 @@ import {
   type WaterfloodSpan,
   type WaterfloodWellMonth,
 } from './waterflood';
+import { forecastDayIndex, type DatedFact, type ForecastDay } from './forecastSplit';
 import {
   type ForecastBand,
   type ForecastBaselineResult,
@@ -49,7 +58,7 @@ export const RECENT_GAS_MONTHS = 12;
 
 export interface CitedValue {
   value: number;
-  /** The document and page. */
+  /** The ID of the dated fact (document and page) it comes from. */
   source: string;
 }
 
@@ -71,7 +80,7 @@ export interface InjectionPlan {
   kind: 'stated' | 'scenario' | 'actual';
   /** The plan's name, shown with the forecast. */
   label: string;
-  /** The document it comes from; for `actual`, the sealed outcome file's role. */
+  /** The ID of the dated fact it comes from; for `actual`, the sealed outcome file's role. */
   source: string;
   /** m3 a month, null when unknown, from the month after the cutoff to the calendar's end. */
   months: { month: WaterfloodMonth; m3: number | null }[];
@@ -86,6 +95,9 @@ export interface StatedResponse {
 }
 
 export interface VoidageInput {
+  decisionDate: ForecastDay;
+  /** The case file's dated facts, as the seal admitted them. */
+  facts: readonly DatedFact[];
   /** The sealed primary inputs: every well of the case, injectors included. */
   rows: readonly WaterfloodWellMonth[];
   spans: readonly WaterfloodSpan[];
@@ -104,7 +116,8 @@ export type VoidageUnavailable =
   | 'gas_assumption_missing'
   | 'gas_history_incomplete'
   | 'injection_plan_missing'
-  | 'water_not_forecast';
+  | 'water_not_forecast'
+  | 'producers_outside_baseline';
 
 export type FillUp =
   | { status: 'month'; month: WaterfloodMonth }
@@ -157,7 +170,8 @@ const addBand = (b: ForecastBand, lo: number, mid: number, hi: number): Forecast
 });
 
 /**
- * M2 for one case. Refuses (`VoidageInputError`) a cited value without a source, a plan whose
+ * M2 for one case. Refuses (`VoidageInputError`) a cited value without a source, a source that is
+ * not a fact dated on or before D, a plan whose
  * months do not cover the cutoff to the calendar's end, and a stated response with low > mid > high
  * out of order; a missing input is not refused but makes the timing unavailable.
  */
@@ -167,13 +181,27 @@ export function forecastVoidage(input: VoidageInput): VoidageResult {
   const start = waterfloodMonthIndex(m1.calendar.start);
   if (cutoff === null || start === null) throw new VoidageInputError('baseline', 'not a month');
   const end = start + m1.calendar.months - 1;
+  const d = forecastDayIndex(input.decisionDate);
+  if (d === null) throw new VoidageInputError('decisionDate', 'not a day');
+  const admitted = new Set<string>();
+  input.facts.forEach((f, i) => {
+    const day = forecastDayIndex(f.documentDate);
+    if (day === null) throw new VoidageInputError(`facts[${String(i)}]`, 'document date not a day');
+    if (day <= d) admitted.add(f.id);
+  });
+  const fromFact = (field: string, source: string) => {
+    if (!admitted.has(source))
+      throw new VoidageInputError(field, 'cites no fact dated on or before D');
+  };
   for (const k of ['bo', 'rs', 'bg', 'bw'] as const) {
     const v = input.pvt[k];
     if (v !== null && !cited(v, k !== 'rs'))
       throw new VoidageInputError(`pvt.${k}`, 'not a cited value in range');
+    if (v !== null) fromFact(`pvt.${k}`, v.source);
   }
   if (input.gas?.kind === 'stated' && !cited(input.gas.gasOilRatio, false))
     throw new VoidageInputError('gas', 'not a cited value in range');
+  if (input.gas?.kind === 'stated') fromFact('gas', input.gas.gasOilRatio.source);
   const r = input.response;
   if (
     r !== null &&
@@ -186,10 +214,12 @@ export function forecastVoidage(input: VoidageInput): VoidageResult {
     )
   )
     throw new VoidageInputError('response', 'not a cited range low ≤ mid ≤ high, each ≥ 0');
+  if (r !== null) fromFact('response', r.source);
   const plan = input.injection;
   if (plan !== null) {
     if (plan.label.trim() === '' || plan.source.trim() === '')
       throw new VoidageInputError('injection', 'no label or source');
+    if (plan.kind !== 'actual') fromFact('injection', plan.source);
     if (plan.months.length !== end - cutoff)
       throw new VoidageInputError('injection', 'does not cover the cutoff to the calendar’s end');
     plan.months.forEach((p, i) => {
@@ -210,6 +240,17 @@ export function forecastVoidage(input: VoidageInput): VoidageResult {
   if (!bo || !rs || !bg || !bw) reasons.push('pvt_missing');
   if (!plan) reasons.push('injection_plan_missing');
   if (m1.months[0]?.water === null) reasons.push('water_not_forecast');
+  const inGroup = new Set(m1.group);
+  if (
+    input.spans.some(
+      (s) =>
+        s.role === 'producer' &&
+        !inGroup.has(s.well) &&
+        (waterfloodMonthIndex(s.first) ?? Infinity) <= cutoff &&
+        (waterfloodMonthIndex(s.last) ?? -Infinity) >= cutoff,
+    )
+  )
+    reasons.push('producers_outside_baseline');
 
   // The starting deficit, from the sealed history only.
   let deficit: number | null = null;

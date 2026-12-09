@@ -44,6 +44,7 @@ const forecast = (
   cumulative: [{ horizon: 12, oil: cumulative }],
   response: method === 'M1' ? { status: 'not_predicted' } : { status: 'none' },
   firstInjection: '2021-01',
+  waterBasis: 'including_load_water',
   ...over,
 });
 const M1 = forecast('M1', flat(80, 100, 120), flat(1100, 1200, 1300));
@@ -52,7 +53,7 @@ const M2 = forecast('M2', flat(90, 110, 130), flat(1200, 1320, 1440));
 const actual = (oil: (number | null)[]): ActualMonth[] =>
   MONTHS.map((month, i) => {
     const v = oil[i] ?? null;
-    return { month, oil: v, water: null, missing: v === null ? 'unknown' : null };
+    return { month, oil: v, water: null, waterBasis: null, missing: v === null ? 'unknown' : null };
   });
 // 100 a month, but 140 in April and 70 in May: 1,210 m3 in all.
 const OIL = MONTHS.map((_, i) => (i === 3 ? 140 : i === 4 ? 70 : 100));
@@ -136,20 +137,84 @@ describe('scoreForecasts', () => {
     expect(scoreForecasts([M1, M2], actual(oil), '2020-12').methods[1]?.timing).toEqual({
       status: 'missed',
     });
-    expect(scoreForecasts([M1, predicts], actual(OIL), null).methods[1]?.timing).toEqual({
+    // The same months above, all before an April first injection: production, not a response
+    // (F-534-R1-03).
+    const before = scoreForecasts([M1, M2], actual(oil), '2021-06');
+    expect(before.actualEvent).toEqual({ status: 'none' });
+    expect(before.methods[1]?.timing).toEqual({ status: 'correct_none' });
+    expect(scoreForecasts([M1, predicts], actual(OIL), '2020-12').methods[1]?.timing).toEqual({
       status: 'false_alarm',
     });
-    expect(scoreForecasts([M1, M2], actual(OIL), null).methods[1]?.timing).toEqual({
+    expect(scoreForecasts([M1, M2], actual(OIL), '2020-12').methods[1]?.timing).toEqual({
       status: 'correct_none',
+    });
+    expect(scoreForecasts([M1, predicts], actual(oil), null).methods[1]?.timing).toEqual({
+      status: 'not_scored',
+      reason: 'no_first_injection',
     });
     const unknown: (number | null)[] = [...OIL];
     unknown[3] = null; // April unknown: March to May could be a run.
     unknown[1] = 150;
     unknown[2] = 150;
-    expect(scoreForecasts([M1, M2], actual(unknown), null).methods[1]?.timing).toEqual({
+    expect(scoreForecasts([M1, M2], actual(unknown), '2020-12').methods[1]?.timing).toEqual({
       status: 'not_scored',
       reason: 'indeterminate',
     });
+  });
+});
+
+describe('scoreForecasts, horizons and water', () => {
+  it('scores every horizon the calendar reaches, whatever the order of the forecasts (F-534-R1-02)', () => {
+    const target = forecast('M0', flat(0, 0, 0), flat(0, 0, 0), {
+      monthly: false,
+      months: [],
+      cumulative: [],
+    });
+    const a = scoreForecasts([target, M1], actual(OIL), null);
+    const b = scoreForecasts([M1, target], actual(OIL), null);
+    expect(a.methods.find((m) => m.method === 'M1')?.horizons.map((h) => h.horizon)).toEqual([12]);
+    expect(a.methods.find((m) => m.method === 'M1')).toEqual(
+      b.methods.find((m) => m.method === 'M1'),
+    );
+  });
+
+  it('scores water only on the forecast’s own basis, never across bases (F-534-R1-05)', () => {
+    const wet = forecast('M1', flat(80, 100, 120), flat(1100, 1200, 1300), {
+      months: MONTHS.map((month) => ({ month, oil: flat(80, 100, 120), water: flat(40, 50, 60) })),
+    });
+    const months = (basis: 'including_load_water' | 'excluding_load_water'): ActualMonth[] =>
+      MONTHS.map((month) => ({ month, oil: 100, water: 50, waterBasis: basis, missing: null }));
+    const same = scoreForecasts([wet], months('including_load_water'), null).methods[0]
+      ?.horizons[0];
+    expect(same?.water?.months).toBe(12);
+    const other = scoreForecasts([wet], months('excluding_load_water'), null).methods[0]
+      ?.horizons[0];
+    expect(other?.water).toBeNull();
+    expect(other?.oil?.months).toBe(12);
+  });
+});
+
+describe('groupActuals, water bases', () => {
+  it('gives no water for a month whose wells report on different bases, and keeps its oil', () => {
+    const v = (m3: number): WaterfloodVolume => ({ thousandths: m3 * 1000, why: null });
+    const p = (
+      well: string,
+      waterBasis: 'including_load_water' | 'excluding_load_water',
+    ): ProductionOutcome => ({
+      well,
+      month: '2021-01',
+      oil: v(10),
+      gas: v(1),
+      water: v(5),
+      waterBasis,
+      provisional: false,
+    });
+    expect(
+      groupActuals([p('A', 'including_load_water'), p('B', 'excluding_load_water')], ['A', 'B'], {
+        start: '2021-01',
+        months: 1,
+      }),
+    ).toEqual([{ month: '2021-01', oil: 20, water: null, waterBasis: null, missing: null }]);
   });
 });
 
@@ -163,15 +228,26 @@ describe('responseEvent', () => {
     expect(responseEvent([null, 1, 5, 5, 5], th(5))).toEqual({ status: 'event', index: 2 });
     // At the threshold is not above it.
     expect(responseEvent([2, 2, 2], th(3))).toEqual({ status: 'none' });
+    // Searched from the first injection only.
+    expect(responseEvent([5, 5, 5, 1, 1], th(5), 1)).toEqual({ status: 'none' });
+    expect(responseEvent([5, 5, 5, 5, 1], th(5), 1)).toEqual({ status: 'event', index: 1 });
   });
   it('applies the same rule to a forecast against M1’s 90th percentile', () => {
     const above = forecast('M2', flat(0, 125, 200), flat(0, 0, 0));
-    expect(predictedResponse('M2', above.months, M1.months)).toEqual({
+    expect(predictedResponse('M2', above.months, M1.months, '2021-01')).toEqual({
       status: 'event',
       month: '2021-01',
     });
-    expect(predictedResponse('M2', M2.months, M1.months)).toEqual({ status: 'none' });
-    expect(predictedResponse('M1', M1.months, M1.months)).toEqual({ status: 'not_predicted' });
+    expect(predictedResponse('M2', M2.months, M1.months, '2021-01')).toEqual({ status: 'none' });
+    expect(predictedResponse('M1', M1.months, M1.months, '2021-01')).toEqual({
+      status: 'not_predicted',
+    });
+    // Only from its own plan's first injection; with none planned, no response.
+    expect(predictedResponse('M2', above.months, M1.months, '2021-06')).toEqual({
+      status: 'event',
+      month: '2021-06',
+    });
+    expect(predictedResponse('M2', above.months, M1.months, null)).toEqual({ status: 'none' });
   });
 });
 
@@ -216,10 +292,10 @@ describe('groupActuals', () => {
       { start: '2021-01', months: 4 },
     );
     expect(a).toEqual([
-      { month: '2021-01', oil: 50, water: 20, missing: null },
-      { month: '2021-02', oil: null, water: null, missing: 'not_reported' },
-      { month: '2021-03', oil: null, water: null, missing: 'provisional' },
-      { month: '2021-04', oil: null, water: null, missing: 'unknown' },
+      { month: '2021-01', oil: 50, water: 20, waterBasis: 'including_load_water', missing: null },
+      { month: '2021-02', oil: null, water: null, waterBasis: null, missing: 'not_reported' },
+      { month: '2021-03', oil: null, water: null, waterBasis: null, missing: 'provisional' },
+      { month: '2021-04', oil: null, water: null, waterBasis: null, missing: 'unknown' },
     ]);
   });
 });

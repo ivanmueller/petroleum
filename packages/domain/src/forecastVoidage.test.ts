@@ -77,7 +77,17 @@ const plan = (volumes: (number | null)[]): InjectionPlan => ({
 });
 const c = (value: number) => ({ value, source: 'made-up application, table 2' });
 
+// The case file's dated facts the seal admitted (D is 2019-12-15), and one dated after D.
+const FACTS = [
+  { id: 'made-up application, table 2', documentDate: '2019-10-01' },
+  { id: 'made-up application, page 4', documentDate: '2019-10-01' },
+  { id: 'made-up analogue', documentDate: '2018-05-01' },
+  { id: 'made-up later approval, page 2', documentDate: '2020-06-01' },
+];
+
 const input = (over: Partial<VoidageInput> = {}): VoidageInput => ({
+  decisionDate: '2019-12-15',
+  facts: FACTS,
   rows: history,
   spans: [...spans],
   excluded: [],
@@ -193,5 +203,75 @@ describe('forecastVoidage (M2)', () => {
     expect(forecastVoidage(input({ injection: actual })).fillUp).toEqual(
       forecastVoidage(input()).fillUp,
     );
+  });
+
+  it('refuses a schedule, a property or a response from a document dated after D, or from no fact (F-534-R1-01)', () => {
+    const later = {
+      ...plan([0, ...Array<number>(12).fill(300)]),
+      source: 'made-up later approval, page 2',
+    };
+    expect(() => forecastVoidage(input({ injection: later }))).toThrow(
+      /injection: cites no fact dated on or before D/,
+    );
+    expect(() =>
+      forecastVoidage(
+        input({
+          pvt: {
+            bo: c(1.1),
+            rs: c(10),
+            bg: { value: 5, source: 'made-up later approval, page 2' },
+            bw: c(1),
+          },
+        }),
+      ),
+    ).toThrow(/pvt.bg: cites no fact/);
+    expect(() =>
+      forecastVoidage(
+        input({ response: { low: 1, mid: 2, high: 3, source: 'not a fact of the case' } }),
+      ),
+    ).toThrow(/response: cites no fact/);
+    expect(() =>
+      forecastVoidage(
+        input({
+          gas: {
+            kind: 'stated',
+            gasOilRatio: { value: 20, source: 'made-up later approval, page 2' },
+          },
+        }),
+      ),
+    ).toThrow(/gas: cites no fact/);
+    // The conditional run's actual injection is a sealed outcome, not a document.
+    const actual: InjectionPlan = {
+      ...plan([0, ...Array<number>(12).fill(300)]),
+      kind: 'actual',
+      source: 'sealed injection outcomes',
+    };
+    expect(() => forecastVoidage(input({ injection: actual }))).not.toThrow();
+  });
+
+  it('gives no timing while a producer outside M1’s group still produces at the cutoff (F-534-R1-04)', () => {
+    const rows = [
+      ...history,
+      r('Q', '2019-12', { oil: known(100), gas: known(3), water: known(10) }),
+    ];
+    const v = forecastVoidage(
+      input({
+        rows,
+        spans: [...spans, { well: 'Q', role: 'producer', first: '2019-12', last: '2019-12' }],
+      }),
+    );
+    expect(v.fillUp).toEqual({ status: 'unavailable', reasons: ['producers_outside_baseline'] });
+    // A producer that stopped before the cutoff is history only.
+    const stopped = [
+      ...history,
+      r('Q', '2019-11', { oil: known(100), gas: known(3), water: known(10) }),
+    ];
+    const w = forecastVoidage(
+      input({
+        rows: stopped,
+        spans: [...spans, { well: 'Q', role: 'producer', first: '2019-11', last: '2019-11' }],
+      }),
+    );
+    expect(w.fillUp.status).not.toBe('unavailable');
   });
 });

@@ -17,14 +17,25 @@
  * - **Paired against M1**: each method's errors less M1's on the same months.
  * - **The response event** (F-534-D1-07), defined before any scoring: the first month of a run of
  *   `RESPONSE_RUN` observed months in which the group's oil is above the frozen M1's 90th percentile
- *   (no refit). A run that unknown months could complete earlier leaves it indeterminate. Timing is
- *   counted in months from the first injection: the forecast's own plan's for a forecast, the actual
- *   first injection for what happened. Only a forecast that predicts the event, or predicts none,
- *   is scored for timing; M2's fill-up month is never the event.
+ *   (no refit), searched only from the first injection on (F-534-R1-03): the actual first injection
+ *   for what happened, the forecast's own plan's for a forecast; production before injection is
+ *   never a response. A run that unknown months could complete earlier leaves it indeterminate.
+ *   With no actual first injection known, no timing is scored. Timing is counted in months from
+ *   the same first injections. Only a forecast that predicts the event, or predicts none, is scored
+ *   for timing; M2's fill-up month is never the event.
+ * - **Horizons** are those the calendar reaches (`FORECAST_HORIZONS`), whatever the order of the
+ *   forecasts (F-534-R1-02).
+ * - **Water** is scored only where the forecast's water basis is the month's actual basis, every
+ *   group well's row on one basis (F-534-R1-05); oil is scored either way.
  */
 
-import { waterfloodMonthIndex, waterfloodMonthOf, type WaterfloodMonth } from './waterflood';
-import type { ForecastBand, ForecastCalendar } from './forecastBaseline';
+import {
+  waterfloodMonthIndex,
+  waterfloodMonthOf,
+  type WaterBasis,
+  type WaterfloodMonth,
+} from './waterflood';
+import { FORECAST_HORIZONS, type ForecastBand, type ForecastCalendar } from './forecastBaseline';
 import type { ProductionOutcome } from './forecastSplit';
 
 export const RESPONSE_RUN = 3;
@@ -57,6 +68,8 @@ export interface ScorableForecast {
   response: PredictedResponse;
   /** The first injected month of the forecast's own plan, for its timing. */
   firstInjection: WaterfloodMonth | null;
+  /** What the forecast's water includes; null when water is not forecast. */
+  waterBasis: WaterBasis | null;
 }
 
 export type ActualMissing = 'not_reported' | 'unknown' | 'provisional';
@@ -66,6 +79,8 @@ export interface ActualMonth {
   month: WaterfloodMonth;
   oil: number | null;
   water: number | null;
+  /** One basis for every group well's water, or null (water unknown, or bases mixed). */
+  waterBasis: WaterBasis | null;
   missing: ActualMissing | null;
 }
 
@@ -90,6 +105,7 @@ export function groupActuals(
     let oil: number | null = 0;
     let water: number | null = 0;
     let missing: ActualMissing | null = null;
+    const bases = new Set<WaterBasis>();
     for (const well of group) {
       const p = rows.get(`${month} ${well}`);
       if (!p) {
@@ -98,14 +114,17 @@ export function groupActuals(
       }
       if (p.provisional) missing ??= 'provisional';
       if (p.oil.thousandths === null) missing ??= 'unknown';
+      bases.add(p.waterBasis);
       oil = oil === null || p.oil.thousandths === null ? null : oil + p.oil.thousandths;
       water = water === null || p.water.thousandths === null ? null : water + p.water.thousandths;
     }
-    if (missing !== null) return { month, oil: null, water: null, missing };
+    if (missing !== null) return { month, oil: null, water: null, waterBasis: null, missing };
+    const basis = bases.size === 1 ? ([...bases][0] ?? null) : null;
     return {
       month,
       oil: oil === null ? null : oil / 1000,
-      water: water === null ? null : water / 1000,
+      water: water === null || basis === null ? null : water / 1000,
+      waterBasis: water === null ? null : basis,
       missing: null,
     };
   });
@@ -115,7 +134,8 @@ export type ResponseEvent =
   { status: 'event'; index: number } | { status: 'none' } | { status: 'indeterminate' };
 
 /**
- * The response event in a series against a threshold per month: the first index i at which
+ * The response event in a series against a threshold per month, searched from index `from` (the
+ * first injection; nothing before it counts): the first index i at which
  * `RESPONSE_RUN` values in a row are known and above their thresholds, and at which no earlier run
  * could have started (an earlier run with unknown months and no known month at or below its
  * threshold leaves the event indeterminate). `none` only when every possible run has a known month
@@ -124,10 +144,11 @@ export type ResponseEvent =
 export function responseEvent(
   values: readonly (number | null)[],
   thresholds: readonly number[],
+  from = 0,
 ): ResponseEvent {
   if (values.length !== thresholds.length)
     throw new ForecastScoreError('values and thresholds differ in length');
-  for (let i = 0; i + RESPONSE_RUN <= values.length; i++) {
+  for (let i = Math.max(0, from); i + RESPONSE_RUN <= values.length; i++) {
     let known = true;
     let ruledOut = false;
     for (let j = i; j < i + RESPONSE_RUN; j++) {
@@ -200,7 +221,8 @@ export interface ScoreResult {
   actualEvent:
     | { status: 'event'; index: number; month: WaterfloodMonth }
     | { status: 'none' }
-    | { status: 'indeterminate' };
+    | { status: 'indeterminate' }
+    | { status: 'no_first_injection' };
   methods: MethodScore[];
   /** Each method's errors less M1's, per horizon; null where either is not given. */
   pairedWithM1: {
@@ -278,10 +300,16 @@ export function scoreForecasts(
   const m1 = forecasts.find((f) => f.method === 'M1');
   if (!m1?.monthly) throw new ForecastScoreError('no M1 to measure against');
 
-  const event = responseEvent(
-    actuals.map((a) => a.oil),
-    m1.months.map((m) => m.oil.q90),
-  );
+  const injectedFrom =
+    actualFirstInjection === null ? null : waterfloodMonthIndex(actualFirstInjection);
+  const event: ResponseEvent | { status: 'no_first_injection' } =
+    injectedFrom === null
+      ? { status: 'no_first_injection' }
+      : responseEvent(
+          actuals.map((a) => a.oil),
+          m1.months.map((m) => m.oil.q90),
+          injectedFrom - start,
+        );
   const actualEvent =
     event.status === 'event' ? { ...event, month: calendarMonths[event.index] ?? '' } : event;
   const lag = (month: WaterfloodMonth, from: WaterfloodMonth | null) => {
@@ -290,7 +318,7 @@ export function scoreForecasts(
     return a === null || b === null ? null : a - b;
   };
 
-  const horizons = [...new Set(first.cumulative.map((c) => c.horizon))].filter((h) => h <= n);
+  const horizons = FORECAST_HORIZONS.filter((h) => h <= n);
   const scored: MethodScore[] = forecasts.map((f) => {
     const hs = horizons.map((h): HorizonScore => {
       const within = actuals.slice(0, h);
@@ -328,7 +356,8 @@ export function scoreForecasts(
           const m = f.months[i];
           if (!m || a.oil === null) return;
           oilPairs.push({ band: m.oil, y: a.oil });
-          if (m.water && a.water !== null) waterPairs.push({ band: m.water, y: a.water });
+          if (m.water && a.water !== null && f.waterBasis !== null && f.waterBasis === a.waterBasis)
+            waterPairs.push({ band: m.water, y: a.water });
         });
       return {
         horizon: h,
@@ -344,6 +373,8 @@ export function scoreForecasts(
     let timing: TimingScore;
     if (f.response.status === 'not_predicted')
       timing = { status: 'not_scored', reason: 'not_predicted' };
+    else if (event.status === 'no_first_injection')
+      timing = { status: 'not_scored', reason: 'no_first_injection' };
     else if (event.status === 'indeterminate')
       timing = { status: 'not_scored', reason: 'indeterminate' };
     else if (f.response.status === 'none')
@@ -394,19 +425,25 @@ export function scoreForecasts(
 
 /**
  * The predicted response event of a forecast: the same rule applied to its median oil against
- * M1's 90th percentile, both frozen. `not_predicted` for M1 itself.
+ * M1's 90th percentile, both frozen, from its own plan's first injection; with no injection
+ * planned it predicts none. `not_predicted` for M1 itself.
  */
 export function predictedResponse(
   method: string,
   months: readonly { month: WaterfloodMonth; oil: ForecastBand }[],
   m1: readonly { month: WaterfloodMonth; oil: ForecastBand }[],
+  firstInjection: WaterfloodMonth | null,
 ): PredictedResponse {
   if (method === 'M1') return { status: 'not_predicted' };
   if (months.length !== m1.length || months.some((m, i) => m.month !== m1[i]?.month))
     throw new ForecastScoreError('a forecast’s months are not M1’s');
+  const from = firstInjection === null ? null : waterfloodMonthIndex(firstInjection);
+  const start = months[0] ? waterfloodMonthIndex(months[0].month) : null;
+  if (from === null || start === null) return { status: 'none' };
   const e = responseEvent(
     months.map((m) => m.oil.q50),
     m1.map((m) => m.oil.q90),
+    from - start,
   );
   if (e.status === 'event') return { status: 'event', month: months[e.index]?.month ?? '' };
   return { status: 'none' };
