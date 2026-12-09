@@ -199,6 +199,8 @@ export function Workspace({
     filters,
     pipesOn,
     pipesHiddenKinds,
+    pipesFilters,
+    pipesColourBy,
     salesOn,
     wellsHoles,
     wellsLaterals,
@@ -269,6 +271,8 @@ export function Workspace({
   const setBottomsLook = layer('wellsBottomsLook');
   const setPipesOn = layer('pipesOn');
   const setPipesHiddenKinds = layer('pipesHiddenKinds');
+  const setPipesFilters = layer('pipesFilters');
+  const setPipesColourBy = layer('pipesColourBy');
   const setSalesOn = layer('salesOn');
   const setFormsOn = layer('formsOn');
   const setFormsShown = layer('formsShown');
@@ -320,6 +324,8 @@ export function Workspace({
     drawn(pipesOn, 'pipes'),
     pipesHiddenKinds,
     pickedSegment !== null && Number.isSafeInteger(pickedSegment) ? pickedSegment : null,
+    pipesFilters,
+    pipesColourBy,
   );
   const landSales = useLandSales(map?.layers ?? null, landSalesSource, drawn(salesOn, 'sales'));
   const grid = useGrid(map?.layers ?? null, gridSource, gridOn, kind);
@@ -624,6 +630,10 @@ export function Workspace({
       onRetry: pipelines.retry,
       hiddenKinds: pipesHiddenKinds,
       onHiddenKinds: setPipesHiddenKinds,
+      filters: pipesFilters,
+      onFilters: setPipesFilters,
+      colourBy: pipesColourBy,
+      onColourBy: setPipesColourBy,
     },
     landSales: {
       state: landSales.state,

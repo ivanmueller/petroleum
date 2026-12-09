@@ -25,6 +25,12 @@ import {
   type Look,
 } from '../wells/look';
 import type { PipelineKind } from '../pipelines/kinds';
+import {
+  sameFilters,
+  START_FILTERS,
+  type PipelineColourBy,
+  type PipelineFilters,
+} from '../pipelines/filters';
 import type { WellSymbol } from '../wells/symbol';
 import type { PickedWell } from '../wells/WellPanel';
 
@@ -51,6 +57,9 @@ export interface WorkspaceLayers {
   pipesOn: boolean;
   /** What the pipelines carry, switched off in the column (F-515), in the column's order. */
   pipesHiddenKinds: readonly PipelineKind[];
+  /** The pipelines' filters and colouring, from the layer's editor (F-515-2). */
+  pipesFilters: PipelineFilters;
+  pipesColourBy: PipelineColourBy;
   salesOn: boolean;
   /** The Formations layer (F-475-5a): its switch, the formations on (keys, in the catalogue's order) and its zones. */
   formsOn: boolean;
@@ -109,6 +118,8 @@ const NEW_LAYERS: WorkspaceLayers = {
   wellsBottomsLook: DEFAULT_BOTTOMS_LOOK,
   pipesOn: false,
   pipesHiddenKinds: [],
+  pipesFilters: START_FILTERS,
+  pipesColourBy: 'carries',
   salesOn: false,
   formsOn: false,
   formsShown: ['duvernay'],
@@ -181,6 +192,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.pipesOn === b.pipesOn &&
     a.pipesHiddenKinds.length === b.pipesHiddenKinds.length &&
     a.pipesHiddenKinds.every((k, i) => b.pipesHiddenKinds[i] === k) &&
+    sameFilters(a.pipesFilters, b.pipesFilters) &&
+    a.pipesColourBy === b.pipesColourBy &&
     a.salesOn === b.salesOn &&
     a.formsOn === b.formsOn &&
     a.formsShown === b.formsShown &&
@@ -230,7 +243,12 @@ function startingSettings(key: LayerKey): Partial<WorkspaceLayers> {
         formsLimit: n.formsLimit,
       };
     case 'pipes':
-      return { pipesOn: true, pipesHiddenKinds: n.pipesHiddenKinds };
+      return {
+        pipesOn: true,
+        pipesHiddenKinds: n.pipesHiddenKinds,
+        pipesFilters: n.pipesFilters,
+        pipesColourBy: n.pipesColourBy,
+      };
     case 'sales':
       return { salesOn: true };
   }

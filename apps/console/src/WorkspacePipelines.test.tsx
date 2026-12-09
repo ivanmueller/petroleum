@@ -144,7 +144,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     expect(screen.queryByText(/No layer is (on|shown)/)).toBeNull();
   });
 
-  it('More for Pipelines: each item says it is not built yet', async () => {
+  it('More for Pipelines: each item not built says so', async () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'More for Pipelines' }));
     const menu = screen.getByRole('menu', { name: 'More for Pipelines' });
@@ -327,5 +327,114 @@ describe('the pipelines as the old map drew them (F-515)', () => {
         ['get', 'id'],
         -1,
       ]);
+  });
+});
+
+describe('the Pipelines editor (F-515-2)', () => {
+  interface Drawn {
+    properties: { id: number; colour: string };
+  }
+  const drawnIds = () =>
+    (host.current.features(PIPELINES_SOURCE) as Drawn[]).map((f) => f.properties.id).sort();
+  const byId = new Map(MADE_UP_PIPELINES.map((l) => [l.id, l]));
+  const openEditor = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'More for Pipelines' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the layer' }));
+    const editor = screen.getByRole('region', { name: 'Pipelines' });
+    expect(within(editor).getByRole('heading', { name: 'Pipelines' })).toHaveFocus();
+    return editor;
+  };
+
+  it('starts with operating lines only; each status ticked adds its lines', async () => {
+    show();
+    await switchOn();
+    const start = drawnIds();
+    expect(start.every((id) => byId.get(id)?.status === 'Operating')).toBe(true);
+    const editor = await openEditor();
+    await userEvent.click(within(editor).getByRole('checkbox', { name: /^Permitted/ }));
+    const withPermitted = drawnIds();
+    expect(withPermitted.some((id) => byId.get(id)?.status === 'Permitted')).toBe(true);
+    await userEvent.click(within(editor).getByRole('checkbox', { name: /^Status not given/ }));
+    expect(drawnIds().some((id) => byId.get(id)?.status === 'Shut In')).toBe(true);
+    await userEvent.click(within(editor).getByRole('checkbox', { name: /^Operating/ }));
+    expect(drawnIds().some((id) => byId.get(id)?.status === 'Operating')).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('a smallest size leaves out the lines with no size; a licensee search keeps its own (rule 6)', async () => {
+    show();
+    await switchOn();
+    const editor = await openEditor();
+    expect(drawnIds().some((id) => byId.get(id)?.diameterMm === null)).toBe(true);
+    await userEvent.selectOptions(
+      within(editor).getByRole('combobox', { name: 'Smallest size' }),
+      '114.3 mm (4-inch)',
+    );
+    expect(
+      within(editor).getByText('A pipeline whose size is not given is left out.'),
+    ).toBeVisible();
+    const sized = drawnIds();
+    expect(sized.length).toBeGreaterThan(0);
+    expect(sized.every((id) => (byId.get(id)?.diameterMm ?? 0) >= 114.3)).toBe(true);
+    const who = sized.map((id) => byId.get(id)?.company?.name).find((n) => n);
+    if (!who) throw new Error('no licensee drawn');
+    await userEvent.type(within(editor).getByRole('searchbox', { name: 'Licensee' }), who);
+    const kept = drawnIds();
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.every((id) => byId.get(id)?.company?.name?.includes(who))).toBe(true);
+    await userEvent.type(within(editor).getByRole('searchbox', { name: 'Licensee' }), 'zzz');
+    expect(drawnIds()).toEqual([]);
+    expect(screen.getByRole('button', { name: /^Toggle all/ })).toBeDefined();
+  });
+
+  it('one colour colours every line and every swatch alike', async () => {
+    show();
+    await switchOn();
+    const editor = await openEditor();
+    await userEvent.selectOptions(
+      within(editor).getByRole('combobox', { name: 'Colour by' }),
+      'One colour',
+    );
+    const colours = new Set(
+      (host.current.features(PIPELINES_SOURCE) as Drawn[]).map((f) => f.properties.colour),
+    );
+    expect(colours.size).toBe(1);
+    const [colour] = [...colours];
+    const group = within(editor).getByRole('group', {
+      name: 'What the pipelines carry, in the editor',
+    });
+    const swatches = [...group.querySelectorAll<HTMLElement>('.pipeline-swatch')].map(
+      (e) => e.style.background,
+    );
+    expect(new Set(swatches).size).toBe(1);
+    expect(colour).toMatch(/^#/);
+  });
+
+  it('Escape closes it, the focus on More for Pipelines alone, a segment picked (F-515-2-D1-02)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q === ONE_PANEL,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    show();
+    const line = await switchOn();
+    clickLine(line.id);
+    await openEditor();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Pipelines' })).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'More for Pipelines' })).toHaveFocus();
+    });
+  });
+
+  it('removing the layer closes its editor', async () => {
+    show();
+    await switchOn();
+    const editor = await openEditor();
+    await userEvent.click(within(editor).getByRole('checkbox', { name: /^Permitted/ }));
+    await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Pipelines' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(screen.queryByRole('region', { name: 'Pipelines' })).toBeNull();
   });
 });

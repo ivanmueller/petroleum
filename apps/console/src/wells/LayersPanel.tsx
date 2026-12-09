@@ -2,6 +2,7 @@ import { ST37_STATUS_CLASSES, ST37_STATUS_LABELS } from '@grain/domain';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { EditFormations } from '../formations/EditFormations';
+import { EditPipelines } from '../pipelines/EditPipelines';
 import { AddLayerPanel } from '../layers/AddLayerPanel';
 import { ColumnTree } from '../layers/ColumnTree';
 import { LayerName } from '../layers/LayerName';
@@ -534,9 +535,10 @@ export function LayersColumn({
   onEditClose?: (() => void) | undefined;
   onNotBuilt: (text: string) => void;
 }) {
-  // One editor at a time: the Wells' or the Formations' (F-475-5a).
+  // One editor at a time: the Wells', the Formations' (F-475-5a) or the Pipelines' (F-515-2).
   const [editing, setEditing] = useState(false);
   const [editingForms, setEditingForms] = useState(false);
+  const [editingPipes, setEditingPipes] = useState(false);
   // "Add a layer" (F-481-1), and whether the Wells editor was opened from it ("Add & filter"): then
   // it stands in its place, opens on "Add a filter", and its back leads to "Add a layer".
   const [adding, setAdding] = useState(false);
@@ -588,6 +590,8 @@ export function LayersColumn({
   const addClosed = useRef(false);
   const opener = useRef<HTMLButtonElement>(null);
   const formsOpener = useRef<HTMLButtonElement>(null);
+  const pipesOpener = useRef<HTMLButtonElement>(null);
+  const closedPipes = useRef(false);
   const closed = useRef(false);
   const closedForms = useRef(false);
   const addOpener = useRef<HTMLButtonElement>(null);
@@ -598,6 +602,7 @@ export function LayersColumn({
   }, [workspaceId]);
   const openEditor = (at: Page = 'layer', from: HTMLElement | null = null) => {
     setEditingForms(false);
+    setEditingPipes(false);
     setAdding(false);
     setEditFromAdd(false);
     setEditPage(at);
@@ -610,6 +615,7 @@ export function LayersColumn({
   const openAdd = () => {
     setEditing(false);
     setEditingForms(false);
+    setEditingPipes(false);
     setEditFromAdd(false);
     setSaid('');
     setAdding(true);
@@ -685,6 +691,7 @@ export function LayersColumn({
   // "Add a layer" open on its own stays open.
   const wellsIn = inColumn(column, 'wells');
   const formsIn = inColumn(column, 'forms');
+  const pipesIn = inColumn(column, 'pipes');
   useEffect(() => {
     if (!wellsIn && editing) {
       setEditing(false);
@@ -713,6 +720,20 @@ export function LayersColumn({
       backTo(formsOpener.current, 'forms');
     }
   }, [editingForms]);
+  useEffect(() => {
+    if (!pipesIn && editingPipes) {
+      setEditingPipes(false);
+      onAddClose?.();
+    }
+  }, [pipesIn]);
+  // Closed, the focus goes to More for Pipelines alone: the shared place is given back without
+  // asking the panel it returns to for the focus (F-515-2-D1-02).
+  useEffect(() => {
+    if (!editingPipes && closedPipes.current) {
+      closedPipes.current = false;
+      backTo(pipesOpener.current, 'pipes');
+    }
+  }, [editingPipes]);
 
   return (
     <>
@@ -843,6 +864,7 @@ export function LayersColumn({
                         setEditing(false);
                         setAdding(false);
                         setEditFromAdd(false);
+                        setEditingPipes(false);
                         setEditingForms(true);
                         onEdit?.();
                       }}
@@ -850,7 +872,21 @@ export function LayersColumn({
                     />
                   ),
                   sales: <LandSalesRow layer={landSales} onNotBuilt={onNotBuilt} />,
-                  pipes: <PipelinesRow layer={pipelines} onNotBuilt={onNotBuilt} />,
+                  pipes: (
+                    <PipelinesRow
+                      layer={pipelines}
+                      opener={pipesOpener}
+                      onEdit={() => {
+                        setEditing(false);
+                        setAdding(false);
+                        setEditFromAdd(false);
+                        setEditingForms(false);
+                        setEditingPipes(true);
+                        onEdit?.();
+                      }}
+                      onNotBuilt={onNotBuilt}
+                    />
+                  ),
                 }}
               />
             </SelectionContext.Provider>
@@ -880,6 +916,17 @@ export function LayersColumn({
             closedForms.current = true;
             setEditingForms(false);
             onEditClose?.();
+          }}
+        />
+      )}
+      {editingPipes && (
+        <EditPipelines
+          layer={pipelines}
+          attached={open}
+          onClose={() => {
+            closedPipes.current = true;
+            setEditingPipes(false);
+            onAddClose?.();
           }}
         />
       )}

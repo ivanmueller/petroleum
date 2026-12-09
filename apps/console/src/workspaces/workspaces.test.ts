@@ -304,6 +304,33 @@ describe('removing a layer (F-496)', () => {
     expect(activeOf(s)).toMatchObject({ pipesOn: true, pipesHiddenKinds: [] });
   });
 
+  it('the pipelines’ filters and colouring: a change to save; fresh when removed and added back (F-515-2)', () => {
+    let s = saveWorkspace(addLayer(initialWorkspaces(), 'pipes'));
+    expect(activeOf(s)).toMatchObject({
+      pipesFilters: { statuses: ['Operating'], minSize: 0, licensee: '' },
+      pipesColourBy: 'carries',
+    });
+    const filters = {
+      statuses: ['Operating', 'unknown'] as const,
+      minSize: 219.1 as const,
+      licensee: 'x',
+    };
+    s = editLayers(s, () => ({ pipesFilters: { ...filters, statuses: [...filters.statuses] } }));
+    expect(activeOf(s).saved).toBe(false);
+    s = saveWorkspace(s);
+    // The same filters, as a new object, is no change.
+    expect(
+      editLayers(s, () => ({ pipesFilters: { ...filters, statuses: [...filters.statuses] } })),
+    ).toBe(s);
+    s = editLayers(s, () => ({ pipesColourBy: 'one' }));
+    expect(activeOf(s).saved).toBe(false);
+    s = addLayer(removeLayers(s, ['pipes']), 'pipes');
+    expect(activeOf(s)).toMatchObject({
+      pipesFilters: { statuses: ['Operating'], minSize: 0, licensee: '' },
+      pipesColourBy: 'carries',
+    });
+  });
+
   it('a layer not in the column changes nothing', () => {
     const s = addLayer(initialWorkspaces(), 'pipes');
     expect(removeLayers(s, ['sales'])).toBe(s);
