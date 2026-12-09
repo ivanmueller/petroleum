@@ -192,6 +192,11 @@ describe('petrinexInjectionMonth', () => {
       'The file has no column ReportingFacilityID.',
     );
     expect(() => petrinexInjectionMonth([], '2026-08')).toThrow('The file is empty.');
+    // F-518-R1-02: a column named twice is refused, never read from one and kept from the other.
+    const twice = [`${HEADER},ProductID`, `${row({ product: 'WATER' })},GAS`];
+    expect(() => petrinexInjectionMonth(twice, '2026-08')).toThrow(
+      'Line 1: a header with a column named twice.',
+    );
     expect(() => petrinexInjectionMonth([HEADER, ''], '2026-08')).toThrow(
       'The file has its header and no lines.',
     );

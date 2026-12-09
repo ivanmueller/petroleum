@@ -195,9 +195,9 @@ const zero = (): Record<PetrinexMissing, number> => ({ blank: 0, withheld: 0, no
 
 /**
  * The injection lines of the wells in one month's file (F-518). Refuses the file, by line and in
- * fixed words, never a value: a column it needs missing; a record without its header's fields; a
- * record without its activity that names a party or moves anything; an injection line without its
- * From/To type; a record of another month than `month`; a file with no record. Throws the record
+ * fixed words, never a value: a column it needs missing; a column named twice; a record without its
+ * header's fields; a record without its activity that names a party or moves anything; an
+ * injection line without its From/To type; a record of another month than `month`; a file with no record. Throws the record
  * reader's own refusals too (`PetrinexRecordError`).
  */
 export function petrinexInjectionMonth(
@@ -222,6 +222,11 @@ export function petrinexInjectionMonth(
   for (const record of petrinexRecords(lines)) {
     if (header === null) {
       const names = record.fields;
+      // A column named twice would give the kept fields one value and the reading another
+      // (F-518-R1-02).
+      if (new Set(names).size !== names.length) {
+        throw new PetrinexRecordError(record.line, 'a header with a column named twice.');
+      }
       const found = Object.fromEntries(NEEDED.map((c) => [c, names.indexOf(c)])) as Record<
         Needed,
         number
