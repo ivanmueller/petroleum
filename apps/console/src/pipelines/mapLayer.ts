@@ -147,9 +147,6 @@ export function toLineFeatures(
 }
 
 const COLOUR: ExpressionSpecification = ['get', 'colour'];
-const pickedFilter = (picked: number | null): ExpressionSpecification =>
-  // No segment's id is 0 or less: with nothing picked, the filter keeps nothing.
-  ['==', ['get', 'id'], picked ?? -1];
 
 /**
  * How each status's line is drawn, its pattern and its ends, and its layers: the lines, and the
@@ -178,6 +175,7 @@ const LOOKS = [
     picked: PIPELINES_PICKED_UNKNOWN,
   },
 ] as const;
+type Look = (typeof LOOKS)[number];
 
 /** Draws these lines, replacing what was drawn; an empty list clears the map. */
 export function drawPipelines(
@@ -193,7 +191,7 @@ export function drawPipelines(
   const before = wellsAnchor(map);
   const addLine = (
     id: string,
-    look: (typeof LOOKS)[number],
+    look: Look,
     filter: ExpressionSpecification,
     extra: number,
   ): void => {
@@ -216,18 +214,24 @@ export function drawPipelines(
   };
   // The lines of each look, lowest first; then each look's picked line, bolder, in its own
   // pattern and at its own strength, over all of them.
+  // The picked segment is left out of its ordinary layer, so the thin stroke's pattern does not
+  // show through the bolder one's gaps nor its strength add to it (F-516-D1-01).
+  const id: ExpressionSpecification = ['get', 'id'];
+  // No segment's id is 0 or less: with nothing picked, -1 is, which no segment is.
+  const picked = display.picked ?? -1;
+  const set = (layer: string, look: Look, filter: ExpressionSpecification, extra: number) => {
+    if (!map.getLayer(layer)) addLine(layer, look, filter, extra);
+    else map.setFilter(layer, filter);
+  };
   for (const look of LOOKS)
-    if (!map.getLayer(look.lines)) addLine(look.lines, look, ['==', ['get', 'dash'], look.dash], 0);
-  for (const look of LOOKS) {
-    const id = look.picked;
-    const filter: ExpressionSpecification = [
-      'all',
-      ['==', ['get', 'dash'], look.dash],
-      pickedFilter(display.picked),
-    ];
-    if (!map.getLayer(id)) addLine(id, look, filter, PICKED_EXTRA);
-    else map.setFilter(id, filter);
-  }
+    set(look.lines, look, ['all', ['==', ['get', 'dash'], look.dash], ['!=', id, picked]], 0);
+  for (const look of LOOKS)
+    set(
+      look.picked,
+      look,
+      ['all', ['==', ['get', 'dash'], look.dash], ['==', id, picked]],
+      PICKED_EXTRA,
+    );
   if (!map.getLayer(PIPELINES_HIT))
     map.addLayer(
       {
