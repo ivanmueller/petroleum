@@ -1,23 +1,24 @@
 #!/usr/bin/env node
-// Loads geology into the oil and gas database (F-287 part 1); run by
+// Loads geology into the oil and gas database (F-287 part 1; read exactly since F-379-7); run by
 // .github/workflows/load-geology.yml, "Load geology".
 //
-// Two sets, both the Alberta Geological Survey's, under the Open Government Licence – Alberta:
+// Two sets, both the Alberta Geological Survey's:
 //
 // 1. Formation tops picked in wells: the picks of the Geological Framework of Alberta, Version 4
-//    (its bulk download "Point data.zip": a shapefile pair per zone, NAD83 latitude and longitude
-//    in the "_wgs84" files; about 1.26 million picks in 291,000 wells). Only the wells near the
-//    wells we hold are kept (KEEP_NEAREST, KEEP_KM), each well as one row with its picks as lists.
+//    (its bulk download "Point data.zip": per zone a shapefile of points in Web Mercator, the
+//    "_wgs84" files, with its dBase records, index, projection and code page; about 1.26 million
+//    picks in 291,000 wells). Only the wells near the wells we hold are kept (KEEP_NEAREST,
+//    KEEP_KM), each well as one row with its picks as lists.
 //
 //      node --experimental-strip-types scripts/load-geology.js picks <zip|dir> <held.csv> <out.json>
 //
 //    <held.csv> has a line a well we hold: licence, surface longitude, surface latitude, bottom
-//    longitude, bottom latitude. <zip|dir> is the Survey's zip (read with `unzip -p`, a file at a
-//    time) or a folder of its .dbf and .shp files.
+//    longitude, bottom latitude. <zip|dir> is the Survey's zip (checked whole with `unzip -t`,
+//    then read with `unzip -p`, a member at a time, each to its exit) or a folder of its files.
 //
 // 2. Rock-Eval samples: Digital Dataset 2013-0003 (one tab-delimited text file, 3,472 lines:
-//    Tmax, TOC, hydrogen index and the rest, by well or outcrop). The laboratory's standards are
-//    left out.
+//    Tmax, TOC, hydrogen index and the rest, by well or outcrop). The laboratory's standards and
+//    its own repeats are left out.
 //
 //      node --experimental-strip-types scripts/load-geology.js samples <zip|txt> <out.json>
 //
@@ -26,21 +27,23 @@
 //      node --experimental-strip-types scripts/load-geology.js sql <picks|samples> <out.json> \
 //        <source-url> <source-date|-> <grain-bytes> > load.sql
 //
-// writes the SQL that replaces that set in one transaction, refused if grain's and the oil and
-// gas databases together would pass 450 MB.
+// writes the SQL that replaces that set in one transaction, refused below schema version 36 (the
+// columns that keep every decimal, F-379-8) or if the database would pass 450 MB.
+//
+// How a file is read (the standing rule of 2026-12-01, docs/DECISIONS.md): every record is read.
+// A record or file that cannot be read refuses the load, named by the Survey's file name and the
+// record's or line's number and the reason, never by what it holds. A value that is not given
+// (the Survey's -9999, or empty) or cannot be read exactly is unknown, never guessed, and counted.
+// Numbers are kept as the decimal text the file gives, never through a binary float; the only
+// conversions are stated where they are made (Web Mercator to longitude and latitude, feet to
+// metres).
 
 import { Buffer } from 'node:buffer';
-import { spawn } from 'node:child_process';
-import {
-  createReadStream,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-  writeSync,
-} from 'node:fs';
-import { join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { TextDecoder } from 'node:util';
 import { beginLoad } from './review-migration-lock.js';
 
 const BUDGET_BYTES = 450 * 1024 * 1024;
@@ -51,6 +54,8 @@ export const KEEP_KM = 5;
 /** Fewer picks than this in the Survey's file means it is not the one expected. */
 const FEWEST_PICKS = 500_000;
 const FEWEST_SAMPLES = 2_000;
+/** The schema version whose columns keep every decimal (F-379-8). */
+export const GEOLOGY_SCHEMA_VERSION = 36;
 
 export const PICKS_SOURCE =
   'https://aercclrsuatagsgispub01.blob.core.windows.net/arcgis-online/projects/GFA/Bulk_download/Point%20data.zip';
@@ -59,63 +64,262 @@ export const SAMPLES_SOURCE = 'https://static.ags.aer.ca/files/document/DIG/DIG_
 const UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/;
 const LICENCE = /^[0-9A-Z]{0,9}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The Survey's mark for a value not given. */
+const NOT_GIVEN = '-9999';
 /** The pick's source, as stored: 1 the Survey's own, 2 the AER's other picks, 0 unknown. */
 const SOURCES = new Map([
   ['Alberta Energy Regulator - Alberta Geological Survey', 1],
   ['Alberta Energy Regulator - other', 2],
   ['unknown', 0],
 ]);
+const SURFACE = /^[0-9]{2}[a-z]?_[A-Za-z0-9_ -]{1,60}$/;
+
+/** A file or record the loader cannot read: the load is refused, nothing is written. */
+export class GeologyRefusal extends Error {}
+const refuse = (where, why) => {
+  throw new GeologyRefusal(`${where}: ${why}; nothing was loaded.`);
+};
 
 function fail(message, code = 1) {
   console.error(message);
   process.exit(code);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Numbers and identifiers
+
 /**
- * A UWI as the Survey writes it (16 characters: 1, the location exception, LSD, section,
- * township, range, W, meridian, event: 100010503705W500), or as Digital Dataset 2013-0003 writes
- * it (102/11-32-017-11W4/00), in the form of petro.st37_wells: 00/01-05-037-05W5/0. Null when it
- * is neither, or its event does not fit one character.
+ * A number as the file writes it (1234.56, or a dBase float's 1.23456000000e+03) as exact
+ * decimal text (1234.56), worked on the digits, never through a binary float. Null when it is not
+ * a number in either form.
+ */
+export function decimalOf(raw) {
+  const m = /^(-?)(\d{1,30})(?:\.(\d{1,30}))?(?:[eE]([+-]?\d{1,2}))?$/.exec(String(raw));
+  if (!m) return null;
+  const frac = m[3] ?? '';
+  let digits = (m[2] + frac).replace(/^0+/, '');
+  let exp = Number(m[4] ?? 0) - frac.length;
+  if (digits === '') return '0';
+  while (exp < 0 && digits.endsWith('0')) {
+    digits = digits.slice(0, -1);
+    exp += 1;
+  }
+  let text;
+  if (exp >= 0) text = digits + '0'.repeat(exp);
+  else if (-exp >= digits.length) text = `0.${'0'.repeat(-exp - digits.length)}${digits}`;
+  else text = `${digits.slice(0, exp)}.${digits.slice(exp)}`;
+  return m[1] ? `-${text}` : text;
+}
+
+/** How many decimals an exact decimal text has. */
+const decimals = (text) => (text.includes('.') ? text.length - text.indexOf('.') - 1 : 0);
+
+/**
+ * A UWI in one of the Survey's forms, exactly as written: its 16 characters (1, the location
+ * exception, LSD, section, township, range, W, meridian 4 to 6, 0, the event: 100010503705W500), or
+ * Digital Dataset 2013-0003's (102/11-32-017-11W4/00), in the form of petro.st37_wells:
+ * 00/01-05-037-05W5/0. Null when it is neither.
  */
 export function ourUwi(raw) {
-  const text = String(raw).trim().toUpperCase();
+  const text = String(raw);
   let m = /^1([0-9A-Z]{2})(\d{2})(\d{2})(\d{3})(\d{2})W([4-6])0([0-9A-Z])$/.exec(text);
   if (!m) m = /^1([0-9A-Z]{2})\/(\d{2})-(\d{2})-(\d{3})-(\d{2})W([4-6])\/0([0-9A-Z])$/.exec(text);
   if (!m) return null;
   return `${m[1]}/${m[2]}-${m[3]}-${m[4]}-${m[5]}W${m[6]}/${m[7]}`;
 }
 
-/** A licence number as petro.st37_wells keeps it: seven digits, zero-padded (0152982). */
+/**
+ * What a picked well's identifier is (F-379-7-D1-07; the owner, 2026-12-09, for an incomplete
+ * one): `{ uwi }` for an Alberta well in our form, else `{ left }` naming why it is left out
+ * (each counted), else null: it cannot be read, and the load is refused.
+ */
+export function wellIdentifier(raw) {
+  const text = String(raw);
+  if (text === '' || text === NOT_GIVEN) return { left: 'noWell' };
+  const uwi = ourUwi(text);
+  if (uwi) return { uwi };
+  const body = '1[0-9A-Z]{2}\\d{9}W';
+  // Another province's well, whole: Saskatchewan's mark, or a meridian east of Alberta's.
+  if (new RegExp(`^(SK-WI-)?${body}[1-3]0[0-9A-Z]$`).test(text)) return { left: 'otherProvince' };
+  // An Alberta well whose event is two characters other than 0 and one: our UWI cannot hold it.
+  if (new RegExp(`^${body}[4-6][1-9A-Z][0-9A-Z]$`).test(text)) return { left: 'eventNotOurs' };
+  // Written incompletely, but its meridian is east of Alberta's: a well we never hold.
+  if (new RegExp(`^${body}[1-3][0-9A-Z]?$`).test(text)) return { left: 'notAlbertaIncomplete' };
+  return null;
+}
+
+/**
+ * A licence number as petro.st37_wells keeps it: seven digits, zero-padded (0152982), from text
+ * or from a dBase float holding a whole number of up to seven digits; letters and digits as given.
+ * Null when not given or not read (unknown).
+ */
 export function ourLicence(raw) {
-  const text = String(raw).trim().toUpperCase();
+  const text = String(raw);
+  if (text === '' || text === NOT_GIVEN) return null;
   if (/^\d{1,7}$/.test(text)) return text.padStart(7, '0');
-  return LICENCE.test(text) ? text : '';
+  if (/^[0-9A-Z]{1,9}$/.test(text)) return text;
+  const n = /[eE]/.test(text) ? decimalOf(text) : null;
+  if (n !== null && /^\d{1,7}$/.test(n)) return n.padStart(7, '0');
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Archives
+
+/** The whole archive checked by `unzip -t` (every member's CRC) before any member is read. */
+export function checkArchive(zip) {
+  const r = spawnSync('unzip', ['-tqq', zip], { stdio: ['ignore', 'ignore', 'ignore'] });
+  if (r.status !== 0) refuse('The archive', 'it failed its check (unzip -t)');
+}
+
+function zipNames(zip) {
+  const r = spawnSync('unzip', ['-Z1', zip], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) refuse('The archive', 'its members could not be listed');
+  return r.stdout.split(/\r?\n/).filter(Boolean);
+}
+
+/** A member's bytes as a stream, and its extraction's end: refused unless `unzip` exits 0. */
+function zipStream(zip, name) {
+  const child = spawn('unzip', ['-p', zip, name], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const done = new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (code, signal) =>
+      code === 0 && signal === null
+        ? resolve()
+        : reject(
+            new GeologyRefusal(
+              `${basename(name)}: it could not be extracted whole; nothing was loaded.`,
+            ),
+          ),
+    );
+  });
+  // A rejection is always awaited by the reader; this keeps an early one from going unhandled.
+  done.catch(() => undefined);
+  return { stream: child.stdout, done };
+}
+
+async function readAll({ stream, done }) {
+  const parts = [];
+  for await (const c of stream) parts.push(c);
+  await done;
+  return Buffer.concat(parts);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Point files: framing before pairing (F-379-7-D1-04)
+
+const EARTH_M = 6378137;
+
+/** A Web Mercator point (EPSG:3857, metres) as [longitude, latitude]: the stated conversion. */
+export function fromWebMercator(x, y) {
+  return [
+    (x / EARTH_M) * (180 / Math.PI),
+    (2 * Math.atan(Math.exp(y / EARTH_M)) - Math.PI / 2) * (180 / Math.PI),
+  ];
+}
+
+/** Content length in 16-bit words of each point shape type: Point, PointZ (with M), PointM. */
+const POINT_WORDS = new Map([
+  [1, 10],
+  [11, 18],
+  [21, 14],
+]);
+
+/**
+ * The points of a point shapefile, in record order, as [longitude, latitude], after its framing is
+ * checked: the file code and version, the header's length equal to the file's, one shape type,
+ * records numbered 1, 2, 3… each of its type's length, ending at the file's end. The Survey's
+ * "_wgs84" files are in Web Mercator (their .prj: WGS_1984_Web_Mercator_Auxiliary_Sphere).
+ * Throws a reason without a value.
+ */
+export function shpPoints(buf, mercator) {
+  if (buf.length < 100 || buf.readInt32BE(0) !== 9994 || buf.readInt32LE(28) !== 1000)
+    throw new Error('it is not a shapefile');
+  if (buf.readInt32BE(24) * 2 !== buf.length) throw new Error('its length is not its header’s');
+  const type = buf.readInt32LE(32);
+  const words = POINT_WORDS.get(type);
+  if (!words) throw new Error('its shapes are not points');
+  const points = [];
+  const starts = [];
+  let at = 100;
+  while (at < buf.length) {
+    if (at + 8 > buf.length) throw new Error(`record ${String(points.length + 1)} is cut short`);
+    const n = points.length + 1;
+    if (buf.readInt32BE(at) !== n) throw new Error(`record ${String(n)} is out of its order`);
+    if (buf.readInt32BE(at + 4) !== words || at + 8 + words * 2 > buf.length)
+      throw new Error(`record ${String(n)} is not one point`);
+    if (buf.readInt32LE(at + 8) !== type) throw new Error(`record ${String(n)} is not one point`);
+    const x = buf.readDoubleLE(at + 12);
+    const y = buf.readDoubleLE(at + 20);
+    points.push(mercator ? fromWebMercator(x, y) : [x, y]);
+    starts.push(at);
+    at += 8 + words * 2;
+  }
+  return { points, starts, words };
+}
+
+/** The index (.shx) agrees with the shapefile: its length, and each record's offset and length. */
+export function checkShx(buf, shp) {
+  if (buf.length < 100 || buf.readInt32BE(0) !== 9994 || buf.readInt32BE(24) * 2 !== buf.length)
+    throw new Error('its index is not a shapefile index');
+  if ((buf.length - 100) / 8 !== shp.points.length)
+    throw new Error('its index counts other records');
+  shp.starts.forEach((start, i) => {
+    const o = 100 + i * 8;
+    if (buf.readInt32BE(o) * 2 !== start || buf.readInt32BE(o + 4) !== shp.words)
+      throw new Error(`its index does not point at record ${String(i + 1)}`);
+  });
+}
+
+/** Whether a .prj is Web Mercator (true) or plain latitude and longitude (false); else throws. */
+export function prjIsMercator(prj) {
+  if (/Web_Mercator|Mercator_Auxiliary_Sphere/i.test(prj)) return true;
+  if (/^\s*GEOGCS\[/i.test(prj)) return false;
+  throw new Error('it is in a projection the loader does not read');
+}
+
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+
+/** A field's bytes as text: the dBase padding (spaces, NUL) trimmed, then UTF-8 read strictly. */
+function fieldText(bytes) {
+  let a = 0;
+  let b = bytes.length;
+  while (a < b && (bytes[a] === 0x20 || bytes[a] === 0)) a += 1;
+  while (b > a && (bytes[b - 1] === 0x20 || bytes[b - 1] === 0)) b -= 1;
+  return utf8.decode(bytes.subarray(a, b));
 }
 
 /**
  * Reads a dBase file as a stream of [record number, { fieldName: text }] (names in lower case,
- * numbers from 0 in file order, as the shapefile's points), a chunk at a time, so a file of a
- * gigabyte is never held whole. Deleted records are skipped; their numbers are not reused.
+ * numbers from 0 in file order, as the shapefile's points), a chunk at a time. Its framing is
+ * checked: the header ends where it says, the record length is the fields' widths and the flag,
+ * every flag is a space or a deletion mark, the records are exactly as many as the header says,
+ * then nothing or the end mark (0x1A). A deleted record keeps its number; `stats.deleted` counts
+ * them and `stats.records` gives the records in all. Text is UTF-8 (the Survey's code page).
+ * Throws a reason without a value.
  */
-export async function* dbfRecords(chunks) {
+export async function* dbfRecords(chunks, stats = {}) {
   let buf = Buffer.alloc(0);
   let fields = null;
-  let headerLen = 0;
+  let headerLen;
   let recLen = 0;
-  let left = 0;
+  let total = 0;
   let index = 0;
-  let started = false;
+  let after = 0;
+  stats.deleted = 0;
   for await (const chunk of chunks) {
     buf = buf.length ? Buffer.concat([buf, chunk]) : Buffer.from(chunk);
     if (!fields) {
       if (buf.length < 32) continue;
       headerLen = buf.readUInt16LE(8);
+      if (headerLen < 65) throw new Error('it is not a dBase file');
       if (buf.length < headerLen) continue;
-      left = buf.readUInt32LE(4);
+      total = buf.readUInt32LE(4);
       recLen = buf.readUInt16LE(10);
       fields = [];
       let off = 1;
-      for (let o = 32; o + 32 <= headerLen && buf[o] !== 0x0d; o += 32) {
+      let o = 32;
+      for (; o + 32 <= headerLen - 1 && buf[o] !== 0x0d; o += 32) {
         const name = buf
           .toString('latin1', o, o + 11)
           .replace(/\0.*$/s, '')
@@ -124,161 +328,305 @@ export async function* dbfRecords(chunks) {
         fields.push({ name, off, len });
         off += len;
       }
-      if (recLen < 1 || fields.length === 0) throw new Error('Not a dBase file.');
+      if (fields.length === 0 || o !== headerLen - 1 || buf[headerLen - 1] !== 0x0d)
+        throw new Error('its header does not end where it says');
+      if (off !== recLen) throw new Error('its record length is not its fields’ widths');
+      if (new Set(fields.map((f) => f.name)).size !== fields.length)
+        throw new Error('a field is named twice');
+      stats.fields = fields.map((f) => f.name);
+      buf = buf.subarray(headerLen);
     }
-    let at = started ? 0 : headerLen;
-    started = true;
-    while (left > 0 && at + recLen <= buf.length) {
-      if (buf[at] !== 0x2a) {
+    while (index < total && buf.length >= recLen) {
+      const flag = buf[0];
+      if (flag === 0x2a) stats.deleted += 1;
+      else if (flag !== 0x20) throw new Error(`record ${String(index + 1)} has no deletion flag`);
+      else {
         const row = {};
-        for (const f of fields)
-          row[f.name] = buf.toString('latin1', at + f.off, at + f.off + f.len).trim();
+        for (const f of fields) {
+          try {
+            row[f.name] = fieldText(buf.subarray(f.off, f.off + f.len));
+          } catch {
+            throw new Error(`record ${String(index + 1)} is not UTF-8 text`);
+          }
+        }
         yield [index, row];
       }
-      at += recLen;
+      buf = buf.subarray(recLen);
       index += 1;
-      left -= 1;
     }
-    buf = buf.subarray(at);
-    if (left === 0) return;
+    if (index === total) {
+      after += buf.length;
+      if (after > 1 || (buf.length === 1 && buf[0] !== 0x1a))
+        throw new Error('it holds more than its records');
+      buf = Buffer.alloc(0);
+    }
   }
-  if (!fields) throw new Error('Not a dBase file.');
+  if (!fields) throw new Error('it is not a dBase file');
+  if (index !== total) throw new Error(`it ends before record ${String(index + 1)}`);
+  stats.records = total;
 }
 
-const EARTH_M = 6378137;
+// ---------------------------------------------------------------------------------------------
+// The picks
 
-/** A Web Mercator point (EPSG:3857, metres) as [longitude, latitude]. */
-export function fromWebMercator(x, y) {
+/** The two dBase layouts the Survey's point files use, each an exact set of fields. */
+const LAYOUTS = [
+  {
+    fields:
+      'data_type,datasource,e_10tm83,el_masl28,geo_name,in_surface,kbel_masl,md_m,n_10tm83,publisher,tvd_m,well_ident,welllicno,zone_base,zone_top,zonebaseno,zonetopno',
+    at: {
+      type: 'data_type',
+      source: 'datasource',
+      name: 'geo_name',
+      surface: 'in_surface',
+      kb: 'kbel_masl',
+      tvd: 'tvd_m',
+      well: 'well_ident',
+      licence: 'welllicno',
+      e: 'e_10tm83',
+      n: 'n_10tm83',
+    },
+  },
+  {
+    fields:
+      'data_sourc,data_type,e_10tm83,el_masl28,geological,input_surf,kb_el_masl,md_m,n_10tm83,publisher,tvd_m,well_ident,well_licen',
+    at: {
+      type: 'data_type',
+      source: 'data_sourc',
+      name: 'geological',
+      surface: 'input_surf',
+      kb: 'kb_el_masl',
+      tvd: 'tvd_m',
+      well: 'well_ident',
+      licence: 'well_licen',
+      e: 'e_10tm83',
+      n: 'n_10tm83',
+    },
+  },
+];
+
+/** The layout of a point file's fields, or null when it is neither of the Survey's. */
+export function layoutOf(fieldNames) {
+  const key = [...fieldNames].sort().join(',');
+  return LAYOUTS.find((l) => l.fields === key)?.at ?? null;
+}
+
+/** Records that are not picks in wells, left out and counted; any other type refuses the load. */
+const NOT_BOREHOLE = new Set([
+  'core',
+  'outcrop',
+  'quarry',
+  'control points',
+  'resampled extents',
+  'resampled map extents',
+]);
+
+// Alberta 10TM (NAD83): transverse Mercator on GRS80, central meridian 115° W, scale 0.9992,
+// false easting 500,000 m. The Survey's records give each pick's place in it as well; the point
+// file's place must agree with it, which proves the record and the point belong together.
+const TM_A = 6378137;
+const TM_F = 1 / 298.257222101;
+const TM_E2 = TM_F * (2 - TM_F);
+const TM_EP2 = TM_E2 / (1 - TM_E2);
+/** NAD83 against the Web Mercator file's WGS 84: about 1.3 m in Alberta. 5 m is the tolerance. */
+export const PLACE_TOLERANCE_M = 5;
+
+/** Longitude and latitude (degrees) as Alberta 10TM easting and northing (metres). */
+export function to10tm(lon, lat) {
+  const phi = (lat * Math.PI) / 180;
+  const n = TM_A / Math.sqrt(1 - TM_E2 * Math.sin(phi) ** 2);
+  const t = Math.tan(phi) ** 2;
+  const c = TM_EP2 * Math.cos(phi) ** 2;
+  const a = ((lon + 115) * Math.PI * Math.cos(phi)) / 180;
+  const e2 = TM_E2;
+  const m =
+    TM_A *
+    ((1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256) * phi -
+      ((3 * e2) / 8 + (3 * e2 ** 2) / 32 + (45 * e2 ** 3) / 1024) * Math.sin(2 * phi) +
+      ((15 * e2 ** 2) / 256 + (45 * e2 ** 3) / 1024) * Math.sin(4 * phi) -
+      ((35 * e2 ** 3) / 3072) * Math.sin(6 * phi));
+  const k0 = 0.9992;
   return [
-    (x / EARTH_M) * (180 / Math.PI),
-    (2 * Math.atan(Math.exp(y / EARTH_M)) - Math.PI / 2) * (180 / Math.PI),
+    500000 +
+      k0 *
+        n *
+        (a +
+          ((1 - t + c) * a ** 3) / 6 +
+          ((5 - 18 * t + t * t + 72 * c - 58 * TM_EP2) * a ** 5) / 120),
+    k0 *
+      (m +
+        n *
+          Math.tan(phi) *
+          ((a * a) / 2 +
+            ((5 - t + 9 * c + 4 * c * c) * a ** 4) / 24 +
+            ((61 - 58 * t + t * t + 600 * c - 330 * TM_EP2) * a ** 6) / 720)),
   ];
 }
 
+const inAlberta = (p) =>
+  Array.isArray(p) &&
+  Number.isFinite(p[0]) &&
+  Number.isFinite(p[1]) &&
+  p[0] >= -121 &&
+  p[0] <= -109 &&
+  p[1] >= 48 &&
+  p[1] <= 61;
+
 /**
- * The points of a point shapefile, in record order, as [longitude, latitude]. The Survey's
- * "_wgs84" files are in Web Mercator (their .prj: WGS_1984_Web_Mercator_Auxiliary_Sphere).
+ * Gathers the picks of every file. A pick is the well and the name and surface it marks. Every
+ * record of a pick must agree (its depth, source and place exactly); one that does not makes the
+ * pick unknown, whatever came first or after (F-379-7-D1-06, F-379-7-D2-03). A well's KB and
+ * licence are the one value its records give; values that disagree are unknown (D1-05, D2-04).
+ * `finish()` gives the wells with the picks that stand, the place of each the average of theirs.
  */
-export function shpPoints(buf, mercator) {
-  const points = [];
-  let at = 100;
-  while (at + 8 <= buf.length) {
-    const words = buf.readInt32BE(at + 4);
-    const type = buf.readInt32LE(at + 8);
-    // 1 Point, 11 PointZ, 21 PointM: x and y come first in all three.
-    if (type !== 1 && type !== 11 && type !== 21) points.push(null);
-    else {
-      const x = buf.readDoubleLE(at + 12);
-      const y = buf.readDoubleLE(at + 20);
-      points.push(mercator ? fromWebMercator(x, y) : [x, y]);
-    }
-    at += 8 + words * 2;
-  }
-  return points;
+export function newPickReader() {
+  const wells = new Map();
+  const counts = {
+    records: 0,
+    deleted: 0,
+    picks: 0,
+    notBorehole: 0,
+    noWell: 0,
+    otherProvince: 0,
+    eventNotOurs: 0,
+    notAlbertaIncomplete: 0,
+    depthNotGiven: 0,
+    kbUnknown: 0,
+    licenceUnknown: 0,
+    disagreeing: 0,
+    kbDisagree: 0,
+    licenceDisagree: 0,
+    wellsWithoutPicks: 0,
+  };
+  /** Where each incomplete identifier was, by file and record (the owner's choice: named). */
+  const named = [];
+  let settled = null;
+  return {
+    counts,
+    named,
+    wells,
+    /** One record, `at` the field names of its layout, `where` the file and record for a refusal. */
+    add(row, at, point, where) {
+      if (settled) throw new Error('The picks were already settled.');
+      counts.records += 1;
+      const type = row[at.type];
+      if (type !== 'borehole') {
+        if (!NOT_BOREHOLE.has(type)) refuse(where, 'a record of a type the loader does not know');
+        counts.notBorehole += 1;
+        return;
+      }
+      if (!inAlberta(point)) refuse(where, 'its point is not in Alberta');
+      const e = decimalOf(row[at.e]);
+      const n = decimalOf(row[at.n]);
+      if (e === null || n === null) refuse(where, 'its 10TM place cannot be read');
+      const [x, y] = to10tm(point[0], point[1]);
+      if (Math.hypot(x - Number(e), y - Number(n)) > PLACE_TOLERANCE_M)
+        refuse(where, 'its point is not at its record’s 10TM place');
+      const id = wellIdentifier(row[at.well]);
+      if (id === null) refuse(where, 'its well identifier cannot be read');
+      if (id.left) {
+        counts[id.left] += 1;
+        if (id.left === 'notAlbertaIncomplete') named.push(where);
+        return;
+      }
+      const name = row[at.name];
+      const surface = row[at.surface];
+      if (name.length < 1 || name.length > 120 || !SURFACE.test(surface))
+        refuse(where, 'its pick’s name or surface cannot be read');
+      const source = SOURCES.get(row[at.source]);
+      if (source === undefined) refuse(where, 'its source is not one the loader knows');
+      const tvdText = row[at.tvd];
+      const tvd = decimalOf(tvdText);
+      if (tvd === null) refuse(where, 'its depth cannot be read');
+      let well = wells.get(id.uwi);
+      if (!well) {
+        well = { uwi: id.uwi, picks: new Map(), kbs: new Set(), licences: new Set() };
+        wells.set(id.uwi, well);
+      }
+      // The KB and licence of every record of the well, the pick's depth given or not.
+      const kb = decimalOf(row[at.kb]);
+      if (
+        kb === null ||
+        kb === NOT_GIVEN ||
+        Number(kb) <= -100 ||
+        Number(kb) >= 4000 ||
+        decimals(kb) > 2
+      )
+        counts.kbUnknown += 1;
+      else well.kbs.add(kb);
+      const licence = ourLicence(row[at.licence]);
+      if (licence === null) counts.licenceUnknown += 1;
+      else well.licences.add(licence);
+      if (tvd === NOT_GIVEN) {
+        counts.depthNotGiven += 1;
+        return;
+      }
+      if (Number(tvd) < 0 || Number(tvd) > 9000) refuse(where, 'its depth is out of range');
+      counts.picks += 1;
+      const key = `${name}\t${surface}`;
+      const had = well.picks.get(key);
+      if (!had) {
+        well.picks.set(key, {
+          depth: tvd,
+          source,
+          e,
+          n,
+          lon: point[0],
+          lat: point[1],
+          disagree: false,
+        });
+        return;
+      }
+      if (had.depth !== tvd || had.source !== source || had.e !== e || had.n !== n)
+        had.disagree = true;
+      // The same 10TM place twice: the point kept is the least, whichever came first.
+      if (point[0] < had.lon || (point[0] === had.lon && point[1] < had.lat)) {
+        had.lon = point[0];
+        had.lat = point[1];
+      }
+    },
+    /** The wells with at least one pick that stands, each settled (worked out once). */
+    finish() {
+      if (settled) return settled;
+      const out = new Map();
+      settled = out;
+      for (const w of wells.values()) {
+        const picks = [...w.picks]
+          .filter(([, p]) => {
+            if (p.disagree) counts.disagreeing += 1;
+            return !p.disagree;
+          })
+          .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+        if (picks.length === 0) {
+          counts.wellsWithoutPicks += 1;
+          continue;
+        }
+        if (w.kbs.size > 1) counts.kbDisagree += 1;
+        if (w.licences.size > 1) counts.licenceDisagree += 1;
+        let lon = 0;
+        let lat = 0;
+        for (const [, p] of picks) {
+          lon += p.lon;
+          lat += p.lat;
+        }
+        out.set(w.uwi, {
+          uwi: w.uwi,
+          licence: w.licences.size === 1 ? [...w.licences][0] : '',
+          kb: w.kbs.size === 1 ? [...w.kbs][0] : null,
+          lon: lon / picks.length,
+          lat: lat / picks.length,
+          picks: picks.map(([key, p]) => ({ key, depth: p.depth, source: p.source })),
+        });
+      }
+      return out;
+    },
+  };
 }
-
-/** Whether a .prj is Web Mercator (true) or plain latitude and longitude (false); else throws. */
-export function prjIsMercator(prj) {
-  if (/Web_Mercator|Mercator_Auxiliary_Sphere/i.test(prj)) return true;
-  if (/^\s*GEOGCS\[/i.test(prj)) return false;
-  throw new Error('A point file is in a projection the loader does not read.');
-}
-
-/** The first field of a record that is present, among names the Survey's files use. */
-const pick = (row, ...names) => {
-  for (const name of names) if (name in row) return row[name];
-  return undefined;
-};
 
 /** Kilometres between two places, near enough at Alberta's latitudes. */
 export function km(a, b) {
   const kx = 111.32 * Math.cos((((a[1] + b[1]) / 2) * Math.PI) / 180);
   return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * 110.574);
-}
-
-/**
- * Gathers the picks of every file into one entry a well. A pick is the well, the surface it
- * marks and its name; the same pick listed in two zones' files is kept once (a second with a
- * different depth is counted as a conflict, the first kept).
- */
-export function newPickReader() {
-  const wells = new Map();
-  const names = new Map();
-  const counts = {
-    rows: 0,
-    kept: 0,
-    skipped: 0,
-    why: { uwi: 0, place: 0, name: 0, depth: 0 },
-    conflicts: 0,
-    notBorehole: 0,
-  };
-  return {
-    counts,
-    wells,
-    names,
-    add(row, point) {
-      counts.rows += 1;
-      if (String(pick(row, 'data_type') ?? '').toLowerCase() !== 'borehole') {
-        counts.notBorehole += 1;
-        return;
-      }
-      const uwi = ourUwi(pick(row, 'well_ident', 'well_id') ?? '');
-      const name = String(pick(row, 'geo_name', 'geol_name', 'geological') ?? '').trim();
-      const surface = String(pick(row, 'in_surface', 'input_surf') ?? '').trim();
-      const tvd = Number(pick(row, 'tvd_m'));
-      const kb = Number(pick(row, 'kbel_masl', 'kb_el_masl', 'kbel_masl28'));
-      const source = SOURCES.get(String(pick(row, 'datasource', 'data_sourc') ?? '').trim()) ?? 0;
-      const why = !uwi
-        ? 'uwi'
-        : !point ||
-            !Number.isFinite(point[0]) ||
-            !Number.isFinite(point[1]) ||
-            point[0] < -121 ||
-            point[0] > -109 ||
-            point[1] < 48 ||
-            point[1] > 61
-          ? 'place'
-          : !name || name.length > 120 || !/^[0-9]{2}[a-z]?_[A-Za-z0-9_ -]{1,60}$/.test(surface)
-            ? 'name'
-            : !Number.isFinite(tvd) || tvd < 0 || tvd > 9000
-              ? 'depth'
-              : null;
-      if (why) {
-        counts.skipped += 1;
-        counts.why[why] += 1;
-        return;
-      }
-      const nameKey = `${name}\t${surface}`;
-      let nameId = names.get(nameKey);
-      if (nameId === undefined) {
-        nameId = names.size + 1;
-        names.set(nameKey, nameId);
-      }
-      let well = wells.get(uwi);
-      if (!well) {
-        well = {
-          uwi,
-          licence: ourLicence(pick(row, 'welllicno', 'well_licen') ?? ''),
-          kb: Number.isFinite(kb) && kb > -100 && kb < 4000 ? Math.round(kb * 100) / 100 : null,
-          lon: 0,
-          lat: 0,
-          picks: new Map(),
-        };
-        wells.set(uwi, well);
-      }
-      const had = well.picks.get(nameId);
-      if (had) {
-        if (Math.abs(had.tvd - tvd) > 0.05) counts.conflicts += 1;
-        return;
-      }
-      // The well's place: the average of its picks' places (a deviated well's picks drift).
-      const n = well.picks.size;
-      well.lon = (well.lon * n + point[0]) / (n + 1);
-      well.lat = (well.lat * n + point[1]) / (n + 1);
-      well.picks.set(nameId, { tvd: Math.round(tvd * 10) / 10, source });
-      counts.kept += 1;
-    },
-  };
 }
 
 /** The wells we hold, from the workflow's CSV: licence and both ends of each well. */
@@ -289,7 +637,7 @@ export function heldWells(csv) {
     const n = rest.map(Number);
     if (n.length !== 4 || n.some((v) => !Number.isFinite(v))) continue;
     held.push({
-      licence: ourLicence(licence ?? ''),
+      licence: ourLicence(licence ?? '') ?? '',
       points: [
         [n[0], n[1]],
         [n[2], n[3]],
@@ -340,213 +688,302 @@ export function keptWells(wells, held, nearest = KEEP_NEAREST, reachKm = KEEP_KM
   return keep;
 }
 
-/** The kept wells and the names their picks use, ready for the SQL. */
+/** The kept wells and the names their picks use, ready for the SQL. Names numbered in order. */
 export function picksOut(reader, held) {
-  const keep = keptWells(reader.wells, held);
-  const usedNames = new Set();
-  const wells = [];
-  for (const uwi of [...keep].sort()) {
-    const w = reader.wells.get(uwi);
-    const picks = [...w.picks].sort((a, b) => a[1].tvd - b[1].tvd || a[0] - b[0]);
-    picks.forEach(([id]) => usedNames.add(id));
-    wells.push({
+  const settled = reader.finish();
+  const keep = keptWells(settled, held);
+  const kept = [...keep].sort().map((uwi) => settled.get(uwi));
+  const keys = [...new Set(kept.flatMap((w) => w.picks.map((p) => p.key)))].sort();
+  if (keys.length > 32767) refuse('The picks', 'more names than the table can number');
+  const ids = new Map(keys.map((k, i) => [k, i + 1]));
+  const wells = kept.map((w) => {
+    const picks = [...w.picks].sort(
+      (a, b) => Number(a.depth) - Number(b.depth) || ids.get(a.key) - ids.get(b.key),
+    );
+    return {
       uwi: w.uwi,
       licence: w.licence,
+      // The average of the picks' places, rounded to the column's 6 decimals: a stated rounding.
       lon: Math.round(w.lon * 1e6) / 1e6,
       lat: Math.round(w.lat * 1e6) / 1e6,
       kb: w.kb,
-      names: picks.map(([id]) => id),
-      tvd: picks.map(([, p]) => p.tvd),
-      sources: picks.map(([, p]) => p.source),
-    });
-  }
-  const names = [...reader.names]
-    .filter(([, id]) => usedNames.has(id))
-    .map(([k, id]) => {
-      const [name, surface] = k.split('\t');
-      return { id, name, surface };
-    });
-  return { wells, names, counts: reader.counts, picked: reader.wells.size };
-}
-
-function zipNames(zip) {
-  return new Promise((resolve, reject) => {
-    const child = spawn('unzip', ['-Z1', zip]);
-    let out = '';
-    child.stdout.on('data', (d) => (out += d));
-    child.on('error', reject);
-    child.on('close', (code) =>
-      code === 0
-        ? resolve(out.split(/\r?\n/).filter(Boolean))
-        : reject(new Error(`unzip -Z1 exited ${String(code)}`)),
-    );
+      names: picks.map((p) => ids.get(p.key)),
+      tvd: picks.map((p) => p.depth),
+      sources: picks.map((p) => p.source),
+    };
   });
+  const names = keys.map((k) => {
+    const [name, surface] = k.split('\t');
+    return { id: ids.get(k), name, surface };
+  });
+  return { wells, names, counts: reader.counts, named: reader.named, picked: settled.size };
 }
 
-function zipStream(zip, name) {
-  const child = spawn('unzip', ['-p', zip, name]);
-  return child.stdout;
+const MEMBER = /^(.*Point_Data_Zone_(?:Top|Base)_.*_wgs84)\.(dbf|shp|shx|prj|cpg)$/i;
+
+/**
+ * The point files of the zip or folder: every base name any of its members has, each with exactly
+ * one .dbf, .shp, .shx, .prj and .cpg, or the load is refused (F-379-7-D2-02).
+ */
+export function pointFiles(names) {
+  const bases = new Map();
+  for (const name of names) {
+    const m = MEMBER.exec(name);
+    if (!m) continue;
+    const parts = bases.get(m[1]) ?? {};
+    const ext = m[2].toLowerCase();
+    if (parts[ext]) refuse(basename(m[1]), `it has two .${ext} files`);
+    parts[ext] = name;
+    bases.set(m[1], parts);
+  }
+  if (bases.size === 0) refuse('The download', 'it has no point files');
+  for (const [base, parts] of bases) {
+    for (const ext of ['dbf', 'shp', 'shx', 'prj', 'cpg'])
+      if (!parts[ext]) refuse(basename(base), `its .${ext} file is missing`);
+  }
+  return [...bases].sort((a, b) => (a[0] < b[0] ? -1 : 1));
 }
 
-async function readAll(stream) {
-  const parts = [];
-  for await (const c of stream) parts.push(c);
-  return Buffer.concat(parts);
-}
-
-/** Reads every zone's wgs84 point files from the zip or folder into the reader. */
+/** Reads every zone's point files from the zip or folder into the reader. */
 export async function readPicks(source, reader) {
   const isDir = statSync(source).isDirectory();
-  const all = isDir ? readdirSync(source) : await zipNames(source);
-  const dbfs = all.filter((n) => /Point_Data_Zone_(Top|Base)_.*_wgs84\.dbf$/i.test(n)).sort();
-  if (dbfs.length === 0) throw new Error("No point files in the Survey's download.");
-  for (const dbf of dbfs) {
-    const shp = dbf.replace(/\.dbf$/i, '.shp');
-    const prj = dbf.replace(/\.dbf$/i, '.prj');
-    if (!all.includes(shp) || !all.includes(prj)) throw new Error(`${shp} or its .prj is missing.`);
-    const read = async (name) =>
-      isDir ? readFileSync(join(source, name)) : await readAll(zipStream(source, name));
-    const points = shpPoints(await read(shp), prjIsMercator((await read(prj)).toString('latin1')));
-    const stream = isDir ? createReadStream(join(source, dbf)) : zipStream(source, dbf);
-    for await (const [i, row] of dbfRecords(stream)) reader.add(row, points[i] ?? null);
+  if (!isDir) checkArchive(source);
+  const all = isDir ? readdirSync(source) : zipNames(source);
+  const files = pointFiles(all);
+  const open = (name) => {
+    if (!isDir) return zipStream(source, name);
+    const bytes = readFileSync(join(source, name));
+    return { stream: [bytes], done: Promise.resolve() };
+  };
+  for (const [base, parts] of files) {
+    const file = basename(base);
+    const at = (why) => refuse(file, why);
+    try {
+      if ((await readAll(open(parts.cpg))).toString('latin1').trim().toUpperCase() !== 'UTF-8')
+        at('its code page is not UTF-8');
+      const mercator = prjIsMercator((await readAll(open(parts.prj))).toString('latin1'));
+      const shp = shpPoints(await readAll(open(parts.shp)), mercator);
+      checkShx(await readAll(open(parts.shx)), shp);
+      const member = open(parts.dbf);
+      const stats = {};
+      let layout = null;
+      for await (const [i, row] of dbfRecords(member.stream, stats)) {
+        layout ??= layoutOf(stats.fields) ?? at('its fields are not a layout the loader knows');
+        if (i >= shp.points.length) at('it has more records than points');
+        reader.add(row, layout, shp.points[i], `${file}, record ${String(i + 1)}`);
+      }
+      await member.done;
+      if (layoutOf(stats.fields ?? []) === null) at('its fields are not a layout the loader knows');
+      if (stats.records !== shp.points.length) at('its records and its points are not as many');
+      reader.counts.deleted += stats.deleted;
+    } catch (error) {
+      if (error instanceof GeologyRefusal) throw error;
+      at(error instanceof Error ? error.message : 'it cannot be read');
+    }
   }
-  return dbfs.length;
+  return files.length;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Samples
 
-/** The laboratory's standards and its repeats of them are not samples of the ground. */
+/** The samples file's columns, exactly, in order (Digital Dataset 2013-0003). */
+export const SAMPLE_COLUMNS = [
+  'Sample_ID',
+  'Site_ID',
+  'Site_Type',
+  'UWI',
+  'Rig_Release_Date',
+  'Site_Name',
+  'Lat_NAD83',
+  'Long_NAD83',
+  'KB_EL_MASL28',
+  'Top_EL_MASL28',
+  'Base_EL_MASL28',
+  'Depth_Unit_of_Measure',
+  'Upper_Core_Depth',
+  'Lower_Core_Depth',
+  'Upper_Log_Depth',
+  'Lower_Log_Depth',
+  'Lithology',
+  'Stratigraphic_Unit',
+  'Date_Collected',
+  'Sample_Type',
+  'Lab_Name',
+  'Methodology',
+  'S1',
+  'S2',
+  'PI',
+  'S3',
+  'Tmax',
+  'Tpeak',
+  'S3CO',
+  'PC',
+  'TOC',
+  'RC',
+  'HI',
+  'OICO',
+  'OI',
+  'MINC',
+  'S4CO',
+  'S4CO2',
+  'RCCO',
+  'KFID',
+  'RCCO2',
+  'S2_S3',
+  'S1_TOC',
+  'Ro_Calc',
+  'Image_Filename',
+  'Dataset_Source',
+];
+
+/** A sample of the ground: its site type and sample type, as the file writes them. */
 const SAMPLE_TYPES = new Set(['core', 'outcrop', 'duplicate', 'combined', 're-run', 'cuttings']);
 const SITE_TYPES = new Set(['outcrop', 'oil or gas well']);
-const MONTHS = {
-  JAN: 1,
-  FEB: 2,
-  MAR: 3,
-  APR: 4,
-  MAY: 5,
-  JUN: 6,
-  JUL: 7,
-  AUG: 8,
-  SEP: 9,
-  OCT: 10,
-  NOV: 11,
-  DEC: 12,
-};
+/** Not samples of the ground, left out and counted: the laboratory's standards and repeats. */
+const LAB_ROWS = new Set([
+  'standard\tstandard_pulp',
+  'standard\tstandard_lab',
+  'oil or gas well\tre-run_lab',
+  'oil or gas well\tduplicate_lab',
+]);
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const PLAIN = /^-?\d{1,12}(\.\d{1,30})?$/;
 
-/** A measurement as the text the database stores, or null: decimal, never through a float. */
-export function decimalText(raw, digits = 3, max = 1e7) {
-  const text = String(raw ?? '').trim();
-  if (!/^-?\d{1,9}(\.\d+)?$/.test(text)) return null;
-  const [whole, frac = ''] = text.split('.');
-  const out = frac ? `${whole}.${frac.slice(0, digits)}` : whole;
-  return Math.abs(Number(out)) < max ? out.replace(/\.$/, '') : null;
-}
-
-/** 01-Sep-2007 as 2007-09-01. */
+/** 01-Sep-2007 as 2007-09-01, a real day; else null. */
 function sampleDay(raw) {
-  const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(String(raw ?? '').trim());
-  const month = m ? MONTHS[m[2].toUpperCase()] : undefined;
-  if (!m || !month) return null;
-  return `${m[3]}-${String(month).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(raw);
+  if (!m) return null;
+  const month = MONTHS.indexOf(m[2].toUpperCase()) + 1;
+  const day = Number(m[1]);
+  const year = Number(m[3]);
+  if (month < 1 || day < 1 || day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return null;
+  return `${m[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-/** A depth in metres, from the file's metres or feet. */
-function metres(raw, unit) {
-  // Up to 40,000: a deep well in feet.
-  const text = decimalText(raw, 2, 40_000);
-  if (text === null) return null;
-  if (unit === 'metres') return text;
-  if (unit === 'feet') return (Math.round(Number(text) * 0.3048 * 100) / 100).toFixed(2);
-  return null;
-}
+/** The measurements kept, their columns, and the range a value must lie in to be known. */
+const MEASURES = [
+  ['s1', 'S1'],
+  ['s2', 'S2'],
+  ['s3', 'S3'],
+  ['tmax', 'Tmax', 0, 999],
+  ['toc', 'TOC', 0, 100],
+  ['hi', 'HI'],
+  ['oi', 'OI'],
+  ['pi', 'PI'],
+  ['roCalc', 'Ro_Calc'],
+];
+const TEXTS = [
+  ['siteName', 'Site_Name', 120],
+  ['unit', 'Stratigraphic_Unit', 80],
+  ['lithology', 'Lithology', 80],
+  ['lab', 'Lab_Name', 120],
+];
 
-/** Digital Dataset 2013-0003's lines as samples: the ground's only, each checked. */
+/**
+ * Digital Dataset 2013-0003's lines as samples, every line read (F-379-7): the header exactly the
+ * file's 46 columns; a line of another field count, a sample number not in its form, a site or
+ * sample type the loader does not know, a sample of the ground without a place in Alberta to six
+ * decimals, or a UWI that cannot be read, refuses the load, named by line. A measurement, depth,
+ * date or text that is not given, cannot be read, is out of its range or past its column is
+ * unknown, counted by column; nothing is cut or rounded but feet made metres (0.3048, to 0.01 m).
+ */
 export function sampleRows(text) {
-  const lines = text
-    .replace(new RegExp('^' + String.fromCharCode(0xfeff)), '')
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== '');
-  const head = (lines[0] ?? '').split('\t');
-  const at = (name) => head.indexOf(name);
-  for (const name of [
-    'Sample_ID',
-    'Site_Type',
-    'UWI',
-    'Lat_NAD83',
-    'Long_NAD83',
-    'Tmax',
-    'TOC',
-    'S2',
-    'Stratigraphic_Unit',
-  ]) {
-    if (at(name) < 0) throw new Error(`The samples file has no column ${name}.`);
-  }
+  const lines = text.replace(new RegExp('^' + String.fromCharCode(0xfeff)), '').split(/\r?\n/);
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  if (lines.length === 0) refuse('The samples file', 'it is empty');
+  if (lines[0] !== SAMPLE_COLUMNS.join('\t'))
+    refuse('The samples file, line 1', 'its columns are not the ones expected');
+  const at = Object.fromEntries(SAMPLE_COLUMNS.map((c, i) => [c, i]));
   const samples = [];
-  let skipped = 0;
   let standards = 0;
-  // A sample measured again (by another laboratory) keeps its number: its runs are counted.
+  const unknown = {};
+  const count = (key) => (unknown[key] = (unknown[key] ?? 0) + 1);
   const runs = new Map();
-  for (const line of lines.slice(1)) {
+  lines.slice(1).forEach((line, i) => {
+    const where = `The samples file, line ${String(i + 2)}`;
     const f = line.split('\t');
-    const get = (name) => (at(name) >= 0 ? (f[at(name)] ?? '').trim() : '');
-    const site = get('Site_Type').toLowerCase();
-    const type = get('Sample_Type').toLowerCase();
-    if (!SITE_TYPES.has(site) || !SAMPLE_TYPES.has(type)) {
+    if (f.length !== SAMPLE_COLUMNS.length) refuse(where, 'it does not have the header’s fields');
+    const get = (name) => f[at[name]].trim();
+    const site = get('Site_Type');
+    const type = get('Sample_Type');
+    if (LAB_ROWS.has(`${site}\t${type}`)) {
       standards += 1;
-      continue;
+      return;
     }
-    const id = Number(get('Sample_ID'));
-    const lat = Number(get('Lat_NAD83'));
-    const lon = Number(get('Long_NAD83'));
+    if (!SITE_TYPES.has(site) || !SAMPLE_TYPES.has(type))
+      refuse(where, 'its site or sample type is not one the loader knows');
+    const idText = get('Sample_ID');
+    if (!/^[1-9]\d{0,9}$/.test(idText) || Number(idText) > 2147483647)
+      refuse(where, 'its sample number cannot be read');
+    const id = Number(idText);
+    const place = (name, lo, hi) => {
+      const v = get(name);
+      if (!/^-?\d{1,3}(\.\d{1,6})?$/.test(v) || Number(v) <= lo || Number(v) >= hi)
+        refuse(where, 'its place cannot be read');
+      return v;
+    };
+    const lat = place('Lat_NAD83', 48, 61);
+    const lon = place('Long_NAD83', -121, -109);
     const uwiText = get('UWI');
     const uwi = uwiText ? ourUwi(uwiText) : null;
-    if (
-      f.length !== head.length ||
-      !Number.isSafeInteger(id) ||
-      id < 1 ||
-      !(lat > 48 && lat < 61) ||
-      !(lon > -121 && lon < -109) ||
-      (uwiText && !uwi)
-    ) {
-      skipped += 1;
-      continue;
-    }
+    if (uwiText && !uwi) refuse(where, 'its UWI cannot be read');
     const run = (runs.get(id) ?? 0) + 1;
     runs.set(id, run);
-    const unit = get('Depth_Unit_of_Measure').toLowerCase();
-    const short = (name, max) => {
-      const v = get(name).replace(/\s+/g, ' ');
-      return v ? v.slice(0, max) : null;
+    const measure = (name, lo, hi) => {
+      const v = get(name);
+      if (v === '') return null;
+      if (!PLAIN.test(v) || (lo !== undefined && (Number(v) < lo || Number(v) > hi))) {
+        count(name);
+        return null;
+      }
+      return v;
     };
-    samples.push({
+    const unitText = get('Depth_Unit_of_Measure');
+    const depth = (name) => {
+      const v = get(name);
+      if (v === '') return null;
+      if (!PLAIN.test(v) || Number(v) < 0 || (unitText !== 'metres' && unitText !== 'feet')) {
+        count(name);
+        return null;
+      }
+      if (unitText === 'feet') return (Number(v) * 0.3048).toFixed(2);
+      if (decimals(v) > 2) {
+        count(name);
+        return null;
+      }
+      return v;
+    };
+    const elevation = get('Top_EL_MASL28');
+    const sample = {
       id,
       run,
       uwi,
       site: site === 'outcrop' ? 'outcrop' : 'well',
-      siteName: short('Site_Name', 120),
-      lon: decimalText(lon.toFixed(6), 6),
-      lat: decimalText(lat.toFixed(6), 6),
-      topM: metres(get('Upper_Core_Depth') || get('Upper_Log_Depth'), unit),
-      baseM: metres(get('Lower_Core_Depth') || get('Lower_Log_Depth'), unit),
-      topElevationM: decimalText(get('Top_EL_MASL28'), 2, 10_000),
-      unit: short('Stratigraphic_Unit', 80),
-      lithology: short('Lithology', 80),
+      lon,
+      lat,
+      topM: depth(get('Upper_Core_Depth') ? 'Upper_Core_Depth' : 'Upper_Log_Depth'),
+      baseM: depth(get('Lower_Core_Depth') ? 'Lower_Core_Depth' : 'Lower_Log_Depth'),
+      topElevationM:
+        elevation === ''
+          ? null
+          : PLAIN.test(elevation) && decimals(elevation) <= 2 && Math.abs(Number(elevation)) < 1e5
+            ? elevation
+            : (count('Top_EL_MASL28'), null),
       sampleType: type,
-      collected: sampleDay(get('Date_Collected')),
-      lab: short('Lab_Name', 120),
-      s1: decimalText(get('S1'), 3, 1e5),
-      s2: decimalText(get('S2'), 3, 1e5),
-      s3: decimalText(get('S3'), 3, 1e5),
-      tmax: decimalText(get('Tmax'), 0, 1000),
-      toc: decimalText(get('TOC'), 3, 100),
-      hi: decimalText(get('HI'), 0, 1e5),
-      oi: decimalText(get('OI'), 0, 1e5),
-      pi: decimalText(get('PI'), 3, 10),
-      roCalc: decimalText(get('Ro_Calc'), 3, 20),
-    });
-  }
-  return { samples, skipped, standards };
+      collected: null,
+    };
+    for (const [key, name, max] of TEXTS) {
+      const v = get(name);
+      if (v.length > max) count(name);
+      sample[key] = v === '' || v.length > max ? null : v;
+    }
+    const day = get('Date_Collected');
+    sample.collected = day === '' ? null : (sampleDay(day) ?? (count('Date_Collected'), null));
+    for (const [key, name, lo, hi] of MEASURES) sample[key] = measure(name, lo, hi);
+    samples.push(sample);
+  });
+  return { samples, standards, unknown };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -560,7 +997,13 @@ const csv = (value) =>
         .replace(/[\r\n]+/g, ' ')
         .replaceAll('"', '""')}"`;
 const pgArray = (values) => `{${values.map(String).join(',')}}`;
-const NUM = /^-?\d{1,9}(\.\d{1,6})?$/;
+const DEC = /^-?\d{1,12}(\.\d{1,30})?$/;
+const decIn = (v, lo, hi, places = 30) =>
+  typeof v === 'string' &&
+  DEC.test(v) &&
+  Number(v) >= lo &&
+  Number(v) <= hi &&
+  decimals(v) <= places;
 
 /** Refuses a well the reader would never write, before any SQL is made of it. */
 export function checkedWell(w, nameIds) {
@@ -574,13 +1017,14 @@ export function checkedWell(w, nameIds) {
     Number.isFinite(w.lat) &&
     w.lat > 48 &&
     w.lat < 61 &&
-    (w.kb === null || (Number.isFinite(w.kb) && w.kb > -100 && w.kb < 4000)) &&
+    (w.kb === null || decIn(w.kb, -99.99, 3999.99, 2)) &&
     n >= 1 &&
     n <= 400 &&
     w.tvd.length === n &&
     w.sources.length === n &&
     w.names.every((id) => nameIds.has(id)) &&
-    w.tvd.every((v) => Number.isFinite(v) && v >= 0 && v <= 9000) &&
+    new Set(w.names).size === n &&
+    w.tvd.every((v) => decIn(v, 0, 9000)) &&
     w.sources.every((s) => s === 0 || s === 1 || s === 2);
   if (!ok) return null;
   return [
@@ -588,9 +1032,9 @@ export function checkedWell(w, nameIds) {
     w.licence,
     w.lon.toFixed(6),
     w.lat.toFixed(6),
-    w.kb === null ? null : w.kb.toFixed(2),
+    w.kb,
     pgArray(w.names),
-    pgArray(w.tvd.map((v) => v.toFixed(1))),
+    pgArray(w.tvd),
     pgArray(w.sources),
   ]
     .map(csv)
@@ -598,36 +1042,34 @@ export function checkedWell(w, nameIds) {
 }
 
 export function checkedSample(s) {
-  const nums = [
-    s.lon,
-    s.lat,
-    s.topM,
-    s.baseM,
-    s.topElevationM,
-    s.s1,
-    s.s2,
-    s.s3,
-    s.tmax,
-    s.toc,
-    s.hi,
-    s.oi,
-    s.pi,
-    s.roCalc,
-  ];
+  const plain = [s.s1, s.s2, s.s3, s.hi, s.oi, s.pi, s.roCalc];
   const ok =
     Number.isSafeInteger(s.id) &&
     s.id > 0 &&
+    s.id <= 2147483647 &&
     Number.isSafeInteger(s.run) &&
     s.run >= 1 &&
     s.run <= 99 &&
     (s.uwi === null || UWI.test(s.uwi)) &&
     (s.site === 'well' || s.site === 'outcrop') &&
-    s.lon !== null &&
-    s.lat !== null &&
-    nums.every((v) => v === null || NUM.test(v)) &&
+    decIn(s.lon, -121, -109, 6) &&
+    decIn(s.lat, 48, 61, 6) &&
+    [s.topM, s.baseM].every((v) => v === null || decIn(v, 0, 999999.99, 2)) &&
+    (s.topElevationM === null || decIn(s.topElevationM, -99999.99, 99999.99, 2)) &&
+    plain.every((v) => v === null || (typeof v === 'string' && DEC.test(v))) &&
+    (s.tmax === null || decIn(s.tmax, 0, 999)) &&
+    (s.toc === null || decIn(s.toc, 0, 100)) &&
     (s.collected === null || DAY.test(s.collected)) &&
     typeof s.sampleType === 'string' &&
-    SAMPLE_TYPES.has(s.sampleType);
+    SAMPLE_TYPES.has(s.sampleType) &&
+    [
+      [s.siteName, 120],
+      [s.unit, 80],
+      [s.lithology, 80],
+      [s.lab, 120],
+    ].every(
+      ([v, max]) => v === null || (typeof v === 'string' && v.length >= 1 && v.length <= max),
+    );
   if (!ok) return null;
   return [
     s.id,
@@ -671,7 +1113,18 @@ function guard(grainBytes) {
   ];
 }
 
+/**
+ * Under the load's lock: the columns keep every decimal only from schema version 36 (F-379-8;
+ * F-379-8-D1-01). The migration that brings it also holds the measurements finite, checked
+ * against every row already stored, so no stored NaN outlives it (F-379-8-R2-01).
+ */
+const SCHEMA_CHECK = `do $$ begin if petro.schema_version() < ${String(GEOLOGY_SCHEMA_VERSION)} then raise exception 'The geology tables are not at schema version ${String(GEOLOGY_SCHEMA_VERSION)}: run Deploy staging first; nothing was loaded.'; end if; end $$;`;
+
 const sqlText = (v) => `'${String(v).replaceAll("'", "''")}'`;
+const skippedOf = (counts) =>
+  counts && typeof counts === 'object'
+    ? Object.values(counts).reduce((s, v) => s + (Number.isSafeInteger(v) && v > 0 ? v : 0), 0)
+    : 0;
 
 export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, grainBytes) {
   const nameIds = new Set();
@@ -681,10 +1134,11 @@ export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, gra
       !Number.isSafeInteger(n.id) ||
       n.id < 1 ||
       n.id > 32767 ||
+      nameIds.has(n.id) ||
       typeof n.name !== 'string' ||
       n.name.length < 1 ||
       n.name.length > 120 ||
-      !/^[0-9]{2}[a-z]?_[A-Za-z0-9_ -]{1,60}$/.test(n.surface)
+      !SURFACE.test(n.surface)
     ) {
       fail('A pick name is not in the form the reader writes; nothing was loaded.');
     }
@@ -700,10 +1154,17 @@ export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, gra
   if (lines.length === 0) fail('No picked wells near the wells held: nothing was loaded.', 2);
   const picks = wells.reduce((sum, w) => sum + w.names.length, 0);
   const date = sourceDate && DAY.test(sourceDate) ? `'${sourceDate}'` : 'null';
-  const skipped = Number.isSafeInteger(counts?.skipped) ? counts.skipped : 0;
+  const left =
+    (counts?.noWell ?? 0) +
+    (counts?.otherProvince ?? 0) +
+    (counts?.eventNotOurs ?? 0) +
+    (counts?.notAlbertaIncomplete ?? 0) +
+    (counts?.depthNotGiven ?? 0) +
+    (counts?.disagreeing ?? 0);
   return [
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
+    SCHEMA_CHECK,
     'truncate petro.formation_pick_wells, petro.formation_pick_names;',
     'copy petro.formation_pick_names (id, name, surface) from stdin with (format csv);',
     ...nameLines,
@@ -711,7 +1172,7 @@ export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, gra
     'copy petro.formation_pick_wells (uwi, licence_number, longitude, latitude, kb_elevation_m, names, tvd_m, sources) from stdin with (format csv);',
     ...lines,
     '\\.',
-    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('picks', ${sqlText(sourceUrl)}, ${date}, ${String(picks)}, ${String(skipped)});`,
+    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('picks', ${sqlText(sourceUrl)}, ${date}, ${String(picks)}, ${String(Number.isSafeInteger(left) && left >= 0 ? left : 0)});`,
     ...guard(grainBytes),
     'commit;',
     "select count(*) as wells, sum(cardinality(names)) as picks, pg_size_pretty(pg_total_relation_size('petro.formation_pick_wells')) as size from petro.formation_pick_wells;",
@@ -719,11 +1180,14 @@ export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, gra
   ].join('\n');
 }
 
-export function sqlForSamples({ samples, skipped }, sourceUrl, sourceDate, grainBytes) {
+export function sqlForSamples({ samples, unknown }, sourceUrl, sourceDate, grainBytes) {
   const lines = [];
+  const keys = new Set();
   for (const s of samples) {
     const row = checkedSample(s);
-    if (row === null) fail('A sample is not in the form the reader writes; nothing was loaded.');
+    if (row === null || keys.has(`${String(s.id)}/${String(s.run)}`))
+      fail('A sample is not in the form the reader writes; nothing was loaded.');
+    keys.add(`${String(s.id)}/${String(s.run)}`);
     lines.push(row);
   }
   if (lines.length === 0) fail('No samples: nothing was loaded.', 2);
@@ -731,11 +1195,12 @@ export function sqlForSamples({ samples, skipped }, sourceUrl, sourceDate, grain
   return [
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
+    SCHEMA_CHECK,
     'truncate petro.maturity_samples;',
     'copy petro.maturity_samples (sample_id, run, uwi, site, site_name, longitude, latitude, top_depth_m, base_depth_m, top_elevation_m, unit, lithology, sample_type, collected_on, lab, s1, s2, s3, tmax_c, toc_pct, hydrogen_index, oxygen_index, production_index, ro_calc_pct) from stdin with (format csv);',
     ...lines,
     '\\.',
-    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('samples', ${sqlText(sourceUrl)}, ${date}, ${String(lines.length)}, ${String(Number.isSafeInteger(skipped) ? skipped : 0)});`,
+    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('samples', ${sqlText(sourceUrl)}, ${date}, ${String(lines.length)}, ${String(skippedOf(unknown))});`,
     ...guard(grainBytes),
     'commit;',
     "select count(*) as samples, count(tmax_c) as with_tmax, count(uwi) as in_wells, pg_size_pretty(pg_total_relation_size('petro.maturity_samples')) as size from petro.maturity_samples;",
@@ -750,29 +1215,39 @@ async function commandPicks(source, heldFile, out) {
   if (held.length === 0) fail('No wells held: run Load ST37 wells first.');
   const reader = newPickReader();
   const files = await readPicks(source, reader);
-  if (reader.counts.kept < FEWEST_PICKS) {
-    fail(`Only ${String(reader.counts.kept)} picks in the Survey's file: nothing was loaded.`, 3);
+  if (reader.counts.picks < FEWEST_PICKS) {
+    fail(`Only ${String(reader.counts.picks)} picks in the Survey's file: nothing was loaded.`, 3);
   }
   const result = picksOut(reader, held);
   const picks = result.wells.reduce((sum, w) => sum + w.names.length, 0);
   const own = new Set(held.map((h) => h.licence));
   const heldPicked = result.wells.filter((w) => own.has(w.licence)).length;
   console.error(
-    `${String(files)} files, ${String(reader.counts.rows)} lines: ${String(reader.counts.kept)} picks in ${String(result.picked)} wells (${String(reader.counts.notBorehole)} not in a borehole, ${String(reader.counts.skipped)} unreadable: ${JSON.stringify(reader.counts.why)}; ${String(reader.counts.conflicts)} listed twice with different depths). Kept for the ${String(held.length)} wells held: ${String(result.wells.length)} picked wells (${String(heldPicked)} under a licence held), ${String(picks)} picks, ${String(result.names.length)} names.`,
+    `${String(files)} point files, ${String(reader.counts.records)} records (${String(reader.counts.deleted)} deleted besides): ${JSON.stringify(reader.counts)}; ${String(result.picked)} wells with picks that stand. Kept for the ${String(held.length)} wells held: ${String(result.wells.length)} picked wells (${String(heldPicked)} under a licence held), ${String(picks)} picks, ${String(result.names.length)} names.`,
   );
+  for (const where of result.named)
+    console.error(`Left out, a well identifier written incompletely east of Alberta: ${where}.`);
   writeFileSync(out, JSON.stringify(result));
 }
 
 async function commandSamples(source, out) {
-  const text = /\.zip$/i.test(source)
-    ? (await readAll(zipStream(source, 'DIG_2013_0003_rockeval_data.txt'))).toString('utf8')
-    : readFileSync(source, 'utf8');
+  let bytes;
+  if (/\.zip$/i.test(source)) {
+    checkArchive(source);
+    bytes = await readAll(zipStream(source, 'DIG_2013_0003_rockeval_data.txt'));
+  } else bytes = readFileSync(source);
+  let text;
+  try {
+    text = utf8.decode(bytes);
+  } catch {
+    refuse('The samples file', 'it is not UTF-8 text');
+  }
   const result = sampleRows(text);
   if (result.samples.length < FEWEST_SAMPLES) {
     fail(`Only ${String(result.samples.length)} samples in the file: nothing was loaded.`, 3);
   }
   console.error(
-    `${String(result.samples.length)} samples (${String(result.samples.filter((s) => s.tmax !== null).length)} with Tmax); ${String(result.standards)} laboratory standards left out, ${String(result.skipped)} unreadable.`,
+    `${String(result.samples.length)} samples (${String(result.samples.filter((s) => s.tmax !== null).length)} with Tmax); ${String(result.standards)} laboratory standards and repeats left out; unknown by column: ${JSON.stringify(result.unknown)}.`,
   );
   writeFileSync(out, JSON.stringify(result));
 }
