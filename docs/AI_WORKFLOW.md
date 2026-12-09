@@ -194,7 +194,7 @@ The owner's decision of 2026-12-01, made a rule by F-368: the work may run in a 
 | Writing, editing, resolving or reacting to a comment or review on GitHub (reading is fine) | This rule only; no check counts a comment |
 | Starting a workflow by hand (a load writes data): the owner is asked; the one exception is the merge script's restart of the Merge policy check (F-393, §11.6) | This rule; a load takes the lock and checks itself |
 | Changing secrets, variables, rulesets, environments or repository settings | This rule; whether GitHub would refuse a thread is not verified (F-385) |
-| Real records in Git, logs, prompts or anything given to Codex, outside F-532's analytical workflows (never in a review; `AGENTS.md` rule 2, F-533) | This rule (`AGENTS.md`, rule 2) |
+| Real records in Git, logs, prompts or anything given to Codex, outside F-532's analytical workflows (never in a review; in Git only in the private `petroleum-data`; `AGENTS.md` rule 2, F-533, F-537) | This rule (`AGENTS.md`, rule 2) |
 
 **Governance items in a thread.** Allowed since F-337 is on `main` and a thread's label has been seen refused: the owner's approval of the exact commit is needed as everywhere, and GitHub holds it. One exception: a change to `.claude/settings.json` or `.claude/hooks/` is made in a standalone session, where those files apply and the change can be tried.
 
