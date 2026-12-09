@@ -1,18 +1,27 @@
 // The pipelines on the map (F12; F-456-10; the old map's look, F-515): one GeoJSON source, each
-// segment a MultiLineString of its parts, coloured by what it carries, wider for a larger pipe and
-// as the map comes closer, solid at its status's strength, dashed when permitted, dotted when its
-// status is not given; the picked segment bolder, in its own pattern and strength (F-516); and over
-// them an unseen, wider line that a click and the pointer find (the old map's 9 px). A kind
-// switched off is not put in the source: it is neither drawn nor found. Drawn under the wells'
-// marks, whatever order the layers are added in. Written only while the map's style is loaded; a
-// change of map type drops the source and the layers, and the next style load draws the lines kept
-// in memory again, with no new request.
+// segment a MultiLineString of its parts, coloured by what it carries (or all in one colour,
+// F-515-2), wider for a larger pipe and as the map comes closer, solid at its status's strength,
+// dashed when permitted, dotted when its status is not given; the picked segment bolder, in its own
+// pattern and strength (F-516); and over them an unseen, wider line that a click and the pointer
+// find (the old map's 9 px). A kind switched off, or a line the filters leave out (F-515-2), is not
+// put in the source: it is neither drawn nor found. Drawn under the wells' marks, whatever order
+// the layers are added in. Written only while the map's style is loaded; a change of map type
+// drops the source and the layers, and the next style load draws the lines kept in memory again,
+// with no new request.
 
 import type { ExpressionSpecification } from 'mapbox-gl';
 
 import { wellsAnchor, type WellsMap } from '../wells/mapLayer';
-import { PIPELINE_KIND_COLOURS } from '../styles/tokens';
-import { kindOf, sizeClassOf, statusClassOf, STATUS_LOOK, type PipelineKind } from './kinds';
+import { PIPELINE_COLOUR, PIPELINE_KIND_COLOURS } from '../styles/tokens';
+import { passes, START_FILTERS, type PipelineColourBy, type PipelineFilters } from './filters';
+import {
+  kindOf,
+  sizeClassOf,
+  STATUS_CLASSES,
+  statusClassOf,
+  STATUS_LOOK,
+  type PipelineKind,
+} from './kinds';
 import type { PipelineLine } from './lines';
 
 export const PIPELINES_SOURCE = 'pipelines';
@@ -111,23 +120,34 @@ interface LinesCollection {
   }[];
 }
 
-/** What is drawn besides the lines: the kinds switched off, and the picked segment's id. */
+/**
+ * What is drawn besides the lines: the kinds switched off, the picked segment's id, the filters
+ * (F-515-2) and the colouring.
+ */
 export interface PipelinesDisplay {
   hiddenKinds: readonly PipelineKind[];
   picked: number | null;
+  filters: PipelineFilters;
+  colourBy: PipelineColourBy;
 }
 
-export const NO_PIPELINES_DISPLAY: PipelinesDisplay = { hiddenKinds: [], picked: null };
+/** Every line drawn, coloured by what it carries: the tests' and an empty draw's display. */
+export const NO_PIPELINES_DISPLAY: PipelinesDisplay = {
+  hiddenKinds: [],
+  picked: null,
+  filters: { ...START_FILTERS, statuses: [...STATUS_CLASSES] },
+  colourBy: 'carries',
+};
 
 export function toLineFeatures(
   lines: readonly PipelineLine[],
-  hiddenKinds: readonly PipelineKind[] = [],
+  display: Pick<PipelinesDisplay, 'hiddenKinds' | 'filters' | 'colourBy'> = NO_PIPELINES_DISPLAY,
 ): LinesCollection {
-  const off = new Set(hiddenKinds);
+  const off = new Set(display.hiddenKinds);
   const features: LinesCollection['features'] = [];
   for (const l of lines) {
     const kind = kindOf(l.substance);
-    if (off.has(kind)) continue;
+    if (off.has(kind) || !passes(l, display.filters)) continue;
     const look = STATUS_LOOK[statusClassOf(l.status)];
     features.push({
       type: 'Feature',
@@ -136,7 +156,7 @@ export function toLineFeatures(
         id: l.id,
         line: l.line,
         kind,
-        colour: PIPELINE_KIND_COLOURS[kind],
+        colour: display.colourBy === 'one' ? PIPELINE_COLOUR : PIPELINE_KIND_COLOURS[kind],
         strength: look.strength,
         size: sizeClassOf(l.diameterMm),
         dash: look.dash,
@@ -183,7 +203,7 @@ export function drawPipelines(
   lines: readonly PipelineLine[],
   display: PipelinesDisplay = NO_PIPELINES_DISPLAY,
 ): void {
-  const data = toLineFeatures(lines, display.hiddenKinds);
+  const data = toLineFeatures(lines, display);
   const source = map.getSource(PIPELINES_SOURCE) as
     { setData(d: LinesCollection): void } | undefined;
   if (source) source.setData(data);

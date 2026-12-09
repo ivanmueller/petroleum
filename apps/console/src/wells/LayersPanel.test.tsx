@@ -1,3 +1,4 @@
+import { START_FILTERS } from '../pipelines/filters';
 import { readFileSync } from 'node:fs';
 
 import type { Column } from '../layers/column';
@@ -98,6 +99,10 @@ function Harness({
       onRetry: () => undefined,
       hiddenKinds: [],
       onHiddenKinds: () => undefined,
+      filters: START_FILTERS,
+      onFilters: () => undefined,
+      colourBy: 'carries' as const,
+      onColourBy: () => undefined,
     },
     landSales: {
       state: { phase: 'off' as const },

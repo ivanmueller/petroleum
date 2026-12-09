@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { PIPELINE_KIND_COLOURS } from '../styles/tokens';
+import { PIPELINE_COLOUR, PIPELINE_KIND_COLOURS } from '../styles/tokens';
 import { drawWells, SHADE_LAYER, WELLS_LAYER } from '../wells/mapLayer';
 import type { PipelineLine } from './lines';
 import {
   drawPipelines,
   HIT_WIDTH,
+  NO_PIPELINES_DISPLAY,
   OPACITY,
   PIPELINES_HIT,
   PIPELINES_LAYER,
@@ -117,9 +118,33 @@ describe('the pipelines on the map (F-456-10; the old map’s look, F-515)', () 
     expect(w[w.length - 1]).toEqual(['match', ['get', 'size'], 0, 10, 1, 7, 2, 5, 3.5]);
   });
 
+  it('a line the filters leave out is neither drawn nor found; one colour for all (F-515-2)', () => {
+    const host = new FakeHost();
+    drawPipelines(
+      host.gl,
+      [
+        line(),
+        line({ id: 8, status: 'Permitted' }),
+        line({ id: 9, diameterMm: null }),
+        line({ id: 10, licensee: null }),
+      ],
+      {
+        ...NO_PIPELINES_DISPLAY,
+        filters: { statuses: ['Operating'], minSize: 114.3, licensee: 'example' },
+        colourBy: 'one',
+      },
+    );
+    const drawn = host.features(PIPELINES_SOURCE) as {
+      properties: { id: number; colour: string };
+    }[];
+    expect(drawn.map((f) => f.properties.id)).toEqual([7]);
+    expect(drawn[0]?.properties.colour).toBe(PIPELINE_COLOUR);
+  });
+
   it('a kind switched off is neither drawn nor found: it is left out of the source', () => {
     const host = new FakeHost();
     drawPipelines(host.gl, [line(), line({ id: 8, substance: 'Crude Oil' })], {
+      ...NO_PIPELINES_DISPLAY,
       hiddenKinds: ['gas'],
       picked: null,
     });
@@ -129,7 +154,11 @@ describe('the pipelines on the map (F-456-10; the old map’s look, F-515)', () 
 
   it('the picked segment bolder, in its own pattern and strength (F-516); nothing picked, nothing bolder', () => {
     const host = new FakeHost();
-    drawPipelines(host.gl, [line({ status: 'Abandoned' })], { hiddenKinds: [], picked: 7 });
+    drawPipelines(host.gl, [line({ status: 'Abandoned' })], {
+      ...NO_PIPELINES_DISPLAY,
+      hiddenKinds: [],
+      picked: 7,
+    });
     const looks = [
       [PIPELINES_PICKED, PIPELINES_LAYER, 'solid'],
       [PIPELINES_PICKED_PERMITTED, PIPELINES_PERMITTED, 'dashed'],
@@ -192,7 +221,7 @@ describe('the pipelines on the map (F-456-10; the old map’s look, F-515)', () 
       return visible.filter((l) => holds(host.layers.get(l)?.filter, f?.properties ?? {}));
     };
     for (const picked of [null, 7, 8, 9]) {
-      drawPipelines(host.gl, lines, { hiddenKinds: [], picked });
+      drawPipelines(host.gl, lines, { ...NO_PIPELINES_DISPLAY, hiddenKinds: [], picked });
       expect(drawnBy(7)).toEqual([picked === 7 ? PIPELINES_PICKED : PIPELINES_LAYER]);
       expect(drawnBy(8)).toEqual([picked === 8 ? PIPELINES_PICKED_PERMITTED : PIPELINES_PERMITTED]);
       expect(drawnBy(9)).toEqual([picked === 9 ? PIPELINES_PICKED_UNKNOWN : PIPELINES_UNKNOWN]);

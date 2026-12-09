@@ -4,16 +4,17 @@
 // their counts, the statuses' key, the date of the load (the publisher's file and the load, named
 // apart), and says when the zoom sends only the larger or longer lines.
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { day, dayOf } from '../wells/format';
 import { LayerName } from '../layers/LayerName';
 import { LayerEye } from '../wells/LayerEye';
 import { LayerMenu } from '../wells/LayerMenu';
-import { PIPELINE_KIND_COLOURS } from '../styles/tokens';
+import { PIPELINE_COLOUR, PIPELINE_KIND_COLOURS } from '../styles/tokens';
 import { SymbolBox } from '../wells/SymbolSwitches';
 import { count } from '../wells/format';
 import type { PipelineLoad } from './answer';
+import { passes, type PipelineColourBy, type PipelineFilters } from './filters';
 import {
   kindOf,
   PIPELINE_KINDS,
@@ -39,6 +40,11 @@ export interface PipelinesLayer {
   /** What the lines carry, switched off (F-515). */
   hiddenKinds: readonly PipelineKind[];
   onHiddenKinds: (next: readonly PipelineKind[]) => void;
+  /** The filters and the colouring, from the layer's editor (F-515-2). */
+  filters: PipelineFilters;
+  onFilters: (next: PipelineFilters) => void;
+  colourBy: PipelineColourBy;
+  onColourBy: (next: PipelineColourBy) => void;
 }
 
 /** A picked segment's facts, from the line the view holds: what is not given is said so (F-515). */
@@ -69,6 +75,33 @@ export function statusText(status: string | null): string {
 export function linesInView(state: PipelinesState): PipelineLine[] | null {
   if (state.phase !== 'ready' || state.load === null) return null;
   return state.lines.filter((l) => lineInBox(l, state.view));
+}
+
+/**
+ * The lines of a ready view that lie in it and pass the filters (F-515-2): what the column, the
+ * editor and the legend count, among the lines loaded for the view only.
+ */
+export function filteredInView(
+  state: PipelinesState,
+  filters: PipelineFilters,
+): PipelineLine[] | null {
+  return linesInView(state)?.filter((l) => passes(l, filters)) ?? null;
+}
+
+/**
+ * What the counts leave out, said beside them (F-515-2-D1-01): far out only the larger or longer
+ * lines are sent, and a square may be cut short.
+ */
+export function CoverageNotes({ state }: { state: PipelinesState }) {
+  if (state.phase !== 'ready' || state.load === null) return null;
+  return (
+    <>
+      {(state.level === 'far' || state.level === 'mid') && (
+        <p className="small quiet">Zoomed out, only the larger or longer lines are drawn.</p>
+      )}
+      {state.truncated && <p className="small">Not every pipeline in view is shown.</p>}
+    </>
+  );
 }
 
 /** Each kind's count among these lines. */
@@ -116,19 +149,19 @@ function LineSwatch() {
   return <span className="pipeline-swatch kinds" aria-hidden="true" />;
 }
 
-/** A kind's line, in its colour. */
-function KindSwatch({ kind }: { kind: PipelineKind }) {
+/** A kind's line, in its colour, or the layer's one colour when all are drawn in it (F-515-2). */
+export function KindSwatch({ kind, colourBy }: { kind: PipelineKind; colourBy: PipelineColourBy }) {
   return (
     <span
       className="pipeline-swatch"
       aria-hidden="true"
-      style={{ background: PIPELINE_KIND_COLOURS[kind] }}
+      style={{ background: colourBy === 'one' ? PIPELINE_COLOUR : PIPELINE_KIND_COLOURS[kind] }}
     />
   );
 }
 
 /** A status's line in the legend: solid, dashed or dotted, at its strength. */
-function StatusSwatch({ status }: { status: PipelineStatusClass }) {
+export function StatusSwatch({ status }: { status: PipelineStatusClass }) {
   const look = STATUS_LOOK[status];
   const dash = look.dash === 'dashed' ? '4 3' : look.dash === 'dotted' ? '0.1 3' : undefined;
   return (
@@ -147,19 +180,22 @@ function StatusSwatch({ status }: { status: PipelineStatusClass }) {
 
 /**
  * The kinds' switches (the console's switch rows, as the wells' symbols have them, F-512): Toggle
- * all, then each kind with its tick, its line and its count of the lines loaded for the view.
+ * all, then each kind with its tick, its line and its count of the lines loaded for the view that
+ * pass the filters.
  */
 export function KindSwitches({
   lines,
   hidden,
   onHidden,
   label,
+  colourBy,
 }: {
   /** The lines counted; null while there are none to count. */
   lines: readonly PipelineLine[] | null;
   hidden: readonly PipelineKind[];
   onHidden: (next: readonly PipelineKind[]) => void;
   label: string;
+  colourBy: PipelineColourBy;
 }) {
   const counts = lines ? kindCounts(lines) : null;
   const n = (k: number) => (counts ? count(k) : '');
@@ -201,7 +237,7 @@ export function KindSwitches({
             }}
           >
             <SymbolBox on={on} some={false} />
-            <KindSwatch kind={k.key} />
+            <KindSwatch kind={k.key} colourBy={colourBy} />
             <span>{k.name}</span>
             <span className="num quiet">{on ? n(counts?.get(k.key) ?? 0) : 'Off'}</span>
           </button>
@@ -213,12 +249,16 @@ export function KindSwitches({
 
 export function PipelinesRow({
   layer,
+  opener,
+  onEdit,
   onNotBuilt,
 }: {
   layer: PipelinesLayer;
+  /** More for Pipelines: the editor gives the focus back to it (F-515-2). */
+  opener: React.RefObject<HTMLButtonElement | null>;
+  onEdit: () => void;
   onNotBuilt: (text: string) => void;
 }) {
-  const opener = useRef<HTMLButtonElement>(null);
   const [unfolded, setUnfolded] = useState(false);
   const { state, on } = layer;
   return (
@@ -252,17 +292,18 @@ export function PipelinesRow({
           failed={on && state.phase === 'failed'}
           groupHidden={on && layer.inHiddenGroup === true}
         />
-        <LayerMenu name="Pipelines" opener={opener} onNotBuilt={onNotBuilt} />
+        <LayerMenu name="Pipelines" opener={opener} onEdit={onEdit} onNotBuilt={onNotBuilt} />
         <LayerEye name="Pipelines" on={on} onToggle={layer.onToggle} />
       </div>
       {unfolded && (
         <div className="parts-tree" role="group" aria-label="Parts of Pipelines">
           <span className="small quiet tree-caption">What it carries</span>
           <KindSwitches
-            lines={linesInView(state)}
+            lines={filteredInView(state, layer.filters)}
             hidden={layer.hiddenKinds}
             onHidden={layer.onHiddenKinds}
             label="What the pipelines carry, in the column"
+            colourBy={layer.colourBy}
           />
         </div>
       )}
@@ -289,16 +330,13 @@ export function PipelinesLegend({ layer }: { layer: PipelinesLayer }) {
         </p>
       )}
       {state.phase === 'ready' && state.load !== null && (
-        <PipelinesKey lines={linesInView(state) ?? []} hidden={layer.hiddenKinds} />
+        <PipelinesKey
+          lines={filteredInView(state, layer.filters) ?? []}
+          hidden={layer.hiddenKinds}
+          colourBy={layer.colourBy}
+        />
       )}
-      {state.phase === 'ready' &&
-        state.load !== null &&
-        (state.level === 'far' || state.level === 'mid') && (
-          <p className="small quiet">Zoomed out, only the larger or longer lines are drawn.</p>
-        )}
-      {state.phase === 'ready' && state.load !== null && state.truncated && (
-        <p className="small">Not every pipeline in view is shown.</p>
-      )}
+      <CoverageNotes state={state} />
     </div>
   );
 }
@@ -307,9 +345,11 @@ export function PipelinesLegend({ layer }: { layer: PipelinesLayer }) {
 function PipelinesKey({
   lines,
   hidden,
+  colourBy,
 }: {
   lines: readonly PipelineLine[];
   hidden: readonly PipelineKind[];
+  colourBy: PipelineColourBy;
 }) {
   const off = new Set(hidden);
   const shown = lines.filter((l) => !off.has(kindOf(l.substance)));
@@ -317,14 +357,19 @@ function PipelinesKey({
   const kinds = PIPELINE_KINDS.filter((k) => (counts.get(k.key) ?? 0) > 0);
   const present = new Set(shown.map((l) => statusClassOf(l.status)));
   const statuses = STATUS_CLASSES.filter((s) => present.has(s));
-  if (kinds.length === 0) return <p className="quiet">No pipeline of the kinds switched on.</p>;
+  if (kinds.length === 0)
+    return (
+      <p className="quiet">
+        No pipeline loaded for this view matches the filters and the kinds switched on.
+      </p>
+    );
   return (
     <>
       <span className="small quiet">In view</span>
       <ul className="legend-rows" aria-label="What the pipelines carry">
         {kinds.map((k) => (
           <li key={k.key}>
-            <KindSwatch kind={k.key} />
+            <KindSwatch kind={k.key} colourBy={colourBy} />
             <span>{k.name}</span>
             <span className="num">{count(counts.get(k.key) ?? 0)}</span>
           </li>
