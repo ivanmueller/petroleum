@@ -196,7 +196,7 @@ export function drawPipelines(
     look: (typeof LOOKS)[number],
     filter: ExpressionSpecification,
     extra: number,
-  ) =>
+  ): void => {
     map.addLayer(
       {
         id,
@@ -213,6 +213,7 @@ export function drawPipelines(
       },
       before,
     );
+  };
   // The lines of each look, lowest first; then each look's picked line, bolder, in its own
   // pattern and at its own strength, over all of them.
   for (const look of LOOKS)
