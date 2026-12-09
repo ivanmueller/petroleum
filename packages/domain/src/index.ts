@@ -16,6 +16,7 @@ export * from './mapOverview';
 export * from './arcgisMaps';
 export * from './wells';
 export * from './petrinex';
+export * from './petrinexInjection';
 export * from './formationZones';
 export * from './formationOutlines';
 export * from './st37';
