@@ -8,7 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseMe } from './api/me';
 import type { MapHandle } from './map/BaseMap';
-import { PIPELINES_LAYER, PIPELINES_SOURCE } from './pipelines/mapLayer';
+import { MADE_UP_PIPELINES } from './pipelines/madeUp';
+import {
+  PIPELINES_HIT,
+  PIPELINES_LAYER,
+  PIPELINES_PICKED,
+  PIPELINES_SOURCE,
+} from './pipelines/mapLayer';
 import { FakeHost } from './pipelines/testHost';
 import { ME } from './test/fakeAuth';
 import { WELLS_LAYER } from './wells/mapLayer';
@@ -77,7 +83,7 @@ async function switchOn() {
 
 const clickLine = (id: number) => {
   act(() => {
-    host.current.fire('click', PIPELINES_LAYER, {
+    host.current.fire('click', PIPELINES_HIT, {
       features: [{ properties: { id } }],
       point: { x: 1, y: 1 },
     });
@@ -115,7 +121,9 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     const group = screen.getByRole('heading', { name: 'Pipelines' }).parentElement;
     if (!group) throw new Error('no legend group');
     expect(within(group).getByText(date)).toBeVisible();
-    expect(within(group).getByText('A licensed pipeline')).toBeVisible();
+    expect(within(group).getByText('Loaded for this view')).toBeVisible();
+    expect(within(group).getByRole('list', { name: 'What the pipelines carry' })).toBeVisible();
+    expect(within(group).getByRole('list', { name: 'The pipelines’ statuses' })).toBeVisible();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -153,12 +161,13 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Renaming a layer is not built yet.');
   });
 
-  it('a click on a line opens the segment, coming soon, its heading focused; Escape closes it', async () => {
+  it('a click on a line opens the segment with what its line gives, its heading focused; Escape closes it', async () => {
     show();
     const line = await switchOn();
     clickLine(line.id);
     const panel = screen.getByRole('region', { name: line.line });
-    expect(within(panel).getByText('Coming soon.')).toBeVisible();
+    for (const label of ['Status', 'Carries', 'Size', 'Licensee'])
+      expect(within(panel).getByText(label)).toBeVisible();
     expect(within(panel).getByText('Made-up records')).toBeVisible();
     expect(document.getElementById('other-panel-title')).toHaveFocus();
     expect(document.querySelector('.stage')).toHaveClass('has-well');
@@ -248,5 +257,64 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     await userEvent.click(within(editor).getByRole('button', { name: 'Close' }));
     expect(document.getElementById('other-panel-title')).toHaveFocus();
     expect(document.querySelector('.stage')).toHaveClass('has-well');
+  });
+});
+
+describe('the pipelines as the old map drew them (F-515)', () => {
+  const drawnKinds = () =>
+    new Set(
+      (host.current.features(PIPELINES_SOURCE) as { properties: { kind: string } }[]).map(
+        (f) => f.properties.kind,
+      ),
+    );
+
+  it('what they carry, switched off in the column, is not drawn; Toggle all brings all back', async () => {
+    show();
+    await switchOn();
+    const before = drawnKinds();
+    const [kind] = [...before];
+    if (!kind) throw new Error('no kind drawn');
+    await userEvent.click(screen.getByRole('button', { name: 'Unfold Pipelines' }));
+    const group = screen.getByRole('group', { name: 'What the pipelines carry, in the column' });
+    const names: Record<string, string> = {
+      gas: 'Natural gas',
+      sour_gas: 'Sour natural gas',
+      effluent: 'Oil-well effluent',
+      crude: 'Crude oil',
+      products: 'HVP and LVP products',
+      water: 'Water',
+      other: 'Other',
+      none: 'Not stated',
+    };
+    const row = within(group).getByRole('button', { name: new RegExp(`^${names[kind] ?? ''}`) });
+    await userEvent.click(row);
+    expect(row).toHaveAttribute('aria-pressed', 'false');
+    expect(row).toHaveTextContent('Off');
+    expect(drawnKinds().has(kind)).toBe(false);
+    await userEvent.click(within(group).getByRole('button', { name: /^Toggle all/ }));
+    expect(drawnKinds()).toEqual(before);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('the picked line drawn bolder; its panel says a size or substance not given (rule 6)', async () => {
+    show();
+    await switchOn();
+    const drawn = new Set(
+      (host.current.features(PIPELINES_SOURCE) as { properties: { id: number } }[]).map(
+        (f) => f.properties.id,
+      ),
+    );
+    const noSize = MADE_UP_PIPELINES.find((s) => drawn.has(s.id) && s.diameterMm === null);
+    if (!noSize) throw new Error('no line without a size in view');
+    clickLine(noSize.id);
+    expect(host.current.layers.get(PIPELINES_PICKED)?.filter).toEqual([
+      '==',
+      ['get', 'id'],
+      noSize.id,
+    ]);
+    const panel = screen.getByRole('region', { name: /^X/ });
+    expect(within(panel).getByText('Size not given')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    expect(host.current.layers.get(PIPELINES_PICKED)?.filter).toEqual(['==', ['get', 'id'], -1]);
   });
 });

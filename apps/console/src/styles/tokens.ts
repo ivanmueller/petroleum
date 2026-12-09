@@ -79,6 +79,16 @@ export const RAW = {
   swatchOchre: '#C98A00',
   swatchTeal: '#0F8B8D',
   swatchGraphite: '#2A2A2A',
+  // What a pipeline carries (F-515; the old map's seven colours, the owner's answer 4, and "Not
+  // stated" from the approved board, docs/design/console/map-pipelines-1796778545-7ba1.dc.html).
+  pipeGas: '#E8590C',
+  pipeSourGas: '#C2255C',
+  pipeEffluent: '#2B8A3E',
+  pipeCrude: '#5C3D2E',
+  pipeProducts: '#7048E8',
+  pipeWater: '#1C7ED6',
+  pipeOther: '#868E96',
+  pipeNotStated: '#C4C9CF',
 } as const;
 
 /**
@@ -191,6 +201,21 @@ export function shadeRgba(backdrop: 'light' | 'satellite', alpha: number): strin
  * line, the row's swatch and the legend's swatch read this one value.
  */
 export const PIPELINE_COLOUR = DATA_COLOURS[0];
+
+/**
+ * Each kind of pipeline by what it carries (F-515): the map's line, the column's and the legend's
+ * swatches read these values. "Not stated" is a line whose file gives no substance (rule 6).
+ */
+export const PIPELINE_KIND_COLOURS = {
+  gas: RAW.pipeGas,
+  sour_gas: RAW.pipeSourGas,
+  effluent: RAW.pipeEffluent,
+  crude: RAW.pipeCrude,
+  products: RAW.pipeProducts,
+  water: RAW.pipeWater,
+  other: RAW.pipeOther,
+  none: RAW.pipeNotStated,
+} as const;
 
 /**
  * The Land sales layer (F-456-11), as the board draws it: a parcel's edge in dark grey and its
@@ -391,6 +416,7 @@ export function cssProperties(): Record<string, string> {
     '--shade-sat-low': shadeRgba('satellite', SHADE_ALPHA.low),
     '--shade-sat-high': shadeRgba('satellite', SHADE_ALPHA.high),
     '--pipeline-line': PIPELINE_COLOUR,
+    '--pipeline-kinds': `linear-gradient(90deg, ${PIPELINE_KIND_COLOURS.gas} 0 33%, ${PIPELINE_KIND_COLOURS.effluent} 33% 67%, ${PIPELINE_KIND_COLOURS.water} 67%)`,
     '--land-sale-edge': LAND_SALE_COLOUR,
     '--grid-edge': GRID_SWATCH_EDGE,
     '--land-sale-fill': rgba(LAND_SALE_COLOUR, LAND_SALE_FILL_OPACITY),

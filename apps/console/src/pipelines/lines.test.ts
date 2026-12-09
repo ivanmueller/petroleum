@@ -81,8 +81,61 @@ describe('the lines of a view (F-456-10)', () => {
     ]);
     expect(mergeSquares([square([line], null)])).toEqual({
       load: null,
+      level: 'all',
       truncated: false,
       lines: [],
     });
+  });
+  it('keeps each segment’s status, substance, licensee and size from the answer’s lists (F-515)', () => {
+    const { path, breaks } = encodeParts([
+      [
+        [-114, 53],
+        [-113.9, 53.1],
+      ],
+    ]);
+    const answer: PipelineSquareAnswer = {
+      ...square([]),
+      statuses: ['Operating', null],
+      substances: ['Crude Oil', null],
+      companies: [{ code: 'X0A1', name: 'Example Pipelines Ltd.' }],
+      lines: [
+        [1, 'X1-1', 0, 0, 0, 323.9, path, breaks],
+        [2, 'X2-1', 1, 1, -1, null, path, breaks],
+        // Indexes outside the lists and a diameter of 0 or less are not given: never a neighbour's.
+        [3, 'X3-1', 5, -2, 9, 0, path, breaks],
+        [4, 'X4-1', 0, 0, 0, -10, path, breaks],
+      ],
+    };
+    const lines = mergeSquares([answer]).lines.map(
+      ({ id, status, substance, licensee, diameterMm }) => ({
+        id,
+        status,
+        substance,
+        licensee,
+        diameterMm,
+      }),
+    );
+    expect(lines).toEqual([
+      {
+        id: 1,
+        status: 'Operating',
+        substance: 'Crude Oil',
+        licensee: { code: 'X0A1', name: 'Example Pipelines Ltd.' },
+        diameterMm: 323.9,
+      },
+      { id: 2, status: null, substance: null, licensee: null, diameterMm: null },
+      { id: 3, status: null, substance: null, licensee: null, diameterMm: null },
+      {
+        id: 4,
+        status: 'Operating',
+        substance: 'Crude Oil',
+        licensee: { code: 'X0A1', name: 'Example Pipelines Ltd.' },
+        diameterMm: null,
+      },
+    ]);
+  });
+
+  it('gives the level the view was asked at, which says when only larger lines are sent', () => {
+    expect(mergeSquares([{ ...square([]), level: 'far' }]).level).toBe('far');
   });
 });

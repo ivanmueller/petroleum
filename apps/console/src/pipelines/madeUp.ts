@@ -60,7 +60,17 @@ const COMPANIES = [
   { code: 'X0B2', name: 'Sample Midstream Inc.' },
   { code: 'X0C3', name: 'Placeholder Gathering Corp.' },
 ] as const;
-const SUBSTANCES = ['Natural Gas', 'Crude Oil', 'Oil-Well Effluent', 'Salt Water'] as const;
+// Every kind the map draws (F-515), "Nitrogen" among them as a substance outside the named groups.
+const SUBSTANCES = [
+  'Natural Gas',
+  'Crude Oil',
+  'Oil-Well Effluent',
+  'Salt Water',
+  'Sour Natural Gas',
+  'Condensate',
+  'Fresh Water',
+  'Nitrogen',
+] as const;
 const DIAMETERS = [60.3, 88.9, 114.3, 168.3, 219.1, 273.1, 323.9, null] as const;
 
 export const MADE_UP_PIPELINE_COUNT = 48;
@@ -107,11 +117,13 @@ function generate(): MadeUpSegment[] {
     if (i % 10 === 3) parts.push(walk(startLon + 0.2, startLat + 0.1, 4, long ? 0.2 : 0.03));
     const { path, breaks } = encodeParts(thinParts(parts, 0));
     const diameter = pick(DIAMETERS);
+    const status = pick(PIPELINE_STATUSES);
     segments.push({
       id: 1001 + i,
       licence: `X${String(70_000 + Math.floor(i / 2))}`,
       line: i % 7 === 5 ? null : String(1 + (i % 2)),
-      status: i % 9 === 8 ? null : pick(PIPELINE_STATUSES),
+      // One in nine gives no status; one more a word that is not one of the five (F-515).
+      status: i % 9 === 8 ? null : i === 20 ? 'Shut In' : status,
       substance: i % 11 === 10 ? null : pick(SUBSTANCES),
       // One segment in thirteen names no company (the answer's -1).
       company: i % 13 === 12 ? null : pick(COMPANIES),

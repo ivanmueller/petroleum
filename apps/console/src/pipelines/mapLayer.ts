@@ -1,55 +1,229 @@
-// The pipelines on the map (F12; F-456-10): one GeoJSON source and one line layer, each segment a
-// MultiLineString of its parts, in the layer's one colour. Drawn under the wells' marks, whatever
-// order the two layers are added in: the wells, drawn on top, are what a click picks first.
+// The pipelines on the map (F12; F-456-10; the old map's look, F-515): one GeoJSON source, each
+// segment a MultiLineString of its parts, coloured by what it carries, wider for a larger pipe and
+// as the map comes closer, solid at its status's strength, dashed when permitted, dotted when its
+// status is not given; the picked segment bolder; and over them an unseen, wider line that a click
+// and the pointer find (the old map's 9 px). A kind switched off is not put in the source: it is
+// neither drawn nor found. Drawn under the wells' marks, whatever order the layers are added in.
 // Written only while the map's style is loaded; a change of map type drops the source and the
-// layer, and the next style load draws the lines kept in memory again, with no new request.
+// layers, and the next style load draws the lines kept in memory again, with no new request.
+
+import type { ExpressionSpecification } from 'mapbox-gl';
 
 import { wellsAnchor, type WellsMap } from '../wells/mapLayer';
-import { PIPELINE_COLOUR } from '../styles/tokens';
+import { PIPELINE_KIND_COLOURS } from '../styles/tokens';
+import { kindOf, sizeClassOf, statusClassOf, STATUS_LOOK, type PipelineKind } from './kinds';
 import type { PipelineLine } from './lines';
 
 export const PIPELINES_SOURCE = 'pipelines';
+/** The solid lines: the lowest of the pipelines' layers, which the others' anchors name. */
 export const PIPELINES_LAYER = 'pipelines-lines';
+export const PIPELINES_PERMITTED = 'pipelines-permitted';
+export const PIPELINES_UNKNOWN = 'pipelines-unknown';
+export const PIPELINES_PICKED = 'pipelines-picked';
+/** The unseen, wider line a click and the pointer find. */
+export const PIPELINES_HIT = 'pipelines-hit';
 
-/** The line's width on the map, as the board draws it. */
-export const PIPELINE_WIDTH = 2.5;
+/** The pipelines' layers, lowest first. */
+export const PIPELINES_LAYERS = [
+  PIPELINES_LAYER,
+  PIPELINES_PERMITTED,
+  PIPELINES_UNKNOWN,
+  PIPELINES_PICKED,
+  PIPELINES_HIT,
+] as const;
+
+/**
+ * A line's width in pixels at each zoom, by its size class (20-inch and up, 8-inch and up, 4-inch
+ * and up, smaller or not given): the old map's table (apps/web/src/lib/pipelinesMap.ts).
+ */
+export const PIPELINE_WIDTHS: readonly [
+  zoom: number,
+  widths: readonly [number, number, number, number],
+][] = [
+  [4, [1, 0.7, 0.5, 0.4]],
+  [8, [2.2, 1.5, 1, 0.7]],
+  [11, [3.2, 2.3, 1.6, 1.1]],
+  [14, [5, 3.6, 2.6, 1.9]],
+  [18, [10, 7, 5, 3.5]],
+];
+/** How much wider the picked line is drawn. */
+export const PICKED_EXTRA = 2.5;
+/** The unseen line's width: about 4.5 px either side of a line's middle. */
+export const HIT_WIDTH = 9;
+
+/** The width expression, `extra` pixels wider than the line. */
+export function widthBy(extra = 0): ExpressionSpecification {
+  const stops = PIPELINE_WIDTHS.flatMap(([zoom, [huge, large, middle, small]]) => [
+    zoom,
+    [
+      'match',
+      ['get', 'size'],
+      0,
+      huge + extra,
+      1,
+      large + extra,
+      2,
+      middle + extra,
+      small + extra,
+    ] as ExpressionSpecification,
+  ]);
+  return ['interpolate', ['exponential', 1.3], ['zoom'], ...stops] as ExpressionSpecification;
+}
+
+/** Each line at its status's strength; a little lighter far out, where lines crowd. */
+export const OPACITY: ExpressionSpecification = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  5,
+  ['*', 0.7, ['get', 'strength']],
+  10,
+  ['*', 0.85, ['get', 'strength']],
+];
+
+interface LineProperties {
+  id: number;
+  line: string;
+  kind: PipelineKind;
+  colour: string;
+  strength: number;
+  size: number;
+  dash: 'solid' | 'dashed' | 'dotted';
+}
 
 interface LinesCollection {
   type: 'FeatureCollection';
   features: {
     type: 'Feature';
     geometry: { type: 'MultiLineString'; coordinates: [number, number][][] };
-    properties: { id: number; line: string };
+    properties: LineProperties;
   }[];
 }
 
-export function toLineFeatures(lines: readonly PipelineLine[]): LinesCollection {
-  return {
-    type: 'FeatureCollection',
-    features: lines.map((l) => ({
-      type: 'Feature' as const,
-      geometry: { type: 'MultiLineString' as const, coordinates: l.parts },
-      properties: { id: l.id, line: l.line },
-    })),
-  };
+/** What is drawn besides the lines: the kinds switched off, and the picked segment's id. */
+export interface PipelinesDisplay {
+  hiddenKinds: readonly PipelineKind[];
+  picked: number | null;
 }
 
+export const NO_PIPELINES_DISPLAY: PipelinesDisplay = { hiddenKinds: [], picked: null };
+
+export function toLineFeatures(
+  lines: readonly PipelineLine[],
+  hiddenKinds: readonly PipelineKind[] = [],
+): LinesCollection {
+  const off = new Set(hiddenKinds);
+  const features: LinesCollection['features'] = [];
+  for (const l of lines) {
+    const kind = kindOf(l.substance);
+    if (off.has(kind)) continue;
+    const look = STATUS_LOOK[statusClassOf(l.status)];
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'MultiLineString', coordinates: l.parts },
+      properties: {
+        id: l.id,
+        line: l.line,
+        kind,
+        colour: PIPELINE_KIND_COLOURS[kind],
+        strength: look.strength,
+        size: sizeClassOf(l.diameterMm),
+        dash: look.dash,
+      },
+    });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+const COLOUR: ExpressionSpecification = ['get', 'colour'];
+const pickedFilter = (picked: number | null): ExpressionSpecification =>
+  // No segment's id is 0 or less: with nothing picked, the filter keeps nothing.
+  ['==', ['get', 'id'], picked ?? -1];
+
 /** Draws these lines, replacing what was drawn; an empty list clears the map. */
-export function drawPipelines(map: WellsMap, lines: readonly PipelineLine[]): void {
-  const data = toLineFeatures(lines);
+export function drawPipelines(
+  map: WellsMap,
+  lines: readonly PipelineLine[],
+  display: PipelinesDisplay = NO_PIPELINES_DISPLAY,
+): void {
+  const data = toLineFeatures(lines, display.hiddenKinds);
   const source = map.getSource(PIPELINES_SOURCE) as
     { setData(d: LinesCollection): void } | undefined;
   if (source) source.setData(data);
   else map.addSource(PIPELINES_SOURCE, { type: 'geojson', data });
+  const before = wellsAnchor(map);
   if (!map.getLayer(PIPELINES_LAYER))
     map.addLayer(
       {
         id: PIPELINES_LAYER,
         type: 'line',
         source: PIPELINES_SOURCE,
+        filter: ['==', ['get', 'dash'], 'solid'],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': PIPELINE_COLOUR, 'line-width': PIPELINE_WIDTH },
+        paint: { 'line-color': COLOUR, 'line-width': widthBy(), 'line-opacity': OPACITY },
       },
-      wellsAnchor(map),
+      before,
+    );
+  if (!map.getLayer(PIPELINES_PERMITTED))
+    map.addLayer(
+      {
+        id: PIPELINES_PERMITTED,
+        type: 'line',
+        source: PIPELINES_SOURCE,
+        filter: ['==', ['get', 'dash'], 'dashed'],
+        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        paint: {
+          'line-color': COLOUR,
+          'line-width': widthBy(),
+          'line-opacity': OPACITY,
+          'line-dasharray': [2, 1.5],
+        },
+      },
+      before,
+    );
+  if (!map.getLayer(PIPELINES_UNKNOWN))
+    map.addLayer(
+      {
+        id: PIPELINES_UNKNOWN,
+        type: 'line',
+        source: PIPELINES_SOURCE,
+        filter: ['==', ['get', 'dash'], 'dotted'],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': COLOUR,
+          'line-width': widthBy(),
+          'line-opacity': OPACITY,
+          'line-dasharray': [0.1, 2],
+        },
+      },
+      before,
+    );
+  if (!map.getLayer(PIPELINES_PICKED))
+    map.addLayer(
+      {
+        id: PIPELINES_PICKED,
+        type: 'line',
+        source: PIPELINES_SOURCE,
+        filter: pickedFilter(display.picked),
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': COLOUR,
+          'line-width': widthBy(PICKED_EXTRA),
+          'line-opacity': OPACITY,
+        },
+      },
+      before,
+    );
+  else map.setFilter(PIPELINES_PICKED, pickedFilter(display.picked));
+  if (!map.getLayer(PIPELINES_HIT))
+    map.addLayer(
+      {
+        id: PIPELINES_HIT,
+        type: 'line',
+        source: PIPELINES_SOURCE,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': COLOUR, 'line-width': HIT_WIDTH, 'line-opacity': 0 },
+      },
+      before,
     );
 }

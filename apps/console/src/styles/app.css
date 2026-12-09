@@ -1608,6 +1608,16 @@ p {
   padding-left: 54px;
 }
 
+.symbol-rows.in-tree.kinds {
+  padding-left: 30px;
+}
+
+/* What the pipelines carry, under the Pipelines row (F-515). */
+.parts-tree .tree-caption {
+  display: block;
+  padding: 2px 0 2px 30px;
+}
+
 .symbol-rows.in-tree .symbol-row {
   height: 26px;
   column-gap: 8px;
@@ -2811,6 +2821,18 @@ p {
   justify-self: center;
   border-radius: 2px;
   background: var(--pipeline-line);
+}
+
+/* The Pipelines row's line: three of the kinds' colours (F-515). */
+.pipeline-swatch.kinds {
+  background: var(--pipeline-kinds);
+}
+
+/* A status's line in the Pipelines legend: solid, dashed or dotted, in the text's ink (F-515). */
+.pipeline-status {
+  flex-shrink: 0;
+  justify-self: center;
+  color: var(--text);
 }
 
 /* The Land sales layer's square, in its row and its legend (F-456-11; the board: 12 × 12, the

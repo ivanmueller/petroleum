@@ -22,7 +22,7 @@ import { usePickParcel } from './landSales/pick';
 import { useLandSales } from './landSales/useLandSales';
 import type { PipelinesSource } from './pipelines/answer';
 import { madeUpPipelinesSource } from './pipelines/madeUp';
-import { loadDate } from './pipelines/LayerParts';
+import { loadDate, segmentRows } from './pipelines/LayerParts';
 import { usePickSegment } from './pipelines/pick';
 import { usePipelines } from './pipelines/usePipelines';
 import type { WellRow, WellsAnswer, WellsSource } from './wells/answer';
@@ -198,6 +198,7 @@ export function Workspace({
     wellsOn,
     filters,
     pipesOn,
+    pipesHiddenKinds,
     salesOn,
     wellsHoles,
     wellsLaterals,
@@ -267,6 +268,7 @@ export function Workspace({
   const setBottoms = layer('wellsBottoms');
   const setBottomsLook = layer('wellsBottomsLook');
   const setPipesOn = layer('pipesOn');
+  const setPipesHiddenKinds = layer('pipesHiddenKinds');
   const setSalesOn = layer('salesOn');
   const setFormsOn = layer('formsOn');
   const setFormsShown = layer('formsShown');
@@ -310,7 +312,15 @@ export function Workspace({
   const [editorLast, setEditorLast] = useState(false);
   const narrow = useNarrow();
   const wellAside = editorLast && narrow;
-  const pipelines = usePipelines(map?.layers ?? null, pipelinesSource, drawn(pipesOn, 'pipes'));
+  // The picked segment's id, drawn bolder (F-515).
+  const pickedSegment = other?.key.startsWith('segment:') ? Number(other.key.slice(8)) : null;
+  const pipelines = usePipelines(
+    map?.layers ?? null,
+    pipelinesSource,
+    drawn(pipesOn, 'pipes'),
+    pipesHiddenKinds,
+    pickedSegment !== null && Number.isSafeInteger(pickedSegment) ? pickedSegment : null,
+  );
   const landSales = useLandSales(map?.layers ?? null, landSalesSource, drawn(salesOn, 'sales'));
   const grid = useGrid(map?.layers ?? null, gridSource, gridOn, kind);
   const formations = useFormations(
@@ -447,6 +457,7 @@ export function Workspace({
         key: `segment:${String(line.id)}`,
         kind: 'Pipeline segment',
         title: line.line,
+        rows: segmentRows(line),
         dates: [loadDate(held.load, pipelinesSource.madeUp)],
         note: null,
         madeUp: pipelinesSource.madeUp,
@@ -611,6 +622,8 @@ export function Workspace({
         setPipesOn((v) => !v);
       },
       onRetry: pipelines.retry,
+      hiddenKinds: pipesHiddenKinds,
+      onHiddenKinds: setPipesHiddenKinds,
     },
     landSales: {
       state: landSales.state,

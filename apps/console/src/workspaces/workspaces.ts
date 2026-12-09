@@ -24,6 +24,7 @@ import {
   type BottomsLook,
   type Look,
 } from '../wells/look';
+import type { PipelineKind } from '../pipelines/kinds';
 import type { WellSymbol } from '../wells/symbol';
 import type { PickedWell } from '../wells/WellPanel';
 
@@ -48,6 +49,8 @@ export interface WorkspaceLayers {
   wellsBottoms: boolean;
   wellsBottomsLook: BottomsLook;
   pipesOn: boolean;
+  /** What the pipelines carry, switched off in the column (F-515), in the column's order. */
+  pipesHiddenKinds: readonly PipelineKind[];
   salesOn: boolean;
   /** The Formations layer (F-475-5a): its switch, the formations on (keys, in the catalogue's order) and its zones. */
   formsOn: boolean;
@@ -105,6 +108,7 @@ const NEW_LAYERS: WorkspaceLayers = {
   wellsBottoms: false,
   wellsBottomsLook: DEFAULT_BOTTOMS_LOOK,
   pipesOn: false,
+  pipesHiddenKinds: [],
   salesOn: false,
   formsOn: false,
   formsShown: ['duvernay'],
@@ -175,6 +179,8 @@ function sameLayers(a: WorkspaceLayers, b: WorkspaceLayers): boolean {
     a.wellsBottoms === b.wellsBottoms &&
     a.wellsBottomsLook === b.wellsBottomsLook &&
     a.pipesOn === b.pipesOn &&
+    a.pipesHiddenKinds.length === b.pipesHiddenKinds.length &&
+    a.pipesHiddenKinds.every((k, i) => b.pipesHiddenKinds[i] === k) &&
     a.salesOn === b.salesOn &&
     a.formsOn === b.formsOn &&
     a.formsShown === b.formsShown &&
@@ -224,7 +230,7 @@ function startingSettings(key: LayerKey): Partial<WorkspaceLayers> {
         formsLimit: n.formsLimit,
       };
     case 'pipes':
-      return { pipesOn: true };
+      return { pipesOn: true, pipesHiddenKinds: n.pipesHiddenKinds };
     case 'sales':
       return { salesOn: true };
   }
@@ -251,7 +257,7 @@ function removedSettings(key: LayerKey): Partial<WorkspaceLayers> {
     case 'forms':
       return { ...start, formsOn: n.formsOn };
     case 'pipes':
-      return { pipesOn: n.pipesOn };
+      return { ...start, pipesOn: n.pipesOn };
     case 'sales':
       return { salesOn: n.salesOn };
   }

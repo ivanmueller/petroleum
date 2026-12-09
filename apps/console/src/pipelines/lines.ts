@@ -4,9 +4,10 @@
 // The squares of one view must come from one load (F-456-10-D1-04): the layer's date is that
 // load's, so lines of two loads are never drawn under one date.
 
-import { decodeParts } from '@grain/domain';
+import { decodeParts, type PipelineLevel } from '@grain/domain';
 
 import type { PipelineLoad, PipelineSquareAnswer } from './answer';
+import { diameterOf } from './kinds';
 
 /** One segment as the map holds it. */
 export interface PipelineLine {
@@ -14,6 +15,18 @@ export interface PipelineLine {
   /** Its licence and line ("X1234-1"). */
   line: string;
   parts: [number, number][][];
+  /** Its status and what it carries, as the file words them, or null when not given (F-515). */
+  status: string | null;
+  substance: string | null;
+  /** Its licensee, or null when the segment names none. */
+  licensee: { code: string | null; name: string | null } | null;
+  /** Its outside diameter in millimetres, or null when not given (0 or less counts as not given). */
+  diameterMm: number | null;
+}
+
+/** A list's entry at an index the answer gives, or null: never a neighbour's (F-515). */
+function at<T>(list: readonly T[], i: number): T | null {
+  return Number.isSafeInteger(i) && i >= 0 && i < list.length ? (list[i] ?? null) : null;
 }
 
 export class MixedLoads extends Error {
@@ -33,6 +46,8 @@ const sameLoad = (a: PipelineLoad | null, b: PipelineLoad | null) =>
 /** One view's lines from its squares' answers; throws MixedLoads when the loads differ. */
 export function mergeSquares(answers: readonly PipelineSquareAnswer[]): {
   load: PipelineLoad | null;
+  /** The level the view was asked at: far and mid send only the larger or longer lines. */
+  level: PipelineLevel;
   truncated: boolean;
   lines: PipelineLine[];
 } {
@@ -42,15 +57,25 @@ export function mergeSquares(answers: readonly PipelineSquareAnswer[]): {
   const seen = new Set<number>();
   const lines: PipelineLine[] = [];
   for (const a of answers)
-    for (const [id, line, , , , , path, breaks] of a.lines) {
+    for (const [id, line, status, substance, licensee, diameterMm, path, breaks] of a.lines) {
       if (seen.has(id)) continue;
       seen.add(id);
       const parts = decodeParts(path, breaks);
-      if (parts.length > 0) lines.push({ id, line, parts });
+      if (parts.length > 0)
+        lines.push({
+          id,
+          line,
+          parts,
+          status: at(a.statuses, status),
+          substance: at(a.substances, substance),
+          licensee: at(a.companies, licensee),
+          diameterMm: diameterOf(diameterMm),
+        });
     }
   // Nothing is drawn from an answer with no load.
   return {
     load: first.load,
+    level: first.level,
     truncated: answers.some((a) => a.truncated),
     lines: first.load === null ? [] : lines,
   };
