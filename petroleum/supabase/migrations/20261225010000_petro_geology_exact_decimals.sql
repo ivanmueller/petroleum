@@ -25,6 +25,20 @@ alter table petro.maturity_samples
   alter column production_index type numeric,
   alter column ro_calc_pct type numeric;
 
+-- A number with no precision also takes Infinity and NaN, which a declared precision refused: the
+-- seven measurements without a range of their own are held to finite numbers (tvd_m, Tmax and
+-- TOC keep theirs). NaN sorts above Infinity, so the same check refuses it.
+alter table petro.maturity_samples
+  add constraint maturity_samples_finite check (
+    (s1 is null or (s1 > '-Infinity' and s1 < 'Infinity'))
+    and (s2 is null or (s2 > '-Infinity' and s2 < 'Infinity'))
+    and (s3 is null or (s3 > '-Infinity' and s3 < 'Infinity'))
+    and (hydrogen_index is null or (hydrogen_index > '-Infinity' and hydrogen_index < 'Infinity'))
+    and (oxygen_index is null or (oxygen_index > '-Infinity' and oxygen_index < 'Infinity'))
+    and (production_index is null or (production_index > '-Infinity' and production_index < 'Infinity'))
+    and (ro_calc_pct is null or (ro_calc_pct > '-Infinity' and ro_calc_pct < 'Infinity'))
+  );
+
 -- The geology loader writes only on this version (F-379-7: its SQL checks it under the load's
 -- lock, so a load never runs against the columns that rounded).
 create or replace function petro.schema_version()

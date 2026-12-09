@@ -20,6 +20,7 @@ tests/e2e/playwright/.auth/
 supabase/.branches/
 supabase/.temp/
 petroleum/supabase/.temp/
+petroleum/supabase/.branches/
 
 # Downloaded sources of the Grains reference (scripts/check-grains.js --fetch)
 .grain-sources/

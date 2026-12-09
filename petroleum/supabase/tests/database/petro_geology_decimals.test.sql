@@ -5,7 +5,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
 
-select plan(10);
+select plan(15);
 
 select ok((select petro.schema_version()) >= 36, 'the schema is at version 36 or later');
 
@@ -72,6 +72,33 @@ select throws_ok(
   $$insert into petro.formation_pick_wells (uwi, licence_number, longitude, latitude, names, tvd_m, sources)
     values ('00/11-23-030-27W4/3', '', -116.5, 54.2, '{1,2}', '{1.5}', '{1,2}')$$,
   '23514', null, 'a well''s three lists are still of one length'
+);
+
+-- Infinity and NaN, which a number of any scale would take, are refused (F-379-8-R1-02).
+select throws_ok(
+  $$insert into petro.maturity_samples (sample_id, run, site, longitude, latitude, sample_type, s2)
+    values (9999004, 1, 'well', -116.5, 54.2, 'core', 'Infinity')$$,
+  '23514', null, 'an infinite S2 is refused'
+);
+select throws_ok(
+  $$insert into petro.maturity_samples (sample_id, run, site, longitude, latitude, sample_type, hydrogen_index)
+    values (9999005, 1, 'well', -116.5, 54.2, 'core', '-Infinity')$$,
+  '23514', null, 'a negative infinite hydrogen index is refused'
+);
+select throws_ok(
+  $$insert into petro.maturity_samples (sample_id, run, site, longitude, latitude, sample_type, ro_calc_pct)
+    values (9999006, 1, 'well', -116.5, 54.2, 'core', 'NaN')$$,
+  '23514', null, 'a reflectance that is not a number is refused'
+);
+select throws_ok(
+  $$insert into petro.formation_pick_wells (uwi, licence_number, longitude, latitude, names, tvd_m, sources)
+    values ('00/11-23-030-27W4/4', '', -116.5, 54.2, '{1}', '{Infinity}', '{1}')$$,
+  '23514', null, 'an infinite depth is refused'
+);
+select lives_ok(
+  $$insert into petro.maturity_samples (sample_id, run, site, longitude, latitude, sample_type, s3, oxygen_index)
+    values (9999007, 1, 'well', -116.5, 54.2, 'core', 0.000000000000001, 98765.4321098765)$$,
+  'a finite measurement of many decimals is taken'
 );
 
 select * from finish();
