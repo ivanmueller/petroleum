@@ -111,6 +111,21 @@ export function decimalOf(raw) {
   return m[1] ? `-${text}` : text;
 }
 
+/**
+ * A number of the Survey's point files. The older layout writes some values as the full expansion
+ * of a binary float (812.399999999999977: 16 or more significant digits, more than a double
+ * holds); such a value is read as that float's shortest decimal (812.4), the one stated
+ * conversion of a number, counted (`counts.floatExpansions`). Any other is read exactly.
+ */
+export function surveyDecimal(raw, counts) {
+  const d = decimalOf(raw);
+  if (d === null || d.replace(/[-.]/g, '').replace(/^0+/, '').length < 16) return d;
+  const shortest = decimalOf(String(Number(raw)));
+  if (shortest === null) return null;
+  if (counts) counts.floatExpansions += 1;
+  return shortest;
+}
+
 /** How many decimals an exact decimal text has. */
 const decimals = (text) => (text.includes('.') ? text.length - text.indexOf('.') - 1 : 0);
 
@@ -463,6 +478,39 @@ export function to10tm(lon, lat) {
   ];
 }
 
+/** Alberta 10TM easting and northing (metres) as longitude and latitude (degrees), within 2 cm. */
+export function from10tm(x, y) {
+  const k0 = 0.9992;
+  const e2 = TM_E2;
+  const mu = y / k0 / (TM_A * (1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256));
+  const r = Math.sqrt(1 - e2);
+  const e1 = (1 - r) / (1 + r);
+  const phi1 =
+    mu +
+    ((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * mu) +
+    ((21 * e1 ** 2) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * mu) +
+    ((151 * e1 ** 3) / 96) * Math.sin(6 * mu) +
+    ((1097 * e1 ** 4) / 512) * Math.sin(8 * mu);
+  const s1 = Math.sin(phi1);
+  const c1 = TM_EP2 * Math.cos(phi1) ** 2;
+  const t1 = Math.tan(phi1) ** 2;
+  const n1 = TM_A / Math.sqrt(1 - e2 * s1 * s1);
+  const r1 = (TM_A * (1 - e2)) / (1 - e2 * s1 * s1) ** 1.5;
+  const d = (x - 500000) / (n1 * k0);
+  const phi =
+    phi1 -
+    ((n1 * Math.tan(phi1)) / r1) *
+      ((d * d) / 2 -
+        ((5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * TM_EP2) * d ** 4) / 24 +
+        ((61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * TM_EP2 - 3 * c1 * c1) * d ** 6) / 720);
+  const lam =
+    (d -
+      ((1 + 2 * t1 + c1) * d ** 3) / 6 +
+      ((5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * TM_EP2 + 24 * t1 * t1) * d ** 5) / 120) /
+    Math.cos(phi1);
+  return [-115 + (lam * 180) / Math.PI, (phi * 180) / Math.PI];
+}
+
 const inAlberta = (p) =>
   Array.isArray(p) &&
   Number.isFinite(p[0]) &&
@@ -494,7 +542,9 @@ export function newPickReader() {
     kbUnknown: 0,
     licenceUnknown: 0,
     disagreeing: 0,
+    floatExpansions: 0,
     kbDisagree: 0,
+    kbOutOfColumn: 0,
     licenceDisagree: 0,
     wellsWithoutPicks: 0,
   };
@@ -516,8 +566,8 @@ export function newPickReader() {
         return;
       }
       if (!inAlberta(point)) refuse(where, 'its point is not in Alberta');
-      const e = decimalOf(row[at.e]);
-      const n = decimalOf(row[at.n]);
+      const e = surveyDecimal(row[at.e], counts);
+      const n = surveyDecimal(row[at.n], counts);
       if (e === null || n === null) refuse(where, 'its 10TM place cannot be read');
       const [x, y] = to10tm(point[0], point[1]);
       if (Math.hypot(x - Number(e), y - Number(n)) > PLACE_TOLERANCE_M)
@@ -536,7 +586,7 @@ export function newPickReader() {
       const source = SOURCES.get(row[at.source]);
       if (source === undefined) refuse(where, 'its source is not one the loader knows');
       const tvdText = row[at.tvd];
-      const tvd = decimalOf(tvdText);
+      const tvd = surveyDecimal(tvdText, counts);
       if (tvd === null) refuse(where, 'its depth cannot be read');
       let well = wells.get(id.uwi);
       if (!well) {
@@ -544,15 +594,10 @@ export function newPickReader() {
         wells.set(id.uwi, well);
       }
       // The KB and licence of every record of the well, the pick's depth given or not.
-      const kb = decimalOf(row[at.kb]);
-      if (
-        kb === null ||
-        kb === NOT_GIVEN ||
-        Number(kb) <= -100 ||
-        Number(kb) >= 4000 ||
-        decimals(kb) > 2
-      )
-        counts.kbUnknown += 1;
+      // Every reading is compared first; whether the one agreed value fits the column is asked
+      // after (F-379-7-R1-03).
+      const kb = surveyDecimal(row[at.kb], counts);
+      if (kb === null || kb === NOT_GIVEN) counts.kbUnknown += 1;
       else well.kbs.add(kb);
       const licence = ourLicence(row[at.licence]);
       if (licence === null) counts.licenceUnknown += 1;
@@ -566,24 +611,11 @@ export function newPickReader() {
       const key = `${name}\t${surface}`;
       const had = well.picks.get(key);
       if (!had) {
-        well.picks.set(key, {
-          depth: tvd,
-          source,
-          e,
-          n,
-          lon: point[0],
-          lat: point[1],
-          disagree: false,
-        });
+        well.picks.set(key, { depth: tvd, source, e, n, disagree: false });
         return;
       }
       if (had.depth !== tvd || had.source !== source || had.e !== e || had.n !== n)
         had.disagree = true;
-      // The same 10TM place twice: the point kept is the least, whichever came first.
-      if (point[0] < had.lon || (point[0] === had.lon && point[1] < had.lat)) {
-        had.lon = point[0];
-        had.lat = point[1];
-      }
     },
     /** The wells with at least one pick that stands, each settled (worked out once). */
     finish() {
@@ -603,18 +635,26 @@ export function newPickReader() {
         }
         if (w.kbs.size > 1) counts.kbDisagree += 1;
         if (w.licences.size > 1) counts.licenceDisagree += 1;
-        let lon = 0;
-        let lat = 0;
+        // The one KB the records agree on, if the column holds it exactly (-99.99 to 3999.99
+        // m, to the centimetre); else unknown.
+        const kb = w.kbs.size === 1 ? [...w.kbs][0] : null;
+        const kbFits = kb !== null && Number(kb) > -100 && Number(kb) < 4000 && decimals(kb) <= 2;
+        if (kb !== null && !kbFits) counts.kbOutOfColumn += 1;
+        // The well's place: the average of its picks' own 10TM places (the records', never the
+        // point file's, which only proves the pairing: F-379-7-R1-04), made longitude and latitude.
+        let e = 0;
+        let n = 0;
         for (const [, p] of picks) {
-          lon += p.lon;
-          lat += p.lat;
+          e += Number(p.e);
+          n += Number(p.n);
         }
+        const [lon, lat] = from10tm(e / picks.length, n / picks.length);
         out.set(w.uwi, {
           uwi: w.uwi,
           licence: w.licences.size === 1 ? [...w.licences][0] : '',
-          kb: w.kbs.size === 1 ? [...w.kbs][0] : null,
-          lon: lon / picks.length,
-          lat: lat / picks.length,
+          kb: kbFits ? kb : null,
+          lon,
+          lat,
           picks: picks.map(([key, p]) => ({ key, depth: p.depth, source: p.source })),
         });
       }
@@ -861,6 +901,20 @@ function sampleDay(raw) {
   return `${m[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/**
+ * Feet as metres to the centimetre, worked on the digits: × 0.3048 exactly, then rounded once,
+ * a half centimetre up (F-379-7-R1-05). The one conversion of the samples, stated.
+ */
+export function feetToMetres(text) {
+  const [whole, frac = ''] = text.split('.');
+  // feet = digits / 10^places; centimetres = feet × 30.48 = digits × 3048 / 10^(places + 2).
+  const scaled = BigInt(whole + frac) * 3048n;
+  const div = 10n ** BigInt(frac.length + 2);
+  const cm = (scaled * 2n + div) / (2n * div);
+  const t = cm.toString().padStart(3, '0');
+  return `${t.slice(0, -2)}.${t.slice(-2)}`;
+}
+
 /** The measurements kept, their columns, and the range a value must lie in to be known. */
 const MEASURES = [
   ['s1', 'S1'],
@@ -930,10 +984,16 @@ export function sampleRows(text) {
     if (uwiText && !uwi) refuse(where, 'its UWI cannot be read');
     const run = (runs.get(id) ?? 0) + 1;
     runs.set(id, run);
+    // The Survey's -9999 is a value not given: unknown, counted, never a measurement
+    // (F-379-7-R1-02).
     const measure = (name, lo, hi) => {
       const v = get(name);
       if (v === '') return null;
-      if (!PLAIN.test(v) || (lo !== undefined && (Number(v) < lo || Number(v) > hi))) {
+      if (
+        v === NOT_GIVEN ||
+        !PLAIN.test(v) ||
+        (lo !== undefined && (Number(v) < lo || Number(v) > hi))
+      ) {
         count(name);
         return null;
       }
@@ -943,11 +1003,16 @@ export function sampleRows(text) {
     const depth = (name) => {
       const v = get(name);
       if (v === '') return null;
-      if (!PLAIN.test(v) || Number(v) < 0 || (unitText !== 'metres' && unitText !== 'feet')) {
+      if (
+        v === NOT_GIVEN ||
+        !PLAIN.test(v) ||
+        Number(v) < 0 ||
+        (unitText !== 'metres' && unitText !== 'feet')
+      ) {
         count(name);
         return null;
       }
-      if (unitText === 'feet') return (Number(v) * 0.3048).toFixed(2);
+      if (unitText === 'feet') return feetToMetres(v);
       if (decimals(v) > 2) {
         count(name);
         return null;
@@ -967,7 +1032,10 @@ export function sampleRows(text) {
       topElevationM:
         elevation === ''
           ? null
-          : PLAIN.test(elevation) && decimals(elevation) <= 2 && Math.abs(Number(elevation)) < 1e5
+          : elevation !== NOT_GIVEN &&
+              PLAIN.test(elevation) &&
+              decimals(elevation) <= 2 &&
+              Math.abs(Number(elevation)) < 1e5
             ? elevation
             : (count('Top_EL_MASL28'), null),
       sampleType: type,
@@ -1121,12 +1189,8 @@ function guard(grainBytes) {
 const SCHEMA_CHECK = `do $$ begin if petro.schema_version() < ${String(GEOLOGY_SCHEMA_VERSION)} then raise exception 'The geology tables are not at schema version ${String(GEOLOGY_SCHEMA_VERSION)}: run Deploy staging first; nothing was loaded.'; end if; end $$;`;
 
 const sqlText = (v) => `'${String(v).replaceAll("'", "''")}'`;
-const skippedOf = (counts) =>
-  counts && typeof counts === 'object'
-    ? Object.values(counts).reduce((s, v) => s + (Number.isSafeInteger(v) && v > 0 ? v : 0), 0)
-    : 0;
 
-export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, grainBytes) {
+export function sqlForPicks({ wells, names }, sourceUrl, sourceDate, grainBytes) {
   const nameIds = new Set();
   const nameLines = [];
   for (const n of names) {
@@ -1154,13 +1218,6 @@ export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, gra
   if (lines.length === 0) fail('No picked wells near the wells held: nothing was loaded.', 2);
   const picks = wells.reduce((sum, w) => sum + w.names.length, 0);
   const date = sourceDate && DAY.test(sourceDate) ? `'${sourceDate}'` : 'null';
-  const left =
-    (counts?.noWell ?? 0) +
-    (counts?.otherProvince ?? 0) +
-    (counts?.eventNotOurs ?? 0) +
-    (counts?.notAlbertaIncomplete ?? 0) +
-    (counts?.depthNotGiven ?? 0) +
-    (counts?.disagreeing ?? 0);
   return [
     '\\set ON_ERROR_STOP on',
     ...beginLoad(),
@@ -1172,7 +1229,7 @@ export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, gra
     'copy petro.formation_pick_wells (uwi, licence_number, longitude, latitude, kb_elevation_m, names, tvd_m, sources) from stdin with (format csv);',
     ...lines,
     '\\.',
-    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('picks', ${sqlText(sourceUrl)}, ${date}, ${String(picks)}, ${String(Number.isSafeInteger(left) && left >= 0 ? left : 0)});`,
+    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('picks', ${sqlText(sourceUrl)}, ${date}, ${String(picks)}, 0);`,
     ...guard(grainBytes),
     'commit;',
     "select count(*) as wells, sum(cardinality(names)) as picks, pg_size_pretty(pg_total_relation_size('petro.formation_pick_wells')) as size from petro.formation_pick_wells;",
@@ -1180,7 +1237,7 @@ export function sqlForPicks({ wells, names, counts }, sourceUrl, sourceDate, gra
   ].join('\n');
 }
 
-export function sqlForSamples({ samples, unknown }, sourceUrl, sourceDate, grainBytes) {
+export function sqlForSamples({ samples }, sourceUrl, sourceDate, grainBytes) {
   const lines = [];
   const keys = new Set();
   for (const s of samples) {
@@ -1200,7 +1257,7 @@ export function sqlForSamples({ samples, unknown }, sourceUrl, sourceDate, grain
     'copy petro.maturity_samples (sample_id, run, uwi, site, site_name, longitude, latitude, top_depth_m, base_depth_m, top_elevation_m, unit, lithology, sample_type, collected_on, lab, s1, s2, s3, tmax_c, toc_pct, hydrogen_index, oxygen_index, production_index, ro_calc_pct) from stdin with (format csv);',
     ...lines,
     '\\.',
-    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('samples', ${sqlText(sourceUrl)}, ${date}, ${String(lines.length)}, ${String(skippedOf(unknown))});`,
+    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('samples', ${sqlText(sourceUrl)}, ${date}, ${String(lines.length)}, 0);`,
     ...guard(grainBytes),
     'commit;',
     "select count(*) as samples, count(tmax_c) as with_tmax, count(uwi) as in_wells, pg_size_pretty(pg_total_relation_size('petro.maturity_samples')) as size from petro.maturity_samples;",

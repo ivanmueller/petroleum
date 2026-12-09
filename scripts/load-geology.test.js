@@ -22,6 +22,8 @@ import {
   checkShx,
   dbfRecords,
   decimalOf,
+  feetToMetres,
+  from10tm,
   fromWebMercator,
   heldWells,
   keptWells,
@@ -29,6 +31,7 @@ import {
   newPickReader,
   ourLicence,
   ourUwi,
+  surveyDecimal,
   picksOut,
   pointFiles,
   prjIsMercator,
@@ -204,6 +207,16 @@ describe("reading the Survey's numbers and identifiers", () => {
       assert.equal(decimalOf(bad), null, bad);
   });
 
+  test("a binary float's full expansion is read as its shortest decimal, counted; else exactly", () => {
+    const counts = { floatExpansions: 0 };
+    assert.equal(surveyDecimal('812.399999999999977', counts), '812.4');
+    assert.equal(surveyDecimal('3105.23999999999978', counts), '3105.24');
+    assert.equal(surveyDecimal('1234.56', counts), '1234.56');
+    assert.equal(surveyDecimal('5.86412345600e+05', counts), '586412.3456');
+    assert.equal(surveyDecimal('-9999', counts), '-9999');
+    assert.equal(counts.floatExpansions, 2);
+  });
+
   test("a UWI only in one of the Survey's forms, exactly as written", () => {
     assert.equal(ourUwi('100010503705W500'), '00/01-05-037-05W5/0');
     assert.equal(ourUwi('102112807211W602'), '02/11-28-072-11W6/2');
@@ -244,6 +257,28 @@ describe("reading the Survey's numbers and identifiers", () => {
     assert.equal(prjIsMercator(MERCATOR_PRJ), true);
     assert.equal(prjIsMercator('GEOGCS["GCS_North_American_1983"]'), false);
     assert.throws(() => prjIsMercator('PROJCS["NAD83 / Alberta 10-TM (Forest)"]'));
+  });
+
+  test('10TM back to longitude and latitude returns the place it came from, within 2 cm', () => {
+    for (const [lon, lat] of [
+      [-115, 55],
+      [-119.9, 59.9],
+      [-110.1, 49.1],
+    ]) {
+      const [x, y] = from10tm(...to10tm(lon, lat));
+      assert.ok(
+        Math.hypot((x - lon) * 111320 * Math.cos((lat * Math.PI) / 180), (y - lat) * 110574) < 0.02,
+        `${String(lon)} ${String(lat)}`,
+      );
+    }
+  });
+
+  test('feet are made metres on the digits, a half centimetre rounded up (F-379-7-R1-05)', () => {
+    assert.equal(feetToMetres('18.75'), '5.72');
+    assert.equal(feetToMetres('10000'), '3048.00');
+    assert.equal(feetToMetres('1'), '0.30');
+    assert.equal(feetToMetres('0.01'), '0.00');
+    assert.equal(feetToMetres('0.0165'), '0.01');
   });
 
   test('Alberta 10TM: the central meridian lies on the false easting, scaled', () => {
@@ -350,7 +385,7 @@ describe('the picks', () => {
     const folder = zones('picks', {
       Base_67_D_Ir: [
         pick({ pick: DUVERNAY, tvd: '3105.24' }),
-        pick({ tvd: '3010.5', source: AER }),
+        pick({ tvd: '3010.5', source: AER, kb: '812.399999999999977' }),
         pick({ well: '-9999' }),
         pick({ well: '100010101001W500', type: 'control points' }),
         pick({ well: '100010503705W10' }),
@@ -418,6 +453,34 @@ describe('the picks', () => {
     assert.equal(well.licence, '');
     assert.equal(reader.counts.kbDisagree, 1);
     assert.equal(reader.counts.licenceDisagree, 1);
+  });
+
+  test('a KB that cannot be stored exactly does not hide a reading that disagrees (F-379-7-R1-03)', () => {
+    const reader = newPickReader();
+    reader.add(row(pick({ kb: '812.45' })), AT, [-116.5, 54.2], 'f, record 1');
+    reader.add(row(pick({ kb: '912.451', pick: DUVERNAY })), AT, [-116.5, 54.2], 'f, record 2');
+    assert.equal([...reader.finish().values()][0].kb, null);
+    const one = newPickReader();
+    one.add(row(pick({ kb: '812.451' })), AT, [-116.5, 54.2], 'f, record 1');
+    assert.equal([...one.finish().values()][0].kb, null, 'one value the column would round');
+    assert.equal(one.counts.kbOutOfColumn, 1);
+  });
+
+  test("a well's place is its records' own 10TM places, never the point file's (F-379-7-R1-04)", () => {
+    // Two wells 3 m apart, their points swapped: within the check's 5 m, but each well keeps
+    // the place its own record gives.
+    const reader = newPickReader();
+    const a = pick({ well: '100112303027W400', lon: -116.5, lat: 54.2 });
+    const b = pick({ well: '100062303027W400', lon: -116.5, lat: 54.200027 });
+    reader.add(row(a), AT, b.point, 'f, record 1');
+    reader.add(row(b), AT, a.point, 'f, record 2');
+    const wells = reader.finish();
+    const [lonA, latA] = [
+      wells.get('00/11-23-030-27W4/0').lon,
+      wells.get('00/11-23-030-27W4/0').lat,
+    ];
+    assert.ok(Math.abs(lonA + 116.5) < 1e-6 && Math.abs(latA - 54.2) < 1e-6);
+    assert.ok(Math.abs(wells.get('00/06-23-030-27W4/0').lat - 54.200027) < 1e-6);
   });
 
   test('two records whose points were swapped are refused by their 10TM places', async () => {
@@ -559,6 +622,23 @@ describe('the samples', () => {
   const file = (...rows) =>
     [`${String.fromCharCode(0xfeff)}${SAMPLE_COLUMNS.join('\t')}`, ...rows.map(line)].join('\r\n');
 
+  test("the Survey's -9999 is a value not given, never a measurement (F-379-7-R1-02)", () => {
+    const { samples, unknown } = sampleRows(
+      file({
+        ...base,
+        PI: '-9999',
+        Ro_Calc: '-9999',
+        Top_EL_MASL28: '-9999',
+        Upper_Core_Depth: '-9999',
+      }),
+    );
+    assert.deepEqual(
+      [samples[0].pi, samples[0].roCalc, samples[0].topElevationM, samples[0].topM],
+      [null, null, null, null],
+    );
+    assert.deepEqual(unknown, { PI: 1, Ro_Calc: 1, Top_EL_MASL28: 1, Upper_Core_Depth: 1 });
+  });
+
   test("the laboratory's rows left out, a second run kept, feet made metres, every decimal kept", () => {
     const { samples, standards, unknown } = sampleRows(
       file(
@@ -675,7 +755,7 @@ describe('the SQL', () => {
       sql,
       /"00\/11-23-030-27W4\/0","0999999","-116\.500000","54\.200000","812\.4","\{1\}","\{1234\.56\}","\{1\}"/,
     );
-    assert.match(sql, /values \('picks', '.*Point%20data\.zip', '2026-10-31', 1, 3\);/);
+    assert.match(sql, /values \('picks', '.*Point%20data\.zip', '2026-10-31', 1, 0\);/);
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 12345 > 471859200/);
     assert.match(sql, /\ncommit;\n/);
   });

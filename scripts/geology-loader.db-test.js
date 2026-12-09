@@ -33,6 +33,9 @@ const empty = () =>
     'truncate petro.formation_pick_wells, petro.formation_pick_names, petro.maturity_samples; delete from petro.geology_loads;',
   );
 
+// Emptied after only when this suite found it empty: a database it refused keeps its geology and
+// its loads (F-379-7-R1-01).
+let mine = false;
 before(() => {
   process.env[APPLIED_VARIABLE] = sql(APPLIED_QUERY);
   assert.equal(
@@ -42,8 +45,11 @@ before(() => {
     '0',
     'only on a database with no geology',
   );
+  mine = true;
 });
-after(empty);
+after(() => {
+  if (mine) empty();
+});
 
 const picks = {
   names: [
@@ -99,7 +105,11 @@ describe('the geology loader against a database', () => {
       sql('select tvd_m::text || kb_elevation_m::text from petro.formation_pick_wells'),
       '{3010.5,1234.56}812.45',
     );
-    assert.equal(sql("select skipped from petro.geology_loads where kind = 'picks'"), '2');
+    assert.equal(
+      sql("select skipped from petro.geology_loads where kind = 'picks'"),
+      '0',
+      'no line read could not be read: a load that has one is refused',
+    );
   });
 
   test('samples: every decimal of a measurement comes back as given', () => {
