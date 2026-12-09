@@ -31,6 +31,7 @@ export * from './frac';
 export * from './licenceHolders';
 export * from './prices';
 export * from './royalties';
+export * from './waterflood';
 export * from './geology';
 export * from './geologyGrid';
 export * from './mapSettings';
