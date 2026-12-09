@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wells far out: the shading only</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:2px solid #111111;outline-offset:2px}
+.glass{background:rgba(255,255,255,.72);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),0 0 0 1px rgba(17,17,17,.06),0 10px 30px -10px rgba(17,17,17,.16)}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #F7F7F7; color: #111111; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px; max-width: 860px">
+<h1 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Wells far out: the shading only, for approval</h1>
+<p style="margin: 0; color: #5E5E5E">Far out, with the shading on, no well is drawn: not even the wells not yet drilled, which today keep their mark at every zoom. Zoomed in, every well is drawn as now. Switch between the three views. Made-up wells on a made-up map; no real record.</p>
+</div>
+<div role="group" aria-label="View" style="display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #E5E5E5">
+<sc-for list="{{ views }}" as="v" hint-placeholder-count="3"><button aria-pressed="{{ v.on }}" onClick="{{ v.pick }}" style="{{ v.style }}">{{ v.name }}</button></sc-for>
+</div>
+</header>
+<main aria-label="Map, made-up wells" style="position: relative; height: 720px; overflow: hidden; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; background: #EEF0EA">
+<svg width="100%" height="100%" viewBox="0 0 1392 720" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0">
+<path d="M120 0 L180 720" stroke="#FFFFFF" stroke-width="3" fill="none"></path>
+<path d="M0 420 L1392 380" stroke="#FFFFFF" stroke-width="3" fill="none"></path>
+<ellipse cx="980" cy="160" rx="90" ry="34" fill="#BFD6E5"></ellipse>
+<ellipse cx="420" cy="300" rx="60" ry="18" fill="#BFD6E5"></ellipse>
+<ellipse cx="300" cy="560" rx="130" ry="80" fill="#DFE8D6"></ellipse>
+</svg>
+<div style="position: absolute; inset: 0">
+<sc-for list="{{ shade }}" as="s" hint-placeholder-count="40"><span aria-hidden="true" style="{{ s.style }}"></span></sc-for>
+<sc-for list="{{ marks }}" as="m" hint-placeholder-count="20"><span aria-hidden="true" style="{{ m.style }}">{{ m.text }}</span></sc-for>
+</div>
+<span style="position: absolute; left: 520px; top: 340px; font-size: 11px; letter-spacing: .12em; color: #5E5E5E; font-weight: 600">MADE-UP PROVINCE</span>
+<aside class="glass" aria-label="Legend" style="position: absolute; right: 12px; bottom: 12px; width: 300px; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+<strong style="font-size: 13px">Wells</strong>
+<span style="color: #5E5E5E; font-size: 12px">File of 15 Jan 2026 (made up)</span>
+<span style="font-size: 12px; color: #5E5E5E">{{ note }}</span>
+<span style="display: flex; align-items: center; gap: 8px; font-size: 12px"><span style="width: 18px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(17,17,17,.08), rgba(17,17,17,.35))"></span>Shading when zoomed out: stronger where wells are denser</span>
+</aside>
+<div class="glass" style="position: absolute; left: 12px; top: 12px; border-radius: 10px; padding: 8px 12px; font-weight: 600">{{ caption }}</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { view: 'asked' };
+}
+render() {
+const st = this.state;
+const rnd = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+const pts = Array.from({ length: 140 }, (_, i) => ({ x: 40 + rnd(i, 1) * 1310, y: 30 + rnd(i, 2) * 660, pending: rnd(i, 3) < 0.14, sym: ['●', '☼', '⊖', '⊙'][Math.floor(rnd(i, 4) * 4)] }));
+const near = st.view === 'near';
+const shade = near ? [] : pts.map((p) => ({ style: 'position: absolute; left: ' + (p.x - 7) + 'px; top: ' + (p.y - 7) + 'px; width: 14px; height: 14px; border-radius: 50%; background: rgba(17,17,17,.28); filter: blur(4px)' }));
+const shown = near ? pts : st.view === 'now' ? pts.filter((p) => p.pending) : [];
+const marks = shown.map((p) => ({ text: p.sym, style: 'position: absolute; left: ' + (p.x - 7) + 'px; top: ' + (p.y - 9) + 'px; font-size: 13px; line-height: 18px; color: #111111; text-shadow: 0 0 2px #FFFFFF, 0 0 2px #FFFFFF' }));
+const views = [['now', 'Far out, now'], ['asked', 'Far out, as asked'], ['near', 'Zoomed in']].map(([k, name]) => ({ name, on: st.view === k, pick: () => this.setState({ view: k }), style: 'border: 0; cursor: pointer; padding: 5px 12px; border-radius: 6px; ' + (st.view === k ? 'background: #111111; color: #FFFFFF' : 'background: transparent') }));
+const caption = { now: 'Far out, now: the shading, with the wells not yet drilled', asked: 'Far out, as asked: the shading only', near: 'Zoomed in: every well, as now' }[st.view];
+const note = st.view === 'now' ? 'Farther out the shading shows, with the surface holes of wells not yet drilled.' : 'Farther out only the shading shows.';
+return { views, shade, marks, caption, note };
+}
+}
+</script>
+</body>
+</html>
