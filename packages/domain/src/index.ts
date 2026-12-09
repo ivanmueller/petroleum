@@ -32,6 +32,7 @@ export * from './licenceHolders';
 export * from './prices';
 export * from './royalties';
 export * from './waterflood';
+export * from './waterfloodDecline';
 export * from './geology';
 export * from './geologyGrid';
 export * from './mapSettings';

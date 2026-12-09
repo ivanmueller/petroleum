@@ -148,7 +148,7 @@ export function waterfloodMonthOf(index: number): WaterfloodMonth {
 }
 
 /** An exact sum, refused when it would pass the range in which a Number is exact (F-523-1-D1-06). */
-function add(a: number, b: number): number {
+export function waterfloodExactSum(a: number, b: number): number {
   const sum = a + b;
   if (!Number.isSafeInteger(sum)) {
     throw new WaterfloodInputError('sums', null, 'a sum passes the exact integer range');
@@ -167,18 +167,24 @@ function validVolume(v: unknown): v is WaterfloodVolume {
 
 const isWell = (w: unknown): w is string => typeof w === 'string' && w !== '';
 
-interface Checked {
+/** The input once checked: months as counts (`waterfloodMonthIndex`), rows by well and month. */
+export interface WaterfloodChecked {
   months: number[];
   byWell: Map<string, { role: 'producer' | 'injector'; first: number; last: number }[]>;
   rows: Map<string, WaterfloodWellMonth>;
   excluded: { first: number; last: number; reason: string }[];
   firstInjection: number;
+  interventions: { well: string; month: number; kind: WaterfloodInterventionKind }[];
 }
 
-const key = (well: string, month: number) => `${String(month)} ${well}`;
+type Checked = WaterfloodChecked;
+
+/** The key of a well's month in `WaterfloodChecked.rows`. */
+export const waterfloodRowKey = (well: string, month: number) => `${String(month)} ${well}`;
+const key = waterfloodRowKey;
 
 /** Every check of the contract; throws `WaterfloodInputError` at the first refusal. */
-function check(input: WaterfloodInput): Checked {
+export function checkWaterfloodInput(input: WaterfloodInput): Checked {
   const firstInjection = waterfloodMonthIndex(input.firstInjection);
   if (firstInjection === null) {
     throw new WaterfloodInputError('firstInjection', null, 'not a month');
@@ -267,14 +273,15 @@ function check(input: WaterfloodInput): Checked {
     excluded.push({ first, last, reason: e.reason });
   });
 
+  const interventions: Checked['interventions'] = [];
   input.interventions.forEach((v, i) => {
     if (!isWell(v.well) || !byWell.has(v.well)) {
       throw new WaterfloodInputError('interventions', i, 'not a well of the group');
     }
-    if (waterfloodMonthIndex(v.month) === null) {
-      throw new WaterfloodInputError('interventions', i, 'not a month');
-    }
+    const month = waterfloodMonthIndex(v.month);
+    if (month === null) throw new WaterfloodInputError('interventions', i, 'not a month');
     if (!KINDS.includes(v.kind)) throw new WaterfloodInputError('interventions', i, 'not a kind');
+    interventions.push({ well: v.well, month, kind: v.kind });
   });
 
   let lo = Infinity;
@@ -287,7 +294,7 @@ function check(input: WaterfloodInput): Checked {
   }
   const months: number[] = [];
   for (let m = lo; m <= hi; m++) months.push(m);
-  return { months, byWell, rows, excluded, firstInjection };
+  return { months, byWell, rows, excluded, firstInjection, interventions };
 }
 
 /** A month's total over the wells expected to report it. */
@@ -378,7 +385,7 @@ const emptyCumulative = (): WaterfloodCumulative => ({
 function advance(c: WaterfloodCumulative, known: number, complete: boolean): WaterfloodCumulative {
   const incompleteMonths = c.incompleteMonths + (complete ? 0 : 1);
   return {
-    thousandths: add(c.thousandths, known),
+    thousandths: waterfloodExactSum(c.thousandths, known),
     incompleteMonths,
     complete: incompleteMonths === 0,
   };
@@ -393,7 +400,7 @@ const completeOrNull = (t: { thousandths: number; complete: boolean }) =>
  * spans changes nothing.
  */
 export function waterfloodSeries(input: WaterfloodInput): WaterfloodSeries {
-  const c = check(input);
+  const c = checkWaterfloodInput(input);
   const wellsSorted = [...c.byWell.keys()].sort();
   const group: WaterfloodGroupMonth[] = [];
   const wells: WaterfloodWellMonthResult[] = [];
@@ -439,7 +446,7 @@ export function waterfloodSeries(input: WaterfloodInput): WaterfloodSeries {
           t.unknownWells++;
           t.complete = false;
         } else {
-          t.thousandths = add(t.thousandths, v.thousandths);
+          t.thousandths = waterfloodExactSum(t.thousandths, v.thousandths);
         }
         after[p] = advance(before[p], v.thousandths ?? 0, v.thousandths !== null);
       }
@@ -461,7 +468,7 @@ export function waterfloodSeries(input: WaterfloodInput): WaterfloodSeries {
     ) as Record<Product, WaterfloodCumulative>;
     const cumLiquid =
       cumulative.oil.complete && cumulative.water.complete
-        ? add(cumulative.oil.thousandths, cumulative.water.thousandths)
+        ? waterfloodExactSum(cumulative.oil.thousandths, cumulative.water.thousandths)
         : null;
     group.push({
       month: waterfloodMonthOf(month),
