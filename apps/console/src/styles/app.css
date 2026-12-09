@@ -3254,3 +3254,49 @@ p {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* The Pipelines editor (F-515-2; the board "Pipelines: the old map's look"): its section heads,
+   a setting's name with its control at the row's end, and the statuses' ticks with their line. */
+.fly-section {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pipes-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pipes-setting select,
+.pipes-setting input {
+  height: 28px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 160px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.pipes-statuses {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pipes-statuses .num {
+  margin-left: auto;
+}
+
+/* In the editor the kinds stand at the panel's edge, as the board draws them, not in a tree. */
+.edit-layer .symbol-rows.in-tree.kinds {
+  margin: 0;
+  padding-left: 0;
+}

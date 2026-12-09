@@ -22,8 +22,9 @@ import type { Box } from '../wells/answer';
 import type { LayerHost } from '../wells/mapLayer';
 import type { PipelineLoad, PipelinesSource } from './answer';
 import { mergeSquares, type PipelineLine } from './lines';
+import type { PipelineColourBy, PipelineFilters } from './filters';
 import type { PipelineKind } from './kinds';
-import { drawPipelines, type PipelinesDisplay } from './mapLayer';
+import { drawPipelines, NO_PIPELINES_DISPLAY, type PipelinesDisplay } from './mapLayer';
 import { viewSquares } from './squares';
 
 export type PipelinesState =
@@ -55,15 +56,17 @@ export function usePipelines(
   on: boolean,
   hiddenKinds: readonly PipelineKind[] = NONE_HIDDEN,
   picked: number | null = null,
+  filters: PipelineFilters = NO_PIPELINES_DISPLAY.filters,
+  colourBy: PipelineColourBy = 'carries',
 ) {
   const [state, setState] = useState<PipelinesState>({ phase: on ? 'no-map' : 'off' });
   // What the lines are drawn with, read by every paint; and the paint of the view in force.
-  const display = useRef<PipelinesDisplay>({ hiddenKinds, picked });
+  const display = useRef<PipelinesDisplay>({ hiddenKinds, picked, filters, colourBy });
   const repaint = useRef<(() => void) | null>(null);
   useEffect(() => {
-    display.current = { hiddenKinds, picked };
+    display.current = { hiddenKinds, picked, filters, colourBy };
     repaint.current?.();
-  }, [hiddenKinds, picked]);
+  }, [hiddenKinds, picked, filters, colourBy]);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
     setAttempt((n) => n + 1);
