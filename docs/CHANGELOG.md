@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-09 — From `docs/items/F-523.md`, moved with F-523-2 (word for word), to keep the item under its size
+
+**Built (F-523-1):** `packages/domain/src/waterflood.ts` and its tests on made-up records: the contract (rows, each well's expected months as producer or injector, the first month of injection, excluded months, interventions), refused whole when broken; group and well totals and cumulatives in exact thousandths, a total marked complete only when every expected well is known; water cut, WOR, GOR and the surface ratio, null for an unknown term or a zero divisor. And `waterfloodDecline.ts`: the fixed group and the wells reported apart, exponential and hyperbolic fits of each month's average rate on 12, 24 and 36 months, baselines integrated over each month, oil above them (low, central, high) over summed months only, the lag, a descriptive correlation, and oil per m3 injected only when every injector is known.
+
 ## 2026-12-07 — From `docs/items/F-456.md`, moved with F-495 (word for word), to keep the item under its size
 
 **Data (the owner, 2026-12-04).** "I agree with what you said about data, we will use that route": made-up records for building and tests (a stand-in server answering in the contract's shape); real data in the deployed app, seen by the owner alone while owner-only holds, each layer marked "under review" until its section's audit is signed off; each layer's date and warnings shown.
