@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 
 import { FORMATIONS_LAYERS } from '../formations/mapLayer';
 import { LAND_SALES_DOTS, LAND_SALES_EDGE, LAND_SALES_FILL } from '../landSales/mapLayer';
-import { PIPELINES_LAYER } from '../pipelines/mapLayer';
+import { PIPELINES_LAYERS } from '../pipelines/mapLayer';
 import {
   HOVER_BOTTOM,
   HOVER_LINE,
@@ -44,7 +44,7 @@ export const MAP_LAYERS: Record<LayerKey, readonly string[]> = {
     HOVER_SURFACE,
     ...WELLS_LABEL_LAYERS,
   ],
-  pipes: [PIPELINES_LAYER],
+  pipes: PIPELINES_LAYERS,
   forms: FORMATIONS_LAYERS,
   sales: [LAND_SALES_FILL, LAND_SALES_EDGE, LAND_SALES_DOTS],
 };

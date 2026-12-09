@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { LAND_SALES_DOTS, LAND_SALES_FILL } from '../landSales/mapLayer';
 import { usePickParcel } from '../landSales/pick';
-import { PIPELINES_LAYER } from '../pipelines/mapLayer';
+import { PIPELINES_HIT } from '../pipelines/mapLayer';
 import { usePickSegment } from '../pipelines/pick';
 import { FakeHost } from '../pipelines/testHost';
 import { WELLS_LAYER } from '../wells/mapLayer';
@@ -22,9 +22,9 @@ const at = (id: unknown) => ({
 /** A map with a well's mark, a pipeline and a parcel all drawn at the click's point. */
 const crowded = () => {
   const host = new FakeHost();
-  for (const id of [WELLS_LAYER, PIPELINES_LAYER, LAND_SALES_FILL, LAND_SALES_DOTS])
+  for (const id of [WELLS_LAYER, PIPELINES_HIT, LAND_SALES_FILL, LAND_SALES_DOTS])
     host.gl.addLayer({ id });
-  for (const id of [WELLS_LAYER, PIPELINES_LAYER, LAND_SALES_FILL]) host.rendered.set(id, 1);
+  for (const id of [WELLS_LAYER, PIPELINES_HIT, LAND_SALES_FILL]) host.rendered.set(id, 1);
   // The well's mark found at the point names its well.
   const query = host.pick.queryRenderedFeatures.bind(host.pick);
   host.pick.queryRenderedFeatures = (p, o) =>
@@ -57,7 +57,7 @@ const picked = (order: readonly LayerKey[], host = crowded()) => {
     if (host.rendered.get(layer)) host.fire('click', layer, e);
   };
   fire(LAND_SALES_FILL, at('5001'));
-  fire(PIPELINES_LAYER, at(7));
+  fire(PIPELINES_HIT, at(7));
   fire(WELLS_LAYER, at('x'));
   return opened;
 };
@@ -65,6 +65,12 @@ const picked = (order: readonly LayerKey[], host = crowded()) => {
 describe('a click picks the topmost in the column (F-495-D1-01)', () => {
   it('in a new workspace’s order, the well', () => {
     expect(picked(['wells', 'pipes', 'forms', 'sales'])).toEqual(['wells']);
+  });
+
+  it('a line whose kind is switched off is not in the hit line: the parcel under it is picked (F-515)', () => {
+    const host = crowded();
+    host.rendered.set(PIPELINES_HIT, 0);
+    expect(picked(['pipes', 'sales', 'wells', 'forms'], host)).toEqual(['sales']);
   });
 
   it('with the land sales on top, the parcel; with the pipelines on top, the line', () => {

@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WELLS_LAYER } from '../wells/mapLayer';
-import { PIPELINES_LAYER } from './mapLayer';
+import { PIPELINES_HIT } from './mapLayer';
 import { segmentIdOf, usePickSegment } from './pick';
 import { FakeHost } from './testHost';
 
@@ -22,11 +22,11 @@ describe('picking a pipeline segment on the map (F-456-10)', () => {
     renderHook(() => {
       usePickSegment(host, onPick);
     });
-    host.fire('mouseenter', PIPELINES_LAYER, {});
+    host.fire('mouseenter', PIPELINES_HIT, {});
     expect(host.canvas.style.cursor).toBe('pointer');
-    host.fire('click', PIPELINES_LAYER, at(12));
+    host.fire('click', PIPELINES_HIT, at(12));
     expect(onPick).toHaveBeenCalledWith(12);
-    host.fire('mouseleave', PIPELINES_LAYER, {});
+    host.fire('mouseleave', PIPELINES_HIT, {});
     expect(host.canvas.style.cursor).toBe('');
   });
 
@@ -38,10 +38,10 @@ describe('picking a pipeline segment on the map (F-456-10)', () => {
     renderHook(() => {
       usePickSegment(host, onPick);
     });
-    host.fire('click', PIPELINES_LAYER, at(12));
+    host.fire('click', PIPELINES_HIT, at(12));
     expect(onPick).not.toHaveBeenCalled();
     host.rendered.set(WELLS_LAYER, 0);
-    host.fire('click', PIPELINES_LAYER, at(12));
+    host.fire('click', PIPELINES_HIT, at(12));
     expect(onPick).toHaveBeenCalledWith(12);
   });
 
@@ -63,11 +63,11 @@ describe('the pointer over the wells and the pipelines together (F-456-10-R1-02)
       usePickOnMap(host, vi.fn());
       usePickSegment(host, vi.fn());
     });
-    host.fire('mouseenter', PIPELINES_LAYER, {});
+    host.fire('mouseenter', PIPELINES_HIT, {});
     host.fire('mouseenter', WELLS_LAYER, {});
     host.fire('mouseleave', WELLS_LAYER, {});
     expect(host.canvas.style.cursor).toBe('pointer');
-    host.fire('mouseleave', PIPELINES_LAYER, {});
+    host.fire('mouseleave', PIPELINES_HIT, {});
     expect(host.canvas.style.cursor).toBe('');
   });
 });

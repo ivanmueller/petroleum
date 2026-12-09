@@ -75,7 +75,7 @@ export function SymbolSwitches({
 }
 
 /** A switch's box: ticked, part-ticked (Toggle all, some off) or empty. */
-function SymbolBox({ on, some }: { on: boolean; some: boolean }) {
+export function SymbolBox({ on, some }: { on: boolean; some: boolean }) {
   return (
     <span className={on || some ? 'symbol-box on' : 'symbol-box'} aria-hidden="true">
       {on && (

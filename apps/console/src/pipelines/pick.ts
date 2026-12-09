@@ -1,4 +1,5 @@
-// Picking a pipeline segment on the map (F-456-10): a click on a line names its segment's id to
+// Picking a pipeline segment on the map (F-456-10): a click on a line, or within about 4.5 px of
+// its middle (the unseen hit line, F-515), names its segment's id to
 // the workspace, which opens the segment's panel only for a line among those it holds. Which thing
 // a click picks first is kept through the redesign: the topmost, and the wells' marks are drawn
 // over the lines, so a click with a well's mark under it is the well's (wells/pick.ts) and does
@@ -9,7 +10,7 @@ import { useEffect, useRef } from 'react';
 import { setHover } from '../map/hover';
 import type { LayerEvent, LayerHost } from '../wells/mapLayer';
 import { wellUnder } from '../wells/pick';
-import { PIPELINES_LAYER } from './mapLayer';
+import { PIPELINES_HIT } from './mapLayer';
 
 /** The id of the first segment under the pointer, or null (anything but a positive integer). */
 export function segmentIdOf(e: LayerEvent): number | null {
@@ -19,8 +20,8 @@ export function segmentIdOf(e: LayerEvent): number | null {
 
 /** Whether a pipeline is drawn at the click's point (F-495-D1-01). */
 export function segmentUnder(host: LayerHost, e: LayerEvent): boolean {
-  if (!e.point || !host.gl.getLayer(PIPELINES_LAYER)) return false;
-  return host.pick.queryRenderedFeatures(e.point, { layers: [PIPELINES_LAYER] }).length > 0;
+  if (!e.point || !host.gl.getLayer(PIPELINES_HIT)) return false;
+  return host.pick.queryRenderedFeatures(e.point, { layers: [PIPELINES_HIT] }).length > 0;
 }
 
 /**
@@ -47,18 +48,18 @@ export function usePickSegment(
       if (id !== null) latest.current(id);
     };
     const enter = () => {
-      setHover(pick.getCanvas(), PIPELINES_LAYER, true);
+      setHover(pick.getCanvas(), PIPELINES_HIT, true);
     };
     const leave = () => {
-      setHover(pick.getCanvas(), PIPELINES_LAYER, false);
+      setHover(pick.getCanvas(), PIPELINES_HIT, false);
     };
-    pick.on('click', PIPELINES_LAYER, click);
-    pick.on('mouseenter', PIPELINES_LAYER, enter);
-    pick.on('mouseleave', PIPELINES_LAYER, leave);
+    pick.on('click', PIPELINES_HIT, click);
+    pick.on('mouseenter', PIPELINES_HIT, enter);
+    pick.on('mouseleave', PIPELINES_HIT, leave);
     return () => {
-      pick.off('click', PIPELINES_LAYER, click);
-      pick.off('mouseenter', PIPELINES_LAYER, enter);
-      pick.off('mouseleave', PIPELINES_LAYER, leave);
+      pick.off('click', PIPELINES_HIT, click);
+      pick.off('mouseenter', PIPELINES_HIT, enter);
+      pick.off('mouseleave', PIPELINES_HIT, leave);
       leave();
     };
   }, [host]);

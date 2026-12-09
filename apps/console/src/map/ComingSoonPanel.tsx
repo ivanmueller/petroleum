@@ -17,6 +17,8 @@ export interface PickedOther {
   kind: string;
   /** Its identifier: the licence and line, or the contract number. */
   title: string;
+  /** What the map's answer already gives of it, label and value (a segment's, F-515); none else. */
+  rows?: readonly (readonly [string, string])[];
   /** The dates of the answer it came from. */
   dates: string[];
   /** A warning that stays with it (a parcel placed by its land), or null. */
@@ -73,8 +75,21 @@ export function ComingSoonPanel({
       )}
       <div className="well-panel-body">
         {picked.note && <p className="small">{picked.note}</p>}
-        <p>Coming soon.</p>
-        <p className="quiet">Its panel is being designed.</p>
+        {picked.rows && picked.rows.length > 0 ? (
+          <dl className="well-facts">
+            {picked.rows.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <>
+            <p>Coming soon.</p>
+            <p className="quiet">Its panel is being designed.</p>
+          </>
+        )}
       </div>
     </section>
   );

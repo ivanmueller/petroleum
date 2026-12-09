@@ -8,7 +8,7 @@
 import { useEffect, useRef } from 'react';
 
 import { setHover } from '../map/hover';
-import { PIPELINES_LAYER } from '../pipelines/mapLayer';
+import { PIPELINES_HIT } from '../pipelines/mapLayer';
 import type { LayerEvent, LayerHost } from '../wells/mapLayer';
 import { wellUnder } from '../wells/pick';
 import { LAND_SALES_DOTS, LAND_SALES_FILL } from './mapLayer';
@@ -33,8 +33,8 @@ export function parcelUnder(host: LayerHost, e: LayerEvent): boolean {
 export function aboveUnder(host: LayerHost, e: LayerEvent): boolean {
   if (!e.point) return false;
   if (wellUnder(host, e)) return true;
-  if (!host.gl.getLayer(PIPELINES_LAYER)) return false;
-  return host.pick.queryRenderedFeatures(e.point, { layers: [PIPELINES_LAYER] }).length > 0;
+  if (!host.gl.getLayer(PIPELINES_HIT)) return false;
+  return host.pick.queryRenderedFeatures(e.point, { layers: [PIPELINES_HIT] }).length > 0;
 }
 
 export function usePickParcel(

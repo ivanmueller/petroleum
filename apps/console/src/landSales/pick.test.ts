@@ -4,7 +4,7 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { PIPELINES_LAYER } from '../pipelines/mapLayer';
+import { PIPELINES_HIT, PIPELINES_LAYER } from '../pipelines/mapLayer';
 import { FakeHost } from '../pipelines/testHost';
 import { WELLS_LAYER } from '../wells/mapLayer';
 import { LAND_SALES_DOTS, LAND_SALES_FILL } from './mapLayer';
@@ -40,7 +40,7 @@ describe('picking a land sale parcel on the map (F-456-11)', () => {
   it('a click with a well’s mark or a pipeline over it is theirs', () => {
     const host = new FakeHost();
     host.gl.addLayer({ id: WELLS_LAYER });
-    host.gl.addLayer({ id: PIPELINES_LAYER });
+    host.gl.addLayer({ id: PIPELINES_HIT });
     const onPick = vi.fn();
     renderHook(() => {
       usePickParcel(host, onPick);
@@ -48,12 +48,26 @@ describe('picking a land sale parcel on the map (F-456-11)', () => {
     host.rendered.set(WELLS_LAYER, 1);
     host.fire('click', LAND_SALES_FILL, at('5001'));
     host.rendered.set(WELLS_LAYER, 0);
-    host.rendered.set(PIPELINES_LAYER, 1);
+    host.rendered.set(PIPELINES_HIT, 1);
     host.fire('click', LAND_SALES_DOTS, at('5001'));
     expect(onPick).not.toHaveBeenCalled();
-    host.rendered.set(PIPELINES_LAYER, 0);
+    host.rendered.set(PIPELINES_HIT, 0);
     host.fire('click', LAND_SALES_FILL, at('5001'));
     expect(onPick).toHaveBeenCalledWith('5001');
+  });
+
+  it('near a line, off its drawn stroke but in its wider hit line, the click is the line’s (F-515)', () => {
+    const host = new FakeHost();
+    host.gl.addLayer({ id: PIPELINES_LAYER });
+    host.gl.addLayer({ id: PIPELINES_HIT });
+    const onPick = vi.fn();
+    renderHook(() => {
+      usePickParcel(host, onPick);
+    });
+    host.rendered.set(PIPELINES_LAYER, 0);
+    host.rendered.set(PIPELINES_HIT, 1);
+    host.fire('click', LAND_SALES_FILL, at('5001'));
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it('stops listening when the map goes', () => {

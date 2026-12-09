@@ -290,6 +290,20 @@ describe('removing a layer (F-496)', () => {
     });
   });
 
+  it('the pipelines’ kinds switched off: a change to save; gone with the layer, fresh when added back (F-515-D1-04)', () => {
+    let s = saveWorkspace(addLayer(initialWorkspaces(), 'pipes'));
+    expect(activeOf(s).pipesHiddenKinds).toEqual([]);
+    s = editLayers(s, () => ({ pipesHiddenKinds: ['gas', 'none'] }));
+    expect(activeOf(s)).toMatchObject({ pipesHiddenKinds: ['gas', 'none'], saved: false });
+    s = saveWorkspace(s);
+    // The same kinds again is no change.
+    expect(editLayers(s, () => ({ pipesHiddenKinds: ['gas', 'none'] }))).toBe(s);
+    s = removeLayers(s, ['pipes']);
+    expect(activeOf(s)).toMatchObject({ pipesOn: false, pipesHiddenKinds: [] });
+    s = addLayer(s, 'pipes');
+    expect(activeOf(s)).toMatchObject({ pipesOn: true, pipesHiddenKinds: [] });
+  });
+
   it('a layer not in the column changes nothing', () => {
     const s = addLayer(initialWorkspaces(), 'pipes');
     expect(removeLayers(s, ['sales'])).toBe(s);

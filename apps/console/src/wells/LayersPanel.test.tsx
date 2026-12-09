@@ -96,6 +96,8 @@ function Harness({
       on: false,
       onToggle: () => undefined,
       onRetry: () => undefined,
+      hiddenKinds: [],
+      onHiddenKinds: () => undefined,
     },
     landSales: {
       state: { phase: 'off' as const },
