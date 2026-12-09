@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { statusText } from './LayerParts';
+
 import {
   diameterOf,
   isPipelineKind,
@@ -64,5 +66,12 @@ describe('what a pipeline is drawn by (F-515)', () => {
     expect(sizeText(323.9)).toBe('323.9 mm (12-inch)');
     expect(sizeText(73)).toBe('73 mm (2½-inch)');
     expect(sizeText(300)).toBe('300 mm');
+  });
+
+  it('the panel gives a status as the legend classes it, with the file’s own word (F-515-1-R1-01)', () => {
+    expect(statusText('Operating')).toBe('Operating');
+    expect(statusText(null)).toBe('Status not given');
+    expect(statusText('  ')).toBe('Status not given');
+    expect(statusText('Shut In')).toBe('Status not given (the file says “Shut In”)');
   });
 });

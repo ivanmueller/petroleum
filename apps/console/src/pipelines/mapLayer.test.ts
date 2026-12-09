@@ -130,8 +130,31 @@ describe('the pipelines on the map (F-456-10; the old map’s look, F-515)', () 
     const host = new FakeHost();
     drawPipelines(host.gl, [line()]);
     const paint = host.layers.get(PIPELINES_HIT)?.paint as Record<string, unknown>;
-    expect(paint['line-width']).toBe(HIT_WIDTH);
     expect(paint['line-opacity']).toBe(0);
+    // At least 9 px, and as wide as the picked, bolder line at every zoom (F-515-1-R1-02).
+    const hit = paint['line-width'] as unknown[];
+    expect(hit[4]).toEqual([
+      'match',
+      ['get', 'size'],
+      0,
+      HIT_WIDTH,
+      1,
+      HIT_WIDTH,
+      2,
+      HIT_WIDTH,
+      HIT_WIDTH,
+    ]);
+    expect(hit[hit.length - 1]).toEqual([
+      'match',
+      ['get', 'size'],
+      0,
+      12.5,
+      1,
+      9.5,
+      2,
+      HIT_WIDTH,
+      HIT_WIDTH,
+    ]);
     expect(host.order).toEqual([...PIPELINES_LAYERS]);
   });
 

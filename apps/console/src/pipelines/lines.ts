@@ -6,6 +6,7 @@
 
 import { decodeParts, type PipelineLevel } from '@grain/domain';
 
+import type { Box } from '../wells/answer';
 import type { PipelineLoad, PipelineSquareAnswer } from './answer';
 import { diameterOf } from './kinds';
 
@@ -79,4 +80,39 @@ export function mergeSquares(answers: readonly PipelineSquareAnswer[]): {
     truncated: answers.some((a) => a.truncated),
     lines: first.load === null ? [] : lines,
   };
+}
+
+/** Whether a segment from a to b crosses or lies in the box (Liang–Barsky clipping). */
+function segmentMeets(a: [number, number], b: [number, number], box: Box): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const edges: [number, number][] = [
+    [-dx, a[0] - box.west],
+    [dx, box.east - a[0]],
+    [-dy, a[1] - box.south],
+    [dy, box.north - a[1]],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+      if (t0 > t1) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether any part of a line is in the box: what the legend and the column count (F-515-1-D1-03). */
+export function lineInBox(line: Pick<PipelineLine, 'parts'>, box: Box): boolean {
+  return line.parts.some((part) =>
+    part.some((p, i) => {
+      const next = part[i + 1];
+      return next !== undefined && segmentMeets(p, next, box);
+    }),
+  );
 }

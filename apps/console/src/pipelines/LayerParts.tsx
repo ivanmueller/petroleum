@@ -24,7 +24,7 @@ import {
   type PipelineKind,
   type PipelineStatusClass,
 } from './kinds';
-import type { PipelineLine } from './lines';
+import { lineInBox, type PipelineLine } from './lines';
 import type { PipelinesState } from './usePipelines';
 
 /** What the workspace hands the Layers panel for the Pipelines layer. */
@@ -45,7 +45,7 @@ export interface PipelinesLayer {
 export function segmentRows(line: PipelineLine): [string, string][] {
   const who = line.licensee?.name ?? line.licensee?.code ?? null;
   return [
-    ['Status', line.status ?? 'Status not given'],
+    ['Status', statusText(line.status)],
     [
       'Carries',
       line.substance === null || line.substance.trim() === '' ? 'Not stated' : line.substance,
@@ -53,6 +53,22 @@ export function segmentRows(line: PipelineLine): [string, string][] {
     ['Size', sizeText(line.diameterMm)],
     ['Licensee', who ?? 'Licensee not given'],
   ];
+}
+
+/**
+ * A status as the panel gives it: one of the five as the file words it; else "Status not given",
+ * the legend's class, with the file's own word after it when it gives one (F-515-1-R1-01).
+ */
+export function statusText(status: string | null): string {
+  if (statusClassOf(status) !== 'unknown') return status ?? '';
+  const word = status?.trim() ?? '';
+  return word === '' ? 'Status not given' : `Status not given (the file says “${word}”)`;
+}
+
+/** The lines of a ready view that lie in it, as the legend and the column count them. */
+export function linesInView(state: PipelinesState): PipelineLine[] | null {
+  if (state.phase !== 'ready' || state.load === null) return null;
+  return state.lines.filter((l) => lineInBox(l, state.view));
 }
 
 /** Each kind's count among these lines. */
@@ -243,7 +259,7 @@ export function PipelinesRow({
         <div className="parts-tree" role="group" aria-label="Parts of Pipelines">
           <span className="small quiet tree-caption">What it carries</span>
           <KindSwitches
-            lines={state.phase === 'ready' && state.load !== null ? state.lines : null}
+            lines={linesInView(state)}
             hidden={layer.hiddenKinds}
             onHidden={layer.onHiddenKinds}
             label="What the pipelines carry, in the column"
@@ -273,7 +289,7 @@ export function PipelinesLegend({ layer }: { layer: PipelinesLayer }) {
         </p>
       )}
       {state.phase === 'ready' && state.load !== null && (
-        <PipelinesKey lines={state.lines} hidden={layer.hiddenKinds} />
+        <PipelinesKey lines={linesInView(state) ?? []} hidden={layer.hiddenKinds} />
       )}
       {state.phase === 'ready' &&
         state.load !== null &&
@@ -304,7 +320,7 @@ function PipelinesKey({
   if (kinds.length === 0) return <p className="quiet">No pipeline of the kinds switched on.</p>;
   return (
     <>
-      <span className="small quiet">Loaded for this view</span>
+      <span className="small quiet">In view</span>
       <ul className="legend-rows" aria-label="What the pipelines carry">
         {kinds.map((k) => (
           <li key={k.key}>

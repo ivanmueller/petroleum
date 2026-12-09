@@ -18,6 +18,7 @@
 import type { PipelineLevel } from '@grain/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { Box } from '../wells/answer';
 import type { LayerHost } from '../wells/mapLayer';
 import type { PipelineLoad, PipelinesSource } from './answer';
 import { mergeSquares, type PipelineLine } from './lines';
@@ -38,7 +39,11 @@ export type PipelinesState =
       level: PipelineLevel;
       truncated: boolean;
       lines: PipelineLine[];
+      /** The view the lines were asked for: the legend and the column count the lines in it. */
+      view: Box;
     };
+
+const NO_BOX: Box = { west: 0, south: 0, east: 0, north: 0 };
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 
@@ -89,17 +94,15 @@ export function usePipelines(
       shown = [];
       paint();
       const bounds = host.gl.getBounds();
-      const squares = bounds
-        ? viewSquares(
-            {
-              west: bounds.getWest(),
-              south: bounds.getSouth(),
-              east: bounds.getEast(),
-              north: bounds.getNorth(),
-            },
-            host.gl.getZoom(),
-          )
-        : ({ kind: 'none' } as const);
+      const view: Box | null = bounds
+        ? {
+            west: bounds.getWest(),
+            south: bounds.getSouth(),
+            east: bounds.getEast(),
+            north: bounds.getNorth(),
+          }
+        : null;
+      const squares = view ? viewSquares(view, host.gl.getZoom()) : ({ kind: 'none' } as const);
       if (squares.kind !== 'squares') {
         setState({ phase: squares.kind === 'too-many' ? 'too-wide' : 'no-view' });
         return;
@@ -114,7 +117,7 @@ export function usePipelines(
             if (mine !== generation || c.signal.aborted) return;
             shown = merged.lines;
             paint();
-            setState({ phase: 'ready', ...merged });
+            setState({ phase: 'ready', ...merged, view: view ?? merged.load?.area ?? NO_BOX });
           },
           (error: unknown) => {
             if (mine !== generation || c.signal.aborted || isAbort(error)) return;

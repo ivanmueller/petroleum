@@ -121,7 +121,7 @@ describe('the Pipelines layer in the workspace (F-456-10)', () => {
     const group = screen.getByRole('heading', { name: 'Pipelines' }).parentElement;
     if (!group) throw new Error('no legend group');
     expect(within(group).getByText(date)).toBeVisible();
-    expect(within(group).getByText('Loaded for this view')).toBeVisible();
+    expect(within(group).getByText('In view')).toBeVisible();
     expect(within(group).getByRole('list', { name: 'What the pipelines carry' })).toBeVisible();
     expect(within(group).getByRole('list', { name: 'The pipelines’ statuses' })).toBeVisible();
     expect(fetchSpy).not.toHaveBeenCalled();

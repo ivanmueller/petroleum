@@ -48,23 +48,28 @@ export const PIPELINE_WIDTHS: readonly [
 ];
 /** How much wider the picked line is drawn. */
 export const PICKED_EXTRA = 2.5;
-/** The unseen line's width: about 4.5 px either side of a line's middle. */
+/**
+ * The unseen line's least width: about 4.5 px either side of a line's middle; wider with a wide
+ * line, so it covers the line, picked and bolder, at every zoom (F-515-1-R1-02).
+ */
 export const HIT_WIDTH = 9;
+export const HIT_WIDTH_BY = widthBy(PICKED_EXTRA, HIT_WIDTH);
 
-/** The width expression, `extra` pixels wider than the line. */
-export function widthBy(extra = 0): ExpressionSpecification {
+/** The width expression, `extra` pixels wider than the line and never under `least`. */
+export function widthBy(extra = 0, least = 0): ExpressionSpecification {
+  const w = (n: number) => Math.max(least, n + extra);
   const stops = PIPELINE_WIDTHS.flatMap(([zoom, [huge, large, middle, small]]) => [
     zoom,
     [
       'match',
       ['get', 'size'],
       0,
-      huge + extra,
+      w(huge),
       1,
-      large + extra,
+      w(large),
       2,
-      middle + extra,
-      small + extra,
+      w(middle),
+      w(small),
     ] as ExpressionSpecification,
   ]);
   return ['interpolate', ['exponential', 1.3], ['zoom'], ...stops] as ExpressionSpecification;
@@ -222,7 +227,7 @@ export function drawPipelines(
         type: 'line',
         source: PIPELINES_SOURCE,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': COLOUR, 'line-width': HIT_WIDTH, 'line-opacity': 0 },
+        paint: { 'line-color': COLOUR, 'line-width': HIT_WIDTH_BY, 'line-opacity': 0 },
       },
       before,
     );

@@ -2,7 +2,7 @@ import { encodeParts } from '@grain/domain';
 import { describe, expect, it } from 'vitest';
 
 import type { PipelineSquareAnswer, PipelineTuple } from './answer';
-import { mergeSquares, MixedLoads } from './lines';
+import { lineInBox, mergeSquares, MixedLoads } from './lines';
 import { MADE_UP_PIPELINE_LOAD } from './madeUp';
 
 const tuple = (id: number, parts: [number, number][][]): PipelineTuple => {
@@ -137,5 +137,46 @@ describe('the lines of a view (F-456-10)', () => {
 
   it('gives the level the view was asked at, which says when only larger lines are sent', () => {
     expect(mergeSquares([{ ...square([]), level: 'far' }]).level).toBe('far');
+  });
+
+  it('a line is in a view when any of its parts crosses it, not when only its square is (F-515-1-D1-03)', () => {
+    const box = { west: -114, south: 53, east: -113, north: 54 };
+    const across = {
+      parts: [
+        [
+          [-115, 53.5],
+          [-112, 53.5],
+        ],
+      ] as [number, number][][],
+    };
+    const inside = {
+      parts: [
+        [
+          [-113.6, 53.4],
+          [-113.5, 53.5],
+        ],
+      ] as [number, number][][],
+    };
+    const beside = {
+      parts: [
+        [
+          [-115, 52],
+          [-114.5, 52.5],
+        ],
+      ] as [number, number][][],
+    };
+    // Its box meets the view, the line does not.
+    const corner = {
+      parts: [
+        [
+          [-114.5, 53.6],
+          [-113.6, 54.5],
+        ],
+      ] as [number, number][][],
+    };
+    expect(lineInBox(across, box)).toBe(true);
+    expect(lineInBox(inside, box)).toBe(true);
+    expect(lineInBox(beside, box)).toBe(false);
+    expect(lineInBox(corner, box)).toBe(false);
   });
 });
