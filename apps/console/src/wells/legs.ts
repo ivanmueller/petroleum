@@ -8,6 +8,7 @@
 
 import type { WellRow } from './answer';
 import { labelFields, type LabelFields } from './labels';
+import { wellSymbol, type WellSymbol } from './symbol';
 
 export const MAX_PATH_VERTICES = 5_000;
 export const LEG_VERTEX_BUDGET = 400_000;
@@ -18,6 +19,8 @@ export interface LegProperties extends LabelFields {
   uwi: string;
   status: string;
   role: LegRole;
+  /** The well's symbol, on its surface and bottom holes (F-512): drawn there under Symbol. */
+  symbol?: WellSymbol;
 }
 
 export type LegFeature =
@@ -86,6 +89,7 @@ export function legFeatures(rows: readonly WellRow[], planned: boolean): LegsRes
     if (!validPoint(w.surface)) continue;
     const surface: [number, number] = [w.surface[0], w.surface[1]];
     const base = { uwi: w.uwi, status: w.statusClass };
+    const symbol = wellSymbol(w);
     // The label's fields only on what a label is drawn on: the lines and the surface hole.
     const named = { ...base, ...labelFields(w) };
     const path = usablePath(w.path);
@@ -106,7 +110,7 @@ export function legFeatures(rows: readonly WellRow[], planned: boolean): LegsRes
           features.push({
             type: 'Feature',
             geometry: { type: 'Point', coordinates: [w.bottom[0], w.bottom[1]] },
-            properties: { ...base, role: 'bottom' },
+            properties: { ...base, symbol, role: 'bottom' },
           });
       } else if (plannedEnd) {
         plannedDrawn += 1;
@@ -120,7 +124,7 @@ export function legFeatures(rows: readonly WellRow[], planned: boolean): LegsRes
     features.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: surface },
-      properties: { ...named, role: 'surface' },
+      properties: { ...named, symbol, role: 'surface' },
     });
   }
   return {

@@ -9,11 +9,13 @@ import {
   HOVER_SURFACE,
   LABELS_FROM,
   LEGS_BOTTOM,
+  LEGS_BOTTOM_SYMBOL,
   LEGS_LINE,
   LEGS_PLANNED,
   LEGS_LINE_LABELS,
   LEGS_SURFACE,
   LEGS_SURFACE_LABELS,
+  LEGS_SURFACE_SYMBOL,
   NONE_LIT,
   PICKED_LINE_LABELS,
   SHADE_LAYER,
@@ -58,6 +60,20 @@ const WELLS = [
   row('c'),
 ];
 const BASE = [LEGS_LINE, LEGS_PLANNED, LEGS_BOTTOM, LEGS_SURFACE];
+/** Every layer of the legs, in the order they are made (F-512: each symbol over its circle's). */
+const LEG_LAYERS = [
+  LEGS_LINE,
+  LEGS_PLANNED,
+  LEGS_BOTTOM,
+  LEGS_BOTTOM_SYMBOL,
+  LEGS_SURFACE,
+  LEGS_SURFACE_SYMBOL,
+];
+/** The surface holes by status and the bottom holes on: the circles' way, before F-512's symbols. */
+const BY_STATUS: Partial<WellsDisplay> = {
+  holesLook: { ...DEFAULT_HOLES_LOOK, colour: 'status' },
+  bottoms: true,
+};
 const LIT = [HOVER_LINE, HOVER_PLANNED, HOVER_BOTTOM, HOVER_SURFACE];
 const vis = (h: FakeHost, id: string) =>
   (h.layers.get(id)?.layout as Record<string, unknown> | undefined)?.visibility;
@@ -84,6 +100,7 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
       laterals: true,
       planned: true,
       shade: true,
+      ...BY_STATUS,
     });
     expect(vis(h, WELLS_LAYER)).toBe('none');
     for (const id of BASE) expect(vis(h, id)).toBe('visible');
@@ -111,6 +128,7 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
       laterals,
       planned: true,
       shade: true,
+      ...BY_STATUS,
     });
     const h = new FakeHost();
     // Laterals alone: lines and bottom holes, no surface hole drawn in either way.
@@ -151,9 +169,15 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
   it('every layer is made on the first draw, the dots first, the lit leg then the labels last (F-502-2c-D1-02)', () => {
     const h = new FakeHost();
     drawWells(h.gl, []);
-    expect(h.order).toEqual([SHADE_LAYER, WELLS_LAYER, ...BASE, ...LIT, ...WELLS_LABEL_LAYERS]);
+    expect(h.order).toEqual([
+      SHADE_LAYER,
+      WELLS_LAYER,
+      ...LEG_LAYERS,
+      ...LIT,
+      ...WELLS_LABEL_LAYERS,
+    ]);
     drawWells(h.gl, WELLS, null, { holes: true, laterals: true, planned: true, shade: true });
-    expect(h.order).toHaveLength(14);
+    expect(h.order).toHaveLength(16);
   });
 
   it('a change of way draws from the wells given, with no second layer or source', () => {
@@ -161,7 +185,7 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
     drawWells(h.gl, WELLS, null, { holes: true, laterals: true, planned: true, shade: true });
     drawWells(h.gl, WELLS, null, { holes: true, laterals: false, planned: true, shade: true });
     drawWells(h.gl, WELLS, null, { holes: true, laterals: true, planned: true, shade: true });
-    expect(h.order).toHaveLength(14);
+    expect(h.order).toHaveLength(16);
     expect(h.sources.size).toBe(3);
     expect(vis(h, WELLS_LAYER)).toBe('none');
   });
@@ -221,7 +245,7 @@ describe('the wells on the map, as dots or legs (F-475-3)', () => {
     h.restyle();
     expect(h.order).toEqual([]);
     drawWells(h.gl, WELLS, null, { holes: true, laterals: true, planned: true, shade: true });
-    expect(h.order).toHaveLength(14);
+    expect(h.order).toHaveLength(16);
     expect(roles(h)).toContain('path');
   });
 

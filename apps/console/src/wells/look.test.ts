@@ -114,7 +114,9 @@ describe('a look (F-502-2b)', () => {
     const status = new Set(Object.values(WELL_STATUS_COLOURS).map((c) => c.toLowerCase()));
     for (const s of Object.values(LAYER_SWATCHES))
       expect(status.has(s.colour.toLowerCase())).toBe(false);
+    // Black, the laterals' default, is no status colour either (F-512).
     expect(Object.values(LAYER_SWATCHES).map((s) => s.name)).toEqual([
+      'Black',
       'Blue',
       'Orange',
       'Magenta',
@@ -182,8 +184,8 @@ describe('the wells drawn with a look (F-502-2b)', () => {
     // Back to Status: the status match on every layer again.
     drawWells(h.gl, WELLS, null, {
       ...display,
-      holesLook: DEFAULT_HOLES_LOOK,
-      lateralsLook: DEFAULT_LATERALS_LOOK,
+      holesLook: STATUS,
+      lateralsLook: { ...DEFAULT_LATERALS_LOOK, colour: 'status' },
     });
     expect(Array.isArray(paint(h, LEGS_SURFACE)['circle-color'])).toBe(true);
     expect(Array.isArray(paint(h, LEGS_LINE)['line-color'])).toBe(true);
@@ -293,11 +295,13 @@ describe('the Symbol look (F-510-3b)', () => {
 
   it('is the surface holes’ default; a lateral cannot take it', () => {
     expect(DEFAULT_HOLES_LOOK.colour).toBe('symbol');
-    expect(DEFAULT_LATERALS_LOOK.colour).toBe('status');
+    // The laterals are one colour, Black, by default (F-512).
+    expect(DEFAULT_LATERALS_LOOK.colour).toBe('one');
+    expect(DEFAULT_LATERALS_LOOK.one).toBe('black');
     expect(HOLE_COLOURS).toContain('symbol');
     expect(LATERAL_COLOURS).not.toContain('symbol');
     const asked: Look = { ...DEFAULT_LATERALS_LOOK, colour: 'symbol' };
-    expect(clampLook(asked, LINE_WIDTHS, DEFAULT_LATERALS_LOOK).colour).toBe('status');
+    expect(clampLook(asked, LINE_WIDTHS, DEFAULT_LATERALS_LOOK).colour).toBe('one');
     expect(clampLook(asked, HOLE_SIZES, DEFAULT_HOLES_LOOK, HOLE_COLOURS).colour).toBe('symbol');
     // A symbol has its own size range; Status and One colour keep the section's (F-510-3b-D1-02).
     expect(sizeRange(DEFAULT_HOLES_LOOK, HOLE_SIZES)).toBe(SYMBOL_SIZES);
@@ -360,12 +364,14 @@ describe('the Symbol look (F-510-3b)', () => {
     // The picked well too: the map shows what the legend counts (F-510-3b-R1-01).
     drawWells(h.gl, FLUID, 'o', off);
     expect(props(h).map((p) => p.uwi)).toEqual(['g']);
-    // By Status, or with the laterals on, the switches do not apply.
+    // By Status the switches do not apply; with the laterals on they still do (F-512).
     const byStatus = { ...off, holesLook: STATUS };
     drawWells(h.gl, FLUID, null, byStatus);
     expect(props(h).map((p) => p.uwi)).toEqual(['o', 'g', 'u']);
     expect(hiddenNow(byStatus).size).toBe(0);
-    expect(hiddenNow({ ...off, laterals: true }).size).toBe(0);
+    expect([...hiddenNow({ ...off, laterals: true })]).toEqual(['oil', 'unclassified']);
+    // With the surface holes off too: their laterals stay off (F-512-R1-01).
+    expect([...hiddenNow({ ...off, holes: false })]).toEqual(['oil', 'unclassified']);
     // A switch redraws the wells; under Status it changes nothing drawn.
     expect(sameWays(BASE, off)).toBe(false);
     expect(sameWays({ ...BASE, holesLook: STATUS }, byStatus)).toBe(true);

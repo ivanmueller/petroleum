@@ -67,6 +67,14 @@ describe('the fifteen symbols (F-510-3b; the approved board)', () => {
     expect(pixel('oil', 'light', 1, 1)[3]).toBe(0);
   });
 
+  it('the grey inks of a bottom hole’s symbol: grey on each base map, told apart from the black and white (F-512)', () => {
+    expect(pixel('oil', 'greyLight', 9, 9)).toEqual(opaque(WELL_SYMBOL_INK.greyLight.ink));
+    expect(pixel('oil', 'greySatellite', 9, 9)).toEqual(opaque(WELL_SYMBOL_INK.greySatellite.ink));
+    expect(WELL_SYMBOL_INK.greyLight.ink).not.toBe(WELL_SYMBOL_INK.light.ink);
+    expect(WELL_SYMBOL_INK.greySatellite.ink).not.toBe(WELL_SYMBOL_INK.satellite.ink);
+    expect(symbolImageId('oil', 'greyLight')).toBe('well-symbol-oil-greyLight');
+  });
+
   it('a Location is an open ring: its centre is empty; a source’s ring has a centre', () => {
     expect(pixel('location', 'light', 9, 9)[3]).toBe(0);
     expect(pixel('location', 'light', 9 + 3.2, 9)).toEqual(opaque(WELL_SYMBOL_INK.light.ink));

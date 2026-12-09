@@ -20,10 +20,11 @@ import { FormationsLegend, FormationsRow, type FormationsLayer } from '../format
 import { LandSalesLegend, LandSalesRow, type LandSalesLayer } from '../landSales/LayerParts';
 import { PipelinesLegend, PipelinesRow, type PipelinesLayer } from '../pipelines/LayerParts';
 import { LAYER_SWATCHES, WELL_STATUS_COLOURS } from '../styles/tokens';
-import type { OilMonth, WellRow } from './answer';
-import { oilTotal, statusCounts, symbolCounts, topOperators } from './counts';
+import type { OilMonth } from './answer';
+import { oilTotal, statusCounts, topOperators } from './counts';
 import { EditLayer, type Page } from './EditLayer';
 import { FilterTree, type EditAt } from './FilterTree';
+import { PartsTree, type PartKey } from './PartsTree';
 import { LayerEye, LegendIcon, SidebarIcon } from './LayerEye';
 import { LayerMenu, PopMenu } from './LayerMenu';
 import type { LimitFilter } from '../formations/limit';
@@ -37,10 +38,11 @@ import {
   type WellFilter,
 } from './filters';
 import { count, day, month, unit } from './format';
-import { StatusMark, SymbolMark, wellsDate } from './legendParts';
-import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, oneColour } from './look';
-import { DETAIL_GONE, type LegsSummary, type WellsDisplay } from './mapLayer';
-import { WELL_SYMBOLS, type WellSymbol } from './symbol';
+import { StatusMark, wellsDate } from './legendParts';
+import { DEFAULT_HOLES_LOOK, DEFAULT_LATERALS_LOOK, lineOneColour } from './look';
+import { DETAIL_GONE, type Backdrop, type LegsSummary, type WellsDisplay } from './mapLayer';
+import { SymbolSwitches } from './SymbolSwitches';
+import type { WellSymbol } from './symbol';
 import type { WellsState } from './useWells';
 
 export { menuPlace } from './LayerMenu';
@@ -68,11 +70,14 @@ function Legend({
   onHiddenSymbols,
   legs,
   zoom = null,
+  backdrop = 'light',
 }: {
   display: WellsDisplay;
   onHiddenSymbols: (hidden: readonly WellSymbol[]) => void;
   /** What the legs came to when drawn (F-475-3), or null. */
   legs: LegsSummary | null;
+  /** The base map: Black laterals are keyed white on Satellite, as drawn (F-512-BOT-01). */
+  backdrop?: Backdrop;
   /**
    * The map's zoom, or null when not known: the laterals are keyed only above the zoom where they
    * are drawn (F-502-2b-R1-01).
@@ -94,12 +99,11 @@ function Legend({
   // status are facts, shown whatever the colours.
   const holesLook = display.holesLook ?? DEFAULT_HOLES_LOOK;
   const lateralsLook = display.lateralsLook ?? DEFAULT_LATERALS_LOOK;
-  // The surface holes as symbols (F-510-3b): only while the laterals are off; with them on, each
-  // surface hole is its leg's dot, coloured by status.
-  const holesBySymbol = display.holes && !display.laterals && holesLook.colour === 'symbol';
-  const holesByStatus =
-    display.holes &&
-    (holesLook.colour === 'status' || (holesLook.colour === 'symbol' && display.laterals));
+  // The surface holes as symbols (F-510-3b), the laterals on or off (F-512).
+  // The symbols' switches stay in the legend while anything of the wells is drawn: a symbol switched
+  // off keeps its laterals off with the surface holes hidden (F-512-R1-01).
+  const holesBySymbol = (display.holes || display.laterals) && holesLook.colour === 'symbol';
+  const holesByStatus = display.holes && holesLook.colour === 'status';
   // The laterals are drawn only above DETAIL_GONE: below it they are not keyed (F-502-2b-R1-01).
   const lateralsDrawn = display.laterals && (zoom === null || zoom > DETAIL_GONE);
   const lateralsByStatus = lateralsDrawn && lateralsLook.colour === 'status';
@@ -109,10 +113,21 @@ function Legend({
       ? [{ name: 'Surface holes', swatch: LAYER_SWATCHES[holesLook.one] }]
       : []),
     ...(lateralsDrawn && lateralsLook.colour === 'one'
-      ? [{ name: 'Laterals', swatch: LAYER_SWATCHES[lateralsLook.one] }]
+      ? [
+          {
+            name: 'Laterals',
+            swatch: {
+              name:
+                lineOneColour(lateralsLook, backdrop) === LAYER_SWATCHES[lateralsLook.one].colour
+                  ? LAYER_SWATCHES[lateralsLook.one].name
+                  : `${LAYER_SWATCHES[lateralsLook.one].name}, white on Satellite`,
+              colour: lineOneColour(lateralsLook, backdrop) ?? '',
+            },
+          },
+        ]
       : []),
   ];
-  const plannedColour = oneColour(lateralsLook);
+  const plannedColour = lineOneColour(lateralsLook, backdrop);
   return (
     <>
       <div className="legend-group">
@@ -185,12 +200,39 @@ function Legend({
           <p className="small quiet">Status colours: the laterals.</p>
         )}
         {state.phase === 'ready' && holesBySymbol && (
-          <SymbolRows
-            wells={state.wells}
-            hidden={display.hiddenSymbols ?? []}
-            onHidden={onHiddenSymbols}
-          />
+          <>
+            <SymbolSwitches
+              wells={state.wells}
+              hidden={display.hiddenSymbols ?? []}
+              onHidden={onHiddenSymbols}
+              label="Wells by symbol, in view"
+            />
+            <p className="small quiet">
+              A row switches its wells off and on. Not classified: a well whose fluid, use or state
+              the AER&rsquo;s fields do not establish; never drawn as another.
+            </p>
+          </>
         )}
+        {state.phase === 'ready' &&
+          holesBySymbol &&
+          (lateralsByStatus ||
+            (display.laterals && display.planned && legs && legs.planned > 0)) && (
+            // The laterals' own key beside the symbols (F-512-D1-06): their status colours, names
+            // alone (a well counted may have no line), and the planned line.
+            <ul className="legend-rows" aria-label="Laterals">
+              {lateralsByStatus &&
+                ST37_STATUS_CLASSES.map((s) => (
+                  <li key={s}>
+                    <StatusMark status={s} />
+                    <span>{ST37_STATUS_LABELS[s]}</span>
+                    <span />
+                  </li>
+                ))}
+              {display.laterals && display.planned && legs && legs.planned > 0 && (
+                <PlannedRow colour={plannedColour} n={legs.planned} />
+              )}
+            </ul>
+          )}
         {state.phase === 'ready' && !holesBySymbol && (
           <ul className="legend-rows" aria-label="Wells by status, in view">
             {statusCounts(state.wells).map(({ status, count: n }) => (
@@ -201,15 +243,7 @@ function Legend({
               </li>
             ))}
             {display.laterals && display.planned && legs && legs.planned > 0 && (
-              <li>
-                <span
-                  className="planned-swatch"
-                  aria-hidden="true"
-                  style={plannedColour ? { borderTopColor: plannedColour } : undefined}
-                />
-                <span>Planned line</span>
-                <span className="num quiet">{count(legs.planned)}</span>
-              </li>
+              <PlannedRow colour={plannedColour} n={legs.planned} />
             )}
           </ul>
         )}
@@ -226,86 +260,18 @@ function Legend({
   );
 }
 
-/**
- * The symbols' key (F-510-3b; the board's): "Toggle all", then each symbol with its switch and its
- * count of the wells in view. A row switched off draws none of its wells and says Off.
- */
-function SymbolRows({
-  wells,
-  hidden,
-  onHidden,
-}: {
-  wells: readonly WellRow[];
-  hidden: readonly WellSymbol[];
-  onHidden: (hidden: readonly WellSymbol[]) => void;
-}) {
-  const counts = symbolCounts(wells);
-  const off = new Set(hidden);
-  const shown = WELL_SYMBOLS.reduce((n, s) => n + (off.has(s.id) ? 0 : (counts.get(s.id) ?? 0)), 0);
-  const allOn = off.size === 0;
+/** The planned line's key, in the laterals' one colour where they have one, with its count. */
+function PlannedRow({ colour, n }: { colour: string | null; n: number }) {
   return (
-    <>
-      <div className="symbol-rows" role="group" aria-label="Wells by symbol, in view">
-        <button
-          type="button"
-          className="symbol-row symbol-all"
-          aria-pressed={allOn ? 'true' : off.size === WELL_SYMBOLS.length ? 'false' : 'mixed'}
-          onClick={() => {
-            onHidden(allOn ? WELL_SYMBOLS.map((s) => s.id) : []);
-          }}
-        >
-          <SymbolBox on={allOn} some={!allOn && off.size < WELL_SYMBOLS.length} />
-          <span>Toggle all</span>
-          <span className="num quiet">{count(shown)}</span>
-        </button>
-        {WELL_SYMBOLS.map((s) => {
-          const on = !off.has(s.id);
-          return (
-            <button
-              key={s.id}
-              type="button"
-              className={on ? 'symbol-row' : 'symbol-row off'}
-              aria-pressed={on}
-              onClick={() => {
-                onHidden(on ? [...hidden, s.id] : hidden.filter((h) => h !== s.id));
-              }}
-            >
-              <SymbolBox on={on} some={false} />
-              <SymbolMark symbol={s.id} />
-              <span>{s.label}</span>
-              <span className="num quiet">{on ? count(counts.get(s.id) ?? 0) : 'Off'}</span>
-            </button>
-          );
-        })}
-      </div>
-      <p className="small quiet">
-        A row switches its wells off and on. Not classified: a well whose fluid, use or state the
-        AER&rsquo;s fields do not establish; never drawn as another.
-      </p>
-    </>
-  );
-}
-
-/** A switch's box: ticked, part-ticked (Toggle all, some off) or empty. */
-function SymbolBox({ on, some }: { on: boolean; some: boolean }) {
-  return (
-    <span className={on || some ? 'symbol-box on' : 'symbol-box'} aria-hidden="true">
-      {on && (
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor">
-          <path
-            d="M1.8 5.2 4 7.4 8.2 2.6"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      )}
-      {some && (
-        <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor">
-          <path d="M2 5H8" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      )}
-    </span>
+    <li>
+      <span
+        className="planned-swatch"
+        aria-hidden="true"
+        style={colour ? { borderTopColor: colour } : undefined}
+      />
+      <span>Planned line</span>
+      <span className="num quiet">{count(n)}</span>
+    </li>
   );
 }
 
@@ -389,7 +355,10 @@ const statusSwatch = `conic-gradient(${ST37_STATUS_CLASSES.map((s, i) => {
   return `${WELL_STATUS_COLOURS[s]} ${String(i * step)}% ${String((i + 1) * step)}%`;
 }).join(', ')})`;
 
-/** The Wells layer's row: the fold of its filters, its name and date, its menu, its eye. */
+/** The Wells layer's parts open at first (F-512). */
+const PARTS_OPEN: ReadonlySet<PartKey> = new Set<PartKey>(['holes', 'laterals']);
+
+/** The Wells layer's row: the fold of its parts and filters, its name, its menu, its eye. */
 function WellsRow({
   state,
   on,
@@ -424,7 +393,7 @@ function WellsRow({
         type="button"
         className="ib tree-fold"
         aria-expanded={unfolded}
-        aria-label={unfolded ? 'Fold the filters of Wells' : 'Show the filters of Wells'}
+        aria-label={unfolded ? 'Fold Wells' : 'Unfold Wells'}
         onClick={onFold}
       >
         <svg
@@ -576,6 +545,10 @@ export function LayersColumn({
   // it gives the focus back to. This page's memory, each let go when another workspace takes over.
   const [wellsUnfolded, setWellsUnfolded] = useState(false);
   const [unfolded, setUnfolded] = useState<ReadonlySet<FilterKind>>(new Set());
+  // The Wells layer's parts unfolded (F-512): both, as the board draws them.
+  const [partsOpen, setPartsOpen] = useState<ReadonlySet<PartKey>>(PARTS_OPEN);
+  // The wells the switches count: the legend's own (F-512).
+  const { legendState: counted } = useShown(state, filters, limit, today);
   const [selected, setSelected] = useState<SelPath | null>(null);
   const [editPage, setEditPage] = useState<Page>('layer');
   const [editTurn, setEditTurn] = useState(0);
@@ -585,6 +558,7 @@ export function LayersColumn({
   useEffect(() => {
     setWellsUnfolded(false);
     setUnfolded(new Set());
+    setPartsOpen(PARTS_OPEN);
     setSelected(null);
   }, [workspaceId]);
   // A click anywhere but on the column's rows, the editor or a menu lets the selection go (the
@@ -820,6 +794,21 @@ export function LayersColumn({
                         foldButton={foldButton}
                       />
                       {wellsUnfolded && (
+                        <PartsTree
+                          display={display}
+                          onDisplay={onDisplay}
+                          wells={counted.phase === 'ready' ? counted.wells : null}
+                          open={partsOpen}
+                          onFold={(part) => {
+                            setPartsOpen((was) => {
+                              const next = new Set(was);
+                              if (!next.delete(part)) next.add(part);
+                              return next;
+                            });
+                          }}
+                        />
+                      )}
+                      {wellsUnfolded && (
                         <FilterTree
                           state={state}
                           filters={filters}
@@ -966,6 +955,7 @@ export function MapLegend({
   onHiddenSymbols,
   legs,
   zoom = null,
+  backdrop = 'light',
 }: {
   legendOpen: boolean;
   onLegend: (open: boolean) => void;
@@ -978,6 +968,8 @@ export function MapLegend({
   legs: LegsSummary | null;
   /** The map's zoom after its last move, or null (F-502-2b-R1-01). */
   zoom?: number | null;
+  /** The base map under the wells (F-512-BOT-01). */
+  backdrop?: Backdrop;
   state: WellsState;
   madeUp: boolean;
   oilMonth: OilMonth | undefined;
@@ -1042,6 +1034,7 @@ export function MapLegend({
               onHiddenSymbols={onHiddenSymbols}
               legs={legs}
               zoom={zoom}
+              backdrop={backdrop}
             />
             <FormationsLegend layer={formations} />
             <LandSalesLegend layer={landSales} />

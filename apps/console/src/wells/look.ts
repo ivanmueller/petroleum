@@ -1,7 +1,7 @@
 // A drawn section's look (F-502-2b; the layer editor's board): what it is coloured by, its size or
 // line width, and its opacity. A setting of the layer, kept with the workspace in this page's memory.
 
-import { LAYER_SWATCHES, type SwatchKey } from '../styles/tokens';
+import { LAYER_SWATCHES, WELL_SYMBOL_INK, type SwatchKey } from '../styles/tokens';
 
 /**
  * Symbol: each surface hole the industry's symbol for its fluid and state (F-510-3b), the surface
@@ -65,8 +65,8 @@ export const OPACITY_MIN = 10;
 export const OPACITY_STEP = 5;
 
 /**
- * The defaults: the surface holes as symbols (the owner, 2026-12-08, F-510-3), the laterals by
- * status; Auto; fully opaque.
+ * The defaults: the surface holes as symbols (the owner, 2026-12-08, F-510-3), the laterals in one
+ * colour, Black (the owner, 2026-12-08, F-512); Auto; fully opaque.
  */
 export const DEFAULT_HOLES_LOOK: Look = {
   colour: 'symbol',
@@ -77,8 +77,8 @@ export const DEFAULT_HOLES_LOOK: Look = {
   label: 'none',
 };
 export const DEFAULT_LATERALS_LOOK: Look = {
-  colour: 'status',
-  one: 'blue',
+  colour: 'one',
+  one: 'black',
   size: 2,
   auto: true,
   opacity: 100,
@@ -94,7 +94,7 @@ const finite = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallba
 
 /**
  * The one way a look is made from the controls: the size a whole number within its range, the
- * opacity within 10 to 100 on steps of 5, the swatch one of the seven, the colour one the section
+ * opacity within 10 to 100 on steps of 5, the swatch one of the eight, the colour one the section
  * may take (`colours`). A number that is not one, or a swatch, a label or a colour not among them,
  * takes the default's value, so no value outside can reach the map.
  */
@@ -127,3 +127,31 @@ export const sameLook = (a: Look, b: Look): boolean =>
 /** The swatch's colour when the look is One colour, else null (by status). */
 export const oneColour = (look: Look): string | null =>
   look.colour === 'one' ? LAYER_SWATCHES[look.one].colour : null;
+
+/**
+ * The laterals' one colour as drawn on a base map, or null (by status): Black is white on Satellite,
+ * as the symbols' ink (the owner, 2026-12-08, F-512). The map and the legend both take it from here,
+ * so the key never differs from the lines (F-512-BOT-01).
+ */
+export const lineOneColour = (look: Look, backdrop: 'light' | 'satellite'): string | null =>
+  look.colour === 'one' && look.one === 'black' && backdrop === 'satellite'
+    ? WELL_SYMBOL_INK.satellite.ink
+    : oneColour(look);
+
+/**
+ * How a bottom hole is drawn (F-512; the board "Wells: surface holes, laterals and bottom holes"):
+ * a dot in the laterals' colour, the default; its well's symbol smaller; or its well's symbol in grey.
+ */
+export type BottomsLook = 'dot' | 'small' | 'grey';
+
+export const BOTTOMS_LOOKS: readonly { key: BottomsLook; name: string }[] = [
+  { key: 'dot', name: 'Dot' },
+  { key: 'small', name: 'Small symbol' },
+  { key: 'grey', name: 'Grey symbol' },
+];
+
+export const DEFAULT_BOTTOMS_LOOK: BottomsLook = 'dot';
+
+/** A bottom hole's look, a value that is not one taking the default's. */
+export const bottomsLookOf = (v: unknown): BottomsLook =>
+  BOTTOMS_LOOKS.some((b) => b.key === v) ? (v as BottomsLook) : DEFAULT_BOTTOMS_LOOK;

@@ -153,6 +153,24 @@ describe('the open workspaces', () => {
     expect(activeOf(addWorkspace(off)).wellsHiddenSymbols).toEqual([]);
   });
 
+  it('the bottom holes are off, as a dot, in a new workspace; kept with the workspace, a change unsaved (F-512)', () => {
+    const s = saveWorkspace(initialWorkspaces());
+    expect(activeOf(s)).toMatchObject({ wellsBottoms: false, wellsBottomsLook: 'dot' });
+    const on = editLayers(s, () => ({ wellsBottoms: true, wellsBottomsLook: 'grey' }));
+    expect(activeOf(on)).toMatchObject({
+      wellsBottoms: true,
+      wellsBottomsLook: 'grey',
+      saved: false,
+    });
+    const same = saveWorkspace(on);
+    expect(editLayers(same, () => ({ wellsBottomsLook: 'grey' }))).toBe(same);
+    expect(activeOf(editLayers(same, () => ({ wellsBottomsLook: 'small' }))).saved).toBe(false);
+    expect(activeOf(addWorkspace(on))).toMatchObject({
+      wellsBottoms: false,
+      wellsBottomsLook: 'dot',
+    });
+  });
+
   it('the shading when zoomed out is on in a new workspace, kept with its workspace, a change unsaved (F-475-4)', () => {
     let s = saveWorkspace(addWorkspace(saveWorkspace(initialWorkspaces())));
     expect(activeOf(s)).toMatchObject({ wellsShade: true, saved: true });
