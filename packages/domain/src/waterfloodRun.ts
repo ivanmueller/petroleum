@@ -422,7 +422,14 @@ interface WellPlan {
   breaks: { first: number; last: number; reason: string }[];
   /** Month → role, for every expected month on or after the analysis start. */
   expected: Map<number, Role>;
+  /** Starts, restarts after a break and the switch: each required in the facts from the lookback. */
   events: { month: number; kind: 'new_well' | 'reactivated' | 'converted_to_injector' }[];
+  /**
+   * A producing row after one or more rows that report no production (shut in, or status unknown),
+   * with no break between: a possible reactivation, for the owner to confirm (F-523-2-R1-01). Listed
+   * in the facts it is a reactivation; not listed, the well stays as it is.
+   */
+  returns: number[];
   /** Months expected with no row, on or after the analysis start. */
   gaps: { first: number; last: number }[];
 }
@@ -526,7 +533,19 @@ function planWell(
     if (switched && after === firstInjector.month) continue;
     events.push({ month: after, kind: 'reactivated' });
   }
-  return { well, rows: sorted, roles, breaks: own_breaks, expected, events, gaps };
+  const returns: number[] = [];
+  sorted.forEach((r, i) => {
+    const before = sorted[i - 1];
+    if (
+      r.state === 'producing_reported' &&
+      before?.month === r.month - 1 &&
+      roles.get(before.month) === 'producer' &&
+      (before.state === 'shutin_reported' || before.state === 'zero_in_export_status_unknown')
+    ) {
+      returns.push(r.month);
+    }
+  });
+  return { well, rows: sorted, roles, breaks: own_breaks, expected, events, returns, gaps };
 }
 
 function spansOf(p: WellPlan): WaterfloodSpan[] {
@@ -666,6 +685,15 @@ export function prepareWaterfloodRun(
       'the injection group injects no water in that month',
     );
   }
+  // A comparison group is described as having no injection: an injecting row in it refuses (F-523-2-R1-05).
+  for (const r of rows) {
+    if (r.membership !== injMembership && r.state === 'injecting_reported') {
+      throw new WaterfloodRunError(
+        `months file, line ${String(r.line)}`,
+        'an injecting row in a group other than the injection group',
+      );
+    }
+  }
   const from = fi - INTERVENTION_LOOKBACK;
   facts.interventions.forEach((v, i) => {
     const w = `facts file, interventions[${String(i)}]`;
@@ -677,9 +705,10 @@ export function prepareWaterfloodRun(
         throw new WaterfloodRunError(w, 'a month with no row');
       return;
     }
-    if (!p.events.some((e) => e.kind === v.kind && e.month === m)) {
-      throw new WaterfloodRunError(w, 'the rows show no such event in that month');
-    }
+    const shown =
+      p.events.some((e) => e.kind === v.kind && e.month === m) ||
+      (v.kind === 'reactivated' && p.returns.includes(m));
+    if (!shown) throw new WaterfloodRunError(w, 'the rows show no such event in that month');
   });
   for (const p of plans.values()) {
     for (const e of p.events) {
@@ -838,6 +867,7 @@ export function draftWaterfloodFacts(
   for (const r of rows) byWell.set(r.well, [...(byWell.get(r.well) ?? []), r]);
   const breaks: unknown[] = [];
   const candidates: unknown[] = [];
+  const returns: unknown[] = [];
   const stateAt = (list: WaterfloodRunRow[], m: number) =>
     list.find((r) => r.month === m)?.state ?? null;
   const lookback = firstInj === null ? -Infinity : firstInj - INTERVENTION_LOOKBACK;
@@ -880,6 +910,15 @@ export function draftWaterfloodFacts(
       if (e.month < lookback) continue;
       candidates.push({ well, month: waterfloodMonthOf(e.month), kind: e.kind });
     }
+    for (const m of p.returns) {
+      if (m < lookback) continue;
+      returns.push({
+        well,
+        month: waterfloodMonthOf(m),
+        kind: 'reactivated',
+        rowBefore: stateAt(sorted, m - 1),
+      });
+    }
   }
   // A label from the membership's first part where that gives letters and digits, unique ignoring case.
   const used = new Set<string>();
@@ -895,7 +934,7 @@ export function draftWaterfloodFacts(
   const injLabel = Object.entries(membershipLabels).find(([, m]) => m === injMembership)?.[0] ?? '';
   return {
     draft: true,
-    note: 'A draft from the rows alone. Confirm every value, delete what is wrong, set draft to false. Breaks: months a well is not expected to report. Interventions: the starts, restarts and switches to injection from the lookback (36 months before the first injection), each required; a restart after a break you delete is not one.',
+    note: 'A draft from the rows alone. Confirm every value, delete what is wrong, set draft to false. Breaks: months a well is not expected to report. Interventions: the starts, restarts and switches to injection from the lookback (36 months before the first injection), each required; a restart after a break you delete is not one. returnsToConfirm: producing again after shut-in or status-unknown months, from the lookback; the run ignores this list: move each one that is a reactivation into interventions, which keeps that well out of the baseline group.',
     firstInjection: firstInj === null ? null : waterfloodMonthOf(firstInj),
     analysisStart: firstInj === null ? null : waterfloodMonthOf(firstInj - 48),
     provisional: [waterfloodMonthOf(end)],
@@ -904,6 +943,7 @@ export function draftWaterfloodFacts(
     injectionGroup: injLabel,
     breaks,
     interventions: candidates,
+    returnsToConfirm: returns,
   };
 }
 
@@ -911,6 +951,12 @@ export function draftWaterfloodFacts(
 // The files written
 
 const csvCell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+/**
+ * Text from an input file, made inert for a spreadsheet: a leading `=`, `+`, `-`, `@`, tab or
+ * carriage return would be read as a formula, so a `'` goes before it (F-523-2-R1-03). Only for
+ * text cells; numbers are written by `num` and `thousandthsText` and keep their sign.
+ */
+export const textCell = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 const csvText = (header: string[], rows: string[][]) =>
   [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
 
@@ -918,6 +964,27 @@ const PRODUCTS = ['oil', 'gas', 'water', 'injectedWater'] as const;
 const yes = (b: boolean) => (b ? 'yes' : 'no');
 const estimateNames = (b: WaterfloodBaselineResult) =>
   b.estimates.map((e) => `w${String(e.window)}_${e.model === 'exponential' ? 'exp' : 'hyp'}`);
+
+const GROUP_MONTHS_HEADER: string[] = [
+  'month',
+  'wells_expected',
+  'provisional',
+  'excluded',
+  'from_first_injection',
+  ...PRODUCTS.flatMap((x) => [
+    `${x}_total`,
+    `${x}_expected_wells`,
+    `${x}_unknown_wells`,
+    `${x}_complete`,
+    `${x}_cumulative`,
+    `${x}_cumulative_complete`,
+  ]),
+  'water_cut',
+  'water_oil_ratio',
+  'gas_oil_ratio',
+  'surface_injection_withdrawal_ratio',
+  'cumulative_surface_injection_withdrawal_ratio',
+];
 
 /** Every file of a run but the manifest, by name. Same inputs, same bytes. */
 export function waterfloodRunFiles(
@@ -934,40 +1001,23 @@ export function waterfloodRunFiles(
     files.set(
       `${g.label}_group_months.csv`,
       csvText(
-        [
-          'month',
-          'wells_expected',
-          'provisional',
-          'excluded',
-          'from_first_injection',
-          ...PRODUCTS.flatMap((x) => [
-            `${x}_total`,
-            `${x}_expected_wells`,
-            `${x}_unknown_wells`,
-            `${x}_complete`,
-            `${x}_cumulative`,
-            `${x}_cumulative_complete`,
-          ]),
-          'water_cut',
-          'water_oil_ratio',
-          'gas_oil_ratio',
-          'surface_injection_withdrawal_ratio',
-          'cumulative_surface_injection_withdrawal_ratio',
-        ],
+        GROUP_MONTHS_HEADER,
         calendar.map((m) => {
           const gm = byMonth.get(waterfloodMonthOf(m));
-          if (!gm) {
+          // A month with no well expected, inside the group's series or outside it, is written as
+          // such, every other cell empty, never as a total of zero (F-523-2-R1-04).
+          if (!gm || PRODUCTS.every((x) => gm.totals[x].expectedWells === 0)) {
             return [
               waterfloodMonthOf(m),
               'no',
-              ...Array<string>(4 + PRODUCTS.length * 6 + 5).fill(''),
+              ...Array<string>(GROUP_MONTHS_HEADER.length - 2).fill(''),
             ];
           }
           return [
             gm.month,
             'yes',
             yes(gm.provisional),
-            gm.excluded ?? '',
+            textCell(gm.excluded ?? ''),
             yes(gm.fromFirstInjection),
             ...PRODUCTS.flatMap((x) => [
               thousandthsText(gm.totals[x].thousandths),
@@ -1011,7 +1061,7 @@ export function waterfloodRunFiles(
             a.well === b.well ? (a.month < b.month ? -1 : 1) : a.well < b.well ? -1 : 1,
           )
           .map((w) => [
-            w.well,
+            textCell(w.well),
             w.month,
             w.role,
             yes(w.provisional),
@@ -1058,7 +1108,7 @@ export function waterfloodRunFiles(
             .map((f) => [
               String(e.window),
               e.model,
-              f.well,
+              textCell(f.well),
               num(f.qi),
               num(f.declinePerYear),
               f.b === null ? '' : num(f.b),
@@ -1213,13 +1263,13 @@ function comparability(p: WaterfloodRunPrepared, results: WaterfloodRunResult[],
       ).length;
       out.push([
         g.label,
-        well,
-        info?.Well_Name ?? '',
-        info?.Final_Drill_Date ?? '',
-        info?.Final_Total_Depth ?? '',
-        info?.Max_True_Vertical_Depth ?? '',
-        info?.Licence_Status ?? '',
-        info?.dist_m ?? '',
+        textCell(well),
+        textCell(info?.Well_Name ?? ''),
+        textCell(info?.Final_Drill_Date ?? ''),
+        textCell(info?.Final_Total_Depth ?? ''),
+        textCell(info?.Max_True_Vertical_Depth ?? ''),
+        textCell(info?.Licence_Status ?? ''),
+        textCell(info?.dist_m ?? ''),
         waterfloodMonthOf(plan.rows[0]?.month ?? 0),
         String(before.filter((w) => (w.volumes.oil?.thousandths ?? 0) > 0).length),
         lastBefore ? thousandthsText(lastBefore.cumulative.oil.thousandths) : '',
@@ -1323,6 +1373,20 @@ function report(p: WaterfloodRunPrepared, results: WaterfloodRunResult[]): strin
     );
   }
   L.push('');
+  const lookback = (waterfloodMonthIndex(f.firstInjection) ?? 0) - INTERVENTION_LOOKBACK;
+  const returns = [...p.plans.values()].flatMap((plan) =>
+    plan.returns
+      .filter((m) => m >= lookback)
+      .map((m) => {
+        const listed = f.interventions.some(
+          (v) =>
+            v.well === plan.well && v.kind === 'reactivated' && waterfloodMonthIndex(v.month) === m,
+        );
+        return `- ${plan.well}, ${waterfloodMonthOf(m)}: ${listed ? 'listed as a reactivation' : 'not listed: kept as it is'}`;
+      }),
+  );
+  L.push('## Producing again after shut-in or status-unknown months, from the lookback', '');
+  L.push(...(returns.length > 0 ? returns : ['- none']), '');
   for (const { group: g, baseline } of results) {
     L.push(`## Group ${g.label}`, '');
     if (!g.injection)

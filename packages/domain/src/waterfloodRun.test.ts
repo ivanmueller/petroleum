@@ -641,6 +641,107 @@ describe('the run', () => {
   });
 });
 
+describe('the full review’s findings (F-523-2-R1)', () => {
+  const shutBeforeInjection = (rows: Row[]) =>
+    rows.map((r) =>
+      r.uwi === 'P1' && r.month === '2020-12'
+        ? {
+            uwi: 'P1',
+            month: '2020-12',
+            state: 'shutin_reported',
+            membership: 'X_group',
+            role_st37: 'producer',
+          }
+        : r,
+    );
+
+  it('lets the owner list a return from shut-in as a reactivation, which keeps the well out of the baseline (F-523-2-R1-01)', () => {
+    const f = field(shutBeforeInjection);
+    const kept = prepareWaterfloodRun(f.months, f.wells, facts());
+    expect(kept.plans.get('P1')?.returns).toEqual([2021 * 12]);
+    expect(runWaterflood(kept)[0]?.baseline.group).toContain('P1');
+    expect(waterfloodRunFiles(kept, runWaterflood(kept)).get('report.md')).toContain(
+      '- P1, 2021-01: not listed: kept as it is',
+    );
+    const listed = prepareWaterfloodRun(
+      f.months,
+      f.wells,
+      facts({
+        interventions: [
+          { well: 'I1', month: '2021-01', kind: 'converted_to_injector' },
+          { well: 'P1', month: '2021-01', kind: 'reactivated' },
+        ],
+      }),
+    );
+    const [x] = runWaterflood(listed);
+    expect(x?.baseline.group).not.toContain('P1');
+    expect(x?.baseline.outside.find((o) => o.well === 'P1')?.reason).toBe(
+      'intervention_from_lookback',
+    );
+    expect(draftWaterfloodFacts(f.months, f.wells).returnsToConfirm).toEqual([
+      { well: 'P1', month: '2021-01', kind: 'reactivated', rowBefore: 'shutin_reported' },
+    ]);
+  });
+
+  it('makes text from the inputs inert in a spreadsheet, numbers keeping their sign (F-523-2-R1-03)', () => {
+    const f = field();
+    const wells = f.wells.replace(
+      'P1,X_group,producer,NAME',
+      'P1,X_group,producer,"=HYPERLINK(""x"")"',
+    );
+    const p = prepareWaterfloodRun(
+      f.months,
+      wells,
+      facts({ excluded: [{ first: '2019-02', last: '2019-02', reason: '+cmd' }] }),
+    );
+    const files = waterfloodRunFiles(p, runWaterflood(p));
+    expect(files.get('comparability.csv')).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(files.get('X_group_months.csv')).toContain(",'+cmd,");
+    expect(files.get('X_incremental.csv')).toMatch(/,-\d/);
+  });
+
+  it('writes a month with no well expected as such, inside the series or before it, every line as long as the header (F-523-2-R1-04)', () => {
+    const f = field((rows) =>
+      rows.filter(
+        (r) => !(r.uwi === 'Q1' && (r.month === '2019-04' || (r.month ?? '') < '2018-06')),
+      ),
+    );
+    const p = prepareWaterfloodRun(
+      f.months,
+      f.wells,
+      facts({
+        breaks: [{ well: 'Q1', first: '2019-04', last: '2019-04', reason: 'suspended' }],
+        interventions: [
+          { well: 'I1', month: '2021-01', kind: 'converted_to_injector' },
+          { well: 'Q1', month: '2018-06', kind: 'new_well' },
+          { well: 'Q1', month: '2019-05', kind: 'reactivated' },
+        ],
+      }),
+    );
+    const files = waterfloodRunFiles(p, runWaterflood(p));
+    for (const [name, text] of files) {
+      if (!name.endsWith('.csv')) continue;
+      const [header, ...lines] = text.trim().split('\n');
+      const width = (header ?? '').split(',').length;
+      for (const l of lines) expect(l.split(',').length, name).toBe(width);
+    }
+    const y = (files.get('Y_group_months.csv') ?? '').split('\n');
+    expect(y.find((l) => l.startsWith('2019-04,'))).toMatch(/^2019-04,no,,+$/);
+    expect(y.find((l) => l.startsWith('2018-01,'))).toMatch(/^2018-01,no,,+$/);
+  });
+
+  it('refuses an injecting row in a group other than the injection group (F-523-2-R1-05)', () => {
+    const f = field((rows) => [
+      ...rows.filter((r) => !(r.uwi === 'Q1' && r.month === '2022-06')),
+      { ...injecting('Q1', '2022-06'), membership: 'Y_other', role_st37: 'producer' },
+    ]);
+    refused(
+      () => prepareWaterfloodRun(f.months, f.wells, facts()),
+      /an injecting row in a group other than the injection group/,
+    );
+  });
+});
+
 describe('the draft facts file', () => {
   it('proposes every gap as a break and every start, restart and switch from the lookback, marked to confirm', () => {
     const f = field((rows) =>

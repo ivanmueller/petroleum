@@ -18,7 +18,7 @@
 // into a staging folder beside the output folder, then renamed into place. Messages name the file,
 // line and column, never a value; the console shows counts and paths only.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   existsSync,
@@ -27,6 +27,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { register } from 'node:module';
@@ -61,27 +62,30 @@ export function isInside(inner, outer, windows = WINDOWS) {
   return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
 }
 
-/** The Git work tree a path is in, or null. */
-function gitTree(p) {
-  let dir = p;
+/**
+ * Whether a path is inside a Git work tree: asked of Git from the path's folder (its own when it is
+ * a folder), the nearest that exists. Only Git's own "not a git repository" counts as outside;
+ * any other failure refuses, so a check that could not run never passes (F-523-2-R1-02).
+ */
+function inGitTree(p) {
+  let dir = existsSync(p) && !statSync(p).isDirectory() ? dirname(p) : p;
   while (!existsSync(dir)) dir = dirname(dir);
-  try {
-    const top = execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    return top === '' ? null : realpathSync(top);
-  } catch {
-    return null;
-  }
+  const r = spawnSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], {
+    encoding: 'utf8',
+    // Git's own words, whatever the computer's language.
+    env: { ...process.env, LC_ALL: 'C', LANGUAGE: 'C' },
+  });
+  if (r.status === 0 && r.stdout.trim() === 'true') return true;
+  if (r.status !== 0 && /not a git repository/i.test(r.stderr ?? '')) return false;
+  if (r.status === 0 && r.stdout.trim() === 'false') return true; // inside a .git folder
+  throw new Refused('could not check with Git whether a path is inside a Git work tree');
 }
 
 /** Refuses a path inside the repository or any Git work tree. */
 export function refuseInRepository(p, what, repo = REPO) {
   const real = realPathOf(p);
   if (isInside(real, repo)) throw new Refused(`${what}: inside the repository`);
-  const tree = gitTree(real);
-  if (tree !== null) throw new Refused(`${what}: inside a Git work tree`);
+  if (inGitTree(real)) throw new Refused(`${what}: inside a Git work tree`);
   return real;
 }
 
