@@ -102,7 +102,9 @@ function Legend({
   // The surface holes as symbols (F-510-3b), the laterals on or off (F-512).
   // The symbols' switches stay in the legend while anything of the wells is drawn: a symbol switched
   // off keeps its laterals off with the surface holes hidden (F-512-R1-01).
-  const holesBySymbol = (display.holes || display.laterals) && holesLook.colour === 'symbol';
+  // And while the shading is on, which they filter too (F-514-D1-01).
+  const holesBySymbol =
+    (display.holes || display.laterals || display.shade) && holesLook.colour === 'symbol';
   const holesByStatus = display.holes && holesLook.colour === 'status';
   // The laterals are drawn only above DETAIL_GONE: below it they are not keyed (F-502-2b-R1-01).
   const lateralsDrawn = display.laterals && (zoom === null || zoom > DETAIL_GONE);
@@ -167,7 +169,7 @@ function Legend({
           <p className="small quiet">
             {display.holes
               ? display.shade
-                ? 'Laterals show when zoomed in; farther out the shading shows, with the surface holes of wells not yet drilled.'
+                ? 'Laterals show when zoomed in; farther out only the shading shows.'
                 : 'Laterals show when zoomed in; farther out only the surface holes show.'
               : display.shade
                 ? 'Laterals show when zoomed in; farther out only the shading shows.'

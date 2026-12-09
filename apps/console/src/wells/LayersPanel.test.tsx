@@ -907,7 +907,11 @@ describe('how the wells are drawn (F-475-3)', () => {
     expect(screen.getByRole('list', { name: 'Shading' })).toBeVisible();
     expect(screen.getByText(/stronger where wells are denser/)).toBeVisible();
     expect(screen.getByText(/shading is drawn from the wells loaded/)).toBeVisible();
-    expect(screen.getByText(/farther out the shading shows/)).toBeVisible();
+    // Far out only the shading, the wells not yet drilled included (F-514).
+    expect(
+      screen.getByText('Laterals show when zoomed in; farther out only the shading shows.'),
+    ).toBeVisible();
+    expect(screen.queryByText(/not yet drilled/)).toBeNull();
     unmount();
     render(
       <Harness
@@ -1383,6 +1387,8 @@ describe('the Symbol look in the legend and the editor (F-510-3b)', () => {
     // (F-512-R1-01).
     expect(legend({ ...on, holes: false })).toMatchObject({ switches: true, status: false });
     expect(legend({ ...on, holes: false, laterals: false }).switches).toBe(false);
+    // With the shading on, they stay too: they filter it (F-514-D1-01).
+    expect(legend({ ...on, holes: false, laterals: false, shade: true }).switches).toBe(true);
   });
 
   it('the editor draws the surface holes by Symbol by default; the laterals are not offered it', async () => {

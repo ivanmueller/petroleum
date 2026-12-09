@@ -184,9 +184,17 @@ describe('the Land sales layer in the workspace (F-456-11)', () => {
     await switchOn();
     clickParcel('999999');
     expect(document.getElementById('other-panel-title')).toBeNull();
+    // A well's mark over the parcel, zoomed in where it is drawn (far out only the shading is,
+    // F-514).
+    host.current.zoom = 9;
     host.current.rendered.set(WELLS_LAYER, 1);
     clickParcel(exact.id, LAND_SALES_FILL);
     expect(document.getElementById('other-panel-title')).toBeNull();
+    // Far out under the shading the same well is not drawn, so the parcel takes the click.
+    host.current.zoom = 5;
+    clickParcel(exact.id, LAND_SALES_FILL);
+    expect(screen.getByRole('region', { name: exact.contractNo })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
     host.current.rendered.set(WELLS_LAYER, 0);
     clickParcel(exact.id, LAND_SALES_FILL);
     expect(screen.getByRole('region', { name: exact.contractNo })).toBeVisible();

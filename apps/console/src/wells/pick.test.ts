@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DETAIL_GONE,
   HOVER_BOTTOM,
   HOVER_LINE,
   HOVER_PLANNED,
@@ -29,9 +30,12 @@ function fakeHost() {
   const layers = new Set<string>(WELLS_HIT_LAYERS);
   for (const l of [HOVER_LINE, HOVER_PLANNED, HOVER_BOTTOM, HOVER_SURFACE]) layers.add(l);
   const asked: string[][] = [];
+  /** The map's zoom: above the zoom where the legs begin, unless a test moves it. */
+  const view = { zoom: 10 };
   const host = {
     isStyled: () => true,
     gl: {
+      getZoom: () => view.zoom,
       getLayer: (id: string) => (layers.has(id) ? {} : undefined),
       setFilter: (id: string, f: unknown) => {
         filters.set(id, f);
@@ -56,7 +60,7 @@ function fakeHost() {
   const fire = (type: string, layer: string, e: LayerEvent = {}) => {
     listeners.get(`${type}:${layer}`)?.(e);
   };
-  return { host, listeners, canvas, drawn, filters, layers, asked, fire };
+  return { host, listeners, canvas, drawn, filters, layers, asked, fire, view };
 }
 
 const at = (originalEvent?: object): LayerEvent => ({
@@ -85,6 +89,17 @@ describe('picking a well on the map (F-456-8, F-475-3)', () => {
     expect(wellAt(host, at())).toBe('dot-well');
     drawn.clear();
     expect(wellAt(host, at())).toBeNull();
+  });
+
+  it('a lateral is no hit up to the zoom where the legs begin, itself included, picked or not (F-514-D1-03)', () => {
+    const { host, drawn, view } = fakeHost();
+    drawn.set(LEGS_LINE, ['line-well']);
+    view.zoom = DETAIL_GONE;
+    expect(wellAt(host, at())).toBeNull();
+    expect(wellUnder(host, at())).toBe(false);
+    view.zoom = DETAIL_GONE + 0.01;
+    expect(wellAt(host, at())).toBe('line-well');
+    expect(wellUnder(host, at())).toBe(true);
   });
 
   it('a layer that is not drawn is never asked, and the lit layers are never a hit', () => {
