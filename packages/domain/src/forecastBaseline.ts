@@ -16,7 +16,9 @@
  *   uncertainty; the label says so. With fewer than two blocks of residuals an estimate has no noise.
  * - **Water** is the oil of each path times its window's water-oil ratio, ln(WOR) fitted as a
  *   straight line in time over the window's complete months; none when any window has fewer than
- *   `MIN_USABLE_MONTHS` such months.
+ *   `MIN_USABLE_MONTHS` such months. A known zero is an observation, never left out (F-534-BOT-01):
+ *   a window whose complete months all have zero water forecasts zero water; a window with both
+ *   zero and positive water months has no straight line in ln(WOR), so water is not forecast.
  * - **Quantiles** are the 10th, 50th and 90th percentiles of the paths (`q10` is the low value; in
  *   the industry's exceedance terms it is the P90). A cumulative's quantiles come from each path's
  *   own sum, never from the monthly bands (F-534-D1-06).
@@ -111,15 +113,23 @@ export interface ForecastBaselineResult {
   outside: { well: string; reason: ForecastOutsideReason }[];
   estimates: (WaterfloodBaselineResult['estimates'][number] & {
     residualMonths: number;
-    /** ln(WOR) = a + b × (months from the anchor); null when the window has too few months. */
-    wor: { a: number; b: number; months: number } | null;
+    /**
+     * ln(WOR) = a + b × (months from the anchor); `zero` when every complete month had zero water;
+     * null when water is not forecast from the window.
+     */
+    wor:
+      | { kind: 'trend'; a: number; b: number; months: number }
+      | { kind: 'zero'; months: number }
+      | null;
   })[];
   /** Months between the cutoff and the calendar's start: forecast, not scored (M2 needs them). */
   lead: ForecastMonthBand[];
   months: ForecastMonthBand[];
   /** From the calendar's start, for each horizon the calendar reaches. */
   cumulative: { horizon: number; oil: ForecastBand; water: ForecastBand | null }[];
-  water: { basis: WaterfloodWellMonth['waterBasis'] } | { unavailable: 'too_few_water_months' };
+  water:
+    | { basis: WaterfloodWellMonth['waterBasis'] }
+    | { unavailable: 'too_few_water_months' | 'zero_and_positive_water' };
 }
 
 /** The baseline refused whole, naming a fixed reason, never a value. */
@@ -271,9 +281,11 @@ export function forecastBaseline(input: ForecastBaselineInput): ForecastBaseline
   const oilPaths: number[][] = [];
   const waterPaths: number[][] = [];
 
-  const estimates = fits.map((e) => {
+  const mixedWater: boolean[] = [];
+  const estimates: ForecastBaselineResult['estimates'] = fits.map((e) => {
     const residuals: number[] = [];
     const worPoints: [number, number][] = [];
+    let zeroWater = 0;
     for (let m = anchor - e.window; m < anchor; m++) {
       const k = known.get(m);
       if (!k) continue;
@@ -281,10 +293,17 @@ export function forecastBaseline(input: ForecastBaselineInput): ForecastBaseline
       if (k.oil > 0 && fitted > 0) residuals.push(Math.log(k.oil / fitted));
       if (k.oil > 0 && k.water !== null && k.water > 0)
         worPoints.push([m - anchor, Math.log(k.water / k.oil)]);
+      else if (k.oil > 0 && k.water === 0) zeroWater++;
     }
     const mean = residuals.length ? residuals.reduce((s, r) => s + r, 0) / residuals.length : 0;
     const centred = residuals.map((r) => r - mean);
-    const wor = line(worPoints, MIN_USABLE_MONTHS);
+    const trend = zeroWater === 0 ? line(worPoints, MIN_USABLE_MONTHS) : null;
+    const wor: ForecastBaselineResult['estimates'][number]['wor'] = trend
+      ? { kind: 'trend', ...trend }
+      : zeroWater >= MIN_USABLE_MONTHS && worPoints.length === 0
+        ? { kind: 'zero', months: zeroWater }
+        : null;
+    mixedWater.push(zeroWater > 0 && worPoints.length > 0);
     const base = Array.from({ length: span }, (_, i) =>
       waterfloodEstimateVolume(e, anchor, first + i),
     );
@@ -303,7 +322,11 @@ export function forecastBaseline(input: ForecastBaselineInput): ForecastBaseline
       const oil = base.map((v, i) => v * Math.exp(path[i] ?? 0));
       oilPaths.push(oil);
       waterPaths.push(
-        wor ? oil.map((v, i) => v * Math.exp(wor.a + wor.b * (first + i - anchor))) : [],
+        wor === null
+          ? []
+          : wor.kind === 'zero'
+            ? oil.map(() => 0)
+            : oil.map((v, i) => v * Math.exp(wor.a + wor.b * (first + i - anchor))),
       );
     }
     return { ...e, residualMonths: residuals.length, wor };
@@ -361,6 +384,10 @@ export function forecastBaseline(input: ForecastBaselineInput): ForecastBaseline
     cumulative,
     water: waterOk
       ? { basis: c.rows.values().next().value?.waterBasis ?? 'including_load_water' }
-      : { unavailable: 'too_few_water_months' },
+      : {
+          unavailable: mixedWater.some(Boolean)
+            ? 'zero_and_positive_water'
+            : 'too_few_water_months',
+        },
   };
 }

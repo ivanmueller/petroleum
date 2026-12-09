@@ -165,6 +165,31 @@ describe('forecastBaseline (M1)', () => {
     expect(r.cumulative[0]?.water).toBeNull();
   });
 
+  it('forecasts zero water from a history of known zero water (F-534-BOT-01)', () => {
+    const r = forecastBaseline(
+      input({
+        rows: [...wellRows('A', 40, 0.3, 0, () => 0), ...wellRows('B', 20, 0.5, 0, () => 0)],
+      }),
+    );
+    expect(r.water).toEqual({ basis: 'including_load_water' });
+    expect(r.months[0]?.water).toEqual({ q10: 0, q50: 0, q90: 0 });
+    expect(r.months[0]?.waterCut).toEqual({ q10: 0, q50: 0, q90: 0 });
+    expect(r.estimates.every((e) => e.wor?.kind === 'zero')).toBe(true);
+  });
+
+  it('does not fit positive months alone when known zero months sit among them (F-534-BOT-01)', () => {
+    const r = forecastBaseline(
+      input({
+        rows: [
+          ...wellRows('A', 40, 0.3, 0, (m) => (m % 2 === 0 ? 0 : 0.3)),
+          ...wellRows('B', 20, 0.5, 0, (m) => (m % 2 === 0 ? 0 : 0.3)),
+        ],
+      }),
+    );
+    expect(r.water).toEqual({ unavailable: 'zero_and_positive_water' });
+    expect(r.months[0]?.water).toBeNull();
+  });
+
   it('refuses a row or a role after the cutoff, and a calendar at or before it', () => {
     const late: WaterfloodWellMonth = {
       ...at(input().rows, 0),

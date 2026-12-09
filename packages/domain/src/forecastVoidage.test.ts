@@ -157,6 +157,14 @@ describe('forecastVoidage (M2)', () => {
     expect(v.fillUp).toEqual({ status: 'unavailable', reasons: ['history_incomplete'] });
   });
 
+  it('says when the deficit rests on provisional history (F-534-BOT-02)', () => {
+    expect(forecastVoidage(input()).historyProvisionalMonths).toBe(0);
+    const rows = history.map((x) => (x.month === '2019-12' ? { ...x, provisional: true } : x));
+    const v = forecastVoidage(input({ rows }));
+    expect(v.historyProvisionalMonths).toBe(1);
+    expect(v.fillUp).toEqual({ status: 'month', month: '2020-04' });
+  });
+
   it('reads the gas-oil ratio from the last 12 months of history when asked', () => {
     const v = forecastVoidage(input({ gas: { kind: 'recent_history' } }));
     expect(v.gasOilRatio).toEqual({ value: 30, from: 'recent_history' });

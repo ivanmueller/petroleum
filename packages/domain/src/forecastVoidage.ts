@@ -53,6 +53,8 @@ import {
 export const FORECAST_M2_VERSION = 'M2 voidage fill-up constraint with a stated response, v1';
 export const FORECAST_M2_LABEL =
   'M1 plus a stated response range from the fill-up month; the response bands are added to M1’s, not a joint distribution';
+export const PROVISIONAL_HISTORY_LABEL =
+  'Preliminary: the history behind this deficit and fill-up month includes provisional months, subject to revision';
 /** Months of history the `recent_history` gas assumption reads. */
 export const RECENT_GAS_MONTHS = 12;
 
@@ -138,6 +140,12 @@ export interface VoidageResult {
   /** rm3 of voidage at the cutoff; null when unavailable. */
   startingDeficit: number | null;
   historyIncompleteMonths: number;
+  /**
+   * Months of the history with a provisional row (F-534-BOT-02): the publisher's latest months,
+   * subject to revision. When above zero the deficit and the timing rest on preliminary data, and
+   * `PROVISIONAL_HISTORY_LABEL` is shown with them.
+   */
+  historyProvisionalMonths: number;
   gasOilRatio: { value: number; from: 'stated' | 'recent_history' } | null;
   fillUp: FillUp;
   response:
@@ -278,6 +286,7 @@ export function forecastVoidage(input: VoidageInput): VoidageResult {
     g.totals.water.complete &&
     g.totals.injectedWater.complete;
   const incomplete = series.filter((g) => !complete(g)).length;
+  const provisionalMonths = series.filter((g) => g.provisional).length;
   if (incomplete > 0) reasons.push('history_incomplete');
 
   const withdrawal = (oil: number, gas: number, water: number) =>
@@ -382,6 +391,7 @@ export function forecastVoidage(input: VoidageInput): VoidageResult {
     injection: plan ? { kind: plan.kind, label: plan.label, firstMonth: firstInjection } : null,
     startingDeficit: deficit,
     historyIncompleteMonths: incomplete,
+    historyProvisionalMonths: provisionalMonths,
     gasOilRatio: gor,
     fillUp,
     response:
