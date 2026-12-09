@@ -1,11 +1,12 @@
 // The pipelines on the map (F12; F-456-10; the old map's look, F-515): one GeoJSON source, each
 // segment a MultiLineString of its parts, coloured by what it carries, wider for a larger pipe and
 // as the map comes closer, solid at its status's strength, dashed when permitted, dotted when its
-// status is not given; the picked segment bolder; and over them an unseen, wider line that a click
-// and the pointer find (the old map's 9 px). A kind switched off is not put in the source: it is
-// neither drawn nor found. Drawn under the wells' marks, whatever order the layers are added in.
-// Written only while the map's style is loaded; a change of map type drops the source and the
-// layers, and the next style load draws the lines kept in memory again, with no new request.
+// status is not given; the picked segment bolder, in its own pattern and strength (F-516); and over
+// them an unseen, wider line that a click and the pointer find (the old map's 9 px). A kind
+// switched off is not put in the source: it is neither drawn nor found. Drawn under the wells'
+// marks, whatever order the layers are added in. Written only while the map's style is loaded; a
+// change of map type drops the source and the layers, and the next style load draws the lines kept
+// in memory again, with no new request.
 
 import type { ExpressionSpecification } from 'mapbox-gl';
 
@@ -19,7 +20,10 @@ export const PIPELINES_SOURCE = 'pipelines';
 export const PIPELINES_LAYER = 'pipelines-lines';
 export const PIPELINES_PERMITTED = 'pipelines-permitted';
 export const PIPELINES_UNKNOWN = 'pipelines-unknown';
+/** The picked line, bolder, in each status's look: solid, dashed, dotted (F-516). */
 export const PIPELINES_PICKED = 'pipelines-picked';
+export const PIPELINES_PICKED_PERMITTED = 'pipelines-picked-permitted';
+export const PIPELINES_PICKED_UNKNOWN = 'pipelines-picked-unknown';
 /** The unseen, wider line a click and the pointer find. */
 export const PIPELINES_HIT = 'pipelines-hit';
 
@@ -29,6 +33,8 @@ export const PIPELINES_LAYERS = [
   PIPELINES_PERMITTED,
   PIPELINES_UNKNOWN,
   PIPELINES_PICKED,
+  PIPELINES_PICKED_PERMITTED,
+  PIPELINES_PICKED_UNKNOWN,
   PIPELINES_HIT,
 ] as const;
 
@@ -141,9 +147,35 @@ export function toLineFeatures(
 }
 
 const COLOUR: ExpressionSpecification = ['get', 'colour'];
-const pickedFilter = (picked: number | null): ExpressionSpecification =>
-  // No segment's id is 0 or less: with nothing picked, the filter keeps nothing.
-  ['==', ['get', 'id'], picked ?? -1];
+
+/**
+ * How each status's line is drawn, its pattern and its ends, and its layers: the lines, and the
+ * picked line in the same look (F-516).
+ */
+const LOOKS = [
+  {
+    dash: 'solid',
+    cap: 'round',
+    dasharray: undefined,
+    lines: PIPELINES_LAYER,
+    picked: PIPELINES_PICKED,
+  },
+  {
+    dash: 'dashed',
+    cap: 'butt',
+    dasharray: [2, 1.5],
+    lines: PIPELINES_PERMITTED,
+    picked: PIPELINES_PICKED_PERMITTED,
+  },
+  {
+    dash: 'dotted',
+    cap: 'round',
+    dasharray: [0.1, 2],
+    lines: PIPELINES_UNKNOWN,
+    picked: PIPELINES_PICKED_UNKNOWN,
+  },
+] as const;
+type Look = (typeof LOOKS)[number];
 
 /** Draws these lines, replacing what was drawn; an empty list clears the map. */
 export function drawPipelines(
@@ -157,69 +189,49 @@ export function drawPipelines(
   if (source) source.setData(data);
   else map.addSource(PIPELINES_SOURCE, { type: 'geojson', data });
   const before = wellsAnchor(map);
-  if (!map.getLayer(PIPELINES_LAYER))
+  const addLine = (
+    id: string,
+    look: Look,
+    filter: ExpressionSpecification,
+    extra: number,
+  ): void => {
     map.addLayer(
       {
-        id: PIPELINES_LAYER,
+        id,
         type: 'line',
         source: PIPELINES_SOURCE,
-        filter: ['==', ['get', 'dash'], 'solid'],
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': COLOUR, 'line-width': widthBy(), 'line-opacity': OPACITY },
-      },
-      before,
-    );
-  if (!map.getLayer(PIPELINES_PERMITTED))
-    map.addLayer(
-      {
-        id: PIPELINES_PERMITTED,
-        type: 'line',
-        source: PIPELINES_SOURCE,
-        filter: ['==', ['get', 'dash'], 'dashed'],
-        layout: { 'line-join': 'round', 'line-cap': 'butt' },
+        filter,
+        layout: { 'line-join': 'round', 'line-cap': look.cap },
         paint: {
           'line-color': COLOUR,
-          'line-width': widthBy(),
+          'line-width': widthBy(extra),
           'line-opacity': OPACITY,
-          'line-dasharray': [2, 1.5],
+          ...(look.dasharray ? { 'line-dasharray': [...look.dasharray] } : {}),
         },
       },
       before,
     );
-  if (!map.getLayer(PIPELINES_UNKNOWN))
-    map.addLayer(
-      {
-        id: PIPELINES_UNKNOWN,
-        type: 'line',
-        source: PIPELINES_SOURCE,
-        filter: ['==', ['get', 'dash'], 'dotted'],
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: {
-          'line-color': COLOUR,
-          'line-width': widthBy(),
-          'line-opacity': OPACITY,
-          'line-dasharray': [0.1, 2],
-        },
-      },
-      before,
+  };
+  // The lines of each look, lowest first; then each look's picked line, bolder, in its own
+  // pattern and at its own strength, over all of them.
+  // The picked segment is left out of its ordinary layer, so the thin stroke's pattern does not
+  // show through the bolder one's gaps nor its strength add to it (F-516-D1-01).
+  const id: ExpressionSpecification = ['get', 'id'];
+  // No segment's id is 0 or less: with nothing picked, -1 is, which no segment is.
+  const picked = display.picked ?? -1;
+  const set = (layer: string, look: Look, filter: ExpressionSpecification, extra: number) => {
+    if (!map.getLayer(layer)) addLine(layer, look, filter, extra);
+    else map.setFilter(layer, filter);
+  };
+  for (const look of LOOKS)
+    set(look.lines, look, ['all', ['==', ['get', 'dash'], look.dash], ['!=', id, picked]], 0);
+  for (const look of LOOKS)
+    set(
+      look.picked,
+      look,
+      ['all', ['==', ['get', 'dash'], look.dash], ['==', id, picked]],
+      PICKED_EXTRA,
     );
-  if (!map.getLayer(PIPELINES_PICKED))
-    map.addLayer(
-      {
-        id: PIPELINES_PICKED,
-        type: 'line',
-        source: PIPELINES_SOURCE,
-        filter: pickedFilter(display.picked),
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: {
-          'line-color': COLOUR,
-          'line-width': widthBy(PICKED_EXTRA),
-          'line-opacity': OPACITY,
-        },
-      },
-      before,
-    );
-  else map.setFilter(PIPELINES_PICKED, pickedFilter(display.picked));
   if (!map.getLayer(PIPELINES_HIT))
     map.addLayer(
       {

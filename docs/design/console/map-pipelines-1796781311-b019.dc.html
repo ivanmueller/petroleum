@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pipelines: the old map's look, with missing values put right</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #111111;outline-offset:2px}
+.glass{background:rgba(255,255,255,.72);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),0 0 0 1px rgba(17,17,17,.06),0 10px 30px -10px rgba(17,17,17,.16)}
+.row{display:flex;align-items:center;gap:8px;min-height:28px;font-size:12px}
+.quiet{color:#5E5E5E}
+.num{font-variant-numeric:tabular-nums;margin-left:auto;color:#5E5E5E}
+.sw{width:18px;height:0;flex:none;border-top-width:3px;border-top-style:solid}
+.eye{border:0;background:transparent;cursor:pointer;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;flex:none}
+.eye:hover{background:rgba(17,17,17,.06)}
+h3{margin:8px 0 2px;font-size:12px;font-weight:600}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #F7F7F7; color: #111111; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px; max-width: 900px">
+<h1 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Pipelines: the old map's look, for approval</h1>
+<p style="margin: 0" class="quiet">Each line coloured by what it carries, wider for a larger pipe, solid when operating, dashed when permitted, faint when discontinued, fainter when abandoned or removed. A missing size, substance or status is said, never drawn as a real one. Click a line to pick it: it draws wider and keeps its dashes or dots and its strength; switch what it carries in the column; open the editor for the filters. Made-up pipelines on a made-up map; no real record.</p>
+</div>
+<div role="group" aria-label="Zoom" style="display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: #FFFFFF; box-shadow: inset 0 0 0 1px #E5E5E5">
+<sc-for list="{{ zooms }}" as="v" hint-placeholder-count="2"><button aria-pressed="{{ v.on }}" onClick="{{ v.pick }}" style="{{ v.style }}">{{ v.name }}</button></sc-for>
+</div>
+</header>
+<main aria-label="Map, made-up pipelines" style="position: relative; height: 760px; overflow: hidden; border-radius: 12px; box-shadow: 0 0 0 1px #E5E5E5; background: #EEF0EA">
+<svg width="100%" height="100%" viewBox="0 0 1392 760" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0">
+<path d="M520 0 L560 760" stroke="#FFFFFF" stroke-width="3" fill="none"></path>
+<path d="M0 470 L1392 430" stroke="#FFFFFF" stroke-width="3" fill="none"></path>
+<ellipse cx="1060" cy="170" rx="90" ry="34" fill="#BFD6E5"></ellipse>
+<ellipse cx="760" cy="640" rx="130" ry="70" fill="#DFE8D6"></ellipse>
+</svg>
+<svg width="100%" height="100%" viewBox="0 0 1392 760" preserveAspectRatio="none" style="position: absolute; inset: 0">
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="40"><g><path d="{{ l.d }}" fill="none" stroke="{{ l.colour }}" stroke-width="{{ l.width }}" stroke-opacity="{{ l.opacity }}" stroke-dasharray="{{ l.dash }}" stroke-linecap="{{ l.cap }}" stroke-linejoin="round"></path><path d="{{ l.d }}" fill="none" stroke="#000000" stroke-opacity="0" stroke-width="9" style="cursor: pointer" onClick="{{ l.pick }}"><title>{{ l.title }}</title></path></g></sc-for>
+</svg>
+<span style="position: absolute; left: 600px; top: 380px; font-size: 11px; letter-spacing: .12em; color: #5E5E5E; font-weight: 600">MADE-UP COUNTY</span>
+
+<aside class="glass" aria-label="Layers" style="position: absolute; left: 12px; top: 12px; width: 260px; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
+<strong style="font-size: 12px; padding-bottom: 4px">Layers</strong>
+<div class="row" style="font-weight: 500"><span style="width: 18px; display: flex; gap: 1px"><span style="height: 3px; flex: 1; background: #E8590C"></span><span style="height: 3px; flex: 1; background: #2B8A3E"></span><span style="height: 3px; flex: 1; background: #1C7ED6"></span></span>Pipelines<button class="eye" style="margin-left: auto" aria-label="More for Pipelines" onClick="{{ openEditor }}">⋯</button></div>
+<span class="quiet" style="font-size: 11px; padding-left: 26px">What it carries</span>
+<sc-for list="{{ subs }}" as="s" hint-placeholder-count="8"><div class="row" style="padding-left: 26px; opacity: {{ s.dim }}"><span class="sw" style="border-top-color: {{ s.colour }}"></span><span>{{ s.name }}</span><span class="num">{{ s.count }}</span><button class="eye" aria-label="{{ s.eyeLabel }}" aria-pressed="{{ s.on }}" onClick="{{ s.toggle }}">{{ s.eye }}</button></div></sc-for>
+</aside>
+
+<sc-if value="{{ editorOpen }}" hint-placeholder-val="{{ true }}">
+<section class="glass" aria-label="The Pipelines editor" style="position: absolute; left: 284px; top: 12px; width: 300px; max-height: 736px; overflow: auto; border-radius: 12px; padding: 12px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: flex-start"><div style="display: flex; flex-direction: column"><span class="quiet" style="font-size: 11px">Edit the layer</span><strong style="font-size: 14px">Pipelines</strong></div><button class="eye" style="margin-left: auto" aria-label="Close the editor" onClick="{{ closeEditor }}">✕</button></div>
+<h3>Lines</h3>
+<label class="row"><span class="quiet">Colour by</span><select aria-label="Colour the lines by" style="margin-left: auto; padding: 3px 6px; border-radius: 6px; border: 1px solid #D4D4D4; background: #FFFFFF" onChange="{{ pickColour }}"><option value="carries">What it carries</option><option value="one">One colour</option></select></label>
+<span class="quiet" style="font-size: 11px">Wider for a larger pipe; the thinnest for a pipe under 114.3 mm or one whose size is not given.</span>
+<h3>What it carries</h3>
+<sc-for list="{{ subs }}" as="s" hint-placeholder-count="8"><div class="row" style="opacity: {{ s.dim }}"><span class="sw" style="border-top-color: {{ s.colour }}"></span><span>{{ s.name }}</span><span class="num">{{ s.count }}</span><button class="eye" aria-label="{{ s.eyeLabel }}" aria-pressed="{{ s.on }}" onClick="{{ s.toggle }}">{{ s.eye }}</button></div></sc-for>
+<h3>Filters</h3>
+<span class="quiet" style="font-size: 11px">Status</span>
+<sc-for list="{{ statuses }}" as="t" hint-placeholder-count="6"><label class="row"><input type="checkbox" checked="{{ t.on }}" onChange="{{ t.toggle }}"><span class="sw" style="{{ t.sample }}"></span><span>{{ t.name }}</span><span class="num">{{ t.count }}</span></label></sc-for>
+<label class="row" style="margin-top: 6px"><span class="quiet">Smallest size</span><select aria-label="Smallest size" style="margin-left: auto; padding: 3px 6px; border-radius: 6px; border: 1px solid #D4D4D4; background: #FFFFFF" onChange="{{ pickSize }}"><option value="0">Any size</option><option value="114.3">114.3 mm (4-inch)</option><option value="219.1">219.1 mm (8-inch)</option><option value="323.9">323.9 mm (12-inch)</option><option value="508">508 mm (20-inch)</option></select></label>
+<span class="quiet" style="font-size: 11px">{{ sizeNote }}</span>
+<label class="row" style="margin-top: 6px"><span class="quiet">Licensee</span><input aria-label="Licensee" placeholder="Search a licensee" value="{{ who }}" onInput="{{ typeWho }}" style="margin-left: auto; width: 150px; padding: 3px 6px; border-radius: 6px; border: 1px solid #D4D4D4; background: #FFFFFF"></label>
+</section>
+</sc-if>
+
+<sc-if value="{{ picked }}" hint-placeholder-val="{{ true }}">
+<section class="glass" aria-label="The picked pipeline" style="position: absolute; right: 12px; top: 12px; width: 280px; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: flex-start"><div style="display: flex; flex-direction: column"><span class="quiet" style="font-size: 11px">Pipeline</span><strong style="font-size: 14px">{{ p.line }}</strong></div><button class="eye" style="margin-left: auto" aria-label="Close" onClick="{{ unpick }}">✕</button></div>
+<div class="row"><span class="quiet" style="width: 92px">Status</span><span>{{ p.status }}</span></div>
+<div class="row"><span class="quiet" style="width: 92px">Carries</span><span>{{ p.carries }}</span></div>
+<div class="row"><span class="quiet" style="width: 92px">Size</span><span>{{ p.size }}</span></div>
+<div class="row"><span class="quiet" style="width: 92px">Licensee</span><span>{{ p.who }}</span></div>
+<span class="quiet" style="font-size: 11px">File of 2 Feb 2026 (made up)</span>
+</section>
+</sc-if>
+
+<aside class="glass" aria-label="Legend" style="position: absolute; right: 12px; bottom: 12px; width: 300px; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px">
+<strong style="font-size: 13px">Pipelines</strong>
+<span class="quiet" style="font-size: 12px">File of 2 Feb 2026 (made up)</span>
+<span class="quiet" style="font-size: 11px; padding-top: 4px">Pipelines here</span>
+<sc-for list="{{ legendSubs }}" as="s" hint-placeholder-count="8"><div class="row" style="min-height: 22px"><span class="sw" style="border-top-color: {{ s.colour }}"></span><span>{{ s.name }}</span><span class="num">{{ s.count }}</span></div></sc-for>
+<span class="quiet" style="font-size: 11px; padding-top: 4px">Status</span>
+<sc-for list="{{ legendStatuses }}" as="t" hint-placeholder-count="6"><div class="row" style="min-height: 22px"><span class="sw" style="{{ t.sample }}"></span><span>{{ t.name }}</span></div></sc-for>
+</aside>
+<div class="glass" style="position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; border-radius: 10px; padding: 6px 12px; font-size: 12px">{{ caption }}</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { zoom: 'in', hidden: [], statuses: ['Operating'], size: 0, who: '', colour: 'carries', editor: true, picked: null };
+}
+render() {
+const st = this.state;
+const SUBS = [['gas', 'Natural gas', '#E8590C'], ['sour_gas', 'Sour natural gas', '#C2255C'], ['effluent', 'Oil-well effluent', '#2B8A3E'], ['crude', 'Crude oil', '#5C3D2E'], ['products', 'HVP and LVP products', '#7048E8'], ['water', 'Water', '#1C7ED6'], ['other', 'Other', '#868E96'], ['none', 'Not stated', '#C4C9CF']];
+const WORDS = { gas: 'Natural gas', sour_gas: 'Sour natural gas', effluent: 'Oil-well effluent', crude: 'Crude oil', products: 'Condensate', water: 'Salt water', other: 'Nitrogen', none: null };
+const STATUS = [['Operating', 1, ''], ['Permitted', 1, '6 4.5'], ['Discontinued', 0.5, ''], ['Abandoned', 0.25, ''], ['Removed', 0.25, ''], [null, 0.5, '0.1 4']];
+const SIZES = [60.3, 88.9, 114.3, 168.3, 219.1, 323.9, 508, 610, null];
+const NOMINAL = { 60.3: 2, 88.9: 3, 114.3: 4, 168.3: 6, 219.1: 8, 323.9: 12, 508: 20, 610: 24 };
+const WHO = ['Made-up Energy Ltd.', 'Example Midstream Inc.', 'Sample Pipelines Corp.', null];
+const rnd = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+const pickOf = (i, k, list, weights) => { let r = rnd(i, k) * weights.reduce((a, b) => a + b, 0); for (let j = 0; j < list.length; j++) { r -= weights[j]; if (r < 0) return list[j]; } return list[list.length - 1]; };
+const segs = Array.from({ length: 46 }, (_, i) => {
+  let x = 300 + rnd(i, 1) * 1050, y = 30 + rnd(i, 2) * 700; const pts = [[x, y]];
+  const a = rnd(i, 3) * Math.PI * 2; const n = 3 + Math.floor(rnd(i, 4) * 4);
+  for (let k = 0; k < n; k++) { const b = a + (rnd(i, 10 + k) - 0.5) * 0.9; const len = 40 + rnd(i, 20 + k) * 90; x += Math.cos(b) * len; y += Math.sin(b) * len; pts.push([x, y]); }
+  const sub = pickOf(i, 5, SUBS.map((s) => s[0]), [9, 3, 6, 3, 2, 3, 2, 2]);
+  const status = pickOf(i, 6, STATUS, [10, 2, 3, 3, 2, 2]);
+  const size = pickOf(i, 7, SIZES, [3, 4, 4, 3, 3, 2, 1, 1, 2]);
+  const who = pickOf(i, 8, WHO, [4, 3, 3, 1]);
+  return { i, d: 'M' + pts.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L'), sub, status, size, who, line: 'X' + String(10000 + i * 37) + '-' + String(1 + (i % 4)) };
+});
+const z = st.zoom === 'in' ? 11 : 6;
+const widthOf = (mm) => { const t = z === 11 ? [3.2, 2.3, 1.6, 1.1] : [1.5, 1.05, 0.72, 0.53]; const m = mm === null ? 0 : mm; return m >= 508 ? t[0] : m >= 219.1 ? t[1] : m >= 114.3 ? t[2] : t[3]; };
+const statusKey = (s) => s[0] === null ? 'none' : s[0];
+const passStatus = (s) => st.statuses.includes(statusKey(s.status));
+const passSize = (s) => st.size === 0 || (s.size !== null && s.size >= st.size);
+const passWho = (s) => st.who.trim() === '' || (s.who !== null && s.who.toLowerCase().includes(st.who.trim().toLowerCase()));
+const filtered = segs.filter((s) => passStatus(s) && passSize(s) && passWho(s));
+const shown = filtered.filter((s) => !st.hidden.includes(s.sub));
+const colourOf = (s) => st.colour === 'one' ? '#E4572E' : SUBS.find((x) => x[0] === s.sub)[2];
+const opacity = z === 11 ? 0.85 : 0.7;
+const lines = shown.map((s) => {
+  const picked = st.picked === s.i;
+  return { d: s.d, colour: colourOf(s), width: (widthOf(s.size) + (picked ? 2.5 : 0)).toFixed(2), opacity: (opacity * s.status[1]).toFixed(2), dash: picked && s.status[2] ? s.status[2].split(' ').map((n) => (Number(n) * (widthOf(s.size) + 2.5) / widthOf(s.size)).toFixed(2)).join(' ') : s.status[2], cap: s.status[2] === '6 4.5' ? 'butt' : 'round', title: s.line + ' (made up)', pick: () => this.setState({ picked: s.i }) };
+});
+const counts = (list, k) => list.filter((s) => s.sub === k).length;
+const subs = SUBS.map(([k, name, colour]) => { const on = !st.hidden.includes(k); return { name, colour: st.colour === 'one' ? '#E4572E' : colour, count: String(counts(filtered, k)), on, dim: on ? 1 : 0.45, eye: on ? '◉' : '○', eyeLabel: (on ? 'Hide ' : 'Show ') + name, toggle: () => this.setState({ hidden: on ? st.hidden.concat([k]) : st.hidden.filter((x) => x !== k) }) }; });
+const legendSubs = SUBS.filter(([k]) => counts(shown, k) > 0).map(([k, name, colour]) => ({ name, colour: st.colour === 'one' ? '#E4572E' : colour, count: String(counts(shown, k)) }));
+const sample = (s) => 'border-top-color: #444444; border-top-style: ' + (s[2] === '6 4.5' ? 'dashed' : s[2] ? 'dotted' : 'solid') + '; opacity: ' + s[1];
+const NAMES = { Operating: 'Operating', Permitted: 'Permitted, dashed', Discontinued: 'Discontinued, faint', Abandoned: 'Abandoned, fainter', Removed: 'Removed, fainter', none: 'Status not given, dotted' };
+const statuses = STATUS.map((s) => { const k = statusKey([s[0]]); const on = st.statuses.includes(k); return { name: NAMES[k], on, sample: sample(s), count: String(segs.filter((x) => statusKey(x.status) === k && passSize(x) && passWho(x)).length), toggle: () => this.setState({ statuses: on ? st.statuses.filter((x) => x !== k) : st.statuses.concat([k]) }) }; });
+const legendStatuses = STATUS.filter((s) => st.statuses.includes(statusKey([s[0]]))).map((s) => ({ name: NAMES[statusKey([s[0]])], sample: sample(s) }));
+const p0 = segs.find((s) => s.i === st.picked);
+const p = p0 ? { line: p0.line + ' (made up)', status: p0.status[0] ?? 'Status not given', carries: p0.sub === 'none' ? 'Not stated' : WORDS[p0.sub] + (p0.sub === 'products' ? ' (HVP and LVP products)' : p0.sub === 'water' ? ' (water)' : p0.sub === 'other' ? ' (other)' : ''), size: p0.size === null ? 'Size not given' : p0.size + ' mm (' + NOMINAL[p0.size] + '-inch)', who: p0.who ?? 'Licensee not given' } : { line: '', status: '', carries: '', size: '', who: '' };
+const zooms = [['in', 'Zoomed in'], ['out', 'Farther out']].map(([k, name]) => ({ name, on: st.zoom === k, pick: () => this.setState({ zoom: k }), style: 'border: 0; cursor: pointer; padding: 5px 12px; border-radius: 6px; ' + (st.zoom === k ? 'background: #111111; color: #FFFFFF' : 'background: transparent') }));
+const sizeNote = st.size === 0 ? 'Every size, those whose size is not given included.' : 'A pipeline whose size is not given is left out.';
+const caption = shown.length + ' of ' + segs.length + ' made-up pipelines shown' + (st.statuses.length === 1 && st.statuses[0] === 'Operating' ? ': operating only, as the layer starts' : '');
+return { zooms, lines, subs, legendSubs, statuses, legendStatuses, editorOpen: st.editor, openEditor: () => this.setState({ editor: true }), closeEditor: () => this.setState({ editor: false }), pickColour: (e) => this.setState({ colour: e.target.value }), pickSize: (e) => this.setState({ size: Number(e.target.value) }), typeWho: (e) => this.setState({ who: e.target.value }), who: st.who, sizeNote, picked: p0 !== undefined, p, unpick: () => this.setState({ picked: null }), caption };
+}
+}
+</script>
+</body>
+</html>
