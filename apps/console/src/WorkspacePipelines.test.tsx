@@ -427,6 +427,21 @@ describe('the Pipelines editor (F-515-2)', () => {
     });
   });
 
+  it('asked for again while open, it takes the focus again, and Escape still closes it (F-515-2-R1-01)', async () => {
+    show();
+    await switchOn();
+    await openEditor();
+    screen.getByRole('button', { name: 'More for Pipelines' }).focus();
+    await userEvent.keyboard('{Enter}');
+    const item = screen.getByRole('menuitem', { name: 'Edit the layer' });
+    item.focus();
+    await userEvent.keyboard('{Enter}');
+    const editor = screen.getByRole('region', { name: 'Pipelines' });
+    expect(within(editor).getByRole('heading', { name: 'Pipelines' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Pipelines' })).toBeNull();
+  });
+
   it('removing the layer closes its editor', async () => {
     show();
     await switchOn();

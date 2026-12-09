@@ -539,6 +539,8 @@ export function LayersColumn({
   const [editing, setEditing] = useState(false);
   const [editingForms, setEditingForms] = useState(false);
   const [editingPipes, setEditingPipes] = useState(false);
+  // Asked for again while open, the editor opens anew, its heading taking the focus (F-515-2-R1-01).
+  const [pipesTurn, setPipesTurn] = useState(0);
   // "Add a layer" (F-481-1), and whether the Wells editor was opened from it ("Add & filter"): then
   // it stands in its place, opens on "Add a filter", and its back leads to "Add a layer".
   const [adding, setAdding] = useState(false);
@@ -881,6 +883,7 @@ export function LayersColumn({
                         setAdding(false);
                         setEditFromAdd(false);
                         setEditingForms(false);
+                        setPipesTurn((n) => n + 1);
                         setEditingPipes(true);
                         onEdit?.();
                       }}
@@ -921,6 +924,7 @@ export function LayersColumn({
       )}
       {editingPipes && (
         <EditPipelines
+          key={pipesTurn}
           layer={pipelines}
           attached={open}
           onClose={() => {
