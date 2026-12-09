@@ -9,6 +9,7 @@ import {
   DETAIL_FULL,
   DETAIL_GONE,
   LEGS_SURFACE,
+  LEGS_SURFACE_SYMBOL,
   SHADE_LAYER,
   SHADE_SOURCE,
   WELLS_HIT_LAYERS,
@@ -18,6 +19,7 @@ import {
   wellsAnchor,
   type WellsDisplay,
 } from './mapLayer';
+import { DEFAULT_HOLES_LOOK } from './look';
 import { wellAt, wellUnder } from './pick';
 
 // The zoomed-out shading (F-475-4). Made-up records only.
@@ -70,6 +72,33 @@ describe('the shading layer (F-475-4)', () => {
     expect(h.features(SHADE_SOURCE)[0]).toMatchObject({ geometry: { coordinates: [-114, 53] } });
   });
 
+  it('is drawn from the wells whose symbols are on, as the marks; by status from every well (F-514)', () => {
+    const h = new FakeHost();
+    const fluids = [
+      row('o', { statusFluid: 'Crude Oil' }),
+      row('g', { statusFluid: 'Gas' }),
+      row('u', { statusFluid: null }),
+    ];
+    const coords = () =>
+      (h.features(SHADE_SOURCE) as { geometry: { coordinates: number[] } }[]).length;
+    drawWells(h.gl, fluids, null, { ...ON, hiddenSymbols: ['gas', 'unclassified'] });
+    expect(coords()).toBe(1);
+    drawWells(h.gl, fluids, null, { ...ON, hiddenSymbols: [] });
+    expect(coords()).toBe(3);
+    drawWells(h.gl, fluids, null, {
+      ...ON,
+      hiddenSymbols: ['gas', 'unclassified', 'oil'],
+    });
+    expect(coords()).toBe(0);
+    // By status no switch applies: every well.
+    drawWells(h.gl, fluids, null, {
+      ...ON,
+      hiddenSymbols: ['gas'],
+      holesLook: { ...DEFAULT_HOLES_LOOK, colour: 'status' },
+    });
+    expect(coords()).toBe(3);
+  });
+
   it('is hidden and empty with the setting off or no wells, and comes back from memory', () => {
     const h = new FakeHost();
     drawWells(h.gl, WELLS, null, OFF);
@@ -93,13 +122,26 @@ describe('the shading layer (F-475-4)', () => {
     expect(WELLS_HIT_LAYERS).not.toContain(SHADE_LAYER);
   });
 
-  it('the marks give way to it, but a pending well and the picked well keep theirs', () => {
+  it('the marks give way to it, a pending well’s too (F-514); the picked well keeps its own', () => {
     const h = new FakeHost();
+    drawWells(h.gl, WELLS, null, ON);
+    expect(paint(h, WELLS_LAYER)['icon-opacity']).toEqual([
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      DETAIL_GONE,
+      0,
+      DETAIL_FULL,
+      1,
+    ]);
     drawWells(h.gl, WELLS, 'a', ON);
     const op = JSON.stringify(paint(h, WELLS_LAYER)['icon-opacity']);
-    expect(op).toContain('licensed');
-    expect(op).toContain('drilling');
+    expect(op).not.toContain('licensed');
+    expect(op).not.toContain('drilling');
     expect(op).toContain('"a"');
+    expect(paint(h, LEGS_SURFACE_SYMBOL)['icon-opacity']).toEqual(
+      paint(h, WELLS_LAYER)['icon-opacity'],
+    );
     expect(paint(h, LEGS_SURFACE)['circle-opacity']).toEqual(paint(h, WELLS_LAYER)['icon-opacity']);
     drawWells(h.gl, WELLS, 'a', OFF);
     expect(paint(h, WELLS_LAYER)['icon-opacity']).toBe(1);
@@ -120,15 +162,13 @@ describe('the layers under the wells go under the shading (F-475-4-D1-02)', () =
 });
 
 describe('one rule for a mark’s paint and its hit (F-475-4-D1-01)', () => {
-  it('a mark is hidden up to DETAIL_GONE, itself included, unless pending or picked', () => {
-    expect(markShown(true, 'producing', 'a', null, DETAIL_GONE)).toBe(false);
-    expect(markShown(true, 'producing', 'a', null, DETAIL_GONE + 0.01)).toBe(true);
-    expect(markShown(true, 'licensed', 'a', null, 5)).toBe(true);
-    expect(markShown(true, 'drilling', 'a', null, 5)).toBe(true);
-    expect(markShown(true, 'producing', 'a', 'a', 5)).toBe(true);
-    expect(markShown(true, 'producing', 'a', 'b', 5)).toBe(false);
-    expect(markShown(true, undefined, undefined, null, 5)).toBe(false);
-    expect(markShown(false, 'producing', 'a', null, 5)).toBe(true);
+  it('a mark is hidden up to DETAIL_GONE, itself included, unless picked: a pending well too (F-514)', () => {
+    expect(markShown(true, 'a', null, DETAIL_GONE)).toBe(false);
+    expect(markShown(true, 'a', null, DETAIL_GONE + 0.01)).toBe(true);
+    expect(markShown(true, 'a', 'a', 5)).toBe(true);
+    expect(markShown(true, 'a', 'b', 5)).toBe(false);
+    expect(markShown(true, undefined, null, 5)).toBe(false);
+    expect(markShown(false, 'a', null, 5)).toBe(true);
   });
 
   const hit = (h: FakeHost, props: Record<string, unknown>) => {
@@ -147,10 +187,13 @@ describe('one rule for a mark’s paint and its hit (F-475-4-D1-01)', () => {
     h.zoom = DETAIL_GONE + 0.1;
     expect(wellAt(h, point)).toBe('a');
     expect(wellUnder(h, point)).toBe(true);
+    // A well not yet drilled is no hit far out either: only the shading shows (F-514).
     h.zoom = 5;
     hit(h, { uwi: 'b', status: 'licensed' });
+    expect(wellAt(h, point)).toBeNull();
+    expect(wellUnder(h, point)).toBe(false);
+    h.zoom = DETAIL_GONE + 0.1;
     expect(wellAt(h, point)).toBe('b');
-    expect(wellUnder(h, point)).toBe(true);
   });
 
   it('a bottom hole is no hit at DETAIL_GONE itself, picked or not, with the setting on or off', () => {

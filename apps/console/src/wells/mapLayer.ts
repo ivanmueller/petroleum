@@ -239,22 +239,19 @@ export type Backdrop = 'light' | 'satellite';
 /** What the map shows of the wells now, for picking: set by every draw, read by the hit rule. */
 const drawn = new WeakMap<object, { shade: boolean; picked: string | null }>();
 
-/** A status whose mark stays at every zoom under the shading (the board: pending wells). */
-const isPending = (status: unknown): boolean => status === 'licensed' || status === 'drilling';
-
 /**
  * Whether a well's mark is visible at this zoom: the one rule of the paint and of the hit
  * (F-475-4-D1-01). With the shading on, a mark is invisible up to the zoom where the legs begin
- * (DETAIL_GONE, itself included), except a pending well's and the picked well's.
+ * (DETAIL_GONE, itself included), except the picked well's. Far out only the shading shows, the
+ * wells not yet drilled included (the owner, 2026-12-09, F-514).
  */
 export function markShown(
   shade: boolean,
-  status: unknown,
   uwi: unknown,
   picked: string | null,
   zoom: number,
 ): boolean {
-  return !shade || zoom > DETAIL_GONE || isPending(status) || (picked !== null && uwi === picked);
+  return !shade || zoom > DETAIL_GONE || (picked !== null && uwi === picked);
 }
 
 /** Whether this map's mark (a feature's properties) is visible now, as the last draw left it. */
@@ -266,7 +263,7 @@ export function markIsShown(
   if (properties?.role === 'bottom' && map.getZoom() <= DETAIL_GONE) return false;
   const now = drawn.get(map);
   if (!now?.shade) return true;
-  return markShown(true, properties?.status, properties?.uwi, now.picked, map.getZoom());
+  return markShown(true, properties?.uwi, now.picked, map.getZoom());
 }
 
 /** What the legs drawn came to: the legend's planned-line count and the budget's notice. */
@@ -380,23 +377,12 @@ export function setLit(map: WellsMap, uwi: string | null): void {
 
 /**
  * The opacity of a mark: the look's `k` always, or, under the shading, 0 up to DETAIL_GONE rising
- * to `k` at DETAIL_FULL, but `k` at every zoom for a pending well. The picked well is at 1 at every
- * zoom, whatever the look's opacity (F-502-2b): it is the one whose panel is open.
+ * to `k` at DETAIL_FULL (F-514: no well is kept far out). The picked well is at 1 at every zoom,
+ * whatever the look's opacity (F-502-2b): it is the one whose panel is open.
  */
 export function markOpacity(shade: boolean, picked: string | null, k = 1): unknown {
   if (!shade) return pickedOr(picked, 1, k);
-  const pending = [
-    'any',
-    ['==', ['get', 'status'], 'licensed'],
-    ['==', ['get', 'status'], 'drilling'],
-  ];
-  // At full opacity the picked well and a pending well are one case, as before F-502-2b.
-  const low =
-    picked === null
-      ? ['case', pending, k, 0]
-      : k === 1
-        ? ['case', ['any', ...pending.slice(1), isPicked(picked)], 1, 0]
-        : ['case', isPicked(picked), 1, pending, k, 0];
+  const low = picked === null ? 0 : ['case', isPicked(picked), 1, 0];
   return [
     'interpolate',
     ['linear'],
@@ -970,8 +956,9 @@ export function drawWells(
   const legSource = map.getSource(WELLS_LEGS_SOURCE) as { setData(d: unknown): void } | undefined;
   if (legSource) legSource.setData(legData);
   else map.addSource(WELLS_LEGS_SOURCE, { type: 'geojson', data: legData });
-  // The shading's points: the surface holes of the wells given, nothing when it is off.
-  const shadeData = toFeatures(display.shade ? wells : []);
+  // The shading's points: the surface holes of the wells drawn, a symbol switched off left out as
+  // from the marks (the owner, 2026-12-09, F-514); nothing when it is off.
+  const shadeData = toFeatures(display.shade ? drawnWells : []);
   const shadeSource = map.getSource(SHADE_SOURCE) as
     { setData(d: FeatureCollection): void } | undefined;
   if (shadeSource) shadeSource.setData(shadeData);

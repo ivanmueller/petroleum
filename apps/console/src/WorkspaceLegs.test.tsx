@@ -120,6 +120,8 @@ describe('the wells as legs in the workspace (F-475-3)', () => {
 
   it('a click on a leg opens its well’s panel, and the pointer over it lights only that leg', async () => {
     await legs();
+    // Zoomed in where the laterals are drawn: far out a leg is no hit (F-514-D1-03).
+    host.current.zoom = 9;
     host.current.gl.addLayer({ id: LEGS_LINE });
     host.current.pick.queryRenderedFeatures = (_p, { layers }) =>
       layers.includes(LEGS_LINE) ? [{ properties: { uwi: legWell.uwi } }] : [];

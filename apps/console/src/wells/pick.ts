@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react';
 
 import { setHover } from '../map/hover';
 import {
+  DETAIL_GONE,
   WELLS_HIT_LAYERS,
   WELLS_LAYER,
   WELLS_LINE_LAYERS,
@@ -38,6 +39,15 @@ function marksAt(host: LayerHost, point: { x: number; y: number }, layers: strin
 }
 
 /**
+ * The lines drawn at a point: a lateral is faded out up to DETAIL_GONE, itself included, picked or
+ * not, so there it is no hit (F-514-D1-03), as a bottom hole is not.
+ */
+function linesAt(host: LayerHost, point: { x: number; y: number }, layers: string[]): Found {
+  if (host.gl.getZoom() <= DETAIL_GONE) return [];
+  return host.pick.queryRenderedFeatures(point, { layers });
+}
+
+/**
  * The well drawn at a point: a mark before a line, among the layers that exist (a layer not
  * visible answers nothing). An event with no point, which Mapbox never makes, is read from its own
  * features.
@@ -48,9 +58,7 @@ export function wellAt(host: LayerHost, e: LayerEvent): string | null {
     const layers = group.filter((l) => host.gl.getLayer(l));
     if (layers.length === 0) continue;
     const features =
-      group === WELLS_MARK_LAYERS
-        ? marksAt(host, e.point, layers)
-        : host.pick.queryRenderedFeatures(e.point, { layers });
+      group === WELLS_MARK_LAYERS ? marksAt(host, e.point, layers) : linesAt(host, e.point, layers);
     const found = uwiIn(features);
     if (found !== null) return found;
   }
@@ -66,7 +74,7 @@ export function wellUnder(host: LayerHost, e: LayerEvent): boolean {
   const marks = WELLS_MARK_LAYERS.filter((l) => host.gl.getLayer(l));
   if (marks.length > 0 && marksAt(host, e.point, marks).length > 0) return true;
   const lines = WELLS_LINE_LAYERS.filter((l) => host.gl.getLayer(l));
-  return lines.length > 0 && host.pick.queryRenderedFeatures(e.point, { layers: lines }).length > 0;
+  return lines.length > 0 && linesAt(host, e.point, lines).length > 0;
 }
 
 /**
