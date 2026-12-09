@@ -8,6 +8,7 @@ import {
   readWaterfloodFacts,
   runQuantity,
   runWaterflood,
+  textCell,
   thousandthsText,
   waterfloodRunFiles,
   type WaterfloodRunFacts,
@@ -698,6 +699,22 @@ describe('the full review’s findings (F-523-2-R1)', () => {
     expect(files.get('comparability.csv')).toContain(`"'=HYPERLINK(""x"")"`);
     expect(files.get('X_group_months.csv')).toContain(",'+cmd,");
     expect(files.get('X_incremental.csv')).toMatch(/,-\d/);
+  });
+
+  it('makes a formula inert after leading spaces or control characters too (F-523-2-R2-02)', () => {
+    for (const v of ['\n=1+1', ' =1', '\t@x', '\r+1', '\u0001-1', '\nplain', '=A1', '-2']) {
+      expect(textCell(v)).toBe(`'${v}`);
+    }
+    for (const v of ['plain', 'A=1', '12.5', '', 'shut in']) expect(textCell(v)).toBe(v);
+    const f = field();
+    const p = prepareWaterfloodRun(
+      f.months,
+      f.wells,
+      facts({ excluded: [{ first: '2019-02', last: '2019-02', reason: '\n=1+1' }] }),
+    );
+    expect(waterfloodRunFiles(p, runWaterflood(p)).get('X_group_months.csv')).toContain(
+      `,"'\n=1+1",`,
+    );
   });
 
   it('writes a month with no well expected as such, inside the series or before it, every line as long as the header (F-523-2-R1-04)', () => {

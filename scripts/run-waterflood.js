@@ -63,6 +63,20 @@ export function isInside(inner, outer, windows = WINDOWS) {
 }
 
 /**
+ * Git's environment for the check: no inherited GIT_* setting (a GIT_DIR or GIT_WORK_TREE would
+ * make Git answer about another folder, F-523-2-R2-01), and Git's own words whatever the
+ * computer's language.
+ */
+function gitEnv() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+  return { ...env, LC_ALL: 'C', LANGUAGE: 'C' };
+}
+
+/** Git's answer when its search for a work tree finds none, and nothing else. */
+const GIT_MISS =
+  /^fatal: not a git repository \(or any (of the parent directories|parent up to mount point [^)]*)\): \.git$/m;
+
+/**
  * Whether a path is inside a Git work tree: asked of Git from the path's folder (its own when it is
  * a folder), the nearest that exists. Only Git's own "not a git repository" counts as outside;
  * any other failure refuses, so a check that could not run never passes (F-523-2-R1-02).
@@ -72,11 +86,10 @@ function inGitTree(p) {
   while (!existsSync(dir)) dir = dirname(dir);
   const r = spawnSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], {
     encoding: 'utf8',
-    // Git's own words, whatever the computer's language.
-    env: { ...process.env, LC_ALL: 'C', LANGUAGE: 'C' },
+    env: gitEnv(),
   });
   if (r.status === 0 && r.stdout.trim() === 'true') return true;
-  if (r.status !== 0 && /not a git repository/i.test(r.stderr ?? '')) return false;
+  if (r.status !== 0 && GIT_MISS.test(r.stderr ?? '')) return false;
   if (r.status === 0 && r.stdout.trim() === 'false') return true; // inside a .git folder
   throw new Refused('could not check with Git whether a path is inside a Git work tree');
 }

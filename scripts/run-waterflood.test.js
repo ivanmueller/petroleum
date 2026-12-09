@@ -233,6 +233,38 @@ describe('run-waterflood.js', () => {
     assert.equal(existsSync(join(TMP, 'never2')), false);
   });
 
+  it('refuses a file in a checkout even with a GIT_DIR set elsewhere (F-523-2-R2-01)', () => {
+    const i = inputs();
+    const tree = mkdtempSync(join(TMP, 'checkout-env-'));
+    spawnSync('git', ['init', '-q', tree]);
+    const inTree = join(tree, 'months.csv');
+    writeFileSync(inTree, readFileSync(i.months));
+    const r = spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        SCRIPT,
+        'run',
+        '--months',
+        inTree,
+        '--wells',
+        i.wells,
+        '--facts',
+        i.facts,
+        '--out',
+        join(TMP, 'never3'),
+      ],
+      {
+        encoding: 'utf8',
+        cwd: TMP,
+        env: { ...process.env, GIT_DIR: join(TMP, 'no-such-git-dir'), GIT_WORK_TREE: TMP },
+      },
+    );
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Refused: months file: inside a Git work tree/);
+    assert.equal(existsSync(join(TMP, 'never3')), false);
+  });
+
   it('refuses an input file inside the repository', () => {
     const i = inputs();
     const r = run(

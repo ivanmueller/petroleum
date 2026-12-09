@@ -952,11 +952,15 @@ export function draftWaterfloodFacts(
 
 const csvCell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
 /**
- * Text from an input file, made inert for a spreadsheet: a leading `=`, `+`, `-`, `@`, tab or
- * carriage return would be read as a formula, so a `'` goes before it (F-523-2-R1-03). Only for
- * text cells; numbers are written by `num` and `thousandthsText` and keep their sign.
+ * Text from an input file, made inert for a spreadsheet: a `=`, `+`, `-` or `@` at its start, or
+ * after leading spaces or control characters (a line feed included, F-523-2-R2-02), or a leading
+ * tab, carriage return or line feed, would be read as a formula; a `'` goes before it
+ * (F-523-2-R1-03). Only for text cells; numbers are written by `num` and `thousandthsText` and keep
+ * their sign.
  */
-export const textCell = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+// eslint-disable-next-line no-control-regex
+const FORMULA = /^(?:[\s\u0000-\u001f]*[=+\-@]|[\t\r\n])/;
+export const textCell = (v: string) => (FORMULA.test(v) ? `'${v}` : v);
 const csvText = (header: string[], rows: string[][]) =>
   [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
 
