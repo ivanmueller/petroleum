@@ -280,62 +280,59 @@ function usable(c: WaterfloodChecked, well: string, month: number) {
 }
 
 /**
- * The baselines, the oil above them, the lag and the oil per m3 injected, for one group of wells.
- * Refuses the input as `waterfloodSeries` does.
+ * The fixed group of wells for fits anchored at `anchor` (the first month after the fit windows):
+ * the producers expected at `producingAt` with enough usable months in the `COHORT_WINDOW` months
+ * before the anchor, leaving out any well with an intervention, or a span as an injector, from
+ * `INTERVENTION_LOOKBACK` months before the anchor onward. Every other producer is returned apart
+ * with its reason. `waterfloodBaseline` anchors at the first injection; a forecast (F-534) at the
+ * month after its cutoff.
  */
-export function waterfloodBaseline(input: WaterfloodInput): WaterfloodBaselineResult {
-  const c = checkWaterfloodInput(input);
-  const fi = c.firstInjection;
-  const last = c.months.at(-1) ?? fi;
+export function waterfloodBaselineGroup(
+  c: WaterfloodChecked,
+  anchor: number,
+  producingAt: number,
+): { group: string[]; outside: { well: string; reason: WaterfloodOutsideReason }[] } {
   const producers = [...c.byWell.entries()]
     .filter(([, spans]) => spans.some((s) => s.role === 'producer'))
     .map(([well]) => well)
     .sort();
-
   const group: string[] = [];
-  const outsideReasons: { well: string; reason: WaterfloodOutsideReason }[] = [];
+  const outside: { well: string; reason: WaterfloodOutsideReason }[] = [];
   for (const well of producers) {
-    const from = fi - INTERVENTION_LOOKBACK;
+    const from = anchor - INTERVENTION_LOOKBACK;
     let reason: WaterfloodOutsideReason | null = null;
     if (c.interventions.some((v) => v.well === well && v.month >= from)) {
       reason = 'intervention_from_lookback';
     } else if (c.byWell.get(well)?.some((s) => s.role === 'injector' && s.last >= from)) {
       reason = 'injector_from_lookback';
-    } else if (!producerAt(c, well, fi)) {
+    } else if (!producerAt(c, well, producingAt)) {
       reason = 'not_producing_at_first_injection';
     } else {
       let n = 0;
-      for (let m = fi - COHORT_WINDOW; m < fi; m++) if (typeof usable(c, well, m) === 'number') n++;
+      for (let m = anchor - COHORT_WINDOW; m < anchor; m++)
+        if (typeof usable(c, well, m) === 'number') n++;
       if (n < MIN_USABLE_MONTHS) reason = 'too_few_months';
     }
     if (reason === null) group.push(well);
-    else outsideReasons.push({ well, reason });
+    else outside.push({ well, reason });
   }
+  return { group, outside };
+}
 
-  const outside = outsideReasons.map(({ well, reason }) => {
-    let thousandths = 0;
-    let incompleteMonths = 0;
-    for (let m = fi; m <= last; m++) {
-      if (!producerAt(c, well, m)) continue;
-      const oil = c.rows.get(waterfloodRowKey(well, m))?.oil.thousandths ?? null;
-      if (oil === null) incompleteMonths++;
-      else thousandths = waterfloodExactSum(thousandths, oil);
-    }
-    return {
-      well,
-      reason,
-      oilFromFirstInjection: { thousandths, incompleteMonths, complete: incompleteMonths === 0 },
-    };
-  });
-
+/** Each window and model's fits of the group's wells, on the months before `anchor`. */
+export function waterfloodFits(
+  c: WaterfloodChecked,
+  group: readonly string[],
+  anchor: number,
+): WaterfloodBaselineResult['estimates'] {
   const estimates: WaterfloodBaselineResult['estimates'] = [];
   for (const window of BASELINE_WINDOWS) {
-    const origin = startDay(fi - window);
+    const origin = startDay(anchor - window);
     for (const model of ['exponential', 'hyperbolic'] as const) {
       const fits = group.map((well): WaterfloodFit => {
         const unused = { notExpected: 0, unknown: 0, zero: 0, excluded: 0 };
         const obs: Observation[] = [];
-        for (let m = fi - window; m < fi; m++) {
+        for (let m = anchor - window; m < anchor; m++) {
           const u = usable(c, well, m);
           if (typeof u !== 'number') {
             unused[u]++;
@@ -369,6 +366,51 @@ export function waterfloodBaseline(input: WaterfloodInput): WaterfloodBaselineRe
       estimates.push({ window, model, fits });
     }
   }
+  return estimates;
+}
+
+/** One estimate's volume for month `m`, m3: the group's fits integrated over the month. */
+export function waterfloodEstimateVolume(
+  estimate: WaterfloodBaselineResult['estimates'][number],
+  anchor: number,
+  m: number,
+): number {
+  const origin = startDay(anchor - estimate.window);
+  const d0 = startDay(m) - origin;
+  const d1 = startDay(m + 1) - origin;
+  return estimate.fits.reduce(
+    (sum, f) => sum + f.qi * waterfloodModelVolume(f.declinePerYear / DAYS_PER_YEAR, f.b, d0, d1),
+    0,
+  );
+}
+
+/**
+ * The baselines, the oil above them, the lag and the oil per m3 injected, for one group of wells.
+ * Refuses the input as `waterfloodSeries` does.
+ */
+export function waterfloodBaseline(input: WaterfloodInput): WaterfloodBaselineResult {
+  const c = checkWaterfloodInput(input);
+  const fi = c.firstInjection;
+  const last = c.months.at(-1) ?? fi;
+  const { group, outside: outsideReasons } = waterfloodBaselineGroup(c, fi, fi);
+
+  const outside = outsideReasons.map(({ well, reason }) => {
+    let thousandths = 0;
+    let incompleteMonths = 0;
+    for (let m = fi; m <= last; m++) {
+      if (!producerAt(c, well, m)) continue;
+      const oil = c.rows.get(waterfloodRowKey(well, m))?.oil.thousandths ?? null;
+      if (oil === null) incompleteMonths++;
+      else thousandths = waterfloodExactSum(thousandths, oil);
+    }
+    return {
+      well,
+      reason,
+      oilFromFirstInjection: { thousandths, incompleteMonths, complete: incompleteMonths === 0 },
+    };
+  });
+
+  const estimates = waterfloodFits(c, group, fi);
 
   const notSummed: Record<WaterfloodNotSummed, number> = {
     no_baseline_wells: 0,
@@ -380,16 +422,7 @@ export function waterfloodBaseline(input: WaterfloodInput): WaterfloodBaselineRe
   const cumulativeIncremental = estimates.map(() => 0);
   const months: WaterfloodIncrementalMonth[] = [];
   for (let m = fi; m <= last; m++) {
-    const baseline = estimates.map((e) => {
-      const origin = startDay(fi - e.window);
-      const d0 = startDay(m) - origin;
-      const d1 = startDay(m + 1) - origin;
-      return e.fits.reduce(
-        (sum, f) =>
-          sum + f.qi * waterfloodModelVolume(f.declinePerYear / DAYS_PER_YEAR, f.b, d0, d1),
-        0,
-      );
-    });
+    const baseline = estimates.map((e) => waterfloodEstimateVolume(e, fi, m));
     let reason: WaterfloodNotSummed | null = null;
     let actual: number | null = 0;
     if (group.length === 0) reason = 'no_baseline_wells';
