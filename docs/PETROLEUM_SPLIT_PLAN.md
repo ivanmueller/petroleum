@@ -232,7 +232,7 @@ As `docs/AI_WORKFLOW.md` §11.5 and §11.6 describe it, with the four tiers and 
 - **The tracker** in `docs/FEATURES.md` shows the eight sections for people to read. The gate reads the registers, not the tracker (4.1).
 - **A section is not "reviewed" on Codex's word alone:** its reconciliation must have passed (3.5) and the owner must have seen it.
 - **New work** (steps 5 and 6) goes through the strict process in full: a design review before code where the tier asks for one.
-- **No real records** go into what Codex is given or what it writes.
+- **No real records** go into what Codex is given for a review or an audit, or what it writes there (the analytical workflows' exception, `AGENTS.md` rule 2, F-533, does not reach reviews or audits).
 
 ### 4.6 Design, layout and tokens
 
