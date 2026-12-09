@@ -12,6 +12,8 @@ import {
   PIPELINES_LAYERS,
   PIPELINES_PERMITTED,
   PIPELINES_PICKED,
+  PIPELINES_PICKED_PERMITTED,
+  PIPELINES_PICKED_UNKNOWN,
   PIPELINES_SOURCE,
   PIPELINES_UNKNOWN,
   toLineFeatures,
@@ -113,17 +115,53 @@ describe('the pipelines on the map (F-456-10; the old map’s look, F-515)', () 
     expect(drawn.map((f) => f.properties.id)).toEqual([8]);
   });
 
-  it('the picked segment bolder at its own strength; nothing picked, nothing bolder', () => {
+  it('the picked segment bolder, in its own pattern and strength (F-516); nothing picked, nothing bolder', () => {
     const host = new FakeHost();
     drawPipelines(host.gl, [line({ status: 'Abandoned' })], { hiddenKinds: [], picked: 7 });
-    const picked = host.layers.get(PIPELINES_PICKED);
-    expect(picked?.filter).toEqual(['==', ['get', 'id'], 7]);
-    const paint = picked?.paint as Record<string, unknown>;
-    expect(paint['line-width']).toEqual(widthBy(2.5));
-    // Its faintness is kept: an abandoned line picked is not drawn as an operating one.
-    expect(paint['line-opacity']).toEqual(OPACITY);
+    const looks = [
+      [PIPELINES_PICKED, PIPELINES_LAYER, 'solid'],
+      [PIPELINES_PICKED_PERMITTED, PIPELINES_PERMITTED, 'dashed'],
+      [PIPELINES_PICKED_UNKNOWN, PIPELINES_UNKNOWN, 'dotted'],
+    ] as const;
+    for (const [id, lines, dash] of looks) {
+      const picked = host.layers.get(id);
+      expect(picked?.filter).toEqual([
+        'all',
+        ['==', ['get', 'dash'], dash],
+        ['==', ['get', 'id'], 7],
+      ]);
+      const paint = picked?.paint as Record<string, unknown>;
+      const linesPaint = host.layers.get(lines)?.paint as Record<string, unknown>;
+      expect(paint['line-width']).toEqual(widthBy(2.5));
+      // Its faintness is kept: an abandoned line picked is not drawn as an operating one.
+      expect(paint['line-opacity']).toEqual(OPACITY);
+      // Its pattern and its ends are its status's: dashes and dots are kept while it is picked.
+      expect(paint['line-dasharray']).toEqual(linesPaint['line-dasharray']);
+      expect(host.layers.get(id)?.layout).toEqual(host.layers.get(lines)?.layout);
+    }
+    expect(
+      (host.layers.get(PIPELINES_PICKED_PERMITTED)?.paint as Record<string, unknown>)[
+        'line-dasharray'
+      ],
+    ).toEqual([2, 1.5]);
+    expect(
+      (host.layers.get(PIPELINES_PICKED_UNKNOWN)?.paint as Record<string, unknown>)[
+        'line-dasharray'
+      ],
+    ).toEqual([0.1, 2]);
+    // Every picked line over every unpicked one, and under the unseen line.
+    const at = (id: string) => host.order.indexOf(id);
+    for (const [id] of looks) {
+      for (const [, lines] of looks) expect(at(id)).toBeGreaterThan(at(lines));
+      expect(at(id)).toBeLessThan(at(PIPELINES_HIT));
+    }
     drawPipelines(host.gl, [line()], { hiddenKinds: [], picked: null });
-    expect(host.layers.get(PIPELINES_PICKED)?.filter).toEqual(['==', ['get', 'id'], -1]);
+    for (const [id, , dash] of looks)
+      expect(host.layers.get(id)?.filter).toEqual([
+        'all',
+        ['==', ['get', 'dash'], dash],
+        ['==', ['get', 'id'], -1],
+      ]);
   });
 
   it('an unseen, wider line over them all for the click and the pointer', () => {

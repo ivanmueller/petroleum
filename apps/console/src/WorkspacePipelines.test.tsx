@@ -13,6 +13,8 @@ import {
   PIPELINES_HIT,
   PIPELINES_LAYER,
   PIPELINES_PICKED,
+  PIPELINES_PICKED_PERMITTED,
+  PIPELINES_PICKED_UNKNOWN,
   PIPELINES_SOURCE,
 } from './pipelines/mapLayer';
 import { FakeHost } from './pipelines/testHost';
@@ -21,6 +23,8 @@ import { WELLS_LAYER } from './wells/mapLayer';
 import { MADE_UP_WELLS } from './wells/madeUp';
 import { ONE_PANEL, Workspace } from './Workspace';
 import { FOUR_ROWS } from './test/rows';
+
+const PICKED_LAYERS = [PIPELINES_PICKED, PIPELINES_PICKED_PERMITTED, PIPELINES_PICKED_UNKNOWN];
 
 const host = { current: new FakeHost() };
 
@@ -307,14 +311,21 @@ describe('the pipelines as the old map drew them (F-515)', () => {
     const noSize = MADE_UP_PIPELINES.find((s) => drawn.has(s.id) && s.diameterMm === null);
     if (!noSize) throw new Error('no line without a size in view');
     clickLine(noSize.id);
-    expect(host.current.layers.get(PIPELINES_PICKED)?.filter).toEqual([
-      '==',
-      ['get', 'id'],
-      noSize.id,
-    ]);
+    // Each look's picked layer keeps that segment, in its own pattern (F-516).
+    for (const id of PICKED_LAYERS)
+      expect((host.current.layers.get(id)?.filter as unknown[])[2]).toEqual([
+        '==',
+        ['get', 'id'],
+        noSize.id,
+      ]);
     const panel = screen.getByRole('region', { name: /^X/ });
     expect(within(panel).getByText('Size not given')).toBeVisible();
     await userEvent.keyboard('{Escape}');
-    expect(host.current.layers.get(PIPELINES_PICKED)?.filter).toEqual(['==', ['get', 'id'], -1]);
+    for (const id of PICKED_LAYERS)
+      expect((host.current.layers.get(id)?.filter as unknown[])[2]).toEqual([
+        '==',
+        ['get', 'id'],
+        -1,
+      ]);
   });
 });
