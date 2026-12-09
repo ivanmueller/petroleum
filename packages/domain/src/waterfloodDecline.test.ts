@@ -318,6 +318,28 @@ describe('waterfloodBaseline', () => {
     expect(r.cumulativeIncremental.every((v) => v > 0)).toBe(true);
   });
 
+  it('finds no lag for a flat producer whose baseline only rounds below it (F-523-1-R1-01)', () => {
+    const flat: Curve = { qi: 50, perYear: 0, b: null, origin: '2018-01' };
+    const r = waterfloodBaseline(input({ rows: [...producer('P1', flat), ...injector('I1')] }));
+    expect(r.summedMonths).toBe(24);
+    expect(r.lag).toBeNull();
+  });
+
+  it('leaves out a month whose only provisional row is an injector’s (F-523-1-R1-03)', () => {
+    const lifted = producer('P1', EXP, (m, v) => (m >= idx('2022-10') ? v * 1.5 : v));
+    const r = waterfloodBaseline(
+      input({
+        rows: [
+          ...lifted,
+          ...injector('I1').map((x) => (x.month === LAST ? { ...x, provisional: true } : x)),
+        ],
+      }),
+    );
+    expect(r.months.at(-1)?.notSummed).toBe('provisional');
+    expect(r.notSummed.provisional).toBe(1);
+    expect(r.lag).toBeNull();
+  });
+
   it('gives oil per m3 injected only when every injector is known in every summed month (F-523-1-D1-04)', () => {
     const lifted = producer('P1', EXP, (m, v) => (m >= idx('2021-05') ? v * 1.5 : v));
     const r = waterfloodBaseline(

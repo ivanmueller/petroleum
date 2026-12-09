@@ -355,6 +355,24 @@ describe('waterfloodSeries', () => {
         'rows[0]: oil above zero outside a span that expects it',
       ],
       [
+        base({
+          rows: [prod('P1', '2020-01', 1, 1)],
+          firstInjection: '2020-02',
+          spans: [
+            { well: 'P1', role: 'producer', first: '2019-12', last: '2019-12' },
+            { well: 'P1', role: 'injector', first: '2020-01', last: '2020-02' },
+          ],
+        }),
+        'rows[0]: oil above zero outside a span that expects it',
+      ],
+      [
+        base({
+          rows: [inj('I1', '2020-01', 5)],
+          spans: [{ well: 'I1', role: 'injector', first: '2020-01', last: '2020-02' }],
+        }),
+        'rows[0]: injectedWater above zero before the first injection',
+      ],
+      [
         base({ excluded: [{ first: '2020-01', last: '2020-01', reason: ' ' }] }),
         'excluded[0]: no reason',
       ],

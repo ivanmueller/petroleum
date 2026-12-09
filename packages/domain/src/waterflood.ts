@@ -251,6 +251,16 @@ export function checkWaterfloodInput(input: WaterfloodInput): Checked {
         throw new WaterfloodInputError('rows', i, `${p} above zero outside a span that expects it`);
       }
     }
+    // The supplied first injection is the analysis's boundary: injection before it would let
+    // injected months into the baselines (F-523-1-R1-02).
+    const injected = r.injectedWater.thousandths;
+    if (month < firstInjection && injected !== null && injected > 0) {
+      throw new WaterfloodInputError(
+        'rows',
+        i,
+        'injectedWater above zero before the first injection',
+      );
+    }
     const k = key(r.well, month);
     if (rows.has(k))
       throw new WaterfloodInputError('rows', i, 'a second row for its well and month');

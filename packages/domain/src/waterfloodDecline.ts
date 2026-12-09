@@ -11,7 +11,7 @@
  *   first month; each month's observed average rate is compared with the model's average over that
  *   same month, and a baseline month is the model integrated over it.
  * - **A month is summed** only when every well of the group has known oil, the month is not excluded
- *   and not provisional. Oil per m3 injected needs every expected injector known in every summed
+ *   and no row of the month is provisional. Oil per m3 injected needs every expected injector known in every summed
  *   month (F-523-1-D1-04).
  *
  * Oil above a baseline is observed, never shown to be caused by injection; the label says so.
@@ -44,6 +44,13 @@ export const MAX_DECLINE_PER_YEAR = 5;
 export const LAG_RUN = 3;
 /** The lags, in months, of the descriptive correlation. */
 export const CORRELATION_LAGS = 24;
+
+/**
+ * How far above the highest baseline a month must be to count towards the lag: half a thousandth
+ * of a m3, the input's own precision, so floating-point rounding of the baseline never reads as a
+ * response (F-523-1-R1-01).
+ */
+export const ABOVE_BY = 0.0005;
 
 export const INCREMENTAL_LABEL =
   'Oil observed above a pre-injection decline baseline; not shown to be caused by injection';
@@ -253,6 +260,10 @@ const producerAt = (c: WaterfloodChecked, well: string, month: number) =>
   c.byWell.get(well)?.some((s) => s.role === 'producer' && s.first <= month && month <= s.last) ??
   false;
 
+/** Some row of the month, any well's, is provisional: the same rule as `waterfloodSeries` (F-523-1-R1-03). */
+const provisionalMonth = (c: WaterfloodChecked, month: number) =>
+  [...c.byWell.keys()].some((w) => c.rows.get(waterfloodRowKey(w, month))?.provisional === true);
+
 const isExcluded = (c: WaterfloodChecked, month: number) =>
   c.excluded.some((e) => e.first <= month && month <= e.last);
 
@@ -381,8 +392,7 @@ export function waterfloodBaseline(input: WaterfloodInput): WaterfloodBaselineRe
     let actual: number | null = 0;
     if (group.length === 0) reason = 'no_baseline_wells';
     else if (isExcluded(c, m)) reason = 'excluded';
-    else if (group.some((w) => c.rows.get(waterfloodRowKey(w, m))?.provisional))
-      reason = 'provisional';
+    else if (provisionalMonth(c, m)) reason = 'provisional';
     else if (group.some((w) => !producerAt(c, w, m))) reason = 'group_well_not_expected';
     for (const w of group) {
       const oil = producerAt(c, w, m) ? c.rows.get(waterfloodRowKey(w, m))?.oil.thousandths : null;
@@ -419,7 +429,7 @@ export function waterfloodBaseline(input: WaterfloodInput): WaterfloodBaselineRe
     const above =
       mo.notSummed === null &&
       mo.actualThousandths !== null &&
-      mo.actualThousandths / 1000 > Math.max(...mo.baseline);
+      mo.actualThousandths / 1000 - Math.max(...mo.baseline) > ABOVE_BY;
     run = above ? run + 1 : 0;
     if (run === LAG_RUN) {
       const start = i - LAG_RUN + 1;
