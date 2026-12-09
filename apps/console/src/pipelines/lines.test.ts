@@ -178,5 +178,10 @@ describe('the lines of a view (F-456-10)', () => {
     expect(lineInBox(inside, box)).toBe(true);
     expect(lineInBox(beside, box)).toBe(false);
     expect(lineInBox(corner, box)).toBe(false);
+    // A view whose longitudes are past 180, as a map panned round the world gives them
+    // (F-515-1-R2-01): the same view, the same lines.
+    const wrapped = { west: 246, south: 53, east: 247, north: 54 };
+    expect(lineInBox(inside, wrapped)).toBe(true);
+    expect(lineInBox(beside, wrapped)).toBe(false);
   });
 });

@@ -7,6 +7,7 @@
 import { decodeParts, type PipelineLevel } from '@grain/domain';
 
 import type { Box } from '../wells/answer';
+import { viewBoxes } from '../wells/box';
 import type { PipelineLoad, PipelineSquareAnswer } from './answer';
 import { diameterOf } from './kinds';
 
@@ -107,8 +108,16 @@ function segmentMeets(a: [number, number], b: [number, number], box: Box): boole
   return true;
 }
 
-/** Whether any part of a line is in the box: what the legend and the column count (F-515-1-D1-03). */
-export function lineInBox(line: Pick<PipelineLine, 'parts'>, box: Box): boolean {
+/**
+ * Whether any part of a line is in the view: what the legend and the column count (F-515-1-D1-03).
+ * The view's bounds are brought into the world's longitudes as the squares are asked for, a view
+ * across the date line in two boxes (`viewBoxes`).
+ */
+export function lineInBox(line: Pick<PipelineLine, 'parts'>, view: Box): boolean {
+  return viewBoxes(view).some((box) => lineInOneBox(line, box));
+}
+
+function lineInOneBox(line: Pick<PipelineLine, 'parts'>, box: Box): boolean {
   return line.parts.some((part) =>
     part.some((p, i) => {
       const next = part[i + 1];
