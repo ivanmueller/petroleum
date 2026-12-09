@@ -104,9 +104,10 @@ describe('geology as petro_api', () => {
         [ONE, [32002, 32001], [2900.5, 2920.1], [1, 2]],
       ]);
       expect(got.names.map((n) => n.id).sort()).toEqual(NAME_IDS);
+      // A measurement reads as it was written, no zeros added by a fixed scale (F-379-8).
       expect(got.samples.map((s) => [s.sampleId, s.tmaxC, s.s2, s.topDepthM]).sort()).toEqual([
-        [999001, '460', '3.200', '2925.50'],
-        [999002, '440', '1.000', null],
+        [999001, '460', '3.2', '2925.50'],
+        [999002, '440', '1', null],
       ]);
       expect(got.cells).toEqual([{ x: X, y: Y, tops, bases }]);
       expect(got.loads.picks).toMatchObject({ sourceDate: '2026-10-31' });
