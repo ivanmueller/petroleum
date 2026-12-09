@@ -68,6 +68,7 @@ const picks = {
       sources: [1, 2],
     },
   ],
+  skipped: 2,
   counts: { noWell: 2 },
 };
 const sample = {
@@ -107,8 +108,8 @@ describe('the geology loader against a database', () => {
     );
     assert.equal(
       sql("select skipped from petro.geology_loads where kind = 'picks'"),
-      '0',
-      'no line read could not be read: a load that has one is refused',
+      '2',
+      'the records left out are kept in the load’s record (F-379-7-R2-02)',
     );
   });
 

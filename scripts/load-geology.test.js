@@ -215,6 +215,10 @@ describe("reading the Survey's numbers and identifiers", () => {
     assert.equal(surveyDecimal('5.86412345600e+05', counts), '586412.3456');
     assert.equal(surveyDecimal('-9999', counts), '-9999');
     assert.equal(counts.floatExpansions, 2);
+    // Digits that are not a float's own expansion are read exactly (F-379-7-R2-01).
+    assert.equal(surveyDecimal('812.45000000000001', counts), '812.45000000000001');
+    assert.equal(surveyDecimal('812.45000000000005', counts), '812.45');
+    assert.equal(counts.floatExpansions, 3);
   });
 
   test("a UWI only in one of the Survey's forms, exactly as written", () => {
@@ -423,6 +427,7 @@ describe('the picks', () => {
     const out = picksOut(reader, held);
     assert.equal(reader.counts.disagreeing, 1);
     assert.equal(reader.counts.wellsWithoutPicks, 1);
+    assert.equal(out.skipped, 3, 'no well, written incompletely, depth not given (F-379-7-R2-02)');
     assert.deepEqual(
       out.wells.map((w) => w.uwi),
       ['00/06-23-030-27W4/0', '00/11-23-030-27W4/0'],
@@ -464,6 +469,32 @@ describe('the picks', () => {
     one.add(row(pick({ kb: '812.451' })), AT, [-116.5, 54.2], 'f, record 1');
     assert.equal([...one.finish().values()][0].kb, null, 'one value the column would round');
     assert.equal(one.counts.kbOutOfColumn, 1);
+  });
+
+  test('two KB readings a float would make one are not one (F-379-7-R2-01)', () => {
+    const reader = newPickReader();
+    reader.add(row(pick({ kb: '812.45' })), AT, [-116.5, 54.2], 'f, record 1');
+    reader.add(
+      row(pick({ kb: '812.45000000000001', pick: DUVERNAY })),
+      AT,
+      [-116.5, 54.2],
+      'f, record 2',
+    );
+    assert.equal([...reader.finish().values()][0].kb, null);
+    assert.equal(reader.counts.kbDisagree, 1);
+    const same = newPickReader();
+    same.add(row(pick({ kb: '812.45' })), AT, [-116.5, 54.2], 'f, record 1');
+    same.add(
+      row(pick({ kb: '812.45000000000005', pick: DUVERNAY })),
+      AT,
+      [-116.5, 54.2],
+      'f, record 2',
+    );
+    assert.equal(
+      [...same.finish().values()][0].kb,
+      '812.45',
+      "a float's own expansion is its value",
+    );
   });
 
   test("a well's place is its records' own 10TM places, never the point file's (F-379-7-R1-04)", () => {
@@ -742,6 +773,7 @@ describe('the SQL', () => {
         sources: [1],
       },
     ],
+    skipped: 3,
     counts: { noWell: 3 },
   };
 
@@ -755,7 +787,7 @@ describe('the SQL', () => {
       sql,
       /"00\/11-23-030-27W4\/0","0999999","-116\.500000","54\.200000","812\.4","\{1\}","\{1234\.56\}","\{1\}"/,
     );
-    assert.match(sql, /values \('picks', '.*Point%20data\.zip', '2026-10-31', 1, 0\);/);
+    assert.match(sql, /values \('picks', '.*Point%20data\.zip', '2026-10-31', 1, 3\);/);
     assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 12345 > 471859200/);
     assert.match(sql, /\ncommit;\n/);
   });

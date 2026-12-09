@@ -115,13 +115,20 @@ export function decimalOf(raw) {
  * A number of the Survey's point files. The older layout writes some values as the full expansion
  * of a binary float (812.399999999999977: 16 or more significant digits, more than a double
  * holds); such a value is read as that float's shortest decimal (812.4), the one stated
- * conversion of a number, counted (`counts.floatExpansions`). Any other is read exactly.
+ * conversion of a number, counted (`counts.floatExpansions`). It is one only when its digits are
+ * exactly that float's own, written to as many digits: 812.45000000000001 is not 812.45's (whose
+ * expansion is 812.45000000000005), so it is read exactly and differs from 812.45
+ * (F-379-7-R2-01). Any other is read exactly.
  */
 export function surveyDecimal(raw, counts) {
   const d = decimalOf(raw);
-  if (d === null || d.replace(/[-.]/g, '').replace(/^0+/, '').length < 16) return d;
-  const shortest = decimalOf(String(Number(raw)));
-  if (shortest === null) return null;
+  if (d === null) return null;
+  const digits = d.replace(/[-.]/g, '').replace(/^0+/, '').length;
+  if (digits < 16 || digits > 100) return d;
+  const float = Number(d);
+  if (!Number.isFinite(float) || decimalOf(float.toPrecision(digits)) !== d) return d;
+  const shortest = decimalOf(String(float));
+  if (shortest === null) return d;
   if (counts) counts.floatExpansions += 1;
   return shortest;
 }
@@ -756,7 +763,11 @@ export function picksOut(reader, held) {
     const [name, surface] = k.split('\t');
     return { id: ids.get(k), name, surface };
   });
-  return { wells, names, counts: reader.counts, named: reader.named, picked: settled.size };
+  const c = reader.counts;
+  // The borehole records left out for a stated reason, kept in the load's record (F-379-7-R2-02).
+  const skipped =
+    c.noWell + c.otherProvince + c.eventNotOurs + c.notAlbertaIncomplete + c.depthNotGiven;
+  return { wells, names, skipped, counts: c, named: reader.named, picked: settled.size };
 }
 
 const MEMBER = /^(.*Point_Data_Zone_(?:Top|Base)_.*_wgs84)\.(dbf|shp|shx|prj|cpg)$/i;
@@ -1190,7 +1201,7 @@ const SCHEMA_CHECK = `do $$ begin if petro.schema_version() < ${String(GEOLOGY_S
 
 const sqlText = (v) => `'${String(v).replaceAll("'", "''")}'`;
 
-export function sqlForPicks({ wells, names }, sourceUrl, sourceDate, grainBytes) {
+export function sqlForPicks({ wells, names, skipped }, sourceUrl, sourceDate, grainBytes) {
   const nameIds = new Set();
   const nameLines = [];
   for (const n of names) {
@@ -1216,6 +1227,8 @@ export function sqlForPicks({ wells, names }, sourceUrl, sourceDate, grainBytes)
     lines.push(row);
   }
   if (lines.length === 0) fail('No picked wells near the wells held: nothing was loaded.', 2);
+  if (!Number.isSafeInteger(skipped) || skipped < 0)
+    fail('The count of records left out is not a count; nothing was loaded.');
   const picks = wells.reduce((sum, w) => sum + w.names.length, 0);
   const date = sourceDate && DAY.test(sourceDate) ? `'${sourceDate}'` : 'null';
   return [
@@ -1229,7 +1242,7 @@ export function sqlForPicks({ wells, names }, sourceUrl, sourceDate, grainBytes)
     'copy petro.formation_pick_wells (uwi, licence_number, longitude, latitude, kb_elevation_m, names, tvd_m, sources) from stdin with (format csv);',
     ...lines,
     '\\.',
-    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('picks', ${sqlText(sourceUrl)}, ${date}, ${String(picks)}, 0);`,
+    `insert into petro.geology_loads (kind, source_url, source_date, rows_loaded, skipped) values ('picks', ${sqlText(sourceUrl)}, ${date}, ${String(picks)}, ${String(skipped)});`,
     ...guard(grainBytes),
     'commit;',
     "select count(*) as wells, sum(cardinality(names)) as picks, pg_size_pretty(pg_total_relation_size('petro.formation_pick_wells')) as size from petro.formation_pick_wells;",
