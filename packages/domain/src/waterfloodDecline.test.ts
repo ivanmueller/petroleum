@@ -323,6 +323,21 @@ describe('waterfloodBaseline', () => {
     const r = waterfloodBaseline(input({ rows: [...producer('P1', flat), ...injector('I1')] }));
     expect(r.summedMonths).toBe(24);
     expect(r.lag).toBeNull();
+    // At the largest rates the contract accepts, rounding grows with the volume.
+    const huge: Curve = { qi: 100_000_000_001, perYear: 0, b: null, origin: '2018-01' };
+    const big = waterfloodBaseline(input({ rows: [...producer('P1', huge), ...injector('I1')] }));
+    expect(big.summedMonths).toBe(24);
+    expect(big.lag).toBeNull();
+    // A real step still shows, however large the volumes.
+    const stepped = waterfloodBaseline(
+      input({
+        rows: [
+          ...producer('P1', huge, (m, v) => (m >= idx('2021-05') ? v * 1.001 : v)),
+          ...injector('I1'),
+        ],
+      }),
+    );
+    expect(stepped.lag).toEqual({ month: '2021-05', monthsFromFirstInjection: 4 });
   });
 
   it('leaves out a month whose only provisional row is an injector’s (F-523-1-R1-03)', () => {

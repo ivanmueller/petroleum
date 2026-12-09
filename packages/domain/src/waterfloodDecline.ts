@@ -47,10 +47,12 @@ export const CORRELATION_LAGS = 24;
 
 /**
  * How far above the highest baseline a month must be to count towards the lag: half a thousandth
- * of a m3, the input's own precision, so floating-point rounding of the baseline never reads as a
- * response (F-523-1-R1-01).
+ * of a m3, the input's own precision, or a billionth of the month's volume where that is larger,
+ * so floating-point rounding of a baseline, at any size the contract accepts (doubles keep about
+ * 16 digits), never reads as a response (F-523-1-R1-01).
  */
 export const ABOVE_BY = 0.0005;
+export const ABOVE_BY_RELATIVE = 1e-9;
 
 export const INCREMENTAL_LABEL =
   'Oil observed above a pre-injection decline baseline; not shown to be caused by injection';
@@ -429,7 +431,8 @@ export function waterfloodBaseline(input: WaterfloodInput): WaterfloodBaselineRe
     const above =
       mo.notSummed === null &&
       mo.actualThousandths !== null &&
-      mo.actualThousandths / 1000 - Math.max(...mo.baseline) > ABOVE_BY;
+      mo.actualThousandths / 1000 - Math.max(...mo.baseline) >
+        Math.max(ABOVE_BY, (ABOVE_BY_RELATIVE * mo.actualThousandths) / 1000);
     run = above ? run + 1 : 0;
     if (run === LAG_RUN) {
       const start = i - LAG_RUN + 1;
