@@ -25,9 +25,12 @@ alter table petro.maturity_samples
   alter column production_index type numeric,
   alter column ro_calc_pct type numeric;
 
--- A number with no precision also takes Infinity and NaN, which a declared precision refused: the
--- seven measurements without a range of their own are held to finite numbers (tvd_m, Tmax and
--- TOC keep theirs). NaN sorts above Infinity, so the same check refuses it.
+-- A number with no precision also takes Infinity, which a declared precision refused, and NaN,
+-- which it took: the seven measurements without a range of their own are held to finite numbers
+-- (tvd_m, Tmax and TOC keep theirs). NaN sorts above Infinity, so the same check refuses it. The
+-- check is validated against rows already stored: the loader never wrote NaN (it writes decimal
+-- text only) and geology has never been loaded here, but should a row hold one, this migration
+-- fails whole and changes nothing, for that row to be put right from the Survey's file first.
 alter table petro.maturity_samples
   add constraint maturity_samples_finite check (
     (s1 is null or (s1 > '-Infinity' and s1 < 'Infinity'))
