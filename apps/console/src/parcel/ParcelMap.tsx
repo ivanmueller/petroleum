@@ -62,7 +62,13 @@ export function ParcelMap({
   useEffect(() => {
     if (!map) return;
     const { pick } = map.layers;
+    const named = new WeakSet();
     const click = (e: LayerEvent) => {
+      // One click reaches each layer it is over, the heads first: it picks once, or it would let go again.
+      if (e.originalEvent) {
+        if (named.has(e.originalEvent)) return;
+        named.add(e.originalEvent);
+      }
       const uwi = e.features?.[0]?.properties?.uwi;
       if (typeof uwi === 'string') onPick(uwi);
     };

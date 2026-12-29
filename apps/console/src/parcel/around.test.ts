@@ -85,6 +85,9 @@ describe('rates (F-550)', () => {
     const source = { ...answer.source, firstMonth: null };
     expect(startOf(one, { ...answer, source })?.first).toBe(false);
     expect(startOf(one, madeUpMonths('2024-05', [0, null]))).toBeNull();
+    // An earlier month listed without its oil: not known, never a zero. The gas it never made says nothing.
+    const unsure = startOf(one, madeUpMonths('2024-04', [0, null, 310]));
+    expect(unsure).toEqual({ month: '2024-06', first: false });
   });
 });
 

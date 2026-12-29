@@ -67,6 +67,16 @@ it('draws the wells, licences and pipelines, picks a well, and draws again in a 
   if (!first) throw new Error('no well');
   host.fire('click', WELL_HEADS, { features: [{ properties: { uwi: first.uwi } }] });
   expect(onPick).toHaveBeenCalledExactlyOnceWith(first.uwi);
+  // One press where a head lies over a line, even another well's: the head's well, once.
+  onPick.mockClear();
+  const originalEvent = new MouseEvent('click');
+  const over = (uwi: string | undefined) => ({
+    features: [{ properties: { uwi } }],
+    originalEvent,
+  });
+  host.fire('click', WELL_HEADS, over(first.uwi));
+  host.fire('click', WELL_LINES, over(wells[1]?.uwi));
+  expect(onPick).toHaveBeenCalledExactlyOnceWith(first.uwi);
 
   rerender(map(first.uwi, { phase: 'not-loaded' }));
   expect(host.features(WELL_HEADS)[0]).toMatchObject({
