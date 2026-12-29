@@ -575,9 +575,6 @@
   gap: 32px;
   padding-top: 24px;
 }
-.home-pair-one {
-  grid-template-columns: minmax(0, 1fr);
-}
 .home-pair > section {
   min-width: 0;
 }
@@ -608,6 +605,26 @@
 .home-map-card .quiet {
   font-size: 12px;
   line-height: 18px;
+}
+.home-full {
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+}
+.home-full:hover {
+  background: var(--tint);
+}
+.home-sale-map:fullscreen {
+  padding: 16px;
+  background: var(--panel);
 }
 .home-changes {
   list-style: none;
@@ -666,6 +683,149 @@
 }
 .home .home-facts dl ~ p {
   margin-top: 12px;
+}
+
+/* A sheet over the blurred page (F-543). Its width from the right, 480, and its 0.4 s are the same
+   published system's (sizing 16; the backdrop's time). */
+
+.home-sheet {
+  position: fixed;
+  box-sizing: border-box;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  flex-direction: column;
+  background: var(--panel);
+  color: inherit;
+  box-shadow: var(--drawer-shadow);
+  animation: 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.home-sheet[open] {
+  display: flex;
+}
+.home-sheet::backdrop {
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
+  animation: home-dim 0.4s ease-out;
+}
+.home-sheet-right {
+  inset: 0 0 0 auto;
+  width: 480px;
+  height: 100%;
+  animation-name: home-from-right;
+}
+.home-sheet-foot {
+  inset: 8px 0 0 var(--sheet-left);
+  width: auto;
+  height: auto;
+  border-radius: 12px 12px 0 0;
+  animation-name: home-from-foot;
+}
+.home-sheet[data-leaving] {
+  animation-direction: reverse;
+  animation-fill-mode: forwards;
+  animation-timing-function: ease-in;
+}
+.home-sheet-right[data-leaving] {
+  animation-name: home-to-right;
+}
+.home-sheet-foot[data-leaving] {
+  animation-name: home-to-foot;
+}
+.home-sheet[data-leaving]::backdrop {
+  animation: home-clear 0.4s ease-in reverse forwards;
+}
+/* The way back has its own names, so that the browser starts it afresh. */
+@keyframes home-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes home-to-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes home-from-foot {
+  from {
+    transform: translateY(var(--sheet-from));
+  }
+}
+@keyframes home-to-foot {
+  from {
+    transform: translateY(var(--sheet-from));
+  }
+}
+@keyframes home-dim {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes home-clear {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-sheet,
+  .home-sheet::backdrop,
+  .home-sheet[data-leaving],
+  .home-sheet[data-leaving]::backdrop {
+    animation: none;
+  }
+}
+.home-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 8px 24px;
+}
+.home-sheet-head h2 {
+  flex: 1;
+}
+.home-sheet-head .quiet {
+  font-size: 12px;
+}
+.home-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 24px;
+}
+.home-sheet-foot .home-sheet-body {
+  padding: 0 32px 24px;
+}
+.home-changes-all .home-change-text > span {
+  white-space: normal;
+}
+.home-sheet-tab {
+  flex: none;
+  align-self: center;
+  width: 64px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0 0 12px 12px;
+  background: var(--tint);
+}
+.home-sheet-tab:hover {
+  background: var(--line);
+}
+.home-sheet-foot .home-head {
+  padding-top: 8px;
+}
+/* The columns' names stay in sight. */
+.home-sheet-foot thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
 }
 
 /* The rankings. */
@@ -813,7 +973,11 @@
 .home-points {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+}
+/* Room for 100, so that every bar starts at the same place. */
+.home-points > span:first-child {
+  min-width: 24px;
 }
 .home-bar {
   width: 64px;
@@ -993,6 +1157,22 @@
     flex: none;
     height: 380px;
     min-height: 0;
+  }
+  .home-sale-map:fullscreen .home-map-window {
+    flex: 1;
+    height: auto;
+  }
+  .home-sheet-right {
+    width: 100%;
+  }
+  .home-sheet-foot {
+    left: 0;
+  }
+  .home-sheet-foot .home-sheet-body {
+    padding: 0 16px 24px;
+  }
+  .home-sheet-tab {
+    height: 44px;
   }
   .home-facts {
     max-height: none;

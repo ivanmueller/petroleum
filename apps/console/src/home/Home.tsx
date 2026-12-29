@@ -70,7 +70,7 @@ export function Home({
   /** The picked parcel's notice stands in front of What changed. */
   const [reading, setReading] = useState(false);
   const [zoomTo, setZoomTo] = useState<{ parcel: SaleParcel } | null>(null);
-  /** What changed opened to the whole page. */
+  /** All that changed, over the page. */
   const [allChanges, setAllChanges] = useState(false);
   /** The menu opened on a phone. */
   const [menuOpen, setMenuOpen] = useState(false);
@@ -106,7 +106,7 @@ export function Home({
     };
   }, [shown]);
 
-  const since = daysBefore(today, allChanges ? CHANGED_DAYS_OPEN : CHANGED_DAYS);
+  const sinceAll = daysBefore(today, CHANGED_DAYS_OPEN);
   // The next sale until another is chosen, or all of them; the best parcel in view until one is
   // picked (the largest while there are no points).
   const sale =
@@ -131,9 +131,9 @@ export function Home({
   const changes = useMemo(
     () =>
       near.phase === 'ready'
-        ? changesNear(coming, near.past, near.activity, since).filter((c) => inView(c.parcel))
+        ? changesNear(coming, near.past, near.activity, sinceAll).filter((c) => inView(c.parcel))
         : [],
-    [coming, near, since, inView],
+    [coming, near, sinceAll, inView],
   );
 
   /** Makes a parcel the one picked, in its own sale. */
@@ -246,74 +246,68 @@ export function Home({
           onNotBuilt={setNote}
           onSignOut={onSignOut}
         />
-        {!allChanges && (
-          <section aria-label="Coming land sales">
-            <div className="home-first">
-              <h1 className="home-title">Coming land sales</h1>
-              <a className="home-button" href="#map">
-                <Icon d={HOME_PATHS.map} size={14} />
-                Open the map
+        <section aria-label="Coming land sales">
+          <div className="home-first">
+            <h1 className="home-title">Coming land sales</h1>
+            <a className="home-button" href="#map">
+              <Icon d={HOME_PATHS.map} size={14} />
+              Open the map
+            </a>
+          </div>
+          {state.phase === 'loading' && <p role="status">Loading the coming sales…</p>}
+          {state.phase === 'no-access' && (
+            <p role="alert">Your account cannot see the land sales.</p>
+          )}
+          {state.phase === 'second-factor' && (
+            <p role="alert">
+              Your sign-in needs its second step again.{' '}
+              <a className="home-link" href="/">
+                Go to sign-in
               </a>
-            </div>
-            {state.phase === 'loading' && <p role="status">Loading the coming sales…</p>}
-            {state.phase === 'no-access' && (
-              <p role="alert">Your account cannot see the land sales.</p>
-            )}
-            {state.phase === 'second-factor' && (
-              <p role="alert">
-                Your sign-in needs its second step again.{' '}
-                <a className="home-link" href="/">
-                  Go to sign-in
-                </a>
-              </p>
-            )}
-            {state.phase === 'failed' && (
-              <p role="alert">
-                The land sales could not be loaded.{' '}
-                <button type="button" className="home-link" onClick={retry}>
-                  Try again
-                </button>
-              </p>
-            )}
-            {state.phase === 'ready' && sale === null && (
-              <p>
-                {state.answer.loadedAt === null
-                  ? 'No sale notices have been loaded yet.'
-                  : 'No coming sale is loaded. New sales show here after the next load.'}
-              </p>
-            )}
-            {state.phase === 'ready' && sale !== null && (
-              <>
-                <Sales
-                  sales={sales}
-                  chosen={sale}
-                  today={today}
-                  onChoose={(day) => {
-                    goTo({ sale: day, region });
-                  }}
-                />
-                {state.answer.truncated && (
-                  <p className="home-warning">Not every parcel is shown.</p>
-                )}
-              </>
-            )}
-          </section>
-        )}
-        {sale !== null && (
-          <div className={allChanges ? 'home-pair home-pair-one' : 'home-pair'}>
-            {!allChanges && (
-              <SaleMap
-                token={mapboxToken}
-                sale={sale}
-                parcels={inSale}
-                shown={list}
-                region={region}
-                picked={parcel}
-                points={pointsOf(ranks, parcel?.id)}
-                zoomTo={zoomTo}
-                onPick={pickOnMap}
+            </p>
+          )}
+          {state.phase === 'failed' && (
+            <p role="alert">
+              The land sales could not be loaded.{' '}
+              <button type="button" className="home-link" onClick={retry}>
+                Try again
+              </button>
+            </p>
+          )}
+          {state.phase === 'ready' && sale === null && (
+            <p>
+              {state.answer.loadedAt === null
+                ? 'No sale notices have been loaded yet.'
+                : 'No coming sale is loaded. New sales show here after the next load.'}
+            </p>
+          )}
+          {state.phase === 'ready' && sale !== null && (
+            <>
+              <Sales
+                sales={sales}
+                chosen={sale}
+                today={today}
+                onChoose={(day) => {
+                  goTo({ sale: day, region });
+                }}
               />
-            )}
+              {state.answer.truncated && <p className="home-warning">Not every parcel is shown.</p>}
+            </>
+          )}
+        </section>
+        {sale !== null && (
+          <div className="home-pair">
+            <SaleMap
+              token={mapboxToken}
+              sale={sale}
+              parcels={inSale}
+              shown={list}
+              region={region}
+              picked={parcel}
+              points={pointsOf(ranks, parcel?.id)}
+              zoomTo={zoomTo}
+              onPick={pickOnMap}
+            />
             {reading && parcel && !allChanges ? (
               <ParcelFacts
                 key={parcel.id}
@@ -328,18 +322,17 @@ export function Home({
                 phase={near.phase}
                 changes={changes}
                 cut={near.phase === 'ready' && near.cut}
-                since={since}
+                since={daysBefore(today, CHANGED_DAYS)}
+                sinceAll={sinceAll}
                 open={allChanges}
-                onOpen={() => {
-                  setAllChanges((o) => !o);
-                }}
+                onOpen={setAllChanges}
                 onRetry={retryNear}
                 onPick={openAndShow}
               />
             )}
           </div>
         )}
-        {sale !== null && !allChanges && (
+        {sale !== null && (
           <Rankings
             phase={near.phase}
             list={ranked}
@@ -355,6 +348,7 @@ export function Home({
               goToParcel(pick(id));
             }}
             onNotBuilt={setNote}
+            note={note}
           />
         )}
         {dates && (
