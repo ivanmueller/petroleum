@@ -4,7 +4,7 @@
 
 import type { Activity } from '../api/activity';
 import type { SaleParcel } from '../api/landSales';
-import { boundsOf, hectares, regionOf, type Day, type Region } from './model';
+import { boundsOf, hectares, type Day } from './model';
 
 export const NEAR_KM = 10;
 /** How far back the past sales go. */
@@ -132,12 +132,14 @@ export interface Change {
   title: string;
   detail: string;
   day: Day;
-  /** The coming parcel it is nearest to, whose region it is listed under. */
+  /** The coming parcel it is nearest to, whose region it counts as. */
   parcel: SaleParcel;
 }
 
-const dollars = (n: number) => `C$${Math.round(n).toLocaleString('en-CA')}`;
-export const perHectare = (n: number) => `${dollars(n)}/ha`;
+/** Dollars with their cents, never rounded: the middle of two prices can fall on half a cent. */
+export const dollars = (n: number) =>
+  n.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+export const perHectare = (n: number) => `C$${dollars(n)}/ha`;
 
 /** The day some days before another. */
 export function daysBefore(day: Day, days: number): Day {
@@ -174,7 +176,7 @@ export function changesNear(
   ) => {
     const near = at && day >= since ? nearest(at) : null;
     if (!near) return;
-    const away = `${near.km < 1 ? 'Under 1' : near.km.toFixed(0)} km from ${near.parcel.contractNo}`;
+    const away = `${near.km < 1 ? 'under 1' : near.km.toFixed(0)} km from ${near.parcel.contractNo}`;
     changes.push({
       id: `${kind}:${key}`,
       kind,
@@ -212,14 +214,18 @@ export function changesNear(
   return changes.sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));
 }
 
-/** The changes of a region (all for null), by region, in the regions' own order. */
-export function byRegion(
-  changes: readonly Change[],
-  regions: readonly Region[],
-  region: Region | null,
-): { region: Region; changes: Change[] }[] {
-  return regions
-    .filter((r) => region === null || r === region)
-    .map((r) => ({ region: r, changes: changes.filter((c) => regionOf(c.parcel) === r) }))
-    .filter((g) => g.changes.length > 0);
+export type SortKey = 'points' | 'price' | 'sold' | 'licences' | 'sale';
+
+/** The parcels in another order; a price not known is last either way, and a tie keeps its order. */
+export function sortRanked(list: readonly Ranked[], by: SortKey, up: boolean): Ranked[] {
+  const value = ({ parcel, nearby, points }: Ranked): number | null => {
+    if (by === 'points') return points;
+    if (by === 'sale') return Date.parse(parcel.saleDate);
+    return nearby[by];
+  };
+  return [...list].sort((a, b) => {
+    const [x, y] = [value(a), value(b)];
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return up ? x - y : y - x;
+  });
 }

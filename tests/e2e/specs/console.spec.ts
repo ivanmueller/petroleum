@@ -14,7 +14,7 @@ test('a signed-in member sees the home page on the sale notices, and the map pag
   });
   await page.goto('/console/');
   // The home page first (F-539), its menu beside it.
-  await expect(page.getByRole('heading', { name: 'Coming Crown land sales' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Coming land sales' })).toBeVisible({
     timeout: 15_000,
   });
   // The Worker's own answer (F-540): this suite's oil and gas database has no land sales loaded.
@@ -51,6 +51,6 @@ test.describe('signed out', () => {
     await page.goto('/console/');
     await expect(page.getByRole('heading', { name: 'Sign in first' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Go to sign-in' })).toHaveAttribute('href', '/');
-    await expect(page.getByText('Coming Crown land sales')).toHaveCount(0);
+    await expect(page.getByText('Coming land sales')).toHaveCount(0);
   });
 });

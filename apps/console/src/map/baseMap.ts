@@ -2,7 +2,7 @@
 // token (the contract, section 3). The Light map takes the board's land and water colours; its
 // roads, borders and labels stay Mapbox's own. Mapbox's credit is always shown (AGENTS.md, rule 4).
 
-import { BASE_MAP_LIGHT } from '../styles/tokens';
+import { BASE_MAP_LIGHT, BASE_MAP_QUIET } from '../styles/tokens';
 
 export type BaseMapKind = 'light' | 'satellite';
 
@@ -20,14 +20,24 @@ export function mapToken(value: string | undefined): string | null {
   return token?.startsWith('pk.') ? token : null;
 }
 
-/** The paint changes that give Mapbox's Light map the board's colours, by the style's layer IDs. */
-export const LIGHT_PAINT: readonly { layer: string; property: string; value: string }[] = [
-  { layer: 'land', property: 'background-color', value: BASE_MAP_LIGHT.land },
-  { layer: 'landcover', property: 'fill-color', value: BASE_MAP_LIGHT.green },
-  { layer: 'national-park', property: 'fill-color', value: BASE_MAP_LIGHT.green },
-  { layer: 'water', property: 'fill-color', value: BASE_MAP_LIGHT.water },
-  { layer: 'waterway', property: 'line-color', value: BASE_MAP_LIGHT.water },
+interface Paint {
+  layer: string;
+  property: string;
+  value: string;
+}
+
+const paintOf = (colours: { land: string; green: string; water: string }): readonly Paint[] => [
+  { layer: 'land', property: 'background-color', value: colours.land },
+  { layer: 'landcover', property: 'fill-color', value: colours.green },
+  { layer: 'national-park', property: 'fill-color', value: colours.green },
+  { layer: 'water', property: 'fill-color', value: colours.water },
+  { layer: 'waterway', property: 'line-color', value: colours.water },
 ];
+
+/** The paint changes that give Mapbox's Light map the board's colours, by the style's layer IDs. */
+export const LIGHT_PAINT = paintOf(BASE_MAP_LIGHT);
+/** The same map in greys, for the home page (F-541). */
+export const QUIET_PAINT = paintOf(BASE_MAP_QUIET);
 
 interface PaintableMap {
   getLayer(id: string): unknown;
@@ -35,7 +45,7 @@ interface PaintableMap {
 }
 
 /** Sets the board's colours on the Light map; a layer the style lacks is passed over. */
-export function paintLight(map: PaintableMap): void {
-  for (const { layer, property, value } of LIGHT_PAINT)
+export function paintLight(map: PaintableMap, paint: readonly Paint[] = LIGHT_PAINT): void {
+  for (const { layer, property, value } of paint)
     if (map.getLayer(layer)) map.setPaintProperty(layer, property, value);
 }

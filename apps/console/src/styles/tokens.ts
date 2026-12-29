@@ -13,7 +13,7 @@ import type { BaseMapKind } from '../map/baseMap';
  */
 export const RAW = {
   grey0: '#FFFFFF',
-  /** The ground of a page of boxes (F-539), about 2 % off white. */
+  /** Under the pointer on the home page (F-541), where blue text keeps AA. */
   grey25: '#FAFAFA',
   grey50: '#F7F7F7',
   grey100: '#F4F4F4',
@@ -26,6 +26,8 @@ export const RAW = {
   grey950: '#111111',
   blue100: '#DCE9FC',
   blue50: '#EEF4FD',
+  /** The home page's blue on its black menu, where data 2 falls short of AA (F-541). */
+  blue300: '#8DB4F5',
   shadeInkLight: '#0D0600',
   shadeInkSatellite: '#E6E4E2',
   data1: '#E4572E',
@@ -67,6 +69,8 @@ export const RAW = {
   mapGreen: '#DFE8D6',
   mapWater: '#BFD6E5',
   mapRoad: '#FFFFFF',
+  // Water on the home page's grey map (F-541; the board home-1798522178-89ab).
+  mapQuietWater: '#BCD6E8',
   // The township grid's line on the Light map (the board).
   mapGrid: '#BDC2B6',
   // The Satellite choice's small picture in the map type menu (the board).
@@ -102,10 +106,6 @@ export const SATELLITE_DARKEST = '#000000';
 /** Layer 2: roles. */
 export const ROLES = {
   ground: RAW.grey50,
-  /** Behind the boxes of the home page (F-539), a step paler than the map frame's ground. */
-  pageGround: RAW.grey25,
-  /** The edge of a field to type in, 3:1 on its ground (F-539). */
-  fieldEdge: RAW.grey500,
   panel: RAW.grey0,
   tint: RAW.grey100,
   line: RAW.grey200,
@@ -118,6 +118,15 @@ export const ROLES = {
   /** A row picked in the layers column (F-502-1), and the rows under it, a paler blue. */
   selectedRow: RAW.blue100,
   selectedRowInner: RAW.blue50,
+  /**
+   * On the home page (F-541): what can be clicked, what is chosen, and the parcels in view on its
+   * map. One blue with one meaning there; the map workspace keeps black for the first two.
+   */
+  link: RAW.data2,
+  /** What the pointer is on, on the home page (F-541). */
+  hover: RAW.grey25,
+  /** The home page's text, a step softer than the map workspace's (F-541). */
+  pageText: RAW.grey800,
   focus: RAW.grey950,
   positive: RAW.green,
   avatar: RAW.grey800,
@@ -306,35 +315,26 @@ export const FORMATION_ZONE_INK: Record<BaseMapKind, string> = {
   satellite: '#e7e5e4',
 };
 
-/**
- * The person's areas (F-539), in the order they were made: the data colours, blue and purple before
- * green, which is the producing wells' own. An area is never told by its colour alone.
- */
-export const AREA_COLOURS = [RAW.data1, RAW.data2, RAW.data4] as const;
+/** The parcels on the home page's map (F-541): those in view, and the sale's others. */
+export const PARCEL_COLOURS = { shown: ROLES.link, other: RAW.grey500 } as const;
 
 /** The home page's side menu (F-539): white, or black when the person chooses it. */
 export const MENU_THEMES = {
   white: {
     ground: RAW.grey0,
-    text: RAW.grey950,
+    text: RAW.grey800,
+    active: ROLES.link,
     quiet: RAW.grey600,
     tint: RAW.grey100,
-    line: RAW.grey200,
-    edge: RAW.grey300,
-    field: RAW.grey0,
-    fieldEdge: RAW.grey500,
-    avatar: RAW.grey800,
+    edge: RAW.grey200,
   },
   black: {
     ground: RAW.grey950,
     text: RAW.grey0,
+    active: RAW.blue300,
     quiet: RAW.grey400,
     tint: RAW.grey800,
-    line: RAW.grey800,
     edge: RAW.grey800,
-    field: RAW.grey800,
-    fieldEdge: RAW.grey500,
-    avatar: RAW.grey600,
   },
 } as const;
 
@@ -395,6 +395,13 @@ export const WELL_LABEL_COLOURS = {
   halo: RAW.grey0,
 } as const;
 
+/** The home page's map (F-541): greys, so its parcels are the only strong colour on it. */
+export const BASE_MAP_QUIET = {
+  land: RAW.grey50,
+  green: RAW.grey50,
+  water: RAW.mapQuietWater,
+} as const;
+
 /** The Light base map's own colours, set on Mapbox's Light style (map/baseMap.ts). */
 export const BASE_MAP_LIGHT = {
   land: RAW.mapLand,
@@ -416,8 +423,6 @@ const rgba = rgbaOf;
 export function cssProperties(): Record<string, string> {
   return {
     '--ground': ROLES.ground,
-    '--page-ground': ROLES.pageGround,
-    '--field-edge': ROLES.fieldEdge,
     '--panel': ROLES.panel,
     '--tint': ROLES.tint,
     '--line': ROLES.line,
@@ -429,6 +434,9 @@ export function cssProperties(): Record<string, string> {
     '--selected': ROLES.selected,
     '--selected-row': ROLES.selectedRow,
     '--selected-row-inner': ROLES.selectedRowInner,
+    '--link': ROLES.link,
+    '--hover': ROLES.hover,
+    '--page-text': ROLES.pageText,
     '--focus': ROLES.focus,
     '--positive': ROLES.positive,
     '--avatar': ROLES.avatar,
@@ -470,10 +478,9 @@ export function cssProperties(): Record<string, string> {
     '--pipeline-line': PIPELINE_COLOUR,
     '--pipeline-kinds': `linear-gradient(90deg, ${PIPELINE_KIND_COLOURS.gas} 0 33%, ${PIPELINE_KIND_COLOURS.effluent} 33% 67%, ${PIPELINE_KIND_COLOURS.water} 67%)`,
     '--land-sale-edge': LAND_SALE_COLOUR,
-    '--menu-swatch-white': MENU_THEMES.white.ground,
-    '--menu-swatch-black': MENU_THEMES.black.ground,
-    '--menu-swatch-edge': RAW.grey400,
-    '--popover-shadow': `0 4px 12px ${rgba(ROLES.text, 0.12)}`,
+    '--mark-quiet': RAW.grey400,
+    '--control-shadow': `0 0 0 1px ${ROLES.line}, 0 1px 1.5px ${rgba(ROLES.text, 0.16)}`,
+    '--list-shadow': `0 0 0 1px ${ROLES.line}, 0 8px 24px ${rgba(ROLES.text, 0.14)}`,
     '--grid-edge': GRID_SWATCH_EDGE,
     '--land-sale-fill': rgba(LAND_SALE_COLOUR, LAND_SALE_FILL_OPACITY),
     '--map-land': BASE_MAP_LIGHT.land,

@@ -37,8 +37,8 @@ const start = (askSales: AskLandSales, askActivity: AskActivity = answeringActiv
   );
   return { onSignOut, user: userEvent.setup(), ...view };
 };
-const show = async () => {
-  const started = start(answering());
+const show = async (askActivity?: AskActivity) => {
+  const started = start(answering(), askActivity);
   await screen.findAllByRole('rowheader');
   return started;
 };
@@ -48,45 +48,81 @@ const rows = () =>
   table()
     .getAllByRole('rowheader')
     .map((r) => r.textContent);
+const card = (name: RegExp) => box('Coming land sales').getByRole('button', { name });
 
-describe('the home page on the sale notices (F-540)', () => {
-  it('opens on the next sale, what changed near its parcels, and the rankings, all dated', async () => {
+describe('the home page on the sale notices (F-540, F-541)', () => {
+  it('opens on the next sale, what changed near the parcels, and its rankings, all dated', async () => {
     await show();
-    const sales = box('Coming Crown land sales').getAllByRole('button');
+    const sales = box('Coming land sales').getAllByRole('button');
     expect(sales.map((x) => x.textContent)).toEqual([
-      'Sale of Jan\u00a013, 20279 days left7 parcels',
-      'Sale of Jan\u00a027, 202723 days left2 parcels',
+      'All sales9 parcels',
+      'Jan\u00a013, 20279 days left',
+      'Jan\u00a027, 202723 days left',
     ]);
-    expect(sales[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(sales[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(box(/^Parcels in the Jan\s13 sale/).getByText('7 parcels')).toBeVisible();
     const changed = box('What changed');
-    expect(changed.getByText(/^3 since Dec\s21/)).toBeVisible();
+    expect(changed.getByText(/^Since Dec\s21/)).toBeVisible();
     expect(changed.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Rig working for Sample Energy2 km from X0005, Placeholder Drilling 900RigJan\u00a03',
-      'Sample Energy licensed a well2 km from X0005, DEMO FMNew licenceJan\u00a02',
-      'Parcel Y0101 soldUnder 1 km from X0005, C$600/ha, 256 haSale resultDec\u00a030',
+      'Rig working for Sample EnergyJan\u00a03, 2 km from X0005, Placeholder Drilling 900Rig',
+      'Sample Energy licensed a wellJan\u00a02, 2 km from X0005, DEMO FMNew licence',
+      'Parcel Y0101 soldDec\u00a030, under 1 km from X0005, C$600.00/ha, 256 haSale result',
     ]);
+    expect(rows()).toHaveLength(7);
     expect(rows()[0]).toBe('X0005');
-    expect(table().getByText('Top 6 of 9 parcels in the coming sales')).toBeVisible();
+    expect(table().getByText('7 parcels')).toBeVisible();
     const menu = within(screen.getByRole('complementary', { name: 'Menu' }));
     for (const day of [/^Jan\s27, 2027$/, /^Jan\s1, 2027$/, /^Jan\s3, 2027$/])
       expect(menu.getByText(day)).toBeVisible();
+    expect(menu.getByText('Under review')).toBeVisible();
     expect(screen.getByText('The map cannot be shown: no map token.')).toBeVisible();
   });
 
-  it('shows each measure; a price not known is a dash, never a zero', async () => {
+  it('All sales puts every sale’s parcels on the map and in the rankings', async () => {
     const { user } = await show();
-    await user.click(screen.getByRole('button', { name: 'Expand rankings' }));
+    await user.click(card(/All sales/));
     expect(rows()).toHaveLength(9);
-    // The middle of C$600 and C$200, two sold, two licences in the 30 days.
-    expect(table().getByRole('row', { name: /X0005/ })).toHaveTextContent(/C\$400\/ha228,192/);
-    const none = table().getByRole('row', { name: /X0003/ });
-    expect(none).toHaveTextContent('– no price');
-    expect(none).toHaveTextContent('– not given');
-    await user.click(table().getByRole('button', { name: /What they mean/ }));
+    expect(box('Parcels in the coming sales').getByText('9 parcels')).toBeVisible();
+    // A parcel opened from there leaves every sale on show.
+    await user.click(table().getByRole('button', { name: 'X0008' }));
+    expect(screen.getByRole('region', { name: 'Parcel X0008' })).toBeVisible();
+    expect(rows()).toHaveLength(9);
+  });
+
+  it('shows each measure, a price to the cent; one not known is a dash, never a zero', async () => {
+    const past = answering();
+    const { user } = start(async (...given) => {
+      const asked = await past(...given);
+      if (asked.kind !== 'ok' || given[2] === undefined) return asked;
+      const parcels = asked.answer.parcels.map((p) =>
+        p.dollarsPerHectare === '600.00' ? { ...p, dollarsPerHectare: '600.51' } : p,
+      );
+      return { kind: 'ok', answer: { ...asked.answer, parcels } };
+    });
+    await screen.findAllByRole('rowheader');
+    // The middle of C$600.51 and C$200.00, two sold, two licences in the 30 days.
+    expect(table().getByRole('row', { name: /X0005/ })).toHaveTextContent(/400\.25522Jan/);
+    expect(box('What changed').getByText(/C\$600\.51\/ha/)).toBeVisible();
+    expect(table().getByRole('row', { name: /X0003/ })).toHaveTextContent('– no price');
+    await user.click(table().getByRole('button', { name: 'What the points mean' }));
     expect(table().getByText(/not a value or a forecast/)).toBeVisible();
   });
 
-  it('shows a parcel as its notice gives it, in front of What changed until it is closed', async () => {
+  it('says beside What changed and the rankings when the lists are not complete', async () => {
+    await show(answeringActivity(madeUpActivity({ truncated: true })));
+    expect(box('What changed').getByText(/This list is not complete/)).toBeVisible();
+    expect(table().getByText(/This list is not complete/)).toBeVisible();
+  });
+
+  it('says so in an empty What changed too', async () => {
+    const { user } = await show(answeringActivity(madeUpActivity({ truncated: true })));
+    await user.click(box('Regions').getByRole('button', { name: 'Plains' }));
+    const changed = box('What changed');
+    expect(changed.getByText(/^Nothing in the list within 10 km/)).toBeVisible();
+    expect(changed.getByText(/This list is not complete/)).toBeVisible();
+  });
+
+  it('shows a parcel as its notice gives it, in place of What changed until it is closed', async () => {
     const { user } = await show();
     await user.click(table().getByRole('button', { name: 'X0002' }));
     const parcel = box('Parcel X0002');
@@ -99,16 +135,18 @@ describe('the home page on the sale notices (F-540)', () => {
       'https://content2.energy.alberta.ca/made-up/notice.pdf',
     );
     expect(screen.queryByRole('region', { name: 'What changed' })).toBeNull();
-    await user.click(parcel.getByRole('button', { name: 'Close the parcel' }));
+    await user.click(parcel.getByRole('button', { name: 'Back to what changed' }));
     expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
   });
 
   it('a change opens the parcel it is near; opened to the page it goes back 30 days', async () => {
     const { user } = await show();
-    await user.click(screen.getByRole('button', { name: 'Expand what changed' }));
+    await user.click(screen.getByRole('button', { name: 'View all changes, 30 days' }));
     expect(box('What changed').getAllByRole('listitem')).toHaveLength(4);
+    expect(screen.queryByRole('region', { name: 'Rankings' })).toBeNull();
     await user.click(box('What changed').getByRole('button', { name: /Northfield Demo/ }));
     expect(screen.getByRole('region', { name: 'Parcel X0005' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Rankings' })).toBeVisible();
   });
 
   it('ranks nothing when a measure could not be loaded, and Try again asks again', async () => {
@@ -119,48 +157,92 @@ describe('the home page on the sale notices (F-540)', () => {
     const { user } = start(answering(), ask);
     expect(await screen.findAllByText(/This could not be loaded/)).toHaveLength(2);
     expect(screen.queryAllByRole('rowheader')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: /Sale of Jan\s13/ })).toBeVisible();
+    expect(card(/Jan\s13/)).toBeVisible();
     await user.click(table().getByRole('button', { name: 'Try again' }));
-    expect(await screen.findAllByRole('rowheader')).toHaveLength(6);
+    expect(await screen.findAllByRole('rowheader')).toHaveLength(7);
   });
 
-  it('a region narrows every section, and lets go when pressed again', async () => {
+  it('a region narrows every section, from the menu or the filter, and lets go again', async () => {
     const { user } = await show();
-    const plains = box('Regions').getByRole('button', { name: /Plains/ });
-    await user.click(plains);
-    expect([...rows()].sort()).toEqual(['X0002', 'X0006', 'X0008', 'X0009']);
-    expect(box('What changed').getByText(/^Nothing changed since/)).toBeVisible();
-    expect(box(/^Parcels in the/).getByText('2 parcels in Plains')).toBeVisible();
-    expect(screen.getByRole('button', { name: /Sale of Jan\s13/ })).toHaveTextContent(
-      '2 parcels in Plains',
+    await user.click(box('Regions').getByRole('button', { name: 'Plains' }));
+    expect([...rows()].sort()).toEqual(['X0002', 'X0006']);
+    expect(box('What changed').getByText(/^Nothing within 10 km/)).toBeVisible();
+    expect(box(/^Parcels in the/).getByText('2 parcels in Plains, 7 in all')).toBeVisible();
+    await user.click(table().getByRole('button', { name: 'Remove the filter Region: Plains' }));
+    expect(rows()).toHaveLength(7);
+    // The keyboard's focus stays on the filter.
+    const filter = table().getByRole('button', { name: 'Filter by region' });
+    expect(filter).toHaveFocus();
+    await user.click(filter);
+    await user.click(table().getByRole('button', { name: 'Foothills' }));
+    expect(rows()).toEqual(['X0004']);
+    expect(box('Regions').getByRole('button', { name: 'Foothills' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
     );
-    await user.click(plains);
-    expect(rows()).toHaveLength(6);
   });
 
-  it('keeps the last three opened, saves a view once and opens it again', async () => {
+  it('the table orders by a measure both ways, an unknown price last, and filters by type', async () => {
+    const { user } = await show();
+    const price = table().getByRole('button', { name: /^Past price/ });
+    await user.click(price);
+    expect(rows().slice(0, 2)).toEqual(['X0002', 'X0005']);
+    expect(table().getByRole('columnheader', { name: /^Past price/ })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
+    await user.click(price);
+    expect(rows().slice(0, 2)).toEqual(['X0005', 'X0002']);
+    await user.click(table().getByRole('button', { name: 'Filter by type' }));
+    await user.click(table().getByRole('button', { name: 'Lease' }));
+    expect([...rows()].sort()).toEqual(['X0002', 'X0004', 'X0006']);
+  });
+
+  it('takes a column off and puts it back', async () => {
+    const { user } = await show();
+    await user.click(table().getByRole('button', { name: 'Edit columns' }));
+    await user.click(table().getByRole('checkbox', { name: 'Rights' }));
+    expect(table().queryByRole('columnheader', { name: 'Rights' })).toBeNull();
+    await user.click(table().getByRole('checkbox', { name: 'Rights' }));
+    expect(table().getByRole('columnheader', { name: 'Rights' })).toBeVisible();
+  });
+
+  it('a row’s actions: Escape goes back to the button; Show on the map picks it alone', async () => {
+    const { user } = await show();
+    const actions = table().getByRole('button', { name: 'Actions for X0004' });
+    await user.click(actions);
+    await user.keyboard('{Tab}{Escape}');
+    expect(table().queryByRole('button', { name: 'Show on the map' })).toBeNull();
+    expect(actions).toHaveFocus();
+    await user.click(actions);
+    await user.click(table().getByRole('button', { name: 'Show on the map' }));
+    expect(table().getByRole('button', { name: 'X0004' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
+  });
+
+  it('keeps the last opened, saves a view once and opens it again', async () => {
     const { user } = await show();
     const saved = box('Saved views');
-    await user.click(saved.getByRole('button', { name: 'Save this view' }));
-    await user.click(saved.getByRole('button', { name: 'Save this view' }));
-    await user.click(screen.getByRole('button', { name: 'Expand rankings' }));
+    expect(saved.getByText('None yet. The blue + saves this view.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save this view' }));
+    await user.click(screen.getByRole('button', { name: 'Save this view' }));
+    expect(saved.getAllByRole('button', { name: /^Jan/ })).toHaveLength(1);
+    await user.click(card(/Jan\s27/));
     await user.click(table().getByRole('button', { name: 'X0009' }));
-    await user.click(screen.getByRole('button', { name: 'Expand rankings' }));
     await user.click(table().getByRole('button', { name: 'X0008' }));
     const recent = box('Recent');
     expect(recent.getAllByRole('button', { name: /X000/ }).map((b) => b.textContent)).toEqual([
-      'X0008Jan\u00a027, Plains',
-      'X0009Jan\u00a027, Plains',
+      'X0008',
+      'X0009',
     ]);
-    await user.click(saved.getByRole('button', { name: /^All regions/ }));
-    expect(
-      box('Coming Crown land sales').getByRole('button', { name: /Sale of Jan\s13/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    await user.click(saved.getByRole('button', { name: /^Jan\s13, all regions/ }));
+    expect(card(/Jan\s13/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(saved.getByRole('button', { name: /^Remove/ }));
-    expect(saved.getByText('None saved. Press + to save this view.')).toBeVisible();
+    expect(saved.getByText(/^None yet/)).toBeVisible();
     // A parcel of another sale brings its sale with it.
-    await user.click(recent.getByRole('button', { name: /X0008/ }));
+    await user.click(recent.getByRole('button', { name: 'X0008' }));
     expect(screen.getByRole('region', { name: 'Parcel X0008' })).toBeVisible();
+    expect(card(/Jan\s27/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(recent.getByRole('button', { name: 'Clear recent' }));
     expect(recent.getByText('Nothing opened yet.')).toBeVisible();
   });
@@ -201,7 +283,7 @@ describe('the home page on the sale notices (F-540)', () => {
     expect(given?.aborted).toBe(true);
   });
 
-  it('Ctrl B folds the menu to its icons, but not while typing', async () => {
+  it('Ctrl B folds the menu to its icons, but not while typing; the dates stay on the page', async () => {
     const { user } = await show();
     await user.click(screen.getByRole('searchbox'));
     await user.keyboard('{Control>}b{/Control}');
@@ -211,13 +293,14 @@ describe('the home page on the sale notices (F-540)', () => {
     });
     await user.keyboard('{Control>}b{/Control}');
     expect(screen.queryByRole('region', { name: 'Regions' })).toBeNull();
-    // The pages keep their names.
+    // The pages keep their names, and the data its dates.
     expect(screen.getByRole('link', { name: 'Map' })).toBeVisible();
+    expect(document.querySelector('.home-foot-shown')).toHaveTextContent(/Jan\s27, 2027/);
     await user.click(screen.getByRole('button', { name: 'Open the menu' }));
     expect(screen.getByRole('region', { name: 'Regions' })).toBeVisible();
   });
 
-  it('the account menu: the menu’s colour, Escape back to its button, and Sign out', async () => {
+  it('the account: the menu’s colour, Escape back to its button, and Sign out', async () => {
     const { user, onSignOut } = await show();
     const button = screen.getByRole('button', { name: 'Your account' });
     await user.click(button);
@@ -231,10 +314,12 @@ describe('the home page on the sale notices (F-540)', () => {
     expect(onSignOut).toHaveBeenCalledOnce();
   });
 
-  it('a page not built yet says so', async () => {
+  it('what is not built yet says so', async () => {
     const { user } = await show();
     await user.click(screen.getByRole('button', { name: 'Find land' }));
     expect(screen.getByRole('status')).toHaveTextContent('The Find land page is not built yet.');
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Export is not built yet.');
   });
 });
 
@@ -272,7 +357,7 @@ describe('Home and the map', () => {
     await user.click(screen.getByRole('link', { name: 'Map' }));
     await user.click(await screen.findByRole('button', { name: 'New workspace' }));
     const tabs = screen.getAllByRole('tab').length;
-    expect(screen.queryByRole('heading', { name: 'Coming Crown land sales' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Coming land sales' })).toBeNull();
     expect(document.querySelector('.home')?.closest('.page')).toHaveAttribute('inert');
 
     await user.click(screen.getByRole('button', { name: 'Open the menu' }));

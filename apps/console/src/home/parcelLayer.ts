@@ -1,15 +1,16 @@
-// The chosen sale's parcels on the home page's map (F-540): each a dot far out, its outline close in,
-// in its region's colour; the picked parcel darker and heavier, and drawn over the others. Written
-// only while the map's style is loaded.
+// The chosen sale's parcels on the home page's map (F-540, F-541): each a dot far out, its outline
+// close in, blue when it is in view and grey when it is not; the picked parcel larger, in a ring, and
+// drawn over the others. Written only while the map's style is loaded.
 
 import type { SaleParcel } from '../api/landSales';
 import { drawableShape } from '../landSales/mapLayer';
-import { LAND_SALE_DOT_EDGE, ROLES } from '../styles/tokens';
+import { LAND_SALE_DOT_EDGE, PARCEL_COLOURS } from '../styles/tokens';
 import type { WellsMap } from '../wells/mapLayer';
 import { boundsOf } from './model';
 
 export const PARCEL_SHAPES = 'home-parcel-shapes';
 export const PARCEL_DOTS = 'home-parcel-dots';
+export const PARCEL_RING = 'home-parcel-ring';
 export const PARCEL_FILL = 'home-parcel-fill';
 export const PARCEL_EDGE = 'home-parcel-edge';
 
@@ -81,8 +82,21 @@ export function drawParcels(
     minzoom: SHAPES_FROM,
     layout: { 'line-join': 'round', 'line-sort-key': ['case', PICKED, 1, 0] },
     paint: {
-      'line-color': ['case', PICKED, ROLES.selected, COLOUR],
+      'line-color': COLOUR,
       'line-width': ['case', PICKED, 3, 1.5],
+    },
+  });
+  map.addLayer({
+    id: PARCEL_RING,
+    type: 'circle',
+    source: PARCEL_DOTS,
+    maxzoom: SHAPES_FROM,
+    filter: PICKED,
+    paint: {
+      'circle-radius': 9,
+      'circle-color': LAND_SALE_DOT_EDGE,
+      'circle-stroke-color': PARCEL_COLOURS.shown,
+      'circle-stroke-width': 2,
     },
   });
   map.addLayer({
@@ -92,10 +106,10 @@ export function drawParcels(
     maxzoom: SHAPES_FROM,
     layout: { 'circle-sort-key': ['case', PICKED, 1, 0] },
     paint: {
-      'circle-radius': ['case', PICKED, 7, 5],
+      'circle-radius': ['case', PICKED, 6, 4],
       'circle-color': COLOUR,
-      'circle-stroke-color': ['case', PICKED, ROLES.selected, LAND_SALE_DOT_EDGE],
-      'circle-stroke-width': ['case', PICKED, 3, 1],
+      'circle-stroke-color': LAND_SALE_DOT_EDGE,
+      'circle-stroke-width': 2,
     },
   });
 }

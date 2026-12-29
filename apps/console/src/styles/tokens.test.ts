@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import { contrast, deltaE2000, over, parseHex, simulate, VISIONS, type Srgb } from './colour';
 import {
-  AREA_COLOURS,
   BASE_MAP_LIGHT,
+  BASE_MAP_QUIET,
   DATA_COLOURS,
   DATA_OTHER,
   GLASS_ALPHA,
@@ -21,6 +21,7 @@ import {
   LAND_SALE_DOT_EDGE,
   LAND_SALE_FILL_OPACITY,
   MENU_THEMES,
+  PARCEL_COLOURS,
   PIPELINE_COLOUR,
   RAW,
   ROLES,
@@ -43,14 +44,7 @@ const NON_TEXT = 3;
 const APART = 10;
 
 const TEXT_ROLES = ['text', 'textQuiet'] as const;
-const OPAQUE_GROUNDS = [
-  'ground',
-  'pageGround',
-  'panel',
-  'tint',
-  'selectedRow',
-  'selectedRowInner',
-] as const;
+const OPAQUE_GROUNDS = ['ground', 'panel', 'tint', 'selectedRow', 'selectedRowInner'] as const;
 
 /**
  * What a glass panel's text actually sits on: the glass's white laid over the base map behind it.
@@ -406,25 +400,29 @@ describe('the Township grid’s line (F-456-12)', () => {
   });
 });
 
-describe('the home page (F-539)', () => {
-  for (const [name, t] of Object.entries(MENU_THEMES)) {
-    it(`the ${name} menu’s text on its ground and on a chosen row`, () => {
+describe('the home page (F-539, F-541)', () => {
+  for (const [name, t] of Object.entries(MENU_THEMES))
+    it(`the ${name} menu’s text on its ground and on a row under the pointer`, () => {
+      for (const text of [t.text, t.quiet, t.active])
+        expect(contrast(hex(text), hex(t.ground))).toBeGreaterThanOrEqual(TEXT);
       for (const text of [t.text, t.quiet])
-        for (const ground of [t.ground, t.tint, t.field])
-          expect(contrast(hex(text), hex(ground))).toBeGreaterThanOrEqual(TEXT);
-      expect(contrast(hex(ROLES.actionText), hex(t.avatar))).toBeGreaterThanOrEqual(TEXT);
+        expect(contrast(hex(text), hex(t.tint))).toBeGreaterThanOrEqual(TEXT);
     });
-    it(`the ${name} menu’s search edge stands at 3:1`, () => {
-      expect(contrast(hex(t.fieldEdge), hex(t.ground))).toBeGreaterThanOrEqual(NON_TEXT);
-    });
-  }
 
-  it('an area’s mark stands at 3:1 on a box and on the sale’s map, and is told from the others', () => {
-    for (const [i, c] of AREA_COLOURS.entries()) {
-      for (const ground of [ROLES.panel, BASE_MAP_LIGHT.land])
-        expect(contrast(hex(c), hex(ground))).toBeGreaterThanOrEqual(NON_TEXT);
-      for (const other of AREA_COLOURS.slice(i + 1))
-        expect(deltaE2000(hex(c), hex(other))).toBeGreaterThan(APART);
+  it('its text, and its blue for what can be clicked, on a panel and under the pointer', () => {
+    for (const ground of [ROLES.panel, ROLES.hover]) {
+      expect(contrast(hex(ROLES.pageText), hex(ground))).toBeGreaterThanOrEqual(TEXT);
+      expect(contrast(hex(ROLES.textQuiet), hex(ground))).toBeGreaterThanOrEqual(TEXT);
+      expect(contrast(hex(ROLES.link), hex(ground))).toBeGreaterThanOrEqual(TEXT);
     }
+    expect(contrast(hex(ROLES.link), hex(ROLES.panel))).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(hex(ROLES.actionText), hex(ROLES.link))).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  it('its map: a parcel in view and one that is not stand at 3:1 on the land and apart', () => {
+    for (const c of Object.values(PARCEL_COLOURS))
+      expect(contrast(hex(c), hex(BASE_MAP_QUIET.land))).toBeGreaterThanOrEqual(NON_TEXT);
+    expect(deltaE2000(hex(PARCEL_COLOURS.shown), hex(PARCEL_COLOURS.other))).toBeGreaterThan(APART);
+    expect(deltaE2000(hex(BASE_MAP_QUIET.water), hex(BASE_MAP_QUIET.land))).toBeGreaterThan(APART);
   });
 });
