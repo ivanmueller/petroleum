@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import type { AskActivity } from './api/activity';
 import type { AskLandSales } from './api/landSales';
 import type { Me } from './api/me';
 import { Home } from './home/Home';
@@ -14,11 +15,13 @@ import { Workspace } from './Workspace';
 export function Pages({
   me,
   askSales,
+  askActivity,
   onSignOut,
   mapboxToken,
 }: {
   me: Me;
   askSales: AskLandSales;
+  askActivity: AskActivity;
   onSignOut: () => void;
   mapboxToken?: string | null;
 }) {
@@ -51,6 +54,7 @@ export function Pages({
             me={me}
             shown={page === 'home'}
             askSales={askSales}
+            askActivity={askActivity}
             onSignOut={onSignOut}
             {...(mapboxToken === undefined ? {} : { mapboxToken })}
           />

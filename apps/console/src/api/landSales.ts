@@ -1,6 +1,6 @@
-// The home page's call for the coming Crown land sales (F-540): `GET /petroleum/land-sales`, as
-// docs/contracts/map-workspace.md, section 3, describes it, for every parcel loaded whose sale is on
-// a day or after it. Read with the signed-in person's own token, never cached, and checked field by
+// The home page's calls for the Crown land sales (F-540), as docs/contracts/map-workspace.md,
+// section 3, describes them: `GET /petroleum/land-sales` for every parcel loaded whose sale is on a
+// day or after it, and `/land-sales/dots` for the parcels of the sales between two days. Read with the signed-in person's own token, never cached, and checked field by
 // field: an answer that is not in the contract's shape is refused whole, never drawn in part.
 
 import { errorCode } from './me';
@@ -26,8 +26,12 @@ export interface SaleParcel {
   status: string | null;
   restrictions: string | null;
   reversionZones: string | null;
-  /** A GeoJSON MultiPolygon's coordinates. */
+  /** The price paid, exact to the cent, in Canadian dollars; null when it was not sold. */
+  dollarsPerHectare: string | null;
+  /** A GeoJSON MultiPolygon's coordinates; `[]` from the dots. */
   shape: Ring[][];
+  /** The middle of its box: from the dots only. */
+  centre: [number, number] | null;
 }
 
 export interface LandSales {
@@ -46,8 +50,15 @@ export type LandSalesResult =
   | { kind: 'second-factor' }
   | { kind: 'failed' };
 
-/** Asks for the parcels of the sales held on `since` or later. */
-export type AskLandSales = (since: string, signal: AbortSignal) => Promise<LandSalesResult>;
+/**
+ * Asks for the parcels of the sales on `since` or later, with their shapes; or, with `until`, of the
+ * sales from `since` to the day before it, each as a dot.
+ */
+export type AskLandSales = (
+  since: string,
+  signal: AbortSignal,
+  until?: string,
+) => Promise<LandSalesResult>;
 
 const DOCUMENTS = 'https://content2.energy.alberta.ca/';
 /** All of Alberta: the route answers with the parcels it holds inside it. */
@@ -57,6 +68,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
 const isTextOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
+const isDecimalOrNull = (v: unknown): v is string | null =>
+  v === null || (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v));
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 const isPoint = (v: unknown): v is [number, number] =>
@@ -76,12 +89,14 @@ function parseParcel(v: unknown): SaleParcel | null {
   const restrictions = v.restrictions ?? null;
   const reversionZones = v.reversionZones ?? null;
   const tractRights = v.tractRights ?? null;
+  const centre = v.centre ?? null;
+  const { dollarsPerHectare } = v;
   if (!isText(id) || !isDay(saleDate) || !isText(contractNo) || !isText(land)) return null;
   if (!isTextOrNull(contractType) || !isTextOrNull(region) || !isTextOrNull(zone)) return null;
   if (!isTextOrNull(status) || !isTextOrNull(restrictions) || !isTextOrNull(reversionZones))
     return null;
-  if (hectares !== null && !(typeof hectares === 'string' && /^\d+(\.\d+)?$/.test(hectares)))
-    return null;
+  if (!isDecimalOrNull(hectares) || !isDecimalOrNull(dollarsPerHectare)) return null;
+  if (centre !== null && !isPoint(centre)) return null;
   if (typeof inexact !== 'boolean' || !isShape(shape)) return null;
   if (tractRights !== null && !(Array.isArray(tractRights) && tractRights.every(isText)))
     return null;
@@ -99,7 +114,9 @@ function parseParcel(v: unknown): SaleParcel | null {
     status,
     restrictions,
     reversionZones,
+    dollarsPerHectare,
     shape,
+    centre,
   };
 }
 
@@ -130,12 +147,15 @@ export function landSalesFromWorker(
   accessToken: () => Promise<string | null>,
   fetcher: typeof fetch = (input, init) => fetch(input, init),
 ): AskLandSales {
-  return async (since, signal) => {
+  return async (since, signal, until) => {
     try {
       const token = await accessToken();
       if (token === null) return { kind: 'failed' };
-      const query = new URLSearchParams({ ...ALBERTA, since });
-      const res = await fetcher(`/api/v1/petroleum/land-sales?${query.toString()}`, {
+      const path =
+        until === undefined
+          ? `land-sales?${new URLSearchParams({ ...ALBERTA, since }).toString()}`
+          : `land-sales/dots?${new URLSearchParams({ since, until }).toString()}`;
+      const res = await fetcher(`/api/v1/petroleum/${path}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
         signal,

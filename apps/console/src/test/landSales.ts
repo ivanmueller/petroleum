@@ -1,3 +1,4 @@
+import type { Activity, AskActivity } from '../api/activity';
 import type { AskLandSales, LandSales, SaleParcel } from '../api/landSales';
 
 // Made-up sale notices for the home page's tests, in the shape of the Worker's answer: contract
@@ -27,6 +28,8 @@ export const madeUpParcel = (
     status: null,
     restrictions: null,
     reversionZones: null,
+    dollarsPerHectare: null,
+    centre: null,
     shape: [
       [
         [
@@ -70,5 +73,60 @@ export const madeUpLandSales = (extra: Partial<LandSales> = {}): LandSales => ({
 
 export const answering =
   (answer: LandSales = madeUpLandSales()): AskLandSales =>
+  (_since, _signal, until) =>
+    Promise.resolve({
+      kind: 'ok',
+      answer: until === undefined ? answer : { ...answer, parcels: madeUpPast() },
+    });
+
+/** Past parcels sold in the open country of the made-up coming ones: beside X0005 and X0002. */
+export const madeUpPast = (): SaleParcel[] => {
+  const beside = (id: number, of: number, price: string | null, saleDate: string) => {
+    const [x, y] = madeUpParcel(of, saleDate, null, null).shape[0]?.[0]?.[0] ?? [0, 0];
+    return madeUpParcel(id, saleDate, null, '256.0000', {
+      contractNo: `Y${String(id).padStart(4, '0')}`,
+      status: price === null ? 'NO OFFERS' : 'ACCEPTED',
+      dollarsPerHectare: price,
+      shape: [],
+      centre: [x + 0.05, y + 0.03],
+    });
+  };
+  return [
+    beside(101, 5, '600.00', '2026-12-30'),
+    beside(102, 5, '200.00', '2024-05-01'),
+    beside(103, 2, '900.00', '2023-05-01'),
+    beside(104, 7, null, '2026-12-30'),
+  ];
+};
+
+export const madeUpActivity = (extra: Partial<Activity> = {}): Activity => {
+  const [x, y] = madeUpParcel(5, JAN_13, null, null).shape[0]?.[0]?.[0] ?? [0, 0];
+  const at: [number, number] = [x + 0.05, y + 0.05];
+  return {
+    licences: [
+      { licenceNumber: 'X1', company: 'Sample Energy', day: '2027-01-02', at, zone: 'DEMO FM' },
+      { licenceNumber: 'X1', company: 'Sample Energy', day: '2027-01-01', at, zone: 'DEMO FM' },
+      { licenceNumber: 'X2', company: 'Northfield Demo', day: '2026-12-10', at, zone: '' },
+      { licenceNumber: 'X3', company: 'Far Demo', day: '2027-01-02', at: [-110, 50], zone: '' },
+    ],
+    rigs: [
+      {
+        licenceNumber: 'X1',
+        company: 'Sample Energy',
+        day: '2027-01-03',
+        at,
+        rigNumber: '900',
+        contractor: 'Placeholder Drilling',
+      },
+    ],
+    latest: '2027-01-03',
+    unplaced: 0,
+    truncated: false,
+    ...extra,
+  };
+};
+
+export const answeringActivity =
+  (activity: Activity | null = madeUpActivity()): AskActivity =>
   () =>
-    Promise.resolve({ kind: 'ok', answer });
+    Promise.resolve(activity);

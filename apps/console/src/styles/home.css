@@ -509,6 +509,73 @@
 .home-expand:hover {
   background: var(--tint);
 }
+.home-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 16px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+.home-group .home-area-square {
+  margin: 0;
+}
+.home-changes {
+  list-style: none;
+}
+.home-changes button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+}
+.home-changes button:hover {
+  background: var(--ground);
+}
+.home-changes button:focus-visible {
+  outline-offset: -3px;
+}
+.home-change-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.home-change-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-change-title {
+  font-weight: 500;
+}
+.home-kind {
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.home-change-day {
+  flex: 0 0 48px;
+  text-align: right;
+}
+
+.home-changes-window {
+  height: 380px;
+  overflow-y: auto;
+}
+.home-changes-window:focus-visible {
+  outline-offset: -3px;
+}
+
 /* The picked parcel's notice: as tall as the map beside it, scrolling inside. */
 
 .home-facts {
@@ -621,12 +688,17 @@
 .home-tabs button:focus-visible {
   outline-offset: -2px;
 }
+.home-help {
+  padding: 10px 8px;
+  background: var(--ground);
+  font-size: 12px;
+}
 .home-table {
   overflow-x: auto;
 }
 .home-table table {
   width: 100%;
-  min-width: 800px;
+  min-width: 1040px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -646,13 +718,23 @@
   white-space: nowrap;
 }
 .home-table thead th {
-  width: 12%;
+  width: 9%;
+}
+.home-table thead th:nth-child(3) {
+  width: 11%;
+}
+.home-table thead th:nth-child(4) {
+  width: 25%;
+}
+.home-table thead th:nth-child(5) {
+  width: 13%;
+}
+.home-table thead th:nth-child(6),
+.home-table thead th:nth-child(7) {
+  width: 10%;
 }
 .home-table thead th:last-child {
-  width: 52%;
-}
-.home-table .home-number + * {
-  padding-left: 24px;
+  width: 6%;
 }
 .home-rights {
   display: -webkit-box;
@@ -675,7 +757,7 @@
 .home-table .home-picked:hover {
   background: var(--tint);
 }
-.home-picked th:first-child {
+.home-picked td:first-child {
   box-shadow: inset 3px 0 0 var(--selected);
 }
 .home-table button {
@@ -683,6 +765,26 @@
   border: 0;
   background: transparent;
   font-weight: 600;
+}
+.home-table .home-explain {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  font-weight: 500;
+}
+.home-table .home-sorted {
+  color: var(--text);
+  font-weight: 600;
+}
+.home-points {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--tint);
+  font-weight: 600;
+}
+.home-picked .home-points {
+  background: var(--panel);
 }
 .home-area {
   display: flex;
@@ -781,6 +883,9 @@
   .home-sale-map-open .home-map-window {
     flex: none;
     height: max(420px, calc(100vh - 220px));
+  }
+  .home-kind {
+    display: none;
   }
   .home-facts {
     height: auto;

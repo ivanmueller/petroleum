@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  JAN_13,
+  madeUpActivity,
+  madeUpLandSales,
+  madeUpParcel,
+  madeUpPast,
+} from '../test/landSales';
+import { kilometres, median, rankParcels, sharesBeaten } from './nearby';
+import { yearsBefore } from './useNearby';
+
+describe('what lies near a parcel', () => {
+  it('distances are over the ground', () => {
+    // A degree of latitude, and one of longitude at 60 degrees north, half as long.
+    expect(kilometres([-115, 53], [-115, 54])).toBeCloseTo(111.19, 1);
+    expect(kilometres([-115, 60], [-114, 60])).toBeCloseTo(55.6, 1);
+    expect(kilometres([-115, 60], [-115, 60])).toBe(0);
+  });
+
+  it('the middle price, of an odd or an even count, or none', () => {
+    expect(median([900, 100, 200])).toBe(200);
+    expect(median([600, 200])).toBe(400);
+    expect(median([])).toBeNull();
+  });
+
+  it('years back, 29 February included', () => {
+    expect(yearsBefore('2027-01-04', 5)).toBe('2022-01-04');
+    expect(yearsBefore('2028-02-29', 5)).toBe('2023-03-01');
+  });
+});
+
+describe('the points', () => {
+  it('are the share of the other known values beaten; a tie beats nothing', () => {
+    expect(sharesBeaten([3, 1, 1, null])).toEqual([1, 0, 0, null]);
+    expect(sharesBeaten([5, null])).toEqual([0, null]);
+  });
+
+  it('average the measures known, and order the parcels', () => {
+    const { parcels } = madeUpLandSales();
+    const ranked = rankParcels(parcels, madeUpPast(), madeUpActivity());
+    // X0005: beaten on price by X0002 (0 of 1), the most sold and the most licences (all 8 others).
+    expect(ranked[0]).toMatchObject({
+      parcel: { contractNo: 'X0005' },
+      points: 67,
+      nearby: { price: 400, sold: 2, licences: 2 },
+    });
+    // X0002: the best price, more sold than 7 of 8, no licence.
+    expect(ranked[1]).toMatchObject({ parcel: { contractNo: 'X0002' }, points: 63 });
+    expect(ranked[2]).toMatchObject({ points: 0, nearby: { price: null, sold: 0, licences: 0 } });
+  });
+
+  it('a parcel offered without a sale counts as none', () => {
+    const [x7] = rankParcels([madeUpParcel(7, JAN_13, null, null)], madeUpPast(), madeUpActivity());
+    expect(x7?.nearby.sold).toBe(0);
+  });
+});

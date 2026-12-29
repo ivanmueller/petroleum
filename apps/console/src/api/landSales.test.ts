@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { madeUpLandSales } from '../test/landSales';
+import { madeUpLandSales, madeUpPast } from '../test/landSales';
 import { landSalesFromWorker, parseLandSales } from './landSales';
 
 const { loadedAt, lastSale, parcels } = madeUpLandSales();
@@ -30,6 +30,8 @@ describe('the land sales answer', () => {
     for (const wrong of [
       { hectares: 256 },
       { hectares: '-1' },
+      { dollarsPerHectare: '1e3' },
+      { centre: [1] },
       { saleDate: 'soon' },
       { land: null },
       { inexact: 'no' },
@@ -61,6 +63,15 @@ describe('asking the Worker', () => {
       '/api/v1/petroleum/land-sales?west=-121&south=48&east=-109&north=61&since=2027-01-04',
     );
     expect(init).toMatchObject({ cache: 'no-store', headers: { Authorization: 'Bearer token-a' } });
+  });
+
+  it('asks for the past sales as dots, between two days', async () => {
+    const fetcher = reply(200, body({ parcels: madeUpPast() }));
+    const result = await landSalesFromWorker(token, fetcher)('2022-01-04', signal, '2027-01-04');
+    expect(result.kind === 'ok' && result.answer.parcels).toEqual(madeUpPast());
+    expect((fetcher.mock.calls[0] as unknown as [string])[0]).toBe(
+      '/api/v1/petroleum/land-sales/dots?since=2022-01-04&until=2027-01-04',
+    );
   });
 
   it('asks nothing without a token', async () => {

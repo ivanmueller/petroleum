@@ -34,8 +34,14 @@ test('a signed-in member sees the home page on the sale notices, and the map pag
   // The account button is in the top bar, beside All workspaces (F-491).
   await page.getByRole('banner').getByRole('button', { name: 'Your account' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  // The console asks the Worker who is signed in and for the coming sales, and nothing else.
-  expect(asked).toEqual(['/api/v1/me', '/api/v1/petroleum/land-sales']);
+  // The console asks the Worker who is signed in and for what its home page shows, and nothing else.
+  expect([...asked].sort()).toEqual([
+    '/api/v1/me',
+    '/api/v1/petroleum/aer/licences',
+    '/api/v1/petroleum/aer/rigs',
+    '/api/v1/petroleum/land-sales',
+    '/api/v1/petroleum/land-sales/dots',
+  ]);
 });
 
 test.describe('signed out', () => {

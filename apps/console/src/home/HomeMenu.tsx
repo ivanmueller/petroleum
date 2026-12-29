@@ -88,6 +88,7 @@ function SmallButton({
 interface Dates {
   lastSale: string | null;
   loadedAt: string | null;
+  activity: string | null;
 }
 
 /** The account button, its menu colour and Sign out. */
@@ -180,11 +181,13 @@ function AboutTheData({ dates }: { dates: Dates }) {
       <DataDates {...dates} />
       {open && (
         <div className="home-popover home-about-text" role="note">
-          The sales and their parcels are read from Alberta Energy and Minerals’ public offering
-          notices. They cover the area loaded, not the whole province. Shapes are placed on the
-          township grid from each parcel’s land, so an edge can be a few metres off. A sale posted
-          after the last load is not here yet. Under review: our own check of the land data against
-          the notices is not finished.
+          The sales, their parcels and past prices are read from Alberta Energy and Minerals’ public
+          offering notices and results. They cover the area loaded, not the whole province. Shapes
+          are placed on the township grid from each parcel’s land, so an edge can be a few metres
+          off. A sale posted after the last load is not here yet. Licences and rigs are from the
+          Alberta Energy Regulator’s daily lists, which are preliminary; one whose place is not
+          known is not counted. Under review: our own check of this data against its sources is not
+          finished.
         </div>
       )}
     </div>

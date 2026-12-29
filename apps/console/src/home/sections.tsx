@@ -5,7 +5,8 @@ import { Icon } from '../frame/icons';
 import { BaseMap, type MapHandle } from '../map/BaseMap';
 import { AREA_COLOURS } from '../styles/tokens';
 import type { LayerEvent } from '../wells/mapLayer';
-import { HOME_PATHS } from './icons';
+import { CHANGE_KINDS, HOME_PATHS } from './icons';
+import { byRegion, NEAR_KM, PAST_YEARS, perHectare, type Change, type Ranked } from './nearby';
 import {
   boundsOf,
   count,
@@ -36,12 +37,15 @@ function Box({
   title,
   note,
   expand,
+  onClose,
   className,
   children,
 }: {
   title: string;
   note: string;
   expand?: { name: string; open: boolean; onOpen: () => void };
+  /** Puts back what the box stands in front of. */
+  onClose?: () => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -60,6 +64,17 @@ function Box({
             onClick={expand.onOpen}
           >
             <Icon d={expand.open ? HOME_PATHS.shut : HOME_PATHS.open} />
+          </button>
+        )}
+        {onClose && (
+          <button
+            type="button"
+            className="home-expand"
+            aria-label="Close the parcel"
+            title="Close the parcel"
+            onClick={onClose}
+          >
+            <Icon d={HOME_PATHS.close} />
           </button>
         )}
       </div>
@@ -118,10 +133,22 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 }
 
 /** The picked parcel, as its sale's notice describes it. */
-export function ParcelFacts({ parcel, sale }: { parcel: SaleParcel; sale: Sale }) {
+export function ParcelFacts({
+  parcel,
+  sale,
+  onClose,
+}: {
+  parcel: SaleParcel;
+  sale: Sale;
+  onClose: () => void;
+}) {
   const rights = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
   return (
-    <Box title={`Parcel ${parcel.contractNo}`} note={`In the ${shortDay(sale.day)} sale`}>
+    <Box
+      title={`Parcel ${parcel.contractNo}`}
+      note={`In the ${shortDay(sale.day)} sale`}
+      onClose={onClose}
+    >
       {/* Its own box scrolls when a notice is long: the keyboard must reach it. */}
       <div className="home-facts" tabIndex={0} role="group" aria-label="The parcel's notice">
         <dl>
@@ -155,6 +182,105 @@ export function ParcelFacts({ parcel, sale }: { parcel: SaleParcel; sale: Sale }
           </p>
         )}
       </div>
+    </Box>
+  );
+}
+
+/** What a section says while its records are not on show; null once they are. */
+function Waiting({ phase, onRetry }: { phase: 'loading' | 'failed'; onRetry: () => void }) {
+  return phase === 'loading' ? (
+    <p className="home-empty">Loading…</p>
+  ) : (
+    <p className="home-empty" role="alert">
+      This could not be loaded.{' '}
+      <button type="button" className="link" onClick={onRetry}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
+export function Changes({
+  phase,
+  changes,
+  since,
+  regions,
+  region,
+  open,
+  onOpen,
+  onRetry,
+  onPick,
+}: {
+  phase: 'loading' | 'failed' | 'ready';
+  changes: readonly Change[];
+  since: string;
+  regions: readonly Region[];
+  region: Region | null;
+  open: boolean;
+  onOpen: () => void;
+  onRetry: () => void;
+  /** Opens the coming parcel a change is nearest to. */
+  onPick: (id: string) => void;
+}) {
+  const groups = byRegion(changes, regions, region);
+  const shown = groups.reduce((n, g) => n + g.changes.length, 0);
+  return (
+    <Box
+      title="What changed"
+      note={
+        phase === 'ready'
+          ? `${String(shown)} since ${shortDay(since)}, within ${String(NEAR_KM)} km of a parcel`
+          : ''
+      }
+      expand={{ name: 'what changed', open, onOpen }}
+    >
+      {phase !== 'ready' ? (
+        <Waiting phase={phase} onRetry={onRetry} />
+      ) : (
+        <div
+          className={open ? undefined : 'home-changes-window'}
+          tabIndex={open ? undefined : 0}
+          role="group"
+          aria-label="Changes near the coming parcels"
+        >
+          {groups.length === 0 && (
+            <p className="home-empty">Nothing changed since {shortDay(since)}.</p>
+          )}
+          {groups.map((g) => (
+            <div key={g.region}>
+              <div className="home-group">
+                <span
+                  className="home-area-square"
+                  aria-hidden="true"
+                  style={{ background: regionColour(regions, g.region) }}
+                />
+                <h3>{regionName(g.region)}</h3>
+                <span className="quiet">{g.changes.length}</span>
+              </div>
+              <ul className="home-changes">
+                {g.changes.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPick(c.parcel.id);
+                      }}
+                    >
+                      <Icon d={CHANGE_KINDS[c.kind].icon} />
+                      <span className="home-change-text">
+                        <span className="home-change-title">{c.title}</span>
+                        <span className="quiet">{c.detail}</span>
+                      </span>
+                      <span className="home-kind">{CHANGE_KINDS[c.kind].name}</span>
+                      <span className="home-change-day quiet">{shortDay(c.day)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
     </Box>
   );
 }
@@ -273,38 +399,44 @@ export function SaleMap({
   );
 }
 
-export function Parcels({
-  sale,
+export function Rankings({
+  phase,
   list,
+  cut,
   regions,
   region,
   picked,
   open,
   onOpen,
   onRegion,
+  onRetry,
   onPick,
 }: {
-  sale: Sale;
-  /** The sale's parcels in the region in view, the largest first. */
-  list: readonly SaleParcel[];
+  phase: 'loading' | 'failed' | 'ready';
+  /** The coming sales' parcels in the region in view, the most points first. */
+  list: readonly Ranked[];
+  /** Some of the records near the parcels were left out of the answer. */
+  cut: boolean;
   regions: readonly Region[];
   region: Region | null;
   picked: string | null;
   open: boolean;
   onOpen: () => void;
   onRegion: (region: Region | null) => void;
+  onRetry: () => void;
   onPick: (id: string) => void;
 }) {
+  const [help, setHelp] = useState(false);
   const rows = open ? list : list.slice(0, TOP);
   return (
     <Box
-      title={`Largest parcels in the ${shortDay(sale.day)} sale`}
+      title="Rankings"
       note={
-        rows.length < list.length
-          ? `Top ${String(rows.length)} of ${count(list.length, 'parcel')}`
-          : count(list.length, 'parcel')
+        phase === 'ready'
+          ? `${rows.length < list.length ? `Top ${String(rows.length)} of ` : ''}${count(list.length, 'parcel')} in the coming sales`
+          : ''
       }
-      expand={{ name: 'the parcels', open, onOpen }}
+      expand={{ name: 'rankings', open, onOpen }}
       className="home-rankings"
     >
       <div className="home-tabs" role="group" aria-label="Region">
@@ -321,58 +453,106 @@ export function Parcels({
           </button>
         ))}
       </div>
-      <div className="home-table">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Parcel</th>
-              <th scope="col" className="home-number" aria-sort="descending">
-                Hectares
-              </th>
-              <th scope="col">Region</th>
-              <th scope="col">Type</th>
-              <th scope="col">Rights</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((p) => (
-              <tr key={p.id} className={p.id === picked ? 'home-picked' : undefined}>
-                <th scope="row">
+      {help && (
+        <p className="home-help">
+          Points are the average share of the other parcels this one beats on three measures,
+          counted equally: the middle price paid nearby, how many parcels sold nearby (both over the
+          last {PAST_YEARS} years), and the well licences issued nearby in the last 30 days. Nearby
+          is within {NEAR_KM} km, whatever the depth of the rights. With no sale nearby, the price
+          is left out of the average. Points set the order. They are not a value or a forecast.
+        </p>
+      )}
+      {cut && <p className="home-help">Not every past sale, licence or rig could be counted.</p>}
+      {phase !== 'ready' ? (
+        <Waiting phase={phase} onRetry={onRetry} />
+      ) : (
+        <div className="home-table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" aria-sort="descending">
                   <button
                     type="button"
-                    aria-pressed={p.id === picked}
+                    className="home-explain home-sorted"
+                    aria-expanded={help}
+                    aria-label="Points, highest first. What they mean"
                     onClick={() => {
-                      onPick(p.id);
+                      setHelp((h) => !h);
                     }}
                   >
-                    {p.contractNo}
+                    Points
+                    <Icon d="M5 1.5v7M2 5.5l3 3 3-3" size={10} box={10} />
+                    <Icon d={HOME_PATHS.info} size={14} />
                   </button>
                 </th>
-                <td className="home-number">
-                  {p.hectares === null ? '– not given' : hectares(p.hectares)}
-                </td>
-                <td>
-                  <span className="home-area">
-                    <span
-                      className="home-dot"
-                      aria-hidden="true"
-                      style={{ background: regionColour(regions, regionOf(p)) }}
-                    />
-                    {regionName(regionOf(p))}
-                  </span>
-                </td>
-                <td>{p.contractType === null ? '– not given' : named(p.contractType)}</td>
-                <td>
-                  <span className="home-rights" title={p.zone ?? undefined}>
-                    {p.zone ?? '– not given'}
-                  </span>
-                </td>
+                <th scope="col">Parcel</th>
+                <th scope="col">Region</th>
+                <th scope="col">Rights</th>
+                <th scope="col" className="home-number">
+                  Past price nearby
+                </th>
+                <th scope="col" className="home-number">
+                  Sold nearby
+                </th>
+                <th scope="col" className="home-number">
+                  New licences
+                </th>
+                <th scope="col" className="home-number">
+                  Hectares
+                </th>
+                <th scope="col" className="home-number">
+                  Sale
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {rows.length === 0 && <p className="home-empty">No parcel of this sale is here.</p>}
-      </div>
+            </thead>
+            <tbody>
+              {rows.map(({ parcel: p, nearby, points }) => (
+                <tr key={p.id} className={p.id === picked ? 'home-picked' : undefined}>
+                  <td>
+                    <span className="home-points">{points}</span>
+                  </td>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      aria-pressed={p.id === picked}
+                      onClick={() => {
+                        onPick(p.id);
+                      }}
+                    >
+                      {p.contractNo}
+                    </button>
+                  </th>
+                  <td>
+                    <span className="home-area">
+                      <span
+                        className="home-dot"
+                        aria-hidden="true"
+                        style={{ background: regionColour(regions, regionOf(p)) }}
+                      />
+                      {regionName(regionOf(p))}
+                    </span>
+                  </td>
+                  <td>
+                    <span className="home-rights" title={p.zone ?? undefined}>
+                      {p.zone ?? '– not given'}
+                    </span>
+                  </td>
+                  <td className="home-number">
+                    {nearby.price === null ? '– no price' : perHectare(nearby.price)}
+                  </td>
+                  <td className="home-number">{nearby.sold}</td>
+                  <td className="home-number">{nearby.licences}</td>
+                  <td className="home-number">
+                    {p.hectares === null ? '– not given' : hectares(p.hectares)}
+                  </td>
+                  <td className="home-number quiet">{shortDay(p.saleDate)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length === 0 && <p className="home-empty">No coming parcel is here.</p>}
+        </div>
+      )}
     </Box>
   );
 }

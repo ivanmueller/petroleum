@@ -2,11 +2,12 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AskActivity } from '../api/activity';
 import type { AskLandSales } from '../api/landSales';
 import type { Me } from '../api/me';
 import { Pages } from '../Pages';
 import { ME } from '../test/fakeAuth';
-import { answering, madeUpLandSales } from '../test/landSales';
+import { answering, answeringActivity, madeUpActivity, madeUpLandSales } from '../test/landSales';
 import { Home } from './Home';
 
 const me = ME('a') as Me;
@@ -22,44 +23,70 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const start = (askSales: AskLandSales) => {
+const start = (askSales: AskLandSales, askActivity: AskActivity = answeringActivity()) => {
   const onSignOut = vi.fn();
   const view = render(
-    <Home me={me} shown askSales={askSales} onSignOut={onSignOut} mapboxToken={null} />,
+    <Home
+      me={me}
+      shown
+      askSales={askSales}
+      askActivity={askActivity}
+      onSignOut={onSignOut}
+      mapboxToken={null}
+    />,
   );
   return { onSignOut, user: userEvent.setup(), ...view };
 };
 const show = async () => {
   const started = start(answering());
-  await screen.findByRole('region', { name: /Largest parcels/ });
+  await screen.findAllByRole('rowheader');
   return started;
 };
 const box = (name: string | RegExp) => within(screen.getByRole('region', { name }));
-const table = () => box(/Largest parcels/);
+const table = () => box('Rankings');
 const rows = () =>
   table()
     .getAllByRole('rowheader')
     .map((r) => r.textContent);
 
 describe('the home page on the sale notices (F-540)', () => {
-  it('opens on the next sale and its largest parcel, with the notices’ dates', async () => {
+  it('opens on the next sale, what changed near its parcels, and the rankings, all dated', async () => {
     await show();
     const sales = box('Coming Crown land sales').getAllByRole('button');
-    expect(sales.map((s) => s.textContent)).toEqual([
+    expect(sales.map((x) => x.textContent)).toEqual([
       'Sale of Jan\u00a013, 20279 days left7 parcels',
       'Sale of Jan\u00a027, 202723 days left2 parcels',
     ]);
     expect(sales[0]).toHaveAttribute('aria-pressed', 'true');
-    expect(box('Parcel X0005').getByText('8,192 ha')).toBeVisible();
-    expect(rows()).toEqual(['X0005', 'X0002', 'X0007', 'X0001', 'X0004', 'X0006']);
-    expect(table().getByText('Top 6 of 7 parcels')).toBeVisible();
+    const changed = box('What changed');
+    expect(changed.getByText(/^3 since Dec\s21/)).toBeVisible();
+    expect(changed.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
+      'Rig working for Sample Energy2 km from X0005, Placeholder Drilling 900RigJan\u00a03',
+      'Sample Energy licensed a well2 km from X0005, DEMO FMNew licenceJan\u00a02',
+      'Parcel Y0101 soldUnder 1 km from X0005, C$600/ha, 256 haSale resultDec\u00a030',
+    ]);
+    expect(rows()[0]).toBe('X0005');
+    expect(table().getByText('Top 6 of 9 parcels in the coming sales')).toBeVisible();
     const menu = within(screen.getByRole('complementary', { name: 'Menu' }));
-    expect(menu.getByText(/^Jan\s27, 2027$/)).toBeVisible();
-    expect(menu.getByText(/^Jan\s1, 2027$/)).toBeVisible();
+    for (const day of [/^Jan\s27, 2027$/, /^Jan\s1, 2027$/, /^Jan\s3, 2027$/])
+      expect(menu.getByText(day)).toBeVisible();
     expect(screen.getByText('The map cannot be shown: no map token.')).toBeVisible();
   });
 
-  it('shows a parcel as its notice gives it, its warning and the notice’s link', async () => {
+  it('shows each measure; a price not known is a dash, never a zero', async () => {
+    const { user } = await show();
+    await user.click(screen.getByRole('button', { name: 'Expand rankings' }));
+    expect(rows()).toHaveLength(9);
+    // The middle of C$600 and C$200, two sold, two licences in the 30 days.
+    expect(table().getByRole('row', { name: /X0005/ })).toHaveTextContent(/C\$400\/ha228,192/);
+    const none = table().getByRole('row', { name: /X0003/ });
+    expect(none).toHaveTextContent('– no price');
+    expect(none).toHaveTextContent('– not given');
+    await user.click(table().getByRole('button', { name: /What they mean/ }));
+    expect(table().getByText(/not a value or a forecast/)).toBeVisible();
+  });
+
+  it('shows a parcel as its notice gives it, in front of What changed until it is closed', async () => {
     const { user } = await show();
     await user.click(table().getByRole('button', { name: 'X0002' }));
     const parcel = box('Parcel X0002');
@@ -71,21 +98,38 @@ describe('the home page on the sale notices (F-540)', () => {
       'href',
       'https://content2.energy.alberta.ca/made-up/notice.pdf',
     );
+    expect(screen.queryByRole('region', { name: 'What changed' })).toBeNull();
+    await user.click(parcel.getByRole('button', { name: 'Close the parcel' }));
+    expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
   });
 
-  it('a missing size is a dash with its reason, never a zero', async () => {
+  it('a change opens the parcel it is near; opened to the page it goes back 30 days', async () => {
     const { user } = await show();
-    await user.click(screen.getByRole('button', { name: 'Expand the parcels' }));
-    expect(rows()).toHaveLength(7);
-    expect(table().getByRole('row', { name: /X0003/ })).toHaveTextContent('– not given');
+    await user.click(screen.getByRole('button', { name: 'Expand what changed' }));
+    expect(box('What changed').getAllByRole('listitem')).toHaveLength(4);
+    await user.click(box('What changed').getByRole('button', { name: /Northfield Demo/ }));
+    expect(screen.getByRole('region', { name: 'Parcel X0005' })).toBeVisible();
+  });
+
+  it('ranks nothing when a measure could not be loaded, and Try again asks again', async () => {
+    const ask = vi
+      .fn<AskActivity>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(madeUpActivity());
+    const { user } = start(answering(), ask);
+    expect(await screen.findAllByText(/This could not be loaded/)).toHaveLength(2);
+    expect(screen.queryAllByRole('rowheader')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Sale of Jan\s13/ })).toBeVisible();
+    await user.click(table().getByRole('button', { name: 'Try again' }));
+    expect(await screen.findAllByRole('rowheader')).toHaveLength(6);
   });
 
   it('a region narrows every section, and lets go when pressed again', async () => {
     const { user } = await show();
     const plains = box('Regions').getByRole('button', { name: /Plains/ });
     await user.click(plains);
-    expect(rows()).toEqual(['X0002', 'X0006']);
-    expect(screen.getByRole('region', { name: 'Parcel X0002' })).toBeVisible();
+    expect([...rows()].sort()).toEqual(['X0002', 'X0006', 'X0008', 'X0009']);
+    expect(box('What changed').getByText(/^Nothing changed since/)).toBeVisible();
     expect(box(/^Parcels in the/).getByText('2 parcels in Plains')).toBeVisible();
     expect(screen.getByRole('button', { name: /Sale of Jan\s13/ })).toHaveTextContent(
       '2 parcels in Plains',
@@ -94,27 +138,24 @@ describe('the home page on the sale notices (F-540)', () => {
     expect(rows()).toHaveLength(6);
   });
 
-  it('says so where a region has no parcel in the sale', async () => {
-    const { user } = await show();
-    await user.click(table().getByRole('button', { name: 'Foothills' }));
-    await user.click(screen.getByRole('button', { name: /Sale of Jan\s27/ }));
-    expect(table().getByText('No parcel of this sale is here.')).toBeVisible();
-  });
-
   it('keeps the last three opened, saves a view once and opens it again', async () => {
     const { user } = await show();
     const saved = box('Saved views');
     await user.click(saved.getByRole('button', { name: 'Save this view' }));
     await user.click(saved.getByRole('button', { name: 'Save this view' }));
-    await user.click(screen.getByRole('button', { name: /Sale of Jan\s27/ }));
-    for (const name of ['X0009', 'X0008']) await user.click(table().getByRole('button', { name }));
+    await user.click(screen.getByRole('button', { name: 'Expand rankings' }));
+    await user.click(table().getByRole('button', { name: 'X0009' }));
+    await user.click(screen.getByRole('button', { name: 'Expand rankings' }));
+    await user.click(table().getByRole('button', { name: 'X0008' }));
     const recent = box('Recent');
     expect(recent.getAllByRole('button', { name: /X000/ }).map((b) => b.textContent)).toEqual([
       'X0008Jan\u00a027, Plains',
       'X0009Jan\u00a027, Plains',
     ]);
     await user.click(saved.getByRole('button', { name: /^All regions/ }));
-    expect(rows()[0]).toBe('X0005');
+    expect(
+      box('Coming Crown land sales').getByRole('button', { name: /Sale of Jan\s13/ }),
+    ).toHaveAttribute('aria-pressed', 'true');
     await user.click(saved.getByRole('button', { name: /^Remove/ }));
     expect(saved.getByText('None saved. Press + to save this view.')).toBeVisible();
     // A parcel of another sale brings its sale with it.
@@ -124,17 +165,16 @@ describe('the home page on the sale notices (F-540)', () => {
     expect(recent.getByText('Nothing opened yet.')).toBeVisible();
   });
 
-  it('a failure says so and shows no parcel; Try again asks again', async () => {
-    const ask = vi
-      .fn<AskLandSales>()
-      .mockResolvedValueOnce({ kind: 'failed' })
-      .mockImplementation(answering());
+  it('a failure of the sales says so and shows no parcel; Try again asks again', async () => {
+    let failing = true;
+    const ask: AskLandSales = (...given) =>
+      failing ? Promise.resolve({ kind: 'failed' }) : answering()(...given);
     const { user } = start(ask);
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
-    expect(screen.queryByRole('region', { name: /Largest parcels/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Rankings' })).toBeNull();
+    failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('region', { name: /Largest parcels/ })).toBeVisible();
-    expect(ask).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('region', { name: 'Rankings' })).toBeVisible();
   });
 
   it('tells no access, nothing loaded and no coming sale apart', async () => {
@@ -202,8 +242,16 @@ describe('Home and the map', () => {
   it('opens on Home without starting the map page, and keeps nothing', async () => {
     const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
-    render(<Pages me={me} askSales={answering()} onSignOut={vi.fn()} mapboxToken={null} />);
-    expect(await screen.findByRole('region', { name: /Largest parcels/ })).toBeVisible();
+    render(
+      <Pages
+        me={me}
+        askSales={answering()}
+        askActivity={answeringActivity()}
+        onSignOut={vi.fn()}
+        mapboxToken={null}
+      />,
+    );
+    expect(await screen.findByRole('region', { name: 'Rankings' })).toBeVisible();
     expect(screen.queryByRole('banner')).toBeNull();
     expect(fetcher).not.toHaveBeenCalled();
     expect(localStorage.length + sessionStorage.length).toBe(0);
@@ -211,7 +259,15 @@ describe('Home and the map', () => {
 
   it('each page keeps its state behind the other, out of the keyboard’s reach', async () => {
     const user = userEvent.setup();
-    render(<Pages me={me} askSales={answering()} onSignOut={vi.fn()} mapboxToken={null} />);
+    render(
+      <Pages
+        me={me}
+        askSales={answering()}
+        askActivity={answeringActivity()}
+        onSignOut={vi.fn()}
+        mapboxToken={null}
+      />,
+    );
     await user.click(await screen.findByRole('button', { name: /Jan\s27, 2027/ }));
     await user.click(screen.getByRole('link', { name: 'Map' }));
     await user.click(await screen.findByRole('button', { name: 'New workspace' }));

@@ -1,0 +1,225 @@
+// What lies near each parcel of the coming sales, the points that order the rankings, and what
+// changed lately beside them (F-540). Near is within 10 km, middle to middle. The owner is still to
+// say which measures count (F-539, question 2): these three, equally, until then.
+
+import type { Activity } from '../api/activity';
+import type { SaleParcel } from '../api/landSales';
+import { boundsOf, hectares, regionOf, type Day, type Region } from './model';
+
+export const NEAR_KM = 10;
+/** How far back the past sales go. */
+export const PAST_YEARS = 5;
+
+type Point = [number, number];
+
+const RADIANS = Math.PI / 180;
+
+/** Kilometres between two points in degrees, on a sphere of 6,371 km. */
+export function kilometres([x1, y1]: Point, [x2, y2]: Point): number {
+  const a =
+    Math.sin(((y2 - y1) * RADIANS) / 2) ** 2 +
+    Math.cos(y1 * RADIANS) * Math.cos(y2 * RADIANS) * Math.sin(((x2 - x1) * RADIANS) / 2) ** 2;
+  return 2 * 6_371 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/** The middle of a parcel's box, as the Worker's dots have it; null when it has no shape. */
+export function middleOf(parcel: SaleParcel): Point | null {
+  if (parcel.centre) return parcel.centre;
+  const box = boundsOf([parcel]);
+  return box && [(box.west + box.east) / 2, (box.south + box.north) / 2];
+}
+
+export function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = Math.floor(sorted.length / 2);
+  const upper = sorted[half] ?? 0;
+  return sorted.length % 2 ? upper : ((sorted[half - 1] ?? 0) + upper) / 2;
+}
+
+export interface Nearby {
+  /** Parcels sold near it in the past years. */
+  sold: number;
+  /** The middle price a hectare of those; null when none was sold near it. */
+  price: number | null;
+  /** Well licences issued near it in the last 30 days. */
+  licences: number;
+}
+
+export interface Ranked {
+  parcel: SaleParcel;
+  nearby: Nearby;
+  /** 0 to 100: an order, never a value or a forecast. */
+  points: number;
+}
+
+/** The parcels sold, of the past sales' parcels. */
+export const soldOnly = (past: readonly SaleParcel[]) =>
+  past.filter((p) => p.status === 'ACCEPTED');
+
+export function nearbyOf(
+  parcel: SaleParcel,
+  sold: readonly SaleParcel[],
+  licences: Activity['licences'],
+): Nearby {
+  const at = middleOf(parcel);
+  if (!at) return { sold: 0, price: null, licences: 0 };
+  const near = sold.filter((s) => {
+    const there = middleOf(s);
+    return there !== null && kilometres(at, there) <= NEAR_KM;
+  });
+  const wells = licences.filter((l) => kilometres(at, l.at) <= NEAR_KM);
+  return {
+    sold: near.length,
+    price: median(
+      near.flatMap((s) => (s.dollarsPerHectare === null ? [] : [Number(s.dollarsPerHectare)])),
+    ),
+    // A licence amended is on two lists: counted once.
+    licences: new Set(wells.map((l) => l.licenceNumber)).size,
+  };
+}
+
+/** For each value, the share of the other known values it is above; null for a value not known. */
+export function sharesBeaten(values: readonly (number | null)[]): (number | null)[] {
+  const known = values.filter((v) => v !== null);
+  return values.map((v) =>
+    v === null
+      ? null
+      : known.length < 2
+        ? 0
+        : known.filter((other) => other < v).length / (known.length - 1),
+  );
+}
+
+/**
+ * The parcels by points, the most first: the average, over the measures known for a parcel, of the
+ * share of the other parcels it beats. A price not known is left out of its average, never zero.
+ */
+export function rankParcels(
+  parcels: readonly SaleParcel[],
+  past: readonly SaleParcel[],
+  activity: Activity,
+): Ranked[] {
+  const sold = soldOnly(past);
+  const near = parcels.map((p) => nearbyOf(p, sold, activity.licences));
+  const shares = [
+    sharesBeaten(near.map((n) => n.price)),
+    sharesBeaten(near.map((n) => n.sold)),
+    sharesBeaten(near.map((n) => n.licences)),
+  ];
+  return parcels
+    .map((parcel, i) => {
+      const known = shares.map((s) => s[i] ?? null).filter((s) => s !== null);
+      return {
+        parcel,
+        nearby: near[i] ?? { sold: 0, price: null, licences: 0 },
+        points: Math.round((100 * known.reduce((sum, s) => sum + s, 0)) / known.length),
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.points - a.points ||
+        a.parcel.saleDate.localeCompare(b.parcel.saleDate) ||
+        a.parcel.contractNo.localeCompare(b.parcel.contractNo),
+    );
+}
+
+export type ChangeKind = 'licence' | 'rig' | 'result';
+
+export interface Change {
+  id: string;
+  kind: ChangeKind;
+  title: string;
+  detail: string;
+  day: Day;
+  /** The coming parcel it is nearest to, whose region it is listed under. */
+  parcel: SaleParcel;
+}
+
+const dollars = (n: number) => `C$${Math.round(n).toLocaleString('en-CA')}`;
+export const perHectare = (n: number) => `${dollars(n)}/ha`;
+
+/** The day some days before another. */
+export function daysBefore(day: Day, days: number): Day {
+  return new Date(Date.parse(day) - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The new licences, working rigs and sold parcels near a coming parcel since a day, newest first. */
+export function changesNear(
+  coming: readonly SaleParcel[],
+  past: readonly SaleParcel[],
+  activity: Activity,
+  since: Day,
+): Change[] {
+  const places = coming.flatMap((parcel) => {
+    const at = middleOf(parcel);
+    return at ? [{ parcel, at }] : [];
+  });
+  const nearest = (at: Point) => {
+    let best: { parcel: SaleParcel; km: number } | null = null;
+    for (const p of places) {
+      const km = kilometres(at, p.at);
+      if (km <= NEAR_KM && (best === null || km < best.km)) best = { parcel: p.parcel, km };
+    }
+    return best;
+  };
+  const changes: Change[] = [];
+  const add = (
+    kind: ChangeKind,
+    key: string,
+    day: Day,
+    at: Point | null,
+    title: string,
+    detail: string,
+  ) => {
+    const near = at && day >= since ? nearest(at) : null;
+    if (!near) return;
+    const away = `${near.km < 1 ? 'Under 1' : near.km.toFixed(0)} km from ${near.parcel.contractNo}`;
+    changes.push({
+      id: `${kind}:${key}`,
+      kind,
+      title,
+      detail: detail === '' ? away : `${away}, ${detail}`,
+      day,
+      parcel: near.parcel,
+    });
+  };
+  // The newest row of each licence, and of each rig on it: the lists repeat them.
+  const newest = <T extends { day: Day }>(rows: readonly T[], key: (row: T) => string) => {
+    const kept = new Map<string, T>();
+    for (const row of rows) {
+      const before = kept.get(key(row));
+      if (!before || row.day > before.day) kept.set(key(row), row);
+    }
+    return kept;
+  };
+  for (const [key, l] of newest(activity.licences, (r) => r.licenceNumber))
+    add('licence', key, l.day, l.at, `${l.company} licensed a well`, l.zone);
+  for (const [key, r] of newest(activity.rigs, (row) => `${row.licenceNumber}:${row.rigNumber}`))
+    add('rig', key, r.day, r.at, `Rig working for ${r.company}`, `${r.contractor} ${r.rigNumber}`);
+  for (const s of soldOnly(past)) {
+    const price = s.dollarsPerHectare === null ? '' : perHectare(Number(s.dollarsPerHectare));
+    const size = s.hectares === null ? '' : `${hectares(s.hectares)} ha`;
+    add(
+      'result',
+      s.id,
+      s.saleDate,
+      middleOf(s),
+      `Parcel ${s.contractNo} sold`,
+      [price, size].filter((t) => t !== '').join(', '),
+    );
+  }
+  return changes.sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));
+}
+
+/** The changes of a region (all for null), by region, in the regions' own order. */
+export function byRegion(
+  changes: readonly Change[],
+  regions: readonly Region[],
+  region: Region | null,
+): { region: Region; changes: Change[] }[] {
+  return regions
+    .filter((r) => region === null || r === region)
+    .map((r) => ({ region: r, changes: changes.filter((c) => regionOf(c.parcel) === r) }))
+    .filter((g) => g.changes.length > 0);
+}

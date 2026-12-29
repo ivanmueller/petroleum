@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { AskActivity } from '../api/activity';
 import type { AskLandSales, SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
 import { mapToken } from '../map/baseMap';
@@ -7,20 +8,26 @@ import type { MenuTheme } from '../styles/tokens';
 import { DataDates } from './DataDates';
 import { HomeMenu } from './HomeMenu';
 import { regionOf, regionsIn, type Region, type Sale, type View } from './model';
-import { ParcelFacts, Parcels, SaleMap, Sales } from './sections';
+import { changesNear, daysBefore, rankParcels, type Ranked } from './nearby';
+import { Changes, ParcelFacts, Rankings, SaleMap, Sales } from './sections';
 import { useComingSales } from './useComingSales';
+import { useNearby } from './useNearby';
 
-type Section = 'map' | 'parcels';
+type Section = 'changes' | 'map' | 'rankings';
 
 /** How many parcels Recent keeps. */
 const RECENT = 3;
+/** How far back What changed goes, and when it is opened to the full page (the lists' 30 days). */
+const CHANGED_DAYS = 14;
+const CHANGED_DAYS_OPEN = 30;
 const NOTE_MS = 4_000;
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
 const NO_SALES: readonly Sale[] = [];
+const NO_RANKS: readonly Ranked[] = [];
 
 /**
- * The home page (F-539) on the real sale notices (F-540): the coming Crown land sales, the picked
- * parcel beside the sale's map, and the sale's parcels. The sale, the region and the parcel chosen
+ * The home page (F-539) on real records (F-540): the coming Crown land sales, what changed near
+ * their parcels (or the parcel opened) beside the sale's map, and the parcels ranked. The sale, the region and the parcel chosen
  * are one state, so every section answers a choice made in any of them. It keeps nothing but the
  * open page's memory (the console's rule, F-456-4).
  */
@@ -28,6 +35,7 @@ export function Home({
   me,
   shown,
   askSales,
+  askActivity,
   onSignOut,
   mapboxToken = TOKEN,
 }: {
@@ -35,16 +43,25 @@ export function Home({
   /** False while another page of the console is in front: its shortcuts sleep. */
   shown: boolean;
   askSales: AskLandSales;
+  askActivity: AskActivity;
   onSignOut: () => void;
   mapboxToken?: string | null;
 }) {
   const { state, today, retry } = useComingSales(askSales);
   const sales = state.phase === 'ready' ? state.sales : NO_SALES;
   const regions = useMemo(() => regionsIn(sales), [sales]);
+  const { state: near, retry: retryNear } = useNearby(askSales, askActivity, today);
+  const coming = useMemo(() => sales.flatMap((s) => s.parcels), [sales]);
+  const ranks = useMemo(
+    () => (near.phase === 'ready' ? rankParcels(coming, near.past, near.activity) : NO_RANKS),
+    [coming, near],
+  );
 
   const [saleDay, setSaleDay] = useState<string | null>(null);
   const [region, setRegion] = useState<Region | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  /** The picked parcel's notice stands in front of What changed. */
+  const [reading, setReading] = useState(false);
   const [zoomTo, setZoomTo] = useState<{ parcel: SaleParcel } | null>(null);
   const [open, setOpen] = useState<Section | null>(null);
   const [views, setViews] = useState<readonly View[]>([]);
@@ -78,13 +95,28 @@ export function Home({
     };
   }, [shown]);
 
-  // The next sale until another is chosen, and the largest parcel in view until one is picked.
+  const since = daysBefore(today, open === 'changes' ? CHANGED_DAYS_OPEN : CHANGED_DAYS);
+  const changes = useMemo(
+    () => (near.phase === 'ready' ? changesNear(coming, near.past, near.activity, since) : []),
+    [coming, near, since],
+  );
+
+  // The next sale until another is chosen; the best parcel in view until one is picked (the largest
+  // while there are no points).
   const sale = sales.find((s) => s.day === saleDay) ?? sales[0] ?? null;
   const list = useMemo(
     () => (sale?.parcels ?? []).filter((p) => region === null || regionOf(p) === region),
     [sale, region],
   );
-  const parcel = list.find((p) => p.id === picked) ?? list[0] ?? null;
+  const ranked = useMemo(
+    () => ranks.filter((r) => region === null || regionOf(r.parcel) === region),
+    [ranks, region],
+  );
+  const parcel =
+    list.find((p) => p.id === picked) ??
+    ranked.find((r) => r.parcel.saleDate === sale?.day)?.parcel ??
+    list[0] ??
+    null;
 
   const openParcel = useCallback(
     (id: string) => {
@@ -92,6 +124,7 @@ export function Home({
       const found = home?.parcels.find((p) => p.id === id);
       if (!home || !found) return null;
       setPicked(id);
+      setReading(true);
       setSaleDay(home.day);
       setRegion((r) => (r === null || r === regionOf(found) ? r : null));
       setRecent((before) => [id, ...before.filter((r) => r !== id)].slice(0, RECENT));
@@ -107,10 +140,12 @@ export function Home({
   };
   const chooseRegion = (next: Region | null) => {
     setZoomTo(null);
+    setReading(false);
     setRegion(next);
   };
   const goTo = (view: View) => {
     setZoomTo(null);
+    setReading(false);
     setSaleDay(view.sale);
     setRegion(view.region);
   };
@@ -119,7 +154,11 @@ export function Home({
   };
   const dates =
     state.phase === 'ready'
-      ? { lastSale: state.answer.lastSale, loadedAt: state.answer.loadedAt }
+      ? {
+          lastSale: state.answer.lastSale,
+          loadedAt: state.answer.loadedAt,
+          activity: near.phase === 'ready' ? near.activity.latest : null,
+        }
       : null;
 
   return (
@@ -203,35 +242,68 @@ export function Home({
             )}
           </section>
         )}
-        {sale && open !== 'parcels' && (
+        {sale && open !== 'rankings' && (
           <div className={open === null ? 'home-halves' : 'home-halves home-halves-one'}>
-            {open === null && parcel && <ParcelFacts key={parcel.id} parcel={parcel} sale={sale} />}
-            <SaleMap
-              key="map"
-              token={mapboxToken}
-              sale={sale}
-              shown={list}
-              regions={regions}
-              region={region}
-              picked={parcel}
-              zoomTo={zoomTo}
-              open={open === 'map'}
-              onOpen={toggle('map')}
-              onPick={pickOnMap}
-            />
+            {open === null && reading && parcel && (
+              <ParcelFacts
+                key={parcel.id}
+                parcel={parcel}
+                sale={sale}
+                onClose={() => {
+                  setReading(false);
+                }}
+              />
+            )}
+            {(open === 'changes' || (open === null && !(reading && parcel))) && (
+              <Changes
+                key="changes"
+                phase={near.phase}
+                changes={changes}
+                since={since}
+                regions={regions}
+                region={region}
+                open={open === 'changes'}
+                onOpen={toggle('changes')}
+                onRetry={retryNear}
+                onPick={(id) => {
+                  setOpen(null);
+                  openAndShow(id);
+                }}
+              />
+            )}
+            {open !== 'changes' && (
+              <SaleMap
+                key="map"
+                token={mapboxToken}
+                sale={sale}
+                shown={list}
+                regions={regions}
+                region={region}
+                picked={parcel}
+                zoomTo={zoomTo}
+                open={open === 'map'}
+                onOpen={toggle('map')}
+                onPick={pickOnMap}
+              />
+            )}
           </div>
         )}
-        {sale && open !== 'map' && (
-          <Parcels
-            sale={sale}
-            list={list}
+        {sale && (open === null || open === 'rankings') && (
+          <Rankings
+            phase={near.phase}
+            list={ranked}
+            cut={near.phase === 'ready' && near.cut}
             regions={regions}
             region={region}
             picked={parcel?.id ?? null}
-            open={open === 'parcels'}
-            onOpen={toggle('parcels')}
+            open={open === 'rankings'}
+            onOpen={toggle('rankings')}
             onRegion={chooseRegion}
-            onPick={openAndShow}
+            onRetry={retryNear}
+            onPick={(id) => {
+              setOpen(null);
+              openAndShow(id);
+            }}
           />
         )}
         {dates && (

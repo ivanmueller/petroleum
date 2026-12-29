@@ -15,7 +15,7 @@ contract of the routes it reads (`docs/contracts/map-workspace.md`) and the feat
   2026-12-05). The console shows the workspace only to a session at the second factor whose
   `GET /api/v1/me` names an organization (`src/auth/access.ts`).
 - **Calls:** `GET /api/v1/me`, Supabase's sign-in service and Mapbox. Every layer of the map
-  page reads made-up records; the home page asks `GET /petroleum/land-sales` (F-540; the contract,
+  page reads made-up records; the home page asks for the land sales, past sales, licences and rigs (F-540; the contract,
   section 1).
 - **Keeps:** nothing but the open page's memory; all of it goes at sign-out, here or in another tab.
 - **Colours:** only from `src/styles/tokens.ts`, in the three layers of "The palette"
