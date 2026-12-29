@@ -2,9 +2,9 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import type { AccessControl } from './auth/access';
 import { Gate } from './auth/Gate';
-import { Workspace } from './Workspace';
+import { Pages } from './Pages';
 
-/** The console: the account check first, the workspace only once it lets the person in. */
+/** The console: the account check first, its pages only once it lets the person in. */
 export function App({
   control,
   mapboxToken,
@@ -28,7 +28,7 @@ export function App({
       />
     );
   return (
-    <Workspace
+    <Pages
       key={access.me.id}
       me={access.me}
       onSignOut={() => {

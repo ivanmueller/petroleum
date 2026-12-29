@@ -18,7 +18,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabi
  * The side menu behind the top bar's menu button (F-490; the board "The menu behind a button,
  * slides open"): a panel over the page, the page dimmed behind it, sliding in from the left. It
  * closes on its close button, a click outside it, Escape, or a page chosen. While open, the focus
- * stays in it; it starts on the close button. Only Map is built; the other pages say so (F2). The
+ * stays in it; it starts on the close button. Home (F-539) and Map are built; the other pages say so (F2). The
  * account is in the top bar, not here (F-491).
  */
 export function SideMenu({
@@ -96,6 +96,12 @@ export function SideMenu({
                   onClose();
                 }}
               >
+                <Icon d={page.icon} size={18} box={18} />
+                <span>{page.name}</span>
+              </a>
+            ) : page.name === 'Home' ? (
+              // The home page (F-539); the map and its workspaces wait behind it.
+              <a key={page.name} className="nav" href="#home" onClick={onClose}>
                 <Icon d={page.icon} size={18} box={18} />
                 <span>{page.name}</span>
               </a>

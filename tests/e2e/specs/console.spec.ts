@@ -11,7 +11,16 @@ test('a signed-in member sees the console on made-up records', async ({ page }) 
     if (url.pathname.startsWith('/api/')) asked.push(url.pathname);
   });
   await page.goto('/console/');
-  await expect(page.getByText('Made-up records')).toBeVisible({ timeout: 15_000 });
+  // The home page first (F-539), its menu beside it.
+  await expect(page.getByRole('heading', { name: 'Coming Crown land sales' })).toBeVisible({
+    timeout: 15_000,
+  });
+  // In the menu; the page's foot holds it too, shown when the menu is folded or on a phone.
+  await expect(
+    page.getByRole('complementary', { name: 'Menu' }).getByText('Made-up records'),
+  ).toBeVisible();
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Map' }).click();
+  await expect(page.getByRole('banner')).toBeVisible();
   // The side menu is behind the menu button (F-490).
   await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0);
   // This suite has no Mapbox token.
