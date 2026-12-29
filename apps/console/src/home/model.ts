@@ -99,22 +99,26 @@ export interface Bounds {
   north: number;
 }
 
-/** The box around these parcels' shapes; null when none has a shape. */
-export function boundsOf(parcels: readonly SaleParcel[]): Bounds | null {
+/** The box around these points; null when there is none. */
+export function boxOf(points: Iterable<readonly [number, number]>): Bounds | null {
   let box: Bounds | null = null;
-  for (const p of parcels)
-    for (const polygon of p.shape)
-      for (const [x, y] of polygon[0] ?? [])
-        box = box
-          ? {
-              west: Math.min(box.west, x),
-              south: Math.min(box.south, y),
-              east: Math.max(box.east, x),
-              north: Math.max(box.north, y),
-            }
-          : { west: x, south: y, east: x, north: y };
+  for (const [x, y] of points)
+    box = box
+      ? {
+          west: Math.min(box.west, x),
+          south: Math.min(box.south, y),
+          east: Math.max(box.east, x),
+          north: Math.max(box.north, y),
+        }
+      : { west: x, south: y, east: x, north: y };
   return box;
 }
+
+export const outlineOf = (parcel: SaleParcel) =>
+  parcel.shape.flatMap((polygon) => polygon[0] ?? []);
+
+/** The box around these parcels' shapes; null when none has a shape. */
+export const boundsOf = (parcels: readonly SaleParcel[]) => boxOf(parcels.flatMap(outlineOf));
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

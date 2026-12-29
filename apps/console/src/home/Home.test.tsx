@@ -28,6 +28,8 @@ beforeEach(() => {
   window.location.hash = '';
   localStorage.clear();
   sessionStorage.clear();
+  // Not in the tests' browser.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -131,7 +133,9 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     info.focus();
     expect(await screen.findByRole('tooltip')).toBeVisible();
     await user.tab();
-    expect(screen.queryByRole('tooltip')).toBeNull();
+    // The next one along is the data's.
+    expect(screen.queryByText(/^Points are the average/)).toBeNull();
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/^The sales, their parcels/);
   });
 
   it('says beside What changed and the rankings when the lists are not complete', async () => {
@@ -165,33 +169,35 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
   });
 
-  it('all changes stand in one table over the page, the newest first; a parcel there opens and shuts it', async () => {
+  it('all changes fill the page beside the map, by kind; one picked is marked, and opens its parcel', async () => {
     const { user } = await show();
+    const page = () => screen.getByRole('main').classList;
     await user.click(screen.getByRole('button', { name: 'View all changes' }));
-    const sheet = within(screen.getByRole('dialog', { name: 'All changes' }));
-    const names = () => sheet.getAllByRole('rowheader').map((x) => x.textContent);
-    expect(names()).toEqual([
-      'Rig working: Sample Energy',
-      'New licence: Sample Energy',
-      'Parcel sold: Parcel Y0101',
-      'New licence: Northfield Demo',
-    ]);
-    expect(sheet.getByText('Placeholder Drilling 900')).toBeVisible();
-    await user.click(sheet.getByRole('button', { name: 'Licences 2' }));
-    expect(names()).toEqual(['New licence: Sample Energy', 'New licence: Northfield Demo']);
+    expect(page().contains('home-page-changes')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Back to the page' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Where it changed' })).toBeVisible();
+    const list = box('What changed');
+    expect(list.getByText(/^Since Dec\s5, lists to Jan\s3$/)).toBeVisible();
+    expect(list.getAllByRole('listitem')).toHaveLength(4);
+    await user.click(list.getByRole('button', { name: 'Licences 2' }));
+    expect(list.getAllByRole('listitem')).toHaveLength(2);
+    const line = list.getByRole('button', { name: /Northfield Demo/ });
+    await user.click(line);
+    expect(line).toHaveAttribute('aria-pressed', 'true');
+    // Its card on the map says the rest, and opens the parcel where the list was.
     await user.click(
-      sheet.getByRole('button', { name: 'Open parcel X0005, near Northfield Demo' }),
+      box('Where it changed').getByRole('button', { name: /^Open parcel X0005, .* away$/ }),
     );
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
     expect(screen.getByRole('region', { name: 'Parcel X0005' })).toBeVisible();
+    expect(page().contains('home-page-changes')).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Back to what changed' }));
-    await user.click(screen.getByRole('button', { name: 'View all changes' }));
-    await user.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    // Another kind lets go of it.
+    await user.click(box('What changed').getByRole('button', { name: 'Rigs 1' }));
+    expect(screen.queryByRole('button', { name: /^Open parcel/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Back to the page' }));
+    expect(page().contains('home-page-whole')).toBe(false);
+    expect(screen.getByRole('button', { name: 'View all changes' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Parcels in the Jan\u00a013 sale' })).toBeVisible();
   });
 
   it('the map fills the page and goes back, by its button or Escape', async () => {
@@ -330,37 +336,32 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     const { user } = start(answering(madeUpLandSales({ parcels })));
     await screen.findAllByRole('rowheader');
     expect(rows()).toHaveLength(10);
-    const open = async () => {
-      await user.click(screen.getByRole('button', { name: 'View all rankings' }));
-      return within(screen.getByRole('dialog', { name: 'All rankings' }));
-    };
-    const gone = () =>
-      waitFor(() => {
-        expect(screen.queryByRole('dialog')).toBeNull();
-      });
-    let sheet = await open();
-    expect(sheet.getAllByRole('rowheader')).toHaveLength(13);
-    expect(sheet.getByText('13 parcels')).toBeVisible();
-    await user.click(sheet.getByRole('button', { name: 'Export' }));
-    expect(sheet.getByRole('status')).toHaveTextContent('Export is not built yet.');
+    const whole = () => screen.getByRole('main').classList.contains('home-page-table');
+    const all = { name: 'View all rankings' };
+    await user.click(screen.getByRole('button', all));
+    expect(whole()).toBe(true);
+    expect(rows()).toHaveLength(13);
+    expect(table().getByText('13 parcels')).toBeVisible();
+    // A small list open in it shuts first on Escape, then the table.
+    await user.click(table().getByRole('button', { name: 'Filter by type' }));
+    await user.keyboard('{Escape}');
+    expect(whole()).toBe(true);
     // A filter set there holds on the page too.
-    await user.click(sheet.getByRole('button', { name: 'Filter by type' }));
-    await user.click(sheet.getByRole('button', { name: 'Lease' }));
-    expect(sheet.getAllByRole('rowheader')).toHaveLength(6);
-    await user.click(sheet.getByRole('button', { name: 'Back to the page' }));
-    await gone();
+    await user.click(table().getByRole('button', { name: 'Filter by type' }));
+    await user.click(table().getByRole('button', { name: 'Lease' }));
+    expect(rows()).toHaveLength(6);
+    await user.keyboard('{Escape}');
+    expect(whole()).toBe(false);
     expect(rows()).toHaveLength(6);
     await user.click(table().getByRole('button', { name: 'Remove the filter Type: Lease' }));
-    // A parcel opened there shuts it; so does another page.
-    sheet = await open();
-    await user.click(sheet.getByRole('button', { name: 'X0013' }));
-    await gone();
+    // A parcel opened there puts the page back, and so does Home.
+    await user.click(screen.getByRole('button', all));
+    await user.click(table().getByRole('button', { name: 'X0013' }));
+    expect(whole()).toBe(false);
     expect(screen.getByRole('region', { name: 'Parcel X0013' })).toBeVisible();
-    await open();
-    act(() => {
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-    });
-    await gone();
+    await user.click(screen.getByRole('button', all));
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    expect(whole()).toBe(false);
   });
 
   it('takes a column off and puts it back', async () => {
@@ -540,7 +541,9 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(screen.queryByRole('region', { name: 'Regions' })).toBeNull();
     // The pages keep their names, and the data its dates.
     expect(screen.getByRole('link', { name: 'Map' })).toBeVisible();
-    expect(document.querySelector('.home-foot')).toHaveTextContent(/Jan\s27, 2027/);
+    expect(document.querySelector('.home-dates-line')).toHaveTextContent(
+      /Jan\s1, 2027.*Under review/,
+    );
     await user.click(screen.getByRole('button', { name: 'Open the menu' }));
     expect(screen.getByRole('region', { name: 'Regions' })).toBeVisible();
   });

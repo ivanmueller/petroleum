@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type { SaleParcel } from '../api/landSales';
 import { count, hectares, isSold, named, shortDay, type Sale } from './model';
 import { dollars } from './nearby';
@@ -12,14 +14,20 @@ export function Results({
   list,
   picked,
   onOpen,
-  note,
+  whole,
+  onWhole,
+  dates,
 }: {
   sale: Sale;
   /** Its parcels in the region in view. */
   list: readonly SaleParcel[];
   picked: string | null;
   onOpen: (id: string) => void;
-  note: string | null;
+  /** It fills the page, with every row. */
+  whole: boolean;
+  onWhole: (whole: boolean) => void;
+  /** The dates of its data. */
+  dates: ReactNode;
 }) {
   const name = `Results of the ${shortDay(sale.day)} sale`;
   const rows = [...list].sort(
@@ -28,17 +36,19 @@ export function Results({
   return (
     <Rising
       name={name}
-      all="All results"
       more={rows.length > TOP ? 'View all results' : null}
-      note={note}
+      whole={whole}
+      onWhole={onWhole}
     >
-      {(whole, shut) => (
+      {(corner) => (
         <>
           <div className="home-head">
             <h2 className="home-title">{name}</h2>
             <span className="quiet">
               {list.filter(isSold).length} of {count(list.length, 'parcel')} sold
             </span>
+            {dates}
+            {corner}
           </div>
           <div className="home-table home-table-results">
             <table>
@@ -75,7 +85,6 @@ export function Results({
                         type="button"
                         aria-pressed={p.id === picked}
                         onClick={() => {
-                          shut();
                           onOpen(p.id);
                         }}
                       >

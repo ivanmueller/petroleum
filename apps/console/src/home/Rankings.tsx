@@ -214,7 +214,9 @@ export function Rankings({
   onOpen,
   onShow,
   onNotBuilt,
-  note,
+  whole,
+  onWhole,
+  dates,
 }: {
   phase: 'loading' | 'failed' | 'ready';
   /** The parcels of the sale and the region in view, the most points first. */
@@ -231,8 +233,11 @@ export function Rankings({
   /** Goes to a parcel on the map. */
   onShow: (id: string) => void;
   onNotBuilt: (what: string) => void;
-  /** The page's passing word, which the sheet would hide. */
-  note: string | null;
+  /** It fills the page, with every row. */
+  whole: boolean;
+  onWhole: (whole: boolean) => void;
+  /** The dates of its data. */
+  dates: ReactNode;
 }) {
   const [type, setType] = useState<string | null>(null);
   const [gathered, setGathered] = useState<Gathered | null>(null);
@@ -258,12 +263,8 @@ export function Rankings({
   );
   const columns = COLUMNS.filter((c) => !off.includes(c.key));
 
-  /** The table with its title and tools: its best on the page, the whole of it on the sheet. */
-  const table = (whole: boolean, shut: () => void) => {
-    const leaveTo = (go: (id: string) => void, id: string) => {
-      shut();
-      go(id);
-    };
+  /** The table with its title and tools: its best, or the whole of it when it fills the page. */
+  const table = (corner: ReactNode) => {
     return (
       <>
         <div className="home-head">
@@ -277,6 +278,8 @@ export function Rankings({
             Points set the order. They are not a value or a forecast.
           </Info>
           {whole && <span className="quiet">{count(found.length, 'parcel')}</span>}
+          {dates}
+          {corner}
         </div>
         <div className="home-tools">
           <div className="home-filters">
@@ -394,7 +397,7 @@ export function Rankings({
                             type="button"
                             aria-pressed={id === picked}
                             onClick={() => {
-                              leaveTo(onOpen, id);
+                              onOpen(id);
                             }}
                           >
                             {contractNo}
@@ -420,7 +423,7 @@ export function Rankings({
                                   type="button"
                                   onClick={() => {
                                     close();
-                                    leaveTo(onShow, id);
+                                    onShow(id);
                                   }}
                                 >
                                   Show on the map
@@ -438,7 +441,7 @@ export function Rankings({
                                   type="button"
                                   onClick={() => {
                                     close();
-                                    leaveTo(onOpen, id);
+                                    onOpen(id);
                                   }}
                                 >
                                   Open the parcel
@@ -463,9 +466,9 @@ export function Rankings({
   return (
     <Rising
       name="Rankings"
-      all="All rankings"
       more={phase === 'ready' && found.length > TOP ? 'View all rankings' : null}
-      note={note}
+      whole={whole}
+      onWhole={onWhole}
     >
       {table}
     </Rising>

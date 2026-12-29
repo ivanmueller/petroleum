@@ -778,6 +778,10 @@
   background: var(--panel);
   box-shadow: var(--control-shadow);
 }
+.home-map-detail {
+  max-height: 72px;
+  overflow: hidden auto;
+}
 .home-map-open {
   position: absolute;
   right: 12px;
@@ -804,62 +808,111 @@
 .home-full:hover {
   background: var(--tint);
 }
-/* The map over the whole page but its search and the menu; the browser grows it (F-544). */
+/* What fills the page but its search and the menu; the browser grows each from its place (F-544,
+   F-547). */
 .home-map-window {
   view-transition-name: home-map;
 }
-::view-transition-group(home-map) {
+.home-changed {
+  view-transition-name: home-changed;
+}
+.home-rankings {
+  view-transition-name: home-table;
+}
+::view-transition-group(home-map),
+::view-transition-group(home-changed),
+::view-transition-group(home-table) {
   overflow: hidden;
   border-radius: 4px;
-  background: var(--ground);
+  background: var(--panel);
   animation-duration: 0.4s;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+::view-transition-group(home-map) {
+  background: var(--ground);
+}
 ::view-transition-old(home-map),
-::view-transition-new(home-map) {
+::view-transition-new(home-map),
+::view-transition-old(home-changed),
+::view-transition-new(home-changed),
+::view-transition-old(home-table),
+::view-transition-new(home-table) {
   width: 100%;
   height: 100%;
   object-fit: none;
   object-position: top left;
 }
-.home .home-page-map {
+.home .home-page-whole {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   padding-bottom: 16px;
 }
-.home-page-map > :not(.home-top, .home-pair),
-.home-page-map section[aria-label='What changed'] {
+.home-page-whole > :not(.home-top, .home-pair),
+.home-page-map .home-changed,
+.home-page-table > .home-pair {
   display: none;
 }
-.home-page-map .home-pair {
+.home-page-whole .home-pair {
   flex: 1;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   padding-top: 16px;
+}
+.home-page-map .home-pair {
+  grid-template-columns: minmax(0, 1fr);
 }
 .home-page-map .home-pair:has(.home-facts) {
   grid-template-columns: minmax(0, 1fr) 360px;
 }
-.home-page-map .home-map-window {
+.home-page-whole .home-map-window {
   flex: 1;
   height: auto;
   min-height: 0;
 }
-.home-page-map .home-facts {
+.home-page-whole .home-facts {
   max-height: 100%;
+}
+.home-page-changes .home-changed,
+.home-page-table > .home-rankings {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.home-page-table > .home-rankings {
+  flex: 1;
+  padding-top: 16px;
+}
+.home-page-changes .home-changes,
+.home-page-table .home-table {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.home-page-changes .home-changes {
+  padding-top: 8px;
+}
+/* The columns' names stay in sight. */
+.home-page-table .home-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+}
+.home-page-table .home-info-text {
+  top: 100%;
+  bottom: auto;
+  z-index: 21;
 }
 /* What changed: a row each, the marks joined by a line down the side. */
 .home-changes {
   list-style: none;
 }
-.home-changes li,
-.home-table-changes tbody th {
+.home-changes li {
   position: relative;
 }
-.home-changes li:not(:last-child)::after,
-.home-table-changes tbody tr:not(:last-child) th::after {
+.home-changes li:not(:last-child)::after {
   content: '';
   position: absolute;
   left: 17px;
@@ -884,6 +937,9 @@
 }
 .home-change:hover {
   background: var(--hover);
+}
+.home-change[aria-pressed='true'] {
+  background: var(--tint);
 }
 .home-change:focus-visible {
   outline-offset: -2px;
@@ -911,8 +967,7 @@
 .home-change-text {
   flex: 1;
 }
-.home-change-text,
-.home-change-name > :last-child {
+.home-change-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -929,11 +984,6 @@
 .home-change-day {
   width: 40px;
   text-align: right;
-}
-.home-change-name {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 .home-more {
   margin-top: 8px;
@@ -959,115 +1009,11 @@
   margin-top: 12px;
 }
 
-/* A sheet over the blurred page (F-543). Its width from the right, 480, and its 0.4 s are the same
-   published system's (sizing 16; the backdrop's time). */
-
-.home-sheet {
-  position: fixed;
-  box-sizing: border-box;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  flex-direction: column;
-  background: var(--panel);
-  color: inherit;
-  border-radius: 12px;
-  box-shadow: var(--drawer-shadow);
-  animation: 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.home-sheet[open] {
-  display: flex;
-}
-.home-sheet::backdrop {
-  background: var(--scrim);
-  backdrop-filter: blur(4px);
-  animation: home-dim 0.4s ease-out;
-}
-/* Both stand off the window's edges and the menu's. */
-.home-sheet-right {
-  inset: 16px 16px 16px auto;
-  width: 760px;
-  height: auto;
-  animation-name: home-from-right;
-}
-.home-sheet-foot {
-  inset: 16px 16px 16px calc(var(--sheet-left) + 16px);
-  width: auto;
-  height: auto;
-  animation-name: home-from-foot;
-}
-.home-sheet[data-leaving] {
-  animation-direction: reverse;
-  animation-fill-mode: forwards;
-  animation-timing-function: ease-in;
-}
-.home-sheet-right[data-leaving] {
-  animation-name: home-to-right;
-}
-.home-sheet-foot[data-leaving] {
-  animation-name: home-to-foot;
-}
-.home-sheet[data-leaving]::backdrop {
-  animation: home-clear 0.4s ease-in reverse forwards;
-}
-/* The way back has its own names, so that the browser starts it afresh. */
-@keyframes home-from-right {
-  from {
-    transform: translateX(calc(100% + 16px));
-  }
-}
-@keyframes home-to-right {
-  from {
-    transform: translateX(calc(100% + 16px));
-  }
-}
-@keyframes home-from-foot {
-  from {
-    transform: translateY(var(--sheet-from));
-  }
-}
-@keyframes home-to-foot {
-  from {
-    transform: translateY(var(--sheet-from));
-  }
-}
-@keyframes home-dim {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes home-clear {
-  from {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-sheet,
-  .home-sheet::backdrop,
-  .home-sheet[data-leaving],
-  .home-sheet[data-leaving]::backdrop {
-    animation: none;
-  }
-}
-.home-sheet-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 16px 16px 12px 24px;
-}
-.home-sheet-head > div {
-  flex: 1;
-}
-.home-sheet-head .quiet {
-  font-size: 12px;
-}
+/* The kinds of change, over their list. */
 .home-tabs {
+  flex: none;
   display: flex;
-  gap: 24px;
-  margin: 0 24px;
+  gap: 16px;
   border-bottom: 1px solid var(--line-strong);
 }
 .home-tabs button {
@@ -1089,38 +1035,6 @@
 .home-tabs [aria-pressed='true'] {
   border-bottom-color: var(--link);
   color: var(--link);
-}
-.home-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 0 24px 24px;
-}
-.home-sheet-tab {
-  flex: none;
-  align-self: center;
-  width: 64px;
-  height: 32px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 0 0 12px 12px;
-  background: var(--tint);
-}
-.home-sheet-tab:hover {
-  background: var(--line);
-}
-.home-sheet-foot .home-head {
-  padding-top: 8px;
-}
-/* The columns' names stay in sight. */
-.home-sheet thead th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--panel);
 }
 
 /* The rankings. */
@@ -1264,39 +1178,6 @@
 .home-table thead [data-column='actions'] {
   width: 40px;
 }
-.home-table-changes table {
-  border-top: 0;
-}
-.home-table-changes thead th {
-  height: 32px;
-  font-size: 12px;
-}
-.home-table-changes tbody tr > * {
-  height: 36px;
-  box-sizing: border-box;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The line between two marks runs over the row's edge. */
-.home-table-changes tbody tr > th {
-  overflow: visible;
-}
-.home-table-changes td > button {
-  height: 24px;
-}
-.home-table-changes [data-column='what'] {
-  width: 17%;
-}
-.home-table-changes [data-column='detail'] {
-  width: 22%;
-}
-.home-table-changes [data-column='near'],
-.home-table-changes [data-column='day'] {
-  width: 10%;
-}
-.home-table-changes [data-column='away'] {
-  width: 12%;
-}
 .home-table-results thead [data-column='buyer'] {
   width: 20%;
 }
@@ -1393,23 +1274,48 @@
   background: var(--line);
 }
 
-/* The data's dates always stand at the page's foot; the menu can show them too. */
+/* The dates of a table's data, at the end of its title's row. */
 
-.home-foot {
-  position: relative;
+.home-dates-line {
   display: flex;
-  align-items: flex-end;
-  gap: 16px;
-  padding-top: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 16px;
 }
-.home-foot .home-info {
-  align-self: flex-end;
-  margin-bottom: 8px;
+.home-rankings .home-head .home-dates-line {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+}
+.home-dates-line .home-info-text {
+  left: auto;
+  right: -8px;
+}
+/* The menu says it while it is open. */
+.home-menu:not(.home-menu-closed) ~ .home-page .home-dates-line .home-tag {
+  display: none;
+}
+.home-foot {
+  padding-top: 16px;
 }
 
 @media (max-width: 1100px) {
   .home-pair {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .home-page-changes .home-pair {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .home-rankings .home-head {
+    flex-wrap: wrap;
+  }
+  .home-rankings .home-head .home-dates-line {
+    order: 1;
+    flex: 1 1 100%;
+    margin-left: 0;
+    justify-content: flex-start;
   }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
@@ -1419,9 +1325,6 @@
   }
   .home-table table {
     min-width: 860px;
-  }
-  .home-table-changes table {
-    min-width: 0;
   }
 }
 
@@ -1520,33 +1423,13 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .home-sheet-right {
-    inset: 8px;
-    width: auto;
-  }
-  .home-sheet-foot {
-    inset: 8px;
-  }
-  .home-sheet .home-sheet-body {
-    padding: 0 16px 16px;
-  }
-  .home-table-changes tbody th,
-  .home-table-changes td,
-  .home-change-name > :last-child {
-    white-space: normal;
-  }
   .home-change {
     height: 44px;
   }
   .home-tabs {
-    gap: 16px;
-    margin: 0 16px;
     overflow-x: auto;
   }
   .home-tabs button {
-    height: 44px;
-  }
-  .home-sheet-tab {
     height: 44px;
   }
   .home-facts {
@@ -1558,7 +1441,8 @@
   .home-info {
     position: static;
   }
-  .home-info-text {
+  .home-info-text,
+  .home-dates-line .home-info-text {
     left: 0;
     right: 0;
     width: auto;
@@ -1587,7 +1471,7 @@
   .home-filter {
     border-radius: 24px;
   }
-  .home-foot {
-    display: block;
+  .home-menu:not(.home-menu-closed) ~ .home-page .home-dates-line .home-tag {
+    display: inline-block;
   }
 }

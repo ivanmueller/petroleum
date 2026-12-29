@@ -121,6 +121,34 @@ describe('the points', () => {
   });
 });
 
+describe('where a change is (F-547)', () => {
+  it('each place once, the nearest to its parcel first', () => {
+    const activity = madeUpActivity();
+    const [first] = activity.licences;
+    if (!first) throw new Error('no licence');
+    const { parcels } = madeUpLandSales();
+    const [parcel] = parcels;
+    const [x, y] = (parcel && middleOf(parcel)) ?? [0, 0];
+    const at = (licenceNumber: string, north: number) => ({
+      ...first,
+      licenceNumber,
+      at: [x, y + north] as [number, number],
+    });
+    const licences = [at('X1', 0.02), at('X2', 0.01), at('X3', 0.02)];
+    const [line] = changesNear(
+      parcels.slice(0, 1),
+      [],
+      { ...activity, licences, rigs: [] },
+      '2026-12-01',
+    );
+    expect(line?.what).toBe('3 licences');
+    expect(line?.places).toEqual([
+      [x, y + 0.01],
+      [x, y + 0.02],
+    ]);
+  });
+});
+
 describe('what is produced near a parcel (F-542)', () => {
   const x5 = madeUpParcel(5, JAN_13, null, null);
   it('counts the active sites within 10 km, by what they gather', () => {

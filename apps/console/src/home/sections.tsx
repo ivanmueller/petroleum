@@ -6,10 +6,12 @@ import { BaseMap, type MapHandle } from '../map/BaseMap';
 import { PARCEL_COLOURS } from '../styles/tokens';
 import type { LayerEvent } from '../wells/mapLayer';
 import { HOME_PATHS } from './icons';
-import { dollars, perHectare, type Ranked } from './nearby';
+import { CHANGES_FAR, CHANGES_NEAR, drawChanges } from './changeLayer';
+import { away, dollars, perHectare, type Change, type Ranked } from './nearby';
 import {
   ALL_SALES,
   boundsOf,
+  boxOf,
   count,
   fullDay,
   hectares,
@@ -18,6 +20,7 @@ import {
   regionName,
   regionOf,
   shortDay,
+  type Bounds,
   type Region,
 } from './model';
 import { PARCEL_DOTS, PARCEL_FILL, drawParcels } from './parcelLayer';
@@ -150,6 +153,9 @@ export function SaleMap({
   full,
   onFull,
   onPick,
+  changes,
+  marked,
+  onMark,
 }: {
   token: string | null;
   /** The sale chosen, or ALL_SALES. */
@@ -164,15 +170,20 @@ export function SaleMap({
   picked: SaleParcel | null;
   /** The picked parcel's points, or what it sold for; null while there is nothing. */
   detail: string | null;
-  /** A parcel chosen outside the map, which the map goes to; a new object for each choice. */
-  zoomTo: { parcel: SaleParcel } | null;
+  /** Where something chosen outside the map is, which the map goes to; a new object for each choice. */
+  zoomTo: { box: Bounds | null } | null;
   /** It fills the page under the search (F-544). */
   full: boolean;
   onFull: (full: boolean) => void;
   onPick: (id: string) => void;
+  /** While What changed fills the page, its lines, drawn in place of the parcels' dots. */
+  changes: readonly Change[] | null;
+  marked: Change | null;
+  onMark: (id: string) => void;
 }) {
   const [map, setMap] = useState<MapHandle | null>(null);
   const pickedId = picked?.id ?? null;
+  const markedId = marked?.id ?? null;
   /** In blue: of the last sale, those that sold; the map fits the others in too. */
   const blue = useMemo(() => (held === null ? shown : shown.filter(isSold)), [held, shown]);
   const drawn = useMemo(() => {
@@ -186,29 +197,39 @@ export function SaleMap({
   useEffect(() => {
     if (!map) return;
     const paint = () => {
-      if (map.layers.isStyled()) drawParcels(map.layers.gl, drawn, pickedId);
+      if (!map.layers.isStyled()) return;
+      drawParcels(map.layers.gl, drawn, pickedId);
+      drawChanges(map.layers.gl, changes, markedId);
     };
     paint();
     return map.layers.onStyled(paint);
-  }, [map, drawn, pickedId]);
+  }, [map, drawn, pickedId, changes, markedId]);
 
   const showAll = useCallback(() => {
-    const box = boundsOf(shown);
+    const box = changes === null ? boundsOf(shown) : boxOf(changes.flatMap((c) => c.places));
     if (map && box) map.fit(box, CLOSEST);
-  }, [map, shown]);
-  // Another sale or region: the map shows all of it.
+  }, [map, shown, changes]);
+  // Another sale or region, or the changes: the map shows all of it.
   useEffect(showAll, [showAll]);
   useEffect(() => {
-    const box = zoomTo && boundsOf([zoomTo.parcel]);
-    if (map && box) map.fit(box, CLOSEST);
+    if (map && zoomTo?.box) map.fit(zoomTo.box, CLOSEST);
   }, [map, zoomTo]);
 
+  const withMarks = changes !== null;
   useEffect(() => {
     if (!map) return;
     const { pick } = map.layers;
+    const marks = [CHANGES_NEAR, CHANGES_FAR];
     const click = (e: LayerEvent) => {
       const id = e.features?.[0]?.properties?.id;
-      if (typeof id === 'string') onPick(id);
+      // A change's mark lies over the parcels.
+      const over =
+        withMarks && e.point && pick.queryRenderedFeatures(e.point, { layers: marks }).length > 0;
+      if (typeof id === 'string' && !over) onPick(id);
+    };
+    const clickMark = (e: LayerEvent) => {
+      const id = e.features?.[0]?.properties?.id;
+      if (typeof id === 'string') onMark(id);
     };
     const hand = () => {
       pick.getCanvas().style.cursor = 'pointer';
@@ -216,50 +237,56 @@ export function SaleMap({
     const noHand = () => {
       pick.getCanvas().style.cursor = '';
     };
-    const layers = [PARCEL_FILL, PARCEL_DOTS];
+    const layers = [PARCEL_FILL, PARCEL_DOTS, ...(withMarks ? marks : [])];
+    const pressed = (layer: string) => (marks.includes(layer) ? clickMark : click);
     for (const layer of layers) {
-      pick.on('click', layer, click);
+      pick.on('click', layer, pressed(layer));
       pick.on('mouseenter', layer, hand);
       pick.on('mouseleave', layer, noHand);
     }
     return () => {
       for (const layer of layers) {
-        pick.off('click', layer, click);
+        pick.off('click', layer, pressed(layer));
         pick.off('mouseenter', layer, hand);
         pick.off('mouseleave', layer, noHand);
       }
     };
-  }, [map, onPick]);
+  }, [map, onPick, onMark, withMarks]);
 
-  const title =
-    sale === ALL_SALES
+  const title = withMarks
+    ? 'Where it changed'
+    : sale === ALL_SALES
       ? 'Parcels in the coming sales'
       : `Parcels in the ${shortDay(held ?? sale)} sale`;
   return (
     <section className="home-sale-map" aria-label={title}>
       <Head title={title}>
         <span className="quiet">
-          {held !== null
-            ? `${String(blue.length)} sold, in blue`
-            : region !== null &&
-              `${count(shown.length, 'parcel')} in ${regionName(region)}, ${String(parcels.length)} in all`}
+          {withMarks
+            ? null
+            : held !== null
+              ? `${String(blue.length)} sold, in blue`
+              : region !== null &&
+                `${count(shown.length, 'parcel')} in ${regionName(region)}, ${String(parcels.length)} in all`}
         </span>
         {map && (
           <button type="button" className="home-link" onClick={showAll}>
             Show all
           </button>
         )}
-        <button
-          type="button"
-          className="home-full"
-          aria-label={full ? 'Make the map smaller' : 'Fill the page with the map'}
-          title={full ? 'Smaller' : 'Fill the page'}
-          onClick={() => {
-            onFull(!full);
-          }}
-        >
-          <Icon d={full ? HOME_PATHS.shrink : HOME_PATHS.enlarge} />
-        </button>
+        {!withMarks && (
+          <button
+            type="button"
+            className="home-full"
+            aria-label={full ? 'Make the map smaller' : 'Fill the page with the map'}
+            title={full ? 'Smaller' : 'Fill the page'}
+            onClick={() => {
+              onFull(!full);
+            }}
+          >
+            <Icon d={full ? HOME_PATHS.shrink : HOME_PATHS.enlarge} />
+          </button>
+        )}
       </Head>
       <div className="home-map-window">
         <BaseMap token={token} kind="light" embedded free={full} onReady={setMap} />
@@ -267,7 +294,25 @@ export function SaleMap({
           <Icon d={HOME_PATHS.map} size={14} />
           Open the map
         </a>
-        {map && picked && (
+        {marked && (
+          <div className="home-map-card">
+            <p className="home-strong">{marked.name}</p>
+            <p className="quiet">
+              {marked.what}, {shortDay(marked.day)}
+            </p>
+            {marked.detail !== '' && <p className="quiet home-map-detail">{marked.detail}</p>}
+            <button
+              type="button"
+              className="home-link"
+              onClick={() => {
+                onPick(marked.parcel.id);
+              }}
+            >
+              Open parcel {marked.parcel.contractNo}, {away(marked)} away
+            </button>
+          </div>
+        )}
+        {map && picked && !marked && (
           <div className="home-map-card">
             <p className="home-strong">{picked.contractNo}</p>
             <p className="quiet">
