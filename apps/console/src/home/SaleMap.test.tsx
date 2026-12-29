@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -18,12 +18,12 @@ const host = { current: new FakeHost() };
 
 vi.mock('../map/BaseMap', async (original) => ({
   ...(await original<typeof import('../map/BaseMap')>()),
-  BaseMap: ({ onReady }: { onReady: (m: MapHandle) => void }) => {
+  BaseMap: ({ onReady, free }: { onReady: (m: MapHandle) => void; free?: boolean }) => {
     useEffect(() => {
       const noop = () => undefined;
       onReady({ zoomIn: noop, zoomOut: noop, zoomTo: noop, fit, layers: host.current });
     }, [onReady]);
-    return null;
+    return <div data-testid="map" data-free={free} />;
   },
 }));
 
@@ -117,4 +117,12 @@ it('puts the dots back when What changed is small again', () => {
   unmount();
   map();
   expect(host.current.layers.get(PARCEL_DOTS)?.layout).toMatchObject({ visibility: 'visible' });
+});
+
+it('the map is free to move by one finger while what changed fills the page, and not before (F-548)', () => {
+  map();
+  expect(screen.getByTestId('map')).toHaveAttribute('data-free', 'false');
+  cleanup();
+  map(parcels, []);
+  expect(screen.getByTestId('map')).toHaveAttribute('data-free', 'true');
 });

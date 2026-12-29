@@ -289,7 +289,7 @@ export function SaleMap({
         )}
       </Head>
       <div className="home-map-window">
-        <BaseMap token={token} kind="light" embedded free={full} onReady={setMap} />
+        <BaseMap token={token} kind="light" embedded free={full || withMarks} onReady={setMap} />
         <a className="home-button home-button-small home-map-open" href="#map">
           <Icon d={HOME_PATHS.map} size={14} />
           Open the map
