@@ -231,6 +231,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(parcel.getByText('SAMPLE LAND LTD.')).toBeVisible();
     expect(parcel.getByText('C$300.25/ha')).toBeVisible();
     expect(parcel.getByText('C$76,864.00')).toBeVisible();
+    expect(box('Recent').getByRole('button', { name: 'X0021' })).toBeVisible();
     // A coming parcel brings its own sale back.
     await user.click(card(/^Next sale/));
     expect(rows()).toHaveLength(7);
@@ -432,6 +433,14 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     empty.unmount();
     start(answering(madeUpLandSales({ parcels: [] })));
     expect(await screen.findByText(/^No coming sale is loaded/)).toBeVisible();
+    expect(screen.queryByRole('region', { name: /^Parcels in/ })).toBeNull();
+  });
+
+  it('with no coming sale, the last one is still open to look at', async () => {
+    start(answering(madeUpLandSales({ parcels: madeUpLastSale() })));
+    expect(await screen.findByText(/^No coming sale is loaded/)).toBeVisible();
+    expect(card(/^Last sale/)).toHaveAttribute('aria-pressed', 'true');
+    expect(box(/^Results of the Dec\s30 sale/).getByText('2 of 3 parcels sold')).toBeVisible();
   });
 
   it('stops its request when it is taken away, as at sign-out', () => {

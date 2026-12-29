@@ -537,6 +537,20 @@
 .home-sale-cards button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px var(--link);
 }
+/* Four boxes in a row, or two by two, or one: never three and one. */
+@media (max-width: 1365px) {
+  .home-sale-cards {
+    grid-template-columns: repeat(auto-fit, minmax(max(280px, 40%), 1fr));
+  }
+}
+@media (min-width: 1366px) and (max-width: 1420px) {
+  .home-sale-cards .home-columns > span {
+    width: 6px;
+  }
+  .home-figure-unit {
+    display: none;
+  }
+}
 .home-card-text {
   flex: 1;
   min-width: 0;
@@ -596,7 +610,7 @@
   /* Eight changes high, seven on a low screen. */
   --beside: clamp(480px, calc(100vh - 254px), 560px);
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(376px, 1fr);
   gap: 32px;
   padding-top: 24px;
 }

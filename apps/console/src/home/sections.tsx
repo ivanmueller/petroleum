@@ -173,13 +173,15 @@ export function SaleMap({
 }) {
   const [map, setMap] = useState<MapHandle | null>(null);
   const pickedId = picked?.id ?? null;
+  /** In blue: of the last sale, those that sold; the map fits the others in too. */
+  const blue = useMemo(() => (held === null ? shown : shown.filter(isSold)), [held, shown]);
   const drawn = useMemo(() => {
-    const mine = new Set(shown.map((p) => p.id));
+    const mine = new Set(blue.map((p) => p.id));
     return parcels.map((parcel) => ({
       parcel,
       colour: mine.has(parcel.id) ? PARCEL_COLOURS.shown : PARCEL_COLOURS.other,
     }));
-  }, [parcels, shown]);
+  }, [parcels, blue]);
 
   useEffect(() => {
     if (!map) return;
@@ -238,7 +240,7 @@ export function SaleMap({
       <Head title={title}>
         <span className="quiet">
           {held !== null
-            ? `${String(shown.length)} sold, in blue`
+            ? `${String(blue.length)} sold, in blue`
             : region !== null &&
               `${count(shown.length, 'parcel')} in ${regionName(region)}, ${String(parcels.length)} in all`}
         </span>
