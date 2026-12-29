@@ -28,7 +28,18 @@ interface Bar {
 }
 
 /** A few bars at a card's right and the one figure they lead to: a glance, the detail is below. */
-function Figure({ says, figure, bars }: { says: string; figure: string; bars: readonly Bar[] }) {
+function Figure({
+  says,
+  figure,
+  unit = '',
+  bars,
+}: {
+  says: string;
+  figure: string;
+  /** Left out where the boxes are narrow; `says` keeps it. */
+  unit?: string;
+  bars: readonly Bar[];
+}) {
   const most = Math.max(...bars.map((b) => b.size), 0);
   if (most === 0) return null;
   return (
@@ -40,7 +51,10 @@ function Figure({ says, figure, bars }: { says: string; figure: string; bars: re
           </span>
         ))}
       </span>
-      <span className="quiet">{figure}</span>
+      <span className="quiet">
+        {figure}
+        {unit !== '' && <span className="home-figure-unit"> {unit}</span>}
+      </span>
     </span>
   );
 }
@@ -89,7 +103,8 @@ function Spread({ day, ranks }: { day: string; ranks: readonly Ranked[] }) {
   return (
     <Figure
       says={`The parcels by points, 0 to 100: ${count(high, 'parcel')} at ${String(HIGH)} or more`}
-      figure={`${String(high)} at ${String(HIGH)}+ points`}
+      figure={`${String(high)} at ${String(HIGH)}+`}
+      unit="points"
       bars={Array.from({ length: 10 }, (_, i) => {
         const from = i * 10;
         const to = i === 9 ? 100 : from + 9;

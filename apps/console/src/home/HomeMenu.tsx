@@ -1,19 +1,12 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 
+import type { SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
 import { Icon } from '../frame/icons';
 import { menuProperties, type MenuTheme } from '../styles/tokens';
 import { DataDates, type Dates } from './DataDates';
 import { HOME_PATHS } from './icons';
-import {
-  ALL_SALES,
-  LAST_SALE,
-  regionName,
-  shortDay,
-  type Region,
-  type Sale,
-  type View,
-} from './model';
+import { ALL_SALES, LAST_SALE, regionName, shortDay, type Region, type View } from './model';
 import { useDismiss } from './useDismiss';
 
 const PAGES = [
@@ -112,7 +105,7 @@ function AboutTheData({ dates }: { dates: Dates }) {
  */
 export function HomeMenu({
   me,
-  sales,
+  parcels,
   regions,
   dates,
   view,
@@ -130,7 +123,8 @@ export function HomeMenu({
   onNotBuilt,
 }: {
   me: Me;
-  sales: readonly Sale[];
+  /** Every parcel the page can open, the last sale's among them. */
+  parcels: readonly SaleParcel[];
   regions: readonly Region[];
   /** Null until the sale notices have been read. */
   dates: Dates | null;
@@ -152,7 +146,8 @@ export function HomeMenu({
   onNotBuilt: (what: string) => void;
 }) {
   const organization = me.organizations[0]?.name ?? 'Your organization';
-  const parcels = sales.flatMap((s) => s.parcels);
+  // One opened before may have left the answer since.
+  const opened = recent.flatMap((id) => parcels.find((p) => p.id === id) ?? []);
   const collapseLabel = closed ? 'Open the menu' : 'Collapse the menu';
   return (
     <aside
@@ -246,26 +241,21 @@ export function HomeMenu({
           </Part>
           <Part
             name="Recent"
-            action={recent.length > 0 && <Remove label="Clear recent" onClick={onClearRecent} />}
+            action={opened.length > 0 && <Remove label="Clear recent" onClick={onClearRecent} />}
           >
-            {recent.map((id) => {
-              const parcel = parcels.find((p) => p.id === id);
-              return (
-                parcel && (
-                  <button
-                    key={id}
-                    type="button"
-                    className="home-item"
-                    onClick={() => {
-                      onOpenParcel(id);
-                    }}
-                  >
-                    <span className="home-label">{parcel.contractNo}</span>
-                  </button>
-                )
-              );
-            })}
-            {recent.length === 0 && <p>Nothing opened yet.</p>}
+            {opened.map((parcel) => (
+              <button
+                key={parcel.id}
+                type="button"
+                className="home-item"
+                onClick={() => {
+                  onOpenParcel(parcel.id);
+                }}
+              >
+                <span className="home-label">{parcel.contractNo}</span>
+              </button>
+            ))}
+            {opened.length === 0 && <p>Nothing opened yet.</p>}
           </Part>
         </>
       )}

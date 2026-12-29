@@ -13,7 +13,6 @@ import { HomeMenu, sameView } from './HomeMenu';
 import {
   ALL_SALES,
   count,
-  isSold,
   LAST_SALE,
   regionOf,
   regionsIn,
@@ -146,10 +145,13 @@ export function Home({
 
   const since = daysBefore(today, CHANGED_DAYS);
   // The next sale until another is chosen, or all of them. No parcel is picked until a person picks one.
+  // With no sale coming, the last one held stays open to look at.
   const sale =
-    sales.length > 0 && (saleDay === ALL_SALES || (saleDay === LAST_SALE && last))
-      ? saleDay
-      : ((sales.find((s) => s.day === saleDay) ?? sales[0])?.day ?? null);
+    last && (saleDay === LAST_SALE || sales.length === 0)
+      ? LAST_SALE
+      : saleDay === ALL_SALES && sales.length > 0
+        ? ALL_SALES
+        : ((sales.find((s) => s.day === saleDay) ?? sales[0])?.day ?? null);
   const held = sale === LAST_SALE ? last : null;
   const inSale = useMemo(
     () =>
@@ -163,8 +165,6 @@ export function Home({
     [region],
   );
   const list = useMemo(() => inSale.filter(inView), [inSale, inView]);
-  /** In blue on the map: of the last sale, those that sold. */
-  const drawn = useMemo(() => (held ? list.filter(isSold) : list), [held, list]);
   const ranked = useMemo(
     () => ranks.filter(({ parcel: p }) => (sale === ALL_SALES || p.saleDate === sale) && inView(p)),
     [ranks, sale, inView],
@@ -228,6 +228,8 @@ export function Home({
     setMenuOpen(false);
     setRegion(next);
   };
+  /** Every parcel the page can open. */
+  const known = last ? [...coming, ...last.parcels] : coming;
   const points = pointsOf(ranks, parcel?.id);
   const detail =
     parcel?.dollarsPerHectare != null
@@ -259,7 +261,7 @@ export function Home({
       </button>
       <HomeMenu
         me={me}
-        sales={sales}
+        parcels={known}
         regions={regions}
         dates={dates}
         view={view}
@@ -325,7 +327,7 @@ export function Home({
               </button>
             </p>
           )}
-          {state.phase === 'ready' && sale === null && (
+          {state.phase === 'ready' && sales.length === 0 && (
             <p>
               {state.answer.loadedAt === null
                 ? 'No sale notices have been loaded yet.'
@@ -356,7 +358,7 @@ export function Home({
               sale={sale}
               held={held?.day ?? null}
               parcels={inSale}
-              shown={drawn}
+              shown={list}
               region={region}
               picked={parcel}
               detail={detail}
