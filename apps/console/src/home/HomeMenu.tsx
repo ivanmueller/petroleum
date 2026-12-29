@@ -88,8 +88,9 @@ function AboutTheData({ dates }: { dates: Dates }) {
           are placed on the township grid from each parcel’s land, so an edge can be a few metres
           off. A sale posted after the last load is not here yet. Licences and rigs are from the
           Alberta Energy Regulator’s daily lists, which are preliminary; one whose place is not
-          known is not counted. Under review: our own check of this data against its sources is not
-          finished.
+          known is not counted. Oil and gas sites are the active batteries in the regulator’s list
+          of facilities: places where wells’ production is gathered, not a count of wells. Under
+          review: our own check of this data against its sources is not finished.
         </div>
       )}
     </div>

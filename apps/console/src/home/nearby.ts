@@ -4,6 +4,7 @@
 
 import type { Activity } from '../api/activity';
 import type { SaleParcel } from '../api/landSales';
+import type { Sites } from '../api/sites';
 import { boundsOf, hectares, type Day } from './model';
 import { companyName } from './names';
 
@@ -47,9 +48,36 @@ export interface Nearby {
   licences: number;
 }
 
+/** The active sites near a parcel, by what they gather. */
+export interface Producing {
+  oil: number;
+  bitumen: number;
+  gas: number;
+}
+
+/** Null when it is not known: no list is loaded, or the circle reaches outside the area loaded. */
+export function producingNear(parcel: SaleParcel, sites: Sites | null): Producing | null {
+  const at = middleOf(parcel);
+  if (!at || !sites) return null;
+  const [x, y] = at;
+  // The circle's reach in degrees, a little over.
+  const up = NEAR_KM / 111;
+  const across = up / Math.cos((y + up) * RADIANS);
+  const { west, south, east, north } = sites.area;
+  if (x - across < west || x + across > east || y - up < south || y + up > north) return null;
+  const near = (points: Sites['oil']) =>
+    points.filter(
+      (p) =>
+        Math.abs(p[0] - x) <= across && Math.abs(p[1] - y) <= up && kilometres(at, p) <= NEAR_KM,
+    ).length;
+  return { oil: near(sites.oil), bitumen: near(sites.bitumen), gas: near(sites.gas) };
+}
+
 export interface Ranked {
   parcel: SaleParcel;
   nearby: Nearby;
+  /** For reading only: it earns no points. */
+  producing: Producing | null;
   /** 0 to 100: an order, never a value or a forecast. */
   points: number;
 }
@@ -100,6 +128,7 @@ export function rankParcels(
   parcels: readonly SaleParcel[],
   past: readonly SaleParcel[],
   activity: Activity,
+  sites: Sites | null,
 ): Ranked[] {
   const sold = soldOnly(past);
   const near = parcels.map((p) => nearbyOf(p, sold, activity.licences));
@@ -114,6 +143,7 @@ export function rankParcels(
       return {
         parcel,
         nearby: near[i] ?? { sold: 0, price: null, licences: 0 },
+        producing: producingNear(parcel, sites),
         points: Math.round((100 * known.reduce((sum, s) => sum + s, 0)) / known.length),
       };
     })

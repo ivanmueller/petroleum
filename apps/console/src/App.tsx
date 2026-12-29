@@ -2,6 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import { activityFromWorker } from './api/activity';
 import { landSalesFromWorker } from './api/landSales';
+import { sitesFromWorker } from './api/sites';
 import type { AccessControl } from './auth/access';
 import { Gate } from './auth/Gate';
 import { Pages } from './Pages';
@@ -18,6 +19,7 @@ export function App({
   useEffect(() => control.start(), [control]);
   const askSales = useMemo(() => landSalesFromWorker(control.accessToken), [control]);
   const askActivity = useMemo(() => activityFromWorker(control.accessToken), [control]);
+  const askSites = useMemo(() => sitesFromWorker(control.accessToken), [control]);
 
   if (access.kind !== 'ready')
     return (
@@ -37,6 +39,7 @@ export function App({
       me={access.me}
       askSales={askSales}
       askActivity={askActivity}
+      askSites={askSites}
       onSignOut={() => {
         void control.signOut();
       }}

@@ -1,5 +1,6 @@
 import type { Activity, AskActivity } from '../api/activity';
 import type { AskLandSales, LandSales, SaleParcel } from '../api/landSales';
+import type { AskSites, Sites } from '../api/sites';
 
 // Made-up sale notices for the home page's tests, in the shape of the Worker's answer: contract
 // numbers from X, section 00 and meridian W0, so none can be a real parcel's. Their squares stand in
@@ -130,3 +131,26 @@ export const answeringActivity =
   (activity: Activity | null = madeUpActivity()): AskActivity =>
   () =>
     Promise.resolve(activity);
+
+/** Two oil sites and a gas site beside X0005; the area loaded leaves out the parcels furthest east. */
+export const madeUpSites = (extra: Partial<Sites> = {}): Sites => {
+  const [x, y] = madeUpParcel(5, JAN_13, null, null).shape[0]?.[0]?.[0] ?? [0, 0];
+  return {
+    loadedAt: '2026-12-20T04:30:00.000Z',
+    fileDate: '2026-12-02',
+    area: { west: -119, south: 52, east: -112.5, north: 57 },
+    oil: [
+      [x + 0.05, y + 0.04],
+      [x + 0.06, y + 0.05],
+      [-114, 50],
+    ],
+    bitumen: [],
+    gas: [[x + 0.07, y + 0.03]],
+    ...extra,
+  };
+};
+
+export const answeringSites =
+  (sites: Sites | 'none' | null = madeUpSites()): AskSites =>
+  () =>
+    Promise.resolve(sites);

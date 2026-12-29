@@ -39,6 +39,7 @@ test('a signed-in member sees the home page on the sale notices, and the map pag
     '/api/v1/me',
     '/api/v1/petroleum/aer/licences',
     '/api/v1/petroleum/aer/rigs',
+    '/api/v1/petroleum/facilities/producing',
     '/api/v1/petroleum/land-sales',
     '/api/v1/petroleum/land-sales/dots',
   ]);

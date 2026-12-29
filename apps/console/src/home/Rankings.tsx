@@ -3,16 +3,24 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../frame/icons';
 import { Dropdown } from './Dropdown';
 import { HOME_PATHS } from './icons';
-import { count, named, regionName, regionOf, shortDay, type Region } from './model';
-import { dollars, NEAR_KM, PAST_YEARS, sortRanked, type Ranked, type SortKey } from './nearby';
+import { count, named, regionName, shortDay, type Region } from './model';
+import {
+  dollars,
+  NEAR_KM,
+  PAST_YEARS,
+  sortRanked,
+  type Producing,
+  type Ranked,
+  type SortKey,
+} from './nearby';
 import { Info } from './Info';
-import { rightsText } from './names';
+import { areaText, zoneText } from './names';
 import { CutWarning, Waiting } from './sections';
 
 /** How many parcels the table shows until all are asked for. */
-export const TOP = 12;
+export const TOP = 10;
 
-type ColumnKey = 'region' | 'rights' | 'price' | 'sold' | 'licences' | 'sale';
+type ColumnKey = 'producing' | 'area' | 'zone' | 'price' | 'sold' | 'licences' | 'sale';
 
 interface Column {
   key: ColumnKey;
@@ -23,15 +31,51 @@ interface Column {
   cell: (ranked: Ranked) => ReactNode;
 }
 
+const PRODUCTS = [
+  { key: 'oil', icon: HOME_PATHS.oil, name: 'oil' },
+  { key: 'bitumen', icon: HOME_PATHS.oil, name: 'bitumen' },
+  { key: 'gas', icon: HOME_PATHS.gas, name: 'gas' },
+] as const;
+
+/** A drop for oil, a filled drop for bitumen, a flame for gas, each with its number of sites. */
+function Sites({ producing }: { producing: Producing | null }) {
+  if (!producing) return '– not known';
+  const found = PRODUCTS.filter((p) => producing[p.key] > 0);
+  if (found.length === 0) return 'None';
+  return (
+    <span className="home-sites">
+      {found.map((p) => {
+        const said = count(producing[p.key], `active ${p.name} site`);
+        return (
+          <span key={p.key} title={`${said} within ${String(NEAR_KM)} km`}>
+            <Icon d={p.icon} size={14} fill={p.key === 'bitumen'} />
+            <span aria-hidden="true">{producing[p.key]}</span>
+            <span className="home-hidden">{said}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 /** The columns a person can take off; the points, the parcel and its actions always stay. */
 const COLUMNS: readonly Column[] = [
-  { key: 'region', name: 'Region', cell: ({ parcel }) => regionName(regionOf(parcel)) },
   {
-    key: 'rights',
-    name: 'Rights',
+    key: 'producing',
+    name: 'Producing nearby',
+    cell: ({ producing }) => <Sites producing={producing} />,
+  },
+  {
+    key: 'area',
+    name: 'Area',
+    cell: ({ parcel }) => <span title={parcel.land}>{areaText(parcel.land) ?? '– not given'}</span>,
+  },
+  {
+    key: 'zone',
+    name: 'Zone',
     cell: ({ parcel }) => (
-      <span className="home-rights" title={parcel.zone ?? undefined}>
-        {parcel.zone === null ? '– not given' : rightsText(parcel.zone)}
+      <span className="home-zone" title={parcel.zone ?? undefined}>
+        {parcel.zone === null ? '– not given' : zoneText(parcel.zone)}
       </span>
     ),
   },
@@ -223,7 +267,8 @@ export function Rankings({
           counted equally: the middle price paid nearby, how many parcels sold nearby (both over the
           last {PAST_YEARS} years), and the well licences issued nearby in the last 30 days. Nearby
           is within {NEAR_KM} km, whatever the depth of the rights. With no sale nearby, the price
-          is left out of the average. Points set the order. They are not a value or a forecast.
+          is left out of the average. What is produced nearby earns no points. Points set the order.
+          They are not a value or a forecast.
         </Info>
         {phase === 'ready' && <span className="quiet">{count(found.length, 'parcel')}</span>}
       </div>
@@ -244,7 +289,7 @@ export function Rankings({
         </div>
         <button
           type="button"
-          className="home-button home-wide-only"
+          className="home-button home-button-small home-wide-only"
           onClick={() => {
             onNotBuilt('Export is not built yet.');
           }}
@@ -254,7 +299,7 @@ export function Rankings({
         </button>
         <span className="home-wide-only">
           <Dropdown
-            className="home-button"
+            className="home-button home-button-small"
             group="Columns"
             list="home-list home-list-right"
             button={
@@ -322,7 +367,14 @@ export function Rankings({
                   const { id, contractNo } = ranked.parcel;
                   return (
                     <tr key={id} className={id === picked ? 'home-picked' : undefined}>
-                      <td className="home-strong">{ranked.points}</td>
+                      <td className="home-strong">
+                        <span className="home-points">
+                          {ranked.points}
+                          <span className="home-bar home-wide-only" aria-hidden="true">
+                            <span style={{ width: `${String(ranked.points)}%` }} />
+                          </span>
+                        </span>
+                      </td>
                       <th scope="row">
                         <button
                           type="button"
@@ -346,7 +398,7 @@ export function Rankings({
                           title="Actions"
                           group={`Actions for ${contractNo}`}
                           list="home-list home-list-right"
-                          button={<Icon d={HOME_PATHS.more} />}
+                          button={<Icon d={HOME_PATHS.more} fill />}
                         >
                           {(close) => (
                             <>
@@ -397,8 +449,8 @@ export function Rankings({
               }}
             >
               {all
-                ? `Show the first ${String(TOP)}`
-                : `${String(TOP)} of ${String(found.length)} parcels. View all`}
+                ? `Show the top ${String(TOP)}`
+                : `View all rankings, ${count(found.length, 'parcel')}`}
             </button>
           )}
         </>

@@ -499,6 +499,7 @@ export function cssProperties(): Record<string, string> {
     '--pipeline-kinds': `linear-gradient(90deg, ${PIPELINE_KIND_COLOURS.gas} 0 33%, ${PIPELINE_KIND_COLOURS.effluent} 33% 67%, ${PIPELINE_KIND_COLOURS.water} 67%)`,
     '--land-sale-edge': LAND_SALE_COLOUR,
     '--mark-quiet': RAW.grey400,
+    '--bar': RAW.grey500,
     '--control-shadow': `0 0 0 1px ${ROLES.line}, 0 1px 1.5px ${rgba(ROLES.text, 0.16)}`,
     '--list-shadow': `0 0 0 1px ${ROLES.line}, 0 8px 24px ${rgba(ROLES.text, 0.14)}`,
     '--grid-edge': GRID_SWATCH_EDGE,

@@ -1,6 +1,6 @@
 import { FACILITY_LOCATED, facilityGroupOf, type FacilityGroup } from '@grain/domain';
 
-import type { FacilityDbRow, FacilityLoad } from './petro-facilities-db';
+import type { FacilityDbRow, FacilityLoad, ProducingSiteDbRow } from './petro-facilities-db';
 
 /** The Worker's facilities route needs this oil and gas schema (20261202010000). */
 export const FACILITIES_SCHEMA_VERSION = 15;
@@ -88,4 +88,30 @@ export function facilitiesAnswer(
     r.location_source === null ? -1 : FACILITY_LOCATED.findIndex((l) => l === r.location_source),
   ]);
   return { load, subtypes, statuses, companies, located: FACILITY_LOCATED, facilities };
+}
+
+type SitePoint = [longitude: number, latitude: number];
+
+/** The active batteries by what they gather, each its point alone (F-542). */
+export interface ProducingSitesAnswer {
+  load: Pick<FacilityLoad, 'loadedAt' | 'fileDate' | 'area'> | null;
+  oil: SitePoint[];
+  bitumen: SitePoint[];
+  gas: SitePoint[];
+}
+
+export function producingSitesAnswer(
+  load: FacilityLoad | null,
+  rows: ProducingSiteDbRow[],
+): ProducingSitesAnswer {
+  const of = (group: FacilityGroup) =>
+    rows
+      .filter((r) => facilityGroupOf(r.sub_code) === group)
+      .map((r): SitePoint => [Number(r.longitude), Number(r.latitude)]);
+  return {
+    load: load && { loadedAt: load.loadedAt, fileDate: load.fileDate, area: load.area },
+    oil: of('oil_battery'),
+    bitumen: of('bitumen'),
+    gas: of('gas_battery'),
+  };
 }
