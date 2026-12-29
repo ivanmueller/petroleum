@@ -114,9 +114,9 @@ describe('the points', () => {
       '2027-01-01',
     ).map((c) => [c.kind, c.name, c.what, c.detail, c.day]);
     expect(lines).toEqual([
-      ['licence', 'Sample Energy', '2 wells', 'Demo, Lower Sample', '2027-01-04'],
+      ['licence', 'Sample Energy', '2 licences', 'Demo, Lower Sample', '2027-01-04'],
       ['rig', 'Sample Energy', '1 rig on 3 wells', 'Placeholder Drilling 900', '2027-01-03'],
-      ['licence', 'Northfield Demo', '1 well', 'Demo', '2027-01-02'],
+      ['licence', 'Northfield Demo', '1 licence', 'Demo', '2027-01-02'],
     ]);
   });
 });

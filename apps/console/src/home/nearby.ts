@@ -287,7 +287,7 @@ export function changesNear(
       middleOf(s),
       s.id,
       s.hectares === null ? '' : `${hectares(s.hectares)} ha`,
-      s.dollarsPerHectare === null ? 'Price not given' : perHectare(Number(s.dollarsPerHectare)),
+      s.dollarsPerHectare === null ? 'price not given' : perHectare(Number(s.dollarsPerHectare)),
     );
   return [...lines.values()]
     .map(({ wells, more, price, ...line }) => {
@@ -296,11 +296,11 @@ export function changesNear(
         ...line,
         what:
           line.kind === 'result'
-            ? price
+            ? `sold, ${price}`
             : // One rig moves from well to well: the rigs are counted, not their moves.
               line.kind === 'rig'
               ? `${count(more.size, 'rig')} on ${drilled}`
-              : drilled,
+              : count(wells.size, 'licence'),
         detail: [...more].join(', '),
       };
     })

@@ -34,9 +34,16 @@ export const HOME_PATHS = {
   more: 'M2.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M6.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M10.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0',
 } as const;
 
-/** The kinds of change, in the order they are listed; the tag's colour only repeats the name. */
-export const CHANGE_NAMES: readonly { kind: ChangeKind; name: string }[] = [
-  { kind: 'rig', name: 'Rigs working' },
-  { kind: 'licence', name: 'New licences' },
-  { kind: 'result', name: 'Sold' },
-];
+/** The kinds of change, in the order of their tabs: each its own shape, never its colour alone. */
+export const CHANGE_KINDS = [
+  // A derrick.
+  { kind: 'rig', name: 'Rigs', one: 'Rig working', icon: 'M4 14 7 2h2l3 12M2.5 14h11M5.2 9.5h5.6' },
+  // A sheet of paper with a folded corner.
+  {
+    kind: 'licence',
+    name: 'Licences',
+    one: 'New licence',
+    icon: 'M3.5 2h6l3 3v9h-9zM9.5 2v3h3M6 8.5h4M6 11h4',
+  },
+  { kind: 'result', name: 'Sold', one: 'Parcel sold', icon: 'M3 8.5 6.5 12 13 4.5' },
+] as const satisfies readonly { kind: ChangeKind; name: string; one: string; icon: string }[];

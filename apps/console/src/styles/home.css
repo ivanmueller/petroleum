@@ -155,18 +155,6 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.home-tag-licence {
-  background: var(--change-licence-tint);
-  color: var(--change-licence-text);
-}
-.home-tag-rig {
-  background: var(--change-rig-tint);
-  color: var(--change-rig-text);
-}
-.home-tag-result {
-  background: var(--change-result-tint);
-  color: var(--change-result-text);
-}
 .home-tag-review,
 .home-warning {
   background: var(--preliminary-tint);
@@ -711,44 +699,37 @@
 .home-page-map .home-facts {
   max-height: 100%;
 }
-/* What changed: a band for each kind, its lines in two columns. */
-.home .home-group h3,
-.home-table .home-band th {
-  height: 32px;
-  box-sizing: border-box;
-  padding: 4px 8px;
-  border: 0;
-  background: var(--ground);
-  color: inherit;
-  font-size: 12px;
-  line-height: 24px;
-  font-weight: 600;
-}
-.home .home-group h3 {
-  margin: 0;
-  border-radius: 4px;
-}
-.home-group h3 .quiet,
-.home-band .quiet {
-  margin-left: 4px;
-  font-weight: 400;
-}
-.home-group ul {
+/* What changed: a row each, the marks joined by a line down the side. */
+.home-changes {
   list-style: none;
 }
+.home-changes li,
+.home-table-changes tbody th {
+  position: relative;
+}
+.home-changes li:not(:last-child)::after,
+.home-table-changes tbody tr:not(:last-child) th::after {
+  content: '';
+  position: absolute;
+  left: 17px;
+  top: calc(50% + 12px);
+  width: 2px;
+  height: calc(100% - 24px);
+  border-radius: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
 .home-change {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  padding: 8px;
+  height: 36px;
+  padding: 0 8px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-radius: 4px;
   background: transparent;
   text-align: left;
-}
-.home-group:not(:last-of-type) li:last-child .home-change {
-  border-bottom: 0;
 }
 .home-change:hover {
   background: var(--hover);
@@ -756,17 +737,52 @@
 .home-change:focus-visible {
   outline-offset: -2px;
 }
-.home-change > span {
+.home-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.home-mark-licence {
+  background: var(--change-licence-tint);
+  color: var(--change-licence-text);
+}
+.home-mark-rig {
+  background: var(--change-rig-tint);
+  color: var(--change-rig-text);
+}
+.home-mark-result {
+  background: var(--change-result-tint);
+  color: var(--change-result-text);
+}
+.home-change-text {
+  flex: 1;
+}
+.home-change-text,
+.home-change-name > :last-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.home-change > :nth-child(even) {
+.home-change-text .quiet {
+  margin-left: 4px;
+}
+.home-change-near,
+.home-change-day {
+  flex: none;
+  font-size: 12px;
+}
+.home-change-day {
+  width: 40px;
   text-align: right;
 }
-.home-change .quiet {
-  font-size: 12px;
-  line-height: 18px;
+.home-change-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 .home-more {
   margin-top: 8px;
@@ -1110,6 +1126,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The line between two marks runs over the row's edge. */
+.home-table-changes tbody tr > th {
+  overflow: visible;
+}
 .home-table-changes td > button {
   height: 24px;
 }
@@ -1117,7 +1137,7 @@
   width: 17%;
 }
 .home-table-changes [data-column='detail'] {
-  width: 26%;
+  width: 22%;
 }
 .home-table-changes [data-column='near'],
 .home-table-changes [data-column='day'] {
@@ -1340,8 +1360,12 @@
     padding: 0 16px 16px;
   }
   .home-table-changes tbody th,
-  .home-table-changes td {
+  .home-table-changes td,
+  .home-change-name > :last-child {
     white-space: normal;
+  }
+  .home-change {
+    height: 44px;
   }
   .home-tabs {
     gap: 16px;

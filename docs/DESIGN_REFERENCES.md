@@ -84,12 +84,12 @@ The look of a screen is its anchor picture's (the owner, 2026-12-04, F-419-3). T
 
 - At most three sizes of text; rank is told by place, size and weight, in that order, before colour.
 - What the person decides on stands at the top left; what explains it below or at the right.
-- One blue (data 2), only on what can be clicked or is chosen, and on the parcels in view on the map. A figure or a rank is not coloured; the points' bar is grey (F-542). A kind of change is a word on its own tint, blue, gold or grey (the owner, 2026-12-29, F-541-2: "I also like the colouring better for the status").
+- One blue (data 2), only on what can be clicked or is chosen, and on the parcels in view on the map. A figure or a rank is not coloured; the points' bar is grey (F-542). A kind of change is an icon of its own shape on its tint, blue, gold or green, with its name for the pointer and a screen reader (F-545; before it, a word: the owner, 2026-12-29, F-541-2: "I also like the colouring better for the status").
 - The titles of a page's sections are one size. A list row that opens something says two things and a tag, 12 px of space above and below; the rest is in the full list.
 
 **A list opened whole** (the owner, 2026-12-29, F-543) comes over the blurred page and leaves the way it came: a narrower table from the right, 760 px wide (`stripe/dashboard-with-side-drawer.jpg`), a table up from the foot (`felt/table-drawer-under-the-map-all-or-visible-rows.jpg`) with a down arrow at its top middle. Both stand 16 px off the window's edges and the menu's (F-544). The 0.4 s is the Lightning Design System's; none of it moves under the reduced-motion setting. A count is said once on a page.
 
-**What changed** (F-544) is grouped by kind, each kind a band with its count (`linear/issues-grouped-by-status-with-labels.jpg`); opened, a table with a tab for each kind (`stripe/customer-record-page-in-sections.jpg`: tabs, tags, thin lines).
+**What changed** (the owner's choice, 2026-12-29, F-545) is one list, the newest first: a narrow row each with a small coloured icon (`linear/projects-list-with-lead-date-and-status.jpg`), the icons joined by a line (`linear/one-issue-page-with-activity-and-assistant-panel.jpg`, `github/stacked-pull-requests-with-status-per-step.jpg`); opened, a table with a tab for each kind (`stripe/customer-record-page-in-sections.jpg`).
 
 **The sales' boxes** (the owner's pictures, 2026-12-29, F-545): a name with its mark, a quiet line, and at the right a chart of a few grey bars over the one figure it leads to (`stripe/home-with-today-figures-and-overview-cards.jpg`). The bars that figure is of are darker; the pointer reads each. The marks are the one blue.
 

@@ -79,16 +79,11 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(table().queryByRole('button', { pressed: true })).toBeNull();
     const changed = box('What changed');
     expect(changed.getByText(/^Since Dec\s5/)).toBeVisible();
-    expect(changed.getAllByRole('heading', { level: 3 }).map((x) => x.textContent)).toEqual([
-      'Rigs working 1',
-      'New licences 2',
-      'Sold 1',
-    ]);
     expect(changed.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Sample EnergyX00051 rig on 1 well, Jan\u00a032 km',
-      'Sample EnergyX00051 well, Jan\u00a022 km',
-      'Northfield DemoX00051 well, Dec\u00a0102 km',
-      'Parcel Y0101X0005C$600.00/ha, Dec\u00a030< 1 km',
+      'Rig working: Sample Energy 1 rig on 1 wellX0005Jan\u00a03',
+      'New licence: Sample Energy 1 licenceX0005Jan\u00a02',
+      'Parcel sold: Parcel Y0101 sold, C$600.00/haX0005Dec\u00a030',
+      'New licence: Northfield Demo 1 licenceX0005Dec\u00a010',
     ]);
     expect(rows()).toHaveLength(7);
     expect(rows()[0]).toBe('X0005');
@@ -169,16 +164,20 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
   });
 
-  it('all changes stand in one table over the page, by kind; a parcel there opens and shuts it', async () => {
+  it('all changes stand in one table over the page, the newest first; a parcel there opens and shuts it', async () => {
     const { user } = await show();
     await user.click(screen.getByRole('button', { name: 'View all changes' }));
     const sheet = within(screen.getByRole('dialog', { name: 'All changes' }));
     const names = () => sheet.getAllByRole('rowheader').map((x) => x.textContent);
-    const all = ['Sample Energy', 'Sample Energy', 'Northfield Demo', 'Parcel Y0101'];
-    expect(names().filter((n) => all.includes(n))).toEqual(all);
+    expect(names()).toEqual([
+      'Rig working: Sample Energy',
+      'New licence: Sample Energy',
+      'Parcel sold: Parcel Y0101',
+      'New licence: Northfield Demo',
+    ]);
     expect(sheet.getByText('Placeholder Drilling 900')).toBeVisible();
-    await user.click(sheet.getByRole('button', { name: 'New licences 2' }));
-    expect(names()).toEqual(['New licences 2', 'Sample Energy', 'Northfield Demo']);
+    await user.click(sheet.getByRole('button', { name: 'Licences 2' }));
+    expect(names()).toEqual(['New licence: Sample Energy', 'New licence: Northfield Demo']);
     await user.click(
       sheet.getByRole('button', { name: 'Open parcel X0005, near Northfield Demo' }),
     );
