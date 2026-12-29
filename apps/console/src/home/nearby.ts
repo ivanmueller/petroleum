@@ -174,9 +174,9 @@ export interface Change {
   kind: ChangeKind;
   /** The company, or the parcel sold. */
   name: string;
-  /** What it did, in a sentence: "Moved 1 rig onto 4 Demo wells". */
+  /** What it did, to read after its name: "moved 1 rig to Demo". */
   what: string;
-  /** What the sentence leaves out: which rigs, which zones, or how large. */
+  /** What the sentence leaves out: the wells and their zones, which rigs, who bought it, how large. */
   detail: string;
   /** From the nearest of them to the coming parcel. */
   km: number;
@@ -240,6 +240,14 @@ export function wellsText(wells: readonly Well[]): { text: string; rest: string 
       ? ''
       : [...zones, ...(known || zones.length === 0 ? [] : ['zone not given for some'])].join(', '),
   };
+}
+
+/** The one formation all of them are in, or how many: "Demo", "3 formations"; '' when not known of each. */
+function placeText(wells: readonly Well[]): string {
+  if (wells.some((w) => w.zone.trim() === '')) return '';
+  const zones = new Set(wells.map((w) => zoneName(w.zone)));
+  const [only = ''] = zones;
+  return zones.size === 1 ? only : `${String(zones.size)} formations`;
 }
 
 /** A rig that goes on with a well begun before, as the list names it. */
@@ -327,34 +335,39 @@ export function changesNear(
     );
   for (const s of soldOnly(past)) {
     const price = s.dollarsPerHectare === null ? null : perHectare(Number(s.dollarsPerHectare));
-    const buyer = s.buyers === null ? '' : ` to ${companyName(s.buyers)}`;
+    const buyer = s.buyers === null ? '' : `to ${companyName(s.buyers)}`;
+    const size = s.hectares === null ? '' : `${hectares(s.hectares)} ha`;
     add(
       {
         ...{ kind: 'result', who: s.id, name: `Parcel ${s.contractNo}` },
         ...{ day: s.saleDate, at: middleOf(s) },
       },
       {
-        sale: price === null ? `Sold${buyer}, price not given` : `Sold${buyer} for ${price}`,
-        more: s.hectares === null ? '' : `${hectares(s.hectares)} ha`,
+        sale: price === null ? 'sold, price not given' : `sold for ${price}`,
+        more: [buyer, size].filter((x) => x !== '').join(', '),
       },
     );
   }
   return [...lines.values()]
     .map(({ wells, more, resumed, sale, ...line }) => {
-      const { text, rest } = wellsText([...wells.values()]);
+      if (line.kind === 'result') return { ...line, what: sale, detail: [...more].join(', ') };
+      const all = [...wells.values()];
+      const { text, rest } = wellsText(all);
+      const place = placeText(all);
+      const drilled = count(all.length, 'well') + (place === '' ? '' : ` in ${place}`);
       // One rig moves from well to well: the rigs are counted, not their moves.
-      const rigs = count(more.size, 'rig');
+      const moved = `moved ${count(more.size, 'rig')}`;
       return {
         ...line,
         what:
-          line.kind === 'result'
-            ? sale
-            : line.kind === 'licence'
-              ? `Licensed to drill ${text}`
-              : resumed
-                ? `Resumed ${text} with ${rigs}`
-                : `Moved ${rigs} onto ${text}`,
-        detail: [...more, ...(rest === '' ? [] : [rest])].join(', '),
+          line.kind === 'licence'
+            ? `licensed ${drilled}`
+            : resumed
+              ? `resumed ${drilled}`
+              : place === ''
+                ? `${moved} onto ${count(all.length, 'well')}`
+                : `${moved} to ${place}`,
+        detail: [text, ...(rest === '' ? [] : [rest]), ...more].join(', '),
       };
     })
     .sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));

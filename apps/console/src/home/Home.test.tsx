@@ -82,10 +82,10 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     const changed = box('What changed');
     expect(changed.getByText(/^Since Dec\s5/)).toBeVisible();
     expect(changed.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Rig working: Sample EnergyX0005Jan\u00a03Moved 1 rig onto 1 Demo well',
-      'New licence: Sample EnergyX0005Jan\u00a02Licensed to drill 1 horizontal Demo gas well',
-      'Parcel sold: Parcel Y0101X0005Dec\u00a030Sold for C$600.00/ha',
-      'New licence: Northfield DemoX0005Dec\u00a010Licensed to drill 1 horizontal gas well',
+      'Rig working: Sample Energy moved 1 rig to DemoJan\u00a03',
+      'New licence: Sample Energy licensed 1 well in DemoJan\u00a02',
+      'Parcel sold: Parcel Y0101 sold for C$600.00/haDec\u00a030',
+      'New licence: Northfield Demo licensed 1 wellDec\u00a010',
     ]);
     expect(rows()).toHaveLength(7);
     expect(rows()[0]).toBe('X0005');

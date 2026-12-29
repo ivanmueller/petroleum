@@ -118,22 +118,22 @@ describe('the points', () => {
       [
         'licence',
         'Sample Energy',
-        'Licensed to drill 2 horizontal Demo and Lower Sample gas wells',
-        '',
+        'licensed 2 wells in 2 formations',
+        '2 horizontal Demo and Lower Sample gas wells',
         '2027-01-04',
       ],
       [
         'rig',
         'Sample Energy',
-        'Moved 1 rig onto 3 Demo wells',
-        'Placeholder Drilling 900',
+        'moved 1 rig to Demo',
+        '3 Demo wells, Placeholder Drilling 900',
         '2027-01-03',
       ],
       [
         'licence',
         'Northfield Demo',
-        'Licensed to drill 1 horizontal Demo gas well',
-        '',
+        'licensed 1 well in Demo',
+        '1 horizontal Demo gas well',
         '2027-01-02',
       ],
     ]);
@@ -164,7 +164,7 @@ describe('what a change says (F-549)', () => {
     expect(wellsText([well('', '', '')])).toEqual({ text: '1 well', rest: '' });
   });
 
-  it('a rig that only went on with a well is not said to have moved; a sale names its buyer', () => {
+  it('a rig that only went on with a well is not said to have moved, nor to where when not known', () => {
     const activity = madeUpActivity();
     const [rig] = activity.rigs;
     if (!rig) throw new Error('no rig');
@@ -177,11 +177,11 @@ describe('what a change says (F-549)', () => {
         '2026-12-20',
       ).map((c) => c.what);
     const back = { ...rig, activity: 'Resumption' };
-    expect(said([back])).toEqual([
-      'Resumed 1 Demo well with 1 rig',
-      'Sold to Sample Land for C$600.00/ha',
-    ]);
-    expect(said([back, { ...rig, licenceNumber: 'X8' }])[0]).toBe('Moved 1 rig onto 2 Demo wells');
+    expect(said([back])).toEqual(['resumed 1 well in Demo', 'sold for C$600.00/ha']);
+    expect(said([{ ...rig, zone: '' }])[0]).toBe('moved 1 rig onto 1 well');
+    const other = { ...rig, licenceNumber: 'X8', zone: 'SAMPLE GRP' };
+    expect(said([rig, other])[0]).toBe('moved 1 rig to 2 formations');
+    expect(said([back, { ...rig, licenceNumber: 'X8' }])[0]).toBe('moved 1 rig to Demo');
   });
 });
 
@@ -205,7 +205,7 @@ describe('where a change is (F-547)', () => {
       { ...activity, licences, rigs: [] },
       '2026-12-01',
     );
-    expect(line?.what).toBe('Licensed to drill 3 horizontal Demo gas wells');
+    expect(line?.what).toBe('licensed 3 wells in Demo');
     expect(line?.places).toEqual([
       [x, y + 0.01],
       [x, y + 0.02],
