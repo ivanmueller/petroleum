@@ -64,7 +64,7 @@ export function AccountMenu({ me, onSignOut }: { me: Me; onSignOut: () => void }
         </span>
       </button>
       {open && (
-        <div id={menuId} className="account-menu" role="group" aria-label="Your account">
+        <div id={menuId} className="menu account-menu" role="group" aria-label="Your account">
           <p className="account-name">{displayName(me)}</p>
           {me.email && displayName(me) !== me.email && <p className="quiet">{me.email}</p>}
           <button type="button" className="button" onClick={onSignOut}>

@@ -1,0 +1,552 @@
+/* The shared parts (F-551): each is made once here and used by the map, Home and the parcel page,
+   as the approved board "Shared components" draws it. Its sizes are the ones listed in
+   docs/DESIGN_REFERENCES.md, "The home page's sizes": text 12, 13 and 18 px in two weights, spaces
+   2 to 48, corners 4 on a control. Colours come only from the tokens' custom properties. Over the
+   map a part keeps its size and takes the glass ("Over the map", at the end). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ground);
+  color: var(--text);
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 19.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+  accent-color: var(--action);
+}
+
+input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+.quiet {
+  color: var(--text-quiet);
+}
+
+.small {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* Buttons (Stripe, invoices): one blue at most on a screen, the others white. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: var(--control-shadow);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--hover);
+}
+
+.button-main,
+.button-main:hover {
+  background: var(--action);
+  box-shadow: none;
+  color: var(--action-text);
+}
+
+.button-main:hover {
+  background: var(--action-hover);
+}
+
+.button-small {
+  height: 28px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Done already ("Saved"): quiet, its words at full strength. */
+.button-saved,
+.button-saved:disabled {
+  background: var(--tint);
+  box-shadow: none;
+  color: var(--text-quiet);
+  opacity: 1;
+}
+
+/* A button that is only an icon. */
+.ib {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ib-small {
+  width: 24px;
+  height: 24px;
+}
+
+.ib:hover {
+  background: var(--pressed);
+}
+
+.ib[aria-pressed='true'],
+.ib[aria-expanded='true'] {
+  background: var(--selected-row-inner);
+  color: var(--link);
+}
+
+.ib:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.link {
+  display: inline-block;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* A search or a filter's field (Stripe, accounts): pale, its icon inside. */
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: var(--tint);
+  color: var(--text-quiet);
+}
+
+.field > input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  outline: none;
+}
+
+.field > input::placeholder {
+  color: var(--text-quiet);
+  opacity: 1;
+}
+
+.field > input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.field:has(> input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A filter (Stripe, accounts): dashed while empty; solid, its choice in blue, once set. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 12px 0 4px;
+  border: 1px dashed var(--mark-quiet);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text-quiet);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pill:hover {
+  background: var(--hover);
+}
+
+.pill-set {
+  border-style: solid;
+}
+
+.pill-set span {
+  color: var(--link);
+}
+
+/* A menu (Stripe, the row menu; Felt over the map): rows of 32; what removes something is last, in
+   red, under a line. */
+.menu {
+  padding: 8px 0;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: var(--list-shadow);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.menu > button,
+.menu > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  flex: none;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu > button:hover,
+.menu > label:hover {
+  background: var(--hover);
+}
+
+.menu > :focus-visible {
+  outline-offset: -2px;
+}
+
+.menu > button:disabled {
+  color: var(--text-quiet);
+  cursor: default;
+}
+
+.menu input {
+  margin: 0;
+}
+
+.menu > .menu-danger {
+  position: relative;
+  color: var(--danger);
+}
+
+.menu > .menu-danger:not(:first-child) {
+  margin-top: 16px;
+}
+
+.menu > .menu-danger:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -8px;
+  border-top: 1px solid var(--line);
+}
+
+/* Tabs (Stripe, a customer's page): a line under them, blue under the open one. */
+.line-tabs {
+  flex: none;
+  display: flex;
+  gap: 16px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.line-tabs button {
+  height: 32px;
+  margin-bottom: -2px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.line-tabs .quiet {
+  font-weight: 400;
+}
+
+.line-tabs button:hover {
+  color: var(--link);
+}
+
+.line-tabs :is([aria-pressed='true'], [aria-selected='true']) {
+  border-bottom-color: var(--link);
+  color: var(--link);
+}
+
+/* A switch between a few choices (Stripe, home): the chosen one lifted, white on the grey. */
+.switcher {
+  align-self: center;
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 4px;
+  background: var(--tint);
+}
+
+.switcher button {
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-quiet);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.switcher button[aria-pressed='true'] {
+  background: var(--panel);
+  box-shadow: var(--control-shadow);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.switcher button:disabled {
+  cursor: not-allowed;
+}
+
+.switcher-wide {
+  padding: 4px;
+}
+
+/* A status or a short label (Stripe, invoices): its word on its tint, never the colour alone. */
+.tag {
+  display: inline-block;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--tint);
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tag-review {
+  background: var(--preliminary-tint);
+  color: var(--preliminary-text);
+}
+
+.tag-good {
+  background: var(--change-result-tint);
+  color: var(--change-result-text);
+}
+
+/* A table (Stripe, accounts and invoices): headings of 24, rows of 28.5, thin lines. */
+.data-table table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.data-table th,
+.data-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-quiet);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.data-table thead th {
+  height: 24px;
+  padding: 0 8px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.data-table tbody th {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.data-table td > *,
+.data-table th > button {
+  vertical-align: top;
+}
+
+/* A button in a row is 24 high for the pointer, and adds nothing to the row's height. */
+.data-table tbody :is(th, td) button {
+  margin-top: -2px;
+  margin-bottom: -2px;
+}
+
+.data-table tbody th button,
+.data-table .row-name {
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.data-table tbody th button:hover,
+.data-table .row-name:hover {
+  text-decoration: underline;
+}
+
+.data-table .number {
+  text-align: right;
+}
+
+.data-table tbody tr:hover {
+  background: var(--hover);
+}
+
+.data-table tbody :is(.picked, [aria-current='true']),
+.data-table tbody :is(.picked, [aria-current='true']):hover {
+  background: var(--selected-row-inner);
+}
+
+/* Over the map: the same parts on the glass (Felt). */
+.glass .field,
+.on-glass .field {
+  background: var(--field-on-glass);
+}
+
+.menu.glass {
+  background: var(--glass);
+  box-shadow: var(--glass-edge);
+}
+
+.sat .menu.glass {
+  background: var(--glass-satellite);
+}
+
+.menu.glass > button:hover,
+.menu.glass > button:focus-visible {
+  background: var(--pressed-on-glass);
+}
+
+/* On glass gone white the lit row alone would not show (F-469-R1-02). */
+.menu.glass > button:hover {
+  box-shadow: inset 0 0 0 1px var(--divider-on-glass);
+}
+
+.menu.glass > .menu-danger::before {
+  border-top-color: var(--divider-on-glass);
+}
+
+.glass .line-tabs {
+  border-bottom-color: var(--divider-on-glass);
+}
+
+.glass .line-tabs button {
+  color: var(--text-quiet);
+}
+
+/* Blue words fall short of 4.5:1 over the map: on the glass the open tab's line alone is blue. */
+.glass .line-tabs button:is(:hover, [aria-selected='true']) {
+  color: var(--text);
+}
+
+.glass .switcher {
+  background: var(--pressed);
+}
+
+/* A phone: every control large enough for a thumb. */
+@media (max-width: 760px) {
+  .line-tabs {
+    overflow-x: auto;
+  }
+
+  .line-tabs button {
+    height: 44px;
+  }
+
+  .switcher button {
+    height: 40px;
+  }
+
+  .data-table tbody tr > * {
+    height: 48px;
+  }
+
+  .data-table tbody th button,
+  .data-table .row-name,
+  .pill,
+  .menu > button,
+  .menu > label {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .pill {
+    border-radius: 24px;
+  }
+}

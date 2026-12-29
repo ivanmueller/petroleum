@@ -421,6 +421,7 @@ export function ColumnTree({
         });
         list.push({
           name: 'Remove the group and its layers',
+          danger: true,
           quiet: true,
           stay: true,
           act: () => {

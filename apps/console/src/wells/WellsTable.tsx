@@ -9,7 +9,7 @@ import { ST37_STATUS_LABELS } from '@grain/domain';
 import { useRef, useState } from 'react';
 
 import { Icon, PATHS } from '../frame/icons';
-import { WELL_STATUS_COLOURS, WELL_STATUS_TAGS } from '../styles/tokens';
+import { WELL_STATUS_TAGS } from '../styles/tokens';
 import type { OilMonth, WellRow, WellsAnswer } from './answer';
 import type { AppliedFilter } from './filters';
 import { count, day, month, unit } from './format';
@@ -122,7 +122,7 @@ export function WellsTable({
   };
 
   return (
-    <section className="wells-table" aria-label="Table">
+    <section className="wells-table data-table" aria-label="Table">
       <div className="table-head">
         <div className="table-head-start">
           <select
@@ -136,7 +136,7 @@ export function WellsTable({
             {countText}
           </span>
         </div>
-        <div role="group" aria-label="Rows to show" className="segmented">
+        <div role="group" aria-label="Rows to show" className="switcher">
           <button
             type="button"
             aria-pressed={mode === 'all'}
@@ -163,7 +163,7 @@ export function WellsTable({
             <input
               ref={searchBox}
               type="search"
-              className="table-search"
+              className="field table-search"
               aria-label="Search the table"
               placeholder="Well, licence or operator"
               maxLength={QUERY_MAX}
@@ -241,16 +241,16 @@ export function WellsTable({
                 <th scope="col">Operator</th>
                 <th scope="col">Licence</th>
                 <th scope="col">Spud date</th>
-                <th scope="col" className="end">
+                <th scope="col" className="number">
                   Total depth, m
                 </th>
                 {oilMonth && (
-                  <th scope="col" className="end">
+                  <th scope="col" className="number">
                     Oil, {month(oilMonth.month)}, {unit(oilMonth.unit)}
                     {oilMonth.preliminary && (
                       <>
                         {' '}
-                        <span className="tag-preliminary">Preliminary</span>
+                        <span className="tag tag-review">Preliminary</span>
                       </>
                     )}
                   </th>
@@ -267,7 +267,7 @@ export function WellsTable({
                       {onPick ? (
                         <button
                           type="button"
-                          className="uwi-button mono"
+                          className="row-name mono"
                           onClick={(e) => {
                             onPick(w, body.answer, e.currentTarget);
                           }}
@@ -279,23 +279,16 @@ export function WellsTable({
                       )}
                     </td>
                     <td>
-                      <span
-                        className="status-tag"
-                        style={{ background: tag.ground, color: tag.text }}
-                      >
-                        <span
-                          className="status-dot"
-                          style={{ background: WELL_STATUS_COLOURS[w.statusClass] }}
-                        />
+                      <span className="tag" style={{ background: tag.ground, color: tag.text }}>
                         {ST37_STATUS_LABELS[w.statusClass]}
                       </span>
                     </td>
                     <td>{w.licensee ?? '—'}</td>
                     <td className="mono">{w.licenceNumber}</td>
                     <td className="num">{w.spudDate ?? '—'}</td>
-                    <td className="num end">{depthText(w.totalDepthM)}</td>
+                    <td className="number">{depthText(w.totalDepthM)}</td>
                     {oilMonth && (
-                      <td className="num end">
+                      <td className="number">
                         {oil === null ? (
                           <span aria-label="Not known" title="Not known">
                             —

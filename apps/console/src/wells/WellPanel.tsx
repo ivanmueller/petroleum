@@ -12,7 +12,7 @@ import { ST37_STATUS_LABELS } from '@grain/domain';
 import { useEffect, useState, type RefObject } from 'react';
 
 import { Icon, PATHS } from '../frame/icons';
-import { WELL_STATUS_COLOURS, WELL_STATUS_TAGS } from '../styles/tokens';
+import { WELL_STATUS_TAGS } from '../styles/tokens';
 import type { OilMonth, WellRow, WellsAnswer } from './answer';
 import { count, day, dayOf, month, unit } from './format';
 import { wellsDate } from './legendParts';
@@ -87,7 +87,7 @@ function OilChart({ answer }: { answer: ProductionAnswer }) {
     <>
       <div className="chart-head">
         <span className="chart-title">Oil by month, {oilUnit}</span>
-        {tag && <span className="tag-preliminary">{tag}</span>}
+        {tag && <span className="tag tag-review">{tag}</span>}
       </div>
       <div className="oil-chart" role="img" aria-label={chartLabel(window, oilUnit)}>
         {window.map((m) => {
@@ -163,7 +163,7 @@ function ProductionTab({
           {/* The months the answer calls preliminary stay marked beside the zeros (F-456-8-R1-04). */}
           {tag && (
             <div className="chart-head">
-              <span className="tag-preliminary">{tag}</span>
+              <span className="tag tag-review">{tag}</span>
             </div>
           )}
           <p className="quiet">
@@ -297,16 +297,12 @@ export function WellPanel({
         </button>
       </div>
       <div className="well-panel-tags">
-        <span className="status-tag" style={{ background: tag.ground, color: tag.text }}>
-          <span
-            className="status-dot"
-            style={{ background: WELL_STATUS_COLOURS[row.statusClass] }}
-          />
+        <span className="tag" style={{ background: tag.ground, color: tag.text }}>
           {status}
         </span>
-        {madeUp && <span className="chip">Made-up records</span>}
+        {madeUp && <span className="tag">Made-up records</span>}
       </div>
-      <div role="tablist" aria-label="The well" className="panel-tabs">
+      <div role="tablist" aria-label="The well" className="line-tabs panel-tabs">
         {tabs.map(([key, name]) => (
           <button
             key={key}

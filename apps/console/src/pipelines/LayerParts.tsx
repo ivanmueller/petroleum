@@ -266,7 +266,7 @@ export function PipelinesRow({
       <div className="layer-row has-fold">
         <button
           type="button"
-          className="ib tree-fold"
+          className="ib ib-small tree-fold"
           aria-expanded={unfolded}
           aria-label={unfolded ? 'Fold Pipelines' : 'Unfold Pipelines'}
           onClick={() => {

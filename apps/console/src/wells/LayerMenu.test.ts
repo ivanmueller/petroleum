@@ -24,8 +24,8 @@ describe('where a layer’s menu opens (F-495-D1-03)', () => {
 
   it('opens above its button where nine actions would not fit below', () => {
     size(1280, 760);
-    // Below would end at 540 + 4 + 296 = 840, past the window: above instead.
-    expect(menuPlace(button(512, 540)).top).toBe(512 - 4 - (9 * 32 + 8));
+    // Below would end at 540 + 4 + 320 = 864, past the window: above instead.
+    expect(menuPlace(button(512, 540)).top).toBe(512 - 4 - (9 * 32 + 32));
     expect(menuPlace(button(100, 128)).top).toBe(132);
   });
 

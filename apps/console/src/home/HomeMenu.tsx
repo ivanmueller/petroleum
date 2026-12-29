@@ -166,7 +166,7 @@ export function HomeMenu({
           label="Create"
           title="Create"
           group="Create"
-          list="home-list home-list-create"
+          list="menu menu-create"
           button={<Icon d={HOME_PATHS.plus} size={14} />}
         >
           {(close) => (
@@ -248,7 +248,7 @@ export function HomeMenu({
               <div className="home-none">
                 <p>Keep a sale and region here to come back to.</p>
                 {view !== null && (
-                  <button type="button" className="home-button home-button-small" onClick={save}>
+                  <button type="button" className="button button-small" onClick={save}>
                     <Icon d={HOME_PATHS.plus} size={14} />
                     Save this view
                   </button>
@@ -334,7 +334,7 @@ export function HomeMenu({
           >
             <Icon d={HOME_PATHS.about} />
             <span className="home-label">Data dates</span>
-            <span className="home-tag home-tag-review">Under review</span>
+            <span className="tag tag-review">Under review</span>
           </button>
         )}
         <button

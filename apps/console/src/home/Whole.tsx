@@ -11,7 +11,7 @@ export function Shrink({ onShrink }: { onShrink: () => void }) {
   return (
     <button
       type="button"
-      className="home-full home-shrink"
+      className="ib ib-small home-full home-shrink"
       aria-label="Back to the page"
       title="Smaller"
       onClick={onShrink}

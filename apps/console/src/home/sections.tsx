@@ -64,10 +64,10 @@ export function ParcelFacts({
   return (
     <section className="home-notice" aria-label={title}>
       <Head title={title}>
-        <button type="button" className="home-button home-button-small" onClick={onOpen}>
+        <button type="button" className="button button-small" onClick={onOpen}>
           Open the parcel’s page
         </button>
-        <button type="button" className="home-link" onClick={onClose}>
+        <button type="button" className="link" onClick={onClose}>
           Back to what changed
         </button>
       </Head>
@@ -113,7 +113,7 @@ export function ParcelFacts({
         )}
         {notice !== null && (
           <p>
-            <a className="home-link" href={notice} target="_blank" rel="noreferrer">
+            <a className="link" href={notice} target="_blank" rel="noreferrer">
               Open the sale’s notice (PDF)
             </a>
           </p>
@@ -130,7 +130,7 @@ export function Waiting({ phase, onRetry }: { phase: 'loading' | 'failed'; onRet
   ) : (
     <p className="home-empty" role="alert">
       This could not be loaded.{' '}
-      <button type="button" className="home-link" onClick={onRetry}>
+      <button type="button" className="link" onClick={onRetry}>
         Try again
       </button>
     </p>
@@ -285,14 +285,14 @@ export function SaleMap({
                 `${count(shown.length, 'parcel')} in ${regionName(region)}, ${String(parcels.length)} in all`}
         </span>
         {map && (
-          <button type="button" className="home-link" onClick={showAll}>
+          <button type="button" className="link" onClick={showAll}>
             Show all
           </button>
         )}
         {!withMarks && (
           <button
             type="button"
-            className="home-full"
+            className="ib ib-small home-full"
             aria-label={full ? 'Make the map smaller' : 'Fill the page with the map'}
             title={full ? 'Smaller' : 'Fill the page'}
             onClick={() => {
@@ -305,7 +305,7 @@ export function SaleMap({
       </Head>
       <div className="home-map-window">
         <BaseMap token={token} kind="light" embedded free={full || withMarks} onReady={setMap} />
-        <a className="home-button home-button-small home-map-open" href="#map">
+        <a className="button button-small home-map-open" href="#map">
           <Icon d={HOME_PATHS.map} size={14} />
           Open the map
         </a>
@@ -318,7 +318,7 @@ export function SaleMap({
             {marked.detail !== '' && <p className="quiet home-map-detail">{marked.detail}</p>}
             <button
               type="button"
-              className="home-link"
+              className="link"
               onClick={() => {
                 onPick(marked.parcel.id);
               }}

@@ -283,7 +283,7 @@ export function Home({
       justPicked.current = false;
       // The map says itself when nothing was under a press: here a drag cannot be told from one.
       const { target } = event;
-      const own = '.home-sale-map, .home-notice, .home-picked';
+      const own = '.home-sale-map, .home-notice, .picked';
       if (kept || !(target instanceof Element) || target.closest(own)) return;
       setPicked(null);
       setReading(false);
@@ -396,7 +396,7 @@ export function Home({
         {state.phase === 'second-factor' && (
           <p role="alert">
             Your sign-in needs its second step again.{' '}
-            <a className="home-link" href="/">
+            <a className="link" href="/">
               Go to sign-in
             </a>
           </p>
@@ -404,7 +404,7 @@ export function Home({
         {state.phase === 'failed' && (
           <p role="alert">
             The land sales could not be loaded.{' '}
-            <button type="button" className="home-link" onClick={retry}>
+            <button type="button" className="link" onClick={retry}>
               Try again
             </button>
           </p>
@@ -633,7 +633,7 @@ function NoParcel() {
   return (
     <p>
       This parcel is not in a coming sale or in the last one held.{' '}
-      <a className="home-link" href="#home">
+      <a className="link" href="#home">
         Go to Home
       </a>
     </p>

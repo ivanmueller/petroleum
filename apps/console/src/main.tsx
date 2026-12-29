@@ -1,4 +1,5 @@
 import '@fontsource-variable/inter';
+import './styles/parts.css';
 import './styles/app.css';
 import './styles/home.css';
 

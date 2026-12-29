@@ -653,7 +653,7 @@ function SearchBox({
   onChange: (v: string) => void;
 }) {
   return (
-    <label className="add-layer-search">
+    <label className="field">
       <svg
         width="14"
         height="14"

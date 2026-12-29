@@ -317,7 +317,7 @@ function Figures({
       {oilMonth && oil && (
         <>
           <div className="small quiet prelim-line">
-            {oilMonth.preliminary && <span className="tag-preliminary">Preliminary</span>}
+            {oilMonth.preliminary && <span className="tag tag-review">Preliminary</span>}
             <span>
               Production to {month(oilMonth.month)}, loaded {day(oilMonth.loadedOn)}
             </span>
@@ -394,7 +394,7 @@ function WellsRow({
       <button
         ref={foldButton}
         type="button"
-        className="ib tree-fold"
+        className="ib ib-small tree-fold"
         aria-expanded={unfolded}
         aria-label={unfolded ? 'Fold Wells' : 'Unfold Wells'}
         onClick={onFold}
@@ -740,7 +740,7 @@ export function LayersColumn({
   return (
     <>
       {open && (
-        <aside className="layers-column" aria-label="Layers">
+        <aside className="layers-column on-glass" aria-label="Layers">
           <div className="column-head">
             <h2>Layers</h2>
             <PopMenu

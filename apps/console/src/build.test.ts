@@ -51,7 +51,7 @@ describe('what the build keeps of the style sheet', () => {
       .filter((a) => a.type === 'asset' && a.fileName.endsWith('.css'))
       .map((a) => (a.type === 'asset' ? String(a.source) : ''))
       .join('');
-    const glass = /\.glass\{[^}]*\}/.exec(css)?.[0] ?? '';
+    const glass = /(?<=\})\.glass\{[^}]*\}/.exec(css)?.[0] ?? '';
     expect(glass).toMatch(/(^|[;{])backdrop-filter:var\(--glass-filter\)/);
     expect(glass).toMatch(/-webkit-backdrop-filter:var\(--glass-filter\)/);
   }, 120_000);

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { contrast, deltaE2000, over, parseHex, simulate, VISIONS, type Srgb } from './colour';
 import {
+  AROUND_COLOURS,
   BASE_MAP_LIGHT,
   BASE_MAP_QUIET,
   CHANGE_TAGS,
@@ -24,6 +25,7 @@ import {
   MENU_THEMES,
   PARCEL_COLOURS,
   PIPELINE_COLOUR,
+  PIPELINE_KIND_COLOURS,
   RAW,
   ROLES,
   SATELLITE_DARKEST,
@@ -36,6 +38,11 @@ import { ST37_STATUS_CLASSES } from '@grain/domain';
 
 // The checks "The palette" lists for the new app's tokens (docs/DESIGN_REFERENCES.md; F-443,
 // F-455-D1-03), written with them (F-456-4).
+
+/** The map's sheet and the shared parts', as the page reads them. */
+const SHEETS = ['parts', 'app']
+  .map((name) => readFileSync(`src/styles/${name}.css`, 'utf8'))
+  .join('\n');
 
 const hex = parseHex;
 /** WCAG 2 AA: text 4.5:1; keyboard focus and other parts of a control 3:1. */
@@ -98,10 +105,10 @@ describe('a row pressed or chosen on glass keeps its text (F-469-D1-02)', () => 
       });
 
   it('the rows on glass use the lit highlight, not the dark one', () => {
-    const css = readFileSync('src/styles/app.css', 'utf8');
+    const css = SHEETS;
     for (const selector of [
       ".search-option[aria-selected='true']",
-      ".layer-menu [role='menuitem']:focus-visible",
+      '.menu.glass > button:focus-visible',
       '.tick:hover',
     ]) {
       const at = css.indexOf(`${selector} {`);
@@ -113,8 +120,12 @@ describe('a row pressed or chosen on glass keeps its text (F-469-D1-02)', () => 
 
 describe('a hover on glass shows on glass gone white (F-469-R1-02)', () => {
   it('a pointer over a row on glass draws a hairline round it', () => {
-    const css = readFileSync('src/styles/app.css', 'utf8');
-    const at = css.indexOf('.search-option:hover,\n.layer-menu');
+    const css = SHEETS;
+    const menu = css.indexOf('\n.menu.glass > button:hover {');
+    expect(css.slice(menu, css.indexOf('}', menu))).toContain(
+      'box-shadow: inset 0 0 0 1px var(--divider-on-glass)',
+    );
+    const at = css.lastIndexOf('.search-option:hover,\n');
     expect(at).toBeGreaterThan(-1);
     const rule = css.slice(at, css.indexOf('}', at));
     expect(rule).toContain('.tick:hover');
@@ -351,9 +362,9 @@ describe('the layers', () => {
 });
 
 describe('the Pipelines layer’s colour (F-456-10)', () => {
-  it('is the board’s colour for a new Pipelines layer, the first data colour, one value for the map and the swatches', () => {
-    expect(PIPELINE_COLOUR).toBe(RAW.data1);
-    expect(PIPELINE_COLOUR).toBe(DATA_COLOURS[0]);
+  it('is grey, as on the parcel page, one value for the map and the swatches (F-551)', () => {
+    expect(PIPELINE_COLOUR).toBe(RAW.grey500);
+    expect(PIPELINE_COLOUR).toBe(AROUND_COLOURS.pipeline);
     expect(cssProperties()['--pipeline-line']).toBe(PIPELINE_COLOUR);
   });
 
@@ -412,12 +423,26 @@ describe('the home page (F-539, F-541)', () => {
 
   it('its text, and its blue for what can be clicked, on a panel and under the pointer', () => {
     for (const ground of [ROLES.panel, ROLES.hover]) {
-      expect(contrast(hex(ROLES.pageText), hex(ground))).toBeGreaterThanOrEqual(TEXT);
+      expect(contrast(hex(ROLES.text), hex(ground))).toBeGreaterThanOrEqual(TEXT);
       expect(contrast(hex(ROLES.textQuiet), hex(ground))).toBeGreaterThanOrEqual(TEXT);
       expect(contrast(hex(ROLES.link), hex(ground))).toBeGreaterThanOrEqual(TEXT);
     }
     expect(contrast(hex(ROLES.link), hex(ROLES.panel))).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(hex(ROLES.actionText), hex(ROLES.link))).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  it('the main button’s words, and a link on a chosen row (F-551)', () => {
+    for (const ground of [ROLES.action, ROLES.actionHover])
+      expect(contrast(hex(ROLES.actionText), hex(ground))).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(hex(ROLES.actionHover), hex(RAW.blue50))).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(hex(ROLES.danger), hex(ROLES.panel))).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  it('oil and gas wells have their pipelines’ colours, and all stand on its small map (F-551)', () => {
+    expect(AROUND_COLOURS.oil).toBe(PIPELINE_KIND_COLOURS.crude);
+    expect(AROUND_COLOURS.gas).toBe(PIPELINE_KIND_COLOURS.gas);
+    for (const c of Object.values(AROUND_COLOURS))
+      expect(contrast(hex(c), hex(BASE_MAP_QUIET.land))).toBeGreaterThanOrEqual(NON_TEXT);
   });
 
   it('its kinds of change: each word on its tint', () => {

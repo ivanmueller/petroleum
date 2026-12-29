@@ -62,7 +62,7 @@ export function AddLayerPanel({
         </button>
       </div>
       <div className="add-layer-body">
-        <label className="add-layer-search">
+        <label className="field">
           <svg
             width="14"
             height="14"

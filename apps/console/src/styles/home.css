@@ -1,8 +1,9 @@
-/* The home page (F-541), from the frozen board docs/design/console/home-1798522178-89ab.dc.html.
+/* The home page and the parcel page: what is theirs alone; the parts they share with the map are in
+   parts.css (F-551). The home page (F-541) is from the frozen board docs/design/console/home-1798522178-89ab.dc.html.
    Laid out after Stripe's dashboard. Its sizes are Salesforce's published ones (Lightning Design
    System 2.264.3, @salesforce-ux/design-system), listed in docs/DESIGN_REFERENCES.md, "The home
    page's sizes": text 18, 13 and 12 px and no other; spaces 2, 4, 8, 12, 16, 24, 32 and 48 px and no
-   other (home.test.ts, beside this file, holds both). Colours come only from the tokens' custom properties; the menu's
+   other (scale.test.ts, beside this file, holds both). Colours come only from the tokens' custom properties; the menu's
    own are set on it by the theme the person chose. */
 
 /* The console's pages, one in front of the other; the one behind keeps its size and its state. */
@@ -23,7 +24,7 @@
   align-items: flex-start;
   min-height: 100%;
   background: var(--panel);
-  color: var(--page-text);
+  color: var(--text);
   font-size: 13px;
   line-height: 19.5px;
   font-variant-numeric: tabular-nums;
@@ -57,9 +58,7 @@
 .home svg {
   flex: none;
 }
-.home :focus-visible {
-  outline-color: var(--link);
-}
+
 .home-strong {
   font-weight: 600;
 }
@@ -86,76 +85,6 @@
   top: 8px;
 }
 
-/* Pieces. */
-
-.home-link {
-  display: inline-block;
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--link);
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.home-link:hover {
-  text-decoration: underline;
-}
-.home-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--panel);
-  box-shadow: var(--control-shadow);
-  color: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.home-icon {
-  position: relative;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-}
-/* The small button of the same published system: a line of 28. */
-.home-button-small {
-  height: 28px;
-  padding: 0 8px;
-  gap: 4px;
-  font-size: 12px;
-}
-.home-button:hover,
-.home-icon:hover {
-  background: var(--hover);
-}
-.home-tag {
-  display: inline-block;
-  flex: none;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: var(--tint);
-  color: var(--text-quiet);
-  font-size: 12px;
-  line-height: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.home-tag-review,
 .home-warning {
   background: var(--preliminary-tint);
   color: var(--preliminary-text);
@@ -185,70 +114,33 @@
   font-size: 12px;
 }
 
-/* A small list opened from a button. */
-
 .home-dropdown {
   position: relative;
   display: inline-flex;
 }
-.home-list {
+/* A menu opened from a button. */
+.home-dropdown > .menu {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   z-index: 20;
   min-width: 176px;
-  padding: 8px 0;
-  border-radius: 4px;
-  background: var(--panel);
-  box-shadow: var(--list-shadow);
-  color: var(--page-text);
-  font-size: 12px;
-  text-align: left;
 }
-.home-list-right {
+.home-dropdown > .menu-right {
   left: auto;
   right: 0;
 }
-.home-list > button,
-.home-list > label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 34px;
-  padding: 0 12px;
-  border: 0;
-  background: transparent;
-  color: var(--link);
-  text-align: left;
-  white-space: nowrap;
-}
-.home-list > label {
-  color: inherit;
-  cursor: pointer;
-}
-.home-list > button:hover,
-.home-list > label:hover {
-  background: var(--hover);
-}
-.home-list > :focus-visible {
-  outline-offset: -2px;
-}
-.home-list input {
-  margin: 0;
-  accent-color: var(--link);
-}
-.home-list.home-account {
+
+.home-dropdown > .menu.home-account {
   width: 224px;
   padding: 12px;
   display: grid;
   gap: 8px;
   overflow-wrap: anywhere;
 }
-.home-list > .home-button {
+.menu > .button {
   justify-content: center;
-  height: 32px;
-  color: inherit;
+  font-weight: 600;
 }
 .home-themes {
   display: flex;
@@ -281,7 +173,7 @@
 .home .home-note {
   padding: 8px 16px;
   border-radius: 4px;
-  background: var(--action);
+  background: var(--avatar);
   color: var(--action-text);
 }
 
@@ -360,17 +252,13 @@
   white-space: nowrap;
 }
 /* Over the menu's edge, which would cut it. */
-.home-list-create {
+.home-dropdown > .menu-create {
   position: fixed;
   top: 40px;
   left: 168px;
   z-index: 40;
-  font-weight: 400;
 }
-.home-list > button:disabled {
-  color: var(--text-quiet);
-  cursor: default;
-}
+
 .home-item {
   display: flex;
   align-items: center;
@@ -473,10 +361,10 @@
 .home-none {
   padding: 4px 0;
 }
-.home-none .home-button {
+.home-none .button {
   margin: 4px 8px;
   background: var(--panel);
-  color: var(--page-text);
+  color: var(--text);
 }
 .home-saved {
   position: relative;
@@ -507,7 +395,7 @@
 .home-saved:not(:hover, :focus-within) > .home-dropdown {
   opacity: 0;
 }
-.home-saved .home-list > button {
+.home-saved .menu > button {
   max-width: 208px;
 }
 .home-folder {
@@ -557,7 +445,7 @@
   grid-template-columns: auto 1fr;
   gap: 0 8px;
 }
-.home .home-dates .home-tag {
+.home .home-dates .tag {
   margin: 4px 0 8px;
 }
 .home-menu .home-dates {
@@ -577,7 +465,7 @@
   width: 48px;
 }
 .home-menu-closed .home-label,
-.home-menu-closed .home-tag {
+.home-menu-closed .tag {
   display: none;
 }
 .home-menu-closed .home-org {
@@ -589,7 +477,7 @@
   width: 32px;
   height: 32px;
 }
-.home-menu-closed .home-list-create {
+.home-menu-closed .home-dropdown > .menu-create {
   top: 40px;
   left: 48px;
 }
@@ -624,31 +512,11 @@
   height: 32px;
 }
 .home-search {
-  position: relative;
   flex: 0 1 540px;
   min-width: 0;
   margin-right: auto;
-  display: flex;
-  align-items: center;
 }
-.home-search svg {
-  position: absolute;
-  left: 12px;
-  pointer-events: none;
-}
-.home-search input {
-  box-sizing: border-box;
-  width: 100%;
-  height: 32px;
-  padding: 0 12px 0 32px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--tint);
-}
-.home-search input::placeholder {
-  color: var(--text-quiet);
-  opacity: 1;
-}
+
 .home-menu-button {
   display: none;
 }
@@ -799,20 +667,9 @@
 }
 .home-full {
   align-self: center;
-  width: 24px;
-  height: 24px;
   margin: -2px 0;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
 }
-.home-full:hover {
-  background: var(--tint);
-}
+
 /* What fills the page but its search and the menu; the browser grows each from its place (F-544,
    F-547). */
 .home-map-window {
@@ -896,7 +753,7 @@
   padding-top: 16px;
 }
 .home-page-changes .home-changes,
-.home-page-table .home-table {
+.home-page-table .data-table {
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
@@ -905,7 +762,7 @@
   padding-top: 8px;
 }
 /* The columns' names stay in sight. */
-.home-page-table .home-table thead th {
+.home-page-table .data-table thead th {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -1028,34 +885,6 @@
   margin-top: 12px;
 }
 
-/* The kinds of change, over their list. */
-.home-tabs {
-  flex: none;
-  display: flex;
-  gap: 16px;
-  border-bottom: 1px solid var(--line-strong);
-}
-.home-tabs button {
-  height: 32px;
-  margin-bottom: -2px;
-  padding: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.home-tabs .quiet {
-  font-weight: 400;
-}
-.home-tabs button:hover {
-  color: var(--link);
-}
-.home-tabs [aria-pressed='true'] {
-  border-bottom-color: var(--link);
-  color: var(--link);
-}
-
 /* The rankings. */
 
 .home-rankings {
@@ -1088,7 +917,7 @@
   color: var(--text-quiet);
 }
 .home-info > button:hover {
-  color: var(--page-text);
+  color: var(--text);
 }
 .home-info-text {
   position: absolute;
@@ -1115,93 +944,47 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.home-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 12px 0 4px;
-  border: 1px dashed var(--mark-quiet);
-  border-radius: 12px;
-  background: var(--panel);
-  color: var(--text-quiet);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.home-filter:hover {
-  background: var(--hover);
-}
-.home-filter-set {
-  border-style: solid;
-}
-.home-filter-set span {
-  color: var(--link);
-}
-.home-table table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  border-top: 1px solid var(--line-strong);
+
+.home .data-table table {
   table-layout: fixed;
 }
-.home-table th,
-.home-table td {
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--line);
-  color: var(--text-quiet);
-  font-weight: 400;
-  text-align: left;
-  white-space: nowrap;
-}
-.home-table thead th {
-  box-sizing: border-box;
-  height: 24px;
-  padding: 0 8px;
+
+.data-table .home-strong {
   color: inherit;
   font-weight: 600;
 }
-.home-table td > *,
-.home-table th > button {
-  vertical-align: top;
-}
-.home-table .home-strong,
-.home-table tbody th {
-  color: inherit;
-  font-weight: 600;
-}
-.home-table thead [data-column='points'] {
+.data-table thead [data-column='points'] {
   width: 11%;
 }
-.home-table thead [data-column='parcel'] {
+.data-table thead [data-column='parcel'] {
   width: 8%;
 }
-.home-table thead [data-column='producing'] {
+.data-table thead [data-column='producing'] {
   width: 13%;
 }
-.home-table thead [data-column='area'] {
+.data-table thead [data-column='area'] {
   width: 9%;
 }
-.home-table thead [data-column='price'] {
+.data-table thead [data-column='price'] {
   width: 14%;
 }
-.home-table thead [data-column='sold'] {
+.data-table thead [data-column='sold'] {
   width: 10%;
 }
-.home-table thead [data-column='licences'] {
+.data-table thead [data-column='licences'] {
   width: 8%;
 }
-.home-table thead [data-column='sale'] {
+.data-table thead [data-column='sale'] {
   width: 7%;
 }
-.home-table thead [data-column='actions'] {
+.data-table thead [data-column='actions'] {
   width: 40px;
 }
-.home-table-results thead [data-column='buyer'] {
+.data-table-results thead [data-column='buyer'] {
   width: 20%;
 }
-.home-table-results thead [data-column='size'],
-.home-table-results thead [data-column='paid'] {
+.data-table-results thead [data-column='size'],
+.data-table-results thead [data-column='paid'] {
   width: 12%;
 }
 /* The grey bar of the approved boards: a rank is not coloured. */
@@ -1218,13 +1001,13 @@
   width: 64px;
   height: 6px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--line);
 }
 .home-bar > span {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--bar);
 }
 .icon-filled path {
@@ -1236,17 +1019,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.home-table .home-number {
-  text-align: right;
-}
-.home-table tbody tr:hover {
-  background: var(--hover);
-}
-.home-table .home-picked,
-.home-table .home-picked:hover {
-  background: var(--selected-row-inner);
-}
-.home-table tbody th button,
+
 .home-sort {
   height: 24px;
   padding: 0;
@@ -1254,9 +1027,7 @@
   background: transparent;
   font-weight: 600;
 }
-.home-table tbody th button:hover {
-  text-decoration: underline;
-}
+
 .home-sort:hover {
   color: var(--link);
 }
@@ -1272,25 +1043,11 @@
 }
 [aria-sort='ascending'] .home-arrows svg:first-child,
 [aria-sort='descending'] .home-arrows svg:last-child {
-  color: var(--page-text);
+  color: var(--text);
 }
-.home-table .home-actions {
+.data-table .home-actions {
   color: inherit;
   text-align: right;
-}
-.home-dots {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-}
-.home-dots:hover {
-  background: var(--line);
 }
 
 /* A parcel's own page (F-550; the board "E2" of its canvas), in the home page's sizes. */
@@ -1308,7 +1065,7 @@
   color: var(--text-quiet);
   font-size: 12px;
 }
-.parcel-crumb .home-link {
+.parcel-crumb .link {
   line-height: 24px;
 }
 .parcel-columns {
@@ -1336,10 +1093,7 @@
   align-items: center;
   gap: 8px;
 }
-.parcel-good {
-  background: var(--change-result-tint);
-  color: var(--change-result-text);
-}
+
 .parcel-properties {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
@@ -1367,7 +1121,7 @@
   gap: 4px;
   min-width: 0;
 }
-.parcel-properties dd .home-link {
+.parcel-properties dd .link {
   line-height: 24px;
 }
 .parcel-properties svg {
@@ -1432,7 +1186,7 @@
   background: var(--mark-quiet);
 }
 .parcel-key-own {
-  background: var(--action);
+  background: var(--text);
 }
 .parcel-key-oil {
   background: var(--around-oil);
@@ -1456,33 +1210,7 @@
   border-top: 1px dashed var(--around-pipeline);
   border-radius: 0;
 }
-.parcel-switch {
-  align-self: center;
-  display: flex;
-  gap: 4px;
-  padding: 2px;
-  border-radius: 4px;
-  background: var(--tint);
-}
-.parcel-switch button {
-  flex: 1 1 0;
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-quiet);
-  font-size: 12px;
-}
-.parcel-switch button[aria-pressed='true'] {
-  background: var(--panel);
-  box-shadow: var(--control-shadow);
-  color: var(--page-text);
-  font-weight: 600;
-}
-.parcel-switch-wide {
-  padding: 4px;
-}
+
 .parcel-shares {
   padding-top: 8px;
   list-style: none;
@@ -1540,7 +1268,7 @@
   stroke-width: 2.5;
 }
 .parcel-chart .parcel-chart-own {
-  stroke: var(--action);
+  stroke: var(--text);
   stroke-width: 2;
 }
 .parcel-chart-rate,
@@ -1588,17 +1316,13 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.home-table .parcel-link {
+.data-table .parcel-link {
   color: var(--link);
 }
-.home-table .home-picked .parcel-link {
-  color: var(--around-licence);
+.data-table .picked .parcel-link {
+  color: var(--action-hover);
 }
-.parcel-table tbody :is(th, td) {
-  padding-top: 2px;
-  padding-bottom: 2px;
-  line-height: 24px;
-}
+
 .parcel-table td {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1683,11 +1407,11 @@
   }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
-  .home-table {
+  .data-table {
     position: relative;
     overflow-x: auto;
   }
-  .home-table table {
+  .data-table table {
     min-width: 860px;
   }
 }
@@ -1740,19 +1464,16 @@
     width: 44px;
     height: 44px;
     border: 6px solid transparent;
-    border-radius: 22px;
+    border-radius: 24px;
     background-clip: padding-box;
   }
-  .home-org .home-list-create {
+  .home-org .home-dropdown > .menu-create {
     position: absolute;
     top: 100%;
     left: auto;
     right: 0;
   }
-  .home-org .home-list > button,
-  .home-saved .home-list > button {
-    height: 44px;
-  }
+
   .home-page {
     padding: 12px 16px 48px;
   }
@@ -1763,13 +1484,10 @@
     flex: 1 1 auto;
   }
   .home-top,
-  .home-search input {
+  .home-search {
     height: 44px;
   }
-  .home-icon {
-    flex-basis: 44px;
-    height: 44px;
-  }
+
   .home-top {
     gap: 4px;
   }
@@ -1790,12 +1508,7 @@
   .home-change {
     height: 44px;
   }
-  .home-tabs {
-    overflow-x: auto;
-  }
-  .home-tabs button {
-    height: 44px;
-  }
+
   .home-facts {
     max-height: none;
   }
@@ -1810,11 +1523,11 @@
     right: 0;
     width: auto;
   }
-  .home-table .home-wide-only,
+  .data-table .home-wide-only,
   .home-tools .home-wide-only {
     display: none;
   }
-  .home-table table {
+  .home .data-table table {
     table-layout: auto;
   }
   .parcel-table {
@@ -1826,26 +1539,19 @@
   .parcel-map {
     height: 380px;
   }
-  .parcel-switch button {
-    height: 40px;
-  }
-  .home-table thead th[data-column] {
+
+  .data-table thead th[data-column] {
     width: auto;
   }
-  .home-table tbody tr > * {
-    height: 48px;
-    box-sizing: border-box;
-  }
-  .home-table tbody th button,
-  .home-dots,
-  .home-filter,
-  .home-list > button {
+
+  .home-top > .ib,
+  .home-top > .home-dropdown > .ib,
+  .data-table .ib {
+    width: 44px;
     min-width: 44px;
     height: 44px;
   }
-  .home-filter {
-    border-radius: 24px;
-  }
+
   .home-menu:not(.home-menu-closed) ~ .home-page .home-review {
     display: inline-block;
   }

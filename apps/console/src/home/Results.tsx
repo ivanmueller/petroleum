@@ -45,10 +45,10 @@ export function Results({
             <span className="quiet">
               {list.filter(isSold).length} of {count(list.length, 'parcel')} sold
             </span>
-            <span className="home-tag home-tag-review home-review">Under review</span>
+            <span className="tag tag-review home-review">Under review</span>
             {corner}
           </div>
-          <div className="home-table home-table-results">
+          <div className="data-table data-table-results">
             <table>
               <thead>
                 <tr>
@@ -64,13 +64,13 @@ export function Results({
                   <th scope="col" className="home-wide-only">
                     Zone
                   </th>
-                  <th scope="col" className="home-number home-wide-only" data-column="size">
+                  <th scope="col" className="number home-wide-only" data-column="size">
                     Size (ha)
                   </th>
-                  <th scope="col" className="home-number" data-column="price">
+                  <th scope="col" className="number" data-column="price">
                     Price (C$/ha)
                   </th>
-                  <th scope="col" className="home-number" data-column="paid">
+                  <th scope="col" className="number" data-column="paid">
                     Paid (C$)
                   </th>
                 </tr>
@@ -81,7 +81,7 @@ export function Results({
                   whole,
                   list.find((p) => p.id === lead),
                 ).map((p) => (
-                  <tr key={p.id} className={p.id === picked ? 'home-picked' : undefined}>
+                  <tr key={p.id} className={p.id === picked ? 'picked' : undefined}>
                     <th scope="row">
                       <button
                         type="button"
@@ -106,19 +106,17 @@ export function Results({
                         {p.zone === null ? '– not given' : zoneText(p.zone)}
                       </span>
                     </td>
-                    <td className="home-number home-wide-only">
+                    <td className="number home-wide-only">
                       {p.hectares === null ? '– not given' : hectares(p.hectares)}
                     </td>
-                    <td className="home-number">
+                    <td className="number">
                       {isSold(p)
                         ? p.dollarsPerHectare === null
                           ? '– not given'
                           : dollars(Number(p.dollarsPerHectare))
                         : `– ${p.status === null ? 'no result' : named(p.status).toLowerCase()}`}
                     </td>
-                    <td className="home-number">
-                      {p.bonus === null ? '–' : dollars(Number(p.bonus))}
-                    </td>
+                    <td className="number">{p.bonus === null ? '–' : dollars(Number(p.bonus))}</td>
                   </tr>
                 ))}
               </tbody>

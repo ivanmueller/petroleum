@@ -55,7 +55,7 @@ function PartRow({
       {fold ? (
         <button
           type="button"
-          className="ib tree-fold"
+          className="ib ib-small tree-fold"
           aria-expanded={fold.open}
           aria-label={fold.open ? `Fold the ${lower}` : `Unfold the ${lower}`}
           onClick={fold.onFold}

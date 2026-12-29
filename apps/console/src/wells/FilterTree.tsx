@@ -238,7 +238,7 @@ function FilterRows({
         {foldable ? (
           <button
             type="button"
-            className="ib tree-fold"
+            className="ib ib-small tree-fold"
             aria-expanded={open}
             aria-label={open ? `Fold the choices of ${name}` : `Show the choices of ${name}`}
             onClick={onFold}
@@ -269,6 +269,7 @@ function FilterRows({
             },
             {
               name: 'Remove the filter',
+              danger: true,
               keepFocus: true,
               act: () => {
                 onFilters(removeFilter(filters, filter.kind));

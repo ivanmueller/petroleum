@@ -181,7 +181,7 @@ describe('the style sheet of the layers column (F-491)', () => {
     expect(css).toMatch(/\.switch\[aria-checked='true'\] \.knob \{\s*left: 14px;/);
   });
 
-  it('greys the eyes and the hide button only under the pointer, never as pressed or open, and sizes the hide button as the corner buttons (F-493)', () => {
+  it('greys the eyes and the hide button only under the pointer, never as pressed or open, at the shared sizes (F-493, F-551)', () => {
     expect(css).toMatch(
       /\.layer-row \.eye,\s*\.layer-row \.eye\[aria-pressed\],\s*\.side-toggle,\s*\.side-toggle\[aria-expanded\] \{\s*background: transparent;/,
     );
@@ -189,9 +189,9 @@ describe('the style sheet of the layers column (F-491)', () => {
       /\.layer-row \.eye:hover,\s*\.side-toggle:hover \{\s*background: var\(--tint\);/,
     );
     expect(css).not.toMatch(/\.eye\[aria-pressed='false'\] \{/);
-    expect(css).toMatch(/\.side-toggle \{\s*width: 36px;\s*height: 36px;/);
-    expect(css).toMatch(/\.corner-button \{\s*width: 36px;\s*height: 36px;/);
-    expect(css).toMatch(/\.column-foot \{[^}]*padding: 8px 12px 12px;/);
+    expect(css).toMatch(/\.side-toggle\[aria-expanded\] \{\s*color: var\(--text\);/);
+    expect(css).toMatch(/\.corner-button \{\s*width: 40px;\s*height: 40px;/);
+    expect(css).toMatch(/\.column-foot \{[^}]*padding: 8px 12px 16px;/);
     expect(css).toMatch(/\.map-corner \{[^}]*bottom: 12px;/);
   });
 
@@ -214,10 +214,10 @@ describe('the style sheet of the layers column (F-491)', () => {
   it('fills the column with its own glass token, and keeps the base map’s credit past it', () => {
     expect(css).toMatch(/\.layers-column \{[^}]*background: var\(--glass-column\);/);
     expect(css).toMatch(
-      /\.stage \.mapboxgl-ctrl-bottom-left \{\s*left: calc\(var\(--edge\) \+ 44px\);/,
+      /\.stage \.mapboxgl-ctrl-bottom-left \{\s*left: calc\(var\(--edge\) \+ 48px\);/,
     );
     expect(css).toMatch(
-      /\.work:not\(\.has-column\) \.stage \.mapboxgl-ctrl-bottom-left \{\s*left: calc\(var\(--edge\) \+ 88px\);/,
+      /\.work:not\(\.has-column\) \.stage \.mapboxgl-ctrl-bottom-left \{\s*left: calc\(var\(--edge\) \+ 96px\);/,
     );
   });
 });

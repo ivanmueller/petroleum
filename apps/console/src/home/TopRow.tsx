@@ -33,7 +33,7 @@ export function TopRow({
     <div className="home-top">
       <button
         type="button"
-        className="home-icon home-menu-button"
+        className="ib home-menu-button"
         aria-label="Menu"
         aria-expanded={menuOpen}
         onClick={onMenu}
@@ -41,7 +41,7 @@ export function TopRow({
         <Icon d={HOME_PATHS.menu} size={18} />
       </button>
       <form
-        className="home-search"
+        className="field home-search"
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
@@ -57,7 +57,7 @@ export function TopRow({
       </form>
       <button
         type="button"
-        className="home-icon"
+        className="ib"
         aria-label="Alerts"
         title="Alerts"
         onClick={() => {
@@ -67,11 +67,11 @@ export function TopRow({
         <Icon d={HOME_PATHS.alerts} size={18} />
       </button>
       <Dropdown
-        className="home-icon"
+        className="ib"
         label="Your account"
         title="Your account"
         group="Your account"
-        list="home-list home-list-right home-account"
+        list="menu menu-right home-account"
         button={<Icon d={HOME_PATHS.settings} size={18} />}
       >
         {() => (
@@ -93,7 +93,7 @@ export function TopRow({
                 </button>
               ))}
             </span>
-            <button type="button" className="home-button" onClick={onSignOut}>
+            <button type="button" className="button" onClick={onSignOut}>
               Sign out
             </button>
           </>
