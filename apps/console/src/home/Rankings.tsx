@@ -216,7 +216,6 @@ export function Rankings({
   onNotBuilt,
   whole,
   onWhole,
-  dates,
 }: {
   phase: 'loading' | 'failed' | 'ready';
   /** The parcels of the sale and the region in view, the most points first. */
@@ -236,8 +235,6 @@ export function Rankings({
   /** It fills the page, with every row. */
   whole: boolean;
   onWhole: (whole: boolean) => void;
-  /** The dates of its data. */
-  dates: ReactNode;
 }) {
   const [type, setType] = useState<string | null>(null);
   const [gathered, setGathered] = useState<Gathered | null>(null);
@@ -278,7 +275,7 @@ export function Rankings({
             Points set the order. They are not a value or a forecast.
           </Info>
           {whole && <span className="quiet">{count(found.length, 'parcel')}</span>}
-          {dates}
+          <span className="home-tag home-tag-review home-review">Under review</span>
           {corner}
         </div>
         <div className="home-tools">

@@ -565,6 +565,11 @@
   color: var(--menu-quiet);
 }
 
+/* The data's warning, said by the rankings while the menu, which says it, is not in sight. */
+.home-menu:not(.home-menu-closed) ~ .home-page .home-review {
+  display: none;
+}
+
 /* Closed to its icons. */
 
 .home-menu-closed {
@@ -818,6 +823,12 @@
 }
 .home-rankings {
   view-transition-name: home-table;
+}
+/* What only leaves is left to fade with the page, under what grows. */
+.home-page[data-growing='map'] .home-changed,
+.home-page[data-growing='map'] .home-rankings,
+.home-page[data-growing='changes'] .home-rankings {
+  view-transition-name: none;
 }
 ::view-transition-group(home-map),
 ::view-transition-group(home-changed),
@@ -1274,32 +1285,6 @@
   background: var(--line);
 }
 
-/* The dates of a table's data, at the end of its title's row. */
-
-.home-dates-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0 16px;
-}
-.home-rankings .home-head .home-dates-line {
-  flex: none;
-  margin-left: auto;
-  font-size: 12px;
-}
-.home-dates-line .home-info-text {
-  left: auto;
-  right: -8px;
-}
-/* The menu says it while it is open. */
-.home-menu:not(.home-menu-closed) ~ .home-page .home-dates-line .home-tag {
-  display: none;
-}
-.home-foot {
-  padding-top: 16px;
-}
-
 @media (max-width: 1100px) {
   .home-pair {
     grid-template-columns: minmax(0, 1fr);
@@ -1307,15 +1292,6 @@
   .home-page-changes .home-pair {
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
     gap: 16px;
-  }
-  .home-rankings .home-head {
-    flex-wrap: wrap;
-  }
-  .home-rankings .home-head .home-dates-line {
-    order: 1;
-    flex: 1 1 100%;
-    margin-left: 0;
-    justify-content: flex-start;
   }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
@@ -1441,8 +1417,7 @@
   .home-info {
     position: static;
   }
-  .home-info-text,
-  .home-dates-line .home-info-text {
+  .home-info-text {
     left: 0;
     right: 0;
     width: auto;
@@ -1471,7 +1446,7 @@
   .home-filter {
     border-radius: 24px;
   }
-  .home-menu:not(.home-menu-closed) ~ .home-page .home-dates-line .home-tag {
+  .home-menu:not(.home-menu-closed) ~ .home-page .home-review {
     display: inline-block;
   }
 }

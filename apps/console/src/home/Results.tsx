@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 import type { SaleParcel } from '../api/landSales';
 import { count, hectares, isSold, named, shortDay, type Sale } from './model';
 import { dollars } from './nearby';
@@ -16,7 +14,6 @@ export function Results({
   onOpen,
   whole,
   onWhole,
-  dates,
 }: {
   sale: Sale;
   /** Its parcels in the region in view. */
@@ -26,8 +23,6 @@ export function Results({
   /** It fills the page, with every row. */
   whole: boolean;
   onWhole: (whole: boolean) => void;
-  /** The dates of its data. */
-  dates: ReactNode;
 }) {
   const name = `Results of the ${shortDay(sale.day)} sale`;
   const rows = [...list].sort(
@@ -47,7 +42,7 @@ export function Results({
             <span className="quiet">
               {list.filter(isSold).length} of {count(list.length, 'parcel')} sold
             </span>
-            {dates}
+            <span className="home-tag home-tag-review home-review">Under review</span>
             {corner}
           </div>
           <div className="home-table home-table-results">

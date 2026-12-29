@@ -133,9 +133,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     info.focus();
     expect(await screen.findByRole('tooltip')).toBeVisible();
     await user.tab();
-    // The next one along is the data's.
-    expect(screen.queryByText(/^Points are the average/)).toBeNull();
-    expect(screen.getByRole('tooltip')).toHaveTextContent(/^The sales, their parcels/);
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('says beside What changed and the rankings when the lists are not complete', async () => {
@@ -525,11 +523,10 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     await user.click(menu.getByRole('button', { name: 'Collapse the menu' }));
     await user.click(menu.getByRole('button', { name: /^Data dates/ }));
     expect(menu.getByText('Newest sale')).toBeVisible();
-    await user.hover(screen.getByRole('button', { name: 'About the data' }));
-    expect(screen.getByRole('tooltip')).toHaveTextContent(/daily lists, which are preliminary/);
+    expect(menu.getByText(/preliminary daily lists/)).toBeVisible();
   });
 
-  it('Ctrl B folds the menu to its icons, but not while typing; the dates stay on the page', async () => {
+  it('Ctrl B folds the menu to its icons, but not while typing; the data stays marked', async () => {
     const { user } = await show();
     await user.click(screen.getByRole('searchbox'));
     await user.keyboard('{Control>}b{/Control}');
@@ -539,11 +536,9 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     });
     await user.keyboard('{Control>}b{/Control}');
     expect(screen.queryByRole('region', { name: 'Regions' })).toBeNull();
-    // The pages keep their names, and the data its dates.
+    // The pages keep their names, and the rankings say that the data is under review.
     expect(screen.getByRole('link', { name: 'Map' })).toBeVisible();
-    expect(document.querySelector('.home-dates-line')).toHaveTextContent(
-      /Jan\s1, 2027.*Under review/,
-    );
+    expect(table().getByText('Under review')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Open the menu' }));
     expect(screen.getByRole('region', { name: 'Regions' })).toBeVisible();
   });

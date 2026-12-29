@@ -8,7 +8,6 @@ import type { AskSites } from '../api/sites';
 import { mapToken } from '../map/baseMap';
 import type { MenuTheme } from '../styles/tokens';
 import { Changes } from './Changes';
-import { DatesLine } from './DataDates';
 import { HomeMenu } from './HomeMenu';
 import {
   ALL_SALES,
@@ -113,23 +112,28 @@ export function Home({
   const scrolled = useRef(0);
 
   /** The browser grows it from its place, or puts it back; at once where motion is unwanted. */
-  const fill = useCallback((next: Whole | null) => {
-    const change = () => {
-      const page = main.current?.closest('.page');
-      if (next !== null) scrolled.current = page?.scrollTop ?? 0;
-      flushSync(() => {
-        setWhole(next);
-        setMarked(null);
-      });
-      if (page) page.scrollTop = next !== null ? 0 : scrolled.current;
-    };
-    if (
-      'startViewTransition' in document &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      document.startViewTransition(change);
-    else change();
-  }, []);
+  const fill = useCallback(
+    (next: Whole | null) => {
+      const change = () => {
+        const page = main.current?.closest('.page');
+        if (next !== null) scrolled.current = page?.scrollTop ?? 0;
+        flushSync(() => {
+          setWhole(next);
+          setMarked(null);
+        });
+        if (page) page.scrollTop = next !== null ? 0 : scrolled.current;
+      };
+      // Only what moves is moved by the browser: a part that leaves would lie over it until it is done.
+      if (main.current) main.current.dataset.growing = next ?? whole ?? '';
+      if (
+        'startViewTransition' in document &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      )
+        document.startViewTransition(change);
+      else change();
+    },
+    [whole],
+  );
 
   useEffect(() => {
     if (note === null) return;
@@ -469,7 +473,6 @@ export function Home({
             onWhole={(all) => {
               fill(all ? 'table' : null);
             }}
-            dates={dates && <DatesLine dates={dates} lists={false} />}
           />
         )}
         {sale !== null && !held && (
@@ -492,13 +495,7 @@ export function Home({
             onWhole={(all) => {
               fill(all ? 'table' : null);
             }}
-            dates={dates && <DatesLine dates={dates} lists={true} />}
           />
-        )}
-        {dates && sale === null && (
-          <p className="home-foot">
-            <DatesLine dates={dates} lists />
-          </p>
         )}
       </main>
       <p className="home-note" role="status" hidden={note === null}>
