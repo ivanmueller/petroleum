@@ -13,7 +13,13 @@ export interface Dates {
  * Each source's own date (`AGENTS.md`, rule 4): the newest sale loaded and its load, and the lists. Under
  * review until the land section's audit is signed off (the contract, section 1).
  */
-export function DataDates({ lastSale, loadedAt, activity, sites }: Dates) {
+export function DataDates({
+  lastSale,
+  loadedAt,
+  activity,
+  sites,
+  review = true,
+}: Dates & { /** False where the tag stands beside it already. */ review?: boolean }) {
   return (
     <div className="home-dates">
       <dl>
@@ -26,7 +32,7 @@ export function DataDates({ lastSale, loadedAt, activity, sites }: Dates) {
         <dt>Oil, gas sites</dt>
         <dd>{sites === null ? '–' : fullDay(sites)}</dd>
       </dl>
-      <span className="home-tag home-tag-review">Under review</span>
+      {review && <span className="home-tag home-tag-review">Under review</span>}
     </div>
   );
 }

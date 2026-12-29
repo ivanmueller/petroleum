@@ -17,6 +17,11 @@ export const HOME_PATHS = {
   about:
     'M8 4c-1.5-1-3.5-1.2-5.5-1v9.5c2-.2 4 0 5.5 1 1.5-1 3.5-1.2 5.5-1V3c-2-.2-4 0-5.5 1Zm0 0v9.5',
   collapse: 'M2.5 3h11v10h-11zM6.5 3v10M11 6.5 9.5 8 11 9.5',
+  expand: 'M2.5 3h11v10h-11zM6.5 3v10M9.5 6.5 11 8 9.5 9.5',
+  folder: 'M2 12.5v-9h4l1.5 1.7H14v7.3z',
+  pin: 'M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14ZM8 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
+  save: 'M4 2.5h8v11L8 10.5l-4 3z',
+  find: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 .8v3M8 12.2v3M.8 8h3M12.2 8h3',
   menu: 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11',
   plus: 'M8 3.5v9M3.5 8h9',
   close: 'M4.5 4.5l7 7M11.5 4.5l-7 7',
@@ -47,3 +52,14 @@ export const CHANGE_KINDS = [
   },
   { kind: 'result', name: 'Sold', one: 'Parcel sold', icon: 'M3 8.5 6.5 12 13 4.5' },
 ] as const satisfies readonly { kind: ChangeKind; name: string; one: string; icon: string }[];
+
+/** A saved view's mark in the menu (F-546), on the tints of the kinds of change: its shape tells it too. */
+export const VIEW_KINDS = {
+  coming: {
+    name: 'a coming sale',
+    mark: 'rig',
+    icon: 'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11ZM8 5v3l2 1.5',
+  },
+  held: { name: 'the last sale held', mark: 'result', icon: 'M3 8.5 6.5 12 13 4.5' },
+  all: { name: 'every coming sale', mark: 'licence', icon: 'M3 4.5h10M3 8h10M3 11.5h10' },
+} as const;

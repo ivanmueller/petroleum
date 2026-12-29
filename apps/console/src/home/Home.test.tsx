@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,7 +67,7 @@ const card = (name: RegExp) => box('Coming land sales').getByRole('button', { na
 
 describe('the home page on the sale notices (F-540, F-541)', () => {
   it('opens on the next sale, what changed near the parcels, and its rankings, all dated', async () => {
-    await show();
+    const { user } = await show();
     const sales = box('Coming land sales').getAllByRole('button');
     expect(sales.map((x) => x.textContent)).toEqual([
       'Next sale in 9 days Jan\u00a013 · 7 parcels2 at 50+ points',
@@ -90,6 +90,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     // Counted once, over the map.
     expect(table().queryByText('7 parcels')).toBeNull();
     const menu = within(screen.getByRole('complementary', { name: 'Menu' }));
+    await user.click(menu.getByRole('button', { name: /^Data dates/ }));
     for (const day of [/^Jan\s27, 2027$/, /^Jan\s1, 2027$/, /^Jan\s3, 2027$/])
       expect(menu.getByText(day)).toBeVisible();
     expect(menu.getByText('Under review')).toBeVisible();
@@ -141,7 +142,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
 
   it('says so in an empty What changed too', async () => {
     const { user } = await show(answeringActivity(madeUpActivity({ truncated: true })));
-    await user.click(box('Regions').getByRole('button', { name: 'Plains' }));
+    await user.click(box('Regions').getByRole('button', { name: /^Plains/ }));
     const changed = box('What changed');
     expect(changed.getByText(/^Nothing in the list within 10 km/)).toBeVisible();
     expect(changed.getByText(/This list is not complete/)).toBeVisible();
@@ -231,7 +232,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(parcel.getByText('SAMPLE LAND LTD.')).toBeVisible();
     expect(parcel.getByText('C$300.25/ha')).toBeVisible();
     expect(parcel.getByText('C$76,864.00')).toBeVisible();
-    expect(box('Recent').getByRole('button', { name: 'X0021' })).toBeVisible();
+    expect(box('Recent').getByRole('button', { name: /^X0021/ })).toBeVisible();
     // A coming parcel brings its own sale back.
     await user.click(card(/^Next sale/));
     expect(rows()).toHaveLength(7);
@@ -262,7 +263,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
 
   it('a region narrows every section, from the menu or the filter, and lets go again', async () => {
     const { user } = await show();
-    await user.click(box('Regions').getByRole('button', { name: 'Plains' }));
+    await user.click(box('Regions').getByRole('button', { name: /^Plains/ }));
     expect([...rows()].sort()).toEqual(['X0002', 'X0006']);
     expect(box('What changed').getByText(/^Nothing within 10 km/)).toBeVisible();
     expect(box(/^Parcels in the/).getByText('2 parcels in Plains, 7 in all')).toBeVisible();
@@ -274,7 +275,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     await user.click(filter);
     await user.click(table().getByRole('button', { name: 'Foothills' }));
     expect(rows()).toEqual(['X0004']);
-    expect(box('Regions').getByRole('button', { name: 'Foothills' })).toHaveAttribute(
+    expect(box('Regions').getByRole('button', { name: /^Foothills/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -305,6 +306,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     );
     expect(table().getByRole('row', { name: /X0002/ })).toHaveTextContent('None');
     const menu = within(screen.getByRole('complementary', { name: 'Menu' }));
+    await user.click(menu.getByRole('button', { name: /^Data dates/ }));
     expect(menu.getByText(/^Dec\s2, 2026$/)).toBeVisible();
     await user.click(table().getByRole('button', { name: 'Edit columns' }));
     await user.click(table().getByRole('checkbox', { name: 'Producing nearby' }));
@@ -386,28 +388,35 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
   it('keeps the last opened, saves a view once and opens it again', async () => {
     const { user } = await show();
     const saved = box('Saved views');
-    expect(saved.getByText('None yet. The blue + saves this view.')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Save this view' }));
-    await user.click(screen.getByRole('button', { name: 'Save this view' }));
+    expect(saved.getByText('Keep a sale and region here to come back to.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Create' })).getByRole('button', {
+        name: 'Save this view',
+      }),
+    );
+    await user.click(saved.getByRole('button', { name: 'Save this view' }));
+    expect(screen.getByRole('status')).toHaveTextContent('This view is already saved.');
     expect(saved.getAllByRole('button', { name: /^Jan/ })).toHaveLength(1);
     await user.click(card(/^Jan\s27/));
     await user.click(table().getByRole('button', { name: 'X0009' }));
     await user.click(table().getByRole('button', { name: 'X0008' }));
     const recent = box('Recent');
-    expect(recent.getAllByRole('button', { name: /X000/ }).map((b) => b.textContent)).toEqual([
-      'X0008',
-      'X0009',
-    ]);
+    expect(
+      recent.getAllByRole('button', { name: /X000/ }).map((b) => b.textContent.slice(0, 5)),
+    ).toEqual(['X0008', 'X0009']);
     await user.click(saved.getByRole('button', { name: /^Jan\s13, all regions/ }));
     expect(card(/Jan\s13/)).toHaveAttribute('aria-pressed', 'true');
-    await user.click(saved.getByRole('button', { name: /^Remove/ }));
-    expect(saved.getByText(/^None yet/)).toBeVisible();
+    await user.click(saved.getByRole('button', { name: /^Actions for Jan/ }));
+    await user.click(saved.getByRole('button', { name: 'Remove' }));
+    expect(saved.getByText(/^Keep a sale/)).toBeVisible();
+    expect(saved.getByRole('button', { name: 'Saved views' })).toHaveFocus();
     // A parcel of another sale brings its sale with it.
-    await user.click(recent.getByRole('button', { name: 'X0008' }));
+    await user.click(recent.getByRole('button', { name: /^X0008/ }));
     expect(screen.getByRole('region', { name: 'Parcel X0008' })).toBeVisible();
     expect(card(/^Jan\s27/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(recent.getByRole('button', { name: 'Clear recent' }));
-    expect(recent.getByText('Nothing opened yet.')).toBeVisible();
+    expect(recent.getByText('Parcels you open show here.')).toBeVisible();
   });
 
   it('a failure of the sales says so and shows no parcel; Try again asks again', async () => {
@@ -454,6 +463,71 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(given?.aborted).toBe(true);
   });
 
+  it('a saved view goes into a folder, is dragged out, and stays when the folder goes', async () => {
+    const { user } = await show();
+    const saved = box('Saved views');
+    const create = async (what: string) => {
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+      await user.click(
+        within(screen.getByRole('group', { name: 'Create' })).getByRole('button', { name: what }),
+      );
+    };
+    await create('Save this view');
+    await create('New folder');
+    const name = saved.getByRole('textbox', { name: 'Folder name' });
+    expect(name).toHaveFocus();
+    await user.keyboard('January{Enter}');
+    const folder = saved.getByRole('button', { name: 'January' });
+    expect(saved.getByText('Drag a view here, or use its dots.')).toBeVisible();
+    await user.click(saved.getByRole('button', { name: /^Actions for Jan\s13/ }));
+    await user.click(saved.getByRole('button', { name: 'Move to January' }));
+    expect(saved.queryByText('Drag a view here, or use its dots.')).toBeNull();
+    // Folded, the folder hides it.
+    await user.click(folder);
+    expect(saved.queryByRole('button', { name: /^Jan\s13/ })).toBeNull();
+    await user.click(folder);
+    const row = () => saved.getByRole('button', { name: /^Jan\s13/ });
+    const inside = () => row().closest('.home-folder') !== null;
+    expect(inside()).toBe(true);
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
+    fireEvent.dragStart(row(), { dataTransfer });
+    const out = saved.getByText('Drop here to take it out');
+    fireEvent.dragOver(out, { dataTransfer });
+    fireEvent.drop(out, { dataTransfer });
+    expect(inside()).toBe(false);
+    expect(saved.queryByText('Drop here to take it out')).toBeNull();
+    fireEvent.dragStart(row(), { dataTransfer });
+    fireEvent.dragOver(folder, { dataTransfer });
+    fireEvent.drop(folder, { dataTransfer });
+    expect(inside()).toBe(true);
+    // Escape leaves the name as it was.
+    await user.click(saved.getByRole('button', { name: 'Actions for the folder January' }));
+    await user.click(saved.getByRole('button', { name: 'Rename' }));
+    await user.keyboard('Other{Escape}');
+    await user.click(saved.getByRole('button', { name: 'Actions for the folder January' }));
+    await user.click(saved.getByRole('button', { name: 'Remove, keep its views' }));
+    expect(inside()).toBe(false);
+    expect(saved.queryByRole('button', { name: 'January' })).toBeNull();
+  });
+
+  it('the menu’s parts fold; each region says how many coming parcels it has; the dates open', async () => {
+    const { user } = await show();
+    expect(box('Regions').getByRole('button', { name: /^Foothills/ })).toHaveTextContent(
+      'Foothills1 in the coming sales',
+    );
+    await user.click(box('Regions').getByRole('button', { name: 'Regions' }));
+    expect(box('Regions').queryByRole('button', { name: /^Foothills/ })).toBeNull();
+    const menu = within(screen.getByRole('complementary', { name: 'Menu' }));
+    expect(menu.getByText('Under review')).toBeVisible();
+    expect(menu.queryByText('Newest sale')).toBeNull();
+    // From the icons alone, the menu opens with them.
+    await user.click(menu.getByRole('button', { name: 'Collapse the menu' }));
+    await user.click(menu.getByRole('button', { name: /^Data dates/ }));
+    expect(menu.getByText('Newest sale')).toBeVisible();
+    await user.hover(screen.getByRole('button', { name: 'About the data' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/daily lists, which are preliminary/);
+  });
+
   it('Ctrl B folds the menu to its icons, but not while typing; the dates stay on the page', async () => {
     const { user } = await show();
     await user.click(screen.getByRole('searchbox'));
@@ -466,7 +540,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(screen.queryByRole('region', { name: 'Regions' })).toBeNull();
     // The pages keep their names, and the data its dates.
     expect(screen.getByRole('link', { name: 'Map' })).toBeVisible();
-    expect(document.querySelector('.home-foot-shown')).toHaveTextContent(/Jan\s27, 2027/);
+    expect(document.querySelector('.home-foot')).toHaveTextContent(/Jan\s27, 2027/);
     await user.click(screen.getByRole('button', { name: 'Open the menu' }));
     expect(screen.getByRole('region', { name: 'Regions' })).toBeVisible();
   });
