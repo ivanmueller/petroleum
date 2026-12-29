@@ -28,6 +28,9 @@ export interface SaleParcel {
   reversionZones: string | null;
   /** The price paid, exact to the cent, in Canadian dollars; null when it was not sold. */
   dollarsPerHectare: string | null;
+  /** What was paid in all, and by whom, as published; null when it was not sold. */
+  bonus: string | null;
+  buyers: string | null;
   /** A GeoJSON MultiPolygon's coordinates; `[]` from the dots. */
   shape: Ring[][];
   /** The middle of its box: from the dots only. */
@@ -91,11 +94,14 @@ function parseParcel(v: unknown): SaleParcel | null {
   const tractRights = v.tractRights ?? null;
   const centre = v.centre ?? null;
   const { dollarsPerHectare } = v;
+  const bonus = v.bonus ?? null;
+  const buyers = v.buyers ?? null;
   if (!isText(id) || !isDay(saleDate) || !isText(contractNo) || !isText(land)) return null;
   if (!isTextOrNull(contractType) || !isTextOrNull(region) || !isTextOrNull(zone)) return null;
   if (!isTextOrNull(status) || !isTextOrNull(restrictions) || !isTextOrNull(reversionZones))
     return null;
   if (!isDecimalOrNull(hectares) || !isDecimalOrNull(dollarsPerHectare)) return null;
+  if (!isDecimalOrNull(bonus) || !isTextOrNull(buyers)) return null;
   if (centre !== null && !isPoint(centre)) return null;
   if (typeof inexact !== 'boolean' || !isShape(shape)) return null;
   if (tractRights !== null && !(Array.isArray(tractRights) && tractRights.every(isText)))
@@ -115,6 +121,8 @@ function parseParcel(v: unknown): SaleParcel | null {
     restrictions,
     reversionZones,
     dollarsPerHectare,
+    bonus,
+    buyers,
     shape,
     centre,
   };

@@ -69,8 +69,6 @@ export const RAW = {
   blueText: '#1C4F94',
   goldTint: '#FCEBC5',
   goldText: '#7A4B00',
-  greyTint: '#EDEDED',
-  greyText: '#4A4A4A',
   // The Light base map as the map workspace's board draws it.
   mapLand: '#EEF0EA',
   mapGreen: '#DFE8D6',
@@ -194,11 +192,11 @@ export const WELL_STATUS_COLOURS: Record<St37StatusClass, string> = {
   licensed: RAW.wellLicensed,
 };
 
-/** The kinds of change on the home page: each a word on its tint, never the colour alone (F-541-2). */
+/** The kinds of change on the home page: each its own icon on its tint, never the colour alone (F-541-2, F-545). */
 export const CHANGE_TAGS = {
   licence: { ground: RAW.blueTint, text: RAW.blueText },
   rig: { ground: RAW.goldTint, text: RAW.goldText },
-  result: { ground: RAW.greyTint, text: RAW.greyText },
+  result: { ground: RAW.tagProducingGround, text: RAW.tagProducingText },
 } as const;
 
 /** Each status's tag in a panel or table (the board of the seven statuses): its word on a tint. */

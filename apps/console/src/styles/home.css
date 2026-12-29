@@ -155,18 +155,6 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.home-tag-licence {
-  background: var(--change-licence-tint);
-  color: var(--change-licence-text);
-}
-.home-tag-rig {
-  background: var(--change-rig-tint);
-  color: var(--change-rig-text);
-}
-.home-tag-result {
-  background: var(--change-result-tint);
-  color: var(--change-result-text);
-}
 .home-tag-review,
 .home-warning {
   background: var(--preliminary-tint);
@@ -522,23 +510,21 @@
   background: var(--link);
   color: var(--action-text);
 }
-.home-first {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 0 12px;
-}
-.home-first h1 {
-  flex: 1 1 auto;
+.home-sales {
+  position: relative;
+  padding-top: 16px;
 }
 .home-sale-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 8px;
 }
 .home-sale-cards button {
-  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 4px;
   background: var(--panel);
@@ -551,15 +537,57 @@
 .home-sale-cards button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px var(--link);
 }
-.home-sale-cards span {
-  display: block;
+.home-card-text {
+  flex: 1;
+  min-width: 0;
 }
-.home-sale-cards span:first-child {
+.home-card-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.home-card-title svg {
+  color: var(--link);
+}
+.home-card-text .quiet,
+.home-figure .quiet {
+  overflow: hidden;
   font-size: 12px;
   line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.home-sale-cards button[aria-pressed='true'] span:first-child {
-  color: var(--link);
+.home-card-text > .quiet {
+  display: block;
+}
+.home-card-title .quiet {
+  margin-left: 4px;
+}
+/* A card's small chart: grey, with what its figure is of in the darker grey. */
+.home-figure {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.home-columns {
+  display: flex;
+  height: 24px;
+}
+.home-columns > span {
+  display: flex;
+  align-items: flex-end;
+  width: 8px;
+  padding-left: 2px;
+}
+.home-columns > span > span {
+  width: 100%;
+  min-height: 1px;
+  border-radius: 1px 1px 0 0;
+  background: var(--line-strong);
+}
+.home-columns > .home-column-strong > span {
+  background: var(--bar);
 }
 
 /* The map, and beside it what changed or the parcel opened. */
@@ -593,11 +621,17 @@
   left: 12px;
   top: 12px;
   z-index: 2;
-  max-width: calc(100% - 48px);
+  max-width: calc(100% - 160px);
   padding: 8px 12px;
   border-radius: 4px;
   background: var(--panel);
   box-shadow: var(--control-shadow);
+}
+.home-map-open {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 2;
 }
 .home-map-card .quiet {
   font-size: 12px;
@@ -665,44 +699,37 @@
 .home-page-map .home-facts {
   max-height: 100%;
 }
-/* What changed: a band for each kind, its lines in two columns. */
-.home .home-group h3,
-.home-table .home-band th {
-  height: 32px;
-  box-sizing: border-box;
-  padding: 4px 8px;
-  border: 0;
-  background: var(--ground);
-  color: inherit;
-  font-size: 12px;
-  line-height: 24px;
-  font-weight: 600;
-}
-.home .home-group h3 {
-  margin: 0;
-  border-radius: 4px;
-}
-.home-group h3 .quiet,
-.home-band .quiet {
-  margin-left: 4px;
-  font-weight: 400;
-}
-.home-group ul {
+/* What changed: a row each, the marks joined by a line down the side. */
+.home-changes {
   list-style: none;
 }
+.home-changes li,
+.home-table-changes tbody th {
+  position: relative;
+}
+.home-changes li:not(:last-child)::after,
+.home-table-changes tbody tr:not(:last-child) th::after {
+  content: '';
+  position: absolute;
+  left: 17px;
+  top: calc(50% + 12px);
+  width: 2px;
+  height: calc(100% - 24px);
+  border-radius: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
 .home-change {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  padding: 8px;
+  height: 36px;
+  padding: 0 8px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-radius: 4px;
   background: transparent;
   text-align: left;
-}
-.home-group:not(:last-of-type) li:last-child .home-change {
-  border-bottom: 0;
 }
 .home-change:hover {
   background: var(--hover);
@@ -710,17 +737,52 @@
 .home-change:focus-visible {
   outline-offset: -2px;
 }
-.home-change > span {
+.home-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.home-mark-licence {
+  background: var(--change-licence-tint);
+  color: var(--change-licence-text);
+}
+.home-mark-rig {
+  background: var(--change-rig-tint);
+  color: var(--change-rig-text);
+}
+.home-mark-result {
+  background: var(--change-result-tint);
+  color: var(--change-result-text);
+}
+.home-change-text {
+  flex: 1;
+}
+.home-change-text,
+.home-change-name > :last-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.home-change > :nth-child(even) {
+.home-change-text .quiet {
+  margin-left: 4px;
+}
+.home-change-near,
+.home-change-day {
+  flex: none;
+  font-size: 12px;
+}
+.home-change-day {
+  width: 40px;
   text-align: right;
 }
-.home-change .quiet {
-  font-size: 12px;
-  line-height: 18px;
+.home-change-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 .home-more {
   margin-top: 8px;
@@ -1064,6 +1126,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The line between two marks runs over the row's edge. */
+.home-table-changes tbody tr > th {
+  overflow: visible;
+}
 .home-table-changes td > button {
   height: 24px;
 }
@@ -1071,13 +1137,20 @@
   width: 17%;
 }
 .home-table-changes [data-column='detail'] {
-  width: 26%;
+  width: 22%;
 }
 .home-table-changes [data-column='near'],
 .home-table-changes [data-column='day'] {
   width: 10%;
 }
 .home-table-changes [data-column='away'] {
+  width: 12%;
+}
+.home-table-results thead [data-column='buyer'] {
+  width: 20%;
+}
+.home-table-results thead [data-column='size'],
+.home-table-results thead [data-column='paid'] {
   width: 12%;
 }
 /* The grey bar of the approved boards: a rank is not coloured. */
@@ -1287,8 +1360,12 @@
     padding: 0 16px 16px;
   }
   .home-table-changes tbody th,
-  .home-table-changes td {
+  .home-table-changes td,
+  .home-change-name > :last-child {
     white-space: normal;
+  }
+  .home-change {
+    height: 44px;
   }
   .home-tabs {
     gap: 16px;

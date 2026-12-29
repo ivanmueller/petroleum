@@ -14,6 +14,7 @@ import {
   answeringSites,
   madeUpActivity,
   madeUpLandSales,
+  madeUpLastSale,
   madeUpParcel,
   JAN_13,
 } from '../test/landSales';
@@ -69,24 +70,20 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     await show();
     const sales = box('Coming land sales').getAllByRole('button');
     expect(sales.map((x) => x.textContent)).toEqual([
-      'All sales9 parcels',
-      'Jan\u00a013, 20279 days left',
-      'Jan\u00a027, 202723 days left',
+      'Next sale in 9 days Jan\u00a013 · 7 parcels2 at 50+ points',
+      'Jan\u00a027, 2027 in 23 days 2 parcels0 at 50+ points',
+      'All sales 2 sales · 9 parcelsto Jan\u00a027',
     ]);
-    expect(sales[1]).toHaveAttribute('aria-pressed', 'true');
-    expect(box(/^Parcels in the Jan\s13 sale/).getByText('7 parcels')).toBeVisible();
+    expect(sales[0]).toHaveAttribute('aria-pressed', 'true');
+    // No parcel is chosen for the person.
+    expect(table().queryByRole('button', { pressed: true })).toBeNull();
     const changed = box('What changed');
     expect(changed.getByText(/^Since Dec\s5/)).toBeVisible();
-    expect(changed.getAllByRole('heading', { level: 3 }).map((x) => x.textContent)).toEqual([
-      'Rigs working 1',
-      'New licences 2',
-      'Sold 1',
-    ]);
     expect(changed.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Sample EnergyX00051 rig on 1 well, Jan\u00a032 km',
-      'Sample EnergyX00051 well, Jan\u00a022 km',
-      'Northfield DemoX00051 well, Dec\u00a0102 km',
-      'Parcel Y0101X0005C$600.00/ha, Dec\u00a030< 1 km',
+      'Rig working: Sample Energy 1 rig on 1 wellX0005Jan\u00a03',
+      'New licence: Sample Energy 1 licenceX0005Jan\u00a02',
+      'Parcel sold: Parcel Y0101 sold, C$600.00/haX0005Dec\u00a030',
+      'New licence: Northfield Demo 1 licenceX0005Dec\u00a010',
     ]);
     expect(rows()).toHaveLength(7);
     expect(rows()[0]).toBe('X0005');
@@ -103,7 +100,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     const { user } = await show();
     await user.click(card(/All sales/));
     expect(rows()).toHaveLength(9);
-    expect(box('Parcels in the coming sales').getByText('9 parcels')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Parcels in the coming sales' })).toBeVisible();
     // A parcel opened from there leaves every sale on show.
     await user.click(table().getByRole('button', { name: 'X0008' }));
     expect(screen.getByRole('region', { name: 'Parcel X0008' })).toBeVisible();
@@ -167,16 +164,20 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
   });
 
-  it('all changes stand in one table over the page, by kind; a parcel there opens and shuts it', async () => {
+  it('all changes stand in one table over the page, the newest first; a parcel there opens and shuts it', async () => {
     const { user } = await show();
     await user.click(screen.getByRole('button', { name: 'View all changes' }));
     const sheet = within(screen.getByRole('dialog', { name: 'All changes' }));
     const names = () => sheet.getAllByRole('rowheader').map((x) => x.textContent);
-    const all = ['Sample Energy', 'Sample Energy', 'Northfield Demo', 'Parcel Y0101'];
-    expect(names().filter((n) => all.includes(n))).toEqual(all);
+    expect(names()).toEqual([
+      'Rig working: Sample Energy',
+      'New licence: Sample Energy',
+      'Parcel sold: Parcel Y0101',
+      'New licence: Northfield Demo',
+    ]);
     expect(sheet.getByText('Placeholder Drilling 900')).toBeVisible();
-    await user.click(sheet.getByRole('button', { name: 'New licences 2' }));
-    expect(names()).toEqual(['New licences 2', 'Sample Energy', 'Northfield Demo']);
+    await user.click(sheet.getByRole('button', { name: 'Licences 2' }));
+    expect(names()).toEqual(['New licence: Sample Energy', 'New licence: Northfield Demo']);
     await user.click(
       sheet.getByRole('button', { name: 'Open parcel X0005, near Northfield Demo' }),
     );
@@ -202,6 +203,47 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     await user.click(screen.getByRole('button', { name: 'Fill the page with the map' }));
     await user.keyboard('{Escape}');
     expect(whole()).toBe(false);
+  });
+
+  it('the last sale opens its results, the dearest first, those not sold last', async () => {
+    const parcels = [...madeUpLandSales().parcels, ...madeUpLastSale()];
+    const { user } = start(answering(madeUpLandSales({ parcels })));
+    await screen.findAllByRole('rowheader');
+    const last = card(/^Last sale/);
+    expect(last).toHaveTextContent(/Dec\s30 · 2 sold/);
+    await user.click(last);
+    expect(screen.queryByRole('region', { name: 'Rankings' })).toBeNull();
+    const results = box(/^Results of the Dec\s30 sale/);
+    expect(results.getByText('2 of 3 parcels sold')).toBeVisible();
+    expect(
+      results
+        .getAllByRole('row')
+        .map((x) => x.textContent)
+        .slice(1),
+    ).toEqual([
+      expect.stringMatching(/^X0022Placeholder Land.*900\.0057,600\.00$/),
+      expect.stringMatching(/^X0021Sample Land.*300\.2576,864\.00$/),
+      expect.stringMatching(/^X0023–.*– no offers–$/),
+    ]);
+    expect(box(/^Parcels in the Dec\s30 sale/).getByText('2 sold, in blue')).toBeVisible();
+    await user.click(results.getByRole('button', { name: 'X0021' }));
+    const parcel = box('Parcel X0021');
+    expect(parcel.getByText('SAMPLE LAND LTD.')).toBeVisible();
+    expect(parcel.getByText('C$300.25/ha')).toBeVisible();
+    expect(parcel.getByText('C$76,864.00')).toBeVisible();
+    // A coming parcel brings its own sale back.
+    await user.click(card(/^Next sale/));
+    expect(rows()).toHaveLength(7);
+  });
+
+  it('filters by what is produced nearby, and offers only what some parcel has', async () => {
+    const { user } = await show();
+    await user.click(table().getByRole('button', { name: 'Filter by producing' }));
+    expect(table().queryByRole('button', { name: 'Bitumen' })).toBeNull();
+    await user.click(table().getByRole('button', { name: 'Gas' }));
+    expect(rows()).toEqual(['X0005']);
+    await user.click(table().getByRole('button', { name: 'Remove the filter Producing: Gas' }));
+    expect(rows()).toHaveLength(7);
   });
 
   it('ranks nothing when a measure could not be loaded, and Try again asks again', async () => {
@@ -347,7 +389,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     await user.click(screen.getByRole('button', { name: 'Save this view' }));
     await user.click(screen.getByRole('button', { name: 'Save this view' }));
     expect(saved.getAllByRole('button', { name: /^Jan/ })).toHaveLength(1);
-    await user.click(card(/Jan\s27/));
+    await user.click(card(/^Jan\s27/));
     await user.click(table().getByRole('button', { name: 'X0009' }));
     await user.click(table().getByRole('button', { name: 'X0008' }));
     const recent = box('Recent');
@@ -362,7 +404,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     // A parcel of another sale brings its sale with it.
     await user.click(recent.getByRole('button', { name: 'X0008' }));
     expect(screen.getByRole('region', { name: 'Parcel X0008' })).toBeVisible();
-    expect(card(/Jan\s27/)).toHaveAttribute('aria-pressed', 'true');
+    expect(card(/^Jan\s27/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(recent.getByRole('button', { name: 'Clear recent' }));
     expect(recent.getByText('Nothing opened yet.')).toBeVisible();
   });

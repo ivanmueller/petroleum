@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Icon } from '../frame/icons';
 import { Dropdown } from './Dropdown';
@@ -15,11 +15,11 @@ import {
 } from './nearby';
 import { Info } from './Info';
 import { areaText, zoneText } from './names';
-import { Sheet } from './Sheet';
+import { Rising, TOP } from './Rising';
 import { CutWarning, Waiting } from './sections';
 
-/** How many parcels the table shows until all are asked for. */
-export const TOP = 10;
+const GATHERED = ['oil', 'gas', 'bitumen'] as const;
+type Gathered = (typeof GATHERED)[number];
 
 type ColumnKey = 'producing' | 'area' | 'zone' | 'price' | 'sold' | 'licences' | 'sale';
 
@@ -35,9 +35,9 @@ interface Column {
 /** What the active sites near a parcel gather, in words, the most sites first: "Oil, gas". */
 function Sites({ producing }: { producing: Producing | null }) {
   if (!producing) return '– not known';
-  const found = (['oil', 'gas', 'bitumen'] as const)
-    .filter((k) => producing[k] > 0)
-    .sort((a, b) => producing[b] - producing[a]);
+  const found = GATHERED.filter((k) => producing[k] > 0).sort(
+    (a, b) => producing[b] - producing[a],
+  );
   if (found.length === 0) return 'None';
   const words = found.join(', ');
   const sites = found.map((k) => count(producing[k], `active ${k} site`)).join(', ');
@@ -234,11 +234,8 @@ export function Rankings({
   /** The page's passing word, which the sheet would hide. */
   note: string | null;
 }) {
-  /** All of them, on a sheet over the page. */
-  const [all, setAll] = useState(false);
-  const section = useRef<HTMLElement>(null);
-  const [from, setFrom] = useState<CSSProperties>();
   const [type, setType] = useState<string | null>(null);
+  const [gathered, setGathered] = useState<Gathered | null>(null);
   const [sort, setSort] = useState<{ by: SortKey; up: boolean }>({ by: 'points', up: false });
   const [off, setOff] = useState<readonly ColumnKey[]>([]);
 
@@ -247,243 +244,230 @@ export function Rankings({
   // A type the list no longer holds stays set and said, so an empty table explains itself.
   if (type !== null && !types.includes(type)) types.push(type);
   const found = sortRanked(
-    type === null ? list : list.filter((r) => typeOf(r) === type),
+    list.filter(
+      (r) =>
+        (type === null || typeOf(r) === type) &&
+        (gathered === null || (r.producing?.[gathered] ?? 0) > 0),
+    ),
     sort.by,
     sort.up,
   );
+  // One no parcel in view has is left out, unless it is the one set.
+  const near = GATHERED.filter(
+    (k) => k === gathered || list.some((r) => (r.producing?.[k] ?? 0) > 0),
+  );
   const columns = COLUMNS.filter((c) => !off.includes(c.key));
 
-  const shut = () => {
-    setAll(false);
-  };
-  /** It rises from where the table stands, or from half way up when that is nearly at the top. */
-  const rise = () => {
-    const at = section.current?.getBoundingClientRect();
-    const left = section.current?.closest('main')?.getBoundingClientRect().left ?? 0;
-    const start = Math.max(at?.top ?? 0, window.innerHeight / 2);
-    setFrom({
-      '--sheet-left': `${String(left)}px`,
-      '--sheet-from': `${String(start)}px`,
-    } as CSSProperties);
-    setAll(true);
-  };
-  const leaveTo = (go: (id: string) => void, id: string) => {
-    shut();
-    go(id);
-  };
-
   /** The table with its title and tools: its best on the page, the whole of it on the sheet. */
-  const table = (whole: boolean) => (
-    <>
-      <div className="home-head">
-        <h2 className="home-title">Rankings</h2>
-        <Info label="What the points mean">
-          Points are the average share of the other coming parcels this one beats on three measures,
-          counted equally: the middle price paid nearby, how many parcels sold nearby (both over the
-          last {PAST_YEARS} years), and the well licences issued nearby in the last 30 days. Nearby
-          is within {NEAR_KM} km, whatever the depth of the rights. With no sale nearby, the price
-          is left out of the average. What is produced nearby earns no points. Points set the order.
-          They are not a value or a forecast.
-        </Info>
-        {whole && <span className="quiet">{count(found.length, 'parcel')}</span>}
-      </div>
-      <div className="home-tools">
-        <div className="home-filters">
-          <Filter
-            name="Region"
-            value={region}
-            options={regions.map((r) => ({ value: r, name: regionName(r) }))}
-            onChoose={onRegion}
-          />
-          <Filter
-            name="Type"
-            value={type}
-            options={types.map((t) => ({ value: t, name: typeName(t) }))}
-            onChoose={setType}
-          />
+  const table = (whole: boolean, shut: () => void) => {
+    const leaveTo = (go: (id: string) => void, id: string) => {
+      shut();
+      go(id);
+    };
+    return (
+      <>
+        <div className="home-head">
+          <h2 className="home-title">Rankings</h2>
+          <Info label="What the points mean">
+            Points are the average share of the other coming parcels this one beats on three
+            measures, counted equally: the middle price paid nearby, how many parcels sold nearby
+            (both over the last {PAST_YEARS} years), and the well licences issued nearby in the last
+            30 days. Nearby is within {NEAR_KM} km, whatever the depth of the rights. With no sale
+            nearby, the price is left out of the average. What is produced nearby earns no points.
+            Points set the order. They are not a value or a forecast.
+          </Info>
+          {whole && <span className="quiet">{count(found.length, 'parcel')}</span>}
         </div>
-        <button
-          type="button"
-          className="home-button home-button-small home-wide-only"
-          onClick={() => {
-            onNotBuilt('Export is not built yet.');
-          }}
-        >
-          <Icon d={HOME_PATHS.export} size={14} />
-          Export
-        </button>
-        <span className="home-wide-only">
-          <Dropdown
-            className="home-button home-button-small"
-            group="Columns"
-            list="home-list home-list-right"
-            button={
-              <>
-                <Icon d={HOME_PATHS.settings} size={14} />
-                Edit columns
-              </>
-            }
-          >
-            {() =>
-              COLUMNS.map((c) => (
-                <label key={c.key}>
-                  <input
-                    type="checkbox"
-                    checked={!off.includes(c.key)}
-                    onChange={(event) => {
-                      setOff(
-                        event.target.checked ? off.filter((k) => k !== c.key) : [...off, c.key],
-                      );
-                    }}
-                  />
-                  {c.name}
-                </label>
-              ))
-            }
-          </Dropdown>
-        </span>
-      </div>
-      {phase !== 'ready' ? (
-        <Waiting phase={phase} onRetry={onRetry} />
-      ) : (
-        <>
-          {cut && <CutWarning />}
-          <div className="home-table">
-            <table>
-              <thead>
-                <tr>
-                  <SortHead name="Points" by="points" sort={sort} onSort={setSort} />
-                  <th scope="col" data-column="parcel">
-                    Parcel
-                  </th>
-                  {columns.map((c) =>
-                    c.sort ? (
-                      <SortHead
-                        key={c.key}
-                        name={c.name}
-                        by={c.sort}
-                        className={classOf(c)}
-                        sort={sort}
-                        onSort={setSort}
-                      />
-                    ) : (
-                      <th key={c.key} scope="col" className={classOf(c)} data-column={c.key}>
-                        {c.name}
-                      </th>
-                    ),
-                  )}
-                  <th scope="col" data-column="actions">
-                    <span className="home-hidden">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {(whole ? found : found.slice(0, TOP)).map((ranked) => {
-                  const { id, contractNo } = ranked.parcel;
-                  return (
-                    <tr key={id} className={id === picked ? 'home-picked' : undefined}>
-                      <td className="home-strong">
-                        <span className="home-points">
-                          <span>{ranked.points}</span>
-                          <span className="home-bar home-wide-only" aria-hidden="true">
-                            <span style={{ width: `${String(ranked.points)}%` }} />
-                          </span>
-                        </span>
-                      </td>
-                      <th scope="row">
-                        <button
-                          type="button"
-                          aria-pressed={id === picked}
-                          onClick={() => {
-                            leaveTo(onOpen, id);
-                          }}
-                        >
-                          {contractNo}
-                        </button>
-                      </th>
-                      {columns.map((c) => (
-                        <td key={c.key} className={classOf(c)}>
-                          {c.cell(ranked)}
-                        </td>
-                      ))}
-                      <td className="home-actions">
-                        <Dropdown
-                          className="home-dots"
-                          label={`Actions for ${contractNo}`}
-                          title="Actions"
-                          group={`Actions for ${contractNo}`}
-                          list="home-list home-list-right"
-                          button={<Icon d={HOME_PATHS.more} fill />}
-                        >
-                          {(close) => (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  close();
-                                  leaveTo(onShow, id);
-                                }}
-                              >
-                                Show on the map
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  close();
-                                  onNotBuilt('My list is not built yet.');
-                                }}
-                              >
-                                Save to My list
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  close();
-                                  leaveTo(onOpen, id);
-                                }}
-                              >
-                                Open the parcel
-                              </button>
-                            </>
-                          )}
-                        </Dropdown>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div className="home-tools">
+          <div className="home-filters">
+            <Filter
+              name="Region"
+              value={region}
+              options={regions.map((r) => ({ value: r, name: regionName(r) }))}
+              onChoose={onRegion}
+            />
+            <Filter
+              name="Type"
+              value={type}
+              options={types.map((t) => ({ value: t, name: typeName(t) }))}
+              onChoose={setType}
+            />
+            <Filter
+              name="Producing"
+              value={gathered}
+              options={near.map((k) => ({ value: k, name: named(k) }))}
+              onChoose={(k) => {
+                setGathered(GATHERED.find((g) => g === k) ?? null);
+              }}
+            />
           </div>
-          {found.length === 0 && <p className="home-empty">No coming parcel matches.</p>}
-        </>
-      )}
-    </>
-  );
+          <button
+            type="button"
+            className="home-button home-button-small home-wide-only"
+            onClick={() => {
+              onNotBuilt('Export is not built yet.');
+            }}
+          >
+            <Icon d={HOME_PATHS.export} size={14} />
+            Export
+          </button>
+          <span className="home-wide-only">
+            <Dropdown
+              className="home-button home-button-small"
+              group="Columns"
+              list="home-list home-list-right"
+              button={
+                <>
+                  <Icon d={HOME_PATHS.settings} size={14} />
+                  Edit columns
+                </>
+              }
+            >
+              {() =>
+                COLUMNS.map((c) => (
+                  <label key={c.key}>
+                    <input
+                      type="checkbox"
+                      checked={!off.includes(c.key)}
+                      onChange={(event) => {
+                        setOff(
+                          event.target.checked ? off.filter((k) => k !== c.key) : [...off, c.key],
+                        );
+                      }}
+                    />
+                    {c.name}
+                  </label>
+                ))
+              }
+            </Dropdown>
+          </span>
+        </div>
+        {phase !== 'ready' ? (
+          <Waiting phase={phase} onRetry={onRetry} />
+        ) : (
+          <>
+            {cut && <CutWarning />}
+            <div className="home-table">
+              <table>
+                <thead>
+                  <tr>
+                    <SortHead name="Points" by="points" sort={sort} onSort={setSort} />
+                    <th scope="col" data-column="parcel">
+                      Parcel
+                    </th>
+                    {columns.map((c) =>
+                      c.sort ? (
+                        <SortHead
+                          key={c.key}
+                          name={c.name}
+                          by={c.sort}
+                          className={classOf(c)}
+                          sort={sort}
+                          onSort={setSort}
+                        />
+                      ) : (
+                        <th key={c.key} scope="col" className={classOf(c)} data-column={c.key}>
+                          {c.name}
+                        </th>
+                      ),
+                    )}
+                    <th scope="col" data-column="actions">
+                      <span className="home-hidden">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(whole ? found : found.slice(0, TOP)).map((ranked) => {
+                    const { id, contractNo } = ranked.parcel;
+                    return (
+                      <tr key={id} className={id === picked ? 'home-picked' : undefined}>
+                        <td className="home-strong">
+                          <span className="home-points">
+                            <span>{ranked.points}</span>
+                            <span className="home-bar home-wide-only" aria-hidden="true">
+                              <span style={{ width: `${String(ranked.points)}%` }} />
+                            </span>
+                          </span>
+                        </td>
+                        <th scope="row">
+                          <button
+                            type="button"
+                            aria-pressed={id === picked}
+                            onClick={() => {
+                              leaveTo(onOpen, id);
+                            }}
+                          >
+                            {contractNo}
+                          </button>
+                        </th>
+                        {columns.map((c) => (
+                          <td key={c.key} className={classOf(c)}>
+                            {c.cell(ranked)}
+                          </td>
+                        ))}
+                        <td className="home-actions">
+                          <Dropdown
+                            className="home-dots"
+                            label={`Actions for ${contractNo}`}
+                            title="Actions"
+                            group={`Actions for ${contractNo}`}
+                            list="home-list home-list-right"
+                            button={<Icon d={HOME_PATHS.more} fill />}
+                          >
+                            {(close) => (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    close();
+                                    leaveTo(onShow, id);
+                                  }}
+                                >
+                                  Show on the map
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    close();
+                                    onNotBuilt('My list is not built yet.');
+                                  }}
+                                >
+                                  Save to My list
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    close();
+                                    leaveTo(onOpen, id);
+                                  }}
+                                >
+                                  Open the parcel
+                                </button>
+                              </>
+                            )}
+                          </Dropdown>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {found.length === 0 && <p className="home-empty">No coming parcel matches.</p>}
+          </>
+        )}
+      </>
+    );
+  };
 
   return (
-    <section ref={section} className="home-rankings" aria-label="Rankings">
-      {table(false)}
-      {phase === 'ready' && found.length > TOP && (
-        <button type="button" className="home-link home-more" aria-haspopup="dialog" onClick={rise}>
-          View all rankings
-        </button>
-      )}
-      <Sheet
-        open={all && phase === 'ready'}
-        side="foot"
-        label="All rankings"
-        style={from}
-        onClose={shut}
-      >
-        <button type="button" className="home-sheet-tab" onClick={shut}>
-          <span className="home-hidden">Back to the page</span>
-          <Icon d={HOME_PATHS.down} />
-        </button>
-        <div className="home-sheet-body">{table(true)}</div>
-        <p className="home-note" role="status" hidden={note === null}>
-          {note}
-        </p>
-      </Sheet>
-    </section>
+    <Rising
+      name="Rankings"
+      all="All rankings"
+      more={phase === 'ready' && found.length > TOP ? 'View all rankings' : null}
+      note={note}
+    >
+      {table}
+    </Rising>
   );
 }

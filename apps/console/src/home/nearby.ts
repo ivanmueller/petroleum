@@ -5,7 +5,7 @@
 import type { Activity } from '../api/activity';
 import type { SaleParcel } from '../api/landSales';
 import type { Sites } from '../api/sites';
-import { boundsOf, count, hectares, type Day } from './model';
+import { boundsOf, count, hectares, isSold, type Day } from './model';
 import { companyName, zoneName } from './names';
 
 export const NEAR_KM = 10;
@@ -83,8 +83,19 @@ export interface Ranked {
 }
 
 /** The parcels sold, of the past sales' parcels. */
-export const soldOnly = (past: readonly SaleParcel[]) =>
-  past.filter((p) => p.status === 'ACCEPTED');
+export const soldOnly = (past: readonly SaleParcel[]) => past.filter(isSold);
+
+/** The middle price paid a hectare at each of the last sales that sold any, the oldest first. */
+export function middlePrices(past: readonly SaleParcel[], many: number) {
+  const byDay = new Map<Day, number[]>();
+  for (const p of soldOnly(past))
+    if (p.dollarsPerHectare !== null)
+      byDay.set(p.saleDate, [...(byDay.get(p.saleDate) ?? []), Number(p.dollarsPerHectare)]);
+  return [...byDay]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-many)
+    .map(([day, prices]) => ({ day, price: median(prices) ?? 0 }));
+}
 
 export function nearbyOf(
   parcel: SaleParcel,
@@ -276,7 +287,7 @@ export function changesNear(
       middleOf(s),
       s.id,
       s.hectares === null ? '' : `${hectares(s.hectares)} ha`,
-      s.dollarsPerHectare === null ? 'Price not given' : perHectare(Number(s.dollarsPerHectare)),
+      s.dollarsPerHectare === null ? 'price not given' : perHectare(Number(s.dollarsPerHectare)),
     );
   return [...lines.values()]
     .map(({ wells, more, price, ...line }) => {
@@ -285,11 +296,11 @@ export function changesNear(
         ...line,
         what:
           line.kind === 'result'
-            ? price
+            ? `sold, ${price}`
             : // One rig moves from well to well: the rigs are counted, not their moves.
               line.kind === 'rig'
               ? `${count(more.size, 'rig')} on ${drilled}`
-              : drilled,
+              : count(wells.size, 'licence'),
         detail: [...more].join(', '),
       };
     })

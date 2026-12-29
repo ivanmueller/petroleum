@@ -13,6 +13,7 @@ import {
   kilometres,
   median,
   middleOf,
+  middlePrices,
   perHectare,
   producingNear,
   rankParcels,
@@ -33,6 +34,17 @@ describe('what lies near a parcel', () => {
     expect(median([900, 100, 200])).toBe(200);
     expect(median([600, 200])).toBe(400);
     expect(median([])).toBeNull();
+  });
+
+  it('the middle price of each of the last sales that sold any, the oldest first', () => {
+    const past = madeUpPast();
+    const [first] = past;
+    if (!first) throw new Error('no past parcel');
+    const more = [...past, { ...first, id: '9', dollarsPerHectare: '100.50' }];
+    expect(middlePrices(more, 2)).toEqual([
+      { day: '2024-05-01', price: 200 },
+      { day: '2026-12-30', price: 350.25 },
+    ]);
   });
 
   it('a price keeps its cents, and half a cent where the middle falls on one', () => {
@@ -102,9 +114,9 @@ describe('the points', () => {
       '2027-01-01',
     ).map((c) => [c.kind, c.name, c.what, c.detail, c.day]);
     expect(lines).toEqual([
-      ['licence', 'Sample Energy', '2 wells', 'Demo, Lower Sample', '2027-01-04'],
+      ['licence', 'Sample Energy', '2 licences', 'Demo, Lower Sample', '2027-01-04'],
       ['rig', 'Sample Energy', '1 rig on 3 wells', 'Placeholder Drilling 900', '2027-01-03'],
-      ['licence', 'Northfield Demo', '1 well', 'Demo', '2027-01-02'],
+      ['licence', 'Northfield Demo', '1 licence', 'Demo', '2027-01-02'],
     ]);
   });
 });

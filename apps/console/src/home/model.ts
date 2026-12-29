@@ -19,8 +19,10 @@ export interface Sale {
 
 /** Every coming sale at once, where one sale's day would stand. */
 export const ALL_SALES = 'all';
+/** The last sale held, where a coming sale's day would stand. */
+export const LAST_SALE = 'last';
 
-/** A saved view: a sale (or ALL_SALES), and one region or all of them (null). */
+/** A saved view: a sale (or ALL_SALES, or LAST_SALE), and one region or all of them (null). */
 export interface View {
   sale: Day;
   region: Region | null;
@@ -47,6 +49,21 @@ export function comingSales(answer: LandSales, today: Day): Sale[] {
       parcels: largestFirst(parcels),
       notice: answer.notices.get(day) ?? null,
     }));
+}
+
+export const isSold = (parcel: SaleParcel) => parcel.status === 'ACCEPTED';
+
+/** The newest sale with results, up to `today`; null when the answer holds none. */
+export function lastSale(answer: LandSales, today: Day): Sale | null {
+  const held = answer.parcels.filter((p) => p.saleDate <= today && p.status !== null);
+  const day = held.reduce((newest, p) => (p.saleDate > newest ? p.saleDate : newest), '');
+  return day === ''
+    ? null
+    : {
+        day,
+        parcels: largestFirst(answer.parcels.filter((p) => p.saleDate === day)),
+        notice: answer.notices.get(day) ?? null,
+      };
 }
 
 /** Every region of these sales, by name, so a region keeps its colour from sale to sale. */
