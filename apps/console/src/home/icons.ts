@@ -27,8 +27,6 @@ export const HOME_PATHS = {
   info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 7.5V11M8 5h.01',
   // Filled, a whole 4 px apart, so the three look alike at any zoom of the window.
   more: 'M2.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M6.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M10.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0',
-  oil: 'M8 2S3.5 6.8 3.5 9.8a4.5 4.5 0 0 0 9 0C12.5 6.8 8 2 8 2Z',
-  gas: 'M8.3 1.8c.4 2.4 3.9 4 3.9 7.7a4.2 4.2 0 0 1-8.4 0c0-1.7.9-2.8 1.8-3.7.2 1 .7 1.5 1.3 1.7C6.5 5.5 6.9 3.3 8.3 1.8Z',
 } as const;
 
 /** Each kind of change in its own words; the tag's colour only repeats them. */

@@ -224,15 +224,16 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
   it('says what is produced near a parcel; not known outside the area loaded, never none', async () => {
     const { user } = await show();
     const near = table().getByRole('row', { name: /X0005/ });
-    expect(near).toHaveTextContent('2 active oil sites');
-    expect(near).toHaveTextContent('1 active gas site');
-    expect(near).not.toHaveTextContent('bitumen');
+    expect(within(near).getByText('Oil, gas')).toHaveAttribute(
+      'title',
+      '2 active oil sites, 1 active gas site within 10 km',
+    );
     expect(table().getByRole('row', { name: /X0002/ })).toHaveTextContent('None');
     const menu = within(screen.getByRole('complementary', { name: 'Menu' }));
     expect(menu.getByText(/^Dec\s2, 2026$/)).toBeVisible();
     await user.click(table().getByRole('button', { name: 'Edit columns' }));
     await user.click(table().getByRole('checkbox', { name: 'Producing nearby' }));
-    expect(near).not.toHaveTextContent('oil sites');
+    expect(near).not.toHaveTextContent('Oil, gas');
   });
 
   it('with no list of sites loaded, none is known; one that fails is a failure', async () => {

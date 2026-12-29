@@ -31,29 +31,18 @@ interface Column {
   cell: (ranked: Ranked) => ReactNode;
 }
 
-const PRODUCTS = [
-  { key: 'oil', icon: HOME_PATHS.oil, name: 'oil' },
-  { key: 'bitumen', icon: HOME_PATHS.oil, name: 'bitumen' },
-  { key: 'gas', icon: HOME_PATHS.gas, name: 'gas' },
-] as const;
-
-/** A drop for oil, a filled drop for bitumen, a flame for gas, each with its number of sites. */
+/** What the active sites near a parcel gather, in words, the most sites first: "Oil, gas". */
 function Sites({ producing }: { producing: Producing | null }) {
   if (!producing) return '– not known';
-  const found = PRODUCTS.filter((p) => producing[p.key] > 0);
+  const found = (['oil', 'gas', 'bitumen'] as const)
+    .filter((k) => producing[k] > 0)
+    .sort((a, b) => producing[b] - producing[a]);
   if (found.length === 0) return 'None';
+  const words = found.join(', ');
+  const sites = found.map((k) => count(producing[k], `active ${k} site`)).join(', ');
   return (
-    <span className="home-sites">
-      {found.map((p) => {
-        const said = count(producing[p.key], `active ${p.name} site`);
-        return (
-          <span key={p.key} title={`${said} within ${String(NEAR_KM)} km`}>
-            <Icon d={p.icon} size={14} fill={p.key === 'bitumen'} />
-            <span aria-hidden="true">{producing[p.key]}</span>
-            <span className="home-hidden">{said}</span>
-          </span>
-        );
-      })}
+    <span title={`${sites} within ${String(NEAR_KM)} km`}>
+      {words.charAt(0).toUpperCase() + words.slice(1)}
     </span>
   );
 }

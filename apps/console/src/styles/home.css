@@ -828,15 +828,6 @@
   border-radius: 3px;
   background: var(--bar);
 }
-.home-sites,
-.home-sites > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.home-sites {
-  gap: 12px;
-}
 .icon-filled path {
   fill: currentColor;
   stroke: none;
