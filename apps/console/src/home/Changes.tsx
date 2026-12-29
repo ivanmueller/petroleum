@@ -18,7 +18,7 @@ const kindsOf = (changes: readonly Change[]) =>
   })).filter(({ lines }) => lines.length > 0);
 
 /** A kind's own icon on its tint; its name for the pointer and a screen reader. */
-function Mark({ kind }: { kind: ChangeKind }) {
+export function Mark({ kind }: { kind: ChangeKind }) {
   const { one, icon } = CHANGE_KINDS.find((k) => k.kind === kind) ?? CHANGE_KINDS[0];
   return (
     <span className={`home-mark home-mark-${kind}`} title={one}>
