@@ -5,6 +5,8 @@ import { Dropdown } from './Dropdown';
 import { HOME_PATHS } from './icons';
 import { count, named, regionName, regionOf, shortDay, type Region } from './model';
 import { dollars, NEAR_KM, PAST_YEARS, sortRanked, type Ranked, type SortKey } from './nearby';
+import { Info } from './Info';
+import { rightsText } from './names';
 import { CutWarning, Waiting } from './sections';
 
 /** How many parcels the table shows until all are asked for. */
@@ -29,7 +31,7 @@ const COLUMNS: readonly Column[] = [
     name: 'Rights',
     cell: ({ parcel }) => (
       <span className="home-rights" title={parcel.zone ?? undefined}>
-        {parcel.zone ?? '– not given'}
+        {parcel.zone === null ? '– not given' : rightsText(parcel.zone)}
       </span>
     ),
   },
@@ -195,7 +197,6 @@ export function Rankings({
   onShow: (id: string) => void;
   onNotBuilt: (what: string) => void;
 }) {
-  const [help, setHelp] = useState(false);
   const [all, setAll] = useState(false);
   const [type, setType] = useState<string | null>(null);
   const [sort, setSort] = useState<{ by: SortKey; up: boolean }>({ by: 'points', up: false });
@@ -217,27 +218,15 @@ export function Rankings({
     <section className="home-rankings" aria-label="Rankings">
       <div className="home-head">
         <h2 className="home-title">Rankings</h2>
-        {phase === 'ready' && <span className="quiet">{count(found.length, 'parcel')}</span>}
-        <button
-          type="button"
-          className="home-link"
-          aria-expanded={help}
-          onClick={() => {
-            setHelp((h) => !h);
-          }}
-        >
-          What the points mean
-        </button>
-      </div>
-      {help && (
-        <p className="home-help">
+        <Info label="What the points mean">
           Points are the average share of the other coming parcels this one beats on three measures,
           counted equally: the middle price paid nearby, how many parcels sold nearby (both over the
           last {PAST_YEARS} years), and the well licences issued nearby in the last 30 days. Nearby
           is within {NEAR_KM} km, whatever the depth of the rights. With no sale nearby, the price
           is left out of the average. Points set the order. They are not a value or a forecast.
-        </p>
-      )}
+        </Info>
+        {phase === 'ready' && <span className="quiet">{count(found.length, 'parcel')}</span>}
+      </div>
       <div className="home-tools">
         <div className="home-filters">
           <Filter

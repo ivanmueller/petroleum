@@ -7,6 +7,7 @@ import { contrast, deltaE2000, over, parseHex, simulate, VISIONS, type Srgb } fr
 import {
   BASE_MAP_LIGHT,
   BASE_MAP_QUIET,
+  CHANGE_TAGS,
   DATA_COLOURS,
   DATA_OTHER,
   GLASS_ALPHA,
@@ -417,6 +418,11 @@ describe('the home page (F-539, F-541)', () => {
     }
     expect(contrast(hex(ROLES.link), hex(ROLES.panel))).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(hex(ROLES.actionText), hex(ROLES.link))).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  it('its kinds of change: each word on its tint', () => {
+    for (const { ground, text } of Object.values(CHANGE_TAGS))
+      expect(contrast(hex(text), hex(ground))).toBeGreaterThanOrEqual(TEXT);
   });
 
   it('its map: a parcel in view and one that is not stand at 3:1 on the land and apart', () => {

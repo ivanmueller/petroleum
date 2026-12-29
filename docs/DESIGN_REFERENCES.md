@@ -84,7 +84,8 @@ The look of a screen is its anchor picture's (the owner, 2026-12-04, F-419-3). T
 
 - At most three sizes of text; rank is told by place, size and weight, in that order, before colour.
 - What the person decides on stands at the top left; what explains it below or at the right.
-- One blue (data 2), only on what can be clicked or is chosen, and on the parcels in view on the map. A figure, a rank or a kind of change is not coloured.
+- One blue (data 2), only on what can be clicked or is chosen, and on the parcels in view on the map. A figure or a rank is not coloured. A kind of change is a word on its own tint, blue, gold or grey (the owner, 2026-12-29, F-541-2: "I also like the colouring better for the status").
+- The titles of a page's sections are one size. A list row that opens something says two things and a tag, 12 px of space above and below; the rest is in the full list.
 
 **Every screen names what it follows** (the owner, 2026-12-29: "it should be firmly rooted in examples ... and ALWAYS FOLLOWING SOME SORT OF CSS design example"). Before a screen is drawn its item names the example its arrangement follows and the published design system its sizes come from; a size neither gives is asked of the owner, not chosen.
 

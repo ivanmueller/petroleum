@@ -7,7 +7,15 @@ import {
   madeUpParcel,
   madeUpPast,
 } from '../test/landSales';
-import { kilometres, median, perHectare, rankParcels, sharesBeaten, sortRanked } from './nearby';
+import {
+  changesNear,
+  kilometres,
+  median,
+  perHectare,
+  rankParcels,
+  sharesBeaten,
+  sortRanked,
+} from './nearby';
 import { yearsBefore } from './useNearby';
 
 describe('what lies near a parcel', () => {
@@ -66,5 +74,28 @@ describe('the points', () => {
     for (const up of [true, false])
       expect(sortRanked(ranked, 'price', up).findIndex((r) => r.nearby.price === null)).toBe(2);
     expect(sortRanked(ranked, 'sale', true).at(-1)?.parcel.saleDate).toBe('2027-01-27');
+  });
+
+  it('one company’s licences of a day near one parcel are one line; a licence is counted once', () => {
+    const activity = madeUpActivity();
+    const [first] = activity.licences;
+    if (!first) throw new Error('no licence');
+    const licences = [
+      ...activity.licences,
+      { ...first, licenceNumber: 'X8', zone: 'SAMPLE FM' },
+      { ...first, licenceNumber: 'X9', company: 'Northfield Demo' },
+    ];
+    const lines = changesNear(
+      madeUpLandSales().parcels,
+      [],
+      { ...activity, licences },
+      '2027-01-01',
+    )
+      .filter((c) => c.kind === 'licence')
+      .map((c) => [c.title, c.detail]);
+    expect(lines).toEqual([
+      ['Northfield Demo licensed a well', 'DEMO FM'],
+      ['Sample Energy licensed 2 wells', 'DEMO FM, SAMPLE FM'],
+    ]);
   });
 });

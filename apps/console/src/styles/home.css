@@ -148,6 +148,18 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.home-tag-licence {
+  background: var(--change-licence-tint);
+  color: var(--change-licence-text);
+}
+.home-tag-rig {
+  background: var(--change-rig-tint);
+  color: var(--change-rig-text);
+}
+.home-tag-result {
+  background: var(--change-result-tint);
+  color: var(--change-result-text);
+}
 .home-tag-review,
 .home-warning {
   background: var(--preliminary-tint);
@@ -179,10 +191,6 @@
 }
 .home-head .quiet {
   font-size: 12px;
-}
-.home-head .home-link {
-  margin: -4px 0;
-  padding: 4px 0;
 }
 
 /* A small list opened from a button. */
@@ -553,7 +561,7 @@
 /* The map, and beside it what changed or the parcel opened. */
 
 .home-pair {
-  /* Ten changes high, eight on a low screen. */
+  /* Eight changes high, seven on a low screen. */
   --beside: clamp(480px, calc(100vh - 254px), 560px);
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -600,10 +608,9 @@
 .home-changes button {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   width: 100%;
-  height: 56px;
-  padding: 0;
+  padding: 12px 0;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: transparent;
@@ -629,7 +636,7 @@
   margin-top: 8px;
 }
 @media (max-height: 813px) {
-  .home-changes-beside li:nth-child(n + 9) {
+  .home-changes-beside li:nth-child(n + 8) {
     display: none;
   }
 }
@@ -666,10 +673,40 @@
   flex: 1;
   font-size: 13px;
 }
-.home .home-help {
-  max-width: 760px;
-  padding-bottom: 12px;
+/* The "i" beside a title, and what it says. */
+.home-info {
+  position: relative;
+  align-self: center;
+  display: inline-flex;
+}
+.home-info > button {
+  width: 24px;
+  height: 24px;
+  margin: -2px -8px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--text-quiet);
+}
+.home-info > button:hover {
+  color: var(--page-text);
+}
+.home-info-text {
+  position: absolute;
+  bottom: 100%;
+  left: -8px;
+  z-index: 20;
+  width: 320px;
+  padding: 12px;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: var(--list-shadow);
+  font-size: 12px;
+  line-height: 18px;
 }
 .home-tools {
   display: flex;
@@ -925,13 +962,22 @@
   .home-facts {
     max-height: none;
   }
+  .home-head {
+    position: relative;
+  }
+  .home-info {
+    position: static;
+  }
+  .home-info-text {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
   .home-change-text > span {
     white-space: normal;
   }
   .home-changes button {
-    height: auto;
-    min-height: 56px;
-    padding: 8px 0;
+    padding: 12px 0;
   }
   .home-table .home-wide-only,
   .home-tools .home-wide-only {

@@ -5,6 +5,7 @@
 import type { Activity } from '../api/activity';
 import type { SaleParcel } from '../api/landSales';
 import { boundsOf, hectares, type Day } from './model';
+import { companyName } from './names';
 
 export const NEAR_KM = 10;
 /** How far back the past sales go. */
@@ -130,6 +131,9 @@ export interface Change {
   id: string;
   kind: ChangeKind;
   title: string;
+  /** How far it is from which coming parcel. */
+  away: string;
+  /** The rest of what is known, for the full list. */
   detail: string;
   day: Day;
   /** The coming parcel it is nearest to, whose region it counts as. */
@@ -146,7 +150,10 @@ export function daysBefore(day: Day, days: number): Day {
   return new Date(Date.parse(day) - days * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** The new licences, working rigs and sold parcels near a coming parcel since a day, newest first. */
+/**
+ * The new licences, working rigs and sold parcels near a coming parcel since a day, newest first.
+ * What one company did in one day near one parcel is one line (F-541-2).
+ */
 export function changesNear(
   coming: readonly SaleParcel[],
   past: readonly SaleParcel[],
@@ -165,26 +172,29 @@ export function changesNear(
     }
     return best;
   };
-  const changes: Change[] = [];
+  const lines = new Map<
+    string,
+    { kind: ChangeKind; day: Day; parcel: SaleParcel; km: number; count: number; more: Set<string> }
+  >();
+  const titles = new Map<string, (count: number) => string>();
   const add = (
     kind: ChangeKind,
-    key: string,
+    /** What makes one line of several records: the company, or the parcel sold. */
+    who: string,
     day: Day,
     at: Point | null,
-    title: string,
-    detail: string,
+    title: (count: number) => string,
+    more: string,
   ) => {
     const near = at && day >= since ? nearest(at) : null;
     if (!near) return;
-    const away = `${near.km < 1 ? 'under 1' : near.km.toFixed(0)} km from ${near.parcel.contractNo}`;
-    changes.push({
-      id: `${kind}:${key}`,
-      kind,
-      title,
-      detail: detail === '' ? away : `${away}, ${detail}`,
-      day,
-      parcel: near.parcel,
-    });
+    const id = `${kind}:${who}:${day}:${near.parcel.id}`;
+    const line = lines.get(id) ?? { kind, day, ...near, count: 0, more: new Set<string>() };
+    line.count += 1;
+    line.km = Math.min(line.km, near.km);
+    if (more !== '') line.more.add(more);
+    lines.set(id, line);
+    titles.set(id, title);
   };
   // The newest row of each licence, and of each rig on it: the lists repeat them.
   const newest = <T extends { day: Day }>(rows: readonly T[], key: (row: T) => string) => {
@@ -193,25 +203,48 @@ export function changesNear(
       const before = kept.get(key(row));
       if (!before || row.day > before.day) kept.set(key(row), row);
     }
-    return kept;
+    return kept.values();
   };
-  for (const [key, l] of newest(activity.licences, (r) => r.licenceNumber))
-    add('licence', key, l.day, l.at, `${l.company} licensed a well`, l.zone);
-  for (const [key, r] of newest(activity.rigs, (row) => `${row.licenceNumber}:${row.rigNumber}`))
-    add('rig', key, r.day, r.at, `Rig working for ${r.company}`, `${r.contractor} ${r.rigNumber}`);
+  for (const l of newest(activity.licences, (r) => r.licenceNumber))
+    add(
+      'licence',
+      l.company,
+      l.day,
+      l.at,
+      (n) => `${companyName(l.company)} licensed ${n === 1 ? 'a well' : `${String(n)} wells`}`,
+      l.zone,
+    );
+  for (const r of newest(activity.rigs, (row) => `${row.licenceNumber}:${row.rigNumber}`))
+    add(
+      'rig',
+      r.company,
+      r.day,
+      r.at,
+      (n) => `${n === 1 ? 'Rig' : `${String(n)} rigs`} working for ${companyName(r.company)}`,
+      `${r.contractor} ${r.rigNumber}`,
+    );
   for (const s of soldOnly(past)) {
-    const price = s.dollarsPerHectare === null ? '' : perHectare(Number(s.dollarsPerHectare));
-    const size = s.hectares === null ? '' : `${hectares(s.hectares)} ha`;
+    const price = s.dollarsPerHectare === null ? null : perHectare(Number(s.dollarsPerHectare));
     add(
       'result',
       s.id,
       s.saleDate,
       middleOf(s),
-      `Parcel ${s.contractNo} sold`,
-      [price, size].filter((t) => t !== '').join(', '),
+      () => `Parcel ${s.contractNo} sold${price === null ? '' : ` at ${price}`}`,
+      s.hectares === null ? '' : `${hectares(s.hectares)} ha`,
     );
   }
-  return changes.sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));
+  return [...lines]
+    .map(([id, l]) => ({
+      id,
+      kind: l.kind,
+      title: titles.get(id)?.(l.count) ?? '',
+      away: `${l.km < 1 ? 'under 1' : l.km.toFixed(0)} km from ${l.parcel.contractNo}`,
+      detail: [...l.more].join(', '),
+      day: l.day,
+      parcel: l.parcel,
+    }))
+    .sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));
 }
 
 export type SortKey = 'points' | 'price' | 'sold' | 'licences' | 'sale';

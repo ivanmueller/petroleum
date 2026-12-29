@@ -24,10 +24,11 @@ export const HOME_PATHS = {
   unfilter: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM6 6l4 4M10 6l-4 4',
   export:
     'M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3',
+  info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 7.5V11M8 5h.01',
   more: 'M3.5 8h.1M8 8h.1M12.5 8h.1',
 } as const;
 
-/** Each kind of change in its own words: the tag says it, not a colour. */
+/** Each kind of change in its own words; the tag's colour only repeats them. */
 export const CHANGE_NAMES: Record<ChangeKind, string> = {
   licence: 'New licence',
   rig: 'Rig',
