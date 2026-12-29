@@ -14,8 +14,9 @@ contract of the routes it reads (`docs/contracts/map-workspace.md`) and the feat
 - **Sign-in:** the real app's, at `/`, shared through Supabase's stored session (the owner,
   2026-12-05). The console shows the workspace only to a session at the second factor whose
   `GET /api/v1/me` names an organization (`src/auth/access.ts`).
-- **Calls:** `GET /api/v1/me`, Supabase's sign-in service and Mapbox. No data route yet: every layer
-  and the home page read made-up records (the contract, section 1).
+- **Calls:** `GET /api/v1/me`, Supabase's sign-in service and Mapbox. Every layer of the map
+  page reads made-up records; the home page asks `GET /petroleum/land-sales` (F-540; the contract,
+  section 1).
 - **Keeps:** nothing but the open page's memory; all of it goes at sign-out, here or in another tab.
 - **Colours:** only from `src/styles/tokens.ts`, in the three layers of "The palette"
   (`docs/DESIGN_REFERENCES.md`), checked by `src/styles/tokens.test.ts`.

@@ -38,6 +38,7 @@ class FakeMap {
   setStyle = vi.fn();
   resize = vi.fn();
   flyTo = vi.fn();
+  fitBounds = vi.fn();
   zoom = 6;
   getZoom = () => this.zoom;
 }
@@ -265,5 +266,23 @@ describe('the base map', () => {
     // height and its credit unseen; the app's rule names both classes, so it outranks Mapbox's.
     const css = readFileSync('src/styles/app.css', 'utf8');
     expect(css).toMatch(/\.map\.mapboxgl-map\s*\{\s*position: absolute;\s*inset: 0;/);
+  });
+});
+
+describe('a box shown whole (F-540)', () => {
+  it('fits the map to it, no closer than asked', async () => {
+    const ready = vi.fn<(handle: MapHandle | null) => void>();
+    const map = await drawn(ready);
+    act(() => {
+      map.fire('load');
+    });
+    ready.mock.calls[0]?.[0]?.fit({ west: -118, south: 53, east: -117, north: 54 }, 11);
+    expect(map.fitBounds).toHaveBeenCalledWith(
+      [
+        [-118, 53],
+        [-117, 54],
+      ],
+      { padding: 40, maxZoom: 11 },
+    );
   });
 });

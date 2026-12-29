@@ -91,12 +91,6 @@ export const RAW = {
   pipeWater: '#1C7ED6',
   pipeOther: '#868E96',
   pipeNotStated: '#C4C9CF',
-  // The home page's small map of a sale (F-539; docs/design/console/home-1798509787-42cb.dc.html).
-  saleMapOutside: '#E3E6E1',
-  saleMapLand: '#EEF1EB',
-  saleMapEdge: '#A9AFA6',
-  saleMapWater: '#BCD5E6',
-  saleMapOther: '#7C827A',
 } as const;
 
 /**
@@ -476,12 +470,6 @@ export function cssProperties(): Record<string, string> {
     '--pipeline-line': PIPELINE_COLOUR,
     '--pipeline-kinds': `linear-gradient(90deg, ${PIPELINE_KIND_COLOURS.gas} 0 33%, ${PIPELINE_KIND_COLOURS.effluent} 33% 67%, ${PIPELINE_KIND_COLOURS.water} 67%)`,
     '--land-sale-edge': LAND_SALE_COLOUR,
-    '--sale-map-outside': RAW.saleMapOutside,
-    '--sale-map-land': RAW.saleMapLand,
-    '--sale-map-edge': RAW.saleMapEdge,
-    '--sale-map-water': RAW.saleMapWater,
-    '--sale-map-other': RAW.saleMapOther,
-    '--sale-map-label': rgba(ROLES.panel, 0.92),
     '--menu-swatch-white': MENU_THEMES.white.ground,
     '--menu-swatch-black': MENU_THEMES.black.ground,
     '--menu-swatch-edge': RAW.grey400,

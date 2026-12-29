@@ -1,21 +1,25 @@
-import { fullDay, type HomeRecords } from './model';
+import { albertaDay, fullDay } from './model';
 
-/** Each source's own latest date (`AGENTS.md`, rule 4), and when the page's records were read. */
-export function DataDates({ dates }: { dates: HomeRecords['dates'] }) {
+/**
+ * The sale notices' own dates (`AGENTS.md`, rule 4): the newest sale loaded, and the load. Under
+ * review until the land section's audit is signed off (the contract, section 1).
+ */
+export function DataDates({
+  lastSale,
+  loadedAt,
+}: {
+  lastSale: string | null;
+  loadedAt: string | null;
+}) {
   return (
-    <dl className="home-dates">
-      <dt>Sale notices</dt>
-      <dd>{fullDay(dates.saleNotices)}</dd>
-      <dt>Licences, rigs</dt>
-      <dd>{fullDay(dates.licencesAndRigs)}</dd>
-      <dt>Production</dt>
-      <dd>{dates.production}</dd>
-      <dt>Updated</dt>
-      <dd>{dates.updated}</dd>
-    </dl>
+    <>
+      <dl className="home-dates">
+        <dt>Newest sale loaded</dt>
+        <dd>{lastSale === null ? '–' : fullDay(lastSale)}</dd>
+        <dt>Sale notices loaded</dt>
+        <dd>{loadedAt === null ? '–' : fullDay(albertaDay(loadedAt))}</dd>
+      </dl>
+      <span className="home-review">Under review</span>
+    </>
   );
-}
-
-export function MadeUpTag() {
-  return <span className="home-made-up">Made-up records</span>;
 }

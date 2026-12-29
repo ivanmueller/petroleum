@@ -18,6 +18,7 @@ const noop = () => undefined;
 const handle: MapHandle = {
   zoomIn: noop,
   zoomOut: noop,
+  fit: () => undefined,
   zoomTo,
   layers: {
     gl: {

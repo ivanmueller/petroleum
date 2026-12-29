@@ -221,3 +221,37 @@ describe('a change of session while the workspace is open', () => {
     expect(control.current).toBe(before);
   });
 });
+
+describe('the token for a call to the Worker', () => {
+  const ready = async () => {
+    const fake = fakeAuth({ session: session('a') });
+    const control = new AccessControl(fake.auth, () => Promise.resolve(ok('a')), now);
+    await control.check();
+    return { fake, control };
+  };
+
+  it('is the session’s own at that moment, a refreshed one included', async () => {
+    const { fake, control } = await ready();
+    expect(await control.accessToken()).toBe('token-a');
+    fake.state.session = session('a', 'token-a-2');
+    expect(await control.accessToken()).toBe('token-a-2');
+  });
+
+  it('is none before the check, after a sign-out, or for another person', async () => {
+    const { fake, control } = await ready();
+    fake.state.session = session('b');
+    expect(await control.accessToken()).toBeNull();
+    await control.signOut();
+    expect(await control.accessToken()).toBeNull();
+    expect(await new AccessControl(fake.auth).accessToken()).toBeNull();
+    expect(await new AccessControl(null).accessToken()).toBeNull();
+  });
+
+  it('is none when the person signs out while it is read', async () => {
+    const { fake, control } = await ready();
+    const asked = control.accessToken();
+    control.onAuthEvent('SIGNED_OUT', null);
+    expect(await asked).toBeNull();
+    expect(fake.state.session).not.toBeNull();
+  });
+});

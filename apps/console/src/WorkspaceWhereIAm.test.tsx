@@ -29,6 +29,7 @@ const zoomTo = vi.fn<MapHandle['zoomTo']>((lon, lat) => {
 const handle: MapHandle = {
   zoomIn: noop,
   zoomOut: noop,
+  fit: () => undefined,
   zoomTo,
   layers: {
     gl: {

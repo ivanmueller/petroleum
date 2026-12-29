@@ -1,5 +1,6 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
+import { landSalesFromWorker } from './api/landSales';
 import type { AccessControl } from './auth/access';
 import { Gate } from './auth/Gate';
 import { Pages } from './Pages';
@@ -14,6 +15,7 @@ export function App({
 }) {
   const access = useSyncExternalStore(control.subscribe, control.getSnapshot);
   useEffect(() => control.start(), [control]);
+  const askSales = useMemo(() => landSalesFromWorker(control.accessToken), [control]);
 
   if (access.kind !== 'ready')
     return (
@@ -31,6 +33,7 @@ export function App({
     <Pages
       key={access.me.id}
       me={access.me}
+      askSales={askSales}
       onSignOut={() => {
         void control.signOut();
       }}

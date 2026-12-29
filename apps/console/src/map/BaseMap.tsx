@@ -15,6 +15,8 @@ export interface MapHandle {
    * I am, F-456-13); the map never zooms out for it.
    */
   zoomTo(lon: number, lat: number, padding?: Padding, zoom?: number): void;
+  /** Shows a box of degrees whole, no closer than `maxZoom` (the home page's map, F-540). */
+  fit(box: { west: number; south: number; east: number; north: number }, maxZoom: number): void;
   layers: LayerHost;
 }
 
@@ -28,11 +30,17 @@ export const WELL_ZOOM = 13;
 export function BaseMap({
   token,
   kind,
+  embedded = false,
   onReady,
   onFailed,
 }: {
   token: string | null;
   kind: BaseMapKind;
+  /**
+   * A map inside a page that scrolls: one finger or the wheel moves the page, two fingers or Ctrl
+   * and the wheel the map, as Mapbox then says over it.
+   */
+  embedded?: boolean;
   onReady: (handle: MapHandle | null) => void;
   /** Told once the map has failed to start, so the layers stop waiting for it (F-456-7-R1-03). */
   onFailed?: (() => void) | undefined;
@@ -60,6 +68,7 @@ export function BaseMap({
           center: OPENING_VIEW.center,
           zoom: OPENING_VIEW.zoom,
           attributionControl: false,
+          cooperativeGestures: embedded,
         });
         m.addControl(new mapboxgl.AttributionControl({ compact: false }), 'bottom-left');
         m.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -89,6 +98,15 @@ export function BaseMap({
                 // (F-456-8-R2-01).
                 ...(padding ? { padding, retainPadding: false } : {}),
               });
+            },
+            fit: ({ west, south, east, north }, maxZoom) => {
+              m.fitBounds(
+                [
+                  [west, south],
+                  [east, north],
+                ],
+                { padding: 40, maxZoom },
+              );
             },
             layers: {
               gl: m as unknown as WellsMap,
@@ -135,7 +153,7 @@ export function BaseMap({
       map.current?.remove();
       map.current = null;
     };
-  }, [token, onReady, onFailed]);
+  }, [token, embedded, onReady, onFailed]);
 
   useEffect(() => {
     const changed = shown.current !== kind;

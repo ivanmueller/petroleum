@@ -1,44 +1,54 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { AskLandSales, SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
+import { mapToken } from '../map/baseMap';
 import type { MenuTheme } from '../styles/tokens';
-import { DataDates, MadeUpTag } from './DataDates';
+import { DataDates } from './DataDates';
 import { HomeMenu } from './HomeMenu';
-import { MADE_UP_HOME } from './madeUp';
-import { bestOf, ranked, type HomeRecords, type View } from './model';
-import { Changes, Rankings, SaleMap, Sales } from './sections';
+import { regionOf, regionsIn, type Region, type Sale, type View } from './model';
+import { ParcelFacts, Parcels, SaleMap, Sales } from './sections';
+import { useComingSales } from './useComingSales';
 
-type Section = 'changes' | 'map' | 'rankings';
+type Section = 'map' | 'parcels';
 
 /** How many parcels Recent keeps. */
 const RECENT = 3;
 const NOTE_MS = 4_000;
+const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
+const NO_SALES: readonly Sale[] = [];
 
 /**
- * The home page (F-539; docs/design/console/home-1798509787-42cb.dc.html): the coming sales, what
- * changed beside the chosen sale's parcels, and the parcels ranked. The sale, the area and the parcel
- * chosen are one state, so every section answers a choice made in any of them. It keeps nothing but
- * the open page's memory (the console's rule, F-456-4).
+ * The home page (F-539) on the real sale notices (F-540): the coming Crown land sales, the picked
+ * parcel beside the sale's map, and the sale's parcels. The sale, the region and the parcel chosen
+ * are one state, so every section answers a choice made in any of them. It keeps nothing but the
+ * open page's memory (the console's rule, F-456-4).
  */
 export function Home({
   me,
   shown,
+  askSales,
   onSignOut,
-  records = MADE_UP_HOME,
+  mapboxToken = TOKEN,
 }: {
   me: Me;
   /** False while another page of the console is in front: its shortcuts sleep. */
   shown: boolean;
+  askSales: AskLandSales;
   onSignOut: () => void;
-  records?: HomeRecords;
+  mapboxToken?: string | null;
 }) {
-  const [view, setView] = useState<View>({ sale: records.sales[0]?.id ?? '', area: null });
-  const [picked, setPicked] = useState<string | null>(
-    () => bestOf(records.parcels, records.sales[0]?.id ?? '', null)?.id ?? null,
-  );
+  const { state, today, retry } = useComingSales(askSales);
+  const sales = state.phase === 'ready' ? state.sales : NO_SALES;
+  const regions = useMemo(() => regionsIn(sales), [sales]);
+
+  const [saleDay, setSaleDay] = useState<string | null>(null);
+  const [region, setRegion] = useState<Region | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [zoomTo, setZoomTo] = useState<{ parcel: SaleParcel } | null>(null);
   const [open, setOpen] = useState<Section | null>(null);
-  const [views, setViews] = useState<readonly View[]>(records.views);
-  const [recent, setRecent] = useState<readonly string[]>(records.recent);
+  const [views, setViews] = useState<readonly View[]>([]);
+  const [recent, setRecent] = useState<readonly string[]>([]);
   const [theme, setTheme] = useState<MenuTheme>('white');
   const [closed, setClosed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -68,38 +78,49 @@ export function Home({
     };
   }, [shown]);
 
-  const goTo = useCallback(
-    (next: View) => {
-      setView(next);
-      setPicked(bestOf(records.parcels, next.sale, next.area)?.id ?? null);
-    },
-    [records],
+  // The next sale until another is chosen, and the largest parcel in view until one is picked.
+  const sale = sales.find((s) => s.day === saleDay) ?? sales[0] ?? null;
+  const list = useMemo(
+    () => (sale?.parcels ?? []).filter((p) => region === null || regionOf(p) === region),
+    [sale, region],
   );
-  const chooseArea = (area: string | null) => {
-    const now = records.parcels.find((p) => p.id === picked);
-    setView({ ...view, area });
-    // The parcel picked stays while it is still in view.
-    if (!now || (area !== null && now.area !== area))
-      setPicked(bestOf(records.parcels, view.sale, area)?.id ?? null);
+  const parcel = list.find((p) => p.id === picked) ?? list[0] ?? null;
+
+  const openParcel = useCallback(
+    (id: string) => {
+      const home = sales.find((s) => s.parcels.some((p) => p.id === id));
+      const found = home?.parcels.find((p) => p.id === id);
+      if (!home || !found) return null;
+      setPicked(id);
+      setSaleDay(home.day);
+      setRegion((r) => (r === null || r === regionOf(found) ? r : null));
+      setRecent((before) => [id, ...before.filter((r) => r !== id)].slice(0, RECENT));
+      return found;
+    },
+    [sales],
+  );
+  const pickOnMap = useCallback((id: string) => void openParcel(id), [openParcel]);
+  /** Opened from a list: the map goes to it. */
+  const openAndShow = (id: string) => {
+    const found = openParcel(id);
+    if (found) setZoomTo({ parcel: found });
   };
-  const openParcel = (id: string) => {
-    const parcel = records.parcels.find((p) => p.id === id);
-    if (!parcel) return;
-    setPicked(id);
-    setView({
-      sale: parcel.sale,
-      area: view.area === null || view.area === parcel.area ? view.area : null,
-    });
-    setRecent([id, ...recent.filter((r) => r !== id)].slice(0, RECENT));
+  const chooseRegion = (next: Region | null) => {
+    setZoomTo(null);
+    setRegion(next);
+  };
+  const goTo = (view: View) => {
+    setZoomTo(null);
+    setSaleDay(view.sale);
+    setRegion(view.region);
   };
   const toggle = (section: Section) => () => {
     setOpen(open === section ? null : section);
   };
-
-  const sale = records.sales.find((s) => s.id === view.sale);
-  const list = ranked(records.parcels, view.area);
-  const area = records.areas.find((a) => a.key === view.area) ?? null;
-  const parcel = records.parcels.find((p) => p.id === picked) ?? null;
+  const dates =
+    state.phase === 'ready'
+      ? { lastSale: state.answer.lastSale, loadedAt: state.answer.loadedAt }
+      : null;
 
   return (
     <div className="home">
@@ -114,21 +135,23 @@ export function Home({
       </button>
       <HomeMenu
         me={me}
-        records={records}
-        view={view}
+        sales={sales}
+        regions={regions}
+        dates={dates}
+        view={sale ? { sale: sale.day, region } : null}
         views={views}
         recent={recent}
         closed={closed}
         theme={theme}
         onTheme={setTheme}
         onClosed={setClosed}
-        onArea={chooseArea}
+        onRegion={chooseRegion}
         onView={(v) => {
           setOpen(null);
           goTo(v);
         }}
         onViews={setViews}
-        onOpenParcel={openParcel}
+        onOpenParcel={openAndShow}
         onClearRecent={() => {
           setRecent([]);
         }}
@@ -138,58 +161,84 @@ export function Home({
       <main ref={main} tabIndex={-1} className="home-page">
         <h1 className="home-hidden">Home</h1>
         {open === null && (
-          <Sales
-            sales={records.sales}
-            chosen={view.sale}
-            parcels={list}
-            area={area}
-            onChoose={(id) => {
-              goTo({ ...view, sale: id });
-            }}
-          />
+          <section className="home-sales" aria-label="Coming Crown land sales">
+            <h2>Coming Crown land sales</h2>
+            {state.phase === 'loading' && <p role="status">Loading the coming sales…</p>}
+            {state.phase === 'no-access' && (
+              <p role="alert">Your account cannot see the land sales.</p>
+            )}
+            {state.phase === 'second-factor' && (
+              <p role="alert">
+                Your sign-in needs its second step again. <a href="/">Go to sign-in</a>
+              </p>
+            )}
+            {state.phase === 'failed' && (
+              <p role="alert">
+                The land sales could not be loaded.{' '}
+                <button type="button" className="link" onClick={retry}>
+                  Try again
+                </button>
+              </p>
+            )}
+            {state.phase === 'ready' && !sale && (
+              <p>
+                {state.answer.loadedAt === null
+                  ? 'No sale notices have been loaded yet.'
+                  : 'No coming sale is loaded. New sales show here after the next load.'}
+              </p>
+            )}
+            {state.phase === 'ready' && sale && (
+              <>
+                <Sales
+                  sales={sales}
+                  chosen={sale.day}
+                  region={region}
+                  today={today}
+                  onChoose={(day) => {
+                    goTo({ sale: day, region });
+                  }}
+                />
+                {state.answer.truncated && <p>Not every parcel is shown.</p>}
+              </>
+            )}
+          </section>
         )}
-        <div className={open === null ? 'home-halves' : 'home-halves home-halves-one'}>
-          {(open === null || open === 'changes') && (
-            <Changes
-              key="changes"
-              records={records}
-              area={view.area}
-              open={open === 'changes'}
-              onOpen={toggle('changes')}
-              onChange={() => {
-                setNote('The page of a change is not built yet.');
-              }}
-            />
-          )}
-          {(open === null || open === 'map') && sale && (
+        {sale && open !== 'parcels' && (
+          <div className={open === null ? 'home-halves' : 'home-halves home-halves-one'}>
+            {open === null && parcel && <ParcelFacts key={parcel.id} parcel={parcel} sale={sale} />}
             <SaleMap
               key="map"
-              records={records}
+              token={mapboxToken}
               sale={sale}
-              area={view.area}
+              shown={list}
+              regions={regions}
+              region={region}
               picked={parcel}
+              zoomTo={zoomTo}
               open={open === 'map'}
               onOpen={toggle('map')}
-              onPick={openParcel}
+              onPick={pickOnMap}
             />
-          )}
-        </div>
-        {(open === null || open === 'rankings') && (
-          <Rankings
-            records={records}
+          </div>
+        )}
+        {sale && open !== 'map' && (
+          <Parcels
+            sale={sale}
             list={list}
-            area={view.area}
-            picked={picked}
-            open={open === 'rankings'}
-            onOpen={toggle('rankings')}
-            onArea={chooseArea}
-            onPick={openParcel}
+            regions={regions}
+            region={region}
+            picked={parcel?.id ?? null}
+            open={open === 'parcels'}
+            onOpen={toggle('parcels')}
+            onRegion={chooseRegion}
+            onPick={openAndShow}
           />
         )}
-        <div className={closed ? 'home-foot home-foot-shown' : 'home-foot'}>
-          {records.madeUp && <MadeUpTag />}
-          <DataDates dates={records.dates} />
-        </div>
+        {dates && (
+          <div className={closed ? 'home-foot home-foot-shown' : 'home-foot'}>
+            <DataDates {...dates} />
+          </div>
+        )}
       </main>
       <p className="home-note" role="status" hidden={note === null}>
         {note}
