@@ -12,9 +12,12 @@ class FakeMap {
   static last: FakeMap | null = null;
   handlers = new Map<string, Handler[]>();
   removed = false;
-  constructor() {
+  constructor(readonly options: { cooperativeGestures?: boolean } = {}) {
     FakeMap.last = this;
   }
+  setCooperativeGestures = vi.fn<(on: boolean) => void>();
+  canvases = document.createElement('div');
+  getCanvasContainer = () => this.canvases;
   on(event: string, handler: Handler) {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
     return this;
@@ -91,6 +94,37 @@ async function drawn(onReady: (handle: MapHandle | null) => void) {
 }
 
 describe('the base map', () => {
+  it.each([
+    ['a mouse', false],
+    ['a finger', true],
+  ])(
+    'in a page that scrolls, %s: only a finger is left to the page, until the map is free (F-548)',
+    async (_, touch) => {
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: touch && q === '(pointer: coarse)' }));
+      const props = {
+        token: 'pk.made-up',
+        kind: 'light',
+        embedded: true,
+        onReady: vi.fn(),
+      } as const;
+      const { rerender } = render(<BaseMap {...props} />);
+      await vi.waitFor(() => {
+        expect(FakeMap.last).not.toBeNull();
+      });
+      const map = FakeMap.last;
+      expect(map?.options.cooperativeGestures).toBe(touch);
+      const left = () => [
+        map?.setCooperativeGestures.mock.lastCall?.[0],
+        map?.canvases.classList.contains('mapboxgl-scrollable-page'),
+      ];
+      expect(left()).toEqual([touch, touch]);
+      rerender(<BaseMap {...props} free />);
+      expect(left()).toEqual([false, false]);
+      rerender(<BaseMap {...props} />);
+      expect(left()).toEqual([touch, touch]);
+    },
+  );
+
   it('follows its own box, not only the window: the table opening resizes it (F-456-7-D1-01)', async () => {
     const map = await drawn(vi.fn());
     const watch = FakeResizeObserver.all[0];

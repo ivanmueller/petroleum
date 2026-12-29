@@ -30,6 +30,13 @@ export interface MapHandle {
 /** The zoom Zoom to well flies to, unless the map is already closer. */
 export const WELL_ZOOM = 13;
 
+/** Leaves one finger to the page, or gives it to the map. */
+function shareTouch(m: MapboxMap, shares: boolean) {
+  m.setCooperativeGestures(shares);
+  // Mapbox leaves this on, and with it the browser keeps one finger for the page.
+  m.getCanvasContainer().classList.toggle('mapboxgl-scrollable-page', shares);
+}
+
 /**
  * The one map component. Loads Mapbox only when there is a token, so without one (CI's checks,
  * this repository's tests) nothing is fetched from Mapbox and the map says why it is missing.
@@ -45,11 +52,11 @@ export function BaseMap({
   token: string | null;
   kind: BaseMapKind;
   /**
-   * A map inside a page that scrolls: one finger or the wheel moves the page, two fingers or Ctrl
-   * and the wheel the map, as Mapbox then says over it. Drawn in greys (F-541).
+   * A map inside a page that scrolls, drawn in greys (F-541). The wheel zooms it (F-548); on a
+   * touch screen one finger moves the page and two the map, as Mapbox then says over it.
    */
   embedded?: boolean;
-  /** An embedded map that fills its page for now: the wheel and one finger move it (F-544). */
+  /** An embedded map whose page does not scroll for now: one finger moves it too (F-544). */
   free?: boolean;
   onReady: (handle: MapHandle | null) => void;
   /** Told once the map has failed to start, so the layers stop waiting for it (F-456-7-R1-03). */
@@ -62,6 +69,13 @@ export function BaseMap({
   const shown = useRef(kind);
   /** Whether the style on show has loaded, so the layers may write to the map (F-456-5-D1-03). */
   const styled = useRef(false);
+
+  const [touch] = useState(
+    () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches,
+  );
+  /** Whether a finger on the map moves the page. A mouse has its own way to scroll past it. */
+  const shares = embedded && touch && !free;
+  const shared = useRef(shares);
 
   useEffect(() => {
     if (!token || !box.current) return;
@@ -78,7 +92,8 @@ export function BaseMap({
           center: OPENING_VIEW.center,
           zoom: OPENING_VIEW.zoom,
           attributionControl: false,
-          cooperativeGestures: embedded,
+          // Mapbox makes what it says over the map only when it starts with this on.
+          cooperativeGestures: embedded && touch,
         });
         m.addControl(new mapboxgl.AttributionControl({ compact: false }), 'bottom-left');
         m.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -151,6 +166,7 @@ export function BaseMap({
           watch.observe(container);
         }
         map.current = m;
+        shareTouch(m, shared.current);
       })
       .catch(() => {
         if (gone) return;
@@ -165,7 +181,7 @@ export function BaseMap({
       map.current?.remove();
       map.current = null;
     };
-  }, [token, embedded, onReady, onFailed]);
+  }, [token, embedded, touch, onReady, onFailed]);
 
   useEffect(() => {
     const changed = shown.current !== kind;
@@ -182,8 +198,9 @@ export function BaseMap({
   }, [kind]);
 
   useEffect(() => {
-    if (embedded) map.current?.setCooperativeGestures(!free);
-  }, [embedded, free]);
+    shared.current = shares;
+    if (map.current) shareTouch(map.current, shares);
+  }, [shares]);
 
   if (!token)
     return (
