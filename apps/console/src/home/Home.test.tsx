@@ -64,9 +64,9 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     const changed = box('What changed');
     expect(changed.getByText(/^Since Dec\s21/)).toBeVisible();
     expect(changed.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Rig working for Sample EnergyJan\u00a03, 2 km from X0005, Placeholder Drilling 900Rig',
-      'Sample Energy licensed a wellJan\u00a02, 2 km from X0005, DEMO FMNew licence',
-      'Parcel Y0101 soldDec\u00a030, under 1 km from X0005, C$600.00/ha, 256 haSale result',
+      'Rig working for Sample EnergyJan\u00a03, 2 km from X0005Rig',
+      'Sample Energy licensed a wellJan\u00a02, 2 km from X0005New licence',
+      'Parcel Y0101 sold at C$600.00/haDec\u00a030, under 1 km from X0005Sale result',
     ]);
     expect(rows()).toHaveLength(7);
     expect(rows()[0]).toBe('X0005');
@@ -104,8 +104,15 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(table().getByRole('row', { name: /X0005/ })).toHaveTextContent(/400\.25522Jan/);
     expect(box('What changed').getByText(/C\$600\.51\/ha/)).toBeVisible();
     expect(table().getByRole('row', { name: /X0003/ })).toHaveTextContent('– no price');
-    await user.click(table().getByRole('button', { name: 'What the points mean' }));
-    expect(table().getByText(/not a value or a forecast/)).toBeVisible();
+    const info = table().getByRole('button', { name: 'What the points mean' });
+    await user.hover(info);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/not a value or a forecast/);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    info.focus();
+    expect(await screen.findByRole('tooltip')).toBeVisible();
+    await user.tab();
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('says beside What changed and the rankings when the lists are not complete', async () => {
@@ -143,6 +150,8 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     const { user } = await show();
     await user.click(screen.getByRole('button', { name: 'View all changes, 30 days' }));
     expect(box('What changed').getAllByRole('listitem')).toHaveLength(4);
+    // The full list has room for the rest of what is known.
+    expect(box('What changed').getByText(/Placeholder Drilling 900$/)).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Rankings' })).toBeNull();
     await user.click(box('What changed').getByRole('button', { name: /Northfield Demo/ }));
     expect(screen.getByRole('region', { name: 'Parcel X0005' })).toBeVisible();

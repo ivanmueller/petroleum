@@ -64,6 +64,13 @@ export const RAW = {
   // The "Preliminary" tag (the map workspace's board).
   amberTint: '#FBF1D9',
   amberText: '#6B4B00',
+  // The kinds of change on the home page (F-541-2; the canvas's board "7.", Home23).
+  blueTint: '#DCEBFC',
+  blueText: '#1C4F94',
+  goldTint: '#FCEBC5',
+  goldText: '#7A4B00',
+  greyTint: '#EDEDED',
+  greyText: '#4A4A4A',
   // The Light base map as the map workspace's board draws it.
   mapLand: '#EEF0EA',
   mapGreen: '#DFE8D6',
@@ -186,6 +193,13 @@ export const WELL_STATUS_COLOURS: Record<St37StatusClass, string> = {
   abandoned: RAW.wellAbandoned,
   licensed: RAW.wellLicensed,
 };
+
+/** The kinds of change on the home page: each a word on its tint, never the colour alone (F-541-2). */
+export const CHANGE_TAGS = {
+  licence: { ground: RAW.blueTint, text: RAW.blueText },
+  rig: { ground: RAW.goldTint, text: RAW.goldText },
+  result: { ground: RAW.greyTint, text: RAW.greyText },
+} as const;
 
 /** Each status's tag in a panel or table (the board of the seven statuses): its word on a tint. */
 export const WELL_STATUS_TAGS: Record<St37StatusClass, { ground: string; text: string }> = {
@@ -440,6 +454,12 @@ export function cssProperties(): Record<string, string> {
     '--focus': ROLES.focus,
     '--positive': ROLES.positive,
     '--avatar': ROLES.avatar,
+    '--change-licence-tint': CHANGE_TAGS.licence.ground,
+    '--change-licence-text': CHANGE_TAGS.licence.text,
+    '--change-rig-tint': CHANGE_TAGS.rig.ground,
+    '--change-rig-text': CHANGE_TAGS.rig.text,
+    '--change-result-tint': CHANGE_TAGS.result.ground,
+    '--change-result-text': CHANGE_TAGS.result.text,
     '--preliminary-tint': ROLES.preliminaryTint,
     '--preliminary-text': ROLES.preliminaryText,
     '--chart-preliminary': `repeating-linear-gradient(135deg, ${ROLES.chartPreliminary} 0 3px, ${ROLES.chartPreliminaryAlt} 3px 6px)`,

@@ -24,14 +24,14 @@ import { PARCEL_DOTS, PARCEL_FILL, drawParcels } from './parcelLayer';
 
 /** The closest the map goes by itself. */
 const CLOSEST = 11;
-/** How many changes stand beside the map; a low screen shows eight of them (home.css). */
-export const CHANGES_BESIDE = 10;
+/** How many changes stand beside the map; a low screen shows seven of them (home.css). */
+export const CHANGES_BESIDE = 8;
 
 /** A section's title, with a quiet line at its right. */
 function Head({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="home-head">
-      <h2>{title}</h2>
+      <h2 className="home-title">{title}</h2>
       {children}
     </div>
   );
@@ -231,7 +231,12 @@ export function Changes({
           )}
           <ul className={open ? 'home-changes' : 'home-changes home-changes-beside'}>
             {rows.map((c) => {
-              const detail = `${shortDay(c.day)}, ${c.detail}`;
+              // Beside the map only when and where; the full list has room for the rest.
+              const detail = [
+                shortDay(c.day),
+                c.away,
+                ...(open && c.detail ? [c.detail] : []),
+              ].join(', ');
               return (
                 <li key={c.id}>
                   <button
@@ -248,7 +253,7 @@ export function Changes({
                         {detail}
                       </span>
                     </span>
-                    <span className="home-tag">{CHANGE_NAMES[c.kind]}</span>
+                    <span className={`home-tag home-tag-${c.kind}`}>{CHANGE_NAMES[c.kind]}</span>
                   </button>
                 </li>
               );
