@@ -87,7 +87,9 @@ The look of a screen is its anchor picture's (the owner, 2026-12-04, F-419-3). T
 - One blue (data 2), only on what can be clicked or is chosen, and on the parcels in view on the map. A figure or a rank is not coloured; the points' bar is grey (F-542). A kind of change is a word on its own tint, blue, gold or grey (the owner, 2026-12-29, F-541-2: "I also like the colouring better for the status").
 - The titles of a page's sections are one size. A list row that opens something says two things and a tag, 12 px of space above and below; the rest is in the full list.
 
-**A list opened whole** (the owner, 2026-12-29, F-543) comes over the blurred page and leaves the way it came: a narrow list from the right, 480 px wide (`stripe/dashboard-with-side-drawer.jpg`), a table up from the foot (`felt/table-drawer-under-the-map-all-or-visible-rows.jpg`) with a down arrow at its top middle. The width and the 0.4 s are the Lightning Design System's; none of it moves under the reduced-motion setting. A count is said once on a page.
+**A list opened whole** (the owner, 2026-12-29, F-543) comes over the blurred page and leaves the way it came: a narrower table from the right, 760 px wide (`stripe/dashboard-with-side-drawer.jpg`), a table up from the foot (`felt/table-drawer-under-the-map-all-or-visible-rows.jpg`) with a down arrow at its top middle. Both stand 16 px off the window's edges and the menu's (F-544). The 0.4 s is the Lightning Design System's; none of it moves under the reduced-motion setting. A count is said once on a page.
+
+**What changed** (F-544) is grouped by kind, each kind a band with its count (`linear/issues-grouped-by-status-with-labels.jpg`); opened, a table with a tab for each kind (`stripe/customer-record-page-in-sections.jpg`: tabs, tags, thin lines).
 
 **Every screen names what it follows** (the owner, 2026-12-29: "it should be firmly rooted in examples ... and ALWAYS FOLLOWING SOME SORT OF CSS design example"). Before a screen is drawn its item names the example its arrangement follows and the published design system its sizes come from; a size neither gives is asked of the owner, not chosen.
 

@@ -84,26 +84,27 @@ describe('the points', () => {
     expect(sortRanked(ranked, 'sale', true).at(-1)?.parcel.saleDate).toBe('2027-01-27');
   });
 
-  it('one company’s licences of a day near one parcel are one line; a licence is counted once', () => {
+  it('one company’s work near one parcel is one line; a licence, and a rig that moves, count once', () => {
     const activity = madeUpActivity();
     const [first] = activity.licences;
-    if (!first) throw new Error('no licence');
+    const [rig] = activity.rigs;
+    if (!first || !rig) throw new Error('no licence or no rig');
     const licences = [
       ...activity.licences,
-      { ...first, licenceNumber: 'X8', zone: 'SAMPLE FM' },
+      { ...first, licenceNumber: 'X8', day: '2027-01-04', zone: 'LOWER SAMPLE GRP' },
       { ...first, licenceNumber: 'X9', company: 'Northfield Demo' },
     ];
+    const rigs = [rig, { ...rig, licenceNumber: 'X8' }, { ...rig, licenceNumber: 'X9' }];
     const lines = changesNear(
       madeUpLandSales().parcels,
       [],
-      { ...activity, licences },
+      { ...activity, licences, rigs },
       '2027-01-01',
-    )
-      .filter((c) => c.kind === 'licence')
-      .map((c) => [c.title, c.detail]);
+    ).map((c) => [c.kind, c.name, c.what, c.detail, c.day]);
     expect(lines).toEqual([
-      ['Northfield Demo licensed a well', 'DEMO FM'],
-      ['Sample Energy licensed 2 wells', 'DEMO FM, SAMPLE FM'],
+      ['licence', 'Sample Energy', '2 wells', 'Demo, Lower Sample', '2027-01-04'],
+      ['rig', 'Sample Energy', '1 rig on 3 wells', 'Placeholder Drilling 900', '2027-01-03'],
+      ['licence', 'Northfield Demo', '1 well', 'Demo', '2027-01-02'],
     ]);
   });
 });

@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { Icon } from '../frame/icons';
 import type { SaleParcel } from '../api/landSales';
 import { BaseMap, type MapHandle } from '../map/BaseMap';
 import { PARCEL_COLOURS } from '../styles/tokens';
 import type { LayerEvent } from '../wells/mapLayer';
-import { FullScreen } from './FullScreen';
-import { CHANGE_NAMES, HOME_PATHS } from './icons';
-import { NEAR_KM, type Change, type Ranked } from './nearby';
+import { HOME_PATHS } from './icons';
+import type { Ranked } from './nearby';
 import {
   ALL_SALES,
   boundsOf,
@@ -22,16 +21,12 @@ import {
   type Region,
   type Sale,
 } from './model';
-import { Sheet } from './Sheet';
 import { PARCEL_DOTS, PARCEL_FILL, drawParcels } from './parcelLayer';
 
 /** The closest the map goes by itself. */
 const CLOSEST = 11;
-/** How many changes stand beside the map; a low screen shows seven of them (home.css). */
-export const CHANGES_BESIDE = 8;
-
 /** A section's title, with a quiet line at its right. */
-function Head({ title, children }: { title: string; children?: ReactNode }) {
+export function Head({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="home-head">
       <h2 className="home-title">{title}</h2>
@@ -193,127 +188,6 @@ export function CutWarning() {
   );
 }
 
-function ChangeRows({
-  changes,
-  whole,
-  onPick,
-}: {
-  changes: readonly Change[];
-  /** Beside the map only when and where; the full list has room for the rest. */
-  whole: boolean;
-  onPick: (id: string) => void;
-}) {
-  return (
-    <ul className={`home-changes ${whole ? 'home-changes-all' : 'home-changes-beside'}`}>
-      {changes.map((c) => {
-        const detail = [shortDay(c.day), c.away, ...(whole && c.detail ? [c.detail] : [])].join(
-          ', ',
-        );
-        return (
-          <li key={c.id}>
-            <button
-              type="button"
-              onClick={() => {
-                onPick(c.parcel.id);
-              }}
-            >
-              <span className="home-change-text">
-                <span className="home-strong" title={c.title}>
-                  {c.title}
-                </span>
-                <span className="quiet" title={detail}>
-                  {detail}
-                </span>
-              </span>
-              <span className={`home-tag home-tag-${c.kind}`}>{CHANGE_NAMES[c.kind]}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/**
- * The newest changes near a coming parcel, beside the map; all of them over more days slide in from
- * the right (F-543).
- */
-export function Changes({
-  phase,
-  changes,
-  cut,
-  since,
-  sinceAll,
-  open,
-  onOpen,
-  onRetry,
-  onPick,
-}: {
-  phase: 'loading' | 'failed' | 'ready';
-  /** All of them, from `sinceAll`, the newest first. */
-  changes: readonly Change[];
-  /** Some of the records near the parcels were left out of the answer. */
-  cut: boolean;
-  since: string;
-  sinceAll: string;
-  open: boolean;
-  onOpen: (open: boolean) => void;
-  onRetry: () => void;
-  /** Opens the coming parcel a change is nearest to. */
-  onPick: (id: string) => void;
-}) {
-  const lately = changes.filter((c) => c.day >= since).slice(0, CHANGES_BESIDE);
-  const none = (from: string) => (
-    <p className="home-empty">
-      Nothing {cut ? 'in the list ' : ''}within {NEAR_KM} km of a coming parcel since{' '}
-      {shortDay(from)}.
-    </p>
-  );
-  const shut = () => {
-    onOpen(false);
-  };
-  return (
-    <section aria-label="What changed">
-      <Head title="What changed">
-        <span className="quiet">Since {shortDay(since)}</span>
-      </Head>
-      {phase !== 'ready' ? (
-        <Waiting phase={phase} onRetry={onRetry} />
-      ) : (
-        <>
-          {cut && <CutWarning />}
-          {lately.length === 0 && none(since)}
-          <ChangeRows changes={lately} whole={false} onPick={onPick} />
-          <button
-            type="button"
-            className="home-link home-more"
-            aria-haspopup="dialog"
-            onClick={() => {
-              onOpen(true);
-            }}
-          >
-            View all changes, 30 days
-          </button>
-          <Sheet open={open} side="right" label="All changes" onClose={shut}>
-            <div className="home-sheet-head">
-              <h2 className="home-title">What changed</h2>
-              <span className="quiet">Since {shortDay(sinceAll)}</span>
-              <button type="button" className="home-icon" aria-label="Close" onClick={shut}>
-                <Icon d={HOME_PATHS.close} />
-              </button>
-            </div>
-            <div className="home-sheet-body">
-              {cut && <CutWarning />}
-              {changes.length === 0 && none(sinceAll)}
-              <ChangeRows changes={changes} whole onPick={onPick} />
-            </div>
-          </Sheet>
-        </>
-      )}
-    </section>
-  );
-}
-
 export function SaleMap({
   token,
   sale,
@@ -323,6 +197,8 @@ export function SaleMap({
   picked,
   points,
   zoomTo,
+  full,
+  onFull,
   onPick,
 }: {
   token: string | null;
@@ -338,10 +214,12 @@ export function SaleMap({
   points: number | null;
   /** A parcel chosen outside the map, which the map goes to; a new object for each choice. */
   zoomTo: { parcel: SaleParcel } | null;
+  /** It fills the page under the search (F-544). */
+  full: boolean;
+  onFull: (full: boolean) => void;
   onPick: (id: string) => void;
 }) {
   const [map, setMap] = useState<MapHandle | null>(null);
-  const section = useRef<HTMLElement>(null);
   const pickedId = picked?.id ?? null;
   const drawn = useMemo(() => {
     const mine = new Set(shown.map((p) => p.id));
@@ -402,7 +280,7 @@ export function SaleMap({
   const title =
     sale === ALL_SALES ? 'Parcels in the coming sales' : `Parcels in the ${shortDay(sale)} sale`;
   return (
-    <section ref={section} className="home-sale-map" aria-label={title}>
+    <section className="home-sale-map" aria-label={title}>
       <Head title={title}>
         <span className="quiet">
           {count(shown.length, 'parcel')}
@@ -413,10 +291,20 @@ export function SaleMap({
             Show all
           </button>
         )}
-        {map && <FullScreen of={section} />}
+        <button
+          type="button"
+          className="home-full"
+          aria-label={full ? 'Make the map smaller' : 'Fill the page with the map'}
+          title={full ? 'Smaller' : 'Fill the page'}
+          onClick={() => {
+            onFull(!full);
+          }}
+        >
+          <Icon d={full ? HOME_PATHS.shrink : HOME_PATHS.enlarge} />
+        </button>
       </Head>
       <div className="home-map-window">
-        <BaseMap token={token} kind="light" embedded onReady={setMap} />
+        <BaseMap token={token} kind="light" embedded free={full} onReady={setMap} />
         {map && picked && (
           <div className="home-map-card">
             <p className="home-strong">{picked.contractNo}</p>

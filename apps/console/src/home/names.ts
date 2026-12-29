@@ -96,3 +96,11 @@ export function zoneText(published: string): string {
         : `Below ${top} to ${bottom}`;
   return excepted.length > 0 ? `${zone}, with exceptions` : zone;
 }
+
+/** "BELLY RIVER GROUP" as "Belly River": a zone without the word for its rank. */
+export const zoneName = (published: string) =>
+  published
+    .trim()
+    .replace(/\s+(?:FM|MBR|GRP|GROUP|SD|SS|SYSTEM)\.?$/i, '')
+    .toLowerCase()
+    .replace(/(?:^|[\s-])\S/g, (first) => first.toUpperCase());

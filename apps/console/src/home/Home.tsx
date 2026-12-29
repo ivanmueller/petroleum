@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import type { AskActivity } from '../api/activity';
 import type { AskLandSales, SaleParcel } from '../api/landSales';
@@ -7,22 +8,22 @@ import type { AskSites } from '../api/sites';
 import { Icon } from '../frame/icons';
 import { mapToken } from '../map/baseMap';
 import type { MenuTheme } from '../styles/tokens';
+import { Changes } from './Changes';
 import { DataDates } from './DataDates';
 import { HomeMenu, sameView } from './HomeMenu';
 import { HOME_PATHS } from './icons';
 import { ALL_SALES, regionOf, regionsIn, type Region, type Sale, type View } from './model';
 import { changesNear, daysBefore, rankParcels, type Ranked } from './nearby';
 import { Rankings } from './Rankings';
-import { Changes, ParcelFacts, pointsOf, SaleMap, Sales } from './sections';
+import { ParcelFacts, pointsOf, SaleMap, Sales } from './sections';
 import { TopRow } from './TopRow';
 import { useComingSales } from './useComingSales';
 import { useNearby } from './useNearby';
 
 /** How many parcels Recent keeps. */
 const RECENT = 3;
-/** How far back What changed goes, and when it is opened to the full page (the lists' 30 days). */
-const CHANGED_DAYS = 14;
-const CHANGED_DAYS_OPEN = 30;
+/** How far back What changed goes: the lists' 30 days. */
+const CHANGED_DAYS = 30;
 const NOTE_MS = 4_000;
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
 const NO_SALES: readonly Sale[] = [];
@@ -72,6 +73,8 @@ export function Home({
   const [zoomTo, setZoomTo] = useState<{ parcel: SaleParcel } | null>(null);
   /** All that changed, over the page. */
   const [allChanges, setAllChanges] = useState(false);
+  /** The map fills the page under the search; the menu stays. */
+  const [mapFull, setMapFull] = useState(false);
   /** The menu opened on a phone. */
   const [menuOpen, setMenuOpen] = useState(false);
   const [views, setViews] = useState<readonly View[]>([]);
@@ -80,6 +83,26 @@ export function Home({
   const [closed, setClosed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const main = useRef<HTMLElement>(null);
+  /** How far down the page was before the map filled it. */
+  const scrolled = useRef(0);
+
+  /** The browser grows the map from its place, or puts it back; at once where motion is unwanted. */
+  const fillWithMap = useCallback((full: boolean) => {
+    const change = () => {
+      const page = main.current?.closest('.page');
+      if (full) scrolled.current = page?.scrollTop ?? 0;
+      flushSync(() => {
+        setMapFull(full);
+      });
+      if (page) page.scrollTop = full ? 0 : scrolled.current;
+    };
+    if (
+      'startViewTransition' in document &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      document.startViewTransition(change);
+    else change();
+  }, []);
 
   useEffect(() => {
     if (note === null) return;
@@ -94,7 +117,10 @@ export function Home({
   useEffect(() => {
     if (!shown) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        if (mapFull) fillWithMap(false);
+      }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() !== 'b' || event.target instanceof HTMLInputElement) return;
       event.preventDefault();
@@ -104,9 +130,9 @@ export function Home({
     return () => {
       document.removeEventListener('keydown', onKey);
     };
-  }, [shown]);
+  }, [shown, mapFull, fillWithMap]);
 
-  const sinceAll = daysBefore(today, CHANGED_DAYS_OPEN);
+  const since = daysBefore(today, CHANGED_DAYS);
   // The next sale until another is chosen, or all of them; the best parcel in view until one is
   // picked (the largest while there are no points).
   const sale =
@@ -131,9 +157,9 @@ export function Home({
   const changes = useMemo(
     () =>
       near.phase === 'ready'
-        ? changesNear(coming, near.past, near.activity, sinceAll).filter((c) => inView(c.parcel))
+        ? changesNear(coming, near.past, near.activity, since).filter((c) => inView(c.parcel))
         : [],
-    [coming, near, sinceAll, inView],
+    [coming, near, since, inView],
   );
 
   /** Makes a parcel the one picked, in its own sale. */
@@ -225,7 +251,11 @@ export function Home({
         }}
         onNotBuilt={setNote}
       />
-      <main ref={main} tabIndex={-1} className="home-page">
+      <main
+        ref={main}
+        tabIndex={-1}
+        className={mapFull && sale !== null ? 'home-page home-page-map' : 'home-page'}
+      >
         <TopRow
           me={me}
           theme={theme}
@@ -306,6 +336,8 @@ export function Home({
               picked={parcel}
               points={pointsOf(ranks, parcel?.id)}
               zoomTo={zoomTo}
+              full={mapFull}
+              onFull={fillWithMap}
               onPick={pickOnMap}
             />
             {reading && parcel && !allChanges ? (
@@ -322,8 +354,7 @@ export function Home({
                 phase={near.phase}
                 changes={changes}
                 cut={near.phase === 'ready' && near.cut}
-                since={daysBefore(today, CHANGED_DAYS)}
-                sinceAll={sinceAll}
+                since={since}
                 open={allChanges}
                 onOpen={setAllChanges}
                 onRetry={retryNear}
