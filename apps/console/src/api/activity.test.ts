@@ -18,6 +18,8 @@ const licences = (extra: Record<string, unknown> = {}) => ({
       licenceNumber: 'X1',
       licensee: 'Sample Energy',
       terminatingZone: 'DEMO FM',
+      drillingOperation: 'HORIZONTAL',
+      substance: 'GAS',
       listDate: '2027-01-02',
       ...extra,
     },
@@ -25,14 +27,17 @@ const licences = (extra: Record<string, unknown> = {}) => ({
   ),
   unlocated: 2,
 });
-const rigs = () => ({
+const rigs = (extra: Record<string, unknown> = {}) => ({
   ...list(
     {
       licenceNumber: 'X1',
       licenseeName: 'Sample Energy',
       rigNumber: '900',
       contractorName: 'Placeholder Drilling',
+      activityType: 'Drill to LD',
+      targetZone: null,
       listDate: '2027-01-02',
+      ...extra,
     },
     '2027-01-02',
   ),
@@ -47,6 +52,8 @@ describe('the regulator’s daily lists', () => {
           licenceNumber: 'X1',
           company: 'Sample Energy',
           zone: 'DEMO FM',
+          drilling: 'HORIZONTAL',
+          substance: 'GAS',
           day: '2027-01-02',
           at: [-118, 54],
         },
@@ -57,6 +64,8 @@ describe('the regulator’s daily lists', () => {
           company: 'Sample Energy',
           rigNumber: '900',
           contractor: 'Placeholder Drilling',
+          activity: 'Drill to LD',
+          zone: '',
           day: '2027-01-02',
           at: [-118, 54],
         },
@@ -70,7 +79,15 @@ describe('the regulator’s daily lists', () => {
   it('are refused whole when a row is out of shape', () => {
     expect(parseActivity(licences({ licensee: null }), rigs())).toBeNull();
     expect(parseActivity(licences({ listDate: 'today' }), rigs())).toBeNull();
+    expect(parseActivity(licences(), rigs({ targetZone: 7 }))).toBeNull();
+    expect(parseActivity(licences(), rigs({ activityType: undefined }))).toBeNull();
     expect(parseActivity(licences(), null)).toBeNull();
+  });
+
+  it('keep the zone a rig’s well is licensed to, when it is known', () => {
+    expect(parseActivity(licences(), rigs({ targetZone: 'DEMO FM' }))?.rigs[0]?.zone).toBe(
+      'DEMO FM',
+    );
   });
 
   it('are asked for with the token; a failure of either is a failure', async () => {

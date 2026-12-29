@@ -8,7 +8,7 @@ import { CutWarning, Head, Waiting } from './sections';
 import { Shrink, useWholeFocus } from './Whole';
 
 /** How many changes stand beside the map. */
-const CHANGES_BESIDE = 14;
+const CHANGES_BESIDE = 10;
 
 /** The kinds that have any, in their order, each with its lines. */
 const kindsOf = (changes: readonly Change[]) =>
@@ -29,10 +29,10 @@ function Mark({ kind }: { kind: ChangeKind }) {
 }
 
 /**
- * What happened beside the coming parcels, the newest first (F-544, F-545): a row for each, as
- * Linear's list of projects, its marks joined by a line as in GitHub's and Linear's timelines. Beside
- * the map the newest; asked for all of them, it moves up and goes on to the foot of the screen, the map
- * as high beside it with the same marks on it (F-547).
+ * What happened beside the coming parcels, the newest first (F-544, F-545): a row for each, as in
+ * Linear's inbox: who, and under it what they did in a sentence (F-549); its marks joined by a line
+ * as in GitHub's and Linear's timelines. Beside the map the newest; asked for all of them, it moves up
+ * and goes on to the foot of the screen, the map as high beside it with the same marks on it (F-547).
  */
 export function Changes({
   phase,
@@ -135,14 +135,16 @@ export function Changes({
                   }}
                 >
                   <Mark kind={c.kind} />
-                  <span className="home-change-text" title={`${c.name}, ${c.what}`}>
-                    <span className="home-strong">{c.name}</span>{' '}
-                    <span className="quiet">{c.what}</span>
+                  <span className="home-change-text home-strong" title={c.name}>
+                    {c.name}
                   </span>
                   <span className="quiet home-change-near" title={`${away(c)} from the parcel`}>
                     {c.parcel.contractNo}
                   </span>
                   <span className="quiet home-change-day">{shortDay(c.day)}</span>
+                  <span className="quiet home-change-text home-change-what" title={c.what}>
+                    {c.what}
+                  </span>
                 </button>
               </li>
             ))}

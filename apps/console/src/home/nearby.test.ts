@@ -19,6 +19,7 @@ import {
   rankParcels,
   sharesBeaten,
   sortRanked,
+  wellsText,
 } from './nearby';
 import { yearsBefore } from './useNearby';
 
@@ -114,10 +115,73 @@ describe('the points', () => {
       '2027-01-01',
     ).map((c) => [c.kind, c.name, c.what, c.detail, c.day]);
     expect(lines).toEqual([
-      ['licence', 'Sample Energy', '2 licences', 'Demo, Lower Sample', '2027-01-04'],
-      ['rig', 'Sample Energy', '1 rig on 3 wells', 'Placeholder Drilling 900', '2027-01-03'],
-      ['licence', 'Northfield Demo', '1 licence', 'Demo', '2027-01-02'],
+      [
+        'licence',
+        'Sample Energy',
+        'Licensed to drill 2 horizontal Demo and Lower Sample gas wells',
+        '',
+        '2027-01-04',
+      ],
+      [
+        'rig',
+        'Sample Energy',
+        'Moved 1 rig onto 3 Demo wells',
+        'Placeholder Drilling 900',
+        '2027-01-03',
+      ],
+      [
+        'licence',
+        'Northfield Demo',
+        'Licensed to drill 1 horizontal Demo gas well',
+        '',
+        '2027-01-02',
+      ],
     ]);
+  });
+});
+
+describe('what a change says (F-549)', () => {
+  const well = (zone: string, drilling = 'VERTICAL', substance = 'CRUDE OIL') => ({
+    zone,
+    drilling,
+    substance,
+  });
+  it('says of the wells only what is so of every one, and names what it leaves out', () => {
+    expect(wellsText([well('DEMO FM')])).toEqual({ text: '1 vertical Demo oil well', rest: '' });
+    expect(wellsText([well('DEMO FM'), well('DEMO FM', 'HORIZONTAL', 'NONE')])).toEqual({
+      text: '2 Demo wells',
+      rest: '',
+    });
+    expect(wellsText([well('DEMO FM'), well('SAMPLE GRP'), well('MOCK MBR')])).toEqual({
+      text: '3 vertical oil wells in 3 zones',
+      rest: 'Demo, Mock, Sample',
+    });
+    // One zone not known: the other is not said of both.
+    expect(wellsText([well('DEMO FM', '', ''), well('', '', '')])).toEqual({
+      text: '2 wells',
+      rest: 'Demo, zone not given for some',
+    });
+    expect(wellsText([well('', '', '')])).toEqual({ text: '1 well', rest: '' });
+  });
+
+  it('a rig that only went on with a well is not said to have moved; a sale names its buyer', () => {
+    const activity = madeUpActivity();
+    const [rig] = activity.rigs;
+    if (!rig) throw new Error('no rig');
+    const past = madeUpPast().map((p) => ({ ...p, buyers: 'SAMPLE LAND LTD.' }));
+    const said = (rigs: (typeof rig)[]) =>
+      changesNear(
+        madeUpLandSales().parcels,
+        past,
+        { ...activity, licences: [], rigs },
+        '2026-12-20',
+      ).map((c) => c.what);
+    const back = { ...rig, activity: 'Resumption' };
+    expect(said([back])).toEqual([
+      'Resumed 1 Demo well with 1 rig',
+      'Sold to Sample Land for C$600.00/ha',
+    ]);
+    expect(said([back, { ...rig, licenceNumber: 'X8' }])[0]).toBe('Moved 1 rig onto 2 Demo wells');
   });
 });
 
@@ -141,7 +205,7 @@ describe('where a change is (F-547)', () => {
       { ...activity, licences, rigs: [] },
       '2026-12-01',
     );
-    expect(line?.what).toBe('3 licences');
+    expect(line?.what).toBe('Licensed to drill 3 horizontal Demo gas wells');
     expect(line?.places).toEqual([
       [x, y + 0.01],
       [x, y + 0.02],

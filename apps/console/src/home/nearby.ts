@@ -174,9 +174,9 @@ export interface Change {
   kind: ChangeKind;
   /** The company, or the parcel sold. */
   name: string;
-  /** What it did: "1 rig on 4 wells". */
+  /** What it did, in a sentence: "Moved 1 rig onto 4 Demo wells". */
   what: string;
-  /** Which rigs, which zones, or how large. */
+  /** What the sentence leaves out: which rigs, which zones, or how large. */
   detail: string;
   /** From the nearest of them to the coming parcel. */
   km: number;
@@ -201,6 +201,50 @@ export function daysBefore(day: Day, days: number): Day {
   return new Date(Date.parse(day) - days * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** What the lists say of one well; '' for what they do not. */
+interface Well {
+  zone: string;
+  drilling: string;
+  substance: string;
+}
+
+const SUBSTANCES = new Map([
+  ['CRUDE OIL', 'oil'],
+  ['CRUDE BITUMEN', 'bitumen'],
+  ['GAS', 'gas'],
+  ['WATER', 'water'],
+]);
+
+/** What every one of them has; '' when they differ, or it is not known of one. */
+const shared = (values: readonly string[]) =>
+  values.every((v) => v === values[0]) ? (values[0] ?? '') : '';
+
+/**
+ * Wells in the lists' own words (F-549): "3 horizontal Demo gas wells", "9 wells in 4 zones". Said of
+ * all of them or not at all; `rest` is the zones it leaves out.
+ */
+export function wellsText(wells: readonly Well[]): { text: string; rest: string } {
+  const zones = [...new Set(wells.map((w) => zoneName(w.zone)))].filter((z) => z !== '').sort();
+  const known = wells.every((w) => w.zone.trim() !== '');
+  const named = known && zones.length <= 2;
+  const words = [
+    shared(wells.map((w) => w.drilling.trim().toLowerCase())),
+    named ? zones.join(' and ') : '',
+    shared(wells.map((w) => SUBSTANCES.get(w.substance.trim()) ?? '')),
+    wells.length === 1 ? 'well' : 'wells',
+  ];
+  const text = [String(wells.length), ...words].filter((w) => w !== '').join(' ');
+  return {
+    text: known && !named ? `${text} in ${String(zones.length)} zones` : text,
+    rest: named
+      ? ''
+      : [...zones, ...(known || zones.length === 0 ? [] : ['zone not given for some'])].join(', '),
+  };
+}
+
+/** A rig that goes on with a well begun before, as the list names it. */
+const RESUMED = /^(?:resumption|re-entry)$/i;
+
 /**
  * The new licences, working rigs and sold parcels near a coming parcel since a day, newest first.
  * What one company did near one parcel is one line, dated by its newest (F-544).
@@ -224,32 +268,31 @@ export function changesNear(
     return best;
   };
   interface Line extends Omit<Change, 'what' | 'detail'> {
-    wells: Set<string>;
+    wells: Map<string, Well>;
+    /** Which rigs, or a sold parcel's size. */
     more: Set<string>;
-    price: string;
+    /** Every rig of it went on with a well begun before. */
+    resumed: boolean;
+    sale: string;
   }
   const lines = new Map<string, Line>();
   /** One line for each company and parcel, however many days it is on the lists. */
   const add = (
-    kind: ChangeKind,
-    who: string,
-    name: string,
-    day: Day,
-    at: Point | null,
-    well: string,
-    more: string,
-    price = '',
+    row: { kind: ChangeKind; who: string; name: string; day: Day; at: Point | null },
+    told: { licence?: string; well?: Well; more?: string; resumed?: boolean; sale?: string },
   ) => {
+    const { kind, who, name, day, at } = row;
     const near = at && day >= since ? nearest(at) : null;
     if (!at || !near) return;
     const id = `${kind}:${who}:${near.parcel.id}`;
     const line = lines.get(id) ?? {
-      ...{ id, kind, name, day, ...near, price, places: [] },
-      wells: new Set<string>(),
+      ...{ id, kind, name, day, ...near, sale: told.sale ?? '', places: [], resumed: true },
+      wells: new Map<string, Well>(),
       more: new Set<string>(),
     };
-    line.wells.add(well);
-    if (more !== '') line.more.add(more);
+    if (told.licence !== undefined && told.well) line.wells.set(told.licence, told.well);
+    if (told.more) line.more.add(told.more);
+    line.resumed &&= told.resumed ?? false;
     if (!line.places.some(([x, y]) => x === at[0] && y === at[1])) {
       if (near.km < line.km) line.places.unshift(at);
       else line.places.push(at);
@@ -269,48 +312,49 @@ export function changesNear(
   };
   for (const l of newest(activity.licences, (r) => r.licenceNumber))
     add(
-      'licence',
-      l.company,
-      companyName(l.company),
-      l.day,
-      l.at,
-      l.licenceNumber,
-      zoneName(l.zone),
+      { kind: 'licence', who: l.company, name: companyName(l.company), day: l.day, at: l.at },
+      { licence: l.licenceNumber, well: l },
     );
   for (const r of newest(activity.rigs, (row) => `${row.licenceNumber}:${row.rigNumber}`))
     add(
-      'rig',
-      r.company,
-      companyName(r.company),
-      r.day,
-      r.at,
-      r.licenceNumber,
-      `${companyName(r.contractor)} ${r.rigNumber}`,
+      { kind: 'rig', who: r.company, name: companyName(r.company), day: r.day, at: r.at },
+      {
+        licence: r.licenceNumber,
+        well: { zone: r.zone, drilling: '', substance: '' },
+        more: `${companyName(r.contractor)} ${r.rigNumber}`,
+        resumed: RESUMED.test(r.activity.trim()),
+      },
     );
-  for (const s of soldOnly(past))
+  for (const s of soldOnly(past)) {
+    const price = s.dollarsPerHectare === null ? null : perHectare(Number(s.dollarsPerHectare));
+    const buyer = s.buyers === null ? '' : ` to ${companyName(s.buyers)}`;
     add(
-      'result',
-      s.id,
-      `Parcel ${s.contractNo}`,
-      s.saleDate,
-      middleOf(s),
-      s.id,
-      s.hectares === null ? '' : `${hectares(s.hectares)} ha`,
-      s.dollarsPerHectare === null ? 'price not given' : perHectare(Number(s.dollarsPerHectare)),
+      {
+        ...{ kind: 'result', who: s.id, name: `Parcel ${s.contractNo}` },
+        ...{ day: s.saleDate, at: middleOf(s) },
+      },
+      {
+        sale: price === null ? `Sold${buyer}, price not given` : `Sold${buyer} for ${price}`,
+        more: s.hectares === null ? '' : `${hectares(s.hectares)} ha`,
+      },
     );
+  }
   return [...lines.values()]
-    .map(({ wells, more, price, ...line }) => {
-      const drilled = count(wells.size, 'well');
+    .map(({ wells, more, resumed, sale, ...line }) => {
+      const { text, rest } = wellsText([...wells.values()]);
+      // One rig moves from well to well: the rigs are counted, not their moves.
+      const rigs = count(more.size, 'rig');
       return {
         ...line,
         what:
           line.kind === 'result'
-            ? `sold, ${price}`
-            : // One rig moves from well to well: the rigs are counted, not their moves.
-              line.kind === 'rig'
-              ? `${count(more.size, 'rig')} on ${drilled}`
-              : count(wells.size, 'licence'),
-        detail: [...more].join(', '),
+            ? sale
+            : line.kind === 'licence'
+              ? `Licensed to drill ${text}`
+              : resumed
+                ? `Resumed ${text} with ${rigs}`
+                : `Moved ${rigs} onto ${text}`,
+        detail: [...more, ...(rest === '' ? [] : [rest])].join(', '),
       };
     })
     .sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id));

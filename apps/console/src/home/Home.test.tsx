@@ -82,10 +82,10 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     const changed = box('What changed');
     expect(changed.getByText(/^Since Dec\s5/)).toBeVisible();
     expect(changed.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Rig working: Sample Energy 1 rig on 1 wellX0005Jan\u00a03',
-      'New licence: Sample Energy 1 licenceX0005Jan\u00a02',
-      'Parcel sold: Parcel Y0101 sold, C$600.00/haX0005Dec\u00a030',
-      'New licence: Northfield Demo 1 licenceX0005Dec\u00a010',
+      'Rig working: Sample EnergyX0005Jan\u00a03Moved 1 rig onto 1 Demo well',
+      'New licence: Sample EnergyX0005Jan\u00a02Licensed to drill 1 horizontal Demo gas well',
+      'Parcel sold: Parcel Y0101X0005Dec\u00a030Sold for C$600.00/ha',
+      'New licence: Northfield DemoX0005Dec\u00a010Licensed to drill 1 horizontal gas well',
     ]);
     expect(rows()).toHaveLength(7);
     expect(rows()[0]).toBe('X0005');
@@ -382,6 +382,33 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     await user.click(table().getByRole('button', { name: 'Show on the map' }));
     expect(table().getByRole('button', { name: 'X0004' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
+  });
+
+  it('a parcel picked outside the table leads it, until a press anywhere else (F-549)', async () => {
+    const { user } = await show();
+    const pressed = () => table().queryByRole('button', { pressed: true });
+    // The fewest points first: X0005 has the most.
+    await user.click(table().getByRole('button', { name: 'Points' }));
+    const order = rows();
+    expect(order.at(-1)).toBe('X0005');
+    const change = () => box('What changed').getByRole('button', { name: /Rig working/ });
+    await user.click(change());
+    expect(rows()).toEqual(['X0005', ...order.slice(0, -1)]);
+    expect(pressed()).toHaveTextContent('X0005');
+    // Reading its notice, or its own row's actions, keeps it.
+    const notice = screen.getByRole('region', { name: 'Parcel X0005' });
+    await user.click(within(notice).getByText('Region'));
+    await user.click(table().getByRole('button', { name: 'Actions for X0005' }));
+    await user.keyboard('{Escape}');
+    expect(rows()[0]).toBe('X0005');
+    await user.click(screen.getByRole('heading', { name: 'Rankings' }));
+    expect(rows()).toEqual(order);
+    expect(pressed()).toBeNull();
+    expect(box('What changed').getByText(/^Since/)).toBeVisible();
+    // Picked in the table, a row stays where it is.
+    await user.click(table().getByRole('button', { name: 'X0005' }));
+    expect(rows()).toEqual(order);
+    expect(pressed()).toHaveTextContent('X0005');
   });
 
   it('keeps the last opened, saves a view once and opens it again', async () => {

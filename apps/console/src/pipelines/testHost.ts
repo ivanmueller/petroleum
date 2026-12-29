@@ -22,8 +22,13 @@ export class FakeHost implements LayerHost {
   rendered = new Map<string, number>();
   canvas = { style: { cursor: '' } };
   pick: LayerHost['pick'] = {
-    on: (type, layer, l) => this.pickListeners.set(`${type}:${layer}`, l),
-    off: (type, layer) => this.pickListeners.delete(`${type}:${layer}`),
+    // Without a layer, under the type alone.
+    on: (type: string, layer: string | Listener, l?: Listener) => {
+      if (typeof layer !== 'string') this.pickListeners.set(type, layer);
+      else if (l) this.pickListeners.set(`${type}:${layer}`, l);
+    },
+    off: (type: string, layer: string | Listener) =>
+      this.pickListeners.delete(typeof layer === 'string' ? `${type}:${layer}` : type),
     getCanvas: () => this.canvas,
     queryRenderedFeatures: (_p, { layers }) =>
       layers.flatMap((l) =>
