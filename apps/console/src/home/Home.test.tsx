@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AskActivity } from '../api/activity';
+import type { AskAround } from '../api/around';
 import type { AskLandSales } from '../api/landSales';
 import type { Me } from '../api/me';
 import type { AskSites } from '../api/sites';
@@ -18,7 +19,9 @@ import {
   madeUpParcel,
   JAN_13,
 } from '../test/landSales';
+import { answeringAround } from '../test/around';
 import { Home } from './Home';
+import { ParcelFacts } from './sections';
 
 const me = ME('a') as Me;
 
@@ -39,6 +42,7 @@ const start = (
   askSales: AskLandSales,
   askActivity: AskActivity = answeringActivity(),
   askSites: AskSites = answeringSites(),
+  askAround: AskAround = answeringAround(),
 ) => {
   const onSignOut = vi.fn();
   const view = render(
@@ -48,6 +52,7 @@ const start = (
       askSales={askSales}
       askActivity={askActivity}
       askSites={askSites}
+      askAround={askAround}
       onSignOut={onSignOut}
       mapboxToken={null}
     />,
@@ -66,6 +71,14 @@ const rows = () =>
     .getAllByRole('rowheader')
     .map((r) => r.textContent);
 const card = (name: RegExp) => box('Coming land sales').getByRole('button', { name });
+
+/** The parcel's own page stands in front (F-550): back from it. */
+const backFrom = async (user: ReturnType<typeof userEvent.setup>, contractNo: string) => {
+  const page = await screen.findByRole('article', { name: `Parcel ${contractNo}` });
+  expect(screen.queryByRole('region', { name: 'Coming land sales' })).toBeNull();
+  await user.click(within(page).getByRole('link', { name: /^(?:Rankings|Results)$/ }));
+  await screen.findByRole('region', { name: 'Coming land sales' });
+};
 
 describe('the home page on the sale notices (F-540, F-541)', () => {
   it('opens on the next sale, what changed near the parcels, and its rankings, all dated', async () => {
@@ -104,9 +117,9 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     await user.click(card(/All sales/));
     expect(rows()).toHaveLength(9);
     expect(screen.getByRole('region', { name: 'Parcels in the coming sales' })).toBeVisible();
-    // A parcel opened from there leaves every sale on show.
+    // A parcel opened from there leaves every sale on show behind it.
     await user.click(table().getByRole('button', { name: 'X0008' }));
-    expect(screen.getByRole('region', { name: 'Parcel X0008' })).toBeVisible();
+    await backFrom(user, 'X0008');
     expect(rows()).toHaveLength(9);
   });
 
@@ -150,20 +163,32 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(changed.getByText(/This list is not complete/)).toBeVisible();
   });
 
-  it('shows a parcel as its notice gives it, in place of What changed until it is closed', async () => {
-    const { user } = await show();
-    await user.click(table().getByRole('button', { name: 'X0002' }));
+  it('shows a parcel as its notice gives it, and opens its page or goes back', async () => {
+    const onOpen = vi.fn();
+    const onClose = vi.fn();
+    const [, given] = madeUpLandSales().parcels;
+    if (!given) throw new Error('no parcel');
+    const notice = 'https://content2.energy.alberta.ca/made-up/notice.pdf';
+    render(<ParcelFacts parcel={given} notice={notice} onOpen={onOpen} onClose={onClose} />);
+    const user = userEvent.setup();
     const parcel = box('Parcel X0002');
     expect(parcel.getByText('1,024.5 ha')).toBeVisible();
     expect(parcel.getByText('MADE-UP TRACT TWO')).toBeVisible();
     expect(parcel.getByText('AB CD')).toBeVisible();
     expect(parcel.getByText(/The shape on the map is approximate/)).toBeVisible();
-    expect(parcel.getByRole('link')).toHaveAttribute(
-      'href',
-      'https://content2.energy.alberta.ca/made-up/notice.pdf',
-    );
-    expect(screen.queryByRole('region', { name: 'What changed' })).toBeNull();
+    expect(parcel.getByRole('link')).toHaveAttribute('href', notice);
+    await user.click(parcel.getByRole('button', { name: 'Open the parcel’s page' }));
+    expect(onOpen).toHaveBeenCalledOnce();
     await user.click(parcel.getByRole('button', { name: 'Back to what changed' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('a change opens its parcel’s notice in place of What changed, and from it the page', async () => {
+    const { user } = await show();
+    await user.click(box('What changed').getByRole('button', { name: /Rig working/ }));
+    expect(screen.queryByRole('region', { name: 'What changed' })).toBeNull();
+    await user.click(box('Parcel X0005').getByRole('button', { name: 'Open the parcel’s page' }));
+    await backFrom(user, 'X0005');
     expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
   });
 
@@ -232,10 +257,12 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     ]);
     expect(box(/^Parcels in the Dec\s30 sale/).getByText('2 sold, in blue')).toBeVisible();
     await user.click(results.getByRole('button', { name: 'X0021' }));
-    const parcel = box('Parcel X0021');
-    expect(parcel.getByText('SAMPLE LAND LTD.')).toBeVisible();
+    const parcel = within(await screen.findByRole('article', { name: 'Parcel X0021' }));
+    expect(parcel.getByText('Sold')).toBeVisible();
+    expect(parcel.getByText('Sample Land')).toBeVisible();
     expect(parcel.getByText('C$300.25/ha')).toBeVisible();
-    expect(parcel.getByText('C$76,864.00')).toBeVisible();
+    expect(parcel.getByText('C$76,864.00 paid')).toBeVisible();
+    await backFrom(user, 'X0021');
     expect(box('Recent').getByRole('button', { name: /^X0021/ })).toBeVisible();
     // A coming parcel brings its own sale back.
     await user.click(card(/^Next sale/));
@@ -352,12 +379,11 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(whole()).toBe(false);
     expect(rows()).toHaveLength(6);
     await user.click(table().getByRole('button', { name: 'Remove the filter Type: Lease' }));
-    // A parcel opened there puts the page back, and so does Home.
+    // Back from a parcel opened there it is still whole; Home puts the page back.
     await user.click(screen.getByRole('button', all));
     await user.click(table().getByRole('button', { name: 'X0013' }));
-    expect(whole()).toBe(false);
-    expect(screen.getByRole('region', { name: 'Parcel X0013' })).toBeVisible();
-    await user.click(screen.getByRole('button', all));
+    await backFrom(user, 'X0013');
+    expect(whole()).toBe(true);
     await user.click(screen.getByRole('link', { name: 'Home' }));
     expect(whole()).toBe(false);
   });
@@ -405,8 +431,9 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(rows()).toEqual(order);
     expect(pressed()).toBeNull();
     expect(box('What changed').getByText(/^Since/)).toBeVisible();
-    // Picked in the table, a row stays where it is.
+    // Opened from the table, a row stays where it is.
     await user.click(table().getByRole('button', { name: 'X0005' }));
+    await backFrom(user, 'X0005');
     expect(rows()).toEqual(order);
     expect(pressed()).toHaveTextContent('X0005');
   });
@@ -426,12 +453,16 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(saved.getAllByRole('button', { name: /^Jan/ })).toHaveLength(1);
     await user.click(card(/^Jan\s27/));
     await user.click(table().getByRole('button', { name: 'X0009' }));
+    await backFrom(user, 'X0009');
     await user.click(table().getByRole('button', { name: 'X0008' }));
+    await screen.findByRole('article', { name: 'Parcel X0008' });
     const recent = box('Recent');
     expect(
       recent.getAllByRole('button', { name: /X000/ }).map((b) => b.textContent.slice(0, 5)),
     ).toEqual(['X0008', 'X0009']);
+    // A view chosen in the menu leaves the parcel's page.
     await user.click(saved.getByRole('button', { name: /^Jan\s13, all regions/ }));
+    await screen.findByRole('region', { name: 'Coming land sales' });
     expect(card(/Jan\s13/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(saved.getByRole('button', { name: /^Actions for Jan/ }));
     await user.click(saved.getByRole('button', { name: 'Remove' }));
@@ -439,7 +470,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(saved.getByRole('button', { name: 'Saved views' })).toHaveFocus();
     // A parcel of another sale brings its sale with it.
     await user.click(recent.getByRole('button', { name: /^X0008/ }));
-    expect(screen.getByRole('region', { name: 'Parcel X0008' })).toBeVisible();
+    await backFrom(user, 'X0008');
     expect(card(/^Jan\s27/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(recent.getByRole('button', { name: 'Clear recent' }));
     expect(recent.getByText('Parcels you open show here.')).toBeVisible();
@@ -603,6 +634,7 @@ describe('Home and the map', () => {
         askSales={answering()}
         askActivity={answeringActivity()}
         askSites={answeringSites()}
+        askAround={answeringAround()}
         onSignOut={vi.fn()}
         mapboxToken={null}
       />,
@@ -621,6 +653,7 @@ describe('Home and the map', () => {
         askSales={answering()}
         askActivity={answeringActivity()}
         askSites={answeringSites()}
+        askAround={answeringAround()}
         onSignOut={vi.fn()}
         mapboxToken={null}
       />,

@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { AskActivity } from '../api/activity';
+import type { AskAround } from '../api/around';
 import type { AskLandSales, SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
 import type { AskSites } from '../api/sites';
 import { mapToken } from '../map/baseMap';
+import { parcelAddress, useParcelPage } from '../page';
+import { ParcelPage } from '../parcel/ParcelPage';
 import type { MenuTheme } from '../styles/tokens';
 import { Changes } from './Changes';
 import { HomeMenu } from './HomeMenu';
@@ -64,6 +67,7 @@ export function Home({
   askSales,
   askActivity,
   askSites,
+  askAround,
   onSignOut,
   mapboxToken = TOKEN,
 }: {
@@ -73,6 +77,7 @@ export function Home({
   askSales: AskLandSales;
   askActivity: AskActivity;
   askSites: AskSites;
+  askAround: AskAround;
   onSignOut: () => void;
   mapboxToken?: string | null;
 }) {
@@ -114,6 +119,23 @@ export function Home({
   const main = useRef<HTMLElement>(null);
   /** How far down the page was before something filled it. */
   const scrolled = useRef(0);
+  /** The parcel whose own page stands in front (F-550). */
+  const onPage = useParcelPage();
+  const parcelMain = useRef<HTMLElement>(null);
+  /** The home page's own part is made when it is first seen; behind a parcel's page it stays as it was. */
+  const [homeSeen, setHomeSeen] = useState(onPage === null);
+  if (onPage === null && !homeSeen) setHomeSeen(true);
+  const homeScroll = useRef(0);
+  const before = useRef(onPage);
+  useEffect(() => {
+    const from = before.current;
+    before.current = onPage;
+    if (from === onPage) return;
+    const front = (onPage === null ? main : parcelMain).current;
+    front?.focus({ preventScroll: true });
+    const page = front?.closest('.page');
+    if (page) page.scrollTop = onPage === null ? homeScroll.current : 0;
+  }, [onPage]);
 
   /** The browser grows it from its place, or puts it back; at once where motion is unwanted. */
   const fill = useCallback(
@@ -155,7 +177,7 @@ export function Home({
       if (event.key === 'Escape') {
         setMenuOpen(false);
         // A small list open in it shuts first.
-        if (whole !== null && !event.defaultPrevented) fill(null);
+        if (whole !== null && onPage === null && !event.defaultPrevented) fill(null);
       }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() !== 'b' || event.target instanceof HTMLInputElement) return;
@@ -167,7 +189,7 @@ export function Home({
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [shown, whole, fill]);
+  }, [shown, whole, fill, onPage]);
 
   const since = daysBefore(today, CHANGED_DAYS);
   // The next sale until another is chosen, or all of them. No parcel is picked until a person picks one.
@@ -254,7 +276,7 @@ export function Home({
     setMarked(null);
   }, []);
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || onPage !== null) return;
     // After the page's own answer to the press: a parcel picked is let go by a press anywhere else.
     const onPress = (event: MouseEvent) => {
       const kept = justPicked.current;
@@ -270,7 +292,7 @@ export function Home({
     return () => {
       window.removeEventListener('click', onPress);
     };
-  }, [shown]);
+  }, [shown, onPage]);
   const pickOnMap = useCallback((id: string) => void openParcel(id), [openParcel]);
   /** Chosen in a list: the map goes to it. */
   const goToParcel = (found: SaleParcel | null) => {
@@ -284,13 +306,26 @@ export function Home({
   const openAndShow = (id: string) => {
     goToParcel(openParcel(id));
   };
+  /** Opens a parcel's own page; the home page behind it has its row tinted. */
+  const openPage = (id: string) => {
+    if (!openParcel(id)) return;
+    setReading(false);
+    if (onPage === null) homeScroll.current = main.current?.closest('.page')?.scrollTop ?? 0;
+    window.location.hash = parcelAddress(id);
+  };
+  /** Back to the home page, for what the menu shows there. */
+  const toHome = () => {
+    if (onPage !== null) window.location.hash = '#home';
+  };
   /** Chosen in the table itself: its row stays where it is, unless the table is about to shrink. */
   const fromTable = (id: string, found: SaleParcel | null) => {
     setLead(whole === 'table' || (parcel?.id === id && lead === id) ? id : null);
     goToParcel(found);
   };
   const openFromTable = (id: string) => {
-    fromTable(id, openParcel(id));
+    openPage(id);
+    // Its row stays where it stands.
+    setLead(null);
   };
   const goTo = (view: View) => {
     setZoomTo(null);
@@ -334,13 +369,56 @@ export function Home({
         }
       : null;
 
+  const opened = known.find((p) => p.id === onPage) ?? null;
+  const noticeOf = (p: SaleParcel) =>
+    (p.status !== null ? last : sales.find((s) => s.day === p.saleDate))?.notice ?? null;
+  const topRow = (
+    <TopRow
+      me={me}
+      theme={theme}
+      menuOpen={menuOpen}
+      onMenu={() => {
+        // On a phone the menu is always whole.
+        setClosed(false);
+        setMenuOpen((o) => !o);
+      }}
+      onTheme={setTheme}
+      onNotBuilt={setNote}
+      onSignOut={onSignOut}
+    />
+  );
+  /** What stands in the place of the sales until they have been read; null once they have. */
+  const salesSay =
+    state.phase === 'ready' ? null : (
+      <>
+        {state.phase === 'loading' && <p role="status">Loading the coming sales…</p>}
+        {state.phase === 'no-access' && <p role="alert">Your account cannot see the land sales.</p>}
+        {state.phase === 'second-factor' && (
+          <p role="alert">
+            Your sign-in needs its second step again.{' '}
+            <a className="home-link" href="/">
+              Go to sign-in
+            </a>
+          </p>
+        )}
+        {state.phase === 'failed' && (
+          <p role="alert">
+            The land sales could not be loaded.{' '}
+            <button type="button" className="home-link" onClick={retry}>
+              Try again
+            </button>
+          </p>
+        )}
+      </>
+    );
+
   return (
     <div className="home">
       <button
         type="button"
         className="home-skip"
         onClick={() => {
-          main.current?.focus();
+          (onPage === null ? main : parcelMain).current?.focus();
         }}
       >
         Skip to the page
@@ -358,8 +436,14 @@ export function Home({
         open={menuOpen}
         theme={theme}
         onClosed={setClosed}
-        onRegion={chooseRegion}
-        onView={goTo}
+        onRegion={(next) => {
+          toHome();
+          chooseRegion(next);
+        }}
+        onView={(next) => {
+          toHome();
+          goTo(next);
+        }}
         onSaved={setSaved}
         onSave={() => {
           if (!view) return;
@@ -370,177 +454,188 @@ export function Home({
               : 'Saved to the menu, until you reload.',
           );
         }}
-        onOpenParcel={openAndShow}
+        onOpenParcel={openPage}
         onClearRecent={() => {
           setRecent([]);
         }}
         onHome={() => {
-          if (whole !== null) fill(null);
+          if (whole !== null && onPage === null) fill(null);
         }}
         onNotBuilt={setNote}
       />
-      <main
-        ref={main}
-        tabIndex={-1}
-        className={
-          whole && sale !== null ? `home-page home-page-whole home-page-${whole}` : 'home-page'
-        }
-      >
-        <TopRow
-          me={me}
-          theme={theme}
-          menuOpen={menuOpen}
-          onMenu={() => {
-            // On a phone the menu is always whole.
-            setClosed(false);
-            setMenuOpen((o) => !o);
-          }}
-          onTheme={setTheme}
-          onNotBuilt={setNote}
-          onSignOut={onSignOut}
-        />
-        <section className="home-sales" aria-label="Coming land sales">
-          <h1 className="home-hidden">Coming land sales</h1>
-          {state.phase === 'loading' && <p role="status">Loading the coming sales…</p>}
-          {state.phase === 'no-access' && (
-            <p role="alert">Your account cannot see the land sales.</p>
-          )}
-          {state.phase === 'second-factor' && (
-            <p role="alert">
-              Your sign-in needs its second step again.{' '}
-              <a className="home-link" href="/">
-                Go to sign-in
-              </a>
-            </p>
-          )}
-          {state.phase === 'failed' && (
-            <p role="alert">
-              The land sales could not be loaded.{' '}
-              <button type="button" className="home-link" onClick={retry}>
-                Try again
-              </button>
-            </p>
-          )}
-          {state.phase === 'ready' && sales.length === 0 && (
-            <p>
-              {state.answer.loadedAt === null
-                ? 'No sale notices have been loaded yet.'
-                : 'No coming sale is loaded. New sales show here after the next load.'}
-            </p>
-          )}
-          {state.phase === 'ready' && sale !== null && (
-            <>
-              <Sales
-                sales={sales}
-                last={last}
-                past={near.phase === 'ready' ? near.past : NO_PARCELS}
-                ranks={ranks}
-                chosen={sale}
-                today={today}
-                onChoose={(day) => {
-                  goTo({ sale: day, region });
-                }}
-              />
-              {state.answer.truncated && <p className="home-warning">Not every parcel is shown.</p>}
-            </>
-          )}
-        </section>
-        {sale !== null && (
-          <div className="home-pair">
-            <SaleMap
-              token={mapboxToken}
-              sale={sale}
-              held={held?.day ?? null}
-              parcels={onMap ? coming : inSale}
-              shown={onMap ? comingInView : list}
-              region={region}
-              picked={parcel}
-              detail={detail}
-              zoomTo={zoomTo}
-              full={whole === 'map'}
-              onFull={(full) => {
-                fill(full ? 'map' : null);
-              }}
-              changes={onMap}
-              marked={onMap?.find((c) => c.id === marked) ?? null}
-              onMark={mark}
-              onPick={pickOnMap}
-              onNothing={letGo}
-            />
-            {reading && parcel ? (
-              <ParcelFacts
-                key={parcel.id}
-                parcel={parcel}
-                notice={(held ?? sales.find((s) => s.day === parcel.saleDate))?.notice ?? null}
-                onClose={() => {
-                  setReading(false);
-                  setPicked(null);
-                }}
-              />
-            ) : (
-              <Changes
-                phase={near.phase}
-                changes={changes}
-                cut={near.phase === 'ready' && near.cut}
-                since={since}
-                until={near.phase === 'ready' ? near.activity.latest : null}
-                whole={whole === 'changes'}
-                onWhole={(all) => {
-                  fill(all ? 'changes' : null);
-                }}
-                kind={kind}
-                onKind={(next) => {
-                  setMarked(null);
-                  setOnly(next);
-                }}
-                marked={marked}
-                onMark={mark}
-                onRetry={retryNear}
-                onPick={openAndShow}
-              />
+      {homeSeen && (
+        <main
+          ref={main}
+          tabIndex={-1}
+          className={
+            (whole && sale !== null
+              ? `home-page home-page-whole home-page-${whole}`
+              : 'home-page') + (onPage === null ? '' : ' home-page-behind')
+          }
+          inert={onPage !== null}
+          style={{ visibility: onPage === null ? undefined : 'hidden' }}
+        >
+          {topRow}
+          <section className="home-sales" aria-label="Coming land sales">
+            <h1 className="home-hidden">Coming land sales</h1>
+            {salesSay}
+            {state.phase === 'ready' && sales.length === 0 && (
+              <p>
+                {state.answer.loadedAt === null
+                  ? 'No sale notices have been loaded yet.'
+                  : 'No coming sale is loaded. New sales show here after the next load.'}
+              </p>
             )}
-          </div>
-        )}
-        {held && (
-          <Results
-            sale={held}
-            list={list}
-            picked={parcel?.id ?? null}
-            lead={parcel ? lead : null}
-            onOpen={openFromTable}
-            whole={whole === 'table'}
-            onWhole={(all) => {
-              fill(all ? 'table' : null);
-            }}
-          />
-        )}
-        {sale !== null && !held && (
-          <Rankings
-            phase={near.phase}
-            list={ranked}
-            cut={near.phase === 'ready' && near.cut}
-            regions={regions}
-            region={region}
-            picked={parcel?.id ?? null}
-            lead={parcel ? lead : null}
-            onRegion={chooseRegion}
-            onRetry={retryNear}
-            onOpen={openFromTable}
-            onShow={(id) => {
-              setReading(false);
-              fromTable(id, pick(id));
-            }}
-            onNotBuilt={setNote}
-            whole={whole === 'table'}
-            onWhole={(all) => {
-              fill(all ? 'table' : null);
-            }}
-          />
-        )}
-      </main>
+            {state.phase === 'ready' && sale !== null && (
+              <>
+                <Sales
+                  sales={sales}
+                  last={last}
+                  past={near.phase === 'ready' ? near.past : NO_PARCELS}
+                  ranks={ranks}
+                  chosen={sale}
+                  today={today}
+                  onChoose={(day) => {
+                    goTo({ sale: day, region });
+                  }}
+                />
+                {state.answer.truncated && (
+                  <p className="home-warning">Not every parcel is shown.</p>
+                )}
+              </>
+            )}
+          </section>
+          {sale !== null && (
+            <div className="home-pair">
+              <SaleMap
+                token={mapboxToken}
+                sale={sale}
+                held={held?.day ?? null}
+                parcels={onMap ? coming : inSale}
+                shown={onMap ? comingInView : list}
+                region={region}
+                picked={parcel}
+                detail={detail}
+                zoomTo={zoomTo}
+                full={whole === 'map'}
+                onFull={(full) => {
+                  fill(full ? 'map' : null);
+                }}
+                changes={onMap}
+                marked={onMap?.find((c) => c.id === marked) ?? null}
+                onMark={mark}
+                onPick={pickOnMap}
+                onNothing={letGo}
+              />
+              {reading && parcel ? (
+                <ParcelFacts
+                  key={parcel.id}
+                  parcel={parcel}
+                  notice={noticeOf(parcel)}
+                  onOpen={() => {
+                    openPage(parcel.id);
+                  }}
+                  onClose={() => {
+                    setReading(false);
+                    setPicked(null);
+                  }}
+                />
+              ) : (
+                <Changes
+                  phase={near.phase}
+                  changes={changes}
+                  cut={near.phase === 'ready' && near.cut}
+                  since={since}
+                  until={near.phase === 'ready' ? near.activity.latest : null}
+                  whole={whole === 'changes'}
+                  onWhole={(all) => {
+                    fill(all ? 'changes' : null);
+                  }}
+                  kind={kind}
+                  onKind={(next) => {
+                    setMarked(null);
+                    setOnly(next);
+                  }}
+                  marked={marked}
+                  onMark={mark}
+                  onRetry={retryNear}
+                  onPick={openAndShow}
+                />
+              )}
+            </div>
+          )}
+          {held && (
+            <Results
+              sale={held}
+              list={list}
+              picked={parcel?.id ?? null}
+              lead={parcel ? lead : null}
+              onOpen={openFromTable}
+              whole={whole === 'table'}
+              onWhole={(all) => {
+                fill(all ? 'table' : null);
+              }}
+            />
+          )}
+          {sale !== null && !held && (
+            <Rankings
+              phase={near.phase}
+              list={ranked}
+              cut={near.phase === 'ready' && near.cut}
+              regions={regions}
+              region={region}
+              picked={parcel?.id ?? null}
+              lead={parcel ? lead : null}
+              onRegion={chooseRegion}
+              onRetry={retryNear}
+              onOpen={openFromTable}
+              onShow={(id) => {
+                setReading(false);
+                fromTable(id, pick(id));
+              }}
+              onNotBuilt={setNote}
+              whole={whole === 'table'}
+              onWhole={(all) => {
+                fill(all ? 'table' : null);
+              }}
+            />
+          )}
+        </main>
+      )}
+      {onPage !== null && (
+        <main ref={parcelMain} tabIndex={-1} className="home-page">
+          {topRow}
+          {opened ? (
+            <ParcelPage
+              key={opened.id}
+              parcel={opened}
+              notice={noticeOf(opened)}
+              loadedAt={state.phase === 'ready' ? state.answer.loadedAt : null}
+              near={near}
+              ask={askAround}
+              today={today}
+              token={mapboxToken}
+              onRetry={retryNear}
+            />
+          ) : (
+            <div className="parcel-crumb">{salesSay ?? <NoParcel />}</div>
+          )}
+        </main>
+      )}
       <p className="home-note" role="status" hidden={note === null}>
         {note}
       </p>
     </div>
+  );
+}
+
+function NoParcel() {
+  return (
+    <p>
+      This parcel is not in a coming sale or in the last one held.{' '}
+      <a className="home-link" href="#home">
+        Go to Home
+      </a>
+    </p>
   );
 }

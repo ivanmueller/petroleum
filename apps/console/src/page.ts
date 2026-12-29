@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 export type Page = 'home' | 'map';
 
@@ -19,4 +19,16 @@ function subscribe(changed: () => void): () => void {
 
 export function usePage(): Page {
   return useSyncExternalStore(subscribe, read);
+}
+
+const parcelIn = (hash: string) => /^#parcel\/(\d{1,18})$/.exec(hash)?.[1] ?? null;
+/** A parcel's own page (F-550), a part of Home's address, so the browser's Back leaves it. */
+export const parcelAddress = (id: string) => `#parcel/${id}`;
+
+/** The parcel whose page is open, or null. While the map is in front it stays as it was. */
+export function useParcelPage(): string | null {
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash);
+  const [kept, setKept] = useState(hash);
+  if (hash !== '#map' && hash !== kept) setKept(hash);
+  return parcelIn(hash === '#map' ? kept : hash);
 }

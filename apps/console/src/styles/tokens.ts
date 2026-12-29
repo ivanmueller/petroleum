@@ -330,6 +330,18 @@ export const FORMATION_ZONE_INK: Record<BaseMapKind, string> = {
 /** The parcels on the home page's map (F-541): those in view, and the sale's others. */
 export const PARCEL_COLOURS = { shown: ROLES.link, other: RAW.grey500 } as const;
 
+/**
+ * What lies around a parcel, on its own page's map (F-550): the producing wells by what they produce,
+ * the new licences' rings and the pipelines. The map and its key read these values.
+ */
+export const AROUND_COLOURS = {
+  oil: RAW.data3,
+  gas: RAW.data1,
+  other: RAW.grey500,
+  licence: RAW.blueText,
+  pipeline: RAW.grey500,
+} as const;
+
 /** The home page's side menu (F-539): white, or black when the person chooses it. */
 export const MENU_THEMES = {
   white: {
@@ -496,6 +508,11 @@ export function cssProperties(): Record<string, string> {
     '--pipeline-line': PIPELINE_COLOUR,
     '--pipeline-kinds': `linear-gradient(90deg, ${PIPELINE_KIND_COLOURS.gas} 0 33%, ${PIPELINE_KIND_COLOURS.effluent} 33% 67%, ${PIPELINE_KIND_COLOURS.water} 67%)`,
     '--land-sale-edge': LAND_SALE_COLOUR,
+    '--around-oil': AROUND_COLOURS.oil,
+    '--around-gas': AROUND_COLOURS.gas,
+    '--around-other': AROUND_COLOURS.other,
+    '--around-licence': AROUND_COLOURS.licence,
+    '--around-pipeline': AROUND_COLOURS.pipeline,
     '--mark-quiet': RAW.grey400,
     '--bar': RAW.grey500,
     '--control-shadow': `0 0 0 1px ${ROLES.line}, 0 1px 1.5px ${rgba(ROLES.text, 0.16)}`,

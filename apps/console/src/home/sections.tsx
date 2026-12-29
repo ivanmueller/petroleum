@@ -50,10 +50,13 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 export function ParcelFacts({
   parcel,
   notice,
+  onOpen,
   onClose,
 }: {
   parcel: SaleParcel;
   notice: string | null;
+  /** Opens the parcel's own page (F-550). */
+  onOpen: () => void;
   onClose: () => void;
 }) {
   const rights = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
@@ -61,6 +64,9 @@ export function ParcelFacts({
   return (
     <section className="home-notice" aria-label={title}>
       <Head title={title}>
+        <button type="button" className="home-button home-button-small" onClick={onOpen}>
+          Open the parcel’s page
+        </button>
         <button type="button" className="home-link" onClick={onClose}>
           Back to what changed
         </button>

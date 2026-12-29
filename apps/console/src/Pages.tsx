@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { AskActivity } from './api/activity';
+import type { AskAround } from './api/around';
 import type { AskLandSales } from './api/landSales';
 import type { Me } from './api/me';
 import type { AskSites } from './api/sites';
@@ -18,6 +19,7 @@ export function Pages({
   askSales,
   askActivity,
   askSites,
+  askAround,
   onSignOut,
   mapboxToken,
 }: {
@@ -25,6 +27,7 @@ export function Pages({
   askSales: AskLandSales;
   askActivity: AskActivity;
   askSites: AskSites;
+  askAround: AskAround;
   onSignOut: () => void;
   mapboxToken?: string | null;
 }) {
@@ -59,6 +62,7 @@ export function Pages({
             askSales={askSales}
             askActivity={askActivity}
             askSites={askSites}
+            askAround={askAround}
             onSignOut={onSignOut}
             {...(mapboxToken === undefined ? {} : { mapboxToken })}
           />

@@ -1293,6 +1293,386 @@
   background: var(--line);
 }
 
+/* A parcel's own page (F-550; the board "E2" of its canvas), in the home page's sizes. */
+
+.home-page-behind {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.parcel-crumb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 16px;
+  color: var(--text-quiet);
+  font-size: 12px;
+}
+.parcel-crumb .home-link {
+  line-height: 24px;
+}
+.parcel-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr);
+  gap: 32px;
+  padding-top: 8px;
+}
+.parcel-main,
+.parcel-side,
+.parcel-records {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  min-width: 0;
+}
+.parcel-main > *,
+.parcel-side > *,
+.parcel-records > * {
+  min-width: 0;
+}
+.parcel-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.parcel-good {
+  background: var(--change-result-tint);
+  color: var(--change-result-text);
+}
+.parcel-properties {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 4px 0;
+}
+.home .parcel-properties {
+  margin-top: 24px;
+}
+.parcel-properties dt {
+  color: var(--text-quiet);
+}
+.parcel-properties dt,
+.parcel-properties dd {
+  min-height: 24px;
+  line-height: 24px;
+}
+.parcel-properties dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  overflow-wrap: anywhere;
+}
+.parcel-properties dd > span {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+.parcel-properties dd .home-link {
+  line-height: 24px;
+}
+.parcel-properties svg {
+  margin-top: 4px;
+  color: var(--text-quiet);
+}
+.parcel-properties dd > .parcel-wording {
+  display: grid;
+  gap: 4px;
+  padding: 2px 0 8px;
+  line-height: 19.5px;
+}
+.parcel-note {
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.home .parcel-under {
+  padding-top: 8px;
+}
+.parcel .home-title {
+  font-size: 13px;
+  line-height: 19.5px;
+}
+.parcel h1.home-title {
+  font-size: 18px;
+  line-height: 24px;
+}
+.parcel-map {
+  position: relative;
+  height: 448px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ground);
+}
+.parcel-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.parcel-map + .parcel-key {
+  padding-top: 8px;
+}
+.parcel-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.parcel-key i {
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+}
+.parcel-key-middle {
+  background: var(--link);
+}
+.parcel-key-each {
+  background: var(--mark-quiet);
+}
+.parcel-key-own {
+  background: var(--action);
+}
+.parcel-key-oil {
+  background: var(--around-oil);
+}
+.parcel-key-gas {
+  background: var(--around-gas);
+}
+.parcel-key-other {
+  background: var(--around-other);
+}
+.parcel-key .parcel-key-licence {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--around-licence);
+  border-radius: 50%;
+}
+.parcel-key .parcel-key-pipe {
+  width: 16px;
+  height: 0;
+  border-top: 1px dashed var(--around-pipeline);
+  border-radius: 0;
+}
+.parcel-switch {
+  align-self: center;
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 4px;
+  background: var(--tint);
+}
+.parcel-switch button {
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-quiet);
+  font-size: 12px;
+}
+.parcel-switch button[aria-pressed='true'] {
+  background: var(--panel);
+  box-shadow: var(--control-shadow);
+  color: var(--page-text);
+  font-weight: 600;
+}
+.parcel-switch-wide {
+  padding: 4px;
+}
+.parcel-shares {
+  padding-top: 8px;
+  list-style: none;
+}
+.home .parcel-shares {
+  margin-top: 4px;
+}
+.parcel-shares li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 64px;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+.parcel-shares li > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parcel-shares li > :last-child {
+  font-size: 12px;
+  text-align: right;
+}
+/* The chart: its drawing fills the box; the figures stand outside it. */
+.parcel-chart {
+  position: relative;
+  height: 280px;
+  margin: 12px 0 24px 48px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.parcel-chart > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.parcel-chart path {
+  fill: none;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.parcel-chart .parcel-chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.parcel-chart-each {
+  stroke: var(--mark-quiet);
+  opacity: 0.7;
+}
+.parcel-chart .parcel-chart-middle {
+  stroke: var(--link);
+  stroke-width: 2.5;
+}
+.parcel-chart .parcel-chart-own {
+  stroke: var(--action);
+  stroke-width: 2;
+}
+.parcel-chart-rate,
+.parcel-chart-month {
+  position: absolute;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.parcel-chart-rate {
+  right: 100%;
+  padding-right: 8px;
+  transform: translateY(-50%);
+}
+.parcel-chart-month {
+  top: 100%;
+  padding-top: 4px;
+  transform: translateX(-50%);
+}
+.parcel-chart-month-first {
+  transform: none;
+}
+.parcel-chart-waiting {
+  cursor: default;
+}
+.parcel-chart-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--bar);
+  pointer-events: none;
+}
+.parcel-chart-tip {
+  position: absolute;
+  top: 8px;
+  z-index: 3;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: var(--list-shadow);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.home-table .parcel-link {
+  color: var(--link);
+}
+.home-table .home-picked .parcel-link {
+  color: var(--around-licence);
+}
+.parcel-table tbody :is(th, td) {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  line-height: 24px;
+}
+.parcel-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Wide enough for a whole identifier, date and rate at any width. */
+.parcel-table thead [data-column='well'] {
+  width: 144px;
+}
+.parcel-table thead [data-column='type'] {
+  width: 64px;
+}
+.parcel-table thead :is([data-column='started'], [data-column='day']) {
+  width: 104px;
+}
+.parcel-table thead [data-column='rate'] {
+  width: 120px;
+}
+.parcel-table thead [data-column='buyer'] {
+  width: 28%;
+}
+.parcel-table thead [data-column='away'] {
+  width: 12%;
+}
+.parcel-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.home .parcel-table .parcel-dot {
+  vertical-align: baseline;
+}
+.home .home-changes > .parcel-change {
+  box-sizing: border-box;
+}
+/* The column is narrow: the name stays whole, and the end of the update is cut (its tip has it all). */
+.parcel-change .home-change-text > .home-strong {
+  flex: none;
+  max-width: 50%;
+}
+.parcel-change .home-change-text > .home-change-what {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parcel-change:hover {
+  background: transparent;
+}
+.home .parcel-dates {
+  padding-top: 24px;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+@media (max-width: 1320px) {
+  /* One column: what the parcel is, its map, its wells and sales, then what changed. */
+  .parcel-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .parcel-main,
+  .parcel-side {
+    display: contents;
+  }
+  .parcel-main > .parcel-records {
+    order: 1;
+  }
+  .parcel-side > .parcel-records {
+    order: 2;
+  }
+}
 @media (max-width: 1100px) {
   .home-pair {
     grid-template-columns: minmax(0, 1fr);
@@ -1436,6 +1816,18 @@
   }
   .home-table table {
     table-layout: auto;
+  }
+  .parcel-table {
+    overflow-x: auto;
+  }
+  .parcel-table table {
+    min-width: 600px;
+  }
+  .parcel-map {
+    height: 380px;
+  }
+  .parcel-switch button {
+    height: 40px;
   }
   .home-table thead th[data-column] {
     width: auto;
