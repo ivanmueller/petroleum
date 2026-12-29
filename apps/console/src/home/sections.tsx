@@ -6,20 +6,19 @@ import { BaseMap, type MapHandle } from '../map/BaseMap';
 import { PARCEL_COLOURS } from '../styles/tokens';
 import type { LayerEvent } from '../wells/mapLayer';
 import { HOME_PATHS } from './icons';
-import type { Ranked } from './nearby';
+import { dollars, perHectare, type Ranked } from './nearby';
 import {
   ALL_SALES,
   boundsOf,
   count,
-  daysUntil,
   fullDay,
   hectares,
+  isSold,
   named,
   regionName,
   regionOf,
   shortDay,
   type Region,
-  type Sale,
 } from './model';
 import { PARCEL_DOTS, PARCEL_FILL, drawParcels } from './parcelLayer';
 
@@ -31,70 +30,6 @@ export function Head({ title, children }: { title: string; children?: ReactNode 
     <div className="home-head">
       <h2 className="home-title">{title}</h2>
       {children}
-    </div>
-  );
-}
-
-function SaleCard({
-  name,
-  figure,
-  chosen,
-  onChoose,
-}: {
-  name: string;
-  figure: string;
-  chosen: boolean;
-  onChoose: () => void;
-}) {
-  return (
-    <button type="button" aria-pressed={chosen} onClick={onChoose}>
-      <span>{name}</span>
-      <span className="home-strong">{figure}</span>
-    </button>
-  );
-}
-
-/** One card a coming sale, after one for all of them. */
-export function Sales({
-  sales,
-  chosen,
-  today,
-  onChoose,
-}: {
-  sales: readonly Sale[];
-  chosen: string;
-  today: string;
-  onChoose: (sale: string) => void;
-}) {
-  return (
-    <div className="home-sale-cards">
-      {sales.length > 1 && (
-        <SaleCard
-          name="All sales"
-          figure={count(
-            sales.reduce((n, s) => n + s.parcels.length, 0),
-            'parcel',
-          )}
-          chosen={chosen === ALL_SALES}
-          onChoose={() => {
-            onChoose(ALL_SALES);
-          }}
-        />
-      )}
-      {sales.map(({ day }) => {
-        const left = daysUntil(day, today);
-        return (
-          <SaleCard
-            key={day}
-            name={fullDay(day)}
-            figure={left === 0 ? 'Today' : `${count(left, 'day')} left`}
-            chosen={day === chosen}
-            onChoose={() => {
-              onChoose(day);
-            }}
-          />
-        );
-      })}
     </div>
   );
 }
@@ -131,6 +66,20 @@ export function ParcelFacts({
       <div className="home-facts" tabIndex={0} role="group" aria-label="The parcel's notice">
         <dl>
           <Fact name="Sale">{fullDay(parcel.saleDate)}</Fact>
+          {parcel.status !== null && (
+            <>
+              <Fact name="Result">{isSold(parcel) ? 'Sold' : named(parcel.status)}</Fact>
+              <Fact name="Price">
+                {parcel.dollarsPerHectare === null
+                  ? '– no price'
+                  : perHectare(Number(parcel.dollarsPerHectare))}
+              </Fact>
+              <Fact name="Paid">
+                {parcel.bonus === null ? '–' : `C$${dollars(Number(parcel.bonus))}`}
+              </Fact>
+              <Fact name="Buyer">{parcel.buyers ?? '–'}</Fact>
+            </>
+          )}
           <Fact name="Size">
             {parcel.hectares === null ? '– not given' : `${hectares(parcel.hectares)} ha`}
           </Fact>
@@ -191,11 +140,12 @@ export function CutWarning() {
 export function SaleMap({
   token,
   sale,
+  held,
   parcels,
   shown,
   region,
   picked,
-  points,
+  detail,
   zoomTo,
   full,
   onFull,
@@ -204,14 +154,16 @@ export function SaleMap({
   token: string | null;
   /** The sale chosen, or ALL_SALES. */
   sale: string;
+  /** The last sale's day, when that is the one chosen. */
+  held: string | null;
   /** Every parcel of the sale chosen; those out of the region are drawn in grey. */
   parcels: readonly SaleParcel[];
   /** Those in the region in view. */
   shown: readonly SaleParcel[];
   region: Region | null;
   picked: SaleParcel | null;
-  /** The picked parcel's points; null while there are none. */
-  points: number | null;
+  /** The picked parcel's points, or what it sold for; null while there is nothing. */
+  detail: string | null;
   /** A parcel chosen outside the map, which the map goes to; a new object for each choice. */
   zoomTo: { parcel: SaleParcel } | null;
   /** It fills the page under the search (F-544). */
@@ -278,13 +230,17 @@ export function SaleMap({
   }, [map, onPick]);
 
   const title =
-    sale === ALL_SALES ? 'Parcels in the coming sales' : `Parcels in the ${shortDay(sale)} sale`;
+    sale === ALL_SALES
+      ? 'Parcels in the coming sales'
+      : `Parcels in the ${shortDay(held ?? sale)} sale`;
   return (
     <section className="home-sale-map" aria-label={title}>
       <Head title={title}>
         <span className="quiet">
-          {count(shown.length, 'parcel')}
-          {region !== null && ` in ${regionName(region)}, ${String(parcels.length)} in all`}
+          {held !== null
+            ? `${String(shown.length)} sold, in blue`
+            : region !== null &&
+              `${count(shown.length, 'parcel')} in ${regionName(region)}, ${String(parcels.length)} in all`}
         </span>
         {map && (
           <button type="button" className="home-link" onClick={showAll}>
@@ -305,12 +261,16 @@ export function SaleMap({
       </Head>
       <div className="home-map-window">
         <BaseMap token={token} kind="light" embedded free={full} onReady={setMap} />
+        <a className="home-button home-button-small home-map-open" href="#map">
+          <Icon d={HOME_PATHS.map} size={14} />
+          Open the map
+        </a>
         {map && picked && (
           <div className="home-map-card">
             <p className="home-strong">{picked.contractNo}</p>
             <p className="quiet">
               {regionName(regionOf(picked))}
-              {points !== null && `, ${count(points, 'point')}`}
+              {detail !== null && `, ${detail}`}
             </p>
           </div>
         )}

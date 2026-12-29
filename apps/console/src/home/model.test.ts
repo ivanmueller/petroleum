@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { JAN_13, JAN_27, madeUpLandSales, madeUpParcel } from '../test/landSales';
+import { JAN_13, JAN_27, madeUpLandSales, madeUpLastSale, madeUpParcel } from '../test/landSales';
 import {
   albertaDay,
   boundsOf,
@@ -10,10 +10,23 @@ import {
   fullDay,
   hectares,
   largestFirst,
+  lastSale,
   named,
   regionName,
   regionsIn,
 } from './model';
+
+describe('the last sale', () => {
+  it('is the newest with results, up to today; null without one', () => {
+    const older = madeUpParcel(30, '2026-12-16', null, null, { status: 'ACCEPTED' });
+    const parcels = [older, ...madeUpLastSale(), ...madeUpLandSales().parcels];
+    const last = lastSale(madeUpLandSales({ parcels }), '2027-01-04');
+    expect(last?.day).toBe('2026-12-30');
+    expect(last?.parcels.map((p) => p.id)).toEqual(['21', '23', '22']);
+    expect(lastSale(madeUpLandSales({ parcels }), '2026-12-29')?.day).toBe('2026-12-16');
+    expect(lastSale(madeUpLandSales(), JAN_27)).toBeNull();
+  });
+});
 
 describe('the coming sales', () => {
   it('are those on today or later, the next first, each with its largest parcel first', () => {

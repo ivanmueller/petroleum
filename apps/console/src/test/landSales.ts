@@ -30,6 +30,8 @@ export const madeUpParcel = (
     restrictions: null,
     reversionZones: null,
     dollarsPerHectare: null,
+    bonus: null,
+    buyers: null,
     centre: null,
     shape: [
       [
@@ -79,6 +81,23 @@ export const answering =
       kind: 'ok',
       answer: until === undefined ? answer : { ...answer, parcels: madeUpPast() },
     });
+
+/** The last sale held, with its shapes: two sold, one not. */
+export const madeUpLastSale = (): SaleParcel[] => [
+  madeUpParcel(21, '2026-12-30', 'PLAINS', '256.0000', {
+    status: 'ACCEPTED',
+    dollarsPerHectare: '300.25',
+    bonus: '76864.00',
+    buyers: 'SAMPLE LAND LTD.',
+  }),
+  madeUpParcel(22, '2026-12-30', 'NORTHERN', '64.0000', {
+    status: 'ACCEPTED',
+    dollarsPerHectare: '900.00',
+    bonus: '57600.00',
+    buyers: 'Placeholder Land',
+  }),
+  madeUpParcel(23, '2026-12-30', 'PLAINS', '128.0000', { status: 'NO OFFERS' }),
+];
 
 /** Past parcels sold in the open country of the made-up coming ones: beside X0005 and X0002. */
 export const madeUpPast = (): SaleParcel[] => {

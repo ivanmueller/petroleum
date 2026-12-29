@@ -5,7 +5,15 @@ import { Icon } from '../frame/icons';
 import { menuProperties, type MenuTheme } from '../styles/tokens';
 import { DataDates, type Dates } from './DataDates';
 import { HOME_PATHS } from './icons';
-import { ALL_SALES, regionName, shortDay, type Region, type Sale, type View } from './model';
+import {
+  ALL_SALES,
+  LAST_SALE,
+  regionName,
+  shortDay,
+  type Region,
+  type Sale,
+  type View,
+} from './model';
 import { useDismiss } from './useDismiss';
 
 const PAGES = [
@@ -22,7 +30,7 @@ export const sameView = (a: View, b: View) => a.sale === b.sale && a.region === 
 
 /** 'Jan 13, Plains': a saved view's name. */
 const viewName = (v: View) =>
-  `${v.sale === ALL_SALES ? 'All sales' : shortDay(v.sale)}, ${v.region === null ? 'all regions' : regionName(v.region)}`;
+  `${v.sale === ALL_SALES ? 'All sales' : v.sale === LAST_SALE ? 'Last sale' : shortDay(v.sale)}, ${v.region === null ? 'all regions' : regionName(v.region)}`;
 
 function Part({
   name,

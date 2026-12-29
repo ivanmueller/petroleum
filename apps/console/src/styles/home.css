@@ -522,23 +522,21 @@
   background: var(--link);
   color: var(--action-text);
 }
-.home-first {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 0 12px;
-}
-.home-first h1 {
-  flex: 1 1 auto;
+.home-sales {
+  position: relative;
+  padding-top: 16px;
 }
 .home-sale-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 8px;
 }
 .home-sale-cards button {
-  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 4px;
   background: var(--panel);
@@ -551,15 +549,57 @@
 .home-sale-cards button[aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px var(--link);
 }
-.home-sale-cards span {
-  display: block;
+.home-card-text {
+  flex: 1;
+  min-width: 0;
 }
-.home-sale-cards span:first-child {
+.home-card-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.home-card-title svg {
+  color: var(--link);
+}
+.home-card-text .quiet,
+.home-figure .quiet {
+  overflow: hidden;
   font-size: 12px;
   line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.home-sale-cards button[aria-pressed='true'] span:first-child {
-  color: var(--link);
+.home-card-text > .quiet {
+  display: block;
+}
+.home-card-title .quiet {
+  margin-left: 4px;
+}
+/* A card's small chart: grey, with what its figure is of in the darker grey. */
+.home-figure {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.home-columns {
+  display: flex;
+  height: 24px;
+}
+.home-columns > span {
+  display: flex;
+  align-items: flex-end;
+  width: 8px;
+  padding-left: 2px;
+}
+.home-columns > span > span {
+  width: 100%;
+  min-height: 1px;
+  border-radius: 1px 1px 0 0;
+  background: var(--line-strong);
+}
+.home-columns > .home-column-strong > span {
+  background: var(--bar);
 }
 
 /* The map, and beside it what changed or the parcel opened. */
@@ -593,11 +633,17 @@
   left: 12px;
   top: 12px;
   z-index: 2;
-  max-width: calc(100% - 48px);
+  max-width: calc(100% - 160px);
   padding: 8px 12px;
   border-radius: 4px;
   background: var(--panel);
   box-shadow: var(--control-shadow);
+}
+.home-map-open {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 2;
 }
 .home-map-card .quiet {
   font-size: 12px;
@@ -1078,6 +1124,13 @@
   width: 10%;
 }
 .home-table-changes [data-column='away'] {
+  width: 12%;
+}
+.home-table-results thead [data-column='buyer'] {
+  width: 20%;
+}
+.home-table-results thead [data-column='size'],
+.home-table-results thead [data-column='paid'] {
   width: 12%;
 }
 /* The grey bar of the approved boards: a rank is not coloured. */

@@ -7,14 +7,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { AskLandSales, LandSales, LandSalesResult } from '../api/landSales';
 import { useToday } from '../wells/useToday';
-import { comingSales, type Sale } from './model';
+import { comingSales, lastSale, type Sale } from './model';
+import { daysBefore } from './nearby';
+
+/** The last sale is asked for with the coming ones: sales are two to three weeks apart, four at New Year. */
+const LAST_WITHIN_DAYS = 45;
 
 export type ComingSales =
   | { phase: 'loading' }
   | { phase: 'failed' }
   | { phase: 'no-access' }
   | { phase: 'second-factor' }
-  | { phase: 'ready'; answer: LandSales; sales: readonly Sale[] };
+  | { phase: 'ready'; answer: LandSales; sales: readonly Sale[]; last: Sale | null };
 
 export function useComingSales(ask: AskLandSales) {
   const today = useToday();
@@ -24,7 +28,7 @@ export function useComingSales(ask: AskLandSales) {
   );
   useEffect(() => {
     const controller = new AbortController();
-    void ask(today, controller.signal).then((result) => {
+    void ask(daysBefore(today, LAST_WITHIN_DAYS), controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       setGot(result.kind === 'ok' ? result.answer : result.kind);
     });
@@ -36,7 +40,12 @@ export function useComingSales(ask: AskLandSales) {
     () =>
       typeof got === 'string'
         ? { phase: got }
-        : { phase: 'ready', answer: got, sales: comingSales(got, today) },
+        : {
+            phase: 'ready',
+            answer: got,
+            sales: comingSales(got, today),
+            last: lastSale(got, today),
+          },
     [got, today],
   );
   const retry = useCallback(() => {

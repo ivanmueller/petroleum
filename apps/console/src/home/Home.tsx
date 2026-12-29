@@ -5,17 +5,27 @@ import type { AskActivity } from '../api/activity';
 import type { AskLandSales, SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
 import type { AskSites } from '../api/sites';
-import { Icon } from '../frame/icons';
 import { mapToken } from '../map/baseMap';
 import type { MenuTheme } from '../styles/tokens';
 import { Changes } from './Changes';
 import { DataDates } from './DataDates';
 import { HomeMenu, sameView } from './HomeMenu';
-import { HOME_PATHS } from './icons';
-import { ALL_SALES, regionOf, regionsIn, type Region, type Sale, type View } from './model';
-import { changesNear, daysBefore, rankParcels, type Ranked } from './nearby';
+import {
+  ALL_SALES,
+  count,
+  isSold,
+  LAST_SALE,
+  regionOf,
+  regionsIn,
+  type Region,
+  type Sale,
+  type View,
+} from './model';
+import { changesNear, daysBefore, perHectare, rankParcels, type Ranked } from './nearby';
 import { Rankings } from './Rankings';
-import { ParcelFacts, pointsOf, SaleMap, Sales } from './sections';
+import { Results } from './Results';
+import { Sales } from './Sales';
+import { ParcelFacts, pointsOf, SaleMap } from './sections';
 import { TopRow } from './TopRow';
 import { useComingSales } from './useComingSales';
 import { useNearby } from './useNearby';
@@ -28,6 +38,7 @@ const NOTE_MS = 4_000;
 const TOKEN = mapToken(import.meta.env.VITE_MAPBOX_TOKEN);
 const NO_SALES: readonly Sale[] = [];
 const NO_RANKS: readonly Ranked[] = [];
+const NO_PARCELS: readonly SaleParcel[] = [];
 
 /**
  * The home page (F-539) on real records (F-540), laid out after Stripe's dashboard (F-541): the
@@ -56,7 +67,8 @@ export function Home({
 }) {
   const { state, today, retry } = useComingSales(askSales);
   const sales = state.phase === 'ready' ? state.sales : NO_SALES;
-  const regions = useMemo(() => regionsIn(sales), [sales]);
+  const last = state.phase === 'ready' ? state.last : null;
+  const regions = useMemo(() => regionsIn(last ? [...sales, last] : sales), [sales, last]);
   const { state: near, retry: retryNear } = useNearby(askSales, askActivity, askSites, today);
   const coming = useMemo(() => sales.flatMap((s) => s.parcels), [sales]);
   const ranks = useMemo(
@@ -133,26 +145,31 @@ export function Home({
   }, [shown, mapFull, fillWithMap]);
 
   const since = daysBefore(today, CHANGED_DAYS);
-  // The next sale until another is chosen, or all of them; the best parcel in view until one is
-  // picked (the largest while there are no points).
+  // The next sale until another is chosen, or all of them. No parcel is picked until a person picks one.
   const sale =
-    saleDay === ALL_SALES && sales.length > 0
-      ? ALL_SALES
+    sales.length > 0 && (saleDay === ALL_SALES || (saleDay === LAST_SALE && last))
+      ? saleDay
       : ((sales.find((s) => s.day === saleDay) ?? sales[0])?.day ?? null);
+  const held = sale === LAST_SALE ? last : null;
   const inSale = useMemo(
-    () => (sale === ALL_SALES ? coming : (sales.find((s) => s.day === sale)?.parcels ?? [])),
-    [coming, sales, sale],
+    () =>
+      sale === ALL_SALES
+        ? coming
+        : ((held ?? sales.find((s) => s.day === sale))?.parcels ?? NO_PARCELS),
+    [coming, sales, sale, held],
   );
   const inView = useCallback(
     (p: SaleParcel) => region === null || regionOf(p) === region,
     [region],
   );
   const list = useMemo(() => inSale.filter(inView), [inSale, inView]);
+  /** In blue on the map: of the last sale, those that sold. */
+  const drawn = useMemo(() => (held ? list.filter(isSold) : list), [held, list]);
   const ranked = useMemo(
     () => ranks.filter(({ parcel: p }) => (sale === ALL_SALES || p.saleDate === sale) && inView(p)),
     [ranks, sale, inView],
   );
-  const parcel = list.find((p) => p.id === picked) ?? ranked[0]?.parcel ?? list[0] ?? null;
+  const parcel = list.find((p) => p.id === picked) ?? null;
   // Every coming parcel counts, whichever sale is chosen; a region chosen keeps its own.
   const changes = useMemo(
     () =>
@@ -165,16 +182,17 @@ export function Home({
   /** Makes a parcel the one picked, in its own sale. */
   const pick = useCallback(
     (id: string) => {
-      const found = coming.find((p) => p.id === id);
+      const past = last?.parcels.find((p) => p.id === id);
+      const found = past ?? coming.find((p) => p.id === id);
       if (!found) return null;
       setPicked(id);
-      setSaleDay((day) => (day === ALL_SALES ? day : found.saleDate));
+      setSaleDay((day) => (past ? LAST_SALE : day === ALL_SALES ? day : found.saleDate));
       setRegion((r) => (r === null || r === regionOf(found) ? r : null));
       setMenuOpen(false);
       setAllChanges(false);
       return found;
     },
-    [coming],
+    [coming, last],
   );
   const openParcel = useCallback(
     (id: string) => {
@@ -197,6 +215,7 @@ export function Home({
   const goTo = (view: View) => {
     setZoomTo(null);
     setReading(false);
+    setPicked(null);
     setMenuOpen(false);
     setAllChanges(false);
     setSaleDay(view.sale);
@@ -205,9 +224,17 @@ export function Home({
   const chooseRegion = (next: Region | null) => {
     setZoomTo(null);
     setReading(false);
+    setPicked(null);
     setMenuOpen(false);
     setRegion(next);
   };
+  const points = pointsOf(ranks, parcel?.id);
+  const detail =
+    parcel?.dollarsPerHectare != null
+      ? `sold at ${perHectare(Number(parcel.dollarsPerHectare))}`
+      : points === null
+        ? null
+        : count(points, 'point');
   const view: View | null = sale === null ? null : { sale, region };
   const dates =
     state.phase === 'ready'
@@ -276,14 +303,8 @@ export function Home({
           onNotBuilt={setNote}
           onSignOut={onSignOut}
         />
-        <section aria-label="Coming land sales">
-          <div className="home-first">
-            <h1 className="home-title">Coming land sales</h1>
-            <a className="home-button" href="#map">
-              <Icon d={HOME_PATHS.map} size={14} />
-              Open the map
-            </a>
-          </div>
+        <section className="home-sales" aria-label="Coming land sales">
+          <h1 className="home-hidden">Coming land sales</h1>
           {state.phase === 'loading' && <p role="status">Loading the coming sales…</p>}
           {state.phase === 'no-access' && (
             <p role="alert">Your account cannot see the land sales.</p>
@@ -315,6 +336,9 @@ export function Home({
             <>
               <Sales
                 sales={sales}
+                last={last}
+                past={near.phase === 'ready' ? near.past : NO_PARCELS}
+                ranks={ranks}
                 chosen={sale}
                 today={today}
                 onChoose={(day) => {
@@ -330,11 +354,12 @@ export function Home({
             <SaleMap
               token={mapboxToken}
               sale={sale}
+              held={held?.day ?? null}
               parcels={inSale}
-              shown={list}
+              shown={drawn}
               region={region}
               picked={parcel}
-              points={pointsOf(ranks, parcel?.id)}
+              detail={detail}
               zoomTo={zoomTo}
               full={mapFull}
               onFull={fillWithMap}
@@ -344,9 +369,10 @@ export function Home({
               <ParcelFacts
                 key={parcel.id}
                 parcel={parcel}
-                notice={sales.find((s) => s.day === parcel.saleDate)?.notice ?? null}
+                notice={(held ?? sales.find((s) => s.day === parcel.saleDate))?.notice ?? null}
                 onClose={() => {
                   setReading(false);
+                  setPicked(null);
                 }}
               />
             ) : (
@@ -363,7 +389,16 @@ export function Home({
             )}
           </div>
         )}
-        {sale !== null && (
+        {held && (
+          <Results
+            sale={held}
+            list={list}
+            picked={parcel?.id ?? null}
+            onOpen={openAndShow}
+            note={note}
+          />
+        )}
+        {sale !== null && !held && (
           <Rankings
             phase={near.phase}
             list={ranked}

@@ -13,6 +13,7 @@ import {
   kilometres,
   median,
   middleOf,
+  middlePrices,
   perHectare,
   producingNear,
   rankParcels,
@@ -33,6 +34,17 @@ describe('what lies near a parcel', () => {
     expect(median([900, 100, 200])).toBe(200);
     expect(median([600, 200])).toBe(400);
     expect(median([])).toBeNull();
+  });
+
+  it('the middle price of each of the last sales that sold any, the oldest first', () => {
+    const past = madeUpPast();
+    const [first] = past;
+    if (!first) throw new Error('no past parcel');
+    const more = [...past, { ...first, id: '9', dollarsPerHectare: '100.50' }];
+    expect(middlePrices(more, 2)).toEqual([
+      { day: '2024-05-01', price: 200 },
+      { day: '2026-12-30', price: 350.25 },
+    ]);
   });
 
   it('a price keeps its cents, and half a cent where the middle falls on one', () => {

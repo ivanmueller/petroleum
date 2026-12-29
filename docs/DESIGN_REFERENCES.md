@@ -91,6 +91,8 @@ The look of a screen is its anchor picture's (the owner, 2026-12-04, F-419-3). T
 
 **What changed** (F-544) is grouped by kind, each kind a band with its count (`linear/issues-grouped-by-status-with-labels.jpg`); opened, a table with a tab for each kind (`stripe/customer-record-page-in-sections.jpg`: tabs, tags, thin lines).
 
+**The sales' boxes** (the owner's pictures, 2026-12-29, F-545): a name with its mark, a quiet line, and at the right a chart of a few grey bars over the one figure it leads to (`stripe/home-with-today-figures-and-overview-cards.jpg`). The bars that figure is of are darker; the pointer reads each. The marks are the one blue.
+
 **Every screen names what it follows** (the owner, 2026-12-29: "it should be firmly rooted in examples ... and ALWAYS FOLLOWING SOME SORT OF CSS design example"). Before a screen is drawn its item names the example its arrangement follows and the published design system its sizes come from; a size neither gives is asked of the owner, not chosen.
 
 **What no palette changes:** what each colour means (the status roles; a well's colour, which stays the industry's; a data colour and its legend from one definition); that a status colour is never a data colour, and a status is never told by colour alone; that pieces use roles, never a raw value; text contrast WCAG AA, glass panels included over any part of the map; that neighbouring data colours can be told apart with and without colour blindness; and point 4, no colour value of a reference's. A colour the board lacks (a well's status, a warning, a range of land sales) is drawn in the mock-up, checked against these rules and agreed with the owner there.
