@@ -102,9 +102,12 @@ export function latestRate(answer: ProductionAnswer, type: WellType) {
   return { month, rate, current: month === answer.source.lastMonth };
 }
 
+const HYDROCARBONS = ['oil', 'gas', 'condensate'] as const;
+
 /**
  * The first month a well is known to have produced. It is its `first` only when the well was spudded
- * after the months loaded begin, with every month before it read: else it may have started sooner.
+ * after the months loaded begin, with every month before it read and known for each product it is known
+ * to have made: else it may have started sooner. A product it never made is null all along.
  */
 export function startOf(well: NearWell, answer: ProductionAnswer) {
   const month = answer.months
@@ -116,7 +119,12 @@ export function startOf(well: NearWell, answer: ProductionAnswer) {
     firstMonth !== null &&
     well.spudDate !== null &&
     well.spudDate >= `${firstMonth}-01` &&
-    !answer.notRead.some((m) => m < month);
+    !answer.notRead.some((m) => m < month) &&
+    !HYDROCARBONS.some(
+      (p) =>
+        answer.months.some((m) => (m[p] ?? 0) > 0) &&
+        answer.months.some((m) => m.month < month && m[p] === null),
+    );
   return { month, first };
 }
 
