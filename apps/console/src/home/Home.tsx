@@ -8,20 +8,30 @@ import type { AskSites } from '../api/sites';
 import { mapToken } from '../map/baseMap';
 import type { MenuTheme } from '../styles/tokens';
 import { Changes } from './Changes';
-import { DataDates } from './DataDates';
+import { DatesLine } from './DataDates';
 import { HomeMenu } from './HomeMenu';
-import { Info } from './Info';
 import {
   ALL_SALES,
+  boundsOf,
+  boxOf,
   count,
   LAST_SALE,
+  outlineOf,
   regionOf,
   regionsIn,
+  type Bounds,
   type Region,
   type Sale,
   type View,
 } from './model';
-import { changesNear, daysBefore, perHectare, rankParcels, type Ranked } from './nearby';
+import {
+  changesNear,
+  daysBefore,
+  perHectare,
+  rankParcels,
+  type ChangeKind,
+  type Ranked,
+} from './nearby';
 import { Rankings } from './Rankings';
 import { Results } from './Results';
 import { Sales } from './Sales';
@@ -30,6 +40,7 @@ import { ParcelFacts, pointsOf, SaleMap } from './sections';
 import { TopRow } from './TopRow';
 import { useComingSales } from './useComingSales';
 import { useNearby } from './useNearby';
+import type { Whole } from './Whole';
 
 /** How many parcels Recent keeps. */
 const RECENT = 3;
@@ -83,11 +94,13 @@ export function Home({
   const [picked, setPicked] = useState<string | null>(null);
   /** The picked parcel's notice stands in front of What changed. */
   const [reading, setReading] = useState(false);
-  const [zoomTo, setZoomTo] = useState<{ parcel: SaleParcel } | null>(null);
-  /** All that changed, over the page. */
-  const [allChanges, setAllChanges] = useState(false);
-  /** The map fills the page under the search; the menu stays. */
-  const [mapFull, setMapFull] = useState(false);
+  const [zoomTo, setZoomTo] = useState<{ box: Bounds | null } | null>(null);
+  /** What fills the page under the search; the menu stays. */
+  const [whole, setWhole] = useState<Whole | null>(null);
+  /** The one kind of change on show, when What changed fills the page. */
+  const [only, setOnly] = useState<ChangeKind | null>(null);
+  /** The change picked there, in the list or on the map. */
+  const [marked, setMarked] = useState<string | null>(null);
   /** The menu opened on a phone. */
   const [menuOpen, setMenuOpen] = useState(false);
   const [saved, setSaved] = useState<Saved>(NOTHING_SAVED);
@@ -96,18 +109,19 @@ export function Home({
   const [closed, setClosed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const main = useRef<HTMLElement>(null);
-  /** How far down the page was before the map filled it. */
+  /** How far down the page was before something filled it. */
   const scrolled = useRef(0);
 
-  /** The browser grows the map from its place, or puts it back; at once where motion is unwanted. */
-  const fillWithMap = useCallback((full: boolean) => {
+  /** The browser grows it from its place, or puts it back; at once where motion is unwanted. */
+  const fill = useCallback((next: Whole | null) => {
     const change = () => {
       const page = main.current?.closest('.page');
-      if (full) scrolled.current = page?.scrollTop ?? 0;
+      if (next !== null) scrolled.current = page?.scrollTop ?? 0;
       flushSync(() => {
-        setMapFull(full);
+        setWhole(next);
+        setMarked(null);
       });
-      if (page) page.scrollTop = full ? 0 : scrolled.current;
+      if (page) page.scrollTop = next !== null ? 0 : scrolled.current;
     };
     if (
       'startViewTransition' in document &&
@@ -132,18 +146,20 @@ export function Home({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenuOpen(false);
-        if (mapFull) fillWithMap(false);
+        // A small list open in it shuts first.
+        if (whole !== null && !event.defaultPrevented) fill(null);
       }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() !== 'b' || event.target instanceof HTMLInputElement) return;
       event.preventDefault();
       setClosed((c) => !c);
     };
-    document.addEventListener('keydown', onKey);
+    // After the document's own listeners, which shut what is open in the page.
+    window.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey);
     };
-  }, [shown, mapFull, fillWithMap]);
+  }, [shown, whole, fill]);
 
   const since = daysBefore(today, CHANGED_DAYS);
   // The next sale until another is chosen, or all of them. No parcel is picked until a person picks one.
@@ -166,6 +182,7 @@ export function Home({
     (p: SaleParcel) => region === null || regionOf(p) === region,
     [region],
   );
+  const comingInView = useMemo(() => coming.filter(inView), [coming, inView]);
   const list = useMemo(() => inSale.filter(inView), [inSale, inView]);
   const ranked = useMemo(
     () => ranks.filter(({ parcel: p }) => (sale === ALL_SALES || p.saleDate === sale) && inView(p)),
@@ -181,6 +198,22 @@ export function Home({
     [coming, near, since, inView],
   );
 
+  const kind = changes.some((c) => c.kind === only) ? only : null;
+  const onMap = useMemo(
+    () => (whole === 'changes' ? changes.filter((c) => kind === null || c.kind === kind) : null),
+    [whole, changes, kind],
+  );
+  /** Marks a change on the map and in the list, and goes to it with its parcel. */
+  const mark = useCallback(
+    (id: string) => {
+      const found = changes.find((c) => c.id === id);
+      if (!found) return;
+      setMarked(id);
+      setZoomTo({ box: boxOf([...found.places, ...outlineOf(found.parcel)]) });
+    },
+    [changes],
+  );
+
   /** Makes a parcel the one picked, in its own sale. */
   const pick = useCallback(
     (id: string) => {
@@ -191,7 +224,6 @@ export function Home({
       setSaleDay((day) => (past ? LAST_SALE : day === ALL_SALES ? day : found.saleDate));
       setRegion((r) => (r === null || r === regionOf(found) ? r : null));
       setMenuOpen(false);
-      setAllChanges(false);
       return found;
     },
     [coming, last],
@@ -209,7 +241,12 @@ export function Home({
   const pickOnMap = useCallback((id: string) => void openParcel(id), [openParcel]);
   /** Chosen in a list: the map goes to it. */
   const goToParcel = (found: SaleParcel | null) => {
-    if (found) setZoomTo({ parcel: found });
+    if (!found) return;
+    setZoomTo({ box: boundsOf([found]) });
+    if (whole !== 'table') return;
+    // The map is at the top of the page.
+    scrolled.current = 0;
+    fill(null);
   };
   const openAndShow = (id: string) => {
     goToParcel(openParcel(id));
@@ -219,7 +256,7 @@ export function Home({
     setReading(false);
     setPicked(null);
     setMenuOpen(false);
-    setAllChanges(false);
+    setMarked(null);
     setSaleDay(view.sale);
     setRegion(view.region);
   };
@@ -296,12 +333,17 @@ export function Home({
         onClearRecent={() => {
           setRecent([]);
         }}
+        onHome={() => {
+          if (whole !== null) fill(null);
+        }}
         onNotBuilt={setNote}
       />
       <main
         ref={main}
         tabIndex={-1}
-        className={mapFull && sale !== null ? 'home-page home-page-map' : 'home-page'}
+        className={
+          whole && sale !== null ? `home-page home-page-whole home-page-${whole}` : 'home-page'
+        }
       >
         <TopRow
           me={me}
@@ -368,17 +410,22 @@ export function Home({
               token={mapboxToken}
               sale={sale}
               held={held?.day ?? null}
-              parcels={inSale}
-              shown={list}
+              parcels={onMap ? coming : inSale}
+              shown={onMap ? comingInView : list}
               region={region}
               picked={parcel}
               detail={detail}
               zoomTo={zoomTo}
-              full={mapFull}
-              onFull={fillWithMap}
+              full={whole === 'map'}
+              onFull={(full) => {
+                fill(full ? 'map' : null);
+              }}
+              changes={onMap}
+              marked={onMap?.find((c) => c.id === marked) ?? null}
+              onMark={mark}
               onPick={pickOnMap}
             />
-            {reading && parcel && !allChanges ? (
+            {reading && parcel ? (
               <ParcelFacts
                 key={parcel.id}
                 parcel={parcel}
@@ -394,8 +441,18 @@ export function Home({
                 changes={changes}
                 cut={near.phase === 'ready' && near.cut}
                 since={since}
-                open={allChanges}
-                onOpen={setAllChanges}
+                until={near.phase === 'ready' ? near.activity.latest : null}
+                whole={whole === 'changes'}
+                onWhole={(all) => {
+                  fill(all ? 'changes' : null);
+                }}
+                kind={kind}
+                onKind={(next) => {
+                  setMarked(null);
+                  setOnly(next);
+                }}
+                marked={marked}
+                onMark={mark}
                 onRetry={retryNear}
                 onPick={openAndShow}
               />
@@ -408,7 +465,11 @@ export function Home({
             list={list}
             picked={parcel?.id ?? null}
             onOpen={openAndShow}
-            note={note}
+            whole={whole === 'table'}
+            onWhole={(all) => {
+              fill(all ? 'table' : null);
+            }}
+            dates={dates && <DatesLine dates={dates} lists={false} />}
           />
         )}
         {sale !== null && !held && (
@@ -427,24 +488,17 @@ export function Home({
               goToParcel(pick(id));
             }}
             onNotBuilt={setNote}
-            note={note}
+            whole={whole === 'table'}
+            onWhole={(all) => {
+              fill(all ? 'table' : null);
+            }}
+            dates={dates && <DatesLine dates={dates} lists={true} />}
           />
         )}
-        {dates && (
-          <div className="home-foot">
-            <DataDates {...dates} />
-            <Info label="About the data">
-              The sales, their parcels and past prices are read from Alberta Energy and Minerals’
-              public offering notices and results. They cover the area loaded, not the whole
-              province. Shapes are placed on the township grid from each parcel’s land, so an edge
-              can be a few metres off. A sale posted after the last load is not here yet. Licences
-              and rigs are from the Alberta Energy Regulator’s daily lists, which are preliminary;
-              one whose place is not known is not counted. Oil and gas sites are the active
-              batteries in the regulator’s list of facilities: places where wells’ production is
-              gathered, not a count of wells. Under review: our own check of this data against its
-              sources is not finished.
-            </Info>
-          </div>
+        {dates && sale === null && (
+          <p className="home-foot">
+            <DatesLine dates={dates} lists />
+          </p>
         )}
       </main>
       <p className="home-note" role="status" hidden={note === null}>

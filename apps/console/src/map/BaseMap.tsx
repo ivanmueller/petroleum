@@ -110,6 +110,8 @@ export function BaseMap({
               });
             },
             fit: ({ west, south, east, north }, maxZoom) => {
+              // Its box may have just changed size, before Mapbox was told.
+              m.resize();
               m.fitBounds(
                 [
                   [west, south],

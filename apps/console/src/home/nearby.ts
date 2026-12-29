@@ -12,7 +12,7 @@ export const NEAR_KM = 10;
 /** How far back the past sales go. */
 export const PAST_YEARS = 5;
 
-type Point = [number, number];
+export type Point = [number, number];
 
 const RADIANS = Math.PI / 180;
 
@@ -180,11 +180,16 @@ export interface Change {
   detail: string;
   /** From the nearest of them to the coming parcel. */
   km: number;
+  /** Where each of them is, the nearest to the coming parcel first; none twice. */
+  places: Point[];
   /** The newest of them. */
   day: Day;
   /** The coming parcel it is nearest to, whose region it counts as. */
   parcel: SaleParcel;
 }
+
+/** How far a change is from its coming parcel. */
+export const away = (c: Change) => (c.km < 1 ? '< 1 km' : `${c.km.toFixed(0)} km`);
 
 /** Dollars with their cents, never rounded: the middle of two prices can fall on half a cent. */
 export const dollars = (n: number) =>
@@ -236,15 +241,19 @@ export function changesNear(
     price = '',
   ) => {
     const near = at && day >= since ? nearest(at) : null;
-    if (!near) return;
+    if (!at || !near) return;
     const id = `${kind}:${who}:${near.parcel.id}`;
     const line = lines.get(id) ?? {
-      ...{ id, kind, name, day, ...near, price },
+      ...{ id, kind, name, day, ...near, price, places: [] },
       wells: new Set<string>(),
       more: new Set<string>(),
     };
     line.wells.add(well);
     if (more !== '') line.more.add(more);
+    if (!line.places.some(([x, y]) => x === at[0] && y === at[1])) {
+      if (near.km < line.km) line.places.unshift(at);
+      else line.places.push(at);
+    }
     line.km = Math.min(line.km, near.km);
     if (day > line.day) line.day = day;
     lines.set(id, line);

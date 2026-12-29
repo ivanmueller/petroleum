@@ -92,6 +92,7 @@ export function HomeMenu({
   onSave,
   onOpenParcel,
   onClearRecent,
+  onHome,
   onNotBuilt,
 }: {
   me: Me;
@@ -119,6 +120,8 @@ export function HomeMenu({
   onSave: () => void;
   onOpenParcel: (id: string) => void;
   onClearRecent: () => void;
+  /** Home pressed while the home page is open. */
+  onHome: () => void;
   onNotBuilt: (what: string) => void;
 }) {
   const organization = me.organizations[0]?.name ?? 'Your organization';
@@ -211,6 +214,7 @@ export function HomeMenu({
                 {...named}
                 href={page.name === 'Home' ? '#home' : '#map'}
                 aria-current={page.name === 'Home' ? 'page' : undefined}
+                onClick={page.name === 'Home' ? onHome : undefined}
               >
                 {inside}
               </a>
@@ -315,7 +319,7 @@ export function HomeMenu({
         </div>
       )}
       <div className="home-menu-foot">
-        {!closed && datesOpen && dates && <DataDates {...dates} review={false} />}
+        {!closed && datesOpen && dates && <DataDates {...dates} />}
         {dates && (
           <button
             type="button"
