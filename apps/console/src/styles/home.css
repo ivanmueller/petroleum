@@ -610,7 +610,7 @@
   /* Eight changes high, seven on a low screen. */
   --beside: clamp(480px, calc(100vh - 254px), 560px);
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(376px, 1fr);
   gap: 32px;
   padding-top: 24px;
 }
