@@ -10,6 +10,7 @@ import {
   type Line,
   type Product,
 } from './around';
+import { wellId } from './shown';
 import type { ProductionAnswer } from '../wells/production';
 
 const PRODUCT_KEYS = ['oil', 'gas', 'condensate'] as const satisfies readonly Product[];
@@ -54,6 +55,7 @@ export function RateChart({
 }: {
   wells: readonly NearWell[];
   production: ReadonlyMap<string, ProductionAnswer>;
+  /** What the map shows: a well of these is drawn in black. */
   picked: string | null;
 }) {
   const [chosen, setChosen] = useState<Product | null>(null);
@@ -72,11 +74,20 @@ export function RateChart({
   const { product, lines } = shown;
   const { name, unit, of } = PRODUCTS[product];
   const middle = middleOfLines(lines);
+  // The middle at the first month, after a year, and the last month enough wells are known in.
+  const figures = [...new Set([1, 12, middle.length])]
+    .filter((n) => n <= middle.length)
+    .sort((a, b) => a - b)
+    .flatMap((n) => {
+      const rate = middle[n - 1];
+      const label = n === 1 ? 'First month' : `Month ${String(n)}`;
+      return rate === undefined ? [] : [{ name: label, rate }];
+    });
   const months = Math.max(13, ...lines.map((l) => l.rates.length));
   const { step, top } = scaleOf(
     Math.max(...lines.flatMap((l) => l.rates.map((rate) => rate ?? 0))),
   );
-  const own = lines.find((l) => l.uwi === picked);
+  const own = lines.find((l) => wellId(l.uwi) === picked);
   const left = [...production].filter(
     ([uwi]) =>
       wells.some((w) => w.uwi === uwi && w.type === of) && !lines.some((l) => l.uwi === uwi),
@@ -123,11 +134,13 @@ export function RateChart({
   };
   const path = (line: Line) => pathOf(line.rates, months, top);
   return (
-    <section aria-label={`${name} from the wells nearby`}>
+    <section aria-label="Nearby well production decline">
       <div className="home-head">
         <h2>
-          {name} from the wells nearby{' '}
-          <span className="parcel-note">{unit}, by month on production</span>
+          Nearby well production decline{' '}
+          <span className="parcel-note">
+            {name}, {unit}, by month on production
+          </span>
         </h2>
         {drawn.length > 1 && (
           <div className="switcher" role="group" aria-label="Product">
@@ -146,6 +159,23 @@ export function RateChart({
           </div>
         )}
       </div>
+      {figures.length === 0 ? (
+        <p className="parcel-note parcel-under">
+          {lines.length === 1 ? 'One well' : `${String(lines.length)} wells`} to draw. The middle
+          shows from {MIDDLE_OF} wells.
+        </p>
+      ) : (
+        <dl className="parcel-figures">
+          {figures.map((f) => (
+            <div key={f.name}>
+              <dt>{f.name}</dt>
+              <dd>
+                {figure(f.rate)} {unit}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div className="parcel-key">
         {middle.length > 0 && (
           <span>
@@ -251,9 +281,9 @@ export function RateChart({
 /** Its place, held while the wells' production is read, so nothing below it moves. */
 export function RateChartWaiting() {
   return (
-    <section aria-label="Production from the wells nearby">
+    <section aria-label="Nearby well production decline">
       <div className="home-head">
-        <h2>Production from the wells nearby</h2>
+        <h2>Nearby well production decline</h2>
       </div>
       <div className="parcel-chart parcel-chart-waiting">
         <p role="status" className="parcel-note">

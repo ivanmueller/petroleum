@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { aroundFromWorker, parseAroundWells, parsePipelines, parseProduction } from './around';
+import { aroundFromWorker, parseAroundWells, parseNearSites, parseProduction } from './around';
 
 const well = {
   uwi: '00/01-00-000-00W0/0',
@@ -34,19 +34,13 @@ const production = {
   months: [{ month: '2026-11', oil: 1, gas: null, water: 0, condensate: null, hours: 720 }],
   notRead: ['2026-10'],
 };
-const square = {
+const sites = {
   load: {
     loadedAt: '2026-12-01T00:00:00Z',
     fileDate: null,
     area: { west: -120, south: 49, east: -110, north: 60 },
-    segments: 1,
   },
-  level: 'near',
-  truncated: false,
-  statuses: [],
-  substances: [],
-  companies: [],
-  lines: [[1, 'X1-1', -1, -1, -1, null, [0, 0, 1, 1], []]],
+  sites: [{ id: 'X1', name: 'MOCK BATTERY 1', operator: null, gathers: 'oil', at: [-115, 53] }],
 };
 const signal = new AbortController().signal;
 
@@ -80,10 +74,12 @@ describe('the answers around a parcel (F-550)', () => {
     expect(parseProduction({ ...production, months })).toBeNull();
   });
 
-  it('reads a square of pipelines, none loaded too, and refuses a line out of shape', () => {
-    expect(parsePipelines(square)).toBe(square);
-    expect(parsePipelines({ ...square, load: null, lines: [] })).not.toBeNull();
-    expect(parsePipelines({ ...square, lines: [[1, 'X']] })).toBeNull();
+  it('reads the producing sites, says when none is loaded, and refuses one out of shape', () => {
+    expect(parseNearSites(sites)).toEqual({ area: sites.load.area, sites: sites.sites });
+    expect(parseNearSites({ load: null, sites: [] })).toBe('none');
+    for (const wrong of [{ gathers: 'water' }, { at: [-115, 253] }, { name: 1 }])
+      expect(parseNearSites({ ...sites, sites: [{ ...sites.sites[0], ...wrong }] })).toBeNull();
+    expect(parseNearSites({ ...sites, load: { loadedAt: 'x' } })).toBeNull();
   });
 
   it('asks the Worker with the person’s token, never cached; a refusal is null', async () => {
@@ -99,9 +95,14 @@ describe('the answers around a parcel (F-550)', () => {
     expect(fetcher.mock.lastCall?.[0]).toBe(
       '/api/v1/petroleum/st37/wells?west=-115.00000&south=53.00000&east=-114.00000&north=54.00000',
     );
+    const box = { west: -115, south: 53, east: -114, north: 54 };
+    expect(await ask.sites(box, signal)).toBeNull();
+    expect(fetcher.mock.lastCall?.[0]).toBe(
+      '/api/v1/petroleum/facilities/producing/near?west=-115.00000&south=53.00000&east=-114.00000&north=54.00000',
+    );
     fetcher.mockClear();
     const signedOut = aroundFromWorker(() => Promise.resolve(null), fetcher);
-    expect(await signedOut.pipelines({ z: 9, x: 1, y: 1 }, 'near', signal)).toBeNull();
+    expect(await signedOut.sites(box, signal)).toBeNull();
     expect(fetcher).not.toHaveBeenCalled();
   });
 });

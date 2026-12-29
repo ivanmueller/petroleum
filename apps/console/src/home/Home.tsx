@@ -11,6 +11,7 @@ import { parcelAddress, useParcelPage } from '../page';
 import { ParcelPage } from '../parcel/ParcelPage';
 import type { MenuTheme } from '../styles/tokens';
 import { Changes } from './Changes';
+import type { ParcelDates } from './DataDates';
 import { HomeMenu } from './HomeMenu';
 import {
   ALL_SALES,
@@ -34,6 +35,7 @@ import {
   type ChangeKind,
   type Ranked,
 } from './nearby';
+import { useMyList } from './myList';
 import { Rankings } from './Rankings';
 import { Results } from './Results';
 import { Sales } from './Sales';
@@ -115,6 +117,8 @@ export function Home({
   const [recent, setRecent] = useState<readonly string[]>([]);
   const [theme, setTheme] = useState<MenuTheme>('white');
   const [closed, setClosed] = useState(false);
+  const myList = useMyList(me.id);
+  const [parcelDates, setParcelDates] = useState<ParcelDates | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const main = useRef<HTMLElement>(null);
   /** How far down the page was before something filled it. */
@@ -366,6 +370,7 @@ export function Home({
           loadedAt: state.answer.loadedAt,
           activity: near.phase === 'ready' ? near.activity.latest : null,
           sites: near.phase === 'ready' ? (near.sites?.fileDate ?? null) : null,
+          parcel: parcelDates,
         }
       : null;
 
@@ -610,11 +615,22 @@ export function Home({
               key={opened.id}
               parcel={opened}
               notice={noticeOf(opened)}
-              loadedAt={state.phase === 'ready' ? state.answer.loadedAt : null}
               near={near}
               ask={askAround}
               today={today}
               token={mapboxToken}
+              saved={myList.has(opened)}
+              onSave={() => {
+                const had = myList.has(opened);
+                setNote(
+                  !myList.toggle(opened)
+                    ? 'This browser would not store it.'
+                    : had
+                      ? 'Taken off My list.'
+                      : 'Saved to My list, in this browser.',
+                );
+              }}
+              onDates={setParcelDates}
               onRetry={retryNear}
             />
           ) : (

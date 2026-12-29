@@ -88,6 +88,22 @@ describe('facilities as petro_api', () => {
       expect(producing.rows.filter((r) => Number(r.latitude) > 59.9)).toEqual([
         { sub_code: 311, longitude: '-119.950000', latitude: '59.950000' },
       ]);
+
+      // In a box, named: its edges are in it, what lies past them is not (F-550-3).
+      const box = { west: -119.95, south: 59.9, east: -119.9, north: 60 };
+      const near = await db.producingSitesIn(member(), box);
+      expect(near.load).toEqual(latest);
+      expect(near.rows).toEqual([
+        {
+          facility_id: 'ABZZ9999901',
+          name: 'EXAMPLE BATTERY',
+          operator: 'Example Energy Ltd.',
+          sub_code: 311,
+          longitude: '-119.950000',
+          latitude: '59.950000',
+        },
+      ]);
+      expect((await db.producingSitesIn(member(), { ...box, west: -119.94 })).rows).toEqual([]);
     } finally {
       await clean();
       await admin.end();

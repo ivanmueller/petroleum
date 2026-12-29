@@ -2,11 +2,11 @@
 // makes now, when it started, and their volumes set side by side by month on production. No record of
 // its own. A month not known is null everywhere, never zero.
 
-import type { AroundWell, AroundWells } from '../api/around';
+import type { AroundWell, AroundWells, NearSites } from '../api/around';
 import type { SaleParcel } from '../api/landSales';
 import type { Box } from '../wells/answer';
 import { addMonths, type ProductionAnswer } from '../wells/production';
-import { boxOf, isSold, outlineOf } from '../home/model';
+import { isSold } from '../home/model';
 import { companyName, zoneName } from '../home/names';
 import { kilometres, median, middleOf, NEAR_KM, type Point } from '../home/nearby';
 
@@ -33,11 +33,19 @@ export function boxAround([x, y]: Point): Box {
   return { west: x - across, south: y - up, east: x + across, north: y + up };
 }
 
-/** What the page's map shows: the circle, and the whole of a parcel that reaches out of it. */
-export const viewAround = (parcel: SaleParcel, at: Point) => {
+export const GATHERS = { oil: 'Oil', bitumen: 'Bitumen', gas: 'Gas' } as const;
+
+/** The producing sites within NEAR_KM of a point, the closest first; `whole` when all of it is loaded. */
+export function sitesNear(at: Point, { area, sites }: NearSites) {
   const { west, south, east, north } = boxAround(at);
-  return boxOf([[west, south], [east, north], ...outlineOf(parcel)]);
-};
+  return {
+    whole: area.west <= west && area.south <= south && area.east >= east && area.north >= north,
+    near: sites
+      .map((site) => ({ site, km: kilometres(at, site.at) }))
+      .filter(({ km }) => km <= NEAR_KM)
+      .sort((a, b) => a.km - b.km || a.site.id.localeCompare(b.site.id)),
+  };
+}
 
 /** "Crude oil" is oil; "Gas", "Shale gas only" and the other gases are gas. */
 function typeOf(fluid: string | null): WellType | null {

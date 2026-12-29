@@ -55,6 +55,7 @@ import {
 import {
   FACILITIES_SCHEMA_VERSION,
   facilitiesAnswer,
+  nearSitesAnswer,
   producingSitesAnswer,
 } from './petro-facilities';
 import { OPERATORS_SCHEMA_VERSION, operatorsAnswer } from './petro-operators';
@@ -886,6 +887,38 @@ export function petroleumRoutes(
           requestId: ctx.requestId,
         });
         return keptJson(c, producingSitesAnswer(load, rows));
+      });
+    });
+  });
+
+  // /petroleum/facilities/producing/near?west=&south=&east=&north=: the same batteries in a box, with
+  // their names and operators (F-550-3), for a parcel's page. Membership first, as above.
+  routes.get('/facilities/producing/near', (c) => {
+    c.header('Cache-Control', 'no-store');
+    const box = parseSt37Box(c.req.query());
+    if (typeof box === 'string') return apiError(c, 400, 'VALIDATION_FAILED', box);
+    return withDatabase(c, openDatabase, async (db, ctx) => {
+      const membership = membershipOf(c, await db.memberships(ctx.userId));
+      if (membership === null) return apiError(c, 403, 'FORBIDDEN', NOT_A_MEMBER);
+      return withPetroleum(c, openPetroleum, async (petroleum) => {
+        if ((await petroleum.schemaVersion()) < FACILITIES_SCHEMA_VERSION) {
+          return apiError(
+            c,
+            503,
+            'PETROLEUM_NOT_READY',
+            'The oil and gas database is being updated. Try again in a few minutes.',
+          );
+        }
+        const { load, rows } = await petroleum.producingSitesIn(
+          {
+            userId: ctx.userId,
+            organizationId: membership.organizationId,
+            role: membership.role,
+            requestId: ctx.requestId,
+          },
+          box,
+        );
+        return keptJson(c, nearSitesAnswer(load, rows));
       });
     });
   });

@@ -1,144 +1,88 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { SaleParcel } from '../api/landSales';
+import { Icon } from '../frame/icons';
+import { HOME_PATHS } from '../home/icons';
+import { boxOf, outlineOf } from '../home/model';
 import { drawParcels } from '../home/parcelLayer';
-import { Head } from '../home/sections';
-import type { Point } from '../home/nearby';
 import { BaseMap, type MapHandle } from '../map/BaseMap';
-import type { PipelineLine } from '../pipelines/lines';
 import { PARCEL_COLOURS } from '../styles/tokens';
-import type { LayerEvent } from '../wells/mapLayer';
-import { viewAround, type NearWell } from './around';
-import { drawAround, WELL_HEADS, WELL_LINES } from './mapLayer';
-import type { PipesState } from './useAround';
+import { drawShown } from './mapLayer';
+import type { Shown } from './shown';
 
-const CLOSEST = 12;
-const NO_PIPES: readonly PipelineLine[] = [];
-const PIPES_SAY = {
-  loading: null,
-  'not-loaded': 'Pipelines are not loaded here.',
-  failed: 'The pipelines could not be loaded.',
-  ready: null,
-} as const;
+/** The closest the map goes by itself: a section is still a small square in it. */
+const CLOSEST = 13;
 
-/** The parcel among its wells, the new licences and the pipelines (F-550), all within 10 km. */
+/** What the map fits: the parcel, and the thing picked, kept clear of the label at its foot. */
+export function viewOf(parcel: SaleParcel, shown: Shown | null) {
+  const box = boxOf([
+    ...outlineOf(parcel),
+    ...(shown === null ? [] : [...shown.places, ...(shown.path ?? [])]),
+    ...(shown?.sold ? outlineOf(shown.sold) : []),
+  ]);
+  return box && shown ? { ...box, south: box.south - (box.north - box.south) / 4 } : box;
+}
+
+/** The parcel alone (F-550-3; the board "G2"), or with the one thing picked in the tables. */
 export function ParcelMap({
   token,
   parcel,
-  at,
-  wells,
-  licences,
-  pipes,
-  picked,
-  onPick,
+  shown,
+  onClear,
 }: {
   token: string | null;
   parcel: SaleParcel;
-  at: Point;
-  wells: readonly NearWell[];
-  licences: readonly Point[];
-  pipes: PipesState;
-  picked: string | null;
-  onPick: (uwi: string) => void;
+  shown: Shown | null;
+  onClear: () => void;
 }) {
   const [map, setMap] = useState<MapHandle | null>(null);
-  const lines = pipes.phase === 'ready' ? pipes.lines : NO_PIPES;
-  const shape = useMemo(() => [{ parcel, colour: PARCEL_COLOURS.shown }], [parcel]);
+  const drawn = useMemo(
+    () => [
+      { parcel, colour: PARCEL_COLOURS.shown },
+      ...(shown?.sold ? [{ parcel: shown.sold, colour: PARCEL_COLOURS.other }] : []),
+    ],
+    [parcel, shown],
+  );
   useEffect(() => {
     if (!map) return;
     const paint = () => {
       if (!map.layers.isStyled()) return;
-      drawParcels(map.layers.gl, shape, parcel.id);
-      drawAround(map.layers.gl, { wells, licences, pipes: lines }, picked);
+      drawParcels(map.layers.gl, drawn, parcel.id);
+      drawShown(map.layers.gl, shown);
     };
     paint();
     return map.layers.onStyled(paint);
-  }, [map, shape, parcel, wells, licences, lines, picked]);
-  const [x, y] = at;
+  }, [map, drawn, parcel, shown]);
   useEffect(() => {
-    const box = viewAround(parcel, [x, y]);
+    const box = viewOf(parcel, shown);
     if (map && box) map.fit(box, CLOSEST);
-  }, [map, parcel, x, y]);
-  useEffect(() => {
-    if (!map) return;
-    const { pick } = map.layers;
-    const named = new WeakSet();
-    const click = (e: LayerEvent) => {
-      // One click reaches each layer it is over, the heads first: it picks once, or it would let go again.
-      if (e.originalEvent) {
-        if (named.has(e.originalEvent)) return;
-        named.add(e.originalEvent);
-      }
-      const uwi = e.features?.[0]?.properties?.uwi;
-      if (typeof uwi === 'string') onPick(uwi);
-    };
-    const hand = () => {
-      pick.getCanvas().style.cursor = 'pointer';
-    };
-    const noHand = () => {
-      pick.getCanvas().style.cursor = '';
-    };
-    const layers = [WELL_HEADS, WELL_LINES];
-    for (const layer of layers) {
-      pick.on('click', layer, click);
-      pick.on('mouseenter', layer, hand);
-      pick.on('mouseleave', layer, noHand);
-    }
-    return () => {
-      for (const layer of layers) {
-        pick.off('click', layer, click);
-        pick.off('mouseenter', layer, hand);
-        pick.off('mouseleave', layer, noHand);
-      }
-    };
-  }, [map, onPick]);
+  }, [map, parcel, shown]);
 
-  const has = (type: NearWell['type']) => wells.some((w) => w.type === type);
-  const said = PIPES_SAY[pipes.phase];
   return (
-    <section aria-label="Parcel Location">
-      <Head title="Parcel Location" />
+    <section aria-label="Parcel location">
       <div className="parcel-map">
         <BaseMap token={token} kind="light" embedded onReady={setMap} />
+        <div role="status">
+          {shown && (
+            <div className="parcel-shown">
+              <span title={`${shown.name} ${shown.what}`}>
+                <span className="home-strong">{shown.name}</span> {shown.what}
+              </span>
+              <button
+                type="button"
+                className="ib ib-small"
+                aria-label="Show the parcel only"
+                title="Show the parcel only"
+                onClick={onClear}
+              >
+                <Icon d={HOME_PATHS.close} size={14} />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
-      <div className="parcel-key">
-        {has('oil') && (
-          <span>
-            <i className="parcel-key-oil" />
-            Oil well
-          </span>
-        )}
-        {has('gas') && (
-          <span>
-            <i className="parcel-key-gas" />
-            Gas well
-          </span>
-        )}
-        {has(null) && (
-          <span>
-            <i className="parcel-key-other" />
-            Other well
-          </span>
-        )}
-        {licences.length > 0 && (
-          <span>
-            <i className="parcel-key-licence" />
-            New licence
-          </span>
-        )}
-        {lines.length > 0 && (
-          <span>
-            <i className="parcel-key-pipe" />
-            Pipeline
-          </span>
-        )}
-      </div>
-      {said !== null && <p className="parcel-note">{said}</p>}
-      {pipes.phase === 'ready' && pipes.truncated && (
-        <p className="parcel-note">Not every pipeline is shown.</p>
-      )}
       {parcel.inexact && (
-        <p className="parcel-note">
+        <p className="parcel-note parcel-under">
           The parcel’s shape is approximate: some of its land is only part of a section, or lies
           outside the area loaded.
         </p>

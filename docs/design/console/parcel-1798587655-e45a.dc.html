@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>G2. The parcel alone on the map, Details under it (made-up records)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap">
+<style>
+*, ::before, ::after { box-sizing: border-box; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+h1, p { margin: 0px; }
+.home { position: relative; display: flex; align-items: flex-start; min-height: 100%; background: var(--panel); color: var(--page-text); font-size: 13px; line-height: 19.5px; font-variant-numeric: tabular-nums; }
+.home h1, .home h2, .home p, .home ul, .home dl, .home dd { margin: 0px; padding: 0px; }
+.home h2 { font-size: 13px; line-height: 19.5px; font-weight: 600; }
+.home .home-title { font-size: 18px; line-height: 22.5px; font-weight: 600; }
+.home button { cursor: pointer; }
+.home button:disabled { opacity: 0.5; cursor: default; }
+.home svg { flex: 0 0 auto; }
+.home :focus-visible { outline-color: var(--link); }
+.home-strong { font-weight: 600; }
+.home-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.home-skip { position: absolute; left: 8px; top: -60px; z-index: 40; height: 32px; padding: 0px 16px; border: 0px; border-radius: 4px; background: var(--action); color: var(--action-text); }
+.home-skip:focus { top: 8px; }
+.home-link { display: inline-block; min-height: 24px; padding: 0px; border: 0px; background: none; color: var(--link); font-size: 12px; line-height: 18px; font-weight: 600; text-decoration: none; }
+.home-link:hover { text-decoration: underline; }
+.home-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0px 16px; border: 0px; border-radius: 4px; background: var(--panel); box-shadow: var(--control-shadow); color: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.home-icon { position: relative; flex: 0 0 32px; width: 32px; height: 32px; padding: 0px; display: inline-flex; align-items: center; justify-content: center; border: 0px; border-radius: 4px; background: none; }
+.home-button-small { height: 28px; padding: 0px 8px; gap: 4px; font-size: 12px; }
+.home-button:hover, .home-icon:hover { background: var(--hover); }
+.home-tag { display: inline-block; flex: 0 0 auto; padding: 2px 8px; border-radius: 4px; background: var(--tint); color: var(--text-quiet); font-size: 12px; line-height: 15px; font-weight: 600; white-space: nowrap; }
+.home-tag-review, .home-warning { background: var(--preliminary-tint); color: var(--preliminary-text); }
+.home .home-warning { margin: 8px 0px; padding: 8px 12px; border-radius: 4px; font-size: 12px; line-height: 18px; }
+.home .home-empty { padding: 8px 0px; color: var(--text-quiet); }
+.home-head { display: flex; align-items: baseline; gap: 12px; padding-bottom: 8px; }
+.home-head h2 { flex: 1 1 0%; min-width: 0px; }
+.home-head .quiet { font-size: 12px; }
+.home-dropdown { position: relative; display: inline-flex; }
+.home-list { position: absolute; top: calc(100% + 4px); left: 0px; z-index: 20; min-width: 176px; padding: 8px 0px; border-radius: 4px; background: var(--panel); box-shadow: var(--list-shadow); color: var(--page-text); font-size: 12px; text-align: left; }
+.home-list-right { left: auto; right: 0px; }
+.home-list > button, .home-list > label { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0px 12px; border: 0px; background: none; color: var(--link); text-align: left; white-space: nowrap; }
+.home-list > label { color: inherit; cursor: pointer; }
+.home-list > button:hover, .home-list > label:hover { background: var(--hover); }
+.home-list > :focus-visible { outline-offset: -2px; }
+.home-list input { margin: 0px; accent-color: var(--link); }
+.home-list.home-account { width: 224px; padding: 12px; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.home-list > .home-button { justify-content: center; height: 32px; color: inherit; }
+.home-themes { display: flex; align-items: center; gap: 8px; }
+.home-themes > span { flex: 1 1 0%; }
+.home-themes button { height: 24px; padding: 0px 8px; border: 0px; border-radius: 4px; background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.home-themes button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--link); color: var(--link); font-weight: 600; }
+.home-note { position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%); }
+.home .home-note { padding: 8px 16px; border-radius: 4px; background: var(--action); color: var(--action-text); }
+.home-org { display: flex; align-items: center; gap: 8px; height: 24px; margin-bottom: 24px; font-weight: 600; }
+.home-org-mark { flex: 0 0 24px; height: 24px; margin-left: -4px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--menu-text); color: var(--menu-ground); }
+.home-label { min-width: 0px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-item { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0px; height: 29.5px; padding: 0px; border: 0px; border-radius: 4px; background: none; color: inherit; text-align: left; text-decoration: none; white-space: nowrap; }
+.home-item > svg { color: var(--menu-quiet); }
+.home-item:hover, .home-item[aria-current="page"], .home-item[aria-pressed="true"], .home-item:hover > svg, .home-item[aria-current="page"] > svg { color: var(--menu-active); }
+.home-item[aria-current="page"], .home-item[aria-pressed="true"] { font-weight: 600; }
+.home-part-head { display: flex; align-items: center; justify-content: space-between; padding: 24px 0px 4px; }
+.home .home-part-head h2, .home-part p { color: var(--menu-quiet); font-size: 12px; line-height: 18px; font-weight: 400; }
+.home-saved { display: flex; align-items: center; }
+.home-remove { flex: 0 0 24px; height: 24px; margin: -4px 0px; padding: 0px; display: inline-flex; align-items: center; justify-content: center; border: 0px; border-radius: 4px; background: none; color: var(--menu-quiet); }
+.home-remove:hover { background: var(--menu-tint); color: var(--menu-text); }
+.home-dates { color: var(--text-quiet); font-size: 12px; line-height: 18px; }
+.home-dates dl { display: grid; grid-template-columns: auto 1fr; gap: 0px 8px; }
+.home .home-dates .home-tag { margin: 4px 0px 8px; }
+.home-about-text { position: fixed; left: 244px; bottom: 16px; z-index: 30; width: 280px; padding: 12px; border-radius: 4px; background: var(--panel); box-shadow: var(--list-shadow); color: var(--page-text); font-size: 12px; line-height: 18px; }
+.home-page { flex: 1 1 0%; min-width: 0px; box-sizing: border-box; padding: 8px 32px 48px; outline: none; }
+.home-top { display: flex; align-items: center; gap: 8px; height: 32px; }
+.home-search { position: relative; flex: 0 1 540px; min-width: 0px; margin-right: auto; display: flex; align-items: center; }
+.home-search svg { position: absolute; left: 12px; pointer-events: none; }
+.home-search input { box-sizing: border-box; width: 100%; height: 32px; padding: 0px 12px 0px 32px; border: 0px; border-radius: 4px; background: var(--tint); }
+.home-search input::placeholder { color: var(--text-quiet); opacity: 1; }
+.home-menu-button { display: none; }
+.home-add { flex: 0 0 24px; height: 24px; margin-left: 8px; padding: 0px; display: inline-flex; align-items: center; justify-content: center; border: 0px; border-radius: 12px; background: var(--link); color: var(--action-text); }
+.home-sales { position: relative; padding-top: 16px; }
+.home-sale-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.home-sale-cards button { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: 0px; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); text-align: left; }
+.home-sale-cards button:hover { background: var(--hover); }
+.home-sale-cards button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--link); }
+@media (max-width: 1365px) {
+  .home-sale-cards { grid-template-columns: repeat(auto-fit, minmax(max(280px, 40%), 1fr)); }
+}
+@media (min-width: 1366px) and (max-width: 1420px) {
+  .home-sale-cards .home-columns > span { width: 6px; }
+  .home-figure-unit { display: none; }
+}
+.home-card-text { flex: 1 1 0%; min-width: 0px; }
+.home-card-title { display: flex; align-items: center; gap: 4px; }
+.home-card-title svg { color: var(--link); }
+.home-card-text .quiet, .home-figure .quiet { overflow: hidden; font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.home-card-text > .quiet { display: block; }
+.home-card-title .quiet { margin-left: 4px; }
+.home-figure { flex: 0 0 auto; display: grid; justify-items: end; gap: 2px; }
+.home-columns { display: flex; height: 24px; }
+.home-columns > span { display: flex; align-items: flex-end; width: 8px; padding-left: 2px; }
+.home-columns > span > span { width: 100%; min-height: 1px; border-radius: 1px 1px 0px 0px; background: var(--line-strong); }
+.home-columns > .home-column-strong > span { background: var(--bar); }
+.home-pair { --beside: clamp(480px, calc(100vh - 254px), 560px); display: grid; grid-template-columns: minmax(0px, 2fr) minmax(376px, 1fr); gap: 32px; padding-top: 24px; }
+.home-pair > section { min-width: 0px; }
+.home-sale-map { display: flex; flex-direction: column; }
+.home-map-window { position: relative; flex: 1 1 auto; min-height: var(--beside); overflow: hidden; border-radius: 4px; background: var(--ground); }
+.home-map-card { position: absolute; left: 12px; top: 12px; z-index: 2; max-width: calc(100% - 160px); padding: 8px 12px; border-radius: 4px; background: var(--panel); box-shadow: var(--control-shadow); }
+.home-map-open { position: absolute; right: 12px; top: 12px; z-index: 2; }
+.home-map-card .quiet { font-size: 12px; line-height: 18px; }
+.home-full { align-self: center; width: 24px; height: 24px; margin: -2px 0px; padding: 0px; display: inline-flex; align-items: center; justify-content: center; border: 0px; border-radius: 4px; background: none; }
+.home-full:hover { background: var(--tint); }
+.home-map-window { view-transition-name: home-map; }
+.home .home-page-map { height: 100vh; display: flex; flex-direction: column; padding-bottom: 16px; }
+.home-page-map > :not(.home-top, .home-pair), .home-page-map section[aria-label="What changed"] { display: none; }
+.home-page-map .home-pair { flex: 1 1 0%; min-height: 0px; grid-template-columns: minmax(0px, 1fr); grid-template-rows: minmax(0px, 1fr); padding-top: 16px; }
+.home-page-map .home-pair:has(.home-facts) { grid-template-columns: minmax(0px, 1fr) 360px; }
+.home-page-map .home-map-window { flex: 1 1 0%; height: auto; min-height: 0px; }
+.home-page-map .home-facts { max-height: 100%; }
+.home-changes { list-style: none; }
+.home-changes li, .home-table-changes tbody th { position: relative; }
+.home-changes li:not(:last-child)::after, .home-table-changes tbody tr:not(:last-child) th::after { content: ""; position: absolute; left: 17px; top: calc(50% + 12px); width: 2px; height: calc(100% - 24px); border-radius: 1px; background: var(--line); pointer-events: none; }
+.home-change { display: flex; align-items: center; gap: 12px; width: 100%; height: 36px; padding: 0px 8px; border: 0px; border-radius: 4px; background: none; text-align: left; }
+.home-change:hover { background: var(--hover); }
+.home-change:focus-visible { outline-offset: -2px; }
+.home-mark { flex: 0 0 auto; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
+.home-mark-licence { background: var(--change-licence-tint); color: var(--change-licence-text); }
+.home-mark-rig { background: var(--change-rig-tint); color: var(--change-rig-text); }
+.home-mark-result { background: var(--change-result-tint); color: var(--change-result-text); }
+.home-change-text { flex: 1 1 0%; }
+.home-change-text, .home-change-name > :last-child { min-width: 0px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-change-text .quiet { margin-left: 4px; }
+.home-change-near, .home-change-day { flex: 0 0 auto; font-size: 12px; }
+.home-change-day { width: 40px; text-align: right; }
+.home-change-name { display: flex; align-items: center; gap: 12px; }
+.home-more { margin-top: 8px; }
+.home-facts { max-height: calc(var(--beside) + 32px); overflow-y: auto; overflow-wrap: anywhere; }
+.home-facts dl { display: grid; grid-template-columns: 96px minmax(0px, 1fr); }
+.home-facts dt, .home .home-facts dd { padding: 8px 0px; border-bottom: 1px solid var(--line); }
+.home-facts dt { color: var(--text-quiet); }
+.home .home-facts dl ~ p { margin-top: 12px; }
+.home-sheet { position: fixed; box-sizing: border-box; max-width: none; max-height: none; margin: 0px; padding: 0px; border: 0px; overflow: hidden; flex-direction: column; background: var(--panel); color: inherit; border-radius: 12px; box-shadow: var(--drawer-shadow); animation: 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 0s 1 normal none running none; }
+.home-sheet[open] { display: flex; }
+.home-sheet::backdrop { background: var(--scrim); backdrop-filter: blur(4px); animation: 0.4s ease-out 0s 1 normal none running home-dim; }
+.home-sheet-right { inset: 16px 16px 16px auto; width: 760px; height: auto; animation-name: home-from-right; }
+.home-sheet-foot { inset: 16px 16px 16px calc(var(--sheet-left) + 16px); width: auto; height: auto; animation-name: home-from-foot; }
+.home-sheet[data-leaving] { animation-direction: reverse; animation-fill-mode: forwards; animation-timing-function: ease-in; }
+.home-sheet-right[data-leaving] { animation-name: home-to-right; }
+.home-sheet-foot[data-leaving] { animation-name: home-to-foot; }
+.home-sheet[data-leaving]::backdrop { animation: 0.4s ease-in 0s 1 reverse forwards running home-clear; }
+@media (prefers-reduced-motion: reduce) {
+  .home-sheet, .home-sheet::backdrop, .home-sheet[data-leaving], .home-sheet[data-leaving]::backdrop { animation: auto ease 0s 1 normal none running none; }
+}
+.home-sheet-head { display: flex; align-items: flex-start; gap: 16px; padding: 16px 16px 12px 24px; }
+.home-sheet-head > div { flex: 1 1 0%; }
+.home-sheet-head .quiet { font-size: 12px; }
+.home-tabs { display: flex; gap: 24px; margin: 0px 24px; border-bottom: 1px solid var(--line-strong); }
+.home-tabs button { height: 32px; margin-bottom: -2px; padding: 0px; border-width: 0px 0px 2px; border-style: none none solid; border-color: currentcolor currentcolor transparent; border-image: none; background: none; font-weight: 600; white-space: nowrap; }
+.home-tabs .quiet { font-weight: 400; }
+.home-tabs button:hover { color: var(--link); }
+.home-tabs [aria-pressed="true"] { border-bottom-color: var(--link); color: var(--link); }
+.home-sheet-body { flex: 1 1 0%; min-height: 0px; overflow: auto; padding: 0px 24px 24px; }
+.home-sheet-tab { flex: 0 0 auto; align-self: center; width: 64px; height: 32px; padding: 0px; display: inline-flex; align-items: center; justify-content: center; border: 0px; border-radius: 0px 0px 12px 12px; background: var(--tint); }
+.home-sheet-tab:hover { background: var(--line); }
+.home-sheet-foot .home-head { padding-top: 8px; }
+.home-sheet thead th { position: sticky; top: 0px; z-index: 2; background: var(--panel); }
+.home-rankings { padding-top: 32px; }
+.home-rankings .home-head h2 { flex: 0 0 auto; }
+.home-rankings .home-head .quiet { flex: 1 1 0%; font-size: 13px; }
+.home-info { position: relative; align-self: center; display: inline-flex; }
+.home-info > button { width: 24px; height: 24px; margin: -2px -8px; padding: 0px; display: inline-flex; align-items: center; justify-content: center; border: 0px; border-radius: 4px; background: none; color: var(--text-quiet); }
+.home-info > button:hover { color: var(--page-text); }
+.home-info-text { position: absolute; bottom: 100%; left: -8px; z-index: 20; width: 320px; padding: 12px; border-radius: 4px; background: var(--panel); box-shadow: var(--list-shadow); font-size: 12px; line-height: 18px; }
+.home-tools { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; }
+.home-filters { flex: 1 1 0%; display: flex; flex-wrap: wrap; gap: 8px; }
+.home-filter { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0px 12px 0px 4px; border: 1px dashed var(--mark-quiet); border-radius: 12px; background: var(--panel); color: var(--text-quiet); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.home-filter:hover { background: var(--hover); }
+.home-filter-set { border-style: solid; }
+.home-filter-set span { color: var(--link); }
+.home-table table { width: 100%; border-collapse: separate; border-spacing: 0px; border-top: 1px solid var(--line-strong); table-layout: fixed; }
+.home-table th, .home-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); color: var(--text-quiet); font-weight: 400; text-align: left; white-space: nowrap; }
+.home-table thead th { box-sizing: border-box; height: 24px; padding: 0px 8px; color: inherit; font-weight: 600; }
+.home-table td > *, .home-table th > button { vertical-align: top; }
+.home-table .home-strong, .home-table tbody th { color: inherit; font-weight: 600; }
+.home-table thead [data-column="points"] { width: 11%; }
+.home-table thead [data-column="parcel"] { width: 8%; }
+.home-table thead [data-column="producing"] { width: 13%; }
+.home-table thead [data-column="area"] { width: 9%; }
+.home-table thead [data-column="price"] { width: 14%; }
+.home-table thead [data-column="sold"] { width: 10%; }
+.home-table thead [data-column="licences"] { width: 8%; }
+.home-table thead [data-column="sale"] { width: 7%; }
+.home-table thead [data-column="actions"] { width: 40px; }
+.home-table-changes table { border-top: 0px; }
+.home-table-changes thead th { height: 32px; font-size: 12px; }
+.home-table-changes tbody tr > * { height: 36px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+.home-table-changes tbody tr > th { overflow: visible; }
+.home-table-changes td > button { height: 24px; }
+.home-table-changes [data-column="what"] { width: 17%; }
+.home-table-changes [data-column="detail"] { width: 22%; }
+.home-table-changes [data-column="near"], .home-table-changes [data-column="day"] { width: 10%; }
+.home-table-changes [data-column="away"] { width: 12%; }
+.home-table-results thead [data-column="buyer"] { width: 20%; }
+.home-table-results thead [data-column="size"], .home-table-results thead [data-column="paid"] { width: 12%; }
+.home-points { display: flex; align-items: center; gap: 4px; }
+.home-points > span:first-child { min-width: 24px; }
+.home-bar { width: 64px; height: 6px; overflow: hidden; border-radius: 3px; background: var(--line); }
+.home-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--bar); }
+.icon-filled path { fill: currentcolor; stroke: none; }
+.home-zone { display: block; overflow: hidden; text-overflow: ellipsis; }
+.home-table .home-number { text-align: right; }
+.home-table tbody tr:hover { background: var(--hover); }
+.home-table .home-picked, .home-table .home-picked:hover { background: var(--ground); }
+.home-table tbody th button, .home-sort { height: 24px; padding: 0px; border: 0px; background: none; font-weight: 600; }
+.home-table tbody th button:hover { text-decoration: underline; }
+.home-sort:hover { color: var(--link); }
+.home-sort { display: inline-flex; align-items: center; gap: 4px; }
+.home-arrows { display: inline-flex; flex-direction: column; color: var(--mark-quiet); }
+[aria-sort="ascending"] .home-arrows svg:first-child, [aria-sort="descending"] .home-arrows svg:last-child { color: var(--page-text); }
+.home-table .home-actions { color: inherit; text-align: right; }
+.home-dots { width: 24px; height: 24px; padding: 0px; display: inline-flex; align-items: center; justify-content: center; border: 0px; border-radius: 4px; background: none; }
+.home-dots:hover { background: var(--line); }
+.home-foot { display: none; padding-top: 32px; }
+.home-foot-shown { display: block; }
+@media (max-width: 1100px) {
+  .home-pair { grid-template-columns: minmax(0px, 1fr); }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .home-table { position: relative; overflow-x: auto; }
+  .home-table table { min-width: 860px; }
+  .home-table-changes table { min-width: 0px; }
+}
+@media (max-width: 760px) {
+  .home { display: block; overflow-x: clip; }
+  .home-menu { position: absolute; top: 56px; left: 0px; right: 0px; z-index: 30; width: auto; height: auto; display: none; padding: 8px 24px; border-right: 0px; box-shadow: var(--list-shadow); }
+  .home-menu-open { display: flex; }
+  .home-org, .home-collapse { display: none; }
+  .home-menu .home-item { height: 44px; }
+  .home-menu .home-remove { flex-basis: 44px; height: 44px; margin: 0px; }
+  .home-about-text { position: static; width: auto; }
+  .home-page { padding: 12px 16px 48px; }
+  .home-menu-button { display: inline-flex; }
+  .home-search { flex: 1 1 auto; }
+  .home-top, .home-search input { height: 44px; }
+  .home-icon, .home-add { flex-basis: 44px; height: 44px; }
+  .home-top { gap: 4px; }
+  .home-add { flex-basis: 32px; height: 32px; margin-left: 0px; border-radius: 16px; }
+  .home-search input { font-size: 16px; }
+  .home-map-window { flex: 0 0 auto; height: 380px; min-height: 0px; }
+  .home-page-map .home-pair:has(.home-facts) { grid-template-columns: minmax(0px, 1fr); grid-template-rows: minmax(0px, 1fr) minmax(0px, 1fr); }
+  .home-sheet-right { inset: 8px; width: auto; }
+  .home-sheet-foot { inset: 8px; }
+  .home-sheet .home-sheet-body { padding: 0px 16px 16px; }
+  .home-table-changes tbody th, .home-table-changes td, .home-change-name > :last-child { white-space: normal; }
+  .home-change { height: 44px; }
+  .home-tabs { gap: 16px; margin: 0px 16px; overflow-x: auto; }
+  .home-tabs button { height: 44px; }
+  .home-sheet-tab { height: 44px; }
+  .home-facts { max-height: none; }
+  .home-head { position: relative; }
+  .home-info { position: static; }
+  .home-info-text { left: 0px; right: 0px; width: auto; }
+  .home-table .home-wide-only, .home-tools .home-wide-only { display: none; }
+  .home-table table { table-layout: auto; }
+  .home-table thead th[data-column] { width: auto; }
+  .home-table tbody tr > * { height: 48px; box-sizing: border-box; }
+  .home-table tbody th button, .home-dots, .home-filter, .home-list > button { min-width: 44px; height: 44px; }
+  .home-filter { border-radius: 24px; }
+  .home-foot { display: block; }
+}
+
+body{margin:0;background:#FFFFFF}.home{min-height:100vh}.home button{cursor:pointer}.home .home-page .home-foot .home-dates{display:block}
+.sb{position:sticky;top:0;z-index:5;flex:0 0 240px;width:240px;height:100vh;padding:8px 8px 12px;display:flex;flex-direction:column;overflow:hidden auto;scrollbar-width:none;border-right:1px solid #E5E5E5;background:#FFFFFF;color:#2A2A2A;transition:flex-basis .18s ease,width .18s ease}
+.sb>*{flex:none}.sb button{border:0;background:transparent;border-radius:4px;padding:0}.sb p{margin:0}
+.sb-top{display:flex;align-items:center;gap:4px;height:32px;margin-bottom:12px;padding:0 0 0 4px;font-weight:600}
+.sb-org{flex:0 0 24px;height:24px;margin-right:4px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;background:#2A2A2A;color:#FFFFFF}
+.sb-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.sb .sb-ib{flex:0 0 24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:#5E5E5E}
+.sb .sb-add{width:24px;height:24px;border-radius:12px;background:#2F6FDE;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center}
+.sb-w{position:relative;display:inline-flex}
+.sb-pop{position:fixed;left:160px;top:38px;z-index:40;width:176px;padding:4px;border-radius:4px;background:#FFFFFF;box-shadow:0 0 0 1px #E5E5E5,0 8px 24px rgba(17,17,17,0.14);font-weight:400}
+.sb .sb-row{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:28px;padding:0 8px;color:#2A2A2A;white-space:nowrap;text-align:left}
+.sb-row>svg{flex:none;color:#5E5E5E}.sb .sb-row:hover,.sb .sb-ib:hover{background:#F4F4F4}
+.sb .sb-row[aria-current],.sb .sb-row[aria-pressed="true"]{background:#F4F4F4;font-weight:600}.sb .sb-row[aria-current]>svg,.sb .sb-row[aria-pressed="true"]>svg{color:#2F6FDE}
+.sb-n{color:#5E5E5E;font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}.sb-new{color:#2F6FDE;font-weight:600}.sb-dot{display:none}.sb-c1,.sb-c2{flex:none;display:inline-flex;color:#5E5E5E}.sb[data-shut="true"] .sb-c1,.sb:not([data-shut="true"]) .sb-c2{display:none}
+.sb-h{display:flex;align-items:center;justify-content:space-between;height:24px;margin-top:16px;padding:0 4px 0 8px}
+.sb .sb-ht{display:inline-flex;align-items:center;gap:8px;height:24px;color:#5E5E5E;font-size:12px}.sb .sb-ht:hover{color:#2A2A2A}
+.sb-tri{flex:none;color:#5E5E5E;transform:rotate(-90deg);transition:transform .15s}.sb-tri[data-open="true"]{transform:none}
+.sb-m{flex:0 0 16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px}
+.sb .sb-in{padding-left:36px}.sb .sb-q{padding:4px 8px 4px 36px;color:#5E5E5E;font-size:12px;line-height:18px}.sb .sb-q0{padding-left:8px}
+.sb-none{margin:4px 0 0;padding:8px;color:#5E5E5E;font-size:12px;line-height:18px}.sb .sb-none button{margin-top:8px;padding:0 12px;background:#FFFFFF;color:#2A2A2A}
+.sb .sb-parts{flex:1 1 0;min-height:140px;margin:0 -8px;padding:0 8px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#D2D2D2 transparent}.sb-foot{padding-top:12px}.home .sb-dates{padding:0 8px 8px 36px;color:#5E5E5E}.home .sb-rev{margin:0}
+.sb[data-shut="true"]{flex-basis:48px;width:48px;align-items:center}.sb[data-shut="true"] .sb-t,.sb[data-shut="true"] .sb-n,.sb[data-shut="true"] .sb-parts,.sb[data-shut="true"] .sb-rev,.sb[data-shut="true"] .sb-dates{display:none}
+.sb[data-shut="true"] .sb-row{width:32px;height:32px;padding:0;justify-content:center}.sb[data-shut="true"] .sb-top{flex-direction:column;height:auto;gap:8px;padding:4px 0 0;margin-bottom:12px}.sb[data-shut="true"] .sb-org{flex:0 0 24px;width:24px;margin:0 0 4px}.sb[data-shut="true"] .sb-w{margin:0}.sb[data-shut="true"] .sb-ib{flex:0 0 32px;width:32px}
+.sb[data-shut="true"] .sb-pop{left:48px;top:72px}.sb[data-shut="true"] .sb-pop .sb-row{width:100%;padding:0 8px;justify-content:flex-start}.sb[data-shut="true"] .sb-dot{display:block;position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:4px;background:#2F6FDE;box-shadow:0 0 0 2px #FFFFFF}
+.sb[data-shut="true"] .sb-foot{margin-top:auto}
+@media (max-width:760px){.sb,.sb[data-shut="true"]{display:none;position:absolute;top:48px;left:0;right:0;width:auto;height:auto;z-index:30;border-right:0;box-shadow:0 1px 0 #E5E5E5,0 12px 24px rgba(17,17,17,0.12);align-items:stretch}.sb[data-mob="true"]{display:flex}.sb .sb-row{height:44px}.sb .sb-ib,.sb .sb-add{width:44px;height:44px;flex-basis:44px;border-radius:22px}.sb .sb-add{border:6px solid transparent;background-clip:padding-box}.sb-top{height:44px}.sb-h{height:44px}.sb .sb-ht{height:44px}.sb-col{display:none !important}.sb-pop{left:auto;right:8px;top:100px}.sb .sb-parts{flex:none;min-height:0}}
+@media (prefers-reduced-motion:reduce){.sb,.sb-tri{transition:none}}
+
+.home button[aria-pressed],.home tr{-webkit-tap-highlight-color:transparent}
+.p-crumb{display:flex;align-items:center;gap:4px;padding-top:16px;color:var(--text-quiet);font-size:12px;line-height:18px}
+.p-crumb button{padding:0;border:0;background:none;min-height:24px;color:var(--link);font-weight:600}
+.p-rf{display:inline-block;margin-left:8px;padding:0 8px;border-radius:4px;background:#DCEBFC;color:#1C4F94;font-size:12px;line-height:18px;font-weight:400;white-space:normal}
+.p-h{display:flex;align-items:baseline;gap:12px;padding-bottom:8px}.p-h h2{flex:1 1 0;min-width:0}
+.p-q{color:var(--text-quiet)}.p-s{font-size:12px;line-height:18px}.p-b{font-weight:600}
+.p-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.p-tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;background:var(--tint);color:var(--page-text);font-size:12px;line-height:15px;font-weight:600;white-space:nowrap}
+.p-tag.g{background:#E3F1E8;color:#176B45}.p-tag.y{background:#FBF1D9;color:#6B4B00}.p-tag.b{background:#DCEBFC;color:#1C4F94}
+.home .p-main{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 16px;border:0;border-radius:4px;background:var(--action);color:var(--action-text);font-weight:600;white-space:nowrap}
+.p-tabs{display:flex;align-items:flex-end;gap:24px;border-bottom:1px solid var(--line-strong)}
+.p-tabs button.t{height:32px;margin-bottom:-1px;padding:0;border:0;border-bottom:2px solid transparent;background:none;font-weight:600;white-space:nowrap}
+.p-tabs button.t[aria-pressed="true"]{border-bottom-color:var(--link);color:var(--link)}
+.p-figs{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px}
+.p-figs>span>span{display:block}.p-figs .v{font-weight:600;white-space:nowrap}
+.p-map{position:relative;overflow:hidden;border-radius:4px;background:#F7F7F7}
+.p-map>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.p-map .home-map-open{right:8px;top:8px}
+.p-key{display:flex;flex-wrap:wrap;gap:4px 16px;padding-top:8px;color:var(--text-quiet);font-size:12px;line-height:18px}.p-key span{display:inline-flex;align-items:center;gap:4px}
+.p-key i{width:12px;height:4px;border-radius:2px}.p-key i.o{width:8px;height:8px;border-radius:4px;border:2px solid #1C4F94;background:#FFFFFF}.p-key i.p{width:12px;height:12px;border-radius:0;border:2px solid #2F6FDE;background:rgba(47,111,222,.16)}
+.p-dl{display:grid;grid-template-columns:96px minmax(0,1fr)}.p-dl dt,.home .p-dl dd{padding:4px 0}.p-dl dt{color:var(--text-quiet)}
+.home .p-fold{display:flex;align-items:center;gap:8px;width:100%;min-height:24px;padding:0;border:0;background:none;font-weight:600;text-align:left}
+.p-fold svg{color:var(--text-quiet);transform:rotate(-90deg)}.p-fold[aria-expanded="true"] svg{transform:none}
+.p-pts{display:grid;grid-template-columns:minmax(0,1fr) 72px 24px;align-items:center;gap:4px 8px}.p-pts .n{text-align:right;font-weight:600}
+.p-bar{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.p-bar i{display:block;height:100%;background:var(--bar)}
+.p-tb{overflow-x:auto}.p-tb table{width:100%;border-collapse:separate;border-spacing:0;border-top:1px solid var(--line-strong);table-layout:fixed}
+.p-tb th,.p-tb td{height:28px;padding:4px 8px;border-bottom:1px solid var(--line);color:var(--text-quiet);font-weight:400;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-tb thead th{height:24px;padding:0 8px;color:var(--page-text);font-size:12px;font-weight:600}.p-tb tbody th,.p-tb .k{color:var(--page-text);font-weight:600}
+.p-tb .r{text-align:right}.p-tb tbody tr:hover>*{background:var(--hover)}.p-tb tr[data-on="true"]>*{background:#F1F6FE}
+.p-tb tbody th button{min-height:24px;margin:-2px 0;padding:0;border:0;background:none;color:var(--link);font-weight:600}
+.p-dot{display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:4px}
+.p-list{display:grid;grid-template-columns:minmax(0,1fr)}.p-row{position:relative;display:flex;align-items:center;gap:12px;height:36px;padding:0 8px}
+.p-row .x{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p-row .d{flex:0 0 auto;font-size:12px;color:var(--text-quiet)}
+.p-join .p-row:not(:last-child)::after{content:"";position:absolute;left:17px;top:28px;width:2px;height:16px;background:var(--line)}
+.p-card{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line)}
+.p-mk{flex:0 0 32px;height:32px;display:grid;place-items:center;border-radius:4px;background:#DCEBFC;color:#1C4F94}
+.p-ch{position:relative;margin-left:32px;margin-bottom:20px;cursor:crosshair}.p-ch>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.p-ch .y{position:absolute;right:100%;padding-right:8px;transform:translateY(-50%);color:var(--text-quiet);font-size:12px;line-height:18px}.p-ch .a{position:absolute;top:100%;padding-top:4px;transform:translateX(-50%);color:var(--text-quiet);font-size:12px;line-height:16px;white-space:nowrap}
+.p-tip{position:absolute;top:8px;z-index:3;padding:8px 12px;border-radius:4px;background:#FFFFFF;box-shadow:var(--list-shadow);font-size:12px;line-height:18px;white-space:nowrap;pointer-events:none}
+.p-vl{position:absolute;top:0;bottom:0;width:1px;background:#7A7A7A;pointer-events:none}
+.p-seg{display:flex;gap:4px;padding:4px;border-radius:4px;background:var(--tint)}.p-seg button{flex:1 1 0;height:24px;padding:0 8px;border:0;border-radius:4px;background:none;font-size:12px;color:var(--text-quiet)}.p-seg button[aria-pressed="true"]{background:#FFFFFF;box-shadow:var(--control-shadow);color:var(--page-text);font-weight:600}
+.p-share{display:grid;grid-template-columns:minmax(0,1fr) 72px auto;align-items:center;gap:8px;height:28px}
+.p-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.p-c{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 12px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.p-c>div:first-child{flex:1 1 0;min-width:0}.p-cols{display:flex;align-items:flex-end;justify-content:flex-end;gap:2px;height:24px}.p-cols i{width:6px;border-radius:1px 1px 0 0;background:var(--line-strong)}.p-cols i.s{background:var(--bar)}
+.p-A{display:grid;grid-template-columns:304px minmax(0,1fr);gap:48px;padding-top:12px}.p-B{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:48px;padding-top:12px}.p-2{display:grid;grid-template-columns:minmax(0,2fr) minmax(360px,1fr);gap:32px}
+.p-col{display:grid;align-content:start;gap:24px;min-width:0}.p-col>*,.p-2>*{min-width:0}
+.p-prop{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 0}.p-prop>span{min-height:24px;display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap}.p-prop>span>span{display:inline-flex;align-items:center;gap:4px}.p-prop svg{color:var(--text-quiet)}
+.home .p-ul{margin:8px 0 0;padding-left:16px}.p-ul li{padding:2px 0}
+.p-panel{align-self:start;padding:16px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line)}
+.home .p-t{padding:0 12px}.p-over{scrollbar-width:none;position:absolute;right:12px;top:12px;bottom:12px;z-index:3;width:320px;padding:16px;border-radius:12px;background:rgba(255,255,255,.94);box-shadow:var(--list-shadow);overflow-y:auto}
+.p-lv{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.p-lv b{font-weight:600;text-align:right}
+@media (max-width:1100px){.p-F{gap:24px}.p-F>.p-col{display:contents}.p-F>.p-col:first-child>:nth-child(n+3),.p-F>.p-col:last-child>:nth-child(n+2){order:2}.p-F>.p-col:last-child>:first-child{order:1}.p-A,.p-B,.p-2{grid-template-columns:minmax(0,1fr)}.p-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.home-page{padding-left:16px;padding-right:16px}.home-menu-button{display:inline-flex}.p-cards{grid-template-columns:minmax(0,1fr)}.p-tb table{width:640px}.home .p-t{padding:0 12px}.p-over{position:static;width:auto;border-radius:0}.p-felt{height:auto !important;padding-top:320px}.p-felt>svg{height:320px}.p-tabs{gap:16px}.home-top .home-tag{display:none}.p-row .x{white-space:normal;line-height:18px}.p-row{height:auto;min-height:44px}.p-join .p-row::after{display:none}}
+
+.home .p-main{background:#2F6FDE}.home .p-main[aria-pressed="true"]{background:#F4F4F4;color:#5E5E5E}.home .p-tb tr[data-on="true"] th button{color:#2A64C8}
+.p-G{display:grid;grid-template-columns:368px minmax(0,1fr);gap:32px;padding-top:12px}
+.p-G .p-prop{grid-template-columns:88px minmax(0,1fr)}.p-G .p-prop>span:nth-child(2){gap:4px 12px}
+.p-G .p-tb thead th{font-size:13px}.p-G .p-mainc{gap:32px}.p-G .p-side{gap:32px}
+.p-G .p-key i.o{border-color:#5E5E5E}.p-sw{display:flex;gap:4px;padding:2px;border-radius:4px;background:var(--tint)}
+.p-sw button{height:24px;padding:0 8px;border:0;border-radius:4px;background:none;font-size:12px;color:var(--text-quiet)}.p-sw button[aria-pressed="true"]{background:#FFFFFF;box-shadow:var(--control-shadow);color:var(--page-text);font-weight:600}
+.p-G .p-figs{padding-bottom:12px}.sb-top .sb-ib{display:none}
+@media (max-width:1100px){.p-G{grid-template-columns:minmax(0,1fr)}.p-G>.p-side{display:contents}.p-side>:nth-child(n+4){order:2}.p-mainc{order:1}}
+@media (max-width:760px){.p-G .p-tabs{gap:16px}.p-G .p-sw button{height:40px}}
+
+.p-hd{display:flex;align-items:center;gap:8px;min-height:41px;padding-bottom:9px}.p-hd .home-button{margin-left:auto}
+.p-side2{gap:0 !important}.p-side2>section,.p-side2>div.w{padding-top:24px}
+.p-zm{transform-origin:300px 300px;transition:transform .4s cubic-bezier(.2,0,0,1)}
+@media (prefers-reduced-motion:reduce){.p-zm{transition:none}}
+.p-cap{position:absolute;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 12px;border-radius:4px;background:#FFFFFF;box-shadow:var(--control-shadow);font-size:12px;line-height:18px}
+.p-cap span{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p-cap button{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:4px;background:none}.p-cap button:hover{background:var(--tint)}
+.p-tb tr.go{cursor:pointer}.home button.p-row{width:100%;border:0;border-radius:4px;background:none;font:inherit;text-align:left}.home button.p-row:hover{background:var(--hover)}.home button.p-row[aria-pressed="true"]{background:#F1F6FE}
+@media (max-width:1100px){.p-side2>:nth-child(n+4){order:2}.p-side2{gap:0}}
+</style>
+</helmet>
+<div class="home" style="--ground:#F7F7F7;--panel:#FFFFFF;--tint:#F4F4F4;--line:#E5E5E5;--line-strong:#D2D2D2;--text-quiet:#5E5E5E;--action:#111111;--action-text:#FFFFFF;--link:#2F6FDE;--hover:#FAFAFA;--page-text:#2A2A2A;--focus:#111111;--change-licence-tint:#DCEBFC;--change-licence-text:#1C4F94;--change-rig-tint:#FCEBC5;--change-rig-text:#7A4B00;--change-result-tint:#E3F1E8;--change-result-text:#176B45;--preliminary-tint:#FBF1D9;--preliminary-text:#6B4B00;--scrim:rgba(17, 17, 17, 0.24);--drawer-shadow:0 16px 48px rgba(17, 17, 17, 0.22), 0 0 0 1px rgba(17, 17, 17, 0.06);--mark-quiet:#A6A6A6;--bar:#7A7A7A;--control-shadow:0 0 0 1px #E5E5E5, 0 1px 1.5px rgba(17, 17, 17, 0.16);--list-shadow:0 0 0 1px #E5E5E5, 0 8px 24px rgba(17, 17, 17, 0.14);font-family:Inter,system-ui,sans-serif"><aside class="sb" aria-label="Menu" data-shut="{{ shut }}" data-mob="{{ mob }}">
+<div class="sb-top"><span class="sb-org" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11"/></svg></span><span class="sb-t sb-name">Example Resources</span><button type="button" class="sb-ib" onClick="{{ find }}" aria-label="Search" title="Search (/)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10ZM11 11l3 3"/></svg></button><span class="sb-w"><button type="button" class="sb-add" onClick="{{ addGo }}" aria-expanded="{{ add }}" aria-label="Create" title="Create"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg></button><sc-if value="{{ add }}" hint-placeholder-val="{{ false }}"><span class="sb-pop" role="group" aria-label="Create"><button type="button" class="sb-row" onClick="{{ save }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h8v11L8 10.5l-4 3z"/></svg><span>Save this view</span></button><button type="button" class="sb-row" onClick="{{ folder }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12.5V3.5h4l1.5 1.7H14v7.3z"/></svg><span>New folder</span></button></span></sc-if></span></div>
+<nav aria-label="Pages"><button type="button" class="sb-row" title="Home" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11zM6.5 13.5v-4h3v4"/></svg><span class="sb-t">Home</span></button><button type="button" class="sb-row" title="Find land"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 .8v3M8 12.2v3M.8 8h3M12.2 8h3"/></svg><span class="sb-t">Find land</span></button><button type="button" class="sb-row" title="Map"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4l4-1.5 4 1.5 4-1.5V12l-4 1.5L6 12l-4 1.5zM6 2.5V12M10 4v9.5"/></svg><span class="sb-t">Map</span></button><button type="button" class="sb-row" title="Coming up"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg><span class="sb-t">Coming up</span><span class="sb-n sb-new" title="2 sales posted since your last visit">2<span class="home-hidden"> new</span></span><span class="sb-dot" aria-hidden="true"></span></button><button type="button" class="sb-row" title="Companies"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5v-11h6v11M9 6.5h4v7M1.5 13.5h13M5 5.5h2M5 8.5h2"/></svg><span class="sb-t">Companies</span></button><button type="button" class="sb-row" title="My land"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11"/></svg><span class="sb-t">My land</span></button><button type="button" class="sb-row" title="My list"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.1M2.5 8h.1M2.5 12h.1"/></svg><span class="sb-t">My list</span></button></nav>
+<div class="sb-parts">
+<section aria-label="Saved views"><div class="sb-h"><button type="button" class="sb-ht" onClick="{{ svGo }}" aria-expanded="{{ sv }}">Saved views<svg class="sb-tri" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" data-open="{{ sv }}"><path d="M1 2h6L4 6.5z" fill="currentColor"/></svg></button><button type="button" class="sb-ib" onClick="{{ save }}" aria-label="Save this view" title="Save this view"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg></button></div><sc-if value="{{ sv }}" hint-placeholder-val="{{ true }}"><div>
+<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div class="sb-none"><p>Keep a sale and region here to come back to.</p><button type="button" class="home-button home-button-small" onClick="{{ save }}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>Save this view</button></div></sc-if>
+<sc-for list="{{ views }}" as="v" hint-placeholder-count="2"><button type="button" class="sb-row " onClick="{{ v.go }}" aria-pressed="{{ v.on }}" title="{{ v.k }}"><span class="sb-m" style="background:{{ v.g }};color:{{ v.i }}" title="{{ v.k }}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ v.d }}"/></svg></span><span class="sb-t">{{ v.n }}</span></button></sc-for>
+<sc-for list="{{ folders }}" as="f" hint-placeholder-count="2"><div><button type="button" class="sb-row" onClick="{{ f.go }}" aria-expanded="{{ f.open }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12.5V3.5h4l1.5 1.7H14v7.3z"/></svg><span class="sb-t">{{ f.n }}</span><svg class="sb-tri" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" data-open="{{ f.open }}"><path d="M1 2h6L4 6.5z" fill="currentColor"/></svg></button><sc-if value="{{ f.open }}" hint-placeholder-val="{{ false }}"><div><sc-for list="{{ f.views }}" as="w" hint-placeholder-count="2"><button type="button" class="sb-row sb-in" onClick="{{ w.go }}" aria-pressed="{{ w.on }}" title="{{ w.k }}"><span class="sb-m" style="background:{{ w.g }};color:{{ w.i }}" title="{{ w.k }}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ w.d }}"/></svg></span><span class="sb-t">{{ w.n }}</span></button></sc-for><sc-if value="{{ f.none }}" hint-placeholder-val="{{ false }}"><p class="sb-q">Drag a saved view here.</p></sc-if></div></sc-if></div></sc-for></div></sc-if></section>
+<section aria-label="Regions"><div class="sb-h"><button type="button" class="sb-ht" onClick="{{ rgGo }}" aria-expanded="{{ rg }}">Regions<svg class="sb-tri" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" data-open="{{ rg }}"><path d="M1 2h6L4 6.5z" fill="currentColor"/></svg></button></div><sc-if value="{{ rg }}" hint-placeholder-val="{{ true }}"><div><sc-for list="{{ regions }}" as="r" hint-placeholder-count="3"><button type="button" class="sb-row" onClick="{{ r.go }}" aria-pressed="{{ r.on }}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14ZM8 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/></svg><span class="sb-t">{{ r.n }}</span><span class="sb-n" title="{{ r.t }}">{{ r.c }}</span></button></sc-for></div></sc-if></section>
+<section aria-label="Recent"><div class="sb-h"><button type="button" class="sb-ht" onClick="{{ rcGo }}" aria-expanded="{{ rc }}">Recent<svg class="sb-tri" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" data-open="{{ rc }}"><path d="M1 2h6L4 6.5z" fill="currentColor"/></svg></button></div><sc-if value="{{ rc }}" hint-placeholder-val="{{ true }}"><div><sc-for list="{{ recent }}" as="r" hint-placeholder-count="2"><button type="button" class="sb-row"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11"/></svg><span class="sb-t">{{ r.n }}</span><span class="sb-n">{{ r.d }}</span></button></sc-for><sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><p class="sb-q sb-q0">Parcels you open show here.</p></sc-if></div></sc-if></section></div>
+<div class="sb-foot"><sc-if value="{{ ab }}" hint-placeholder-val="{{ false }}"><div class="sb-dates home-dates"><dl><dt>Newest sale</dt><dd>Feb 10, 2027</dd><dt>Loaded</dt><dd>Jan 1, 2027</dd><dt>Licences, rigs</dt><dd>Jan 3, 2027</dd><dt>Oil, gas sites</dt><dd>Dec 2, 2026</dd></dl></div></sc-if><button type="button" class="sb-row" onClick="{{ abGo }}" aria-expanded="{{ ab }}" title="Data dates, under review"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4c-1.5-1-3.5-1.2-5.5-1v9.5c2-.2 4 0 5.5 1 1.5-1 3.5-1.2 5.5-1V3c-2-.2-4 0-5.5 1Zm0 0v9.5"/></svg><span class="sb-t">Data dates</span><span class="home-tag home-tag-review sb-rev">Under review</span></button>
+<button type="button" class="sb-row sb-col" onClick="{{ fold }}" aria-label="{{ foldT }}" title="{{ foldT }} (Ctrl B)"><span class="sb-c1"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3h11v10h-11zM6.5 3v10M11 6.5 9.5 8 11 9.5"/></svg></span><span class="sb-c2"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3h11v10h-11zM6.5 3v10M9.5 6.5 11 8 9.5 9.5"/></svg></span><span class="sb-t">Collapse</span></button></div></aside><main tabindex="-1" class="home-page"><div class="home-top"><button type="button" class="home-icon home-menu-button" aria-label="Menu" aria-expanded="{{ mob }}" onClick="{{ menu }}"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"></path></svg></button><form class="home-search" role="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10ZM11 11l3 3"></path></svg><input aria-label="Search parcels, wells and companies" placeholder="Search" type="search"></form><button type="button" class="home-icon" aria-label="Alerts" title="Alerts"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7a4 4 0 0 1 8 0c0 4 1.5 4.5 1.5 4.5h-11S4 11 4 7M6.5 13.5h3"></path></svg></button><span class="home-dropdown"><button type="button" class="home-icon" aria-label="Your account" title="Your account" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4ZM8 1.8l1 1.9 2.1-.4.5 2.1 2 .9-.9 1.7.9 1.7-2 .9-.5 2.1-2.1-.4-1 1.9-1-1.9-2.1.4-.5-2.1-2-.9.9-1.7-.9-1.7 2-.9.5-2.1 2.1.4z"></path></svg></button></span><button type="button" class="home-button home-button-small" onClick="{{ refGo }}" aria-pressed="{{ refs }}" style="margin-left:8px">Show references</button><span class="home-tag" style="margin-left:8px;background:#F4F4F4;color:#5E5E5E">Made-up records</span></div><nav class="p-crumb" aria-label="Where you are"><button type="button">Rankings</button><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg><span>X0011</span><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Macro: one call page</span></sc-if></nav><div class="p-G"><div class="p-col p-side2"><div class="p-hd"><h1 class="home-title">Parcel X0011</h1><span class="p-tag g">On offer</span><button type="button" class="home-button home-button-small"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5.2L12 4.6v9.6H4zM9 2v3h3"/></svg>Sale notice</button></div><div><div class="p-map" style="height:280px"><svg viewBox="10 79 580 441" preserveAspectRatio="xMidYMid slice" fill="none" role="img" aria-label="Map of parcel X0011"><path d="M-600 -400h1800v1400h-1800z" fill="#F7F7F7"/><g class="p-zm" style="{{ zm }}"><path d="M-376 -400V1000M-600 -376H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M-324 -400V1000M-600 -324H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M-272 -400V1000M-600 -272H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M-220 -400V1000M-600 -220H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M-168 -400V1000M-600 -168H1200" stroke="#D2D2D2" stroke-width="1.5"/><path d="M-116 -400V1000M-600 -116H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M-64 -400V1000M-600 -64H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M-12 -400V1000M-600 -12H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M40 -400V1000M-600 40H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M92 -400V1000M-600 92H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M144 -400V1000M-600 144H1200" stroke="#D2D2D2" stroke-width="1.5"/><path d="M196 -400V1000M-600 196H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M248 -400V1000M-600 248H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M300 -400V1000M-600 300H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M352 -400V1000M-600 352H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M404 -400V1000M-600 404H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M456 -400V1000M-600 456H1200" stroke="#D2D2D2" stroke-width="1.5"/><path d="M508 -400V1000M-600 508H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M560 -400V1000M-600 560H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M612 -400V1000M-600 612H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M664 -400V1000M-600 664H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M716 -400V1000M-600 716H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M768 -400V1000M-600 768H1200" stroke="#D2D2D2" stroke-width="1.5"/><path d="M820 -400V1000M-600 820H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M872 -400V1000M-600 872H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M924 -400V1000M-600 924H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M976 -400V1000M-600 976H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M1028 -400V1000M-600 1028H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M1080 -400V1000M-600 1080H1200" stroke="#D2D2D2" stroke-width="1.5"/><path d="M1132 -400V1000M-600 1132H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M1184 -400V1000M-600 1184H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M1236 -400V1000M-600 1236H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M1288 -400V1000M-600 1288H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M1340 -400V1000M-600 1340H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M1392 -400V1000M-600 1392H1200" stroke="#D2D2D2" stroke-width="1.5"/><path d="M1444 -400V1000M-600 1444H1200" stroke="#E5E5E5" stroke-width="1"/><path d="M-600 470C-380 420 -250 520 -80 470S120 520 210 455 330 520 430 470 560 380 700 410 900 330 1200 360" stroke="#DADADA" stroke-width="7"/><path d="M248 248h104v104h-104z" fill="#2F6FDE" fill-opacity=".16" stroke="#2F6FDE" stroke-width="2"/><text x="300" y="305" text-anchor="middle" font-size="13" font-weight="600" fill="#1C4F94" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">X0011</text><sc-if value="{{ isW }}" hint-placeholder-val="{{ false }}"><g><path d="{{ pp }}" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/><path d="{{ pp }}" stroke="{{ pc }}" stroke-width="5" stroke-linecap="round"/><circle cx="{{ px }}" cy="{{ py }}" r="6" fill="{{ pc }}" stroke="#FFFFFF" stroke-width="2"/></g></sc-if><sc-for list="{{ rings }}" as="r" hint-placeholder-count="0"><circle cx="{{ r.x }}" cy="{{ r.y }}" r="6" fill="#FFFFFF" stroke="#5E5E5E" stroke-width="2.5"/></sc-for><sc-if value="{{ isS }}" hint-placeholder-val="{{ false }}"><path d="M456 144h73v73h-73z" fill="#5E5E5E" fill-opacity=".14" stroke="#5E5E5E" stroke-width="2"/></sc-if><sc-if value="{{ isP }}" hint-placeholder-val="{{ false }}"><g><circle cx="{{ px }}" cy="{{ py }}" r="13" fill="#FFFFFF" stroke="{{ pc }}" stroke-width="2"/><g transform="{{ pt }}" stroke="{{ pc }}" stroke-width="1.5" stroke-linejoin="round"><path d="M2.5 13.5v-6l3.5 2v-2l3.5 2v-6h4v10z"/></g></g></sc-if></g></svg><sc-if value="{{ sel }}" hint-placeholder-val="{{ false }}"><div class="p-cap" role="status"><span><b class="p-b">{{ cn }}</b> {{ ct }}</span><button type="button" onClick="{{ clr }}" aria-label="Show the parcel only" title="Show the parcel only"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></sc-if></div><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Novi: land grid. Felt: the map follows the row picked</span></sc-if></div><div class="w"><section><button type="button" class="p-fold" onClick="{{ faGo }}" aria-expanded="{{ fa }}"><svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 2h6L4 6.5z" fill="currentColor"/></svg><span>Details</span><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Stripe: customer page, Details</span></sc-if></button><sc-if value="{{ fa }}" hint-placeholder-val="{{ true }}"><div style="padding-top:4px"><dl class="p-dl"><dt>Sale</dt><dd>Jan 13, 2027</dd><dt>Size</dt><dd>1,024 ha</dd><dt>Region</dt><dd>Foothills</dd><dt>Land</dt><dd>51-11 W0, 4 sections</dd><dt>Rights</dt><dd>Petroleum and natural gas</dd><dt>Depths</dt><dd>All depths</dd><dt>Restrictions</dt><dd>No surface access on 1 of the 4 sections</dd></dl></div></sc-if></section></div><div class="w"><section><div class="p-h"><h2>Who and what is nearby<sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Linear: project, Assignees</span></sc-if></h2></div><div class="p-seg"><button type="button" onClick="{{ g0 }}" aria-pressed="{{ s0 }}">Companies</button><button type="button" onClick="{{ g1 }}" aria-pressed="{{ s1 }}">Zones</button><button type="button" onClick="{{ g2 }}" aria-pressed="{{ s2 }}">Types</button></div><sc-if value="{{ s0 }}" hint-placeholder-val="{{ true }}"><div style="padding-top:8px"><div class="p-share"><span>Placeholder Petroleum</span><span class="p-bar"><i style="width:50%"></i></span><span class="p-q p-s">3 of 6</span></div><div class="p-share"><span>Northfield Demo</span><span class="p-bar"><i style="width:33%"></i></span><span class="p-q p-s">2 of 6</span></div><div class="p-share"><span>Sample Energy</span><span class="p-bar"><i style="width:17%"></i></span><span class="p-q p-s">1 of 6</span></div></div></sc-if><sc-if value="{{ s1 }}" hint-placeholder-val="{{ true }}"><div style="padding-top:8px"><div class="p-share"><span>Mock</span><span class="p-bar"><i style="width:50%"></i></span><span class="p-q p-s">3 of 6</span></div><div class="p-share"><span>Demo</span><span class="p-bar"><i style="width:33%"></i></span><span class="p-q p-s">2 of 6</span></div><div class="p-share"><span>Sample-Mock Lake</span><span class="p-bar"><i style="width:17%"></i></span><span class="p-q p-s">1 of 6</span></div></div></sc-if><sc-if value="{{ s2 }}" hint-placeholder-val="{{ true }}"><div style="padding-top:8px"><div class="p-share"><span>Oil</span><span class="p-bar"><i style="width:83%"></i></span><span class="p-q p-s">5 of 6</span></div><div class="p-share"><span>Gas</span><span class="p-bar"><i style="width:17%"></i></span><span class="p-q p-s">1 of 6</span></div></div></sc-if></section></div></div><div class="p-col"><div class="p-tabs"><button type="button" class="t" onClick="{{ t0 }}" aria-pressed="{{ o0 }}">Overview</button><button type="button" class="t" onClick="{{ t1 }}" aria-pressed="{{ o1 }}">Wells</button><button type="button" class="t" onClick="{{ t2 }}" aria-pressed="{{ o2 }}">Activity</button><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Stripe: customer page</span></sc-if><span style="margin-left:auto;padding-bottom:8px"><button type="button" class="p-main" aria-pressed="{{ kp }}" onClick="{{ kpGo }}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h8v11L8 10.5l-4 3z"/></svg>{{ savG }}</button></span></div><sc-if value="{{ o0 }}" hint-placeholder-val="{{ true }}"><div class="p-col p-mainc"><section><div class="p-h"><h2>Wells nearby <span class="p-q p-s" style="font-weight:400">6 within 10 km</span><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Stripe: customer page, Payments</span></sc-if></h2><button type="button" class="home-link" onClick="{{ t1 }}">View all</button></div><div class="p-tb"><table><thead><tr><th scope="col" class="" style="width:16%">Well</th><th scope="col" class="" style="width:21.5%">Company</th><th scope="col" class="" style="width:8.5%">Type</th><th scope="col" class="" style="width:20%">Zone</th><th scope="col" class="r" style="width:11.5%">Started</th><th scope="col" class="r" style="width:13.5%">Latest rate</th><th scope="col" class="r" style="width:9%">Away</th></tr></thead><tbody><sc-for list="{{ wells }}" as="w" hint-placeholder-count="6"><tr class="go" data-on="{{ w.on }}" onClick="{{ w.go }}"><th scope="row"><button type="button" aria-pressed="{{ w.on }}">{{ w.n }}</button></th><td title="{{ w.o }}">{{ w.o }}</td><td><span class="p-dot" style="background:{{ w.c }}"></span>{{ w.k }}</td><td>{{ w.z }}</td><td class="r">{{ w.s }}</td><td class="r k">{{ w.r }}</td><td class="r">{{ w.km }} km</td></tr></sc-for></tbody></table></div></section><section><div class="p-h"><h2>Sold nearby <span class="p-q p-s" style="font-weight:400">Last 5 years, within 10 km</span><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Stripe: invoices table</span></sc-if></h2></div><div class="p-tb"><table><thead><tr><th scope="col" class="" style="width:14%">Parcel</th><th scope="col" class="" style="width:16%">Sold</th><th scope="col" class="" style="width:28%">Buyer</th><th scope="col" class="r" style="width:14%">Hectares</th><th scope="col" class="r k" style="width:14%">C$/ha</th><th scope="col" class="r" style="width:14%">Away</th></tr></thead><tbody><sc-for list="{{ sales }}" as="r" hint-placeholder-count="1"><tr class="go" data-on="{{ r.on }}" onClick="{{ r.go }}"><th scope="row"><button type="button" aria-pressed="{{ r.on }}">{{ r.a0 }}</button></th><td class="">{{ r.a1 }}</td><td class="">{{ r.a2 }}</td><td class="r">{{ r.a3 }}</td><td class="r k">{{ r.a4 }}</td><td class="r">{{ r.a5 }}</td></tr></sc-for></tbody></table></div></section><section><div class="p-h"><h2>What changed<sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Linear: one issue, Activity</span></sc-if></h2><button type="button" class="home-link" onClick="{{ t2 }}">View all</button></div><div class="p-list p-join"><button type="button" class="p-row" onClick="{{ n0Go }}" aria-pressed="{{ n0 }}"><span class="home-mark" style="background:#DCEBFC;color:#1C4F94"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5.2L12 4.6v9.6H4zM6 7.5h4M6 10h4"/></svg></span><span class="x"><b class="p-b">Placeholder Petroleum</b> licensed 2 wells</span><span class="d">Jan 3</span></button><button type="button" class="p-row" onClick="{{ n1Go }}" aria-pressed="{{ n1 }}"><span class="home-mark" style="background:#DCEBFC;color:#1C4F94"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5.2L12 4.6v9.6H4zM6 7.5h4M6 10h4"/></svg></span><span class="x"><b class="p-b">Northfield Demo</b> licensed 1 well</span><span class="d">Jan 2</span></button><button type="button" class="p-row" onClick="{{ n2Go }}" aria-pressed="{{ n2 }}"><span class="home-mark" style="background:#DCEBFC;color:#1C4F94"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5.2L12 4.6v9.6H4zM6 7.5h4M6 10h4"/></svg></span><span class="x"><b class="p-b">Sample Energy</b> licensed 1 well</span><span class="d">Jan 1</span></button><div class="p-row"><span class="home-mark" style="background:#F4F4F4;color:#5E5E5E"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg></span><span class="x">This parcel was posted for the Jan 13 sale</span><span class="d">Nov 18</span></div><button type="button" class="p-row" onClick="{{ n4Go }}" aria-pressed="{{ n4 }}"><span class="home-mark" style="background:#E3F1E8;color:#176B45"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><span class="x"><b class="p-b">X0904</b> sold for C$680.60/ha</span><span class="d">Oct 7</span></button></div></section><section><div class="p-h"><h2>Producing sites nearby <span class="p-q p-s" style="font-weight:400">4 within 10 km</span><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Stripe: customer page, Payments</span></sc-if></h2></div><div class="p-tb"><table><thead><tr><th scope="col" class="" style="width:30%">Site</th><th scope="col" class="" style="width:30%">Company</th><th scope="col" class="" style="width:20%">Gathers</th><th scope="col" class="r" style="width:20%">Away</th></tr></thead><tbody><sc-for list="{{ sites }}" as="r" hint-placeholder-count="4"><tr class="go" data-on="{{ r.on }}" onClick="{{ r.go }}"><th scope="row"><button type="button" aria-pressed="{{ r.on }}">{{ r.a0 }}</button></th><td class="">{{ r.a1 }}</td><td class="">{{ r.a2 }}</td><td class="r">{{ r.a3 }}</td></tr></sc-for></tbody></table></div></section></div></sc-if><sc-if value="{{ o1 }}" hint-placeholder-val="{{ false }}"><div class="p-col p-mainc"><section><div class="p-h" style="align-items:center"><h2>Nearby well production decline<sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Novi: decline chart</span></sc-if></h2><div class="p-sw" role="group" aria-label="Product"><button type="button" onClick="{{ p0 }}" aria-pressed="{{ oil }}">Oil</button><button type="button" onClick="{{ p1 }}" aria-pressed="{{ gas }}">Gas</button></div></div><sc-if value="{{ oil }}" hint-placeholder-val="{{ true }}"><div class="p-figs" style="justify-content:start;gap:48px"><span><span class="p-q p-s">First month</span><span class="v">{{ m1 }} m³/d</span></span><span><span class="p-q p-s">Month 12</span><span class="v">{{ m12 }} m³/d</span></span><span><span class="p-q p-s">Month 20</span><span class="v">{{ m36 }} m³/d</span></span></div></sc-if><sc-if value="{{ gas }}" hint-placeholder-val="{{ false }}"><p class="p-q p-s" style="padding-bottom:12px">One gas well nearby, in e³m³/d. A middle shows from three wells.</p></sc-if><div class="p-key" style="padding-top:0;padding-bottom:12px"><sc-if value="{{ oil }}" hint-placeholder-val="{{ true }}"><span><i style="background:#2F6FDE"></i>Middle of the 5 oil wells</span></sc-if><span><i style="background:#A6A6A6"></i>Each well</span><sc-if value="{{ pk }}" hint-placeholder-val="{{ false }}"><span><i style="background:#111111"></i>{{ pn }}</span></sc-if></div><div class="p-ch" style="height:240px" onMouseMove="{{ mv }}" onMouseLeave="{{ out }}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" role="img" aria-label="Oil or gas a day by month on production for the wells near the parcel"><path d="M0 0H100M0 25H100M0 50H100M0 75H100" stroke="#EDEDED" vector-effect="non-scaling-stroke"/><path d="M0 100H100" stroke="#D2D2D2" vector-effect="non-scaling-stroke"/><sc-for list="{{ lines }}" as="l" hint-placeholder-count="5"><path d="{{ l.d }}" stroke="{{ l.c }}" stroke-width="{{ l.w }}" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></sc-for></svg><span class="y" style="top:0">{{ a4 }}</span><span class="y" style="top:25%">{{ a3 }}</span><span class="y" style="top:50%">{{ a2 }}</span><span class="y" style="top:75%">{{ a1 }}</span><span class="y" style="top:100%">0</span><span class="a" style="left:0;transform:none">Month 1</span><span class="a" style="left:33.3%">12</span><span class="a" style="left:66.6%">24</span><span class="a" style="left:100%;transform:translateX(-100%)">36</span><sc-if value="{{ hov }}" hint-placeholder-val="{{ false }}"><div><span class="p-vl" style="left:{{ hx }}"></span><div class="p-tip" style="{{ hs }}"><div class="p-b">Month {{ hm }}</div><div>Middle of the wells: <b class="p-b">{{ hv }}</b></div><sc-if value="{{ hw }}" hint-placeholder-val="{{ false }}"><div>{{ hn }}: <b class="p-b">{{ hz }}</b></div></sc-if></div></div></sc-if></div></section><section><div class="p-h"><h2>Wells nearby <span class="p-q p-s" style="font-weight:400">6 within 10 km</span><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Stripe: customer page, Payments</span></sc-if></h2></div><div class="p-tb"><table><thead><tr><th scope="col" class="" style="width:16%">Well</th><th scope="col" class="" style="width:21.5%">Company</th><th scope="col" class="" style="width:8.5%">Type</th><th scope="col" class="" style="width:20%">Zone</th><th scope="col" class="r" style="width:11.5%">Started</th><th scope="col" class="r" style="width:13.5%">Latest rate</th><th scope="col" class="r" style="width:9%">Away</th></tr></thead><tbody><sc-for list="{{ wells }}" as="w" hint-placeholder-count="6"><tr class="go" data-on="{{ w.on }}" onClick="{{ w.go }}"><th scope="row"><button type="button" aria-pressed="{{ w.on }}">{{ w.n }}</button></th><td title="{{ w.o }}">{{ w.o }}</td><td><span class="p-dot" style="background:{{ w.c }}"></span>{{ w.k }}</td><td>{{ w.z }}</td><td class="r">{{ w.s }}</td><td class="r k">{{ w.r }}</td><td class="r">{{ w.km }} km</td></tr></sc-for></tbody></table></div></section><section><div class="p-h"><h2>Producing sites nearby <span class="p-q p-s" style="font-weight:400">4 within 10 km</span><sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Stripe: customer page, Payments</span></sc-if></h2></div><div class="p-tb"><table><thead><tr><th scope="col" class="" style="width:30%">Site</th><th scope="col" class="" style="width:30%">Company</th><th scope="col" class="" style="width:20%">Gathers</th><th scope="col" class="r" style="width:20%">Away</th></tr></thead><tbody><sc-for list="{{ sites }}" as="r" hint-placeholder-count="4"><tr class="go" data-on="{{ r.on }}" onClick="{{ r.go }}"><th scope="row"><button type="button" aria-pressed="{{ r.on }}">{{ r.a0 }}</button></th><td class="">{{ r.a1 }}</td><td class="">{{ r.a2 }}</td><td class="r">{{ r.a3 }}</td></tr></sc-for></tbody></table></div></section></div></sc-if><sc-if value="{{ o2 }}" hint-placeholder-val="{{ false }}"><div class="p-col p-mainc"><section><div class="p-h"><h2>What changed<sc-if value="{{ refs }}" hint-placeholder-val="{{ false }}"><span class="p-rf">Linear: one issue, Activity</span></sc-if></h2></div><div class="p-list p-join"><button type="button" class="p-row" onClick="{{ n0Go }}" aria-pressed="{{ n0 }}"><span class="home-mark" style="background:#DCEBFC;color:#1C4F94"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5.2L12 4.6v9.6H4zM6 7.5h4M6 10h4"/></svg></span><span class="x"><b class="p-b">Placeholder Petroleum</b> licensed 2 wells</span><span class="d">Jan 3</span></button><button type="button" class="p-row" onClick="{{ n1Go }}" aria-pressed="{{ n1 }}"><span class="home-mark" style="background:#DCEBFC;color:#1C4F94"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5.2L12 4.6v9.6H4zM6 7.5h4M6 10h4"/></svg></span><span class="x"><b class="p-b">Northfield Demo</b> licensed 1 well</span><span class="d">Jan 2</span></button><button type="button" class="p-row" onClick="{{ n2Go }}" aria-pressed="{{ n2 }}"><span class="home-mark" style="background:#DCEBFC;color:#1C4F94"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5.2L12 4.6v9.6H4zM6 7.5h4M6 10h4"/></svg></span><span class="x"><b class="p-b">Sample Energy</b> licensed 1 well</span><span class="d">Jan 1</span></button><div class="p-row"><span class="home-mark" style="background:#F4F4F4;color:#5E5E5E"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg></span><span class="x">This parcel was posted for the Jan 13 sale</span><span class="d">Nov 18</span></div><button type="button" class="p-row" onClick="{{ n4Go }}" aria-pressed="{{ n4 }}"><span class="home-mark" style="background:#E3F1E8;color:#176B45"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><span class="x"><b class="p-b">X0904</b> sold for C$680.60/ha</span><span class="d">Oct 7</span></button></div></section></div></sc-if></div></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1050}}'>
+const START={"shut": false, "none": false, "ab": false};
+const K={next:{g:'#FCEBC5',i:'#7A4B00',d:'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11ZM8 5v3l2 1.5',k:'A coming sale'},sold:{g:'#E3F1E8',i:'#176B45',d:'M3 8.5 6.5 12 13 4.5',k:'A finished sale'},all:{g:'#DCEBFC',i:'#1C4F94',d:'M3 4.5h10M3 8h10M3 11.5h10',k:'Every coming sale'}};
+const WL=[['01-12-51-11','Placeholder Petroleum','Oil','Mock','Aug 2025','31.2 m³/d',2.6,'M392 300L470 268',392,300,70,.085],['04-20-51-10','Placeholder Petroleum','Oil','Mock','Mar 2025','24.8 m³/d',4.1,'M150 236L222 200',150,236,62,.09],['13-06-51-11','Northfield Demo','Oil','Demo','Nov 2024','19.5 m³/d',4.7,'M176 420L240 388',176,420,54,.08],['09-33-50-11','Sample Energy','Oil','Mock','Jun 2024','14.1 m³/d',5.3,'M300 470L372 440',300,470,48,.1],['16-02-52-11','Placeholder Petroleum','Oil','Sample-Mock Lake','Jan 2024','9.6 m³/d',6.0,'M236 140L306 108',236,140,37,.095],['06-28-50-10','Northfield Demo','Gas','Demo','May 2025','12.4 e³m³/d',6.8,'M464 404L520 350',464,404,0,0]];
+const RT=(i,m)=>{const w=WL[i];return w[10]/(1+w[11]*m)*(1+.05*Math.sin(m*1.7+i*2)+.03*Math.sin(m*.6+i));};
+const AGE=[15,20,24,29,34];const SB=[['Mock battery 1','Placeholder Petroleum','Oil','2.8 km',250,382],['Mock battery 2','Sample Energy','Oil','5.1 km',162,232],['Demo battery 1','Northfield Demo','Oil','7.7 km',498,420],['Demo battery 2','Sample Energy','Gas','8.9 km',92,452]];
+const NW=[['Placeholder Petroleum','2 new licences',[[372,232],[384,232]]],['Northfield Demo','1 new licence',[[226,372]]],['Sample Energy','1 new licence',[[330,412]]]];
+const GS=(m)=>31/(1+.08*m)*(1+.05*Math.sin(m*1.7));const MID=(m)=>{const v=[0,1,2,3,4].filter((i)=>m<AGE[i]).map((i)=>RT(i,m)).sort((a,b)=>a-b),h=v.length>>1;return v.length%2?v[h]:(v[h-1]+v[h])/2;};
+const PTH=(f,n)=>{let d='';for(let m=0;m<n;m++)d+=(m?'L':'M')+(m/35*100).toFixed(2)+' '+(100-f(m)/80*100).toFixed(2);return d;};
+const V=(n,k)=>({n,k});
+class Component extends DCLogic{constructor(p){super(p);this.state={tab:0,sel:'',pr:0,seg:0,w:-1,m:-1,saved:false,refs:!!START.refs,fa:true,fb:true,fc:true,shut:START.shut,mob:false,add:false,sv:true,rg:true,rc:true,ab:START.ab,pick:'',reg:'',views:START.none?[]:[V('All sales, Foothills','all')],folders:START.none?[]:[{n:'January sales',open:true,v:[V('Jan 13, Plains','next'),V('Jan 27, Northern','next')]},{n:'Results to compare',open:false,v:[V('Last sale, Plains','sold'),V('Last sale, Foothills','sold')]}]};}
+renderVals(){const s=this.state,set=(x)=>this.setState(x),V2=(v)=>({...K[v.k],n:v.n,on:s.pick===v.n,go:()=>set({pick:s.pick===v.n?'':v.n,reg:''})});const t=(k)=>()=>set({[k]:!s[k]});const N='Jan 13, all regions';
+const pick=(k)=>{const off=s.sel===k;set({sel:off?'':k,w:!off&&k[0]==='w'?+k[1]:-1});},sk=s.sel?s.sel[0]:'',si=s.sel?+s.sel[1]:0,W0=WL[si]||WL[0],P0=SB[si]||SB[0],N0=NW[si]||NW[0];
+const PK={sel:!!s.sel,clr:()=>set({sel:'',w:-1}),isW:sk==='w',isS:sk==='s'||s.sel==='n4',isP:sk==='p',rings:sk==='n'&&si<3?N0[2].map((c)=>({x:c[0],y:c[1]})):[],pp:W0[7],px:sk==='p'?P0[4]:W0[8],py:sk==='p'?P0[5]:W0[9],pc:(sk==='p'?P0[2]:W0[2])==='Oil'?'#5C3D2E':'#E8590C',pt:'translate('+(P0[4]-8)+' '+(P0[5]-8)+')',
+zm:{transform:s.sel?'scale(1)':'scale(1.7)'},cn:sk==='w'?W0[0]:sk==='p'?P0[0]:isNaN(si)||sk==='s'||si===4?'X0904':N0[0],ct:sk==='w'?W0[2]+' well, '+W0[6].toFixed(1)+' km away':sk==='p'?P0[2]+' site, '+P0[3]+' away':sk==='s'||si===4?'sold Oct 7, 6.4 km away':N0[1],
+sales:[{a0:'X0904',a1:'Oct 7, 2026',a2:'Northfield Demo',a3:'512',a4:'680.60',a5:'6.4 km',on:s.sel==='s0',go:()=>pick('s0')}],sites:SB.map((p,i)=>({a0:p[0],a1:p[1],a2:p[2],a3:p[3],on:s.sel==='p'+i,go:()=>pick('p'+i)})),
+n0:s.sel==='n0',n1:s.sel==='n1',n2:s.sel==='n2',n4:s.sel==='n4',n0Go:()=>pick('n0'),n1Go:()=>pick('n1'),n2Go:()=>pick('n2'),n4Go:()=>pick('n4')};
+return{...PK,refs:s.refs,refGo:()=>set({refs:!s.refs}),kp:!!s.kept,savG:s.kept?'Saved to My list':'Save to My list',kpGo:()=>set({kept:!s.kept}),
+t0:()=>set({tab:0}),t1:()=>set({tab:1}),t2:()=>set({tab:2}),o0:s.tab===0,o1:s.tab===1,o2:s.tab===2,g0:()=>set({seg:0}),g1:()=>set({seg:1}),g2:()=>set({seg:2}),s0:s.seg===0,s1:s.seg===1,s2:s.seg===2,
+fa:s.fa,fb:s.fb,fc:s.fc,faGo:t('fa'),fbGo:t('fb'),fcGo:t('fc'),
+wells:WL.map((w,i)=>({n:w[0],o:w[1],k:w[2],z:w[3],s:w[4],r:i<5?RT(i,AGE[i]-1).toFixed(1)+' m³/d':GS(19).toFixed(1)+' e³m³/d',km:w[6].toFixed(1),p:w[7],x:w[8],y:w[9],c:w[2]==='Oil'?'#5C3D2E':'#E8590C',on:s.sel==='w'+i,t:s.w===i?7:4,h:s.w===i?12:7,go:()=>pick('w'+i)})),
+oil:s.pr===0,gas:s.pr===1,p0:()=>set({pr:0}),p1:()=>set({pr:1}),a4:s.pr?40:80,a3:s.pr?30:60,a2:s.pr?20:40,a1:s.pr?10:20,lines:s.pr?[{d:PTH((m)=>GS(m)*2,20),c:s.w===5?'#111111':'#8F8F8F',w:s.w===5?2:1.5}]:[0,1,2,3,4].filter((i)=>i!==s.w).map((i)=>({d:PTH((m)=>RT(i,m),AGE[i]),c:'#C4C4C4',w:1.25})).concat([{d:PTH(MID,24),c:'#2F6FDE',w:2.5}],s.w>=0&&s.w<5?[{d:PTH((m)=>RT(s.w,m),AGE[s.w]),c:'#111111',w:2}]:[]),
+pk:s.pr?s.w===5:s.w>=0&&s.w<5,pn:s.w>=0?WL[s.w][0]:'',m1:MID(0).toFixed(1),m12:MID(11).toFixed(1),m36:MID(19).toFixed(1),
+mv:(e)=>{const r=e.currentTarget.getBoundingClientRect(),m=Math.max(0,Math.min(35,Math.round((e.clientX-r.left)/r.width*35)));if(m!==s.m)set({m});},out:()=>set({m:-1}),hov:s.m>=0,hm:s.m+1,hx:(s.m/35*100)+'%',hs:s.m>17?{right:(100-s.m/35*100+1)+'%'}:{left:(s.m/35*100+1)+'%'},hv:s.pr?'one well only':s.m<24?MID(Math.max(0,s.m)).toFixed(1)+' m³/d':'under 3 wells this old',hw:s.pr?true:s.w>=0&&s.w<5,hn:s.pr?WL[5][0]:s.w>=0?WL[s.w][0]:'',hz:s.pr?(s.m<20?GS(Math.max(0,s.m)).toFixed(1)+' e³m³/d':'no month yet'):s.w>=0&&s.w<5?(s.m<AGE[s.w]?RT(s.w,Math.max(0,s.m)).toFixed(1)+' m³/d':'no month yet'):'',
+shut:s.shut,open:!s.shut,mob:s.mob,menu:()=>set({mob:!s.mob}),add:s.add,addGo:t('add'),sv:s.sv,svGo:t('sv'),rg:s.rg,rgGo:t('rg'),rc:s.rc,rcGo:t('rc'),ab:s.ab&&!s.shut,abGo:()=>s.shut?set({shut:false,ab:true}):set({ab:!s.ab}),
+fold:()=>set({shut:!s.shut,add:false}),foldT:s.shut?'Open the menu':'Collapse the menu',find:()=>{set({add:false});const q=document.querySelector('.home-search input');if(q)q.focus();},
+none:s.views.length+s.folders.length===0,save:()=>set({add:false,sv:true,shut:false,pick:N,reg:'',views:s.views.some((v)=>v.n===N)?s.views:[...s.views,V(N,'next')]}),folder:()=>set({add:false,sv:true,shut:false,folders:s.folders.some((f)=>f.n==='New folder')?s.folders:[...s.folders,{n:'New folder',open:true,v:[]}]}),
+views:s.views.map(V2),folders:s.folders.map((f,i)=>({n:f.n,open:f.open,none:!f.v.length,views:f.v.map(V2),go:()=>set({folders:s.folders.map((g,j)=>j===i?{...g,open:!g.open}:g)})})),
+regions:[['Foothills',9],['Northern',12],['Plains',18]].map(([n,c])=>({n,c,t:c+' parcels in the coming sales',on:s.reg===n,go:()=>set({reg:s.reg===n?'':n,pick:''})})),recent:START.none?[]:[{n:'X0011',d:'Jan 13'},{n:'X0006',d:'Jan 13'}]};}}
+</script>
+</body>
+</html>
