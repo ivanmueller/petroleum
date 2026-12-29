@@ -35,7 +35,7 @@ describe('the parcels on the map', () => {
     };
     drawParcels(map as unknown as WellsMap, drawn, null);
     drawParcels(map as unknown as WellsMap, [], null);
-    expect(map.addLayer).toHaveBeenCalledTimes(3);
+    expect(map.addLayer).toHaveBeenCalledTimes(4);
     for (const id of [PARCEL_SHAPES, PARCEL_DOTS])
       expect(sources.get(id)?.setData).toHaveBeenCalledWith({
         type: 'FeatureCollection',

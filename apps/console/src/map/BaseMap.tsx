@@ -3,7 +3,14 @@ import type { Map as MapboxMap } from 'mapbox-gl';
 
 import type { LayerHost, PickMap, WellsMap } from '../wells/mapLayer';
 import type { Padding } from './padding';
-import { MAP_STYLES, OPENING_VIEW, paintLight, type BaseMapKind } from './baseMap';
+import {
+  LIGHT_PAINT,
+  MAP_STYLES,
+  OPENING_VIEW,
+  paintLight,
+  QUIET_PAINT,
+  type BaseMapKind,
+} from './baseMap';
 
 /** What the workspace's controls and layers may do to the map. */
 export interface MapHandle {
@@ -38,7 +45,7 @@ export function BaseMap({
   kind: BaseMapKind;
   /**
    * A map inside a page that scrolls: one finger or the wheel moves the page, two fingers or Ctrl
-   * and the wheel the map, as Mapbox then says over it.
+   * and the wheel the map, as Mapbox then says over it. Drawn in greys (F-541).
    */
   embedded?: boolean;
   onReady: (handle: MapHandle | null) => void;
@@ -76,7 +83,7 @@ export function BaseMap({
         m.on('style.load', () => {
           if (gone) return;
           styled.current = true;
-          if (shown.current === 'light') paintLight(m);
+          if (shown.current === 'light') paintLight(m, embedded ? QUIET_PAINT : LIGHT_PAINT);
           for (const listener of onStyled) listener();
         });
         // The controls work only once the map has loaded (F-456-4-R1-03). A failure before the

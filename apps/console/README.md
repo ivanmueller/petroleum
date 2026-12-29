@@ -3,7 +3,7 @@
 The new front end (F-455), built from the boards the owner approved (`docs/design/console/`), the
 contract of the routes it reads (`docs/contracts/map-workspace.md`) and the feature list
 (`docs/FRONT_END_FEATURES.md`). Its screens' items are `docs/items/F-456.md` (the map workspace) and
-`docs/items/F-539.md` (the home page).
+`docs/items/F-539.md` (the home page; its look is `docs/items/F-541.md`).
 
 - **Pages:** Home, which it opens on, and the map at `#map` (`src/Pages.tsx`). Each starts when first
   opened and then keeps its state behind the other.

@@ -7,7 +7,7 @@ import {
   madeUpParcel,
   madeUpPast,
 } from '../test/landSales';
-import { kilometres, median, rankParcels, sharesBeaten } from './nearby';
+import { kilometres, median, perHectare, rankParcels, sharesBeaten, sortRanked } from './nearby';
 import { yearsBefore } from './useNearby';
 
 describe('what lies near a parcel', () => {
@@ -22,6 +22,11 @@ describe('what lies near a parcel', () => {
     expect(median([900, 100, 200])).toBe(200);
     expect(median([600, 200])).toBe(400);
     expect(median([])).toBeNull();
+  });
+
+  it('a price keeps its cents, and half a cent where the middle falls on one', () => {
+    expect(perHectare(1234.5)).toBe('C$1,234.50/ha');
+    expect(perHectare(median([0.1, 0.25]) ?? 0)).toBe('C$0.175/ha');
   });
 
   it('years back, 29 February included', () => {
@@ -53,5 +58,13 @@ describe('the points', () => {
   it('a parcel offered without a sale counts as none', () => {
     const [x7] = rankParcels([madeUpParcel(7, JAN_13, null, null)], madeUpPast(), madeUpActivity());
     expect(x7?.nearby.sold).toBe(0);
+  });
+
+  it('order by a measure keeps an unknown price last, either way', () => {
+    const { parcels } = madeUpLandSales();
+    const ranked = rankParcels(parcels, madeUpPast(), madeUpActivity());
+    for (const up of [true, false])
+      expect(sortRanked(ranked, 'price', up).findIndex((r) => r.nearby.price === null)).toBe(2);
+    expect(sortRanked(ranked, 'sale', true).at(-1)?.parcel.saleDate).toBe('2027-01-27');
   });
 });

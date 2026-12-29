@@ -1,13 +1,11 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 
 import type { Me } from '../api/me';
-import { displayName, initials } from '../frame/AccountMenu';
 import { Icon } from '../frame/icons';
 import { menuProperties, type MenuTheme } from '../styles/tokens';
-import { DataDates } from './DataDates';
+import { DataDates, type Dates } from './DataDates';
 import { HOME_PATHS } from './icons';
-import { count, regionName, regionOf, shortDay, type Region, type Sale, type View } from './model';
-import { regionColour } from './sections';
+import { ALL_SALES, regionName, shortDay, type Region, type Sale, type View } from './model';
 import { useDismiss } from './useDismiss';
 
 const PAGES = [
@@ -18,141 +16,45 @@ const PAGES = [
   { name: 'Companies', icon: HOME_PATHS.company },
   { name: 'My land', icon: HOME_PATHS.land },
   { name: 'My list', icon: HOME_PATHS.list },
-  { name: 'Alerts', icon: HOME_PATHS.alerts },
 ] as const;
 
-const THEMES: readonly { theme: MenuTheme; name: string }[] = [
-  { theme: 'white', name: 'White' },
-  { theme: 'black', name: 'Black' },
-];
+export const sameView = (a: View, b: View) => a.sale === b.sale && a.region === b.region;
 
-const sameView = (a: View, b: View) => a.sale === b.sale && a.region === b.region;
+/** 'Jan 13, Plains': a saved view's name. */
+const viewName = (v: View) =>
+  `${v.sale === ALL_SALES ? 'All sales' : shortDay(v.sale)}, ${v.region === null ? 'all regions' : regionName(v.region)}`;
 
-/** A part of the menu that folds behind its own heading. */
-function Fold({
+function Part({
   name,
-  note,
   action,
   children,
 }: {
   name: string;
-  note?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(true);
   return (
-    <section className="home-fold" aria-label={name}>
-      <div className="home-fold-head">
-        <button
-          type="button"
-          className="home-item home-fold-button"
-          aria-expanded={open}
-          onClick={() => {
-            setOpen((o) => !o);
-          }}
-        >
-          <Icon d={open ? 'M2 3.5 5 6.5l3-3' : 'M3.5 2 6.5 5l-3 3'} size={10} box={10} />
-          {name}
-          {note !== undefined && <span>{note}</span>}
-        </button>
+    <section className="home-part" aria-label={name}>
+      <div className="home-part-head">
+        <h2>{name}</h2>
         {action}
       </div>
-      {open && children}
+      {children}
     </section>
   );
 }
 
-function SmallButton({
-  label,
-  icon,
-  onClick,
-}: {
-  label: string;
-  icon: string;
-  onClick: () => void;
-}) {
+function Remove({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
       type="button"
-      className="home-item home-small"
+      className="home-remove"
       aria-label={label}
       title={label}
       onClick={onClick}
     >
-      <Icon d={icon} />
+      <Icon d={HOME_PATHS.close} size={12} />
     </button>
-  );
-}
-
-interface Dates {
-  lastSale: string | null;
-  loadedAt: string | null;
-  activity: string | null;
-}
-
-/** The account button, its menu colour and Sign out. */
-function Account({
-  me,
-  theme,
-  onTheme,
-  onSignOut,
-}: {
-  me: Me;
-  theme: MenuTheme;
-  onTheme: (theme: MenuTheme) => void;
-  onSignOut: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => {
-    setOpen(false);
-  }, []);
-  useDismiss(open, box, button, close);
-  return (
-    <div className="home-account" ref={box}>
-      <button
-        ref={button}
-        type="button"
-        className="home-avatar"
-        aria-label="Your account"
-        title="Your account"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen((o) => !o);
-        }}
-      >
-        <span aria-hidden="true">{initials(me)}</span>
-      </button>
-      {open && (
-        <div className="home-popover home-account-menu" role="group" aria-label="Your account">
-          <p className="home-account-name">{displayName(me)}</p>
-          {me.email && displayName(me) !== me.email && <p className="quiet">{me.email}</p>}
-          <div role="group" aria-label="Menu colour">
-            <p className="quiet home-account-label">Menu colour</p>
-            <div className="home-themes">
-              {THEMES.map((t) => (
-                <button
-                  key={t.theme}
-                  type="button"
-                  aria-pressed={t.theme === theme}
-                  onClick={() => {
-                    onTheme(t.theme);
-                  }}
-                >
-                  <span className={`home-theme-swatch ${t.theme}`} aria-hidden="true" />
-                  {t.name}
-                </button>
-              ))}
-            </div>
-          </div>
-          <button type="button" className="button" onClick={onSignOut}>
-            Sign out
-          </button>
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -180,7 +82,7 @@ function AboutTheData({ dates }: { dates: Dates }) {
       </button>
       <DataDates {...dates} />
       {open && (
-        <div className="home-popover home-about-text" role="note">
+        <div className="home-about-text" role="note">
           The sales, their parcels and past prices are read from Alberta Energy and Minerals’ public
           offering notices and results. They cover the area loaded, not the whole province. Shapes
           are placed on the township grid from each parcel’s land, so an edge can be a few metres
@@ -195,8 +97,9 @@ function AboutTheData({ dates }: { dates: Dates }) {
 }
 
 /**
- * The home page's side menu (F-539; docs/design/console/home-1798509787-42cb.dc.html): always open
- * beside the page, or folded to its icons. Only Home and Map are built; the rest say so.
+ * The home page's side menu (F-541; docs/design/console/home-1798522178-89ab.dc.html): always open
+ * beside the page, or folded to its icons; on a phone it opens under the top row. Only Home and Map
+ * are built; the rest say so.
  */
 export function HomeMenu({
   me,
@@ -207,8 +110,8 @@ export function HomeMenu({
   views,
   recent,
   closed,
+  open,
   theme,
-  onTheme,
   onClosed,
   onRegion,
   onView,
@@ -216,7 +119,6 @@ export function HomeMenu({
   onOpenParcel,
   onClearRecent,
   onNotBuilt,
-  onSignOut,
 }: {
   me: Me;
   sales: readonly Sale[];
@@ -227,9 +129,11 @@ export function HomeMenu({
   view: View | null;
   views: readonly View[];
   recent: readonly string[];
+  /** Folded to its icons, on a screen wide enough to keep it. */
   closed: boolean;
+  /** Opened on a phone. */
+  open: boolean;
   theme: MenuTheme;
-  onTheme: (theme: MenuTheme) => void;
   onClosed: (closed: boolean) => void;
   onRegion: (region: Region | null) => void;
   onView: (view: View) => void;
@@ -237,82 +141,62 @@ export function HomeMenu({
   onOpenParcel: (id: string) => void;
   onClearRecent: () => void;
   onNotBuilt: (what: string) => void;
-  onSignOut: () => void;
 }) {
   const organization = me.organizations[0]?.name ?? 'Your organization';
   const parcels = sales.flatMap((s) => s.parcels);
-  const inRegion = (r: Region) =>
-    (sales.find((s) => s.day === view?.sale)?.parcels ?? []).filter((p) => regionOf(p) === r);
   const collapseLabel = closed ? 'Open the menu' : 'Collapse the menu';
   return (
     <aside
-      className={closed ? 'home-menu home-menu-closed' : 'home-menu'}
+      className={`home-menu${closed ? ' home-menu-closed' : ''}${open ? ' home-menu-open' : ''}`}
       aria-label="Menu"
       style={menuProperties(theme)}
     >
-      <div className="home-menu-head">
+      <div className="home-org">
         <span className="home-org-mark" aria-hidden="true">
-          {(organization.trim()[0] ?? '').toUpperCase()}
+          <Icon d={HOME_PATHS.land} size={14} />
         </span>
-        <span className="home-org home-label" title={organization}>
+        <span className="home-label" title={organization}>
           {organization}
         </span>
-        <Account me={me} theme={theme} onTheme={onTheme} onSignOut={onSignOut} />
       </div>
-      <div className="home-menu-middle">
-        <form
-          className="home-search home-wide-only home-label"
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onNotBuilt('The search on this page is not built yet.');
-          }}
-        >
-          <Icon d={HOME_PATHS.search} />
-          <input
-            type="search"
-            aria-label="Search parcels, wells and companies"
-            placeholder="Search"
-          />
-        </form>
-        <nav className="home-pages" aria-label="Pages">
-          {PAGES.map((page) => {
-            const inside = (
-              <>
-                <Icon d={page.icon} />
-                <span className="home-label">{page.name}</span>
-              </>
-            );
-            const named = { className: 'home-item', title: page.name, 'aria-label': page.name };
-            if (page.name === 'Home')
-              return (
-                <a key={page.name} {...named} href="#home" aria-current="page">
-                  {inside}
-                </a>
-              );
-            if (page.name === 'Map')
-              return (
-                <a key={page.name} {...named} href="#map">
-                  {inside}
-                </a>
-              );
+      <nav aria-label="Pages">
+        {PAGES.map((page) => {
+          const inside = (
+            <>
+              <Icon d={page.icon} />
+              <span className="home-label">{page.name}</span>
+            </>
+          );
+          const named = { className: 'home-item', title: page.name, 'aria-label': page.name };
+          if (page.name === 'Home' || page.name === 'Map')
             return (
-              <button
+              <a
                 key={page.name}
-                type="button"
                 {...named}
-                onClick={() => {
-                  onNotBuilt(`The ${page.name} page is not built yet.`);
-                }}
+                href={page.name === 'Home' ? '#home' : '#map'}
+                aria-current={page.name === 'Home' ? 'page' : undefined}
               >
                 {inside}
-              </button>
+              </a>
             );
-          })}
-        </nav>
-        {!closed && (
-          <div className="home-folds home-wide-only">
-            <Fold name="Regions" note={String(regions.length)}>
+          return (
+            <button
+              key={page.name}
+              type="button"
+              {...named}
+              onClick={() => {
+                onNotBuilt(`The ${page.name} page is not built yet.`);
+              }}
+            >
+              {inside}
+            </button>
+          );
+        })}
+      </nav>
+      {!closed && (
+        <>
+          {regions.length > 0 && (
+            <Part name="Regions">
               {regions.map((r) => (
                 <button
                   key={r}
@@ -323,112 +207,64 @@ export function HomeMenu({
                     onRegion(view?.region === r ? null : r);
                   }}
                 >
-                  <span
-                    className="home-area-square"
-                    aria-hidden="true"
-                    style={{ background: regionColour(regions, r) }}
-                  />
-                  <span className="home-pin">{regionName(r)}</span>
-                  <span
-                    className="home-new"
-                    title={`${count(inRegion(r).length, 'parcel')} in the sale chosen`}
-                  >
-                    {inRegion(r).length}
-                  </span>
+                  <span className="home-label">{regionName(r)}</span>
                 </button>
               ))}
-            </Fold>
-            <Fold
-              name="Saved views"
-              action={
-                <SmallButton
-                  label="Save this view"
-                  icon={HOME_PATHS.plus}
+            </Part>
+          )}
+          <Part name="Saved views">
+            {views.map((v) => (
+              <div className="home-saved" key={`${v.sale}:${v.region ?? 'all'}`}>
+                <button
+                  type="button"
+                  className="home-item"
+                  aria-pressed={view !== null && sameView(v, view)}
                   onClick={() => {
-                    if (view && !views.some((v) => sameView(v, view))) onViews([...views, view]);
+                    onView(v);
+                  }}
+                >
+                  <span className="home-label">{viewName(v)}</span>
+                </button>
+                <Remove
+                  label={`Remove ${viewName(v)}`}
+                  onClick={() => {
+                    onViews(views.filter((o) => !sameView(o, v)));
                   }}
                 />
-              }
-            >
-              {views.map((v) => {
-                const where = v.region === null ? 'All regions' : regionName(v.region);
-                const when = `Sale of ${shortDay(v.sale)}`;
-                return (
-                  <div className="home-saved" key={`${v.sale}:${v.region ?? 'all'}`}>
-                    <button
-                      type="button"
-                      className="home-item home-two-lines"
-                      aria-pressed={view !== null && sameView(v, view)}
-                      onClick={() => {
-                        onView(v);
-                      }}
-                    >
-                      <Icon d={HOME_PATHS.view} />
-                      <span>
-                        <span className="home-pin">{where}</span>
-                        <span className="home-second">{when}</span>
-                      </span>
-                    </button>
-                    <SmallButton
-                      label={`Remove ${where}, ${when}`}
-                      icon={HOME_PATHS.close}
-                      onClick={() => {
-                        onViews(views.filter((o) => !sameView(o, v)));
-                      }}
-                    />
-                  </div>
-                );
-              })}
-              {views.length === 0 && (
-                <p className="home-empty">None saved. Press + to save this view.</p>
-              )}
-            </Fold>
-            <Fold
-              name="Recent"
-              action={
-                recent.length > 0 && (
-                  <SmallButton
-                    label="Clear recent"
-                    icon={HOME_PATHS.close}
-                    onClick={onClearRecent}
-                  />
-                )
-              }
-            >
-              {recent.map((id) => {
-                const parcel = parcels.find((p) => p.id === id);
-                if (!parcel) return null;
-                return (
+              </div>
+            ))}
+            {views.length === 0 && <p>None yet. The blue + saves this view.</p>}
+          </Part>
+          <Part
+            name="Recent"
+            action={recent.length > 0 && <Remove label="Clear recent" onClick={onClearRecent} />}
+          >
+            {recent.map((id) => {
+              const parcel = parcels.find((p) => p.id === id);
+              return (
+                parcel && (
                   <button
                     key={id}
                     type="button"
-                    className="home-item home-two-lines"
+                    className="home-item"
                     onClick={() => {
                       onOpenParcel(id);
                     }}
                   >
-                    <span className="home-recent-dot" aria-hidden="true">
-                      <span style={{ background: regionColour(regions, regionOf(parcel)) }} />
-                    </span>
-                    <span>
-                      <span className="home-pin">{parcel.contractNo}</span>
-                      <span className="home-second">
-                        {shortDay(parcel.saleDate)}, {regionName(regionOf(parcel))}
-                      </span>
-                    </span>
+                    <span className="home-label">{parcel.contractNo}</span>
                   </button>
-                );
-              })}
-              {recent.length === 0 && <p className="home-empty">Nothing opened yet.</p>}
-            </Fold>
-          </div>
-        )}
-      </div>
-      <div className="home-menu-foot home-wide-only">
+                )
+              );
+            })}
+            {recent.length === 0 && <p>Nothing opened yet.</p>}
+          </Part>
+        </>
+      )}
+      <div className="home-menu-foot">
         {!closed && dates && <AboutTheData dates={dates} />}
         <button
           type="button"
-          className="home-item"
+          className="home-item home-collapse"
           aria-label={collapseLabel}
           aria-keyshortcuts="Control+B"
           title={`${collapseLabel} (Ctrl B)`}
@@ -437,8 +273,7 @@ export function HomeMenu({
           }}
         >
           <Icon d={HOME_PATHS.collapse} />
-          <span className="home-label home-collapse-name">Collapse</span>
-          <kbd className="home-label">Ctrl B</kbd>
+          <span className="home-label">Collapse</span>
         </button>
       </div>
     </aside>

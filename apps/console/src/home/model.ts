@@ -17,7 +17,10 @@ export interface Sale {
   notice: string | null;
 }
 
-/** A saved view: a sale, and one region or all of them (null). */
+/** Every coming sale at once, where one sale's day would stand. */
+export const ALL_SALES = 'all';
+
+/** A saved view: a sale (or ALL_SALES), and one region or all of them (null). */
 export interface View {
   sale: Day;
   region: Region | null;
