@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   JAN_13,
   madeUpActivity,
+  madeUpSites,
   madeUpLandSales,
   madeUpParcel,
   madeUpPast,
@@ -11,7 +12,9 @@ import {
   changesNear,
   kilometres,
   median,
+  middleOf,
   perHectare,
+  producingNear,
   rankParcels,
   sharesBeaten,
   sortRanked,
@@ -51,7 +54,7 @@ describe('the points', () => {
 
   it('average the measures known, and order the parcels', () => {
     const { parcels } = madeUpLandSales();
-    const ranked = rankParcels(parcels, madeUpPast(), madeUpActivity());
+    const ranked = rankParcels(parcels, madeUpPast(), madeUpActivity(), madeUpSites());
     // X0005: beaten on price by X0002 (0 of 1), the most sold and the most licences (all 8 others).
     expect(ranked[0]).toMatchObject({
       parcel: { contractNo: 'X0005' },
@@ -64,13 +67,18 @@ describe('the points', () => {
   });
 
   it('a parcel offered without a sale counts as none', () => {
-    const [x7] = rankParcels([madeUpParcel(7, JAN_13, null, null)], madeUpPast(), madeUpActivity());
+    const [x7] = rankParcels(
+      [madeUpParcel(7, JAN_13, null, null)],
+      madeUpPast(),
+      madeUpActivity(),
+      madeUpSites(),
+    );
     expect(x7?.nearby.sold).toBe(0);
   });
 
   it('order by a measure keeps an unknown price last, either way', () => {
     const { parcels } = madeUpLandSales();
-    const ranked = rankParcels(parcels, madeUpPast(), madeUpActivity());
+    const ranked = rankParcels(parcels, madeUpPast(), madeUpActivity(), madeUpSites());
     for (const up of [true, false])
       expect(sortRanked(ranked, 'price', up).findIndex((r) => r.nearby.price === null)).toBe(2);
     expect(sortRanked(ranked, 'sale', true).at(-1)?.parcel.saleDate).toBe('2027-01-27');
@@ -97,5 +105,21 @@ describe('the points', () => {
       ['Northfield Demo licensed a well', 'DEMO FM'],
       ['Sample Energy licensed 2 wells', 'DEMO FM, SAMPLE FM'],
     ]);
+  });
+});
+
+describe('what is produced near a parcel (F-542)', () => {
+  const x5 = madeUpParcel(5, JAN_13, null, null);
+  it('counts the active sites within 10 km, by what they gather', () => {
+    expect(producingNear(x5, madeUpSites())).toEqual({ oil: 2, bitumen: 0, gas: 1 });
+  });
+  it('is not known without a list, without a place, or when the circle leaves the area loaded', () => {
+    expect(producingNear(x5, null)).toBeNull();
+    expect(producingNear({ ...x5, shape: [] }, madeUpSites())).toBeNull();
+    const [x = 0] = middleOf(x5) ?? [];
+    const area = { west: -130, south: 40, east: -100, north: 60 };
+    for (const cut of [{ west: x - 0.05 }, { east: x + 0.05 }])
+      expect(producingNear(x5, madeUpSites({ area: { ...area, ...cut } }))).toBeNull();
+    expect(producingNear(x5, madeUpSites({ area }))).not.toBeNull();
   });
 });

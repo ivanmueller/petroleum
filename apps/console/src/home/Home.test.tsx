@@ -5,9 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskActivity } from '../api/activity';
 import type { AskLandSales } from '../api/landSales';
 import type { Me } from '../api/me';
+import type { AskSites } from '../api/sites';
 import { Pages } from '../Pages';
 import { ME } from '../test/fakeAuth';
-import { answering, answeringActivity, madeUpActivity, madeUpLandSales } from '../test/landSales';
+import {
+  answering,
+  answeringActivity,
+  answeringSites,
+  madeUpActivity,
+  madeUpLandSales,
+  madeUpParcel,
+  JAN_13,
+} from '../test/landSales';
 import { Home } from './Home';
 
 const me = ME('a') as Me;
@@ -23,7 +32,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const start = (askSales: AskLandSales, askActivity: AskActivity = answeringActivity()) => {
+const start = (
+  askSales: AskLandSales,
+  askActivity: AskActivity = answeringActivity(),
+  askSites: AskSites = answeringSites(),
+) => {
   const onSignOut = vi.fn();
   const view = render(
     <Home
@@ -31,6 +44,7 @@ const start = (askSales: AskLandSales, askActivity: AskActivity = answeringActiv
       shown
       askSales={askSales}
       askActivity={askActivity}
+      askSites={askSites}
       onSignOut={onSignOut}
       mapboxToken={null}
     />,
@@ -207,13 +221,51 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect([...rows()].sort()).toEqual(['X0002', 'X0004', 'X0006']);
   });
 
+  it('says what is produced near a parcel; not known outside the area loaded, never none', async () => {
+    const { user } = await show();
+    const near = table().getByRole('row', { name: /X0005/ });
+    expect(within(near).getByText('Oil, gas')).toHaveAttribute(
+      'title',
+      '2 active oil sites, 1 active gas site within 10 km',
+    );
+    expect(table().getByRole('row', { name: /X0002/ })).toHaveTextContent('None');
+    const menu = within(screen.getByRole('complementary', { name: 'Menu' }));
+    expect(menu.getByText(/^Dec\s2, 2026$/)).toBeVisible();
+    await user.click(table().getByRole('button', { name: 'Edit columns' }));
+    await user.click(table().getByRole('checkbox', { name: 'Producing nearby' }));
+    expect(near).not.toHaveTextContent('Oil, gas');
+  });
+
+  it('with no list of sites loaded, none is known; one that fails is a failure', async () => {
+    const { unmount } = start(answering(), answeringActivity(), answeringSites('none'));
+    await screen.findAllByRole('rowheader');
+    expect(table().getAllByText('– not known')).toHaveLength(7);
+    unmount();
+    start(answering(), answeringActivity(), answeringSites(null));
+    const rankings = await screen.findByRole('region', { name: 'Rankings' });
+    expect(await within(rankings).findByRole('button', { name: 'Try again' })).toBeVisible();
+  });
+
+  it('shows the ten best until all are asked for, and goes back to them', async () => {
+    const parcels = Array.from({ length: 13 }, (_, i) =>
+      madeUpParcel(i + 1, JAN_13, 'PLAINS', '64'),
+    );
+    const { user } = start(answering(madeUpLandSales({ parcels })));
+    await screen.findAllByRole('rowheader');
+    expect(rows()).toHaveLength(10);
+    await user.click(table().getByRole('button', { name: 'View all rankings, 13 parcels' }));
+    expect(rows()).toHaveLength(13);
+    await user.click(table().getByRole('button', { name: 'Show the top 10' }));
+    expect(rows()).toHaveLength(10);
+  });
+
   it('takes a column off and puts it back', async () => {
     const { user } = await show();
     await user.click(table().getByRole('button', { name: 'Edit columns' }));
-    await user.click(table().getByRole('checkbox', { name: 'Rights' }));
-    expect(table().queryByRole('columnheader', { name: 'Rights' })).toBeNull();
-    await user.click(table().getByRole('checkbox', { name: 'Rights' }));
-    expect(table().getByRole('columnheader', { name: 'Rights' })).toBeVisible();
+    await user.click(table().getByRole('checkbox', { name: 'Zone' }));
+    expect(table().queryByRole('columnheader', { name: 'Zone' })).toBeNull();
+    await user.click(table().getByRole('checkbox', { name: 'Zone' }));
+    expect(table().getByRole('columnheader', { name: 'Zone' })).toBeVisible();
   });
 
   it('a row’s actions: Escape goes back to the button; Show on the map picks it alone', async () => {
@@ -341,6 +393,7 @@ describe('Home and the map', () => {
         me={me}
         askSales={answering()}
         askActivity={answeringActivity()}
+        askSites={answeringSites()}
         onSignOut={vi.fn()}
         mapboxToken={null}
       />,
@@ -358,6 +411,7 @@ describe('Home and the map', () => {
         me={me}
         askSales={answering()}
         askActivity={answeringActivity()}
+        askSites={answeringSites()}
         onSignOut={vi.fn()}
         mapboxToken={null}
       />,

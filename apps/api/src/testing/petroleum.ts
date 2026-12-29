@@ -93,6 +93,9 @@ export function fakePetroleum() {
     facilities: vi.fn<PetroleumDatabase['facilities']>(() =>
       Promise.resolve({ load: null, rows: [] }),
     ),
+    producingSites: vi.fn<PetroleumDatabase['producingSites']>(() =>
+      Promise.resolve({ load: null, rows: [] }),
+    ),
     operators: vi.fn<PetroleumDatabase['operators']>(() => Promise.resolve([])),
     prices: vi.fn<PetroleumDatabase['prices']>(() =>
       Promise.resolve({ load: null, rows: [], unread: [], withdrawn: [] }),

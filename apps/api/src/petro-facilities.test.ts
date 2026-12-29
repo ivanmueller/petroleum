@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Database } from './db';
 import { createApp } from './index';
-import { FACILITIES_SCHEMA_VERSION, facilitiesAnswer } from './petro-facilities';
+import {
+  FACILITIES_SCHEMA_VERSION,
+  facilitiesAnswer,
+  producingSitesAnswer,
+} from './petro-facilities';
 import type { FacilityDbRow } from './petro-facilities-db';
 import type { PetroleumFactory } from './petroleum-db';
 import { ENV, fakeDatabase, mockAuthServer, USER_ID, VALID_TOKEN } from './testing/helpers';
@@ -157,5 +161,52 @@ describe('GET /api/v1/petroleum/facilities', () => {
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ error: { code: 'PETROLEUM_NOT_READY' } });
     expect(petroleum.facilities).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/v1/petroleum/facilities/producing (F-542)', () => {
+  const PATH = '/api/v1/petroleum/facilities/producing';
+  const site = (sub_code: number) => ({
+    sub_code,
+    longitude: '-116.500000',
+    latitude: '54.200000',
+  });
+  const AT = [-116.5, 54.2];
+
+  it('sorts the active batteries by what they gather, as points alone', () => {
+    expect(producingSitesAnswer(LOAD, [site(311), site(342), site(351), site(322)])).toEqual({
+      load: { loadedAt: LOAD.loadedAt, fileDate: LOAD.fileDate, area: LOAD.area },
+      oil: [AT, AT],
+      bitumen: [AT],
+      gas: [AT],
+    });
+    expect(producingSitesAnswer(null, [])).toEqual({ load: null, oil: [], bitumen: [], gas: [] });
+  });
+
+  it('sends a member the points, kept until they change', async () => {
+    petroleum.producingSites.mockResolvedValueOnce({ load: LOAD, rows: [site(311)] });
+    const res = await app.request(PATH, { headers: AUTH }, WITH_PETROLEUM);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-cache');
+    expect(await res.json()).toMatchObject({ oil: [AT], gas: [] });
+    expect(petroleum.producingSites).toHaveBeenCalledWith({
+      userId: USER_ID,
+      organizationId: 'org-a',
+      role: 'trader',
+      requestId: expect.any(String) as string,
+    });
+  });
+
+  it('refuses a person signed out or not a member, without opening the oil and gas database', async () => {
+    db.memberships.mockResolvedValueOnce([]);
+    expect((await app.request(PATH, { headers: AUTH }, WITH_PETROLEUM)).status).toBe(403);
+    expect((await app.request(PATH, {}, WITH_PETROLEUM)).status).toBe(401);
+    expect(openPetroleum).not.toHaveBeenCalled();
+  });
+
+  it('waits for the migration it needs', async () => {
+    petroleum.schemaVersion.mockResolvedValue(14);
+    expect((await app.request(PATH, { headers: AUTH }, WITH_PETROLEUM)).status).toBe(503);
+    expect(petroleum.producingSites).not.toHaveBeenCalled();
   });
 });

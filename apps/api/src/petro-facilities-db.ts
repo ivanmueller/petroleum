@@ -33,55 +33,82 @@ export interface FacilityLoad {
   facilities: number;
 }
 
+/** An active battery: what it gathers is read from its subtype. */
+export interface ProducingSiteDbRow {
+  sub_code: number;
+  longitude: string;
+  latitude: string;
+}
+
 export interface FacilitiesDatabase {
   /** Members: the latest load and every facility it holds. */
   facilities(ctx: PetroleumContext): Promise<{ load: FacilityLoad | null; rows: FacilityDbRow[] }>;
+  /** Members: the latest load and its active oil, bitumen and gas batteries (F-542). */
+  producingSites(
+    ctx: PetroleumContext,
+  ): Promise<{ load: FacilityLoad | null; rows: ProducingSiteDbRow[] }>;
+}
+
+/** The person, for the tables' own policies, and the latest load. */
+async function begin(tx: postgres.TransactionSql, ctx: PetroleumContext) {
+  await tx`select set_config('statement_timeout', '15s', true),
+                  set_config('petro.user_id', ${ctx.userId}, true),
+                  set_config('petro.organization_id', ${ctx.organizationId}, true),
+                  set_config('petro.member_role', ${ctx.role}, true),
+                  set_config('petro.request_id', ${ctx.requestId}, true)`;
+  const [load] = await tx<
+    {
+      loaded_at: Date;
+      file_date: string | null;
+      west: string;
+      south: string;
+      east: string;
+      north: string;
+      facilities: number;
+    }[]
+  >`
+    select loaded_at, file_date::text as file_date, west, south, east, north, facilities
+    from petro.facility_loads order by id desc limit 1`;
+  return load
+    ? {
+        loadedAt: load.loaded_at.toISOString(),
+        fileDate: load.file_date,
+        area: {
+          west: Number(load.west),
+          south: Number(load.south),
+          east: Number(load.east),
+          north: Number(load.north),
+        },
+        facilities: load.facilities,
+      }
+    : null;
 }
 
 export function facilityQueries(sql: postgres.Sql): FacilitiesDatabase {
   return {
     facilities(ctx) {
       return sql.begin(async (tx) => {
-        await tx`select set_config('statement_timeout', '15s', true),
-                        set_config('petro.user_id', ${ctx.userId}, true),
-                        set_config('petro.organization_id', ${ctx.organizationId}, true),
-                        set_config('petro.member_role', ${ctx.role}, true),
-                        set_config('petro.request_id', ${ctx.requestId}, true)`;
-        const [load] = await tx<
-          {
-            loaded_at: Date;
-            file_date: string | null;
-            west: string;
-            south: string;
-            east: string;
-            north: string;
-            facilities: number;
-          }[]
-        >`
-          select loaded_at, file_date::text as file_date, west, south, east, north, facilities
-          from petro.facility_loads order by id desc limit 1`;
+        const load = await begin(tx, ctx);
         const rows = await tx<FacilityDbRow[]>`
           select facility_id, name, operator_code, operator, sub_code, sub_type, licence_number,
                  licence_type, licensee_code, licensee, status, location_source,
                  longitude::text as longitude, latitude::text as latitude
           from petro.facilities
           order by facility_id`;
-        return {
-          load: load
-            ? {
-                loadedAt: load.loaded_at.toISOString(),
-                fileDate: load.file_date,
-                area: {
-                  west: Number(load.west),
-                  south: Number(load.south),
-                  east: Number(load.east),
-                  north: Number(load.north),
-                },
-                facilities: load.facilities,
-              }
-            : null,
-          rows,
-        };
+        return { load, rows };
+      });
+    },
+    producingSites(ctx) {
+      return sql.begin(async (tx) => {
+        const load = await begin(tx, ctx);
+        // Batteries only: 311 to 322 oil, 331 to 345 bitumen, 351 to 366 gas. A test battery (371)
+        // is not a sign of production.
+        const rows = await tx<ProducingSiteDbRow[]>`
+          select sub_code, longitude::text as longitude, latitude::text as latitude
+          from petro.facilities
+          where status = 'Active' and sub_code between 311 and 366
+          order by facility_id`;
+        return { load, rows };
       });
     },
   };

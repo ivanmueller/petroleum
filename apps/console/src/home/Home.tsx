@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AskActivity } from '../api/activity';
 import type { AskLandSales, SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
+import type { AskSites } from '../api/sites';
 import { Icon } from '../frame/icons';
 import { mapToken } from '../map/baseMap';
 import type { MenuTheme } from '../styles/tokens';
@@ -39,6 +40,7 @@ export function Home({
   shown,
   askSales,
   askActivity,
+  askSites,
   onSignOut,
   mapboxToken = TOKEN,
 }: {
@@ -47,16 +49,18 @@ export function Home({
   shown: boolean;
   askSales: AskLandSales;
   askActivity: AskActivity;
+  askSites: AskSites;
   onSignOut: () => void;
   mapboxToken?: string | null;
 }) {
   const { state, today, retry } = useComingSales(askSales);
   const sales = state.phase === 'ready' ? state.sales : NO_SALES;
   const regions = useMemo(() => regionsIn(sales), [sales]);
-  const { state: near, retry: retryNear } = useNearby(askSales, askActivity, today);
+  const { state: near, retry: retryNear } = useNearby(askSales, askActivity, askSites, today);
   const coming = useMemo(() => sales.flatMap((s) => s.parcels), [sales]);
   const ranks = useMemo(
-    () => (near.phase === 'ready' ? rankParcels(coming, near.past, near.activity) : NO_RANKS),
+    () =>
+      near.phase === 'ready' ? rankParcels(coming, near.past, near.activity, near.sites) : NO_RANKS,
     [coming, near],
   );
 
@@ -185,6 +189,7 @@ export function Home({
           lastSale: state.answer.lastSale,
           loadedAt: state.answer.loadedAt,
           activity: near.phase === 'ready' ? near.activity.latest : null,
+          sites: near.phase === 'ready' ? (near.sites?.fileDate ?? null) : null,
         }
       : null;
 

@@ -31,6 +31,7 @@ Read against `main` at `cab165e`. Where this file and the Worker's code disagree
 | Land sales layer | `GET /land-sales`, `GET /land-sales/dots` | Exists |
 | The home page's coming sales, map and parcels (F-540) | `GET /land-sales` with all of Alberta as its box and `since` today | Exists |
 | The home page's What changed and Rankings (F-540) | `GET /land-sales/dots` with `since` five years ago and `until` today; `GET /aer/licences` and `/aer/rigs` with `days=30` | Exists |
+| Rankings' "Producing nearby" (F-542) | `GET /facilities/producing` | Exists |
 | Township grid | `GET /grid/{level}/{z}/{x}/{y}`, `GET /grid/at` | Exists |
 | The table's oil column, "Oil, {month}" in the legend | None | Gap G1 |
 | The search in the top bar | None | Gap G4 |
@@ -84,6 +85,10 @@ A square (`PipelineSquareAnswer`, `PipelineTuple`, `apps/api/src/petro-pipelines
 ### `GET /land-sales?west=&south=&east=&north=` and `GET /land-sales/dots`
 
 Optional `rights`, `since` and `until` (dates `YYYY-MM-DD`). Answer: `source`, `truncated`, `documents`, `parcels[]` (`LandSaleParcelRow`, `apps/api/src/land-sales-db.ts`): `saleDate`, `contractNo`, `hectares`, `land`, `inexact`, `status`, `bonus`, `dollarsPerHectare`, `buyers` and `shape`, and `centre` from the dots only. From `/land-sales` (close in), `shape` is the parcel's outline and there is no `centre`. From `/land-sales/dots` (far out), `shape` is `[]` and the dot is drawn at `centre`, `[lon, lat]` in degrees, the middle of the parcel's box; the restrictions, reversion zones and tract rights are left out there. The made-up records follow both forms. Money is a string, exact to the cent, in Canadian dollars; the app shows it as written, never rounded by a float. A parcel with `inexact: true` says its shape is placed on the grid by its land, not drawn by the publisher. The layer's date is the newest sale loaded ("Sale of {date}").
+
+### `GET /facilities/producing`
+
+The active batteries of the AER's facility list (ST102) as points alone (F-542), kept with an ETag. `load`: `loadedAt`, `fileDate` (`YYYY-MM-DD` or null) and `area` (the rectangle loaded), or null when no list is loaded. `oil`, `bitumen`, `gas`: each a list of `[lon, lat]`, by the battery's subtype (311 to 322, 331 to 345, 351 to 366); a suspended battery and a test battery (371) are left out. A battery is where wells' production is gathered: the count is of sites, never of wells. A parcel whose 10 km circle reaches outside `area` is "not known", never none.
 
 ### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`
 

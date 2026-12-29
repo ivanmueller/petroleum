@@ -6,13 +6,21 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { Activity, AskActivity } from '../api/activity';
 import type { AskLandSales, SaleParcel } from '../api/landSales';
+import type { AskSites, Sites } from '../api/sites';
 import type { Day } from './model';
 import { PAST_YEARS } from './nearby';
 
 export type Surroundings =
   | { phase: 'loading' }
   | { phase: 'failed' }
-  | { phase: 'ready'; past: readonly SaleParcel[]; activity: Activity; cut: boolean };
+  | {
+      phase: 'ready';
+      past: readonly SaleParcel[];
+      activity: Activity;
+      /** Null when no list of them has been loaded. */
+      sites: Sites | null;
+      cut: boolean;
+    };
 
 /** The same day some years before; 29 February is 1 March where the year has none. */
 export function yearsBefore(day: Day, years: number): Day {
@@ -20,7 +28,12 @@ export function yearsBefore(day: Day, years: number): Day {
   return new Date(Date.UTC(y - years, m - 1, d)).toISOString().slice(0, 10);
 }
 
-export function useNearby(askSales: AskLandSales, askActivity: AskActivity, today: Day) {
+export function useNearby(
+  askSales: AskLandSales,
+  askActivity: AskActivity,
+  askSites: AskSites,
+  today: Day,
+) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Surroundings>({ phase: 'loading' });
   useEffect(() => {
@@ -29,14 +42,16 @@ export function useNearby(askSales: AskLandSales, askActivity: AskActivity, toda
     void Promise.all([
       askSales(yearsBefore(today, PAST_YEARS), signal, today),
       askActivity(signal),
-    ]).then(([past, activity]) => {
+      askSites(signal),
+    ]).then(([past, activity, sites]) => {
       if (signal.aborted) return;
       setState(
-        past.kind === 'ok' && activity
+        past.kind === 'ok' && activity && sites
           ? {
               phase: 'ready',
               past: past.answer.parcels,
               activity,
+              sites: sites === 'none' ? null : sites,
               cut: past.answer.truncated || activity.truncated,
             }
           : { phase: 'failed' },
@@ -45,7 +60,7 @@ export function useNearby(askSales: AskLandSales, askActivity: AskActivity, toda
     return () => {
       controller.abort();
     };
-  }, [askSales, askActivity, today, attempt]);
+  }, [askSales, askActivity, askSites, today, attempt]);
   const retry = useCallback(() => {
     setState({ phase: 'loading' });
     setAttempt((n) => n + 1);

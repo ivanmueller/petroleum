@@ -38,3 +38,61 @@ export function rightsText(published: string): string {
       return PLAIN.has(small) && at > 0 ? small : word.charAt(0) + small.slice(1);
     });
 }
+
+/** Where a parcel lies, as the industry says it: township, range and meridian, from its land. */
+export function areaText(land: string): string | null {
+  const found = land
+    .trim()
+    .split(/\s+/)
+    .map((piece) => /^(\d)(\d{2})(\d{3})\d{2}/.exec(piece));
+  if (found.includes(null)) return null;
+  const areas = new Set(
+    found.map((m) => `${String(Number(m?.[3]))}-${String(Number(m?.[2]))} W${m?.[1] ?? ''}`),
+  );
+  const [first] = areas;
+  return areas.size > 1 ? `${first ?? ''} +${String(areas.size - 1)}` : (first ?? null);
+}
+
+/** A formation's name without "Fm", "Grp" and the like. */
+const formation = (name: string) =>
+  name
+    .replace(/\s+(?:FM|GRP|MBR|SYSTEM)$/, '')
+    .toLowerCase()
+    .replace(
+      /(^|[\s-])([a-z])/g,
+      (_, before: string, letter: string) => before + letter.toUpperCase(),
+    );
+
+/** The rights are all to petroleum and natural gas, with nothing kept back for one of the two. */
+const RIGHTS = 'PETROLEUM AND NATURAL GAS ';
+
+/**
+ * The depths of a parcel's rights in a few words: "Below Demo", "Surface to Demo", "All depths". A
+ * parcel whose tracts differ is "Varies"; what is excepted is said, never dropped. Words it does not
+ * know are given as `rightsText` has them.
+ */
+export function zoneText(published: string): string {
+  // One statement a tract; one that follows EXCEPTING is part of the statement before it.
+  const whole = published.trim();
+  if (/(?<!EXCEPTING) PETROLEUM AND NATURAL GAS (?:FROM|BELOW|ABOVE|IN) /.test(whole))
+    return 'Varies';
+  if (!whole.startsWith(RIGHTS)) return rightsText(published);
+  const [depths = '', ...excepted] = whole.slice(RIGHTS.length).split(' EXCEPTING ');
+  const m =
+    /^(?:FROM SURFACE|BELOW THE (BASE|TOP) OF THE (.+?)) TO (?:(BASEMENT)|THE (BASE|TOP) OF THE (.+))$/.exec(
+      depths,
+    );
+  if (!m) return rightsText(published);
+  const [, , from, basement, edge, to = ''] = m;
+  const top = from === undefined ? null : formation(from) + (m[1] === 'TOP' ? ' top' : '');
+  const bottom = basement ? null : formation(to) + (edge === 'TOP' ? ' top' : '');
+  const zone =
+    top === null
+      ? bottom === null
+        ? 'All depths'
+        : `Surface to ${bottom}`
+      : bottom === null
+        ? `Below ${top}`
+        : `Below ${top} to ${bottom}`;
+  return excepted.length > 0 ? `${zone}, with exceptions` : zone;
+}

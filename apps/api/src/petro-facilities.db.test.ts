@@ -41,7 +41,11 @@ describe('facilities as petro_api', () => {
            'Crude Oil Single-Well Battery', '6422', 'F', 'A0X1', 'Example Energy Ltd.', 'Active',
            'Facility Licence', -119.95, 59.95),
           ('ABZZ9999902', null, null, null, null, null, null, null, null, null, null, null,
-           -119.94, 59.94)`;
+           -119.94, 59.94),
+          ('ABZZ9999903', null, null, null, 351, null, null, null, null, null, 'Suspended', null,
+           -119.93, 59.93),
+          ('ABZZ9999904', null, null, null, 371, null, null, null, null, null, 'Active', null,
+           -119.92, 59.92)`;
       const [row] = await admin<{ id: string }[]>`
         insert into petro.facility_loads (source_url, file_date, west, south, east, north, facilities)
         values ('https://static.aer.ca/prd/data/codes/ST102-SHP.zip', '2026-11-02',
@@ -74,6 +78,15 @@ describe('facilities as petro_api', () => {
           latitude: '59.950000',
         },
         expect.objectContaining({ facility_id: 'ABZZ9999902', name: null, sub_code: null }),
+        expect.objectContaining({ facility_id: 'ABZZ9999903', status: 'Suspended' }),
+        expect.objectContaining({ facility_id: 'ABZZ9999904', sub_code: 371 }),
+      ]);
+
+      // The active batteries alone: not one suspended, nor a test battery (F-542).
+      const producing = await db.producingSites(member());
+      expect(producing.load).toEqual(latest);
+      expect(producing.rows.filter((r) => Number(r.latitude) > 59.9)).toEqual([
+        { sub_code: 311, longitude: '-119.950000', latitude: '59.950000' },
       ]);
     } finally {
       await clean();

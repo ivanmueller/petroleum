@@ -132,6 +132,13 @@
   border-radius: 4px;
   background: transparent;
 }
+/* The small button of the same published system: a line of 28. */
+.home-button-small {
+  height: 28px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 12px;
+}
 .home-button:hover,
 .home-icon:hover {
   background: var(--hover);
@@ -776,28 +783,56 @@
   font-weight: 600;
 }
 .home-table thead [data-column='points'] {
-  width: 8%;
+  width: 11%;
 }
 .home-table thead [data-column='parcel'] {
+  width: 8%;
+}
+.home-table thead [data-column='producing'] {
   width: 13%;
 }
-.home-table thead [data-column='region'] {
-  width: 12%;
+.home-table thead [data-column='area'] {
+  width: 9%;
 }
 .home-table thead [data-column='price'] {
   width: 14%;
 }
-.home-table thead [data-column='sold'],
-.home-table thead [data-column='licences'] {
+.home-table thead [data-column='sold'] {
   width: 10%;
 }
-.home-table thead [data-column='sale'] {
+.home-table thead [data-column='licences'] {
   width: 8%;
+}
+.home-table thead [data-column='sale'] {
+  width: 7%;
 }
 .home-table thead [data-column='actions'] {
   width: 40px;
 }
-.home-rights {
+/* The grey bar of the approved boards: a rank is not coloured. */
+.home-points {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.home-bar {
+  width: 64px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+.home-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--bar);
+}
+.icon-filled path {
+  fill: currentColor;
+  stroke: none;
+}
+.home-zone {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
