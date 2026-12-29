@@ -35,7 +35,7 @@ vi.mock('./map/BaseMap', async (original) => {
     BaseMap: ({ onReady }: { onReady: (m: MapHandle) => void }) => {
       useEffect(() => {
         const noop = () => undefined;
-        onReady({ zoomIn: noop, zoomOut: noop, zoomTo: noop, layers: host.current });
+        onReady({ zoomIn: noop, zoomOut: noop, zoomTo: noop, fit: noop, layers: host.current });
       }, [onReady]);
       return <div className="map" role="region" aria-label="Map" tabIndex={-1} />;
     },

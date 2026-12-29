@@ -1,7 +1,7 @@
 // The home page's icons, drawn in 16 by 16, from the approved board (F-539). Decorative: each control
 // names itself.
 
-import type { ChangeKind } from './model';
+import type { ChangeKind } from './nearby';
 
 export const HOME_PATHS = {
   home: 'M2.5 7 8 2.5 13.5 7v6.5h-11zM6.5 13.5v-4h3v4',
@@ -23,9 +23,7 @@ export const HOME_PATHS = {
 } as const;
 
 export const CHANGE_KINDS: Record<ChangeKind, { name: string; icon: string }> = {
-  parcel: { name: 'New sale parcel', icon: HOME_PATHS.coming },
   licence: { name: 'New licence', icon: 'M4 2h5l3 3v9H4zM6 8h4M6 11h4' },
-  expiring: { name: 'Expiring', icon: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 5v3l2 1.5' },
   rig: { name: 'Rig', icon: 'M4 14 8 2l4 12M5.3 10h5.4M6.4 6.5h3.2M2.5 14h11' },
   result: { name: 'Sale result', icon: HOME_PATHS.land },
 };

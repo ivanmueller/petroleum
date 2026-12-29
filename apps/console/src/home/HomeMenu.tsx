@@ -3,10 +3,11 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import type { Me } from '../api/me';
 import { displayName, initials } from '../frame/AccountMenu';
 import { Icon } from '../frame/icons';
-import { AREA_COLOURS, menuProperties, type MenuTheme } from '../styles/tokens';
-import { DataDates, MadeUpTag } from './DataDates';
+import { menuProperties, type MenuTheme } from '../styles/tokens';
+import { DataDates } from './DataDates';
 import { HOME_PATHS } from './icons';
-import { count, fullDay, shortDay, weekday, type HomeRecords, type View } from './model';
+import { count, regionName, regionOf, shortDay, type Region, type Sale, type View } from './model';
+import { regionColour } from './sections';
 import { useDismiss } from './useDismiss';
 
 const PAGES = [
@@ -25,7 +26,7 @@ const THEMES: readonly { theme: MenuTheme; name: string }[] = [
   { theme: 'black', name: 'Black' },
 ];
 
-const sameView = (a: View, b: View) => a.sale === b.sale && a.area === b.area;
+const sameView = (a: View, b: View) => a.sale === b.sale && a.region === b.region;
 
 /** A part of the menu that folds behind its own heading. */
 function Fold({
@@ -82,6 +83,12 @@ function SmallButton({
       <Icon d={icon} />
     </button>
   );
+}
+
+interface Dates {
+  lastSale: string | null;
+  loadedAt: string | null;
+  activity: string | null;
 }
 
 /** The account button, its menu colour and Sign out. */
@@ -149,7 +156,7 @@ function Account({
   );
 }
 
-function AboutTheData({ records }: { records: HomeRecords }) {
+function AboutTheData({ dates }: { dates: Dates }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -157,7 +164,6 @@ function AboutTheData({ records }: { records: HomeRecords }) {
     setOpen(false);
   }, []);
   useDismiss(open, box, button, close);
-  const { dates } = records;
   return (
     <div className="home-about" ref={box}>
       <button
@@ -172,15 +178,16 @@ function AboutTheData({ records }: { records: HomeRecords }) {
         <Icon d={HOME_PATHS.about} />
         <span>About the data</span>
       </button>
-      <DataDates dates={dates} />
-      {records.madeUp && <MadeUpTag />}
+      <DataDates {...dates} />
       {open && (
         <div className="home-popover home-about-text" role="note">
-          Sale notices to {fullDay(dates.saleNotices)}. Licences and rigs to{' '}
-          {fullDay(dates.licencesAndRigs)}. Production to {dates.production}, the newest month
-          published. Each source is checked on a schedule, and new data shows once it passes its
-          checks. Times are Mountain Time.
-          {records.madeUp && ' The records on this page are made up until its data is connected.'}
+          The sales, their parcels and past prices are read from Alberta Energy and Minerals’ public
+          offering notices and results. They cover the area loaded, not the whole province. Shapes
+          are placed on the township grid from each parcel’s land, so an edge can be a few metres
+          off. A sale posted after the last load is not here yet. Licences and rigs are from the
+          Alberta Energy Regulator’s daily lists, which are preliminary; one whose place is not
+          known is not counted. Under review: our own check of this data against its sources is not
+          finished.
         </div>
       )}
     </div>
@@ -193,7 +200,9 @@ function AboutTheData({ records }: { records: HomeRecords }) {
  */
 export function HomeMenu({
   me,
-  records,
+  sales,
+  regions,
+  dates,
   view,
   views,
   recent,
@@ -201,7 +210,7 @@ export function HomeMenu({
   theme,
   onTheme,
   onClosed,
-  onArea,
+  onRegion,
   onView,
   onViews,
   onOpenParcel,
@@ -210,15 +219,19 @@ export function HomeMenu({
   onSignOut,
 }: {
   me: Me;
-  records: HomeRecords;
-  view: View;
+  sales: readonly Sale[];
+  regions: readonly Region[];
+  /** Null until the sale notices have been read. */
+  dates: Dates | null;
+  /** What the page shows; null while no sale is. */
+  view: View | null;
   views: readonly View[];
   recent: readonly string[];
   closed: boolean;
   theme: MenuTheme;
   onTheme: (theme: MenuTheme) => void;
   onClosed: (closed: boolean) => void;
-  onArea: (area: string | null) => void;
+  onRegion: (region: Region | null) => void;
   onView: (view: View) => void;
   onViews: (views: readonly View[]) => void;
   onOpenParcel: (id: string) => void;
@@ -227,17 +240,9 @@ export function HomeMenu({
   onSignOut: () => void;
 }) {
   const organization = me.organizations[0]?.name ?? 'Your organization';
-  const saleDay = (id: string) => {
-    const sale = records.sales.find((s) => s.id === id);
-    return sale ? shortDay(sale.day) : '';
-  };
-  const areaName = (key: string | null) =>
-    key === null ? 'All areas' : (records.areas.find((a) => a.key === key)?.name ?? '');
-  const news = (n: number) => (
-    <span className="home-new" title={`${count(n, 'change')} since ${weekday(records.since)}`}>
-      {n} new
-    </span>
-  );
+  const parcels = sales.flatMap((s) => s.parcels);
+  const inRegion = (r: Region) =>
+    (sales.find((s) => s.day === view?.sale)?.parcels ?? []).filter((p) => regionOf(p) === r);
   const collapseLabel = closed ? 'Open the menu' : 'Collapse the menu';
   return (
     <aside
@@ -307,38 +312,29 @@ export function HomeMenu({
         </nav>
         {!closed && (
           <div className="home-folds home-wide-only">
-            <Fold name="Pinned" note={String(records.areas.length + records.companies.length)}>
-              {records.areas.map((area, i) => (
+            <Fold name="Regions" note={String(regions.length)}>
+              {regions.map((r) => (
                 <button
-                  key={area.key}
+                  key={r}
                   type="button"
                   className="home-item"
-                  aria-pressed={view.area === area.key}
+                  aria-pressed={view?.region === r}
                   onClick={() => {
-                    onArea(view.area === area.key ? null : area.key);
+                    onRegion(view?.region === r ? null : r);
                   }}
                 >
                   <span
                     className="home-area-square"
                     aria-hidden="true"
-                    style={{ background: AREA_COLOURS[i % AREA_COLOURS.length] }}
+                    style={{ background: regionColour(regions, r) }}
                   />
-                  <span className="home-pin">{area.name}</span>
-                  {news(records.changes.filter((c) => c.area === area.key).length)}
-                </button>
-              ))}
-              {records.companies.map((company) => (
-                <button
-                  key={company}
-                  type="button"
-                  className="home-item"
-                  onClick={() => {
-                    onNotBuilt('The company pages are not built yet.');
-                  }}
-                >
-                  <Icon d={HOME_PATHS.company} />
-                  <span className="home-pin">{company}</span>
-                  {news(records.changes.filter((c) => c.companies.includes(company)).length)}
+                  <span className="home-pin">{regionName(r)}</span>
+                  <span
+                    className="home-new"
+                    title={`${count(inRegion(r).length, 'parcel')} in the sale chosen`}
+                  >
+                    {inRegion(r).length}
+                  </span>
                 </button>
               ))}
             </Fold>
@@ -349,20 +345,20 @@ export function HomeMenu({
                   label="Save this view"
                   icon={HOME_PATHS.plus}
                   onClick={() => {
-                    if (!views.some((v) => sameView(v, view))) onViews([...views, view]);
+                    if (view && !views.some((v) => sameView(v, view))) onViews([...views, view]);
                   }}
                 />
               }
             >
               {views.map((v) => {
-                const where = areaName(v.area);
-                const when = `Sale of ${saleDay(v.sale)}`;
+                const where = v.region === null ? 'All regions' : regionName(v.region);
+                const when = `Sale of ${shortDay(v.sale)}`;
                 return (
-                  <div className="home-saved" key={`${v.sale}:${v.area ?? ''}`}>
+                  <div className="home-saved" key={`${v.sale}:${v.region ?? 'all'}`}>
                     <button
                       type="button"
                       className="home-item home-two-lines"
-                      aria-pressed={sameView(v, view)}
+                      aria-pressed={view !== null && sameView(v, view)}
                       onClick={() => {
                         onView(v);
                       }}
@@ -400,9 +396,8 @@ export function HomeMenu({
               }
             >
               {recent.map((id) => {
-                const parcel = records.parcels.find((p) => p.id === id);
+                const parcel = parcels.find((p) => p.id === id);
                 if (!parcel) return null;
-                const i = records.areas.findIndex((a) => a.key === parcel.area);
                 return (
                   <button
                     key={id}
@@ -413,11 +408,13 @@ export function HomeMenu({
                     }}
                   >
                     <span className="home-recent-dot" aria-hidden="true">
-                      <span style={{ background: AREA_COLOURS[i % AREA_COLOURS.length] }} />
+                      <span style={{ background: regionColour(regions, regionOf(parcel)) }} />
                     </span>
                     <span>
-                      <span className="home-pin">{id}</span>
-                      <span className="home-second">{areaName(parcel.area)}</span>
+                      <span className="home-pin">{parcel.contractNo}</span>
+                      <span className="home-second">
+                        {shortDay(parcel.saleDate)}, {regionName(regionOf(parcel))}
+                      </span>
                     </span>
                   </button>
                 );
@@ -428,7 +425,7 @@ export function HomeMenu({
         )}
       </div>
       <div className="home-menu-foot home-wide-only">
-        {!closed && <AboutTheData records={records} />}
+        {!closed && dates && <AboutTheData dates={dates} />}
         <button
           type="button"
           className="home-item"

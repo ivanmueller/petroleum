@@ -1,57 +1,79 @@
 import { describe, expect, it } from 'vitest';
 
-import { MADE_UP_HOME as R, scatter } from './madeUp';
-import { bestOf, byArea, dollars, fullDay, inBoe, ranked, shortDay, weekday } from './model';
+import { JAN_13, JAN_27, madeUpLandSales, madeUpParcel } from '../test/landSales';
+import {
+  albertaDay,
+  boundsOf,
+  comingSales,
+  count,
+  daysUntil,
+  fullDay,
+  hectares,
+  largestFirst,
+  named,
+  regionName,
+  regionsIn,
+} from './model';
 
-describe('what the home page works out', () => {
-  it('puts gas in boe by energy, 6 mcf to 1, and leaves oil as it is', () => {
-    expect(inBoe({ value: 5_140, unit: 'mcf/d' })).toEqual({ value: 857, kind: 'gas' });
-    expect(inBoe({ value: 412, unit: 'bbl/d' })).toEqual({ value: 412, kind: 'oil' });
+describe('the coming sales', () => {
+  it('are those on today or later, the next first, each with its largest parcel first', () => {
+    const sales = comingSales(madeUpLandSales(), JAN_13);
+    expect(sales.map((s) => s.day)).toEqual([JAN_13, JAN_27]);
+    expect(sales[0]?.parcels.map((p) => p.id)).toEqual(['5', '2', '7', '1', '4', '6', '3']);
+    expect(sales[0]?.notice).toMatch(/notice\.pdf$/);
+    expect(sales[1]?.notice).toBeNull();
+    expect(comingSales(madeUpLandSales(), '2027-01-14').map((s) => s.day)).toEqual([JAN_27]);
+    expect(comingSales(madeUpLandSales(), '2027-02-01')).toEqual([]);
   });
 
-  it('orders by points, a tie by the parcel’s name, without touching the source', () => {
-    const before = R.parcels.map((p) => p.id);
-    const tied = R.parcels.slice(0, 3).map((p) => ({ ...p, points: 50 }));
-    expect(ranked(tied, null).map((p) => p.id)).toEqual(['DEMO-014', 'DEMO-022', 'DEMO-031']);
-    expect(ranked(R.parcels, 'demo-creek')[0]?.id).toBe('DEMO-022');
-    expect(R.parcels.map((p) => p.id)).toEqual(before);
-  });
-
-  it('gives no best parcel where an area has none in a sale', () => {
-    expect(bestOf(R.parcels, 'sale-2027-01-27', 'placeholder-hills')).toBeNull();
-    expect(bestOf(R.parcels, 'sale-2027-01-13', null)?.id).toBe('DEMO-014');
-  });
-
-  it('groups the changes by area, the newest first, and leaves an empty area out', () => {
-    const groups = byArea(R.changes, R.areas, null);
-    expect(groups.map((g) => g.area.name)).toEqual([
-      'Sample Lake',
-      'Demo Creek',
-      'Placeholder Hills',
+  it('leave out a sale that has any result', () => {
+    const { parcels } = madeUpLandSales();
+    const held = parcels.map((p) => (p.id === '1' ? { ...p, status: 'ACCEPTED' } : p));
+    expect(comingSales(madeUpLandSales({ parcels: held }), JAN_13).map((s) => s.day)).toEqual([
+      JAN_27,
     ]);
-    expect(groups[0]?.changes.map((c) => c.id)).toEqual(['c2', 'c1', 'c3']);
-    expect(byArea([], R.areas, null)).toEqual([]);
   });
 
-  it('writes a calendar day as that day, in any time zone', () => {
-    expect(shortDay('2027-01-13')).toBe('Jan\u00a013');
-    expect(fullDay('2027-02-10')).toBe('Feb\u00a010, 2027');
-    expect(weekday('2026-12-28')).toBe('Monday, Dec\u00a028');
-    expect(dollars(491_520)).toBe('C$491,520');
+  it('name their regions once, in order, a parcel without one included', () => {
+    const parcels = [madeUpParcel(1, JAN_13, 'PLAINS', '1'), madeUpParcel(2, JAN_13, null, '1')];
+    const regions = regionsIn(comingSales(madeUpLandSales({ parcels }), JAN_13));
+    expect(regions.map(regionName)).toEqual(['No region given', 'Plains']);
+  });
+
+  it('put a parcel with no size last, never as the size zero', () => {
+    const order = largestFirst([
+      madeUpParcel(1, JAN_13, null, null),
+      madeUpParcel(2, JAN_13, null, '0'),
+    ]);
+    expect(order.map((p) => p.id)).toEqual(['2', '1']);
   });
 });
 
-describe('the made-up records', () => {
-  it('every parcel belongs to an area and a sale that are there', () => {
-    for (const p of R.parcels) {
-      expect(R.areas.some((a) => a.key === p.area)).toBe(true);
-      expect(R.sales.some((s) => s.id === p.sale)).toBe(true);
-    }
+describe('what the page writes', () => {
+  it('hectares keep their published digits', () => {
+    expect(hectares('8192.0000')).toBe('8,192');
+    expect(hectares('1024.5000')).toBe('1,024.5');
+    expect(hectares('16')).toBe('16');
+    expect(hectares('1234567.0001')).toBe('1,234,567.0001');
   });
 
-  it('each sale draws as many parcels as it says it has', () => {
-    for (const s of R.sales)
-      expect(s.others.length + R.parcels.filter((p) => p.sale === s.id).length).toBe(s.total);
-    expect(scatter(5, 20)).toEqual(scatter(5, 20));
+  it('days are calendar days, Alberta’s for a moment', () => {
+    expect(fullDay(JAN_13)).toBe('Jan\u00a013, 2027');
+    expect(daysUntil(JAN_13, '2026-12-29')).toBe(15);
+    // Across the change of clocks in March.
+    expect(daysUntil('2027-03-24', '2027-03-10')).toBe(14);
+    expect(albertaDay('2027-01-02T04:30:00.000Z')).toBe('2027-01-01');
+  });
+
+  it('published names and counts', () => {
+    expect(named('NORTH-EAST PLAINS')).toBe('North-East Plains');
+    expect(count(1, 'day')).toBe('1 day');
+    expect(count(1290, 'parcel')).toBe('1,290 parcels');
+  });
+
+  it('the box around parcels, or none', () => {
+    const box = boundsOf([madeUpParcel(0, JAN_13, null, null)]);
+    expect(box).toEqual({ west: -118, south: 53, east: -117.9, north: 53.06 });
+    expect(boundsOf([madeUpParcel(1, JAN_13, null, null, { shape: [] })])).toBeNull();
   });
 });

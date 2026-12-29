@@ -29,6 +29,8 @@ Read against `main` at `cab165e`. Where this file and the Worker's code disagree
 | The well's panel, Production | `GET /production/well` | Exists, one gap (section 4, G3) |
 | Pipelines layer | `GET /pipelines/{z}/{x}/{y}`, `GET /pipelines/segment/{id}` | Exists |
 | Land sales layer | `GET /land-sales`, `GET /land-sales/dots` | Exists |
+| The home page's coming sales, map and parcels (F-540) | `GET /land-sales` with all of Alberta as its box and `since` today | Exists |
+| The home page's What changed and Rankings (F-540) | `GET /land-sales/dots` with `since` five years ago and `until` today; `GET /aer/licences` and `/aer/rigs` with `days=30` | Exists |
 | Township grid | `GET /grid/{level}/{z}/{x}/{y}`, `GET /grid/at` | Exists |
 | The table's oil column, "Oil, {month}" in the legend | None | Gap G1 |
 | The search in the top bar | None | Gap G4 |

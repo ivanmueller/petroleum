@@ -46,7 +46,8 @@ export function parseMe(body: unknown): Me | null {
   return { id, email, firstName, lastName, mustChangePassword, organizations: orgs };
 }
 
-async function errorCode(res: Response): Promise<string | null> {
+/** The code of the Worker's error answer, or null. */
+export async function errorCode(res: Response): Promise<string | null> {
   try {
     const body: unknown = await res.json();
     if (isRecord(body) && isRecord(body.error) && typeof body.error.code === 'string')

@@ -421,7 +421,7 @@ describe('the home page (F-539)', () => {
 
   it('an area’s mark stands at 3:1 on a box and on the sale’s map, and is told from the others', () => {
     for (const [i, c] of AREA_COLOURS.entries()) {
-      for (const ground of [ROLES.panel, RAW.saleMapLand])
+      for (const ground of [ROLES.panel, BASE_MAP_LIGHT.land])
         expect(contrast(hex(c), hex(ground))).toBeGreaterThanOrEqual(NON_TEXT);
       for (const other of AREA_COLOURS.slice(i + 1))
         expect(deltaE2000(hex(c), hex(other))).toBeGreaterThan(APART);

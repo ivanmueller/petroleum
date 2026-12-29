@@ -116,6 +116,20 @@ export class AccessControl {
     }
   }
 
+  /**
+   * The token for a call to the Worker, read from the session at that moment: only while the pages
+   * are on show, and only the person's they are shown to; null otherwise.
+   */
+  accessToken = async (): Promise<string | null> => {
+    if (!this.auth || this.access.kind !== 'ready') return null;
+    const { id } = this.access.me;
+    const generation = this.generation;
+    const {
+      data: { session },
+    } = await this.auth.getSession();
+    return generation === this.generation && session?.user.id === id ? session.access_token : null;
+  };
+
   /** Checks the session and asks the Worker who it is. Try again calls it too. */
   async check(): Promise<void> {
     const auth = this.auth;
