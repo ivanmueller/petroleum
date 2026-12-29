@@ -59,7 +59,7 @@ export function ParcelFacts({
   const rights = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
   const title = `Parcel ${parcel.contractNo}`;
   return (
-    <section aria-label={title}>
+    <section className="home-notice" aria-label={title}>
       <Head title={title}>
         <button type="button" className="home-link" onClick={onClose}>
           Back to what changed
@@ -153,6 +153,7 @@ export function SaleMap({
   full,
   onFull,
   onPick,
+  onNothing,
   changes,
   marked,
   onMark,
@@ -176,6 +177,8 @@ export function SaleMap({
   full: boolean;
   onFull: (full: boolean) => void;
   onPick: (id: string) => void;
+  /** A press on the map where nothing is drawn. */
+  onNothing: () => void;
   /** While What changed fills the page, its lines, drawn in place of the parcels' dots. */
   changes: readonly Change[] | null;
   marked: Change | null;
@@ -239,19 +242,25 @@ export function SaleMap({
     };
     const layers = [PARCEL_FILL, PARCEL_DOTS, ...(withMarks ? marks : [])];
     const pressed = (layer: string) => (marks.includes(layer) ? clickMark : click);
+    const empty = (e: LayerEvent) => {
+      if (map.layers.isStyled() && e.point)
+        if (pick.queryRenderedFeatures(e.point, { layers }).length === 0) onNothing();
+    };
+    pick.on('click', empty);
     for (const layer of layers) {
       pick.on('click', layer, pressed(layer));
       pick.on('mouseenter', layer, hand);
       pick.on('mouseleave', layer, noHand);
     }
     return () => {
+      pick.off('click', empty);
       for (const layer of layers) {
         pick.off('click', layer, pressed(layer));
         pick.off('mouseenter', layer, hand);
         pick.off('mouseleave', layer, noHand);
       }
     };
-  }, [map, onPick, onMark, withMarks]);
+  }, [map, onPick, onMark, onNothing, withMarks]);
 
   const title = withMarks
     ? 'Where it changed'

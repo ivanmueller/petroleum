@@ -82,11 +82,14 @@ export interface LayerEvent {
 
 /** The part of Mapbox's map that picking a well uses (F-456-8). */
 export interface PickMap {
+  /** Without a layer: a click anywhere on the map, whatever is there; never a drag. */
+  on(type: 'click', listener: (e: LayerEvent) => void): unknown;
   on(
     type: 'click' | 'mouseenter' | 'mouseleave' | 'mousemove',
     layer: string,
     listener: (e: LayerEvent) => void,
   ): unknown;
+  off(type: 'click', listener: (e: LayerEvent) => void): unknown;
   off(
     type: 'click' | 'mouseenter' | 'mouseleave' | 'mousemove',
     layer: string,

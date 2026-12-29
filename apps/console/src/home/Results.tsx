@@ -2,7 +2,7 @@ import type { SaleParcel } from '../api/landSales';
 import { count, hectares, isSold, named, shortDay, type Sale } from './model';
 import { dollars } from './nearby';
 import { areaText, companyName, zoneText } from './names';
-import { Rising, TOP } from './Rising';
+import { Rising, rowsShown, TOP } from './Rising';
 
 const price = (p: SaleParcel) => (p.dollarsPerHectare === null ? -1 : Number(p.dollarsPerHectare));
 
@@ -11,6 +11,7 @@ export function Results({
   sale,
   list,
   picked,
+  lead,
   onOpen,
   whole,
   onWhole,
@@ -19,6 +20,8 @@ export function Results({
   /** Its parcels in the region in view. */
   list: readonly SaleParcel[];
   picked: string | null;
+  /** The parcel that leads the rows: picked on the map, or outside the table. */
+  lead: string | null;
   onOpen: (id: string) => void;
   /** It fills the page, with every row. */
   whole: boolean;
@@ -73,7 +76,11 @@ export function Results({
                 </tr>
               </thead>
               <tbody>
-                {(whole ? rows : rows.slice(0, TOP)).map((p) => (
+                {rowsShown(
+                  rows,
+                  whole,
+                  list.find((p) => p.id === lead),
+                ).map((p) => (
                   <tr key={p.id} className={p.id === picked ? 'home-picked' : undefined}>
                     <th scope="row">
                       <button

@@ -6,6 +6,15 @@ import { Shrink, useWholeFocus } from './Whole';
 export const TOP = 10;
 
 /**
+ * The rows on show: all of them when it is whole, else the first; the one picked outside the table
+ * leads them, whatever its place or the filters (F-549).
+ */
+export function rowsShown<T>(rows: readonly T[], whole: boolean, lead: T | undefined): T[] {
+  const led = lead === undefined ? [...rows] : [lead, ...rows.filter((r) => r !== lead)];
+  return whole ? led : led.slice(0, TOP);
+}
+
+/**
  * A table on the page with its first rows; asked for the whole of it, it grows from where it stands
  * to fill the page under the search, as the map does (F-547).
  */

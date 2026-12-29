@@ -13,10 +13,18 @@ export interface Located {
 export interface Licence extends Located {
   /** The deepest formation it is licensed to, as published; '' when the list leaves it empty. */
   zone: string;
+  /** How it is to be drilled, as published: HORIZONTAL, VERTICAL. */
+  drilling: string;
+  /** What it is for, as published: CRUDE OIL, GAS; NONE for a well that is for none. */
+  substance: string;
 }
 export interface Rig extends Located {
   rigNumber: string;
   contractor: string;
+  /** What the rig is there to do, as published: Drill to LD, Set Surface, Resumption. */
+  activity: string;
+  /** The deepest formation its well is licensed to, as published; '' when it is not known. */
+  zone: string;
 }
 
 export interface Activity {
@@ -40,6 +48,7 @@ interface Row {
   at: [number, number];
   day: string;
   text: (field: string) => string;
+  of: (field: string) => unknown;
 }
 
 /** One list's answer: its placed rows, each with every named field a text; null when any is not. */
@@ -66,15 +75,33 @@ function parseList(body: unknown, fields: readonly string[]) {
       at: [x, y],
       day: properties.listDate,
       text: (field) => properties[field] as string,
+      of: (field) => properties[field],
     });
   }
   return { rows, latest: latestListDate, unplaced, truncated: body.truncated };
 }
 
 export function parseActivity(licences: unknown, rigs: unknown): Activity | null {
-  const st1 = parseList(licences, ['licenceNumber', 'licensee', 'terminatingZone']);
-  const st49 = parseList(rigs, ['licenceNumber', 'licenseeName', 'rigNumber', 'contractorName']);
+  const st1 = parseList(licences, [
+    'licenceNumber',
+    'licensee',
+    'terminatingZone',
+    'drillingOperation',
+    'substance',
+  ]);
+  const st49 = parseList(rigs, [
+    'licenceNumber',
+    'licenseeName',
+    'rigNumber',
+    'contractorName',
+    'activityType',
+  ]);
   if (!st1 || !st49) return null;
+  // The Worker says null for a zone not known.
+  if (
+    !st49.rows.every(({ of }) => of('targetZone') === null || typeof of('targetZone') === 'string')
+  )
+    return null;
   return {
     licences: st1.rows.map(({ at, day, text }) => ({
       at,
@@ -82,14 +109,18 @@ export function parseActivity(licences: unknown, rigs: unknown): Activity | null
       licenceNumber: text('licenceNumber'),
       company: text('licensee'),
       zone: text('terminatingZone'),
+      drilling: text('drillingOperation'),
+      substance: text('substance'),
     })),
-    rigs: st49.rows.map(({ at, day, text }) => ({
+    rigs: st49.rows.map(({ at, day, text, of }) => ({
       at,
       day,
       licenceNumber: text('licenceNumber'),
       company: text('licenseeName'),
       rigNumber: text('rigNumber'),
       contractor: text('contractorName'),
+      activity: text('activityType'),
+      zone: (of('targetZone') as string | null) ?? '',
     })),
     latest:
       st1.latest === null || st49.latest === null

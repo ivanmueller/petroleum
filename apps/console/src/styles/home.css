@@ -979,15 +979,23 @@
   flex: 1;
 }
 .home-change-text {
+  display: flex;
+  gap: 4px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.home-change-text .quiet {
-  margin-left: 4px;
+/* Short of room, the company's name gives way first, but never goes. */
+.home-change-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.home-change-near,
+.home-change-text .home-strong {
+  min-width: 72px;
+}
+.home-change-what {
+  flex: none;
+  max-width: calc(100% - 76px);
+}
 .home-change-day {
   flex: none;
   font-size: 12px;
@@ -1236,7 +1244,7 @@
 }
 .home-table .home-picked,
 .home-table .home-picked:hover {
-  background: var(--ground);
+  background: var(--selected-row-inner);
 }
 .home-table tbody th button,
 .home-sort {

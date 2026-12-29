@@ -14,6 +14,7 @@ import { SaleMap } from './sections';
 const fit = vi.fn();
 const onMark = vi.fn();
 const onPick = vi.fn();
+const onNothing = vi.fn();
 const host = { current: new FakeHost() };
 
 vi.mock('../map/BaseMap', async (original) => ({
@@ -31,6 +32,7 @@ beforeEach(() => {
   fit.mockReset();
   onMark.mockReset();
   onPick.mockReset();
+  onNothing.mockReset();
   host.current = new FakeHost();
 });
 
@@ -50,6 +52,7 @@ const map = (shown = parcels, changes: readonly Change[] | null = null) =>
       full={false}
       onFull={() => undefined}
       onPick={onPick}
+      onNothing={onNothing}
       changes={changes}
       marked={null}
       onMark={onMark}
@@ -125,4 +128,15 @@ it('the map is free to move by one finger while what changed fills the page, and
   cleanup();
   map(parcels, []);
   expect(screen.getByTestId('map')).toHaveAttribute('data-free', 'true');
+});
+
+it('a click where nothing is drawn lets go of the parcel; one on a dot does not (F-549)', () => {
+  map();
+  const empty = host.current.pickListeners.get('click');
+  host.current.rendered.set(PARCEL_DOTS, 1);
+  empty?.({ point: { x: 1, y: 1 } });
+  expect(onNothing).not.toHaveBeenCalled();
+  host.current.rendered.clear();
+  empty?.({ point: { x: 1, y: 1 } });
+  expect(onNothing).toHaveBeenCalledOnce();
 });

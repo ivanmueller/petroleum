@@ -91,6 +91,10 @@ export function Home({
   const [saleDay, setSaleDay] = useState<string | null>(null);
   const [region, setRegion] = useState<Region | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  /** The parcel that leads its table: one picked outside it. */
+  const [lead, setLead] = useState<string | null>(null);
+  /** The press being answered picked something, so it does not let go of it too. */
+  const justPicked = useRef(false);
   /** The picked parcel's notice stands in front of What changed. */
   const [reading, setReading] = useState(false);
   const [zoomTo, setZoomTo] = useState<{ box: Bounds | null } | null>(null);
@@ -224,7 +228,9 @@ export function Home({
       const past = last?.parcels.find((p) => p.id === id);
       const found = past ?? coming.find((p) => p.id === id);
       if (!found) return null;
+      justPicked.current = true;
       setPicked(id);
+      setLead(id);
       setSaleDay((day) => (past ? LAST_SALE : day === ALL_SALES ? day : found.saleDate));
       setRegion((r) => (r === null || r === regionOf(found) ? r : null));
       setMenuOpen(false);
@@ -242,6 +248,29 @@ export function Home({
     },
     [pick],
   );
+  const letGo = useCallback(() => {
+    setPicked(null);
+    setReading(false);
+    setMarked(null);
+  }, []);
+  useEffect(() => {
+    if (!shown) return;
+    // After the page's own answer to the press: a parcel picked is let go by a press anywhere else.
+    const onPress = (event: MouseEvent) => {
+      const kept = justPicked.current;
+      justPicked.current = false;
+      // The map says itself when nothing was under a press: here a drag cannot be told from one.
+      const { target } = event;
+      const own = '.home-sale-map, .home-notice, .home-picked';
+      if (kept || !(target instanceof Element) || target.closest(own)) return;
+      setPicked(null);
+      setReading(false);
+    };
+    window.addEventListener('click', onPress);
+    return () => {
+      window.removeEventListener('click', onPress);
+    };
+  }, [shown]);
   const pickOnMap = useCallback((id: string) => void openParcel(id), [openParcel]);
   /** Chosen in a list: the map goes to it. */
   const goToParcel = (found: SaleParcel | null) => {
@@ -254,6 +283,14 @@ export function Home({
   };
   const openAndShow = (id: string) => {
     goToParcel(openParcel(id));
+  };
+  /** Chosen in the table itself: its row stays where it is, unless the table is about to shrink. */
+  const fromTable = (id: string, found: SaleParcel | null) => {
+    setLead(whole === 'table' || (parcel?.id === id && lead === id) ? id : null);
+    goToParcel(found);
+  };
+  const openFromTable = (id: string) => {
+    fromTable(id, openParcel(id));
   };
   const goTo = (view: View) => {
     setZoomTo(null);
@@ -428,6 +465,7 @@ export function Home({
               marked={onMap?.find((c) => c.id === marked) ?? null}
               onMark={mark}
               onPick={pickOnMap}
+              onNothing={letGo}
             />
             {reading && parcel ? (
               <ParcelFacts
@@ -468,7 +506,8 @@ export function Home({
             sale={held}
             list={list}
             picked={parcel?.id ?? null}
-            onOpen={openAndShow}
+            lead={parcel ? lead : null}
+            onOpen={openFromTable}
             whole={whole === 'table'}
             onWhole={(all) => {
               fill(all ? 'table' : null);
@@ -483,12 +522,13 @@ export function Home({
             regions={regions}
             region={region}
             picked={parcel?.id ?? null}
+            lead={parcel ? lead : null}
             onRegion={chooseRegion}
             onRetry={retryNear}
-            onOpen={openAndShow}
+            onOpen={openFromTable}
             onShow={(id) => {
               setReading(false);
-              goToParcel(pick(id));
+              fromTable(id, pick(id));
             }}
             onNotBuilt={setNote}
             whole={whole === 'table'}

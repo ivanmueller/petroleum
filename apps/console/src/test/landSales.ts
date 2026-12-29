@@ -124,10 +124,42 @@ export const madeUpActivity = (extra: Partial<Activity> = {}): Activity => {
   const at: [number, number] = [x + 0.05, y + 0.05];
   return {
     licences: [
-      { licenceNumber: 'X1', company: 'Sample Energy', day: '2027-01-02', at, zone: 'DEMO FM' },
-      { licenceNumber: 'X1', company: 'Sample Energy', day: '2027-01-01', at, zone: 'DEMO FM' },
-      { licenceNumber: 'X2', company: 'Northfield Demo', day: '2026-12-10', at, zone: '' },
-      { licenceNumber: 'X3', company: 'Far Demo', day: '2027-01-02', at: [-110, 50], zone: '' },
+      {
+        licenceNumber: 'X1',
+        company: 'Sample Energy',
+        day: '2027-01-02',
+        at,
+        zone: 'DEMO FM',
+        drilling: 'HORIZONTAL',
+        substance: 'GAS',
+      },
+      {
+        licenceNumber: 'X1',
+        company: 'Sample Energy',
+        day: '2027-01-01',
+        at,
+        zone: 'DEMO FM',
+        drilling: 'HORIZONTAL',
+        substance: 'GAS',
+      },
+      {
+        licenceNumber: 'X2',
+        company: 'Northfield Demo',
+        day: '2026-12-10',
+        at,
+        zone: '',
+        drilling: 'HORIZONTAL',
+        substance: 'GAS',
+      },
+      {
+        licenceNumber: 'X3',
+        company: 'Far Demo',
+        day: '2027-01-02',
+        at: [-110, 50],
+        zone: '',
+        drilling: 'HORIZONTAL',
+        substance: 'GAS',
+      },
     ],
     rigs: [
       {
@@ -137,6 +169,8 @@ export const madeUpActivity = (extra: Partial<Activity> = {}): Activity => {
         at,
         rigNumber: '900',
         contractor: 'Placeholder Drilling',
+        activity: 'Drill to LD',
+        zone: 'DEMO FM',
       },
     ],
     latest: '2027-01-03',

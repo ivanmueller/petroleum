@@ -15,7 +15,7 @@ import {
 } from './nearby';
 import { Info } from './Info';
 import { areaText, zoneText } from './names';
-import { Rising, TOP } from './Rising';
+import { Rising, TOP, rowsShown } from './Rising';
 import { CutWarning, Waiting } from './sections';
 
 const GATHERED = ['oil', 'gas', 'bitumen'] as const;
@@ -209,6 +209,7 @@ export function Rankings({
   regions,
   region,
   picked,
+  lead,
   onRegion,
   onRetry,
   onOpen,
@@ -225,6 +226,8 @@ export function Rankings({
   regions: readonly Region[];
   region: Region | null;
   picked: string | null;
+  /** The parcel that leads the rows: picked on the map, or outside the table. */
+  lead: string | null;
   onRegion: (region: Region | null) => void;
   onRetry: () => void;
   /** Opens a parcel's notice, and the map at it. */
@@ -257,6 +260,11 @@ export function Rankings({
   // One no parcel in view has is left out, unless it is the one set.
   const near = GATHERED.filter(
     (k) => k === gathered || list.some((r) => (r.producing?.[k] ?? 0) > 0),
+  );
+  const shownRows = rowsShown(
+    found,
+    whole,
+    list.find((r) => r.parcel.id === lead),
   );
   const columns = COLUMNS.filter((c) => !off.includes(c.key));
 
@@ -377,7 +385,7 @@ export function Rankings({
                   </tr>
                 </thead>
                 <tbody>
-                  {(whole ? found : found.slice(0, TOP)).map((ranked) => {
+                  {shownRows.map((ranked) => {
                     const { id, contractNo } = ranked.parcel;
                     return (
                       <tr key={id} className={id === picked ? 'home-picked' : undefined}>
