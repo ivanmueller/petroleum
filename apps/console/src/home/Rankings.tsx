@@ -82,8 +82,7 @@ const COLUMNS: readonly Column[] = [
 ];
 
 const classOf = (c: Column) =>
-  [c.sort ? 'home-number' : '', c.phone ? '' : 'home-wide-only'].filter(Boolean).join(' ') ||
-  undefined;
+  [c.sort ? 'number' : '', c.phone ? '' : 'home-wide-only'].filter(Boolean).join(' ') || undefined;
 
 /** A column's heading that orders the table; pressed again, the other way round. */
 function SortHead({
@@ -154,7 +153,7 @@ function Filter({
       {set ? (
         <button
           type="button"
-          className="home-filter home-filter-set"
+          className="pill pill-set"
           aria-label={`Remove the filter ${name}: ${set.name}`}
           onClick={() => {
             choose(null);
@@ -166,7 +165,7 @@ function Filter({
         </button>
       ) : (
         <Dropdown
-          className="home-filter"
+          className="pill"
           label={`Filter by ${name.toLowerCase()}`}
           group={name}
           button={
@@ -283,7 +282,7 @@ export function Rankings({
             Points set the order. They are not a value or a forecast.
           </Info>
           {whole && <span className="quiet">{count(found.length, 'parcel')}</span>}
-          <span className="home-tag home-tag-review home-review">Under review</span>
+          <span className="tag tag-review home-review">Under review</span>
           {corner}
         </div>
         <div className="home-tools">
@@ -311,7 +310,7 @@ export function Rankings({
           </div>
           <button
             type="button"
-            className="home-button home-button-small home-wide-only"
+            className="button button-small home-wide-only"
             onClick={() => {
               onNotBuilt('Export is not built yet.');
             }}
@@ -321,9 +320,9 @@ export function Rankings({
           </button>
           <span className="home-wide-only">
             <Dropdown
-              className="home-button home-button-small"
+              className="button button-small"
               group="Columns"
-              list="home-list home-list-right"
+              list="menu menu-right"
               button={
                 <>
                   <Icon d={HOME_PATHS.settings} size={14} />
@@ -355,7 +354,7 @@ export function Rankings({
         ) : (
           <>
             {cut && <CutWarning />}
-            <div className="home-table">
+            <div className="data-table">
               <table>
                 <thead>
                   <tr>
@@ -388,7 +387,7 @@ export function Rankings({
                   {shownRows.map((ranked) => {
                     const { id, contractNo } = ranked.parcel;
                     return (
-                      <tr key={id} className={id === picked ? 'home-picked' : undefined}>
+                      <tr key={id} className={id === picked ? 'picked' : undefined}>
                         <td className="home-strong">
                           <span className="home-points">
                             <span>{ranked.points}</span>
@@ -415,11 +414,11 @@ export function Rankings({
                         ))}
                         <td className="home-actions">
                           <Dropdown
-                            className="home-dots"
+                            className="ib ib-small"
                             label={`Actions for ${contractNo}`}
                             title="Actions"
                             group={`Actions for ${contractNo}`}
-                            list="home-list home-list-right"
+                            list="menu menu-right"
                             button={<Icon d={HOME_PATHS.more} fill />}
                           >
                             {(close) => (

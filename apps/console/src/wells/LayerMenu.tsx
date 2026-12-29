@@ -23,8 +23,8 @@ const MENU_ITEMS: readonly [string, string | null][] = [
 ];
 
 const MENU_WIDTH = 204;
-/** The tallest menu: a layer's, with its three moves (F-491-2). */
-const MENU_HEIGHT = 9 * 32 + 8;
+/** The tallest menu: a layer's, with its three moves (F-491-2), and the line over Remove (F-551). */
+const MENU_HEIGHT = 9 * 32 + 32;
 
 /**
  * Where the menu opens, on the screen (it is fixed, so the column's scrolling box cannot cut it):
@@ -55,6 +55,8 @@ export interface MenuItem {
   name: string;
   act: () => void;
   quiet?: boolean;
+  /** It removes something: in red, under a line (F-551). */
+  danger?: boolean;
   keepFocus?: boolean;
   /** The menu stays open, its items as now given, the focus on the first (a confirmation, F-495-R2-02). */
   stay?: boolean;
@@ -82,7 +84,7 @@ export function PopMenu({
   opener,
   items,
   button,
-  className = 'ib hv',
+  className = 'ib ib-small hv',
   title,
   onClose,
 }: {
@@ -183,7 +185,7 @@ export function PopMenu({
           <div
             id={id}
             ref={menu}
-            className="layer-menu glass"
+            className="menu layer-menu glass"
             style={at ?? undefined}
             role="menu"
             aria-label={label}
@@ -195,7 +197,7 @@ export function PopMenu({
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
-                className={item.quiet ? 'quiet' : undefined}
+                className={item.danger ? 'menu-danger' : item.quiet ? 'quiet' : undefined}
                 onClick={() => {
                   if (item.stay) {
                     item.act();
@@ -268,6 +270,7 @@ export function LayerMenu({
       if (item === 'Remove' && remove) {
         list.push({
           name: 'Remove',
+          danger: true,
           stay: true,
           act: () => {
             setConfirming(true);

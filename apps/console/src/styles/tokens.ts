@@ -24,6 +24,8 @@ export const RAW = {
   grey600: '#5E5E5E',
   grey800: '#2A2A2A',
   grey950: '#111111',
+  /** The main button under the pointer (F-551). */
+  blue700: '#2A64C8',
   blue100: '#DCE9FC',
   blue50: '#EEF4FD',
   /** The home page's blue on its black menu, where data 2 falls short of AA (F-541). */
@@ -115,24 +117,25 @@ export const ROLES = {
   tint: RAW.grey100,
   line: RAW.grey200,
   lineStrong: RAW.grey300,
-  text: RAW.grey950,
+  text: RAW.grey800,
   textQuiet: RAW.grey600,
-  action: RAW.grey950,
+  /** The main button, and what is ticked or switched on (F-551): the blue of all that is clickable. */
+  action: RAW.data2,
+  actionHover: RAW.blue700,
   actionText: RAW.grey0,
-  selected: RAW.grey950,
+  selected: RAW.data2,
   /** A row picked in the layers column (F-502-1), and the rows under it, a paler blue. */
   selectedRow: RAW.blue100,
   selectedRowInner: RAW.blue50,
-  /**
-   * On the home page (F-541): what can be clicked, what is chosen, and the parcels in view on its
-   * map. One blue with one meaning there; the map workspace keeps black for the first two.
-   */
+  /** What can be clicked and what is chosen, on every page (F-541; the map too since F-551). */
   link: RAW.data2,
-  /** What the pointer is on, on the home page (F-541). */
+  /** What the pointer is on (F-541). */
   hover: RAW.grey25,
-  /** The home page's text, a step softer than the map workspace's (F-541). */
-  pageText: RAW.grey800,
-  focus: RAW.grey950,
+  /** What removes something, in a menu (F-551). */
+  danger: RAW.wellSuspended,
+  /** What shadows, pressed rows and dividers are made of. */
+  shade: RAW.grey950,
+  focus: RAW.data2,
   positive: RAW.green,
   avatar: RAW.grey800,
   glass: RAW.grey0,
@@ -223,11 +226,11 @@ export function shadeRgba(backdrop: 'light' | 'satellite', alpha: number): strin
 }
 
 /**
- * The Pipelines layer's one colour (F-456-10): the colour the board gives a newly added Pipelines
- * layer, the first data colour (the owner, 2026-12-05: off at start, in orange-red). The map's
- * line, the row's swatch and the legend's swatch read this one value.
+ * The Pipelines layer's one colour (F-456-10): grey since F-551, as on the parcel page, so that a
+ * colour on a line always says what it carries. The map's line, the row's swatch and the legend's
+ * swatch read this one value.
  */
-export const PIPELINE_COLOUR = DATA_COLOURS[0];
+export const PIPELINE_COLOUR = RAW.grey500;
 
 /**
  * Each kind of pipeline by what it carries (F-515): the map's line, the column's and the legend's
@@ -332,13 +335,14 @@ export const PARCEL_COLOURS = { shown: ROLES.link, other: RAW.grey500 } as const
 
 /**
  * What lies around a parcel, on its own page's map (F-550): the producing wells by what they produce,
- * the new licences' rings and the pipelines. The map and its key read these values.
+ * the new licences' rings and the pipelines. The map and its key read these values. Oil and gas have
+ * their pipelines' own colours, so green says "producing" only (F-551).
  */
 export const AROUND_COLOURS = {
-  oil: RAW.data3,
-  gas: RAW.data1,
+  oil: RAW.pipeCrude,
+  gas: RAW.pipeGas,
   other: RAW.grey500,
-  licence: RAW.blueText,
+  licence: RAW.grey600,
   pipeline: RAW.grey500,
 } as const;
 
@@ -460,7 +464,9 @@ export function cssProperties(): Record<string, string> {
     '--selected-row-inner': ROLES.selectedRowInner,
     '--link': ROLES.link,
     '--hover': ROLES.hover,
-    '--page-text': ROLES.pageText,
+    '--danger': ROLES.danger,
+    '--action-hover': ROLES.actionHover,
+    '--field-on-glass': rgba(ROLES.glass, 0.75),
     '--focus': ROLES.focus,
     '--positive': ROLES.positive,
     '--avatar': ROLES.avatar,
@@ -475,8 +481,8 @@ export function cssProperties(): Record<string, string> {
     '--chart-preliminary': `repeating-linear-gradient(135deg, ${ROLES.chartPreliminary} 0 3px, ${ROLES.chartPreliminaryAlt} 3px 6px)`,
     '--chart-bar': ROLES.chartBar,
     '--chart-preliminary-edge': ROLES.chartPreliminaryEdge,
-    '--pressed': rgba(ROLES.text, 0.08),
-    '--divider-on-glass': rgba(ROLES.text, 0.12),
+    '--pressed': rgba(ROLES.shade, 0.08),
+    '--divider-on-glass': rgba(ROLES.shade, 0.12),
     '--pressed-on-glass': rgba(ROLES.glass, GLASS_PRESSED_ALPHA),
     // The glass: a shine from the top left (and a fainter one at the bottom right) over its white.
     '--glass': `radial-gradient(120% 80% at 18% -10%, ${rgba(ROLES.glass, 0.55)}, ${rgba(ROLES.glass, 0)} 55%), radial-gradient(90% 60% at 100% 110%, ${rgba(ROLES.glass, 0.28)}, ${rgba(ROLES.glass, 0)} 60%), ${rgba(ROLES.glass, GLASS_ALPHA.light)}`,
@@ -490,17 +496,17 @@ export function cssProperties(): Record<string, string> {
       `inset 1.5px 1.5px 0 ${rgba(ROLES.glass, 0.95)}`,
       `inset -1px -1px 0 ${rgba(ROLES.glass, 0.45)}`,
       `inset 0 0 22px ${rgba(ROLES.glass, 0.45)}`,
-      `inset 0 -10px 18px -12px ${rgba(ROLES.text, 0.1)}`,
-      `0 0 0 0.5px ${rgba(ROLES.text, 0.1)}`,
-      `0 4px 10px -4px ${rgba(ROLES.text, 0.14)}`,
-      `0 24px 48px -20px ${rgba(ROLES.text, 0.3)}`,
+      `inset 0 -10px 18px -12px ${rgba(ROLES.shade, 0.1)}`,
+      `0 0 0 0.5px ${rgba(ROLES.shade, 0.1)}`,
+      `0 4px 10px -4px ${rgba(ROLES.shade, 0.14)}`,
+      `0 24px 48px -20px ${rgba(ROLES.shade, 0.3)}`,
     ].join(', '),
     // A mask that keeps everything: only its alpha counts (the rim keeps its 1 px ring with it).
     '--mask-fill': `linear-gradient(${ROLES.text} 0 0)`,
     '--glass-rim': `linear-gradient(135deg, ${rgba(ROLES.glass, 1)} 0%, ${rgba(ROLES.glass, 0.15)} 35%, ${rgba(ROLES.glass, 0)} 55%, ${rgba(ROLES.glass, 0.2)} 75%, ${rgba(ROLES.glass, 0.85)} 100%)`,
-    '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.text, 0.22)}`,
-    '--scrim': rgba(ROLES.text, 0.24),
-    '--drawer-shadow': `0 16px 48px ${rgba(ROLES.text, 0.22)}, 0 0 0 1px ${rgba(ROLES.text, 0.06)}`,
+    '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.shade, 0.22)}`,
+    '--scrim': rgba(ROLES.shade, 0.24),
+    '--drawer-shadow': `0 16px 48px ${rgba(ROLES.shade, 0.22)}, 0 0 0 1px ${rgba(ROLES.shade, 0.06)}`,
     '--shade-low': shadeRgba('light', SHADE_ALPHA.low),
     '--shade-high': shadeRgba('light', SHADE_ALPHA.high),
     '--shade-sat-low': shadeRgba('satellite', SHADE_ALPHA.low),
@@ -515,8 +521,8 @@ export function cssProperties(): Record<string, string> {
     '--around-pipeline': AROUND_COLOURS.pipeline,
     '--mark-quiet': RAW.grey400,
     '--bar': RAW.grey500,
-    '--control-shadow': `0 0 0 1px ${ROLES.line}, 0 1px 1.5px ${rgba(ROLES.text, 0.16)}`,
-    '--list-shadow': `0 0 0 1px ${ROLES.line}, 0 8px 24px ${rgba(ROLES.text, 0.14)}`,
+    '--control-shadow': `0 0 0 1px ${ROLES.line}, 0 1px 1.5px ${rgba(ROLES.shade, 0.16)}`,
+    '--list-shadow': `0 0 0 1px ${ROLES.line}, 0 8px 24px ${rgba(ROLES.shade, 0.14)}`,
     '--grid-edge': GRID_SWATCH_EDGE,
     '--land-sale-fill': rgba(LAND_SALE_COLOUR, LAND_SALE_FILL_OPACITY),
     '--map-land': BASE_MAP_LIGHT.land,

@@ -330,7 +330,7 @@ export function Picker<K extends string>({
       </button>
       {open && (
         <div className="colour-by-list">
-          <label className="add-layer-search">
+          <label className="field">
             <svg
               width="13"
               height="13"

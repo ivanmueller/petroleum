@@ -70,7 +70,7 @@ export function ComingSoonPanel({
       </div>
       {picked.madeUp && (
         <div className="well-panel-tags">
-          <span className="chip">Made-up records</span>
+          <span className="tag">Made-up records</span>
         </div>
       )}
       <div className="well-panel-body">

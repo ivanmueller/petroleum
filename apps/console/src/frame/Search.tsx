@@ -138,7 +138,7 @@ export function Search({
   return (
     <form
       ref={box}
-      className="srch"
+      className="field srch"
       role="search"
       onSubmit={(e) => {
         e.preventDefault();

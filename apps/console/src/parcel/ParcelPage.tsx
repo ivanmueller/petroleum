@@ -76,7 +76,7 @@ function All({ all, onAll }: { all: boolean; onAll: (all: boolean) => void }) {
   return (
     <button
       type="button"
-      className="home-link"
+      className="link"
       aria-expanded={all}
       onClick={() => {
         onAll(!all);
@@ -165,7 +165,7 @@ function Wells({
       {failed > 0 && (
         <p className="home-warning" role="alert">
           The production of {count(failed, 'well')} could not be loaded.{' '}
-          <button type="button" className="home-link" onClick={onRetry}>
+          <button type="button" className="link" onClick={onRetry}>
             Try again
           </button>
         </p>
@@ -176,7 +176,7 @@ function Wells({
         </p>
       ) : (
         <>
-          <div className="home-table parcel-table">
+          <div className="data-table parcel-table">
             <table>
               <thead>
                 <tr>
@@ -188,17 +188,17 @@ function Wells({
                     Type
                   </th>
                   <th scope="col">Zone</th>
-                  <th scope="col" className="home-number" data-column="started">
+                  <th scope="col" className="number" data-column="started">
                     Started
                   </th>
-                  <th scope="col" className="home-number" data-column="rate">
+                  <th scope="col" className="number" data-column="rate">
                     Latest rate
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((w) => (
-                  <tr key={w.uwi} className={w.uwi === picked ? 'home-picked' : undefined}>
+                  <tr key={w.uwi} className={w.uwi === picked ? 'picked' : undefined}>
                     <th scope="row">
                       <button
                         type="button"
@@ -218,8 +218,8 @@ function Wells({
                       {w.type === null ? 'Other' : TYPE_NAMES[w.type]}
                     </td>
                     <td title={w.zone ?? undefined}>{w.zone ?? '– not given'}</td>
-                    <td className="home-number">{started(w)}</td>
-                    <td className="home-number home-strong">{rate(w)}</td>
+                    <td className="number">{started(w)}</td>
+                    <td className="number home-strong">{rate(w)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -265,7 +265,7 @@ function Sold({
           {sold.length === 0 ? (
             <p className="home-empty">No parcel sold {NEARBY} in the sales loaded.</p>
           ) : (
-            <div className="home-table parcel-table">
+            <div className="data-table parcel-table">
               <table>
                 <thead>
                   <tr>
@@ -276,13 +276,13 @@ function Sold({
                     <th scope="col" data-column="buyer">
                       Buyer
                     </th>
-                    <th scope="col" className="home-number">
+                    <th scope="col" className="number">
                       Hectares
                     </th>
-                    <th scope="col" className="home-number">
+                    <th scope="col" className="number">
                       C$/ha
                     </th>
-                    <th scope="col" className="home-number" data-column="away">
+                    <th scope="col" className="number" data-column="away">
                       Away
                     </th>
                   </tr>
@@ -295,15 +295,15 @@ function Sold({
                       <td title={p.buyers ?? undefined}>
                         {p.buyers === null ? '– not given' : companyName(p.buyers)}
                       </td>
-                      <td className="home-number">
+                      <td className="number">
                         {p.hectares === null ? '– not given' : hectares(p.hectares)}
                       </td>
-                      <td className="home-number home-strong">
+                      <td className="number home-strong">
                         {p.dollarsPerHectare === null
                           ? '– not given'
                           : dollars(Number(p.dollarsPerHectare))}
                       </td>
-                      <td className="home-number">{km.toFixed(1)} km</td>
+                      <td className="number">{km.toFixed(1)} km</td>
                     </tr>
                   ))}
                 </tbody>
@@ -390,7 +390,7 @@ function Shares({ wells }: { wells: readonly NearWell[] }) {
   return (
     <section aria-label="Who and what is nearby">
       <Head title="Who and what is nearby" />
-      <div className="parcel-switch parcel-switch-wide" role="group" aria-label="Count wells by">
+      <div className="switcher switcher-wide" role="group" aria-label="Count wells by">
         {SHARES.map((s) => (
           <button
             key={s.name}
@@ -486,7 +486,7 @@ export function ParcelPage({
   return (
     <article className="parcel" aria-label={`Parcel ${parcel.contractNo}`}>
       <nav className="parcel-crumb" aria-label="Breadcrumb">
-        <a className="home-link" href="#home">
+        <a className="link" href="#home">
           {parcel.status === null ? 'Rankings' : 'Results'}
         </a>
         <Icon d="M6 3.5 10.5 8 6 12.5" size={12} />
@@ -497,7 +497,7 @@ export function ParcelPage({
           <div className="parcel-top">
             <div className="parcel-name">
               <h1 className="home-title">Parcel {parcel.contractNo}</h1>
-              <span className={`home-tag${parcel.status === null || sold ? ' parcel-good' : ''}`}>
+              <span className={`tag${parcel.status === null || sold ? ' tag-good' : ''}`}>
                 {parcel.status === null
                   ? parcel.saleDate >= today
                     ? 'On offer'
@@ -551,7 +551,7 @@ export function ParcelPage({
                 </span>
                 <button
                   type="button"
-                  className="home-link"
+                  className="link"
                   aria-expanded={wording}
                   onClick={() => {
                     setWording(!wording);
@@ -585,11 +585,11 @@ export function ParcelPage({
               )}
               <Property name="Resources">
                 {notice !== null && (
-                  <a className="home-link" href={notice} target="_blank" rel="noreferrer">
+                  <a className="link" href={notice} target="_blank" rel="noreferrer">
                     Sale notice (PDF)
                   </a>
                 )}
-                <a className="home-link" href="#map">
+                <a className="link" href="#map">
                   Open the map
                 </a>
               </Property>
@@ -631,7 +631,7 @@ export function ParcelPage({
       </div>
       <p className="parcel-dates">
         {dates.map((d) => `${d}. `).join('')}
-        <span className="home-tag home-tag-review">Under review</span>
+        <span className="tag tag-review">Under review</span>
       </p>
     </article>
   );

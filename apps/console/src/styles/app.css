@@ -1,101 +1,7 @@
-/* The console's style sheet (F-456-4), from the frozen board
+/* The map workspace: what is its own; the parts it shares with the other pages are in parts.css
+   (F-551). From the frozen board (F-456-4)
    docs/design/console/map-workspace-1796422605-a18d.dc.html. Colours come only from the tokens'
    custom properties (tokens.ts); sizes are "The palette"'s (docs/DESIGN_REFERENCES.md). */
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  background: var(--ground);
-  color: var(--text);
-  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
-  font-size: 13px;
-  line-height: 18px;
-}
-
-button,
-input,
-select {
-  font: inherit;
-  color: inherit;
-}
-
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-h1,
-p {
-  margin: 0;
-}
-
-.quiet {
-  color: var(--text-quiet);
-}
-
-/* Pieces. */
-
-.button {
-  height: 30px;
-  padding: 0 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  font-weight: 500;
-  white-space: nowrap;
-  text-decoration: none;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.button-main {
-  border: 0;
-  background: var(--action);
-  color: var(--action-text);
-}
-
-.ib {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.ib:hover,
-.nav:hover {
-  background: var(--tint);
-}
-
-.ib[aria-pressed='true'],
-.ib[aria-expanded='true'] {
-  background: var(--pressed);
-}
-
-.ib:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
 
 /*
  * The liquid glass (F-469; the owner, 2026-12-05): the map behind blurred, richer and brighter, a
@@ -132,7 +38,7 @@ p {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  padding: 1px;
+  padding: 2px;
   pointer-events: none;
   background: var(--glass-rim);
   -webkit-mask:
@@ -159,24 +65,14 @@ p {
   background: var(--glass-satellite);
 }
 
-.chip {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--tint);
-  color: var(--text-quiet);
-  white-space: nowrap;
-}
-
 .avatar {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--avatar);
   color: var(--action-text);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -207,7 +103,8 @@ p {
 }
 
 .gate-card h1 {
-  font-size: 15px;
+  font-size: 18px;
+  line-height: 22.5px;
   font-weight: 600;
 }
 
@@ -236,27 +133,8 @@ p {
   gap: 12px;
 }
 
-.menu-button {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text-quiet);
-  cursor: pointer;
-}
-
 .menu-button svg {
   fill: currentColor;
-}
-
-.menu-button:hover {
-  background: var(--tint);
 }
 
 .mark {
@@ -313,18 +191,13 @@ p {
 }
 
 .drawer-head {
-  height: 56px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 0 8px 0 16px;
   flex-shrink: 0;
-}
-
-.drawer-close {
-  width: 32px;
-  height: 32px;
 }
 
 .drawer-pages {
@@ -337,13 +210,13 @@ p {
 
 .nav {
   width: 100%;
-  height: 40px;
+  height: 28px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 11px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text);
   text-decoration: none;
@@ -354,6 +227,7 @@ p {
 
 .nav svg {
   flex-shrink: 0;
+  color: var(--text-quiet);
 }
 
 .nav:hover {
@@ -363,6 +237,10 @@ p {
 .nav-current {
   background: var(--tint);
   font-weight: 600;
+}
+
+.nav-current svg {
+  color: var(--link);
 }
 
 .account {
@@ -378,16 +256,6 @@ p {
   align-items: flex-start;
   gap: 8px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  box-shadow: var(--menu-shadow);
-}
-
-.account-top .avatar {
-  width: 28px;
-  height: 28px;
-  font-size: 11px;
 }
 
 .account-top .account-menu {
@@ -432,8 +300,8 @@ p {
 
 .wt-mark {
   position: absolute;
-  left: 14px;
-  right: 14px;
+  left: 12px;
+  right: 12px;
   bottom: 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
@@ -441,30 +309,31 @@ p {
 }
 
 .wt-tab {
-  height: 30px;
+  height: 32px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   font-weight: 600;
   min-width: 0;
 }
 
-/* A tab not in force, as the board: lighter weight, the quiet text colour. */
-.wt[data-active='false'] .wt-tab {
-  font-weight: 500;
+/* The open tab in blue over its line, the others in the quiet text colour (F-551). */
+.wt-tab:hover,
+.wt[data-active='true'] .wt-tab {
+  color: var(--link);
+}
+
+.wt[data-active='false'] .wt-tab:not(:hover) {
   color: var(--text-quiet);
 }
 
-/* A tab's close button, as the board: 20 by 20, corners of 4; shown on the tab in force, on hover
+/* A tab's close button: shown on the tab in force, on hover
    and whenever the focus is in its tab, so a keyboard always sees it. */
 .wt-x {
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
   color: var(--text-quiet);
   opacity: 0;
   /* Not to be pressed while it cannot be seen (F-456-14-R1-02); the keyboard still reaches it. */
@@ -525,41 +394,20 @@ p {
 
 .addtab {
   align-self: center;
-  margin-left: 6px;
+  margin-left: 8px;
 }
 
 .srch {
+  position: relative;
   align-self: center;
   width: 320px;
   min-width: 160px;
-  height: 30px;
   flex-shrink: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px 0 10px;
-  border-radius: 6px;
-  background: var(--tint);
-  color: var(--text-quiet);
-  position: relative;
-}
-
-.srch input {
-  flex: 1 1 auto;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  outline-offset: 4px;
-}
-
-.srch input::placeholder {
-  color: var(--text-quiet);
 }
 
 .kbd {
-  font-size: 11px;
-  padding: 0 5px;
+  font-size: 12px;
+  padding: 0 4px;
   border-radius: 4px;
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
@@ -568,14 +416,14 @@ p {
    height and scrolled inside (F-456-9-D1-03). */
 .search-list {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 4px);
   left: 0;
   z-index: 35;
   width: max(100%, 320px);
   max-height: calc(100vh - 64px);
   overflow: auto;
-  padding: 4px;
-  border-radius: 10px;
+  padding: 8px 0;
+  border-radius: 4px;
   color: var(--text);
 }
 
@@ -587,7 +435,7 @@ p {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px 4px;
+  padding: 8px 8px 4px;
   font-size: 12px;
   font-weight: 600;
 }
@@ -605,8 +453,8 @@ p {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 10px;
-  border-radius: 6px;
+  padding: 8px 8px;
+  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -629,7 +477,7 @@ p {
 .search-empty,
 .search-date {
   margin: 0;
-  padding: 6px 10px;
+  padding: 8px 8px;
 }
 
 .topbar-end {
@@ -716,7 +564,7 @@ p {
 .map-settings {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 200px;
   padding: 8px;
   border-radius: 12px;
@@ -738,19 +586,19 @@ p {
   display: grid;
   grid-template-columns: 18px 1fr auto;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 8px;
   min-height: 44px;
-  padding: 0 6px;
+  padding: 0 8px;
 }
 
 .map-setting-row .layer-text > :first-child {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .map-setting > p {
   margin: 0;
-  padding: 0 6px 4px;
+  padding: 0 8px 4px;
 }
 
 .map-type {
@@ -760,11 +608,11 @@ p {
   gap: 4px;
   padding: 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 4px;
   background: transparent;
   cursor: pointer;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .map-type[aria-pressed='true'] {
@@ -774,7 +622,7 @@ p {
 .thumb {
   width: 64px;
   height: 44px;
-  border-radius: 6px;
+  border-radius: 4px;
   box-shadow: 0 0 0 1px var(--divider-on-glass);
 }
 
@@ -805,15 +653,15 @@ p {
    the map's corner buttons, the legend's and, with the column hidden, Show the layers (F-491). The
    class pair outranks Mapbox's own style sheet, loaded after this one. */
 .stage .mapboxgl-ctrl-bottom-left {
-  left: calc(var(--edge) + 44px);
+  left: calc(var(--edge) + 48px);
 }
 
 .work:not(.has-column) .stage .mapboxgl-ctrl-bottom-left {
-  left: calc(var(--edge) + 88px);
+  left: calc(var(--edge) + 96px);
 }
 
 .mapboxgl-ctrl-bottom-left .mapboxgl-ctrl {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -917,7 +765,7 @@ p {
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--line-strong);
-  border-radius: 0 10px 10px 0;
+  border-radius: 0 12px 12px 0;
   background: var(--glass-column);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
@@ -963,38 +811,8 @@ p {
 .add-layer-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 4px 16px 8px;
-}
-
-.add-layer-search {
-  height: 32px;
-  display: flex;
-  align-items: center;
   gap: 8px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--text-quiet);
-}
-
-.add-layer-search:focus-within {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.add-layer-search input {
-  flex: 1 1 auto;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  outline: none;
-}
-
-.add-layer-search input::-webkit-search-cancel-button {
-  appearance: none;
+  padding: 4px 16px 8px;
 }
 
 .add-layer-list {
@@ -1035,7 +853,7 @@ p {
 
 .add-row-name {
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
 }
 
 .add-row-label,
@@ -1046,7 +864,7 @@ p {
 }
 
 .add-row-label {
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .add-row.not-built .add-row-label {
@@ -1070,7 +888,7 @@ p {
 .add-row-acts {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   white-space: nowrap;
 }
 
@@ -1096,17 +914,17 @@ p {
 }
 
 .add-button {
-  height: 26px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  box-shadow: var(--control-shadow);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1129,7 +947,7 @@ p {
 
 .filter-group {
   margin: 0;
-  padding: 4px 16px 6px;
+  padding: 4px 16px 8px;
   font-size: 13px;
   font-weight: 600;
   border-bottom: 1px solid var(--divider-on-glass);
@@ -1168,16 +986,16 @@ p {
 .dates {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
 .dates input {
   height: 30px;
   min-width: 0;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--panel);
   color: var(--text);
 }
@@ -1218,7 +1036,7 @@ p {
   min-height: 30px;
   display: flex;
   gap: 8px;
-  margin: 0 -6px;
+  margin: 0 -8px;
 }
 
 .column-empty {
@@ -1226,7 +1044,7 @@ p {
 }
 
 .column-head {
-  height: 48px;
+  height: 44px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1237,7 +1055,7 @@ p {
 
 .column-head h2 {
   flex: 1 1 auto;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1253,14 +1071,11 @@ p {
   display: flex;
   align-items: center;
   /* Its button sits 12 px above the bottom, in line with the legend's button on the map (F-493). */
-  padding: 8px 12px 12px;
+  padding: 8px 12px 16px;
 }
 
-/* The same size as the map's corner buttons (F-493). */
+/* The column's hide button. */
 .side-toggle {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
   color: var(--text);
 }
 
@@ -1274,6 +1089,10 @@ p {
   background: transparent;
 }
 
+.side-toggle[aria-expanded] {
+  color: var(--text);
+}
+
 .layer-row .eye:hover,
 .side-toggle:hover {
   background: var(--tint);
@@ -1283,8 +1102,8 @@ p {
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;
-  min-height: 44px;
-  padding-right: 6px;
+  min-height: 32px;
+  padding-right: 4px;
 }
 
 /* Each row of the column in its slot, the handle at its left (F-491-2, F-495; the board "Layer
@@ -1292,7 +1111,7 @@ p {
 .layer-slot {
   position: relative;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr);
   align-items: center;
 }
 
@@ -1307,7 +1126,7 @@ p {
 }
 
 .layer-slot.in-group {
-  padding-left: 20px;
+  padding-left: 24px;
 }
 
 .layer-slot .layer-name {
@@ -1320,9 +1139,8 @@ p {
 }
 
 .grip {
-  width: 20px;
-  height: 28px;
-  margin-left: 2px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -1396,13 +1214,13 @@ p {
 .group-fold {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: 24px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 6px;
+  padding: 2px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   cursor: pointer;
   text-align: left;
@@ -1438,12 +1256,10 @@ p {
 /* The group's name being typed: underlined, as the board. */
 .group-name-input {
   width: 100%;
-  box-sizing: border-box;
-  height: 34px;
-  margin: 1px 0;
-  padding: 0 6px;
+  height: 28px;
+  padding: 0 4px;
   border: 0;
-  border-bottom: 2px solid var(--text);
+  border-bottom: 2px solid var(--link);
   border-radius: 4px 4px 0 0;
   background: var(--pressed-on-glass);
   font-weight: 600;
@@ -1452,18 +1268,18 @@ p {
 /* The place under an unfolded last group, shown while something is dragged (F-495-R2-04). */
 .column-end {
   position: relative;
-  padding: 10px 16px 12px 46px;
+  padding: 8px 16px 12px 48px;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   color: var(--text-quiet);
   border-top: 1px solid var(--divider-on-glass);
 }
 
 .group-empty {
   position: relative;
-  padding: 10px 16px 12px 46px;
+  padding: 8px 16px 12px 48px;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   color: var(--text-quiet);
 }
 
@@ -1471,8 +1287,8 @@ p {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 4px 8px 16px;
+  gap: 8px;
+  padding: 4px 4px 4px 16px;
 }
 
 /* A layer's icon, in a box of one width so the names line up (F-503). */
@@ -1532,8 +1348,6 @@ p {
 }
 
 .tree-fold {
-  width: 20px;
-  height: 24px;
   color: var(--text-quiet);
 }
 
@@ -1568,12 +1382,12 @@ p {
   display: grid;
   align-items: center;
   min-height: 32px;
-  padding-right: 6px;
+  padding-right: 8px;
 }
 
 .tree-filter {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
-  padding-left: 30px;
+  padding-left: 32px;
 }
 
 .tree-filter.off .tree-title {
@@ -1587,11 +1401,11 @@ p {
 
 .tree-part {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  padding-left: 30px;
+  padding-left: 32px;
 }
 
 .tree-part.sub {
-  padding-left: 50px;
+  padding-left: 48px;
 }
 
 .tree-part .tree-title {
@@ -1604,18 +1418,18 @@ p {
 
 /* The symbols' switches in the column: under Surface holes, a little tighter (the board). */
 .symbol-rows.in-tree {
-  margin: 0 6px 4px 0;
-  padding-left: 54px;
+  margin: 0 8px 4px 0;
+  padding-left: 48px;
 }
 
 .symbol-rows.in-tree.kinds {
-  padding-left: 30px;
+  padding-left: 32px;
 }
 
 /* What the pipelines carry, under the Pipelines row (F-515). */
 .parts-tree .tree-caption {
   display: block;
-  padding: 2px 0 2px 30px;
+  padding: 2px 0 2px 32px;
 }
 
 .symbol-rows.in-tree .symbol-row {
@@ -1629,20 +1443,20 @@ p {
 
 .tree-choice {
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px;
-  padding-left: 54px;
+  gap: 8px;
+  padding-left: 48px;
 }
 
 .tree-add,
 .tree-more {
-  padding-left: 50px;
+  padding-left: 48px;
 }
 
 .tree-note {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 2px 6px 6px 54px;
+  padding: 2px 8px 8px 48px;
 }
 
 /* A row's name picks the row (F-502-1): a plain button, no box of its own. */
@@ -1661,7 +1475,7 @@ p {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 4px;
+  padding: 8px 4px;
 }
 
 .tree-title {
@@ -1689,11 +1503,11 @@ p {
 .tree-more-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 28px;
   padding: 0 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-quiet);
   font: inherit;
@@ -1764,7 +1578,7 @@ p {
   position: absolute;
   left: var(--edge);
   top: 12px;
-  width: 284px;
+  width: 240px;
   max-height: calc(100% - 72px);
   overflow: auto;
   border-radius: 12px;
@@ -1779,7 +1593,7 @@ p {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px 0 16px;
+  padding: 0 8px 0 16px;
   border-bottom: 1px solid var(--divider-on-glass);
 }
 
@@ -1800,22 +1614,20 @@ p {
 }
 
 .corner-button {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   color: var(--text);
   cursor: pointer;
 }
 
 .corner-button[aria-expanded='true'] {
-  box-shadow:
-    inset 0 0 0 1.5px var(--text),
-    var(--glass-edge);
+  color: var(--link);
 }
 
 .tip-box {
@@ -1828,12 +1640,12 @@ p {
   /* Above its button, so it never covers the base map's credit beside the corner (F-491). */
   left: 0;
   bottom: calc(100% + 8px);
-  padding: 3px 8px;
-  border-radius: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
   background: var(--avatar);
   color: var(--action-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -1846,27 +1658,7 @@ p {
 }
 
 .panel-tabs {
-  display: flex;
-  gap: 16px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--divider-on-glass);
-  flex-shrink: 0;
-}
-
-.panel-tabs [role='tab'] {
-  height: 40px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  font-weight: 500;
-  color: var(--text-quiet);
-}
-
-.panel-tabs [role='tab'][aria-selected='true'] {
-  font-weight: 600;
-  color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--text);
+  margin: 0 16px;
 }
 
 .panel-body {
@@ -1878,10 +1670,6 @@ p {
 
 .panel-body p {
   margin: 0;
-}
-
-.small {
-  font-size: 12px;
 }
 
 .num {
@@ -1896,7 +1684,7 @@ p {
 
 .legend-group h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1907,7 +1695,7 @@ p {
 }
 
 .legend-rows li {
-  height: 30px;
+  height: 28px;
   display: grid;
   grid-template-columns: 18px 1fr auto;
   align-items: center;
@@ -1922,22 +1710,22 @@ p {
 }
 
 .symbol-row {
-  height: 30px;
+  height: 28px;
   width: 100%;
   display: grid;
   grid-template-columns: 16px 18px 1fr auto;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 8px;
   padding: 0 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   cursor: pointer;
   text-align: left;
 }
 
 .symbol-row.symbol-all {
-  height: 32px;
+  height: 28px;
   grid-template-columns: 16px 1fr auto;
   font-weight: 600;
 }
@@ -1995,29 +1783,20 @@ p {
 }
 
 .figure {
-  font-size: 24px;
-  line-height: 30px;
+  font-size: 18px;
+  line-height: 22.5px;
   font-weight: 600;
 }
 
 .figure-unit {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .prelim-line {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.tag-preliminary {
-  font-size: 11px;
-  font-weight: 500;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--preliminary-tint);
-  color: var(--preliminary-text);
 }
 
 .operators {
@@ -2036,7 +1815,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 5px 0;
+  padding: 4px 0;
 }
 
 .operator-line {
@@ -2048,15 +1827,6 @@ p {
   height: 2px;
   border-radius: 1px;
   background: var(--text);
-}
-
-.link {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .layer-swatch {
@@ -2093,31 +1863,8 @@ p {
      (F-495-D1-03). */
   max-height: calc(100vh - 16px);
   overflow-y: auto;
-  padding: 4px;
-  border-radius: 10px;
   display: flex;
   flex-direction: column;
-}
-
-.layer-menu [role='menuitem'] {
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.layer-menu [role='menuitem'].quiet {
-  color: var(--text-quiet);
-}
-
-.layer-menu [role='menuitem']:hover,
-.layer-menu [role='menuitem']:focus-visible {
-  background: var(--pressed-on-glass);
 }
 
 .edit-layer {
@@ -2163,7 +1910,8 @@ p {
 
 .fly-title h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 18px;
+  line-height: 22.5px;
   font-weight: 600;
 }
 
@@ -2178,83 +1926,16 @@ p {
   margin: 0;
 }
 
-.fly-rows {
-  display: flex;
-  flex-direction: column;
-  margin: 0 -8px;
-}
-
-.fly-row {
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  column-gap: 8px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-quiet);
-  cursor: pointer;
-  text-align: left;
-}
-
-.fly-row-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.fly-row-value {
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fly-add,
 .fly-text-button,
 .fly-remove {
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text);
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.fly-add {
-  height: 34px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-}
-
-.fly-field {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  text-align: left;
-}
-
-.fly-field-name {
-  font-weight: 500;
-}
-
-.fly-pad {
-  padding: 8px;
-}
-
-.fly-row:hover,
-.fly-add:hover,
-.fly-field:hover,
 .fly-text-button:hover,
 .fly-remove:hover,
 .tick:hover {
@@ -2266,10 +1947,6 @@ p {
  * hover keeps a hairline round the row, so it still shows there (F-469-R1-02).
  */
 .search-option:hover,
-.layer-menu [role='menuitem']:hover,
-.fly-row:hover,
-.fly-add:hover,
-.fly-field:hover,
 .fly-text-button:hover,
 .fly-remove:hover,
 .tick:hover {
@@ -2312,13 +1989,13 @@ p {
 }
 
 .tick {
-  min-height: 34px;
+  min-height: 32px;
   display: grid;
   grid-template-columns: 18px 18px 1fr auto;
   align-items: center;
   column-gap: 8px;
-  padding: 0 6px;
-  border-radius: 6px;
+  padding: 0 8px;
+  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -2365,63 +2042,20 @@ p {
 }
 
 .table-layer {
-  height: 30px;
-  padding: 0 6px;
+  height: 32px;
+  padding: 0 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
-  font-size: 15px;
   font-weight: 600;
   color: var(--text);
   cursor: pointer;
 }
 
-.segmented {
-  display: flex;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--tint);
-}
-
-.segmented button {
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-quiet);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.segmented button[aria-pressed='true'] {
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 0 0 1px var(--line);
-}
-
-.segmented button:disabled {
-  cursor: not-allowed;
-}
-
-.table-search {
-  width: 220px;
-  min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-}
-
 .table-date,
 .table-note {
   margin: 0;
-  padding: 0 12px 6px;
+  padding: 0 12px 8px;
 }
 
 .table-scroll {
@@ -2431,31 +2065,16 @@ p {
 }
 
 .wells-table table {
-  width: 100%;
   min-width: 880px;
-  border-collapse: collapse;
-  font-size: 13px;
+  border-top: 0;
 }
 
 .wells-table th {
-  height: 34px;
-  padding: 0 12px;
   position: sticky;
   top: 0;
+  z-index: 1;
   background: var(--panel);
-  box-shadow: inset 0 -1px 0 var(--line-strong);
-  color: var(--text-quiet);
-  font-size: 12px;
-  font-weight: 500;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.wells-table td {
-  height: 34px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--line);
-  white-space: nowrap;
+  box-shadow: inset 0 1px 0 var(--line-strong);
 }
 
 .wells-table th:first-child,
@@ -2468,35 +2087,9 @@ p {
   padding-right: 16px;
 }
 
-.wells-table .end {
-  text-align: right;
-}
-
-.wells-table tbody tr:hover {
-  background: var(--ground);
-}
-
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-}
-
-.status-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
 }
 
 .table-message {
@@ -2508,7 +2101,7 @@ p {
   position: absolute;
   width: 1px;
   height: 1px;
-  margin: -1px;
+  margin: -2px;
   padding: 0;
   overflow: hidden;
   clip: rect(0 0 0 0);
@@ -2588,7 +2181,7 @@ p {
     height: auto;
     flex-wrap: wrap;
     row-gap: 4px;
-    padding: 6px 8px 6px 12px;
+    padding: 8px 8px 8px 12px;
   }
 
   .table-head-end {
@@ -2644,7 +2237,8 @@ p {
 
 .well-panel-title h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 18px;
+  line-height: 22.5px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -2652,7 +2246,8 @@ p {
 .well-panel-tags {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   padding: 0 16px;
 }
 
@@ -2672,11 +2267,11 @@ p {
 }
 
 .well-facts > div {
-  min-height: 32px;
+  min-height: 24px;
   display: grid;
-  grid-template-columns: 112px 1fr;
+  grid-template-columns: 96px 1fr;
+  gap: 16px;
   align-items: center;
-  border-bottom: 1px solid var(--divider-on-glass);
 }
 
 .well-facts dt {
@@ -2696,14 +2291,14 @@ p {
 }
 
 .chart-title {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .oil-chart {
   height: 96px;
   display: flex;
   align-items: flex-end;
-  gap: 4px;
+  gap: 2px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -2716,7 +2311,7 @@ p {
 
 .oil-bar {
   width: 100%;
-  border-radius: 2px 2px 0 0;
+  border-radius: 1px 1px 0 0;
   background: var(--chart-bar);
 }
 
@@ -2737,44 +2332,8 @@ p {
   margin-top: auto;
 }
 
-.button:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
 /* Save once the workspace in force is saved, as the board: quiet, no frame, and at full strength
    (its text keeps the quiet text colour's contrast, so it is not dimmed as a disabled button). */
-.button-saved,
-.button-saved:disabled {
-  border: 0;
-  background: transparent;
-  color: var(--text-quiet);
-  opacity: 1;
-}
-
-/* The picked well's row in the table, as the board marks it. */
-.wells-table tbody tr[aria-current='true'] {
-  background: var(--line);
-}
-
-.wells-table tbody tr[aria-current='true'] td:first-child {
-  box-shadow: inset 3px 0 0 var(--selected);
-}
-
-.uwi-button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--line-strong);
-}
-
-.wells-table tbody tr[aria-current='true'] .uwi-button {
-  font-weight: 600;
-  text-decoration-color: var(--selected);
-}
 
 /* At phone width the well's panel takes the Layers place, which, with the layer's editor, is
    hidden (and out of the tab order) while it is open (F-456-8-D1-04). */
@@ -2866,29 +2425,6 @@ p {
   padding: 8px 0;
 }
 
-.seg {
-  display: flex;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--line);
-}
-
-.seg button {
-  flex: 1;
-  height: 30px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-quiet);
-  cursor: pointer;
-}
-
-.seg button[aria-pressed='true'] {
-  background: var(--panel);
-  color: var(--text);
-  font-weight: 500;
-}
-
 /* The switches of the layers' editors and of Map settings (kept from F-456-5; the layer rows use
    their eye since F-491). */
 .switch {
@@ -2896,7 +2432,7 @@ p {
   height: 30px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   cursor: pointer;
   display: flex;
@@ -2965,9 +2501,9 @@ p {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text);
   text-align: left;
@@ -3006,8 +2542,8 @@ p {
 .sec-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 2px 8px 16px 29px;
+  gap: 12px;
+  padding: 2px 8px 16px 32px;
 }
 
 /* A section whose switch is off: its words quieter, never faded below their contrast (the board
@@ -3020,7 +2556,7 @@ p {
 .sec-setting {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .sec-check {
@@ -3050,9 +2586,9 @@ p {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   color: var(--text);
@@ -3065,7 +2601,7 @@ p {
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
@@ -3084,7 +2620,7 @@ p {
   align-items: center;
   justify-content: space-between;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -3099,13 +2635,13 @@ p {
 
 .colour-by-none {
   margin: 0;
-  padding: 6px 8px;
+  padding: 8px 8px;
 }
 
 .swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   padding-top: 2px;
 }
 
@@ -3135,13 +2671,13 @@ p {
 .range-value {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .auto-check {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .sec-setting input[type='range'] {
@@ -3163,7 +2699,7 @@ p {
   width: 18px;
   height: 10px;
   justify-self: center;
-  border-radius: 5px;
+  border-radius: 4px;
   background: linear-gradient(90deg, var(--shade-low), var(--shade-high));
 }
 .sat .shade-swatch {
@@ -3200,7 +2736,7 @@ p {
   display: grid;
   grid-template-columns: 14px 1fr auto;
   align-items: center;
-  column-gap: 10px;
+  column-gap: 8px;
 }
 
 /* The zones and pools ticked under a formation that is on (F-475-5b). */
@@ -3232,15 +2768,15 @@ p {
 }
 
 .label-pill span {
-  height: 28px;
+  height: 26px;
   display: flex;
   align-items: center;
-  padding: 0 10px;
+  padding: 0 8px;
   border-radius: 999px;
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--line-strong);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .label-pill input:checked + span,
@@ -3275,9 +2811,9 @@ p {
   margin-left: auto;
   min-width: 0;
   max-width: 160px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--panel);
   color: var(--text);
 }
@@ -3299,4 +2835,16 @@ p {
 .edit-layer .symbol-rows.in-tree.kinds {
   margin: 0;
   padding-left: 0;
+}
+
+/* Under a finger: rows of 44 (F-551). */
+@media (hover: none) {
+  .layer-row {
+    min-height: 44px;
+  }
+
+  .legend-rows li,
+  .nav {
+    height: 44px;
+  }
 }

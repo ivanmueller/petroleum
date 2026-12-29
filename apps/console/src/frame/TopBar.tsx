@@ -68,7 +68,7 @@ export function TopBar({
         <button
           ref={menuButton}
           type="button"
-          className="menu-button"
+          className="ib menu-button"
           aria-label="Open the menu"
           title="Open the menu"
           aria-haspopup="dialog"
@@ -112,7 +112,7 @@ export function TopBar({
             </button>
             <button
               type="button"
-              className="ib wt-x"
+              className="ib ib-small wt-x"
               aria-label={`Close ${t.name}`}
               title={`Close ${t.name}`}
               onClick={() => {
@@ -139,7 +139,7 @@ export function TopBar({
       </div>
       {search}
       <div className="topbar-end">
-        <span className="chip">Made-up records</span>
+        <span className="tag">Made-up records</span>
         <button
           type="button"
           className={saved ? 'button button-saved' : 'button button-main'}

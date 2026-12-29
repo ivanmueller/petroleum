@@ -130,7 +130,7 @@ export function RateChart({
           <span className="parcel-note">{unit}, by month on production</span>
         </h2>
         {drawn.length > 1 && (
-          <div className="parcel-switch" role="group" aria-label="Product">
+          <div className="switcher" role="group" aria-label="Product">
             {drawn.map((d) => (
               <button
                 key={d.product}

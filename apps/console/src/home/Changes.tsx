@@ -100,7 +100,7 @@ export function Changes({
       ) : (
         <>
           {whole && (
-            <div className="home-tabs" role="group" aria-label="Kind of change">
+            <div className="line-tabs" role="group" aria-label="Kind of change">
               {[{ kind: null, name: 'All', lines: changes }, ...kindsOf(changes)].map((tab) => (
                 <button
                   key={tab.name}
@@ -150,7 +150,7 @@ export function Changes({
           {changes.length > 0 && !whole && (
             <button
               type="button"
-              className="home-link home-more"
+              className="link home-more"
               onClick={() => {
                 onWhole(true);
               }}

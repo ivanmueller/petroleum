@@ -140,7 +140,7 @@ export function SavedViews({
           label={`Actions for ${name}`}
           title="Actions"
           group={`Actions for ${name}`}
-          list="home-list home-list-right"
+          list="menu menu-right"
           button={<Icon d={HOME_PATHS.more} fill />}
         >
           {() => (
@@ -170,6 +170,7 @@ export function SavedViews({
               )}
               <button
                 type="button"
+                className="menu-danger"
                 onClick={() => {
                   change(removeView(saved, v));
                 }}
@@ -223,7 +224,7 @@ export function SavedViews({
               label={`Actions for the folder ${folder.name}`}
               title="Actions"
               group={`Actions for the folder ${folder.name}`}
-              list="home-list home-list-right"
+              list="menu menu-right"
               button={<Icon d={HOME_PATHS.more} fill />}
             >
               {(close) => (
@@ -239,6 +240,7 @@ export function SavedViews({
                   </button>
                   <button
                     type="button"
+                    className="menu-danger"
                     onClick={() => {
                       change(removeFolder(saved, folder.id));
                     }}

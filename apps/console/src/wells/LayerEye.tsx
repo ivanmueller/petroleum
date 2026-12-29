@@ -21,7 +21,7 @@ export function LayerEye({
   return (
     <button
       type="button"
-      className="ib hv eye"
+      className="ib ib-small hv eye"
       aria-label={label ?? `Show ${name}`}
       aria-pressed={on}
       title={

@@ -48,7 +48,7 @@ export function Rising({
       {more !== null && !whole && (
         <button
           type="button"
-          className="home-link home-more"
+          className="link home-more"
           onClick={() => {
             onWhole(true);
           }}

@@ -11,7 +11,7 @@ export function Dropdown({
   label,
   title,
   group,
-  list = 'home-list',
+  list = 'menu',
   button,
   children,
 }: {
