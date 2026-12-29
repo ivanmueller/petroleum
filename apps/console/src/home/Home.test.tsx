@@ -84,7 +84,8 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     ]);
     expect(rows()).toHaveLength(7);
     expect(rows()[0]).toBe('X0005');
-    expect(table().getByText('7 parcels')).toBeVisible();
+    // Counted once, over the map.
+    expect(table().queryByText('7 parcels')).toBeNull();
     const menu = within(screen.getByRole('complementary', { name: 'Menu' }));
     for (const day of [/^Jan\s27, 2027$/, /^Jan\s1, 2027$/, /^Jan\s3, 2027$/])
       expect(menu.getByText(day)).toBeVisible();
@@ -162,14 +163,25 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
 
   it('a change opens the parcel it is near; opened to the page it goes back 30 days', async () => {
     const { user } = await show();
-    await user.click(screen.getByRole('button', { name: 'View all changes, 30 days' }));
-    expect(box('What changed').getAllByRole('listitem')).toHaveLength(4);
+    const all = screen.getByRole('button', { name: 'View all changes, 30 days' });
+    await user.click(all);
+    // Over the page, which stays as it was.
+    const sheet = within(screen.getByRole('dialog', { name: 'All changes' }));
+    expect(sheet.getAllByRole('listitem')).toHaveLength(4);
     // The full list has room for the rest of what is known.
-    expect(box('What changed').getByText(/Placeholder Drilling 900$/)).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Rankings' })).toBeNull();
-    await user.click(box('What changed').getByRole('button', { name: /Northfield Demo/ }));
+    expect(sheet.getByText(/Placeholder Drilling 900$/)).toBeVisible();
+    expect(rows()).toHaveLength(7);
+    await user.click(sheet.getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await user.click(all);
+    const again = within(screen.getByRole('dialog', { name: 'All changes' }));
+    await user.click(again.getByRole('button', { name: /Northfield Demo/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
     expect(screen.getByRole('region', { name: 'Parcel X0005' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Rankings' })).toBeVisible();
   });
 
   it('ranks nothing when a measure could not be loaded, and Try again asks again', async () => {
@@ -253,10 +265,37 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     const { user } = start(answering(madeUpLandSales({ parcels })));
     await screen.findAllByRole('rowheader');
     expect(rows()).toHaveLength(10);
-    await user.click(table().getByRole('button', { name: 'View all rankings, 13 parcels' }));
-    expect(rows()).toHaveLength(13);
-    await user.click(table().getByRole('button', { name: 'Show the top 10' }));
-    expect(rows()).toHaveLength(10);
+    const open = async () => {
+      await user.click(screen.getByRole('button', { name: 'View all rankings' }));
+      return within(screen.getByRole('dialog', { name: 'All rankings' }));
+    };
+    const gone = () =>
+      waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    let sheet = await open();
+    expect(sheet.getAllByRole('rowheader')).toHaveLength(13);
+    expect(sheet.getByText('13 parcels')).toBeVisible();
+    await user.click(sheet.getByRole('button', { name: 'Export' }));
+    expect(sheet.getByRole('status')).toHaveTextContent('Export is not built yet.');
+    // A filter set there holds on the page too.
+    await user.click(sheet.getByRole('button', { name: 'Filter by type' }));
+    await user.click(sheet.getByRole('button', { name: 'Lease' }));
+    expect(sheet.getAllByRole('rowheader')).toHaveLength(6);
+    await user.click(sheet.getByRole('button', { name: 'Back to the page' }));
+    await gone();
+    expect(rows()).toHaveLength(6);
+    await user.click(table().getByRole('button', { name: 'Remove the filter Type: Lease' }));
+    // A parcel opened there shuts it; so does another page.
+    sheet = await open();
+    await user.click(sheet.getByRole('button', { name: 'X0013' }));
+    await gone();
+    expect(screen.getByRole('region', { name: 'Parcel X0013' })).toBeVisible();
+    await open();
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await gone();
   });
 
   it('takes a column off and puts it back', async () => {

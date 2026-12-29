@@ -14,6 +14,8 @@ export function useDismiss(
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // Only this shuts, not a sheet it stands in.
+      event.preventDefault();
       if (box.current?.contains(document.activeElement)) button.current?.focus();
       close();
     };

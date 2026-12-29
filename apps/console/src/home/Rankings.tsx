@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { Icon } from '../frame/icons';
 import { Dropdown } from './Dropdown';
@@ -15,6 +15,7 @@ import {
 } from './nearby';
 import { Info } from './Info';
 import { areaText, zoneText } from './names';
+import { Sheet } from './Sheet';
 import { CutWarning, Waiting } from './sections';
 
 /** How many parcels the table shows until all are asked for. */
@@ -213,6 +214,7 @@ export function Rankings({
   onOpen,
   onShow,
   onNotBuilt,
+  note,
 }: {
   phase: 'loading' | 'failed' | 'ready';
   /** The parcels of the sale and the region in view, the most points first. */
@@ -229,8 +231,13 @@ export function Rankings({
   /** Goes to a parcel on the map. */
   onShow: (id: string) => void;
   onNotBuilt: (what: string) => void;
+  /** The page's passing word, which the sheet would hide. */
+  note: string | null;
 }) {
+  /** All of them, on a sheet over the page. */
   const [all, setAll] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const [from, setFrom] = useState<CSSProperties>();
   const [type, setType] = useState<string | null>(null);
   const [sort, setSort] = useState<{ by: SortKey; up: boolean }>({ by: 'points', up: false });
   const [off, setOff] = useState<readonly ColumnKey[]>([]);
@@ -244,11 +251,30 @@ export function Rankings({
     sort.by,
     sort.up,
   );
-  const rows = all ? found : found.slice(0, TOP);
   const columns = COLUMNS.filter((c) => !off.includes(c.key));
 
-  return (
-    <section className="home-rankings" aria-label="Rankings">
+  const shut = () => {
+    setAll(false);
+  };
+  /** It rises from where the table stands, or from half way up when that is nearly at the top. */
+  const rise = () => {
+    const at = section.current?.getBoundingClientRect();
+    const left = section.current?.closest('main')?.getBoundingClientRect().left ?? 0;
+    const start = Math.max(at?.top ?? 0, window.innerHeight / 2);
+    setFrom({
+      '--sheet-left': `${String(left)}px`,
+      '--sheet-from': `${String(start)}px`,
+    } as CSSProperties);
+    setAll(true);
+  };
+  const leaveTo = (go: (id: string) => void, id: string) => {
+    shut();
+    go(id);
+  };
+
+  /** The table with its title and tools: its best on the page, the whole of it on the sheet. */
+  const table = (whole: boolean) => (
+    <>
       <div className="home-head">
         <h2 className="home-title">Rankings</h2>
         <Info label="What the points mean">
@@ -259,7 +285,7 @@ export function Rankings({
           is left out of the average. What is produced nearby earns no points. Points set the order.
           They are not a value or a forecast.
         </Info>
-        {phase === 'ready' && <span className="quiet">{count(found.length, 'parcel')}</span>}
+        {whole && <span className="quiet">{count(found.length, 'parcel')}</span>}
       </div>
       <div className="home-tools">
         <div className="home-filters">
@@ -352,13 +378,13 @@ export function Rankings({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((ranked) => {
+                {(whole ? found : found.slice(0, TOP)).map((ranked) => {
                   const { id, contractNo } = ranked.parcel;
                   return (
                     <tr key={id} className={id === picked ? 'home-picked' : undefined}>
                       <td className="home-strong">
                         <span className="home-points">
-                          {ranked.points}
+                          <span>{ranked.points}</span>
                           <span className="home-bar home-wide-only" aria-hidden="true">
                             <span style={{ width: `${String(ranked.points)}%` }} />
                           </span>
@@ -369,7 +395,7 @@ export function Rankings({
                           type="button"
                           aria-pressed={id === picked}
                           onClick={() => {
-                            onOpen(id);
+                            leaveTo(onOpen, id);
                           }}
                         >
                           {contractNo}
@@ -395,7 +421,7 @@ export function Rankings({
                                 type="button"
                                 onClick={() => {
                                   close();
-                                  onShow(id);
+                                  leaveTo(onShow, id);
                                 }}
                               >
                                 Show on the map
@@ -413,7 +439,7 @@ export function Rankings({
                                 type="button"
                                 onClick={() => {
                                   close();
-                                  onOpen(id);
+                                  leaveTo(onOpen, id);
                                 }}
                               >
                                 Open the parcel
@@ -428,22 +454,36 @@ export function Rankings({
               </tbody>
             </table>
           </div>
-          {rows.length === 0 && <p className="home-empty">No coming parcel matches.</p>}
-          {found.length > TOP && (
-            <button
-              type="button"
-              className="home-link home-more"
-              onClick={() => {
-                setAll((a) => !a);
-              }}
-            >
-              {all
-                ? `Show the top ${String(TOP)}`
-                : `View all rankings, ${count(found.length, 'parcel')}`}
-            </button>
-          )}
+          {found.length === 0 && <p className="home-empty">No coming parcel matches.</p>}
         </>
       )}
+    </>
+  );
+
+  return (
+    <section ref={section} className="home-rankings" aria-label="Rankings">
+      {table(false)}
+      {phase === 'ready' && found.length > TOP && (
+        <button type="button" className="home-link home-more" aria-haspopup="dialog" onClick={rise}>
+          View all rankings
+        </button>
+      )}
+      <Sheet
+        open={all && phase === 'ready'}
+        side="foot"
+        label="All rankings"
+        style={from}
+        onClose={shut}
+      >
+        <button type="button" className="home-sheet-tab" onClick={shut}>
+          <span className="home-hidden">Back to the page</span>
+          <Icon d={HOME_PATHS.down} />
+        </button>
+        <div className="home-sheet-body">{table(true)}</div>
+        <p className="home-note" role="status" hidden={note === null}>
+          {note}
+        </p>
+      </Sheet>
     </section>
   );
 }
