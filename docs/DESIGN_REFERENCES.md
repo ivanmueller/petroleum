@@ -2,7 +2,7 @@
 
 The products the design draws on, and how. Read the part needed before a screen or a component is drawn or built: find the piece in "Which reference for which piece", then read that reference's entry. `docs/SPECIFICATION.md` says what the product is for; this file says where the design of each piece comes from; `docs/DESIGN_SYSTEM.md` records `apps/web`'s tokens and components, which are not reused (F-455).
 
-**The list is the owner's (confirmed 2026-12-03).** Nine references; none leads every screen: each screen follows its own anchor picture ("The look"; the owner, 2026-12-04, F-419-3). Three are names of the specification's section 10 (Enverus, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon); Novi Labs took geoLOGIC's place on 2026-12-03 (the owner, F-418: its pictures are easier to come by). Bloomberg Terminal, the fourth name of section 10, was dropped on 2026-12-03 (the owner, F-419: TradingView is its newer form) and TradingView took its piece. "Considered and left out" says where geoLOGIC and Bloomberg went.
+**The list is the owner's (confirmed 2026-12-03).** Ten references (Macro since 2026-12-29); none leads every screen: each screen follows its own anchor picture ("The look"; the owner, 2026-12-04, F-419-3). Three are names of the specification's section 10 (Enverus, Stripe, Figma); five were added for pieces that had no owner (Felt, Linear, TradingView, GitHub, Carbon); Novi Labs took geoLOGIC's place on 2026-12-03 (the owner, F-418: its pictures are easier to come by). Bloomberg Terminal, the fourth name of section 10, was dropped on 2026-12-03 (the owner, F-419: TradingView is its newer form) and TradingView took its piece. "Considered and left out" says where geoLOGIC and Bloomberg went.
 
 ## How this file is used
 
@@ -10,6 +10,7 @@ The products the design draws on, and how. Read the part needed before a screen 
 2. **A screen looks like its anchor picture** (the owner, 2026-12-04, F-419-3: the screens drawn from a brief in words "look nothing like Linear… Stripe… Felt"; two drawings made with the pictures open beside them were "much closer"; "write in a strict rule always to build from that agreed upon reference"). Words lose a look, so no description decides one, this file's included. Each screen has an anchor picture from the library, agreed with the owner before anything is drawn, and is drawn and built beside it ("The look"; "A screen, from the mock-up to the build", step 1). No one product leads every screen: the map's anchor is Felt's, a list's is Linear's, a record's or a table's is Stripe's. Each reference still decides how its own piece works.
 3. **The order when things disagree** (the owner, 2026-12-04, F-438: the references lead the redesign, not the screens that were there before them): `AGENTS.md` and the specification; then what the redesign keeps (specification, section 10: which thing a click picks first, what each colour means, each layer's date; the data's warnings, rule 4) and "The palette"; then the industry's convention, wherever the question is what something *means* (a symbol, a unit, a term, a chart's axes); then the screen's anchor picture and the reference that owns the piece ("The look"). **Nothing of the existing screens is reused** (the owner, 2026-12-04, F-455; `AGENTS.md`, "The front end"): the screens that came with the copy, the home page and map frame built on them (F-426, F-427), their components, style sheets and tokens, and the design records and drawings made for them decide nothing about a screen's look, layout, grouping or order, or about what it offers. What the product can do is read from the backend's routes and the specification; what must be kept, from the specification's section 10.
 4. **A screen follows its anchor picture closely, and takes nothing that is the other product's own** (the owner, 2026-12-04, F-419-3; before it, "ideas are taken, nothing else" kept every screen at a distance from the pictures). Followed, as closely as our own content allows: how the screen is arranged, the proportions of its parts, spacing, the sizes and weight of text, row heights, how dense it is, where colour is used and where it is not, how a panel sits on the page. Never taken: a name, a logo, artwork or an illustration, an icon of theirs, wording, a typeface they license, a colour value that is their brand's; and nothing is traced, cut out of a picture or copied as pixels. What a screen holds, its data and what it can do are ours (the specification; rule 6). **The finished screen stays plainly our own:** following a picture is not remaking the other product. Each record lists what is ours on the screen (its content, its data's dates and warnings, its colours' meanings, its own marks and words, whatever was arranged differently and why), and a screen that could be taken for the reference's product with our labels on it is sent back, by the owner or by the review. This file describes patterns in our own words and points at public pages. A picture of a reference's screen is for looking at, and is kept or shown only as "Pictures" below allows (F-417).
+   **Macro is a leading reference** (the owner, 2026-12-29, F-546: "make it a higher priority reference"): for the sidebar, tabs and things open side by side it decides, and for any other part of the frame, a list or a side panel its pictures are opened first, beside those of the reference that owns the piece. Where they differ, the owner is shown both.
 5. **A pattern is decided once, in an approved mock-up.** A screen is drawn first as a live mock-up on a canvas, with made-up records, and the owner approves it; it is built only on the owner's "build it", in a new app ("A screen, from the mock-up to the build"). `apps/web`'s components, and `docs/DESIGN_SYSTEM.md` which records them, are the answer for nothing in the new app.
 6. **The pull request says which.** A pull request for a screen or component of the new app names its item, the approved mock-up, the anchor picture and the reference and pattern it followed, or says why it followed none.
 7. **Nothing here is a fact about the data.** What a publisher's field means comes from the publisher's file (rule 6), never from how another product shows it.
@@ -128,9 +129,10 @@ The approved boards are frozen in `docs/design/console/`, byte for byte with the
 | Well symbols, units, how production is read | Enverus | Novi Labs |
 | The same oil and gas content on an uncrowded screen: a well's page, a group of wells, an operator | Novi Labs | Enverus (what it means) |
 | The map itself: layer list, legend, drawing an area, a selection | Felt | Enverus |
-| The frame: menu, search, keyboard | Linear | |
+| The sidebar: its parts, folding, closing; tabs; two things side by side | Macro | Linear |
+| The rest of the frame: search, keyboard | Linear | Macro |
 | How fast it feels: loading, moving between things | Linear | |
-| The side panels: opening, folding, resizing, several things selected | Figma | Felt |
+| The side panels: opening, folding, resizing, several things selected | Figma | Macro, Felt |
 | What a record's panel or page says, and in what order | Stripe | |
 | Tables: filters, sorting, columns | Stripe | TradingView (a dense one) |
 | Empty, loading, error and "no value" states | Stripe | |
@@ -204,7 +206,7 @@ The approved boards are frozen in `docs/design/console/`, byte for byte with the
 
 ## 4. Linear: the frame, the keyboard and the speed
 
-**Its job:** everything around the content: the menu, search, shortcuts, and how fast it all feels. The specification makes speed a goal of its own (section 6). Its list is the anchor picture of the home page and of any list ("The look").
+**Its job:** everything around the content but the sidebar, which Macro took (the owner, 2026-12-29, F-546): search, shortcuts, and how fast it all feels. The specification makes speed a goal of its own (section 6). Its list is the anchor picture of the home page and of any list ("The look").
 
 **Take:**
 - One search-and-command box, opened with one key from anywhere: a well, an operator, a township, a land sale, a saved area, a page, an action.
@@ -321,6 +323,25 @@ The approved boards are frozen in `docs/design/console/`, byte for byte with the
 - `carbondesignsystem.com/elements/spacing/overview`: the spacing ladder and its uses.
 - `carbondesignsystem.com/guidelines/accessibility/overview`: its accessibility guidance.
 - `carbondesignsystem.com/patterns/overview`: patterns built from several components (filtering, empty states, loading).
+
+## 10. Macro: the sidebar and working side by side
+
+**Its job** (the owner, 2026-12-29, F-546): how a person moves between the parts of the platform and keeps several things open: the sidebar, tabs, and two things side by side. A leading reference ("How this file is used", point 4).
+
+**Take:**
+- Two levels: a thin strip of icons for the areas, always there, and beside it one sidebar that belongs to the area one is in.
+- The sidebar closes to give its room to the work; the strip stays, with the place one is in marked.
+- In the sidebar: the area's name with search and the close button; one New button; the everyday rows; then quiet headings (saved views, favorites), each with its own plus; what is seldom used held at the foot.
+- A blue count or dot where something is new, and nowhere else.
+- An empty section says in a line what will stand there, and offers the act.
+- A link can open beside the page it is on; each side has its own bar, its own way back and its own close button.
+
+**Leave:** the dark theme as the default (the owner: light); conversation, mail, calls, tasks and agents (ours is not a workplace for a team); its code, though it is public (a dependency or a copy is a decision of its own).
+
+**Look at:**
+- `macro.com`: each area shown whole.
+- `macro.com/docs/product/home`: how things open side by side, and the keys for it.
+- `macro.com/drive`: the sidebar as a tree of folders.
 
 ## Considered and left out
 

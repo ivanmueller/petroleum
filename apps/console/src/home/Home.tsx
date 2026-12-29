@@ -9,7 +9,8 @@ import { mapToken } from '../map/baseMap';
 import type { MenuTheme } from '../styles/tokens';
 import { Changes } from './Changes';
 import { DataDates } from './DataDates';
-import { HomeMenu, sameView } from './HomeMenu';
+import { HomeMenu } from './HomeMenu';
+import { Info } from './Info';
 import {
   ALL_SALES,
   count,
@@ -24,6 +25,7 @@ import { changesNear, daysBefore, perHectare, rankParcels, type Ranked } from '.
 import { Rankings } from './Rankings';
 import { Results } from './Results';
 import { Sales } from './Sales';
+import { addView, hasView, NOTHING_SAVED, type Saved } from './saved';
 import { ParcelFacts, pointsOf, SaleMap } from './sections';
 import { TopRow } from './TopRow';
 import { useComingSales } from './useComingSales';
@@ -88,7 +90,7 @@ export function Home({
   const [mapFull, setMapFull] = useState(false);
   /** The menu opened on a phone. */
   const [menuOpen, setMenuOpen] = useState(false);
-  const [views, setViews] = useState<readonly View[]>([]);
+  const [saved, setSaved] = useState<Saved>(NOTHING_SAVED);
   const [recent, setRecent] = useState<readonly string[]>([]);
   const [theme, setTheme] = useState<MenuTheme>('white');
   const [closed, setClosed] = useState(false);
@@ -237,6 +239,12 @@ export function Home({
       : points === null
         ? null
         : count(points, 'point');
+  const inRegion = useMemo(() => {
+    if (state.phase !== 'ready' || state.answer.truncated) return null;
+    const found = new Map<Region, number>();
+    for (const p of coming) found.set(regionOf(p), (found.get(regionOf(p)) ?? 0) + 1);
+    return found;
+  }, [state, coming]);
   const view: View | null = sale === null ? null : { sale, region };
   const dates =
     state.phase === 'ready'
@@ -265,7 +273,8 @@ export function Home({
         regions={regions}
         dates={dates}
         view={view}
-        views={views}
+        saved={saved}
+        inRegion={inRegion}
         recent={recent}
         closed={closed}
         open={menuOpen}
@@ -273,7 +282,16 @@ export function Home({
         onClosed={setClosed}
         onRegion={chooseRegion}
         onView={goTo}
-        onViews={setViews}
+        onSaved={setSaved}
+        onSave={() => {
+          if (!view) return;
+          setSaved(addView(saved, view));
+          setNote(
+            hasView(saved, view)
+              ? 'This view is already saved.'
+              : 'Saved to the menu, until you reload.',
+          );
+        }}
         onOpenParcel={openAndShow}
         onClearRecent={() => {
           setRecent([]);
@@ -289,19 +307,12 @@ export function Home({
           me={me}
           theme={theme}
           menuOpen={menuOpen}
-          canSave={view !== null}
           onMenu={() => {
             // On a phone the menu is always whole.
             setClosed(false);
             setMenuOpen((o) => !o);
           }}
           onTheme={setTheme}
-          onSave={() => {
-            if (!view) return;
-            const had = views.some((v) => sameView(v, view));
-            if (!had) setViews([...views, view]);
-            setNote(had ? 'This view is already saved.' : 'Saved to the menu, until you reload.');
-          }}
           onNotBuilt={setNote}
           onSignOut={onSignOut}
         />
@@ -420,8 +431,19 @@ export function Home({
           />
         )}
         {dates && (
-          <div className={closed ? 'home-foot home-foot-shown' : 'home-foot'}>
+          <div className="home-foot">
             <DataDates {...dates} />
+            <Info label="About the data">
+              The sales, their parcels and past prices are read from Alberta Energy and Minerals’
+              public offering notices and results. They cover the area loaded, not the whole
+              province. Shapes are placed on the township grid from each parcel’s land, so an edge
+              can be a few metres off. A sale posted after the last load is not here yet. Licences
+              and rigs are from the Alberta Energy Regulator’s daily lists, which are preliminary;
+              one whose place is not known is not counted. Oil and gas sites are the active
+              batteries in the regulator’s list of facilities: places where wells’ production is
+              gathered, not a count of wells. Under review: our own check of this data against its
+              sources is not finished.
+            </Info>
           </div>
         )}
       </main>

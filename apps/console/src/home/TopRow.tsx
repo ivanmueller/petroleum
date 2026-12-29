@@ -10,15 +10,13 @@ const THEMES: readonly { theme: MenuTheme; name: string }[] = [
   { theme: 'black', name: 'Black' },
 ];
 
-/** The page's first row (F-541, after Stripe's): search, alerts, the account, and Save this view. */
+/** The page's first row (F-541, after Stripe's): search, alerts and the account. */
 export function TopRow({
   me,
   theme,
   menuOpen,
-  canSave,
   onMenu,
   onTheme,
-  onSave,
   onNotBuilt,
   onSignOut,
 }: {
@@ -26,10 +24,8 @@ export function TopRow({
   theme: MenuTheme;
   /** On a phone the menu opens from here. */
   menuOpen: boolean;
-  canSave: boolean;
   onMenu: () => void;
   onTheme: (theme: MenuTheme) => void;
-  onSave: () => void;
   onNotBuilt: (what: string) => void;
   onSignOut: () => void;
 }) {
@@ -103,16 +99,6 @@ export function TopRow({
           </>
         )}
       </Dropdown>
-      <button
-        type="button"
-        className="home-add"
-        aria-label="Save this view"
-        title="Save this view"
-        disabled={!canSave}
-        onClick={onSave}
-      >
-        <Icon d={HOME_PATHS.plus} size={14} />
-      </button>
     </div>
   );
 }
