@@ -13,6 +13,8 @@ import type { BaseMapKind } from '../map/baseMap';
  */
 export const RAW = {
   grey0: '#FFFFFF',
+  /** The ground of a page of boxes (F-539), about 2 % off white. */
+  grey25: '#FAFAFA',
   grey50: '#F7F7F7',
   grey100: '#F4F4F4',
   grey200: '#E5E5E5',
@@ -89,6 +91,12 @@ export const RAW = {
   pipeWater: '#1C7ED6',
   pipeOther: '#868E96',
   pipeNotStated: '#C4C9CF',
+  // The home page's small map of a sale (F-539; docs/design/console/home-1798509787-42cb.dc.html).
+  saleMapOutside: '#E3E6E1',
+  saleMapLand: '#EEF1EB',
+  saleMapEdge: '#A9AFA6',
+  saleMapWater: '#BCD5E6',
+  saleMapOther: '#7C827A',
 } as const;
 
 /**
@@ -100,6 +108,10 @@ export const SATELLITE_DARKEST = '#000000';
 /** Layer 2: roles. */
 export const ROLES = {
   ground: RAW.grey50,
+  /** Behind the boxes of the home page (F-539), a step paler than the map frame's ground. */
+  pageGround: RAW.grey25,
+  /** The edge of a field to type in, 3:1 on its ground (F-539). */
+  fieldEdge: RAW.grey500,
   panel: RAW.grey0,
   tint: RAW.grey100,
   line: RAW.grey200,
@@ -300,6 +312,50 @@ export const FORMATION_ZONE_INK: Record<BaseMapKind, string> = {
   satellite: '#e7e5e4',
 };
 
+/**
+ * The person's areas (F-539), in the order they were made: the data colours, blue and purple before
+ * green, which is the producing wells' own. An area is never told by its colour alone.
+ */
+export const AREA_COLOURS = [RAW.data1, RAW.data2, RAW.data4] as const;
+
+/** The home page's side menu (F-539): white, or black when the person chooses it. */
+export const MENU_THEMES = {
+  white: {
+    ground: RAW.grey0,
+    text: RAW.grey950,
+    quiet: RAW.grey600,
+    tint: RAW.grey100,
+    line: RAW.grey200,
+    edge: RAW.grey300,
+    field: RAW.grey0,
+    fieldEdge: RAW.grey500,
+    avatar: RAW.grey800,
+  },
+  black: {
+    ground: RAW.grey950,
+    text: RAW.grey0,
+    quiet: RAW.grey400,
+    tint: RAW.grey800,
+    line: RAW.grey800,
+    edge: RAW.grey800,
+    field: RAW.grey800,
+    fieldEdge: RAW.grey500,
+    avatar: RAW.grey600,
+  },
+} as const;
+
+export type MenuTheme = keyof typeof MENU_THEMES;
+
+/** A menu theme as the custom properties the home page's menu reads. */
+export function menuProperties(theme: MenuTheme): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(MENU_THEMES[theme]).map(([name, value]) => [
+      `--menu-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
+      value,
+    ]),
+  );
+}
+
 /** The swatches of a layer's "One colour" (F-502-2b), in the board's order, named one by one. */
 export const LAYER_SWATCHES = {
   // Black, the laterals' default (F-512): a line or bottom-hole dot in it is drawn white on
@@ -366,6 +422,8 @@ const rgba = rgbaOf;
 export function cssProperties(): Record<string, string> {
   return {
     '--ground': ROLES.ground,
+    '--page-ground': ROLES.pageGround,
+    '--field-edge': ROLES.fieldEdge,
     '--panel': ROLES.panel,
     '--tint': ROLES.tint,
     '--line': ROLES.line,
@@ -418,6 +476,16 @@ export function cssProperties(): Record<string, string> {
     '--pipeline-line': PIPELINE_COLOUR,
     '--pipeline-kinds': `linear-gradient(90deg, ${PIPELINE_KIND_COLOURS.gas} 0 33%, ${PIPELINE_KIND_COLOURS.effluent} 33% 67%, ${PIPELINE_KIND_COLOURS.water} 67%)`,
     '--land-sale-edge': LAND_SALE_COLOUR,
+    '--sale-map-outside': RAW.saleMapOutside,
+    '--sale-map-land': RAW.saleMapLand,
+    '--sale-map-edge': RAW.saleMapEdge,
+    '--sale-map-water': RAW.saleMapWater,
+    '--sale-map-other': RAW.saleMapOther,
+    '--sale-map-label': rgba(ROLES.panel, 0.92),
+    '--menu-swatch-white': MENU_THEMES.white.ground,
+    '--menu-swatch-black': MENU_THEMES.black.ground,
+    '--menu-swatch-edge': RAW.grey400,
+    '--popover-shadow': `0 4px 12px ${rgba(ROLES.text, 0.12)}`,
     '--grid-edge': GRID_SWATCH_EDGE,
     '--land-sale-fill': rgba(LAND_SALE_COLOUR, LAND_SALE_FILL_OPACITY),
     '--map-land': BASE_MAP_LIGHT.land,

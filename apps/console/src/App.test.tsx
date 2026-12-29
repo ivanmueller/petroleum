@@ -13,6 +13,8 @@ beforeEach(() => {
   requests = [];
   localStorage.clear();
   sessionStorage.clear();
+  // These are the map page's; the home page, which the console opens on, is Home.test.tsx's.
+  window.location.hash = '#map';
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL) => {
