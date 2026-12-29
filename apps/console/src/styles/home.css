@@ -189,9 +189,6 @@
   gap: 12px;
   padding-bottom: 8px;
 }
-.home-head:has(+ .home-changes) {
-  padding-bottom: 2px;
-}
 .home-head h2 {
   flex: 1;
   min-width: 0;
@@ -622,47 +619,111 @@
 .home-full:hover {
   background: var(--tint);
 }
-.home-sale-map:fullscreen {
-  padding: 16px;
-  background: var(--panel);
+/* The map over the whole page but its search and the menu; the browser grows it (F-544). */
+.home-map-window {
+  view-transition-name: home-map;
 }
-.home-changes {
+::view-transition-group(home-map) {
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ground);
+  animation-duration: 0.4s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(home-map),
+::view-transition-new(home-map) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+}
+.home .home-page-map {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 16px;
+}
+.home-page-map > :not(.home-top, .home-pair),
+.home-page-map section[aria-label='What changed'] {
+  display: none;
+}
+.home-page-map .home-pair {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding-top: 16px;
+}
+.home-page-map .home-pair:has(.home-facts) {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.home-page-map .home-map-window {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.home-page-map .home-facts {
+  max-height: 100%;
+}
+/* What changed: a band for each kind, its lines in two columns. */
+.home .home-group h3,
+.home-table .home-band th {
+  height: 32px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 0;
+  background: var(--ground);
+  color: inherit;
+  font-size: 12px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.home .home-group h3 {
+  margin: 0;
+  border-radius: 4px;
+}
+.home-group h3 .quiet,
+.home-band .quiet {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.home-group ul {
   list-style: none;
 }
-.home-changes button {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+.home-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 16px;
   width: 100%;
-  padding: 12px 0;
+  padding: 8px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: transparent;
   text-align: left;
 }
-.home-changes button:hover {
+.home-group:not(:last-of-type) li:last-child .home-change {
+  border-bottom: 0;
+}
+.home-change:hover {
   background: var(--hover);
 }
-.home-changes button:focus-visible {
+.home-change:focus-visible {
   outline-offset: -2px;
 }
-.home-change-text {
-  flex: 1;
-  min-width: 0;
-}
-.home-change-text > span {
-  display: block;
+.home-change > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.home-change > :nth-child(even) {
+  text-align: right;
+}
+.home-change .quiet {
+  font-size: 12px;
+  line-height: 18px;
+}
 .home-more {
   margin-top: 8px;
-}
-@media (max-height: 813px) {
-  .home-changes-beside li:nth-child(n + 8) {
-    display: none;
-  }
 }
 .home-facts {
   max-height: calc(var(--beside) + 32px);
@@ -700,6 +761,7 @@
   flex-direction: column;
   background: var(--panel);
   color: inherit;
+  border-radius: 12px;
   box-shadow: var(--drawer-shadow);
   animation: 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -711,17 +773,17 @@
   backdrop-filter: blur(4px);
   animation: home-dim 0.4s ease-out;
 }
+/* Both stand off the window's edges and the menu's. */
 .home-sheet-right {
-  inset: 0 0 0 auto;
-  width: 480px;
-  height: 100%;
+  inset: 16px 16px 16px auto;
+  width: 760px;
+  height: auto;
   animation-name: home-from-right;
 }
 .home-sheet-foot {
-  inset: 8px 0 0 var(--sheet-left);
+  inset: 16px 16px 16px calc(var(--sheet-left) + 16px);
   width: auto;
   height: auto;
-  border-radius: 12px 12px 0 0;
   animation-name: home-from-foot;
 }
 .home-sheet[data-leaving] {
@@ -741,12 +803,12 @@
 /* The way back has its own names, so that the browser starts it afresh. */
 @keyframes home-from-right {
   from {
-    transform: translateX(100%);
+    transform: translateX(calc(100% + 16px));
   }
 }
 @keyframes home-to-right {
   from {
-    transform: translateX(100%);
+    transform: translateX(calc(100% + 16px));
   }
 }
 @keyframes home-from-foot {
@@ -779,27 +841,47 @@
 }
 .home-sheet-head {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 16px 8px 24px;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px 16px 12px 24px;
 }
-.home-sheet-head h2 {
+.home-sheet-head > div {
   flex: 1;
 }
 .home-sheet-head .quiet {
   font-size: 12px;
+}
+.home-tabs {
+  display: flex;
+  gap: 24px;
+  margin: 0 24px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.home-tabs button {
+  height: 32px;
+  margin-bottom: -2px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.home-tabs .quiet {
+  font-weight: 400;
+}
+.home-tabs button:hover {
+  color: var(--link);
+}
+.home-tabs [aria-pressed='true'] {
+  border-bottom-color: var(--link);
+  color: var(--link);
 }
 .home-sheet-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: 0 24px 24px;
-}
-.home-sheet-foot .home-sheet-body {
-  padding: 0 32px 24px;
-}
-.home-changes-all .home-change-text > span {
-  white-space: normal;
 }
 .home-sheet-tab {
   flex: none;
@@ -821,7 +903,7 @@
   padding-top: 8px;
 }
 /* The columns' names stay in sight. */
-.home-sheet-foot thead th {
+.home-sheet thead th {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -969,6 +1051,35 @@
 .home-table thead [data-column='actions'] {
   width: 40px;
 }
+.home-table-changes table {
+  border-top: 0;
+}
+.home-table-changes thead th {
+  height: 32px;
+  font-size: 12px;
+}
+.home-table-changes tbody tr > * {
+  height: 36px;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-table-changes td > button {
+  height: 24px;
+}
+.home-table-changes [data-column='what'] {
+  width: 17%;
+}
+.home-table-changes [data-column='detail'] {
+  width: 26%;
+}
+.home-table-changes [data-column='near'],
+.home-table-changes [data-column='day'] {
+  width: 10%;
+}
+.home-table-changes [data-column='away'] {
+  width: 12%;
+}
 /* The grey bar of the approved boards: a rank is not coloured. */
 .home-points {
   display: flex;
@@ -1081,6 +1192,9 @@
   .home-table table {
     min-width: 860px;
   }
+  .home-table-changes table {
+    min-width: 0;
+  }
 }
 
 /* A phone: the menu opens under the first row, and every control is large enough for a thumb. */
@@ -1158,18 +1272,31 @@
     height: 380px;
     min-height: 0;
   }
-  .home-sale-map:fullscreen .home-map-window {
-    flex: 1;
-    height: auto;
+  .home-page-map .home-pair:has(.home-facts) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
   .home-sheet-right {
-    width: 100%;
+    inset: 8px;
+    width: auto;
   }
   .home-sheet-foot {
-    left: 0;
+    inset: 8px;
   }
-  .home-sheet-foot .home-sheet-body {
-    padding: 0 16px 24px;
+  .home-sheet .home-sheet-body {
+    padding: 0 16px 16px;
+  }
+  .home-table-changes tbody th,
+  .home-table-changes td {
+    white-space: normal;
+  }
+  .home-tabs {
+    gap: 16px;
+    margin: 0 16px;
+    overflow-x: auto;
+  }
+  .home-tabs button {
+    height: 44px;
   }
   .home-sheet-tab {
     height: 44px;
@@ -1187,12 +1314,6 @@
     left: 0;
     right: 0;
     width: auto;
-  }
-  .home-change-text > span {
-    white-space: normal;
-  }
-  .home-changes button {
-    padding: 12px 0;
   }
   .home-table .home-wide-only,
   .home-tools .home-wide-only {

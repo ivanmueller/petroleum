@@ -38,6 +38,7 @@ export function BaseMap({
   token,
   kind,
   embedded = false,
+  free = false,
   onReady,
   onFailed,
 }: {
@@ -48,6 +49,8 @@ export function BaseMap({
    * and the wheel the map, as Mapbox then says over it. Drawn in greys (F-541).
    */
   embedded?: boolean;
+  /** An embedded map that fills its page for now: the wheel and one finger move it (F-544). */
+  free?: boolean;
   onReady: (handle: MapHandle | null) => void;
   /** Told once the map has failed to start, so the layers stop waiting for it (F-456-7-R1-03). */
   onFailed?: (() => void) | undefined;
@@ -175,6 +178,10 @@ export function BaseMap({
       map.current.setStyle(MAP_STYLES[kind], reload);
     }
   }, [kind]);
+
+  useEffect(() => {
+    if (embedded) map.current?.setCooperativeGestures(!free);
+  }, [embedded, free]);
 
   if (!token)
     return (

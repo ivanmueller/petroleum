@@ -76,11 +76,17 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(sales[1]).toHaveAttribute('aria-pressed', 'true');
     expect(box(/^Parcels in the Jan\s13 sale/).getByText('7 parcels')).toBeVisible();
     const changed = box('What changed');
-    expect(changed.getByText(/^Since Dec\s21/)).toBeVisible();
+    expect(changed.getByText(/^Since Dec\s5/)).toBeVisible();
+    expect(changed.getAllByRole('heading', { level: 3 }).map((x) => x.textContent)).toEqual([
+      'Rigs working 1',
+      'New licences 2',
+      'Sold 1',
+    ]);
     expect(changed.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Rig working for Sample EnergyJan\u00a03, 2 km from X0005Rig',
-      'Sample Energy licensed a wellJan\u00a02, 2 km from X0005New licence',
-      'Parcel Y0101 sold at C$600.00/haDec\u00a030, under 1 km from X0005Sale result',
+      'Sample EnergyX00051 rig on 1 well, Jan\u00a032 km',
+      'Sample EnergyX00051 well, Jan\u00a022 km',
+      'Northfield DemoX00051 well, Dec\u00a0102 km',
+      'Parcel Y0101X0005C$600.00/ha, Dec\u00a030< 1 km',
     ]);
     expect(rows()).toHaveLength(7);
     expect(rows()[0]).toBe('X0005');
@@ -161,27 +167,41 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(screen.getByRole('region', { name: 'What changed' })).toBeVisible();
   });
 
-  it('a change opens the parcel it is near; opened to the page it goes back 30 days', async () => {
+  it('all changes stand in one table over the page, by kind; a parcel there opens and shuts it', async () => {
     const { user } = await show();
-    const all = screen.getByRole('button', { name: 'View all changes, 30 days' });
-    await user.click(all);
-    // Over the page, which stays as it was.
+    await user.click(screen.getByRole('button', { name: 'View all changes' }));
     const sheet = within(screen.getByRole('dialog', { name: 'All changes' }));
-    expect(sheet.getAllByRole('listitem')).toHaveLength(4);
-    // The full list has room for the rest of what is known.
-    expect(sheet.getByText(/Placeholder Drilling 900$/)).toBeVisible();
-    expect(rows()).toHaveLength(7);
-    await user.click(sheet.getByRole('button', { name: 'Close' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
-    await user.click(all);
-    const again = within(screen.getByRole('dialog', { name: 'All changes' }));
-    await user.click(again.getByRole('button', { name: /Northfield Demo/ }));
+    const names = () => sheet.getAllByRole('rowheader').map((x) => x.textContent);
+    const all = ['Sample Energy', 'Sample Energy', 'Northfield Demo', 'Parcel Y0101'];
+    expect(names().filter((n) => all.includes(n))).toEqual(all);
+    expect(sheet.getByText('Placeholder Drilling 900')).toBeVisible();
+    await user.click(sheet.getByRole('button', { name: 'New licences 2' }));
+    expect(names()).toEqual(['New licences 2', 'Sample Energy', 'Northfield Demo']);
+    await user.click(
+      sheet.getByRole('button', { name: 'Open parcel X0005, near Northfield Demo' }),
+    );
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(screen.getByRole('region', { name: 'Parcel X0005' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Back to what changed' }));
+    await user.click(screen.getByRole('button', { name: 'View all changes' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('the map fills the page and goes back, by its button or Escape', async () => {
+    const { user } = await show();
+    const whole = () => screen.getByRole('main').classList.contains('home-page-map');
+    await user.click(screen.getByRole('button', { name: 'Fill the page with the map' }));
+    expect(whole()).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Make the map smaller' }));
+    expect(whole()).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Fill the page with the map' }));
+    await user.keyboard('{Escape}');
+    expect(whole()).toBe(false);
   });
 
   it('ranks nothing when a measure could not be loaded, and Try again asks again', async () => {

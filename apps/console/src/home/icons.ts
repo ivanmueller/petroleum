@@ -32,9 +32,9 @@ export const HOME_PATHS = {
   more: 'M2.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M6.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0M10.75 8a1.25 1.25 0 1 0 2.5 0 1.25 1.25 0 1 0-2.5 0',
 } as const;
 
-/** Each kind of change in its own words; the tag's colour only repeats them. */
-export const CHANGE_NAMES: Record<ChangeKind, string> = {
-  licence: 'New licence',
-  rig: 'Rig',
-  result: 'Sale result',
-};
+/** The kinds of change, in the order they are listed; the tag's colour only repeats the name. */
+export const CHANGE_NAMES: readonly { kind: ChangeKind; name: string }[] = [
+  { kind: 'rig', name: 'Rigs working' },
+  { kind: 'licence', name: 'New licences' },
+  { kind: 'result', name: 'Sold' },
+];
