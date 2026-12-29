@@ -31,4 +31,8 @@ describe('the home page keeps to its scale', () => {
     const weights = [...css.matchAll(/font-weight: (\d+)/g)].map((m) => m[1]);
     expect(new Set(weights)).toEqual(new Set(['400', '600']));
   });
+
+  it('the foot holds the note on the data, which on a phone is placed by it and not by the page', () => {
+    expect(css).toMatch(/\.home-foot \{[^}]*position: relative;/);
+  });
 });

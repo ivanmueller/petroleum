@@ -1396,6 +1396,7 @@
 /* The data's dates always stand at the page's foot; the menu can show them too. */
 
 .home-foot {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 16px;
