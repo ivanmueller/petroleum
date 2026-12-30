@@ -1,0 +1,122 @@
+import { expect, it } from 'vitest';
+
+import { madeUpPrices } from '../test/around';
+import { JAN_13, madeUpParcel } from '../test/landSales';
+import type { FirstYear } from './firstYear';
+import {
+  hectareText,
+  millions,
+  mostText,
+  paidText,
+  readFigure,
+  startsOf,
+  workOut,
+  type Typed,
+} from './figures';
+
+const parcel = madeUpParcel(5, JAN_13, null, '512.0000');
+const duvernay = { ...parcel, zone: 'PETROLEUM AND NATURAL GAS IN THE DUVERNAY FM(D9)' };
+const first: FirstYear = {
+  ...{ read: 4, wells: [], middle: 400, low: 300, high: 500 },
+  second: { pct: 50.2, of: 3 },
+  after: { pct: 24.6, of: 3 },
+};
+const starts: Typed = {
+  ...{ price: '80', oil: '400', fallSecond: '50', fallAfter: '25' },
+  ...{ well: '10', running: '10', landPerWell: '256' },
+};
+
+it('reads a figure as typed, and refuses what it cannot be', () => {
+  expect(readFigure('price', ' 1,250.50 ')).toBe('1250.50');
+  expect(readFigure('price', '.5')).toBe('0.5');
+  expect(readFigure('running', '0')).toBe('0');
+  expect(readFigure('fallAfter', '100')).toBe('100');
+  for (const bad of ['', ' ', '-4', '84,5', '1e3', 'abc', '.', '5.', '0', '12345678'])
+    expect(readFigure('price', bad), bad).toBeNull();
+  expect(readFigure('royalty', '101')).toBeNull();
+  expect(readFigure('landPerWell', '0.00')).toBeNull();
+});
+
+it('starts from the newest price and the nearby wells, and from the companies’ only for the Duvernay', () => {
+  expect(startsOf(parcel, first, madeUpPrices())).toEqual({
+    ...{ price: '80.00', oil: '400', fallSecond: '50', fallAfter: '25' },
+  });
+  expect(startsOf(parcel, null, null)).toEqual({});
+  expect(Object.keys(startsOf(duvernay, null, null)).sort()).toEqual([
+    'landPerWell',
+    'running',
+    'well',
+  ]);
+});
+
+it('works out three cases, by the nearby wells’ own spread', () => {
+  const worked = workOut(parcel, first, starts, {});
+  expect(worked.missing).toEqual([]);
+  expect([worked.oil.low, worked.oil.high].map(Number)).toEqual([300, 500]);
+  const [low, middle, high] = [worked.low, worked.middle, worked.high].map((v) => Number(v?.most));
+  expect(low).toBeLessThan(middle ?? 0);
+  expect(high).toBeGreaterThan(middle ?? 0);
+  expect(worked.middle?.wells).toBe('2');
+  expect(worked.shown.royalty).toMatch(/^\d+\.\d$/);
+  // The spread goes with a figure typed over the middle.
+  expect(Number(workOut(parcel, first, starts, { oil: '800' }).oil.low)).toBe(600);
+});
+
+it('has the royalty follow the other figures until it is typed', () => {
+  const dear = workOut(parcel, first, starts, { price: '120' });
+  expect(Number(dear.shown.royalty)).toBeGreaterThan(
+    Number(workOut(parcel, first, starts, {}).shown.royalty),
+  );
+  const typed = workOut(parcel, first, starts, { price: '120', royalty: '12' });
+  expect(typed.shown.royalty).toBe('12');
+  expect(typed.royalty).toBeNull();
+  expect(typed.used?.royalty).toBe('12');
+});
+
+it('works nothing out with a figure missing or wrong, and names it', () => {
+  const empty = workOut(parcel, first, starts, { well: '' });
+  expect(empty).toMatchObject({
+    middle: null,
+    low: null,
+    moves: [],
+    missing: ['Cost of one well'],
+  });
+  expect(empty.oil.middle).toBe('400');
+  expect(empty.wrong.size).toBe(0);
+  const wrong = workOut(parcel, first, starts, { price: 'abc' });
+  expect([...wrong.wrong]).toEqual(['price']);
+  expect(workOut(parcel, first, starts, { royalty: '' }).missing).toEqual(['Royalty']);
+  // No road is no cost given; a road that is not a number holds the answer.
+  expect(workOut(parcel, first, starts, { road: '' }).middle).not.toBeNull();
+  expect(workOut(parcel, first, starts, { road: 'x' }).missing).toEqual([
+    'Extra road, pad and pipe',
+  ]);
+  expect(workOut({ ...parcel, hectares: null }, first, starts, {}).middle).toBeNull();
+});
+
+it('has a middle alone when no nearby well gives a spread', () => {
+  const worked = workOut(parcel, null, starts, {});
+  expect(worked.middle).not.toBeNull();
+  expect([worked.low, worked.high]).toEqual([null, null]);
+});
+
+it('says how much each figure moves the answer, as much either way', () => {
+  const worked = workOut(parcel, first, starts, { royalty: '15' });
+  const most = Number(worked.middle?.most);
+  const [price] = worked.moves;
+  const down = Number(workOut(parcel, first, starts, { royalty: '15', price: '64' }).middle?.most);
+  expect(price?.by).toBeCloseTo(most - down, 4);
+  // A well costs 10: 20% of it for each of the two that fit.
+  expect(worked.moves[2]?.by).toBeCloseTo(4, 4);
+});
+
+it('says money, and nothing for what is not worth paying for', () => {
+  expect(millions('1234.56')).toBe('C$1,234.6 million');
+  expect(millions('-0.44')).toBe('–C$0.4 million');
+  expect(millions('-0.01')).toBe('C$0.0 million');
+  const worked = workOut(parcel, first, starts, { well: '90' }).middle;
+  if (!worked) throw new Error('worked out');
+  expect(mostText(worked)).toBe('Nothing');
+  expect(hectareText(worked)).toBe('–');
+  expect(paidText(worked, 12)).toBe('Not in 12 years');
+});

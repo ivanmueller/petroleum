@@ -52,7 +52,7 @@ function Notice({ source }: { source: Extract<Source, { kind: 'notice' }> }) {
   return (
     <>
       <div className="source-under">
-        <span>The words as loaded</span>
+        <span>{source.under ?? 'The words as loaded'}</span>
         {source.href !== null && (
           <a className="button button-small" href={source.href} target="_blank" rel="noreferrer">
             Open the PDF
@@ -83,15 +83,24 @@ function Notice({ source }: { source: Extract<Source, { kind: 'notice' }> }) {
             </div>
           ))}
         </dl>
+        {source.note !== undefined && <p className="source-note">{source.note}</p>}
       </section>
     </>
   );
 }
 
 function Worked({ source }: { source: Extract<Source, { kind: 'worked' }> }) {
-  const { rows } = source;
+  const { rows, href } = source;
   return (
     <>
+      {href !== undefined && (
+        <div className="source-under">
+          <span>Printed in a public document</span>
+          <a className="button button-small" href={href} target="_blank" rel="noreferrer">
+            Open the PDF
+          </a>
+        </div>
+      )}
       <section aria-label="Worked out like this">
         <h3>Worked out like this</h3>
         <dl className="source-steps">

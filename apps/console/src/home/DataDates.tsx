@@ -14,6 +14,8 @@ export interface ParcelDates {
   rock: string | null;
   /** The daily lists Wells reads, which may be newer than the home page's; null while not read. */
   lists: { latest: string | null } | null;
+  /** The last month of the oil price (F-552-6). */
+  price: string | null;
 }
 
 export interface Dates {
@@ -57,6 +59,8 @@ export function DataDates({ lastSale, loadedAt, activity, sites, parcel }: Dates
             <dd>{parcel.held === null ? '–' : `Loaded ${fullDay(parcel.held)}`}</dd>
             <dt>Rock samples</dt>
             <dd>{parcel.rock === null ? '–' : fullDay(parcel.rock)}</dd>
+            <dt>Oil price</dt>
+            <dd>{parcel.price ?? '–'}</dd>
           </>
         )}
       </dl>
