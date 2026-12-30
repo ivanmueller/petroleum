@@ -1059,6 +1059,7 @@
 }
 .parcel-crumb {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding-top: 16px;
@@ -1068,11 +1069,46 @@
 .parcel-crumb .link {
   line-height: 24px;
 }
+/* The parcel, the part shown and, off the right edge, a source: one strip behind a window as wide as
+   the page. Opening a source moves the strip by the parcel's width, in the home page's time (F-552). */
+.parcel-window {
+  margin: 0 -32px;
+  padding: 0 32px;
+  overflow-x: clip;
+}
 .parcel-columns {
+  --side: 400px;
+  --between: 32px;
+  position: relative;
   display: grid;
-  grid-template-columns: 400px minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  gap: var(--between);
   padding-top: 8px;
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.parcel-aside {
+  transform: translateX(calc(-1 * (var(--side) + var(--between))));
+}
+/* Out of sight, it is out of reach too, once it has slid away; coming back, it is in reach at once,
+   for the focus. */
+.parcel-aside > * {
+  transition: visibility 0.4s;
+}
+.parcel-aside > .parcel-side {
+  visibility: hidden;
+}
+.parcel-source {
+  position: absolute;
+  top: 8px;
+  bottom: 0;
+  left: calc(100% + var(--between));
+  width: var(--side);
+}
+@media (prefers-reduced-motion: reduce) {
+  .parcel-columns,
+  .parcel-aside > * {
+    transition: none;
+  }
 }
 .parcel-main,
 .parcel-side {
@@ -1104,24 +1140,20 @@
   min-height: 40px;
   padding-bottom: 8px;
 }
-/* The tabs' line runs under the buttons too; it ends where the map begins. */
+/* Its line ends where the map begins; more parts than fit are scrolled to. */
 .parcel-tabs {
-  position: relative;
-  padding-top: 8px;
+  padding: 8px 0 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.parcel-tabs .line-tabs {
+  width: max-content;
+  min-width: 100%;
 }
 .parcel-actions {
-  position: absolute;
-  right: 0;
-  bottom: 8px;
   display: flex;
   gap: 8px;
-}
-/* A phone has no room for both: the buttons take the row under the tabs. */
-@media (max-width: 500px) {
-  .parcel-actions {
-    position: static;
-    margin-top: 12px;
-  }
+  margin-left: auto;
 }
 .parcel-fold > button {
   display: flex;
@@ -1164,12 +1196,6 @@
 }
 .parcel-properties dd .link {
   line-height: 24px;
-}
-.parcel-properties dd > .parcel-wording {
-  display: grid;
-  gap: 4px;
-  padding: 2px 0 8px;
-  line-height: 19.5px;
 }
 .parcel-note {
   color: var(--text-quiet);
@@ -1360,7 +1386,8 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.parcel-table tbody tr {
+.parcel-table tbody tr,
+.parcel-goes {
   cursor: pointer;
 }
 
@@ -1406,6 +1433,164 @@
 .parcel-table thead [data-column='away'] {
   width: 72px;
 }
+/* At a glance (Stripe, a customer's payments): rows of 32, what is known in the text's own colour. */
+.parcel-glance table {
+  table-layout: fixed;
+}
+.parcel-glance :is(td, tbody th) {
+  height: 32px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parcel-glance .parcel-known {
+  color: var(--text);
+}
+.parcel-glance td {
+  white-space: normal;
+}
+.parcel-glance [data-column='part'] {
+  width: 128px;
+}
+.parcel-glance [data-column='what'] {
+  width: 30%;
+}
+.parcel-glance [data-column='source'] {
+  width: 120px;
+}
+
+/* A source (F-552): its mark, an icon and an underlined name (Macro, a link in a document); and what
+   it opens at the right, which stays in view and scrolls by itself when it is long. */
+.source-mark {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-left: -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-quiet);
+  font-size: 12px;
+  cursor: pointer;
+}
+.source-mark > span {
+  line-height: 16px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.source-worked > span {
+  border-bottom: 1px dotted currentColor;
+}
+.source-mark:hover {
+  color: var(--text);
+}
+.source-mark[aria-pressed='true'] {
+  background: var(--selected-row);
+  color: var(--change-licence-text);
+}
+.source {
+  position: sticky;
+  top: 8px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  max-height: calc(100vh - 8px);
+  max-height: calc(100dvh - 8px);
+  box-sizing: border-box;
+  margin: 0 -4px;
+  padding: 0 4px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.source > * {
+  min-width: 0;
+}
+.home .source h3 {
+  margin: 0;
+  padding-bottom: 8px;
+  font-size: 13px;
+  line-height: 19.5px;
+  font-weight: 600;
+}
+.source-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.source-head h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  color: var(--text-quiet);
+  font-size: 12px;
+}
+.home .source-page {
+  max-height: 360px;
+  padding: 12px 16px;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 18px;
+}
+.source-page > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  padding: 4px 0;
+}
+.source-page dt {
+  color: var(--text-quiet);
+}
+.source-page dd {
+  overflow-wrap: anywhere;
+}
+.source-page mark {
+  background: var(--marked);
+  color: inherit;
+}
+.source-steps {
+  border-bottom: 1px solid var(--line-strong);
+}
+.source-steps > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.source-steps dt > span {
+  display: block;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.source-steps dd {
+  font-weight: 600;
+  text-align: right;
+}
+.source-rows table {
+  table-layout: fixed;
+}
+.source-rows thead th:first-child {
+  width: 36%;
+}
+.source-rows :is(td, th) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .parcel-dot {
   display: inline-block;
   width: 8px;
@@ -1419,8 +1604,8 @@
 
 @media (max-width: 1320px) {
   .parcel-columns {
-    grid-template-columns: 344px minmax(0, 1fr);
-    gap: 24px;
+    --side: 344px;
+    --between: 24px;
   }
 }
 /* Two columns with little room: the names stay readable, the spud is left to a wider screen. */
@@ -1430,9 +1615,13 @@
   }
 }
 @media (max-width: 1240px) {
-  /* One column: what the parcel is, then what is near it. */
+  /* One column: what the parcel is, then what is near it. A source takes the page's whole width. */
   .parcel-columns {
+    --side: 100%;
     grid-template-columns: minmax(0, 1fr);
+  }
+  .parcel-aside > .parcel-main {
+    visibility: hidden;
   }
 }
 @media (max-width: 1100px) {
@@ -1514,6 +1703,10 @@
 
   .home-page {
     padding: 12px 16px 48px;
+  }
+  .parcel-window {
+    margin: 0 -16px;
+    padding: 0 16px;
   }
   .home-menu-button {
     display: inline-flex;

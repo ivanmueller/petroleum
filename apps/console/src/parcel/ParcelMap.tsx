@@ -1,3 +1,6 @@
+// Follows: docs/design/references/felt/detail-panel-beside-the-map.jpg
+// Follows: docs/design/references/novi/land-grid-with-well-sticks-and-legend-table.jpg
+
 import { useEffect, useMemo, useState } from 'react';
 
 import type { SaleParcel } from '../api/landSales';

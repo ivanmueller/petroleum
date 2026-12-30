@@ -1,3 +1,5 @@
+// Follows: docs/design/references/novi/well-sticks-by-operator-with-decline-and-total-charts.jpg
+
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 import type { NearWell } from './around';

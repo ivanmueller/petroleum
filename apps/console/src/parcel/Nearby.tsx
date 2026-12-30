@@ -1,4 +1,7 @@
-// What stands at the right of a parcel's page (F-550-3): its wells, its past sales, what changed and
+// Follows: docs/design/references/stripe/invoices-table-with-status-tabs-and-row-menu.jpg
+// Follows: docs/design/references/linear/one-issue-page-with-activity-and-assistant-panel.jpg
+//
+// What stands in the parts of a parcel's page (F-550-3): its wells, its past sales, what changed and
 // the producing sites, each within 10 km of its middle. A row picked is shown on the page's map.
 
 import { useMemo, useState, type ReactNode } from 'react';
@@ -10,27 +13,16 @@ import { companyName } from '../home/names';
 import { changesNear, daysBefore, dollars, NEAR_KM, PAST_YEARS } from '../home/nearby';
 import { CutWarning, Head, Waiting } from '../home/sections';
 import type { Surroundings } from '../home/useNearby';
-import { GATHERS, latestRate, PRODUCTS, soldNear, TYPE_NAMES, type NearWell } from './around';
-import { showChange, showSite, showSold, showWell, wellId, type Shown } from './shown';
+import { GATHERS, latestRate, PRODUCTS, TYPE_NAMES, type NearWell } from './around';
+import { monthName } from './months';
+import { showChange, showSite, showSold, showWell, type Shown } from './shown';
+import type { SoldNear } from './sources';
 import { WELLS_ASKED, type SitesState, type WellsState } from './useAround';
 
-/** How many rows each list shows until all are asked for. */
-const FEW_WELLS = 6;
+/** How many rows a list shows until all are asked for. */
 const FEW = 5;
 const CHANGED_DAYS = 30;
 const NEARBY = `within ${String(NEAR_KM)} km`;
-
-const MONTH = new Intl.DateTimeFormat('en-CA', {
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-/** '2026-11' as 'Nov 2026'. */
-export function monthName(month: string) {
-  const parts = MONTH.formatToParts(new Date(`${month}-01T00:00:00Z`));
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return `${part('month').replace('.', '').slice(0, 3)} ${part('year')}`;
-}
 
 type OnShow = (thing: Shown) => void;
 
@@ -94,14 +86,11 @@ export function Wells({
   state,
   shown,
   onShow,
-  onAll,
   onRetry,
 }: {
   state: WellsState;
   shown: string | null;
   onShow: OnShow;
-  /** Opens the tab that lists them all; null in that tab. */
-  onAll: (() => void) | null;
   onRetry: () => void;
 }) {
   if (state.phase !== 'ready')
@@ -113,10 +102,6 @@ export function Wells({
     );
   const { wells, production, failed, answer } = state;
   const asked = wells.slice(0, WELLS_ASKED);
-  const few = asked.slice(0, FEW_WELLS);
-  const own = asked.find((w) => wellId(w.uwi) === shown);
-  // One picked in the whole list, past the first rows, is shown too.
-  const rows = onAll === null ? asked : own && !few.includes(own) ? [...few, own] : few;
   const rate = (w: NearWell) => {
     if (production === null) return '…';
     const months = production.get(w.uwi);
@@ -149,7 +134,6 @@ export function Wells({
                 : `${String(wells.length)} ${NEARBY}`}
           </span>
         </h2>
-        {onAll && asked.length > few.length && <ViewAll of="wells" onAll={onAll} />}
       </div>
       {answer.truncated && <p className="home-warning">Not every well could be listed.</p>}
       {failed > 0 && (
@@ -191,7 +175,7 @@ export function Wells({
               </tr>
             </thead>
             <tbody>
-              {rows.map((w) => (
+              {asked.map((w) => (
                 <Row key={w.uwi} thing={showWell(w)} title={w.uwi} shown={shown} onShow={onShow}>
                   <td title={w.company ?? undefined}>{w.company ?? '– not given'}</td>
                   <td>
@@ -219,23 +203,19 @@ export function Wells({
 }
 
 export function Sold({
-  parcel,
+  sold,
   near,
   shown,
   onShow,
   onRetry,
 }: {
-  parcel: SaleParcel;
+  sold: SoldNear;
   near: Surroundings;
   shown: string | null;
   onShow: OnShow;
   onRetry: () => void;
 }) {
   const [all, setAll] = useState(false);
-  const sold = useMemo(
-    () => (near.phase === 'ready' ? soldNear(parcel, near.past) : []),
-    [parcel, near],
-  );
   return (
     <section aria-label="Sold nearby">
       <div className="home-head">
