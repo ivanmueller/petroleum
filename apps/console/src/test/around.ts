@@ -247,7 +247,12 @@ export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   sites: () => Promise.resolve(madeUpNearSites()),
   layers: () => Promise.resolve(madeUpLayers([X, Y])),
   held: () => Promise.resolve(madeUpHeld([X, Y])),
-  landMap: () => Promise.resolve({ ...madeUpHeld([X, Y]), notCrown: [] }),
+  landMap: () =>
+    Promise.resolve({
+      ...madeUpHeld([X, Y]),
+      notCrown: [],
+      notCrownAt: '2026-12-11T10:00:00.000Z',
+    }),
   pipes: () => Promise.resolve(madeUpPipes()),
   samples: () => Promise.resolve(madeUpSamples([X, Y])),
   lists: () => Promise.resolve(madeUpLists()),

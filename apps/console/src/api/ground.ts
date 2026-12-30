@@ -51,6 +51,8 @@ export interface NotCrown {
 export interface LandMap extends HeldLand {
   /** Null when that layer has not been loaded, or its answer was cut. */
   notCrown: NotCrown[] | null;
+  /** When that land was loaded, which is a load of its own; null with `notCrown`. */
+  notCrownAt: string | null;
 }
 
 export interface RockSample {
@@ -192,6 +194,7 @@ export function parseLandMap(body: unknown): LandMap | null {
     });
   }
   const loads = body.source.loads as unknown[];
-  const loaded = loads.some((l) => isRecord(l) && l.layer === 'freehold');
-  return { ...held, notCrown: loaded && !truncated ? notCrown : null };
+  const load = loads.find((l) => isRecord(l) && l.layer === 'freehold');
+  if (!isRecord(load) || truncated) return { ...held, notCrown: null, notCrownAt: null };
+  return isMoment(load.loadedAt) ? { ...held, notCrown, notCrownAt: load.loadedAt } : null;
 }

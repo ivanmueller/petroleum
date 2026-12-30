@@ -18,6 +18,7 @@ import { NOT_MODELLED } from './RightsGeology';
 import { metres } from './sources';
 import type { WellsState } from './useAround';
 import type { RightsMode, TabView } from './useTabView';
+import type { ZoneChoice } from './zones';
 
 const TITLES = {
   zone: 'Who holds this zone',
@@ -60,6 +61,13 @@ function KeyRow({
 }
 
 function ZoneMenu({ tab }: { tab: TabView }) {
+  const option = (z: ZoneChoice) => (
+    <option key={z.zone} value={z.zone}>
+      {z.name}
+      {z.offered ? ', offered' : ''}
+    </option>
+  );
+  const others = tab.zones.filter((z) => z.other);
   return (
     <select
       aria-label="Zone"
@@ -68,12 +76,8 @@ function ZoneMenu({ tab }: { tab: TabView }) {
         tab.setZone(Number(e.target.value));
       }}
     >
-      {tab.zones.map((z) => (
-        <option key={z.zone} value={z.zone}>
-          {z.name}
-          {z.offered ? ', offered' : ''}
-        </option>
-      ))}
+      {tab.zones.filter((z) => !z.other).map(option)}
+      {others.length > 0 && <optgroup label="Others offered">{others.map(option)}</optgroup>}
     </select>
   );
 }
@@ -81,7 +85,7 @@ function ZoneMenu({ tab }: { tab: TabView }) {
 function LandKey({ tab, whole }: { tab: TabView; whole: boolean }) {
   const { data, picture, view } = tab;
   if (data.land.phase !== 'ready') return <Waiting phase={data.land.phase} onRetry={data.retry} />;
-  const { loadedAt, notCrown } = data.land.answer;
+  const { loadedAt, notCrown, notCrownAt } = data.land.answer;
   if (loadedAt === null || !view?.land)
     return <p className="map-key-note">– not known: the land held is not loaded here.</p>;
   const land: LandView = view.land;
@@ -113,8 +117,9 @@ function LandKey({ tab, whole }: { tab: TabView; whole: boolean }) {
         {land.unread > 0 &&
           ` Not drawn: ${String(land.unread)} ${land.unread === 1 ? 'lease' : 'leases'} whose zones could not be read.`}
         {!whole && ' Some of this land is not loaded, and may be held.'}
-        {notCrown === null && ' Private land is not known here.'} Loaded{' '}
+        {notCrown === null && ' Private land is not known here.'} Leases loaded{' '}
         {fullDay(albertaDay(loadedAt))}
+        {some && notCrownAt !== null && `, private land ${fullDay(albertaDay(notCrownAt))}`}
       </p>
     </>
   );
