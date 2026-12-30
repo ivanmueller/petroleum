@@ -18,7 +18,9 @@ import type { Surroundings } from '../home/useNearby';
 import { soldNear, type NearWell } from './around';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { HeldAround, SameLand } from './Land';
-import { landAround, offeredHere, onScale, takesIn, wordsOf } from './holders';
+import { KEY_WIDE, MapKey, useKeyOpen } from './MapKey';
+import { MAP_KM } from './landView';
+import { landAround, offeredHere, onScale, takesIn, widened, wordsOf } from './holders';
 import { monthName } from './months';
 import { Changed, Sites, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
@@ -48,6 +50,7 @@ import {
 import { SourceMark, SourceView } from './SourceView';
 import { useAround } from './useAround';
 import { useAsked, useGround } from './useGround';
+import { useTabView } from './useTabView';
 import { wellsOnTheWay } from './way';
 
 const NO_WELLS: readonly NearWell[] = [];
@@ -260,9 +263,14 @@ export function ParcelPage({
   useEffect(() => {
     if (shown && !isWide.current) map.current?.scrollIntoView({ block: 'nearest' });
   }, [shown]);
+  /** Another part, another map: what was picked in the one before goes. */
+  const toPart = (next: Part) => {
+    if (next !== tab) setShown(null);
+    setTab(next);
+  };
   /** Opens a tab from a link that goes with it: its own button takes the focus. */
   const openTab = (next: Part) => {
-    setTab(next);
+    toPart(next);
     toTop();
     tabs.current?.querySelectorAll('button')[TABS.indexOf(next)]?.focus();
   };
@@ -282,6 +290,19 @@ export function ParcelPage({
     () => land && holdingsOf(parcel, land, new Set((column?.zones ?? []).map((z) => z.zone))),
     [parcel, land, column],
   );
+  const [keyOpen, setKeyOpen] = useKeyOpen();
+  const view = useTabView({ tab, parcel, box, middle, ask, rights, coming, around: around.wells });
+  const mapped = view.data.land.phase === 'ready' ? view.data.land.answer : null;
+  const mapWhole = useMemo(() => {
+    if (!box || !mapped?.area || mapped.truncated) return false;
+    const [stretch, area] = [widened(box, MAP_KM), mapped.area];
+    return (
+      stretch.west >= area.west &&
+      stretch.east <= area.east &&
+      stretch.south >= area.south &&
+      stretch.north <= area.north
+    );
+  }, [box, mapped]);
   const daily = lists.phase === 'ready' ? lists.answer : null;
   const way = useMemo(
     () => (middle && ready && daily ? wellsOnTheWay(middle, ready.answer, daily, today) : null),
@@ -486,6 +507,23 @@ export function ParcelPage({
                   parcel={parcel}
                   shown={shown}
                   wide={wide}
+                  view={view.view}
+                  beside={view.picture !== null && keyOpen ? KEY_WIDE : 0}
+                  mapKey={
+                    <MapKey
+                      tab={view}
+                      row={rights?.rows.find((r) => r.zone === view.zone)}
+                      whole={mapWhole}
+                      wells={around.wells}
+                      open={keyOpen}
+                      onOpen={setKeyOpen}
+                      onRetry={around.retry}
+                    />
+                  }
+                  onPress={(id) => {
+                    const thing = view.find(id);
+                    if (thing) show({ ...thing, still: true });
+                  }}
                   onClear={() => {
                     setShown(null);
                   }}
@@ -505,7 +543,7 @@ export function ParcelPage({
                     type="button"
                     aria-pressed={name === tab}
                     onClick={() => {
-                      setTab(name);
+                      toPart(name);
                       toTop();
                     }}
                   >
@@ -557,6 +595,8 @@ export function ParcelPage({
                   rights={rights}
                   holdings={holdings}
                   measures={measures}
+                  zone={view.zone}
+                  onZone={view.setZone}
                   open={opened ? source : null}
                   onSource={openSource}
                   onRetry={ground.retry}

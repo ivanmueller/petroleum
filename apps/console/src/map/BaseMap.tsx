@@ -23,7 +23,12 @@ export interface MapHandle {
    */
   zoomTo(lon: number, lat: number, padding?: Padding, zoom?: number): void;
   /** Shows a box of degrees whole, no closer than `maxZoom` (the home page's map, F-540). */
-  fit(box: { west: number; south: number; east: number; north: number }, maxZoom: number): void;
+  /** `left`: how much of the map's left a key lies over (F-554): the box is shown beside it. */
+  fit(
+    box: { west: number; south: number; east: number; north: number },
+    maxZoom: number,
+    left?: number,
+  ): void;
   layers: LayerHost;
 }
 
@@ -124,7 +129,7 @@ export function BaseMap({
                 ...(padding ? { padding, retainPadding: false } : {}),
               });
             },
-            fit: ({ west, south, east, north }, maxZoom) => {
+            fit: ({ west, south, east, north }, maxZoom, left = 0) => {
               // Its box may have just changed size, before Mapbox was told.
               m.resize();
               m.fitBounds(
@@ -132,7 +137,7 @@ export function BaseMap({
                   [west, south],
                   [east, north],
                 ],
-                { padding: 40, maxZoom },
+                { padding: { top: 40, right: 40, bottom: 40, left: 40 + left }, maxZoom },
               );
             },
             layers: {

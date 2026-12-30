@@ -64,10 +64,14 @@ function HeldBy({ holders }: { holders: ZoneRow['holders'] }) {
 
 function Zones({
   rights,
+  zone,
+  onZone,
   open,
   onSource,
 }: {
   rights: Rights;
+  zone: number | null;
+  onZone: (zone: number) => void;
   open: SourceId | null;
   onSource: OnSource;
 }) {
@@ -137,10 +141,19 @@ function Zones({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.zone}>
+              <tr
+                key={row.zone}
+                className={row.zone === zone ? 'picked' : undefined}
+                onClick={() => {
+                  onZone(row.zone);
+                }}
+              >
                 <td className="zone-rock" data-offered={row.offered ?? 'unknown'} />
-                <th scope="row" title={row.name}>
-                  {row.name}
+                <th scope="row">
+                  {/* Its press goes up to the row. */}
+                  <button type="button" title={row.name} aria-pressed={row.zone === zone}>
+                    {row.name}
+                  </button>
                 </th>
                 <td>
                   <Offered row={row} />
@@ -345,6 +358,8 @@ export function RightsGeology({
   rights,
   holdings,
   measures,
+  zone,
+  onZone,
   open,
   onSource,
   onRetry,
@@ -356,6 +371,9 @@ export function RightsGeology({
   rights: Rights | null;
   holdings: readonly Holding[] | null;
   measures: readonly RockMeasure[];
+  /** The zone the map shows, which a row chooses. */
+  zone: number | null;
+  onZone: (zone: number) => void;
   open: SourceId | null;
   onSource: OnSource;
   onRetry: () => void;
@@ -374,7 +392,7 @@ export function RightsGeology({
               </button>
             </p>
           )}
-          <Zones rights={rights} open={open} onSource={onSource} />
+          <Zones rights={rights} zone={zone} onZone={onZone} open={open} onSource={onSource} />
         </>
       ) : (
         <>

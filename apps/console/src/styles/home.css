@@ -1474,6 +1474,139 @@
 .parcel-key-other {
   background: var(--around-other);
 }
+/* The key over a parcel's map (F-554; Felt, the legend over the map). */
+.map-key {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  box-sizing: border-box;
+  width: 200px;
+  max-height: calc(100% - 48px);
+  padding: 12px;
+  overflow-y: auto;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: var(--control-shadow);
+  font-size: 12px;
+  line-height: 18px;
+}
+.map-key .switcher {
+  align-self: auto;
+}
+.home .map-key h2 {
+  font-size: 12px;
+  line-height: 18px;
+}
+.map-key h2 button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.map-key select {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--panel);
+  text-overflow: ellipsis;
+}
+.map-key ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.map-key li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+}
+.map-key li > i {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+.map-key li > span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-key li > b {
+  color: var(--text-quiet);
+  font-weight: 400;
+}
+.map-key label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  cursor: pointer;
+}
+.map-key input {
+  margin: 0;
+}
+.map-key .map-key-stripes {
+  background: var(--holder-stripes);
+}
+.map-key .map-key-hatch {
+  background: var(--holder-hatch);
+}
+.map-key .map-key-offered {
+  border: 1px dashed var(--link);
+}
+.map-key .map-key-head {
+  border: 2px solid var(--panel);
+  border-radius: 999px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.map-key .map-key-pipe {
+  height: 4px;
+  margin-left: 24px;
+}
+.map-key-ramp {
+  display: flex;
+}
+.map-key-ramp i {
+  flex: 1 1 0;
+  height: 12px;
+}
+.map-key-ends {
+  display: flex;
+  justify-content: space-between;
+}
+.map-key-note {
+  color: var(--text-quiet);
+  line-height: 16px;
+}
+.home .map-key .home-empty {
+  padding: 0;
+}
+/* Clear of the key, which has the corner. */
+.home .parcel-wide .parcel-map:has(.map-key) ~ .parcel-under {
+  left: 216px;
+}
 .parcel-shown {
   position: absolute;
   left: 8px;

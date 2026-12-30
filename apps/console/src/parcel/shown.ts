@@ -26,6 +26,8 @@ export interface Shown {
   land: Outline | null;
   mark: 'well' | 'licence' | 'site';
   colour: string;
+  /** It was pressed on the map itself, which then stays where it is. */
+  still?: true;
 }
 
 const distance = (km: number) => `${km.toFixed(1)} km away`;

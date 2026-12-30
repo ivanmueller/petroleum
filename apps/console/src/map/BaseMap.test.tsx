@@ -316,7 +316,7 @@ describe('a box shown whole (F-540)', () => {
         [-118, 53],
         [-117, 54],
       ],
-      { padding: 40, maxZoom: 11 },
+      { padding: { top: 40, right: 40, bottom: 40, left: 40 }, maxZoom: 11 },
     );
   });
 });

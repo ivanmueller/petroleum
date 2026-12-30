@@ -40,6 +40,19 @@ export interface HeldLand {
   agreements: HeldAgreement[];
 }
 
+/** Land whose petroleum and natural gas is not the province's to lease. */
+export interface NotCrown {
+  id: string;
+  /** A national park's or a reserve's; else private land. */
+  federal: boolean;
+  shape: Rings;
+}
+/** The land held in a box, with what of it is not the province's (F-554). */
+export interface LandMap extends HeldLand {
+  /** Null when that layer has not been loaded, or its answer was cut. */
+  notCrown: NotCrown[] | null;
+}
+
 export interface RockSample {
   id: number;
   /** The well, or the outcrop's own number. */
@@ -160,4 +173,25 @@ export function parseSamples(body: unknown): RockSamples | null {
     });
   }
   return { date: sourceDate, play: name, samples: [...samples.values()] };
+}
+
+export function parseLandMap(body: unknown): LandMap | null {
+  const held = parseHeld(body);
+  if (!held || !isRecord(body) || !isRecord(body.source) || !isRecord(body.freehold)) return null;
+  const { truncated, items } = body.freehold;
+  if (typeof truncated !== 'boolean' || !Array.isArray(items)) return null;
+  const notCrown: NotCrown[] = [];
+  for (const f of items as unknown[]) {
+    if (!isRecord(f) || typeof f.id !== 'string' || !isRings(f.shape)) return null;
+    const { nationalPark = null, reserveNumber = null } = f;
+    if (!isText(nationalPark) || !isText(reserveNumber)) return null;
+    notCrown.push({
+      id: f.id,
+      federal: nationalPark !== null || reserveNumber !== null,
+      shape: f.shape,
+    });
+  }
+  const loads = body.source.loads as unknown[];
+  const loaded = loads.some((l) => isRecord(l) && l.layer === 'freehold');
+  return { ...held, notCrown: loaded && !truncated ? notCrown : null };
 }
