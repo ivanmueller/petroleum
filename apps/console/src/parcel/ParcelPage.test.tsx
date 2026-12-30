@@ -90,7 +90,9 @@ describe('a parcel’s own page (F-550)', () => {
     const dates = document.querySelector('.home-dates');
     expect(dates).toHaveTextContent(/WellsNov\s4, 2026ProductionTo Oct 2026/);
     // The sites' date is the one of the list this page read, not of the home page's.
-    expect(dates).toHaveTextContent(/Oil, gas sitesDec\s20, 2026/);
+    await waitFor(() => {
+      expect(dates).toHaveTextContent(/Oil, gas sitesDec\s20, 2026/);
+    });
     expect(dates).toHaveTextContent('preliminary daily lists');
     window.location.hash = '#home';
     await waitFor(() => {
@@ -102,9 +104,9 @@ describe('a parcel’s own page (F-550)', () => {
   it('draws the wells by month on production, reads a month, and says which are not drawn', async () => {
     const user = await open('5');
     await toTab(user, 'Wells');
-    const chart = within(
-      await screen.findByRole('region', { name: 'Nearby well production decline' }),
-    );
+    // Its frame stands there empty until the production is read.
+    await screen.findByRole('slider');
+    const chart = box('Nearby well production decline');
     expect(chart.getByText('First month').parentElement).toHaveTextContent('20.0 m³/d');
     expect(chart.getByText('Middle of 3 wells')).toBeVisible();
     expect(chart.getByText(/^1 more well is not drawn/)).toBeVisible();
@@ -198,7 +200,7 @@ describe('a parcel’s own page (F-550)', () => {
     });
     expect(rows('Sold nearby')[0]).toMatch(/^Y0101Dec\s30, 2026– not given256600\.00\d\.\d km$/);
     expect(box('What changed').getAllByRole('listitem')).toHaveLength(4);
-    const producers = box('Nearby producers');
+    const producers = within(await screen.findByRole('region', { name: 'Nearby producers' }));
     expect(producers.getByText('Sample Energy').nextSibling).toHaveTextContent('4 wells');
     expect(producers.getByText('Northfield Demo').nextSibling).toHaveTextContent('1 well');
     await user.click(producers.getByRole('button', { name: 'Nearby producers' }));
@@ -238,7 +240,7 @@ describe('a parcel’s own page (F-550)', () => {
     await user.click(site);
     expect(label()).toMatch(/^Mock Battery 1 Oil site, \d\.\d km away$/);
     // A press anywhere on a row; the one before is let go.
-    await user.click(box('Wells nearby').getByText('Northfield Demo'));
+    await user.click(await box('Wells nearby').findByText('Northfield Demo'));
     expect(label()).toMatch(/^04-00-000-00W0 Oil well/);
     expect(site).toHaveAttribute('aria-pressed', 'false');
     await user.click(box('Wells nearby').getByRole('button', { name: '04-00-000-00W0' }));
