@@ -4,6 +4,7 @@ import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
 import { HOME_PATHS } from '../home/icons';
 import { boxOf, outlineOf } from '../home/model';
+import type { Point } from '../home/nearby';
 import { drawParcels } from '../home/parcelLayer';
 import { BaseMap, type MapHandle } from '../map/BaseMap';
 import { PARCEL_COLOURS } from '../styles/tokens';
@@ -13,10 +14,29 @@ import type { Shown } from './shown';
 /** The closest the map goes by itself: a section is still a small square in it. */
 const CLOSEST = 13;
 
-/** What the map fits: the parcel, and the thing picked, kept clear of the label at its foot. */
+/**
+ * How far around the parcel the map fits, in kilometres. With the margin the map keeps by itself,
+ * a parcel of a section or two stands about 2 km from the map's edge.
+ */
+const AROUND_KM = 1.2;
+const KM_A_DEGREE = 111.2;
+
+/** The parcel with the land around it. */
+function around(parcel: SaleParcel): Point[] {
+  const box = boxOf(outlineOf(parcel));
+  if (!box) return [];
+  const up = AROUND_KM / KM_A_DEGREE;
+  const across = up / Math.cos((((box.south + box.north) / 2) * Math.PI) / 180);
+  return [
+    [box.west - across, box.south - up],
+    [box.east + across, box.north + up],
+  ];
+}
+
+/** What the map fits: the parcel and around it, and the thing picked, kept clear of the label at its foot. */
 export function viewOf(parcel: SaleParcel, shown: Shown | null) {
   const box = boxOf([
-    ...outlineOf(parcel),
+    ...around(parcel),
     ...(shown === null ? [] : [...shown.places, ...(shown.path ?? [])]),
     ...(shown?.sold ? outlineOf(shown.sold) : []),
   ]);

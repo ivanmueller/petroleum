@@ -10,15 +10,7 @@ import { companyName } from '../home/names';
 import { changesNear, daysBefore, dollars, NEAR_KM, PAST_YEARS } from '../home/nearby';
 import { CutWarning, Head, Waiting } from '../home/sections';
 import type { Surroundings } from '../home/useNearby';
-import {
-  GATHERS,
-  latestRate,
-  PRODUCTS,
-  soldNear,
-  startOf,
-  TYPE_NAMES,
-  type NearWell,
-} from './around';
+import { GATHERS, latestRate, PRODUCTS, soldNear, TYPE_NAMES, type NearWell } from './around';
 import { showChange, showSite, showSold, showWell, wellId, type Shown } from './shown';
 import { WELLS_ASKED, type SitesState, type WellsState } from './useAround';
 
@@ -45,12 +37,15 @@ type OnShow = (thing: Shown) => void;
 /** A row whose thing the map shows; its name is the button, and a press anywhere on it does the same. */
 function Row({
   thing,
+  linked = false,
   title,
   shown,
   onShow,
   children,
 }: {
   thing: Shown;
+  /** Its name is in the colour of a link: the wells' alone, so that the page is not all blue. */
+  linked?: boolean;
   title?: string | undefined;
   shown: string | null;
   onShow: OnShow;
@@ -66,7 +61,12 @@ function Row({
     >
       <th scope="row">
         {/* Its press goes up to the row. */}
-        <button type="button" className="parcel-link" title={title} aria-pressed={on}>
+        <button
+          type="button"
+          className={linked ? 'parcel-link' : undefined}
+          title={title}
+          aria-pressed={on}
+        >
           {thing.name}
         </button>
       </th>
@@ -96,21 +96,6 @@ function All({ all, onAll }: { all: boolean; onAll: (all: boolean) => void }) {
       {all ? 'Show fewer' : 'View all'}
     </button>
   );
-}
-
-/** What the wells loaded are, so that none found is never read as none there. */
-function loadedText({
-  plays,
-  rectangle,
-}: {
-  plays: ReadonlyMap<string, string>;
-  rectangle: boolean;
-}) {
-  const names = [...plays.values()];
-  if (rectangle) names.push('one other area');
-  return names.length === 0
-    ? 'No wells have been loaded yet.'
-    : `Only wells of the ${names.join(', the ').replace('the one other', 'one other')} are loaded: others may be here.`;
 }
 
 export function Wells({
@@ -151,13 +136,13 @@ export function Wells({
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     });
-    return <span title={monthName(latest.month)}>{`${text} ${PRODUCTS[w.type].unit}`}</span>;
-  };
-  const started = (w: NearWell) => {
-    const months = production?.get(w.uwi);
-    const start = months && startOf(w, months);
-    if (!start) return production === null ? '…' : '–';
-    return start.first ? monthName(start.month) : `By ${monthName(start.month)}`;
+    // The figures end on one line and their units start on another, whichever the unit.
+    return (
+      <span className="parcel-rate" title={monthName(latest.month)}>
+        <span className="home-strong">{text}</span>{' '}
+        <span className="quiet">{PRODUCTS[w.type].unit}</span>
+      </span>
+    );
   };
   return (
     <section aria-label="Wells nearby">
@@ -185,54 +170,64 @@ export function Wells({
       )}
       {wells.length === 0 ? (
         <p className="home-empty">
-          No producing well is loaded {NEARBY}. {loadedText(answer)}
+          {answer.dates.size === 0
+            ? 'No wells have been loaded yet.'
+            : `No producing well is loaded ${NEARBY}.`}
         </p>
       ) : (
-        <>
-          <div className="data-table parcel-table">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col" data-column="well">
-                    Well
-                  </th>
-                  <th scope="col">Company</th>
-                  <th scope="col" data-column="type">
-                    Type
-                  </th>
-                  <th scope="col">Zone</th>
-                  <th scope="col" className="number" data-column="started">
-                    Started
-                  </th>
-                  <th scope="col" className="number" data-column="rate">
-                    Latest rate
-                  </th>
-                  <th scope="col" className="number" data-column="away">
-                    Away
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((w) => (
-                  <Row key={w.uwi} thing={showWell(w)} title={w.uwi} shown={shown} onShow={onShow}>
-                    <td title={w.company ?? undefined}>{w.company ?? '– not given'}</td>
-                    <td>
-                      <i className={`parcel-dot parcel-key-${w.type ?? 'other'}`} />
-                      {w.type === null ? 'Other' : TYPE_NAMES[w.type]}
-                    </td>
-                    <td title={w.zone ?? undefined}>{w.zone ?? '– not given'}</td>
-                    <td className="number" data-column="started">
-                      {started(w)}
-                    </td>
-                    <td className="number home-strong">{rate(w)}</td>
-                    <td className="number">{w.km.toFixed(1)} km</td>
-                  </Row>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="parcel-note parcel-under">{loadedText(answer)}</p>
-        </>
+        <div className="data-table parcel-table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" data-column="well">
+                  Well
+                </th>
+                <th scope="col">Company</th>
+                <th scope="col" data-column="type">
+                  Type
+                </th>
+                <th scope="col">Zone</th>
+                <th scope="col" className="number" data-column="spud">
+                  Spud
+                </th>
+                <th scope="col" className="number" data-column="rate">
+                  Latest rate
+                </th>
+                <th scope="col" className="number" data-column="away">
+                  Away
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((w) => (
+                <Row
+                  key={w.uwi}
+                  linked
+                  thing={showWell(w)}
+                  title={w.uwi}
+                  shown={shown}
+                  onShow={onShow}
+                >
+                  <td title={w.company ?? undefined}>{w.company ?? '– not given'}</td>
+                  <td>
+                    <i className={`parcel-dot parcel-key-${w.type ?? 'other'}`} />
+                    {w.type === null ? 'Other' : TYPE_NAMES[w.type]}
+                  </td>
+                  <td title={w.zone ?? undefined}>{w.zone ?? '– not given'}</td>
+                  <td
+                    className="number"
+                    data-column="spud"
+                    title={w.spudDate === null ? undefined : fullDay(w.spudDate)}
+                  >
+                    {w.spudDate === null ? '–' : monthName(w.spudDate.slice(0, 7))}
+                  </td>
+                  <td className="number">{rate(w)}</td>
+                  <td className="number">{w.km.toFixed(1)} km</td>
+                </Row>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

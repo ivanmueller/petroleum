@@ -5,13 +5,12 @@ import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
 import type { ParcelDates } from '../home/DataDates';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
-import { fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
+import { count, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
 import { Fold } from '../home/SavedViews';
-import { Head } from '../home/sections';
 import type { Surroundings } from '../home/useNearby';
-import { sharesOf, TYPE_NAMES, type NearWell } from './around';
+import { sharesOf, type NearWell } from './around';
 import { Changed, monthName, Sites, Sold, Wells } from './Nearby';
 import { ParcelMap } from './ParcelMap';
 import { RateChart, RateChartWaiting } from './RateChart';
@@ -19,7 +18,7 @@ import type { Shown } from './shown';
 import { useAround } from './useAround';
 
 const NO_WELLS: readonly NearWell[] = [];
-const SHARES_SHOWN = 6;
+const PRODUCERS_SHOWN = 6;
 const TABS = ['Overview', 'Wells', 'Activity'] as const;
 type Tab = (typeof TABS)[number];
 const RIGHTS = 'PETROLEUM AND NATURAL GAS ';
@@ -33,59 +32,11 @@ function Property({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-const SHARES = [
-  { name: 'Companies', of: (w: NearWell) => w.company },
-  { name: 'Zones', of: (w: NearWell) => w.zone },
-  { name: 'Types', of: (w: NearWell) => (w.type === null ? 'Other' : TYPE_NAMES[w.type]) },
-] as const;
-
-/** Whose the producing wells nearby are, and what: Linear's switch over its shares. */
-function Shares({ wells }: { wells: readonly NearWell[] }) {
-  const [on, setOn] = useState<(typeof SHARES)[number]>(SHARES[0]);
-  return (
-    <section aria-label="Who and what is nearby">
-      <Head title="Who and what is nearby" />
-      <div className="switcher switcher-wide" role="group" aria-label="Count wells by">
-        {SHARES.map((s) => (
-          <button
-            key={s.name}
-            type="button"
-            aria-pressed={s === on}
-            onClick={() => {
-              setOn(s);
-            }}
-          >
-            {s.name}
-          </button>
-        ))}
-      </div>
-      <ul className="parcel-shares">
-        {sharesOf(wells.map(on.of), SHARES_SHOWN).map((s) => (
-          <li key={s.name}>
-            <span title={s.name}>{s.name}</span>
-            <span className="home-bar" aria-hidden="true">
-              <span style={{ width: `${String((100 * s.wells) / wells.length)}%` }} />
-            </span>
-            <span className="quiet">
-              {s.wells} of {wells.length}
-              <span className="home-hidden"> wells</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** What the notice says of the parcel: Stripe's Details, which folds. */
-function Details({ parcel }: { parcel: SaleParcel }) {
+/** A part of the left column that folds, after Stripe's Details. */
+function Folding({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(true);
-  const [wording, setWording] = useState(false);
-  const rights = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
-  const depths = parcel.zone === null ? null : zoneText(parcel.zone);
-  const area = areaText(parcel.land);
   return (
-    <section aria-label="Details">
+    <section aria-label={title}>
       <h2 className="parcel-fold">
         <button
           type="button"
@@ -95,80 +46,109 @@ function Details({ parcel }: { parcel: SaleParcel }) {
           }}
         >
           <Fold open={open} />
-          Details
+          {title}
         </button>
       </h2>
-      {open && (
-        <dl className="parcel-properties">
-          <Property name="Sale">{fullDay(parcel.saleDate)}</Property>
-          {parcel.status !== null && (
-            <>
-              <Property name="Price">
-                {parcel.dollarsPerHectare === null
-                  ? '– no price'
-                  : perHectare(Number(parcel.dollarsPerHectare))}
-              </Property>
-              {parcel.bonus !== null && (
-                <Property name="Paid">C${dollars(Number(parcel.bonus))}</Property>
-              )}
-              {parcel.buyers !== null && (
-                <Property name="Buyer">{companyName(parcel.buyers)}</Property>
-              )}
-            </>
-          )}
-          <Property name="Size">
-            {parcel.hectares === null ? '– not given' : `${hectares(parcel.hectares)} ha`}
-          </Property>
-          {parcel.contractType !== null && (
-            <Property name="Type">{named(parcel.contractType)}</Property>
-          )}
-          <Property name="Region">{regionName(regionOf(parcel))}</Property>
-          <Property name="Land">{area ?? parcel.land}</Property>
-          <Property name="Rights">
-            <span>
-              {depths === null
-                ? rights.length === 0
-                  ? '– not given'
-                  : 'By tract'
-                : parcel.zone?.trim().startsWith(RIGHTS) && depths !== 'Varies'
-                  ? 'Petroleum and natural gas'
-                  : depths}
-            </span>
-            <button
-              type="button"
-              className="link"
-              aria-expanded={wording}
-              onClick={() => {
-                setWording(!wording);
-              }}
-            >
-              {wording ? 'Hide the wording' : 'Full wording'}
-            </button>
-          </Property>
-          {wording && (
-            <Property name="As published">
-              <span className="parcel-wording">
-                {rights.map((text, i) => (
-                  <span key={`${String(i)}:${text}`}>{text}</span>
-                ))}
-                <span>Land: {parcel.land}</span>
-              </span>
-            </Property>
-          )}
-          {depths !== null &&
-            depths !== 'Varies' &&
-            parcel.zone?.trim().startsWith(RIGHTS) === true && (
-              <Property name="Depths">{depths}</Property>
-            )}
-          <Property name="Restrictions">{parcel.restrictions ?? 'None listed'}</Property>
-          {parcel.reversionZones !== null && (
-            <Property name="Reversion">
-              <span title="Deeper rights reversion">{parcel.reversionZones}</span>
-            </Property>
-          )}
-        </dl>
-      )}
+      {open && children}
     </section>
+  );
+}
+
+/** Whose the producing wells nearby are, the most wells first. */
+function Producers({ wells }: { wells: readonly NearWell[] }) {
+  return (
+    <Folding title="Nearby producers">
+      <dl className="parcel-properties parcel-producers">
+        {sharesOf(
+          wells.map((w) => w.company),
+          PRODUCERS_SHOWN,
+        ).map((s) => (
+          <Property key={s.name} name={s.name}>
+            {count(s.wells, 'well')}
+          </Property>
+        ))}
+      </dl>
+    </Folding>
+  );
+}
+
+/** What the notice says of the parcel: Stripe's Details, which folds. */
+function Details({ parcel }: { parcel: SaleParcel }) {
+  const [wording, setWording] = useState(false);
+  const rights = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
+  const depths = parcel.zone === null ? null : zoneText(parcel.zone);
+  const area = areaText(parcel.land);
+  return (
+    <Folding title="Details">
+      <dl className="parcel-properties">
+        <Property name="Sale">{fullDay(parcel.saleDate)}</Property>
+        {parcel.status !== null && (
+          <>
+            <Property name="Price">
+              {parcel.dollarsPerHectare === null
+                ? '– no price'
+                : perHectare(Number(parcel.dollarsPerHectare))}
+            </Property>
+            {parcel.bonus !== null && (
+              <Property name="Paid">C${dollars(Number(parcel.bonus))}</Property>
+            )}
+            {parcel.buyers !== null && (
+              <Property name="Buyer">{companyName(parcel.buyers)}</Property>
+            )}
+          </>
+        )}
+        <Property name="Size">
+          {parcel.hectares === null ? '– not given' : `${hectares(parcel.hectares)} ha`}
+        </Property>
+        {parcel.contractType !== null && (
+          <Property name="Type">{named(parcel.contractType)}</Property>
+        )}
+        <Property name="Region">{regionName(regionOf(parcel))}</Property>
+        <Property name="Land">{area ?? parcel.land}</Property>
+        <Property name="Rights">
+          <span>
+            {depths === null
+              ? rights.length === 0
+                ? '– not given'
+                : 'By tract'
+              : parcel.zone?.trim().startsWith(RIGHTS) && depths !== 'Varies'
+                ? 'Petroleum and natural gas'
+                : depths}
+          </span>
+          <button
+            type="button"
+            className="link"
+            aria-expanded={wording}
+            onClick={() => {
+              setWording(!wording);
+            }}
+          >
+            {wording ? 'Hide the wording' : 'Full wording'}
+          </button>
+        </Property>
+        {wording && (
+          <Property name="As published">
+            <span className="parcel-wording">
+              {rights.map((text, i) => (
+                <span key={`${String(i)}:${text}`}>{text}</span>
+              ))}
+              <span>Land: {parcel.land}</span>
+            </span>
+          </Property>
+        )}
+        {depths !== null &&
+          depths !== 'Varies' &&
+          parcel.zone?.trim().startsWith(RIGHTS) === true && (
+            <Property name="Depths">{depths}</Property>
+          )}
+        <Property name="Restrictions">{parcel.restrictions ?? 'None listed'}</Property>
+        {parcel.reversionZones !== null && (
+          <Property name="Reversion">
+            <span title="Deeper rights reversion">{parcel.reversionZones}</span>
+          </Property>
+        )}
+      </dl>
+    </Folding>
   );
 }
 
@@ -307,18 +287,6 @@ export function ParcelPage({
                     ? 'Sold'
                     : named(parcel.status)}
               </span>
-              {notice !== null && (
-                <a
-                  className="button button-small"
-                  href={notice}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="The sale’s notice, a PDF"
-                >
-                  <Icon d={CHANGE_KINDS[1].icon} size={14} />
-                  Sale notice
-                </a>
-              )}
             </div>
             {middle && (
               <ParcelMap
@@ -332,7 +300,7 @@ export function ParcelPage({
             )}
           </div>
           <Details parcel={parcel} />
-          {wells.length > 0 && <Shares wells={wells} />}
+          {wells.length > 0 && <Producers wells={wells} />}
         </div>
         <div className="parcel-main">
           <div className="parcel-tabs">
@@ -350,16 +318,30 @@ export function ParcelPage({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className={`button ${saved ? 'button-saved' : 'button-main'}`}
-              aria-pressed={saved}
-              title={saved ? 'Take it off My list' : 'Kept in this browser'}
-              onClick={onSave}
-            >
-              <Icon d={HOME_PATHS.save} size={14} />
-              {saved ? 'Saved to My list' : 'Save to My list'}
-            </button>
+            <div className="parcel-actions">
+              {notice !== null && (
+                <a
+                  className="button"
+                  href={notice}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="The sale’s notice, a PDF"
+                >
+                  <Icon d={CHANGE_KINDS[1].icon} size={14} />
+                  Sale notice
+                </a>
+              )}
+              <button
+                type="button"
+                className={`button ${saved ? 'button-saved' : 'button-main'}`}
+                aria-pressed={saved}
+                title={saved ? 'Take it off My list' : 'Kept in this browser'}
+                onClick={onSave}
+              >
+                <Icon d={HOME_PATHS.save} size={14} />
+                {saved ? 'Saved to My list' : 'Save to My list'}
+              </button>
+            </div>
           </div>
           {tab === 'Overview' && (
             <>

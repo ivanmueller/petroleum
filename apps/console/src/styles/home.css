@@ -1070,7 +1070,7 @@
 }
 .parcel-columns {
   display: grid;
-  grid-template-columns: 368px minmax(0, 1fr);
+  grid-template-columns: 400px minmax(0, 1fr);
   gap: 32px;
   padding-top: 8px;
 }
@@ -1101,25 +1101,24 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: 40px;
   padding-bottom: 8px;
 }
-.parcel-name > .button {
-  margin-left: auto;
-}
-/* The tabs' line runs under the button too; it ends where the map begins. */
+/* The tabs' line runs under the buttons too; it ends where the map begins. */
 .parcel-tabs {
   position: relative;
   padding-top: 8px;
 }
-.parcel-tabs > .button {
+.parcel-actions {
   position: absolute;
   right: 0;
   bottom: 8px;
+  display: flex;
+  gap: 8px;
 }
-/* A narrow phone has no room for both: the button takes the row under the tabs. */
-@media (max-width: 370px) {
-  .parcel-tabs > .button {
+/* A phone has no room for both: the buttons take the row under the tabs. */
+@media (max-width: 500px) {
+  .parcel-actions {
     position: static;
     margin-top: 12px;
   }
@@ -1270,28 +1269,14 @@
   font-weight: 600;
 }
 
-.parcel-shares {
-  padding-top: 8px;
-  list-style: none;
+/* The names take the room, the counts the right edge. */
+.parcel-producers {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-.home .parcel-shares {
-  margin-top: 4px;
-}
-.parcel-shares li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 64px;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-}
-.parcel-shares li > :first-child {
+.parcel-producers dt {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.parcel-shares li > :last-child {
-  font-size: 12px;
-  text-align: right;
 }
 /* The chart: its drawing fills the box; the figures stand outside it. */
 .parcel-chart {
@@ -1396,14 +1381,27 @@
 .parcel-table thead [data-column='type'] {
   width: 64px;
 }
-.parcel-table thead [data-column='started'] {
-  width: 100px;
+.parcel-table thead [data-column='spud'] {
+  width: 88px;
 }
 .parcel-table thead [data-column='day'] {
   width: 112px;
 }
 .parcel-table thead [data-column='rate'] {
   width: 112px;
+}
+.parcel-rate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  gap: 4px;
+  align-items: baseline;
+}
+.parcel-rate > .home-strong {
+  color: var(--text);
+}
+.parcel-rate > :last-child {
+  font-size: 12px;
+  text-align: left;
 }
 .parcel-table thead [data-column='buyer'] {
   width: 28%;
@@ -1427,13 +1425,13 @@
 
 @media (max-width: 1320px) {
   .parcel-columns {
-    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-columns: 344px minmax(0, 1fr);
     gap: 24px;
   }
 }
-/* Two columns with little room: the names stay readable, the start is left to a wider screen. */
+/* Two columns with little room: the names stay readable, the spud is left to a wider screen. */
 @media (min-width: 1241px) and (max-width: 1320px) {
-  .parcel-table [data-column='started'] {
+  .parcel-table [data-column='spud'] {
     display: none;
   }
 }
