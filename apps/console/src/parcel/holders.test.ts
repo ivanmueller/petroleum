@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HeldAgreement } from '../api/ground';
 import { madeUpHeld } from '../test/around';
 import { JAN_13, JAN_27, madeUpParcel } from '../test/landSales';
-import { kmBetween, landAround, offeredHere, onScale, runsOut, takesIn, widened } from './land';
+import { kmBetween, landAround, offeredHere, onScale, runsOut, takesIn, widened } from './holders';
 import { aroundSource, endsText, tookSource } from './sources';
 
 const PNG = 'PETROLEUM AND NATURAL GAS';

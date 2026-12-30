@@ -10,7 +10,7 @@ import type { SaleParcel } from '../api/landSales';
 import { shortDay, type Day } from '../home/model';
 import { Head, Waiting } from '../home/sections';
 import type { Holding } from './ground';
-import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './land';
+import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
 import { All, FEW, Row } from './Nearby';
 import { showHolding, showOffered, type Shown } from './shown';
 import { agreementRights, endsText, type SourceId } from './sources';

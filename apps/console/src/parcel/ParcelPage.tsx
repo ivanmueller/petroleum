@@ -25,7 +25,7 @@ import type { Surroundings } from '../home/useNearby';
 import { sharesOf, soldNear, type NearWell } from './around';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { HeldAround, SameLand } from './Land';
-import { landAround, offeredHere, onScale, takesIn, wordsOf } from './land';
+import { landAround, offeredHere, onScale, takesIn, wordsOf } from './holders';
 import { monthName } from './months';
 import { Changed, Sites, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';

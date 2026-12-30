@@ -11,7 +11,7 @@ import { GATHERS, latestRate, MIDDLE_OF, PRODUCTS, shortUwi, TYPE_NAMES } from '
 import type { NearWell, soldNear, WellType } from './around';
 import { monthName } from './months';
 import { SAMPLES_KM, type Holding, type RockMeasure, type Rights, type Spread } from './ground';
-import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './land';
+import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
 import type { SitesState, WellsState } from './useAround';
 import type { DailyLists } from '../api/lists';
 import { STAGES, type WayWell } from './way';

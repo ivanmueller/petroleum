@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AskAround } from '../api/around';
 import type { GroundLayers, HeldLand, RockSamples } from '../api/ground';
 import type { Box } from '../wells/answer';
-import { LAND_KM, widened } from './land';
+import { LAND_KM, widened } from './holders';
 
 export type Asked<T> = { phase: 'loading' } | { phase: 'failed' } | { phase: 'ready'; answer: T };
 export interface GroundState {
