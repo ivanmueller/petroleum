@@ -108,27 +108,37 @@ export function columnOf(parcel: SaleParcel, layers: GroundLayers): Column | nul
   };
 }
 
-/** The points a parcel is tried at against an agreement's shape, each way. */
+/** The points each of a parcel's tracts is tried at against an agreement's shape, each way. */
 const TRIES = 16;
 /** Under this share the two only touch: their edges are drawn from different files. */
 const TOUCH = 0.02;
 
-/** The share of the parcel an agreement lies over, 0 to 1. */
-export function shareOver(parcel: SaleParcel, shape: HeldAgreement['shape']): number {
-  const box = boxOf(parcel);
-  if (!box) return 0;
+/**
+ * The share of the parcel an agreement lies over, 0 to 1. Each tract is tried over its own box and
+ * counts by its size, so tracts far apart are not missed; null when one is too thin to be tried.
+ */
+export function shareOver(parcel: SaleParcel, shape: HeldAgreement['shape']): number | null {
   let [inside, both] = [0, 0];
-  for (let i = 0; i < TRIES; i += 1)
-    for (let j = 0; j < TRIES; j += 1) {
-      const at: Point = [
-        box.west + ((i + 0.5) / TRIES) * (box.east - box.west),
-        box.south + ((j + 0.5) / TRIES) * (box.north - box.south),
-      ];
-      if (!within(at, parcel.shape)) continue;
-      inside += 1;
-      if (within(at, shape)) both += 1;
-    }
-  return inside === 0 ? 0 : both / inside;
+  for (const tract of parcel.shape) {
+    const box = boxOf({ ...parcel, shape: [tract] });
+    if (!box) return null;
+    const [wide, high] = [box.east - box.west, box.north - box.south];
+    let [here, over] = [0, 0];
+    for (let i = 0; i < TRIES; i += 1)
+      for (let j = 0; j < TRIES; j += 1) {
+        const at: Point = [
+          box.west + ((i + 0.5) / TRIES) * wide,
+          box.south + ((j + 0.5) / TRIES) * high,
+        ];
+        if (!within(at, [tract])) continue;
+        here += 1;
+        if (within(at, shape)) over += 1;
+      }
+    if (here === 0) return null;
+    inside += here * wide * high;
+    both += over * wide * high;
+  }
+  return inside === 0 ? null : both / inside;
 }
 
 export interface Holding {
@@ -149,21 +159,22 @@ export function holdingsOf(
   if (!box || !area || held.truncated) return null;
   if (box.west < area.west || box.east > area.east) return null;
   if (box.south < area.south || box.north > area.north) return null;
-  return held.agreements
-    .map((agreement) => {
-      const { zones, unread } = readRights(
-        agreement.zone === null ? [] : [agreement.zone],
-        present,
-      );
-      return {
-        agreement,
-        company: agreement.holder === null ? '– not given' : companyName(agreement.holder),
-        share: shareOver(parcel, agreement.shape),
-        reach: unread.length > 0 ? null : zones,
-      };
-    })
-    .filter(({ share }) => share >= TOUCH)
-    .sort((a, b) => b.share - a.share || a.agreement.number.localeCompare(b.agreement.number));
+  const holdings: Holding[] = [];
+  for (const agreement of held.agreements) {
+    const share = shareOver(parcel, agreement.shape);
+    if (share === null) return null;
+    if (share < TOUCH) continue;
+    const { zones, unread } = readRights(agreement.zone === null ? [] : [agreement.zone], present);
+    holdings.push({
+      agreement,
+      company: agreement.holder === null ? '– not given' : companyName(agreement.holder),
+      share,
+      reach: unread.length > 0 ? null : zones,
+    });
+  }
+  return holdings.sort(
+    (a, b) => b.share - a.share || a.agreement.number.localeCompare(b.agreement.number),
+  );
 }
 
 export interface ZoneRow extends ZoneHere {

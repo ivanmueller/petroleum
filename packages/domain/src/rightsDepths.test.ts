@@ -43,6 +43,21 @@ describe('readRights', () => {
     expect([taken.part, taken.all.includes(28)]).toEqual([[], false]);
     expect(reach('NATURAL GAS IN THE VIKING FM')).toMatchObject({ all: [], part: [39] });
     expect(reach('PETROLEUM IN THE VIKING FM')).toMatchObject({ all: [], part: [39] });
+    // Each exception takes its own substance, over its own interval only.
+    const mixed = reach(
+      `${all} EXCEPTING NATURAL GAS IN THE CARDIUM FM EXCEPTING ${PNG} IN THE VIKING FM`,
+    );
+    expect(mixed.part).toEqual([28]);
+    expect(mixed.all).toEqual([16, 45, 50, 53, 64, 68, 69]);
+    const both = `${all} EXCEPTING NATURAL GAS IN THE VIKING FM EXCEPTING PETROLEUM IN THE VIKING FM`;
+    expect([reach(both).part, reach(both).all.includes(39)]).toEqual([[], false]);
+    expect(reach('NATURAL GAS IN THE VIKING FM EXCEPTING NATURAL GAS IN THE VIKING FM')).toEqual({
+      all: [],
+      part: [],
+      unread: [],
+    });
+    expect(reach('PETROLEUM IN THE VIKING FM NATURAL GAS IN THE VIKING FM').all).toEqual([39]);
+    expect(reach('OIL SANDS IN THE VIKING FM').unread).toHaveLength(1);
     // Several clauses of one tract add up; what one excepts is not taken from another.
     const two = `${PNG} IN THE VIKING FM(D6) NATURAL GAS IN THE CARDIUM FM(D3)`;
     expect(reach(two)).toMatchObject({ all: [39], part: [28] });

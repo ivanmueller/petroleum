@@ -119,70 +119,68 @@ export interface RightsReading {
 const nameOf = (limit: string) =>
   limit === 'SURFACE' || limit === 'BASEMENT' ? limit : limit.slice(2);
 
-/** Rights to one of the two substances alone: "NATURAL GAS IN THE ...", not after "PETROLEUM AND". */
-const ONE_SUBSTANCE =
-  /(?:(?<!PETROLEUM AND )NATURAL GAS|PETROLEUM) (?=IN THE |FROM SURFACE |BELOW THE )/;
-
-/** One clause, with what it excepts. */
-function readClause(zone: string, present: ReadonlySet<number>): RightsReading {
-  const { clauses, unread } = rightsClauses(zone);
-  if (unread > 0 || clauses.length === 0)
-    return { zones: new Map(), unread: [zone.trim() === '' ? 'no rights given' : zone.trim()] };
-  const missing = new Set<string>();
-  const spans = clauses.map((clause) => {
-    const [upper, lower] = [placeOf(clause.upper, present), placeOf(clause.lower, present)];
-    if (upper === null) missing.add(nameOf(clause.upper));
-    if (lower === null) missing.add(nameOf(clause.lower));
-    return { excepting: clause.excepting, upper: upper ?? 0, lower: lower ?? 0 };
-  });
-  if (missing.size > 0) return { zones: new Map(), unread: [...missing] };
-  const oneOnly = ONE_SUBSTANCE.test(
-    zone.replace(/EXCEPTING (?:PETROLEUM AND NATURAL GAS|PETROLEUM|NATURAL GAS) /g, ''),
-  );
-  // Petroleum taken away with the gas leaves nothing; one of the two leaves the other.
-  const wholeTaken = zone.includes('EXCEPTING PETROLEUM AND NATURAL GAS ');
-  const zones = new Map<number, RightsReach>();
-  for (const n of present) {
-    const reach = (excepting: boolean): RightsReach => {
-      let best: RightsReach = 'none';
-      for (const s of spans) {
-        if (s.excepting !== excepting) continue;
-        if (s.upper <= n - 1 && s.lower >= n) return 'all';
-        if (s.upper < n && s.lower > n - 1) best = 'part';
-      }
-      return best;
-    };
-    const given = reach(false);
-    const taken = reach(true);
-    zones.set(
-      n,
-      given === 'none' || (taken === 'all' && wholeTaken)
-        ? 'none'
-        : given === 'part' || taken !== 'none' || oneOnly
-          ? 'part'
-          : 'all',
-    );
-  }
-  return { zones, unread: [] };
+/** The substances a clause is about; null for any other than the two ("OIL SANDS"). */
+const SUBSTANCES = ['petroleum', 'gas'] as const;
+type Substance = (typeof SUBSTANCES)[number];
+function substancesOf(clause: string): readonly Substance[] | null {
+  const text = clause.replace(/^EXCEPTING /, '');
+  if (text.startsWith('PETROLEUM AND NATURAL GAS ')) return SUBSTANCES;
+  if (text.startsWith('PETROLEUM ')) return ['petroleum'];
+  return text.startsWith('NATURAL GAS ') ? ['gas'] : null;
 }
 
 const ORDER = { none: 0, part: 1, all: 2 } as const;
 
-/** A tract's clauses together: a zone has the most that any one of them gives. */
+/** How much of zone n an interval reaches. */
+const reachOf = (n: number, { upper, lower }: { upper: number; lower: number }): RightsReach =>
+  upper <= n - 1 && lower >= n ? 'all' : upper < n && lower > n - 1 ? 'part' : 'none';
+const most = (reaches: readonly RightsReach[]): RightsReach =>
+  reaches.reduce((a, b) => (ORDER[b] > ORDER[a] ? b : a), 'none');
+
+/**
+ * One tract's rights. Petroleum and gas are followed apart: each has the most that any one clause
+ * gives of it, less what that clause excepts of it, over that exception's own interval. A zone is
+ * reached whole only when both are.
+ */
 function readOne(statement: string, present: ReadonlySet<number>): RightsReading {
-  const lines = rightsLines(statement);
-  const each = (lines.length === 0 ? [''] : lines).map((line) =>
-    // `rightsLines` joins what is excepted to its clause with a semicolon.
-    readClause(line.replaceAll(';', ''), present),
+  const missing = new Set<string>();
+  // `rightsLines` joins what is excepted to its clause with a semicolon.
+  const grants = rightsLines(statement).map((line) =>
+    line.split('; ').flatMap((text) => {
+      const { clauses, unread } = rightsClauses(text);
+      const [clause] = clauses;
+      const substances = substancesOf(text);
+      if (unread > 0 || !clause || !substances) {
+        missing.add(text);
+        return [];
+      }
+      const [upper, lower] = [placeOf(clause.upper, present), placeOf(clause.lower, present)];
+      if (upper === null) missing.add(nameOf(clause.upper));
+      if (lower === null) missing.add(nameOf(clause.lower));
+      return upper === null || lower === null
+        ? []
+        : [{ excepting: clause.excepting, substances, upper, lower }];
+    }),
   );
-  const unread = each.flatMap((r) => r.unread);
-  if (unread.length > 0) return { zones: new Map(), unread };
+  if (grants.length === 0) missing.add('no rights given');
+  if (missing.size > 0) return { zones: new Map(), unread: [...missing] };
   const zones = new Map<number, RightsReach>();
   for (const n of present) {
-    const [most = 'none'] = each
-      .map((r) => r.zones.get(n) ?? 'none')
-      .sort((a, b) => ORDER[b] - ORDER[a]);
-    zones.set(n, most);
+    const [petroleum, gas] = SUBSTANCES.map((substance) =>
+      most(
+        grants.map((clauses) => {
+          const reach = (excepting: boolean) =>
+            most(
+              clauses
+                .filter((c) => c.excepting === excepting && c.substances.includes(substance))
+                .map((c) => reachOf(n, c)),
+            );
+          const [given, taken] = [reach(false), reach(true)];
+          return taken === 'all' ? 'none' : taken === 'part' && given === 'all' ? 'part' : given;
+        }),
+      ),
+    );
+    zones.set(n, petroleum === gas ? (petroleum ?? 'none') : 'part');
   }
   return { zones, unread: [] };
 }

@@ -145,6 +145,24 @@ it('shareOver: a hole in an agreement is not held', () => {
   expect(shareOver(DEEP, [[ring(-1, 1)]])).toBe(1);
   expect(shareOver(DEEP, [[ring(-1, 1), ring(-0.5, 0.05)]])).toBeCloseTo(0.5);
   expect(shareOver(DEEP, [])).toBe(0);
+  // Two small tracts far apart: each is tried by itself, and counts by its size.
+  const tract = (at: number, size: number): [number, number][][] => [
+    [
+      [x + at, y],
+      [x + at + size, y],
+      [x + at + size, y + size],
+      [x + at, y + size],
+      [x + at, y],
+    ],
+  ];
+  const [one, two] = [tract(0, 0.008), tract(0.5, 0.008)];
+  const apart = parcel(null, { shape: [one, two] });
+  expect(shareOver(apart, [one, two])).toBe(1);
+  expect(shareOver(apart, [two])).toBeCloseTo(0.5);
+  // A tract no point falls on is not settled, never none.
+  const flat = parcel(null, { shape: [tract(0, 0)] });
+  expect(shareOver(flat, [one])).toBeNull();
+  expect(holdingsOf(flat, madeUpHeld(corner), new Set([68]))).toBeNull();
   expect([shareText(1), shareText(0.03), endsText(null)]).toEqual([
     'All',
     'Under 5%',
