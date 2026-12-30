@@ -48,8 +48,13 @@ export function kmBetween(a: Shape, b: Shape): number | null {
   const [one, two] = [flat(a), flat(b)];
   const corner = two[0]?.[0];
   if (!corner) return null;
-  const first = b[0]?.[0]?.[0];
-  if (within(start, b) || (first && within([first[0], first[1]], a))) return 0;
+  // Each piece is tried: one may lie whole inside the other while the rest are apart.
+  const inside = (shape: Shape, other: Shape) =>
+    shape.some((rings) => {
+      const at = rings[0]?.[0];
+      return at !== undefined && within(at, other);
+    });
+  if (inside(a, b) || inside(b, a)) return 0;
   let least = Infinity;
   const sides = (rings: Point[][]) =>
     rings.flatMap((ring) => ring.slice(1).map((to, i): [Point, Point] => [ring[i] ?? to, to]));
