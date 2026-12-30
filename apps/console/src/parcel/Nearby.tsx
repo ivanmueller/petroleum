@@ -129,11 +129,10 @@ export function Wells({
             {wells.length === 0
               ? null
               : wells.length > asked.length
-                ? `the closest ${String(asked.length)} of ${String(wells.length)} ${NEARBY}`
+                ? `the ${String(asked.length)} closest of ${String(wells.length)} ${NEARBY}`
                 : `${String(wells.length)} ${NEARBY}`}
           </span>
         </h2>
-        {source}
         {asked.length > WELLS_SHOWN && <All all={all} onAll={setAll} />}
       </div>
       {answer.truncated && <p className="home-warning">Not every well could be listed.</p>}
@@ -152,7 +151,7 @@ export function Wells({
             : `No producing well is loaded ${NEARBY}.`}
         </p>
       ) : (
-        <div className="data-table parcel-table">
+        <div className="data-table parcel-table parcel-wells">
           <table>
             <thead>
               <tr>
@@ -201,6 +200,11 @@ export function Wells({
             </tbody>
           </table>
         </div>
+      )}
+      {source && (
+        <p className="parcel-sources">
+          <span>{source}</span>
+        </p>
       )}
     </section>
   );

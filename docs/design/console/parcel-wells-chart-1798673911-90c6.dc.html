@@ -1,0 +1,3270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The chart, up close (made-up records)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&display=swap">
+<style>
+
+*,
+*::before,
+*::after {
+box-sizing: border-box;
+}
+html,
+body,
+#root {
+height: 100%;
+margin: 0;
+}
+body {
+background: var(--ground);
+color: var(--text);
+font-family: Inter, system-ui, sans-serif;
+font-size: 13px;
+line-height: 19.5px;
+font-variant-numeric: tabular-nums;
+font-optical-sizing: none;
+}
+button,
+input,
+select {
+font: inherit;
+color: inherit;
+}
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+accent-color: var(--action);
+}
+input[type='checkbox'] {
+flex: none;
+width: 16px;
+height: 16px;
+}
+:focus-visible {
+outline: 2px solid var(--focus);
+outline-offset: 2px;
+}
+h1,
+p {
+margin: 0;
+}
+.quiet {
+color: var(--text-quiet);
+}
+.small {
+font-size: 12px;
+line-height: 18px;
+}
+.button {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+gap: 8px;
+height: 32px;
+padding: 0 16px;
+border: 0;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--control-shadow);
+color: var(--text);
+font-weight: 600;
+text-decoration: none;
+white-space: nowrap;
+cursor: pointer;
+}
+.button:hover {
+background: var(--hover);
+}
+.button-main,
+.button-main:hover {
+background: var(--action);
+box-shadow: none;
+color: var(--action-text);
+}
+.button-main:hover {
+background: var(--action-hover);
+}
+.button-small {
+height: 28px;
+padding: 0 8px;
+gap: 4px;
+font-size: 12px;
+}
+.button:disabled {
+cursor: default;
+opacity: 0.5;
+}
+.button-saved,
+.button-saved:disabled {
+background: var(--tint);
+box-shadow: none;
+color: var(--text-quiet);
+opacity: 1;
+}
+.ib {
+position: relative;
+flex: none;
+width: 32px;
+height: 32px;
+padding: 0;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+border: 0;
+border-radius: 4px;
+background: transparent;
+color: inherit;
+cursor: pointer;
+}
+.ib-small {
+width: 24px;
+height: 24px;
+}
+.ib:hover {
+background: var(--pressed);
+}
+.ib[aria-pressed='true'],
+.ib[aria-expanded='true'] {
+background: var(--selected-row-inner);
+color: var(--link);
+}
+.ib:disabled {
+cursor: default;
+opacity: 0.5;
+}
+.link {
+display: inline-block;
+min-height: 24px;
+padding: 0;
+border: 0;
+background: transparent;
+color: var(--link);
+font-size: 12px;
+line-height: 18px;
+font-weight: 600;
+text-decoration: none;
+cursor: pointer;
+}
+.link:hover {
+text-decoration: underline;
+}
+.field {
+display: flex;
+align-items: center;
+gap: 8px;
+height: 32px;
+padding: 0 12px;
+border-radius: 4px;
+background: var(--tint);
+color: var(--text-quiet);
+}
+.field > input {
+flex: 1 1 auto;
+width: 100%;
+min-width: 0;
+height: 100%;
+padding: 0;
+border: 0;
+background: transparent;
+color: var(--text);
+outline: none;
+}
+.field > input::placeholder {
+color: var(--text-quiet);
+opacity: 1;
+}
+.field > input::-webkit-search-cancel-button {
+appearance: none;
+}
+.field:has(> input:focus-visible) {
+outline: 2px solid var(--focus);
+outline-offset: 2px;
+}
+.pill {
+display: inline-flex;
+align-items: center;
+gap: 4px;
+height: 26px;
+padding: 0 12px 0 4px;
+border: 1px dashed var(--mark-quiet);
+border-radius: 12px;
+background: var(--panel);
+color: var(--text-quiet);
+font-size: 12px;
+font-weight: 600;
+white-space: nowrap;
+cursor: pointer;
+}
+.pill:hover {
+background: var(--hover);
+}
+.pill-set {
+border-style: solid;
+}
+.pill-set span {
+color: var(--link);
+}
+.menu {
+padding: 8px 0;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--list-shadow);
+color: var(--text);
+font-size: 12px;
+font-weight: 400;
+text-align: left;
+}
+.menu > button,
+.menu > label {
+display: flex;
+align-items: center;
+gap: 8px;
+width: 100%;
+height: 32px;
+flex: none;
+padding: 0 12px;
+border: 0;
+background: transparent;
+color: inherit;
+text-align: left;
+white-space: nowrap;
+cursor: pointer;
+}
+.menu > button:hover,
+.menu > label:hover {
+background: var(--hover);
+}
+.menu > :focus-visible {
+outline-offset: -2px;
+}
+.menu > button:disabled {
+color: var(--text-quiet);
+cursor: default;
+}
+.menu input {
+margin: 0;
+}
+.menu > .menu-danger {
+position: relative;
+color: var(--danger);
+}
+.menu > .menu-danger:not(:first-child) {
+margin-top: 16px;
+}
+.menu > .menu-danger:not(:first-child)::before {
+content: '';
+position: absolute;
+left: 0;
+right: 0;
+top: -8px;
+border-top: 1px solid var(--line);
+}
+.line-tabs {
+flex: none;
+display: flex;
+gap: 16px;
+border-bottom: 1px solid var(--line-strong);
+}
+.line-tabs button {
+height: 32px;
+margin-bottom: -2px;
+padding: 0;
+border: 0;
+border-bottom: 2px solid transparent;
+background: transparent;
+color: inherit;
+font-weight: 600;
+white-space: nowrap;
+cursor: pointer;
+}
+.line-tabs .quiet {
+font-weight: 400;
+}
+.line-tabs button:hover {
+color: var(--link);
+}
+.line-tabs :is([aria-pressed='true'], [aria-selected='true']) {
+border-bottom-color: var(--link);
+color: var(--link);
+}
+.switcher {
+align-self: center;
+display: flex;
+gap: 4px;
+padding: 2px;
+border-radius: 4px;
+background: var(--tint);
+}
+.switcher button {
+flex: 1 1 0;
+height: 24px;
+padding: 0 8px;
+border: 0;
+border-radius: 4px;
+background: transparent;
+color: var(--text-quiet);
+font-size: 12px;
+white-space: nowrap;
+cursor: pointer;
+}
+.switcher button[aria-pressed='true'] {
+background: var(--panel);
+box-shadow: var(--control-shadow);
+color: var(--text);
+font-weight: 600;
+}
+.switcher button:disabled {
+cursor: not-allowed;
+}
+.switcher-wide {
+padding: 4px;
+}
+.tag {
+display: inline-block;
+flex: none;
+padding: 2px 8px;
+border-radius: 4px;
+background: var(--tint);
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 15px;
+font-weight: 600;
+white-space: nowrap;
+}
+.tag-review {
+background: var(--preliminary-tint);
+color: var(--preliminary-text);
+}
+.tag-good {
+background: var(--change-result-tint);
+color: var(--change-result-text);
+}
+.data-table table {
+width: 100%;
+border-collapse: separate;
+border-spacing: 0;
+border-top: 1px solid var(--line-strong);
+}
+.data-table th,
+.data-table td {
+padding: 4px 8px;
+border-bottom: 1px solid var(--line);
+color: var(--text-quiet);
+font-weight: 400;
+text-align: left;
+white-space: nowrap;
+}
+.data-table thead th {
+height: 24px;
+padding: 0 8px;
+color: var(--text);
+font-weight: 600;
+}
+.data-table tbody th {
+color: var(--text);
+font-weight: 600;
+}
+.data-table td > *,
+.data-table th > button {
+vertical-align: top;
+}
+.data-table tbody :is(th, td) button {
+margin-top: -2px;
+margin-bottom: -2px;
+}
+.data-table tbody th button,
+.data-table .row-name {
+height: 24px;
+padding: 0;
+border: 0;
+background: transparent;
+color: var(--text);
+font-weight: 600;
+cursor: pointer;
+}
+.data-table tbody th button:hover,
+.data-table .row-name:hover {
+text-decoration: underline;
+}
+.data-table .number {
+text-align: right;
+}
+.data-table tbody tr:hover {
+background: var(--hover);
+}
+.data-table tbody :is(.picked, [aria-current='true']),
+.data-table tbody :is(.picked, [aria-current='true']):hover {
+background: var(--selected-row-inner);
+}
+.glass .field,
+.on-glass .field {
+background: var(--field-on-glass);
+}
+.menu.glass {
+background: var(--glass);
+box-shadow: var(--glass-edge);
+}
+.sat .menu.glass {
+background: var(--glass-satellite);
+}
+.menu.glass > button:hover,
+.menu.glass > button:focus-visible {
+background: var(--pressed-on-glass);
+}
+.menu.glass > button:hover {
+box-shadow: inset 0 0 0 1px var(--divider-on-glass);
+}
+.menu.glass > .menu-danger::before {
+border-top-color: var(--divider-on-glass);
+}
+.glass .line-tabs {
+border-bottom-color: var(--divider-on-glass);
+}
+.glass .line-tabs button {
+color: var(--text-quiet);
+}
+.glass .line-tabs button:is(:hover, [aria-selected='true']) {
+color: var(--text);
+}
+.glass .switcher {
+background: var(--pressed);
+}
+@media (max-width: 760px) {
+.line-tabs {
+overflow-x: auto;
+}
+.line-tabs button {
+height: 44px;
+}
+.switcher button {
+height: 40px;
+}
+.data-table tbody tr > * {
+height: 48px;
+}
+.data-table tbody th button,
+.data-table .row-name,
+.pill,
+.menu > button,
+.menu > label {
+min-width: 44px;
+height: 44px;
+}
+.pill {
+border-radius: 24px;
+}
+}
+.pages {
+position: relative;
+height: 100%;
+}
+.page {
+position: absolute;
+inset: 0;
+overflow: auto;
+outline: none;
+}
+.home {
+position: relative;
+display: flex;
+align-items: flex-start;
+min-height: 100%;
+background: var(--panel);
+color: var(--text);
+font-size: 13px;
+line-height: 19.5px;
+font-variant-numeric: tabular-nums;
+}
+.home h1,
+.home h2,
+.home p,
+.home ul,
+.home dl,
+.home dd {
+margin: 0;
+padding: 0;
+}
+.home h2 {
+font-size: 13px;
+line-height: 19.5px;
+font-weight: 600;
+}
+.home .home-title {
+font-size: 18px;
+line-height: 22.5px;
+font-weight: 600;
+}
+.home button {
+cursor: pointer;
+}
+.home button:disabled {
+opacity: 0.5;
+cursor: default;
+}
+.home svg {
+flex: none;
+}
+.home-strong {
+font-weight: 600;
+}
+.home-hidden {
+position: absolute;
+width: 1px;
+height: 1px;
+overflow: hidden;
+clip-path: inset(50%);
+}
+.home-skip {
+position: absolute;
+left: 8px;
+top: -60px;
+z-index: 40;
+height: 32px;
+padding: 0 16px;
+border: 0;
+border-radius: 4px;
+background: var(--action);
+color: var(--action-text);
+}
+.home-skip:focus {
+top: 8px;
+}
+.home-warning {
+background: var(--preliminary-tint);
+color: var(--preliminary-text);
+}
+.home .home-warning {
+margin: 8px 0;
+padding: 8px 12px;
+border-radius: 4px;
+font-size: 12px;
+line-height: 18px;
+}
+.home .home-empty {
+padding: 8px 0;
+color: var(--text-quiet);
+}
+.home-head {
+display: flex;
+align-items: baseline;
+gap: 12px;
+padding-bottom: 8px;
+}
+.home-head h2 {
+flex: 1;
+min-width: 0;
+}
+.home-head .quiet {
+font-size: 12px;
+}
+.home-dropdown {
+position: relative;
+display: inline-flex;
+}
+.home-dropdown > .menu {
+position: absolute;
+top: calc(100% + 4px);
+left: 0;
+z-index: 20;
+min-width: 176px;
+}
+.home-dropdown > .menu-right {
+left: auto;
+right: 0;
+}
+.home-dropdown > .menu.home-account {
+width: 224px;
+padding: 12px;
+display: grid;
+gap: 8px;
+overflow-wrap: anywhere;
+}
+.menu > .button {
+justify-content: center;
+font-weight: 600;
+}
+.home-themes {
+display: flex;
+align-items: center;
+gap: 8px;
+}
+.home-themes > span {
+flex: 1;
+}
+.home-themes button {
+height: 24px;
+padding: 0 8px;
+border: 0;
+border-radius: 4px;
+background: transparent;
+box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.home-themes button[aria-pressed='true'] {
+box-shadow: inset 0 0 0 2px var(--link);
+color: var(--link);
+font-weight: 600;
+}
+.home-note {
+position: fixed;
+left: 50%;
+bottom: 24px;
+z-index: 40;
+transform: translateX(-50%);
+}
+.home .home-note {
+padding: 8px 16px;
+border-radius: 4px;
+background: var(--avatar);
+color: var(--action-text);
+}
+.home-menu {
+position: sticky;
+top: 0;
+z-index: 5;
+flex: 0 0 240px;
+box-sizing: border-box;
+width: 240px;
+height: 100vh;
+height: 100dvh;
+padding: 8px 8px 12px;
+display: flex;
+flex-direction: column;
+overflow: hidden auto;
+scrollbar-width: none;
+background: var(--menu-ground);
+color: var(--menu-text);
+border-right: 1px solid var(--menu-edge);
+transition:
+flex-basis 0.18s ease,
+width 0.18s ease;
+}
+.home-menu :focus-visible {
+outline-color: var(--menu-active);
+outline-offset: -2px;
+}
+.home-menu .home-add:focus-visible {
+outline-offset: 2px;
+}
+.home-menu > * {
+flex: none;
+}
+.home-org {
+display: flex;
+align-items: center;
+gap: 8px;
+height: 32px;
+margin-bottom: 12px;
+padding: 0 4px;
+font-weight: 600;
+}
+.home-org-mark {
+flex: 0 0 24px;
+width: 24px;
+height: 24px;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+border-radius: 4px;
+background: var(--menu-text);
+color: var(--menu-ground);
+}
+.home-add {
+width: 24px;
+height: 24px;
+padding: 0;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+border: 0;
+border-radius: 12px;
+background: var(--panel);
+box-shadow: var(--control-shadow);
+color: var(--text);
+}
+.home-label {
+flex: 1;
+min-width: 0;
+overflow: hidden;
+text-align: left;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.home-dropdown > .menu-create {
+position: fixed;
+top: 40px;
+left: 168px;
+z-index: 40;
+}
+.home-item {
+display: flex;
+align-items: center;
+gap: 12px;
+width: 100%;
+min-width: 0;
+height: 28px;
+padding: 0 8px;
+border: 0;
+border-radius: 4px;
+background: transparent;
+color: inherit;
+text-align: left;
+text-decoration: none;
+white-space: nowrap;
+}
+.home-item > svg {
+flex: none;
+color: var(--menu-quiet);
+}
+.home-item:hover,
+.home-saved:hover > .home-item,
+.home-item[aria-current='page'],
+.home-item[aria-pressed='true'] {
+background: var(--menu-tint);
+}
+.home-item[aria-current='page'],
+.home-item[aria-pressed='true'] {
+font-weight: 600;
+}
+.home-item[aria-current='page'] > svg,
+.home-item[aria-pressed='true'] > svg {
+color: var(--menu-active);
+}
+.home-tail {
+flex: none;
+color: var(--menu-quiet);
+font-size: 12px;
+font-weight: 400;
+}
+.home-parts {
+flex: 1 1 0;
+min-height: 140px;
+margin: 0 -8px;
+padding: 0 8px;
+overflow: hidden auto;
+scrollbar-width: thin;
+scrollbar-color: var(--menu-edge) transparent;
+}
+.home-part-head {
+display: flex;
+align-items: center;
+justify-content: space-between;
+height: 24px;
+margin-top: 16px;
+padding: 0 4px 0 8px;
+}
+.home-part-head h2 {
+margin: 0;
+font-size: 12px;
+line-height: 18px;
+font-weight: 400;
+}
+.home-part-head h2 button {
+display: inline-flex;
+align-items: center;
+gap: 8px;
+height: 24px;
+padding: 0;
+border: 0;
+border-radius: 4px;
+background: transparent;
+color: var(--menu-quiet);
+}
+.home-part-head h2 button:hover {
+color: var(--menu-text);
+}
+.home-fold {
+flex: none;
+color: var(--menu-quiet);
+transition: transform 0.15s;
+}
+.home-fold-shut {
+transform: rotate(-90deg);
+}
+.home .home-part p {
+padding: 4px 8px;
+color: var(--menu-quiet);
+font-size: 12px;
+line-height: 18px;
+}
+.home .home-part .home-folder-empty {
+padding-left: 48px;
+}
+.home .home-part .home-drop-out {
+margin: 4px 0;
+border: 1px dashed var(--menu-quiet);
+border-radius: 4px;
+}
+.home-none {
+padding: 4px 0;
+}
+.home-none .button {
+margin: 4px 8px;
+background: var(--panel);
+color: var(--text);
+}
+.home-saved {
+position: relative;
+}
+.home-saved-in > .home-item {
+padding-left: 32px;
+}
+.home-view-mark {
+flex: 0 0 16px;
+height: 16px;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+border-radius: 4px;
+}
+.home-saved > .home-dropdown {
+position: absolute;
+top: 2px;
+right: 4px;
+}
+.home-folder > .home-saved > .home-dropdown {
+right: 24px;
+}
+.home-saved > .home-dropdown > .home-remove {
+background: var(--menu-tint);
+}
+.home-saved:not(:hover, :focus-within) > .home-dropdown {
+opacity: 0;
+}
+.home-saved .menu > button {
+max-width: 208px;
+}
+.home-folder {
+border-radius: 4px;
+}
+.home-folder-over {
+box-shadow: inset 0 0 0 1px var(--menu-active);
+}
+.home-name-field {
+flex: 1;
+min-width: 0;
+height: 24px;
+padding: 0 4px;
+border: 1px solid var(--menu-active);
+border-radius: 4px;
+background: var(--menu-ground);
+color: inherit;
+}
+.home-remove {
+flex: 0 0 24px;
+width: 24px;
+height: 24px;
+padding: 0;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+border: 0;
+border-radius: 4px;
+background: transparent;
+color: var(--menu-quiet);
+}
+.home-remove:hover {
+background: var(--menu-tint);
+color: var(--menu-text);
+}
+.home-menu-foot {
+margin-top: auto;
+padding-top: 12px;
+}
+.home-dates {
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 18px;
+}
+.home-dates dl {
+display: grid;
+grid-template-columns: auto 1fr;
+gap: 0 8px;
+}
+.home .home-dates .tag {
+margin: 4px 0 8px;
+}
+.home-menu .home-dates {
+padding: 0 8px 8px 32px;
+color: var(--menu-quiet);
+}
+.home-menu:not(.home-menu-closed) ~ .home-page .home-review {
+display: none;
+}
+.home-menu-closed {
+flex-basis: 48px;
+width: 48px;
+}
+.home-menu-closed .home-label,
+.home-menu-closed .tag {
+display: none;
+}
+.home-menu-closed .home-org {
+flex-direction: column;
+height: auto;
+padding: 4px 0 0;
+}
+.home-menu-closed .home-item {
+width: 32px;
+height: 32px;
+}
+.home-menu-closed .home-dropdown > .menu-create {
+top: 40px;
+left: 48px;
+}
+@media (hover: none) {
+.home-saved:not(:hover, :focus-within) > .home-dropdown {
+opacity: 1;
+}
+.home-saved > .home-dropdown > .home-remove {
+background: transparent;
+}
+}
+@media (prefers-reduced-motion: reduce) {
+.home-menu,
+.home-fold {
+transition: none;
+}
+}
+.home {
+--search: 540px;
+}
+@media (min-width: 1241px) {
+.home {
+--search: clamp(344px, calc(100vw - 896px), 540px);
+}
+}
+.home-page {
+flex: 1;
+min-width: 0;
+box-sizing: border-box;
+padding: 8px 32px 48px;
+outline: none;
+}
+.home-top {
+display: flex;
+align-items: center;
+gap: 8px;
+height: 32px;
+}
+.home-search {
+flex: 0 1 var(--search);
+min-width: 0;
+margin-right: auto;
+}
+.home-menu-button {
+display: none;
+}
+.home-sales {
+position: relative;
+padding-top: 16px;
+}
+.home-sale-cards {
+display: grid;
+grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+gap: 8px;
+}
+.home-sale-cards button {
+display: flex;
+align-items: center;
+gap: 12px;
+min-height: 64px;
+padding: 8px 12px;
+border: 0;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: inset 0 0 0 1px var(--line);
+text-align: left;
+}
+.home-sale-cards button:hover {
+background: var(--hover);
+}
+.home-sale-cards button[aria-pressed='true'] {
+box-shadow: inset 0 0 0 2px var(--link);
+}
+@media (max-width: 1365px) {
+.home-sale-cards {
+grid-template-columns: repeat(auto-fit, minmax(max(280px, 40%), 1fr));
+}
+}
+@media (min-width: 1366px) and (max-width: 1420px) {
+.home-sale-cards .home-columns > span {
+width: 6px;
+}
+.home-figure-unit {
+display: none;
+}
+}
+.home-card-text {
+flex: 1;
+min-width: 0;
+}
+.home-card-title {
+display: flex;
+align-items: center;
+gap: 4px;
+}
+.home-card-title svg {
+color: var(--link);
+}
+.home-card-text .quiet,
+.home-figure .quiet {
+overflow: hidden;
+font-size: 12px;
+line-height: 18px;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.home-card-text > .quiet {
+display: block;
+}
+.home-card-title .quiet {
+margin-left: 4px;
+}
+.home-figure {
+flex: none;
+display: grid;
+justify-items: end;
+gap: 2px;
+}
+.home-columns {
+display: flex;
+height: 24px;
+}
+.home-columns > span {
+display: flex;
+align-items: flex-end;
+width: 8px;
+padding-left: 2px;
+}
+.home-columns > span > span {
+width: 100%;
+min-height: 1px;
+border-radius: 1px 1px 0 0;
+background: var(--line-strong);
+}
+.home-columns > .home-column-strong > span {
+background: var(--bar);
+}
+.home-pair {
+--beside: clamp(480px, calc(100vh - 254px), 560px);
+display: grid;
+grid-template-columns: minmax(0, 2fr) minmax(376px, 1fr);
+gap: 32px;
+padding-top: 24px;
+}
+.home-pair > section {
+min-width: 0;
+}
+.home-sale-map {
+display: flex;
+flex-direction: column;
+}
+.home-map-window {
+position: relative;
+flex: 1 1 auto;
+min-height: var(--beside);
+overflow: hidden;
+border-radius: 4px;
+background: var(--ground);
+}
+.home-map-card {
+position: absolute;
+left: 12px;
+top: 12px;
+z-index: 2;
+max-width: calc(100% - 160px);
+padding: 8px 12px;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--control-shadow);
+}
+.home-map-detail {
+max-height: 72px;
+overflow: hidden auto;
+}
+.home-map-open {
+position: absolute;
+right: 12px;
+top: 12px;
+z-index: 2;
+}
+.home-map-card .quiet {
+font-size: 12px;
+line-height: 18px;
+}
+.home-full {
+align-self: center;
+margin: -2px 0;
+}
+.home-map-window {
+}
+.home-changed {
+}
+.home-rankings {
+}
+.home-page[data-growing='map'] .home-changed,
+.home-page[data-growing='map'] .home-rankings,
+.home-page[data-growing='changes'] .home-rankings {
+}
+.home .home-page-whole {
+height: 100vh;
+height: 100dvh;
+display: flex;
+flex-direction: column;
+padding-bottom: 16px;
+}
+.home-page-whole > :not(.home-top, .home-pair),
+.home-page-map .home-changed,
+.home-page-table > .home-pair {
+display: none;
+}
+.home-page-whole .home-pair {
+flex: 1;
+min-height: 0;
+grid-template-rows: minmax(0, 1fr);
+padding-top: 16px;
+}
+.home-page-map .home-pair {
+grid-template-columns: minmax(0, 1fr);
+}
+.home-page-map .home-pair:has(.home-facts) {
+grid-template-columns: minmax(0, 1fr) 360px;
+}
+.home-page-whole .home-map-window {
+flex: 1;
+height: auto;
+min-height: 0;
+}
+.home-page-whole .home-facts {
+max-height: 100%;
+}
+.home-page-changes .home-changed,
+.home-page-table > .home-rankings {
+display: flex;
+flex-direction: column;
+min-height: 0;
+}
+.home-page-table > .home-rankings {
+flex: 1;
+padding-top: 16px;
+}
+.home-page-changes .home-changes,
+.home-page-table .data-table {
+flex: 0 1 auto;
+min-height: 0;
+overflow: auto;
+}
+.home-page-changes .home-changes {
+padding-top: 8px;
+}
+.home-page-table .data-table thead th {
+position: sticky;
+top: 0;
+z-index: 2;
+background: var(--panel);
+}
+.home-page-table .home-info-text {
+top: 100%;
+bottom: auto;
+z-index: 21;
+}
+.home-changes {
+list-style: none;
+}
+.home-changes li {
+position: relative;
+}
+.home-changes li:not(:last-child)::after {
+content: '';
+position: absolute;
+left: 17px;
+top: calc(50% + 12px);
+width: 2px;
+height: calc(100% - 24px);
+border-radius: 1px;
+background: var(--line);
+pointer-events: none;
+}
+.home-change {
+display: flex;
+align-items: center;
+gap: 12px;
+width: 100%;
+height: 36px;
+padding: 0 8px;
+border: 0;
+border-radius: 4px;
+background: transparent;
+text-align: left;
+}
+.home-change:hover {
+background: var(--hover);
+}
+.home-change[aria-pressed='true'] {
+background: var(--tint);
+}
+.home-change:focus-visible {
+outline-offset: -2px;
+}
+.home-mark {
+flex: none;
+display: grid;
+place-items: center;
+width: 20px;
+height: 20px;
+border-radius: 50%;
+}
+.home-mark-licence {
+background: var(--change-licence-tint);
+color: var(--change-licence-text);
+}
+.home-mark-rig {
+background: var(--change-rig-tint);
+color: var(--change-rig-text);
+}
+.home-mark-result {
+background: var(--change-result-tint);
+color: var(--change-result-text);
+}
+.home-change-text {
+flex: 1;
+}
+.home-change-text {
+display: flex;
+gap: 4px;
+min-width: 0;
+white-space: nowrap;
+}
+.home-change-text > * {
+overflow: hidden;
+text-overflow: ellipsis;
+}
+.home-change-text .home-strong {
+min-width: 72px;
+}
+.home-change-what {
+flex: none;
+max-width: calc(100% - 76px);
+}
+.home-change-day {
+flex: none;
+font-size: 12px;
+}
+.home-change-day {
+width: 40px;
+text-align: right;
+}
+.home-more {
+margin-top: 8px;
+}
+.home-facts {
+max-height: calc(var(--beside) + 32px);
+overflow-y: auto;
+overflow-wrap: anywhere;
+}
+.home-facts dl {
+display: grid;
+grid-template-columns: 96px minmax(0, 1fr);
+}
+.home-facts dt,
+.home .home-facts dd {
+padding: 8px 0;
+border-bottom: 1px solid var(--line);
+}
+.home-facts dt {
+color: var(--text-quiet);
+}
+.home .home-facts dl ~ p {
+margin-top: 12px;
+}
+.home-rankings {
+padding-top: 32px;
+}
+.home-rankings .home-head h2 {
+flex: none;
+}
+.home-rankings .home-head .quiet {
+flex: 1;
+font-size: 13px;
+}
+.home-info {
+position: relative;
+align-self: center;
+display: inline-flex;
+}
+.home-info > button {
+width: 24px;
+height: 24px;
+margin: -2px -8px;
+padding: 0;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+border: 0;
+border-radius: 4px;
+background: transparent;
+color: var(--text-quiet);
+}
+.home-info > button:hover {
+color: var(--text);
+}
+.home-info-text {
+position: absolute;
+bottom: 100%;
+left: -8px;
+z-index: 20;
+width: 320px;
+padding: 12px;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--list-shadow);
+font-size: 12px;
+line-height: 18px;
+}
+.home-tools {
+display: flex;
+align-items: center;
+gap: 8px;
+padding-bottom: 12px;
+}
+.home-filters {
+flex: 1;
+display: flex;
+flex-wrap: wrap;
+gap: 8px;
+}
+.home .data-table table {
+table-layout: fixed;
+}
+.data-table .home-strong {
+color: inherit;
+font-weight: 600;
+}
+.data-table thead [data-column='points'] {
+width: 11%;
+}
+.data-table thead [data-column='parcel'] {
+width: 8%;
+}
+.data-table thead [data-column='producing'] {
+width: 13%;
+}
+.data-table thead [data-column='area'] {
+width: 9%;
+}
+.data-table thead [data-column='price'] {
+width: 14%;
+}
+.data-table thead [data-column='sold'] {
+width: 10%;
+}
+.data-table thead [data-column='licences'] {
+width: 8%;
+}
+.data-table thead [data-column='sale'] {
+width: 7%;
+}
+.data-table thead [data-column='actions'] {
+width: 40px;
+}
+.data-table-results thead [data-column='buyer'] {
+width: 20%;
+}
+.data-table-results thead [data-column='size'],
+.data-table-results thead [data-column='paid'] {
+width: 12%;
+}
+.home-points {
+display: flex;
+align-items: center;
+gap: 4px;
+}
+.home-points > span:first-child {
+min-width: 24px;
+}
+.home-bar {
+width: 64px;
+height: 6px;
+overflow: hidden;
+border-radius: 4px;
+background: var(--line);
+}
+.home-bar > span {
+display: block;
+height: 100%;
+border-radius: 4px;
+background: var(--bar);
+}
+.icon-filled path {
+fill: currentColor;
+stroke: none;
+}
+.home-zone {
+display: block;
+overflow: hidden;
+text-overflow: ellipsis;
+}
+.home-sort {
+height: 24px;
+padding: 0;
+border: 0;
+background: transparent;
+font-weight: 600;
+}
+.home-sort:hover {
+color: var(--link);
+}
+.home-sort {
+display: inline-flex;
+align-items: center;
+gap: 4px;
+}
+.home-arrows {
+display: inline-flex;
+flex-direction: column;
+color: var(--mark-quiet);
+}
+[aria-sort='ascending'] .home-arrows svg:first-child,
+[aria-sort='descending'] .home-arrows svg:last-child {
+color: var(--text);
+}
+.data-table .home-actions {
+color: inherit;
+text-align: right;
+}
+.home-page-behind {
+position: absolute;
+inset: 0;
+overflow: hidden;
+}
+.home-page-behind :is(.home-map-window, .home-changed, .home-rankings) {
+}
+.parcel-crumb {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 4px;
+padding-top: 16px;
+color: var(--text-quiet);
+font-size: 12px;
+}
+.parcel-crumb .link {
+line-height: 24px;
+}
+.parcel-window {
+margin: 0 -32px;
+padding: 0 32px;
+overflow-x: clip;
+}
+.parcel-columns {
+--side: var(--search);
+--between: 32px;
+position: relative;
+display: grid;
+grid-template-columns: var(--side) minmax(0, 1fr);
+gap: var(--between);
+padding-top: 8px;
+transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.parcel-aside {
+transform: translateX(calc(-1 * (var(--side) + var(--between))));
+}
+.parcel-aside > * {
+transition: visibility 0.4s;
+}
+.parcel-aside > .parcel-side {
+visibility: hidden;
+}
+.parcel-source {
+position: absolute;
+top: 8px;
+bottom: 0;
+left: calc(100% + var(--between));
+width: var(--side);
+}
+@media (prefers-reduced-motion: reduce) {
+.parcel-columns,
+.parcel-aside > * {
+transition: none;
+}
+}
+.parcel-main,
+.parcel-side {
+display: grid;
+align-content: start;
+gap: 32px;
+min-width: 0;
+}
+.parcel-side {
+gap: 24px;
+}
+.parcel-rest {
+display: grid;
+gap: 24px;
+min-width: 0;
+}
+@media (min-width: 1241px) {
+.parcel-side {
+position: sticky;
+top: 8px;
+align-self: start;
+}
+.parcel:not(.parcel-wide) .parcel-side {
+grid-template-rows: auto minmax(0, 1fr);
+max-height: calc(100vh - 16px);
+max-height: calc(100dvh - 16px);
+}
+.parcel:not(.parcel-wide) .parcel-rest {
+align-content: start;
+margin: 0 -4px;
+padding: 0 4px 4px;
+overflow-y: auto;
+}
+}
+.parcel-main > *,
+.parcel-side > * {
+min-width: 0;
+}
+.parcel-name {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 8px;
+min-height: 40px;
+padding-bottom: 8px;
+}
+.parcel-tabs {
+padding: 8px 0 2px;
+overflow-x: auto;
+scrollbar-width: none;
+}
+.parcel-tabs .line-tabs {
+width: max-content;
+min-width: 100%;
+}
+.parcel-actions {
+display: flex;
+gap: 8px;
+margin-left: auto;
+}
+.parcel-fold {
+display: flex;
+align-items: center;
+justify-content: space-between;
+}
+.parcel-fold button[aria-expanded]:not(.link) {
+display: flex;
+align-items: center;
+gap: 8px;
+height: 24px;
+padding: 0;
+border: 0;
+background: transparent;
+font-weight: 600;
+cursor: pointer;
+}
+.parcel-properties {
+display: grid;
+grid-template-columns: 96px minmax(0, 1fr);
+gap: 4px 0;
+}
+.home .parcel-properties {
+margin-top: 4px;
+}
+.parcel-properties dt {
+color: var(--text-quiet);
+}
+.parcel-properties dt,
+.parcel-properties dd {
+min-height: 24px;
+line-height: 24px;
+}
+.parcel-properties dd {
+display: flex;
+flex-wrap: wrap;
+gap: 0 16px;
+overflow-wrap: anywhere;
+}
+.parcel-properties dd > span {
+display: inline-flex;
+gap: 4px;
+min-width: 0;
+}
+.parcel-properties dd .link {
+line-height: 24px;
+}
+.parcel-note {
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 18px;
+font-weight: 400;
+}
+.home .parcel-under {
+padding-top: 8px;
+}
+.parcel .home-title {
+font-size: 13px;
+line-height: 19.5px;
+}
+.parcel h1.home-title {
+font-size: 20px;
+line-height: 28px;
+}
+.parcel,
+.home-menu,
+.home-top {
+font-variant-numeric: normal;
+-webkit-font-smoothing: antialiased;
+-moz-osx-font-smoothing: grayscale;
+}
+.parcel :is(.number, input) {
+font-variant-numeric: tabular-nums;
+}
+.parcel :is(h1.home-title, .glance-figure > b, .parcel-figures dd) {
+font-variation-settings: 'opsz' 28;
+}
+.parcel .home-head h2 {
+font-variation-settings: 'opsz' 24;
+}
+.parcel :is(h1.home-title, .home-head h2, .glance-answer, .glance-figure:first-child > b),
+.parcel-figures > :first-child dd,
+.parcel :is(.parcel-wells, .parcel-way) tbody th button,
+.parcel-wells .parcel-rate > .home-strong {
+color: var(--text-strong);
+}
+.parcel-main .home-head h2,
+.parcel-source h2 {
+font-size: 16px;
+line-height: 24px;
+}
+.parcel-main .home-head h2 .parcel-note {
+margin-left: 4px;
+}
+.parcel .link,
+.parcel .line-tabs button {
+color: var(--text-quiet);
+font-weight: 500;
+}
+.parcel .link:hover,
+.parcel .line-tabs :is(button:hover, [aria-pressed='true'], [aria-selected='true']) {
+color: var(--text);
+}
+.parcel .data-table thead th {
+color: var(--text-quiet);
+font-size: 12px;
+font-weight: 400;
+}
+.parcel .data-table tbody :is(th, th button),
+.parcel :is(.tag, .glance-answer),
+.parcel .parcel-wells .parcel-rate > .home-strong {
+font-weight: 500;
+}
+.parcel .data-table tbody :is(b, .home-strong) {
+color: var(--text);
+font-weight: 600;
+}
+.parcel .data-table tbody :is(.picked, [aria-current='true']),
+.parcel .data-table tbody :is(.picked, [aria-current='true']):hover {
+background: var(--tint);
+}
+.parcel .tag-stop {
+background: var(--stop-tint);
+color: var(--stop-text);
+}
+.parcel-map {
+position: relative;
+height: 400px;
+overflow: hidden;
+border-radius: 4px;
+background: var(--ground);
+}
+.parcel-arrows {
+margin-left: auto;
+}
+.parcel-zoom {
+position: absolute;
+right: 8px;
+top: 8px;
+z-index: 2;
+display: grid;
+overflow: hidden;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--control-shadow);
+}
+.home-page:has(.parcel-wide) {
+--top: 40px;
+padding-top: 0;
+}
+.home-page:has(.parcel-wide) .home-top {
+position: sticky;
+top: 0;
+z-index: 6;
+box-sizing: border-box;
+height: var(--top);
+padding-top: 8px;
+background: var(--panel);
+}
+.parcel-wide {
+--bar: 48px;
+--rest: 272px;
+--wide: clamp(360px, calc(58vh - 100px), 640px);
+}
+.parcel-wide .parcel-crumb {
+position: sticky;
+top: var(--top);
+z-index: 5;
+flex-wrap: nowrap;
+height: var(--bar);
+padding-top: 0;
+background: var(--panel);
+white-space: nowrap;
+}
+.parcel-wide .parcel-crumb .home-title {
+color: var(--text);
+}
+.parcel-wide .parcel-rest .home-change {
+align-items: flex-start;
+height: auto;
+min-height: 36px;
+padding: 8px;
+}
+.parcel-wide .parcel-rest .home-change-text {
+display: block;
+white-space: normal;
+}
+.parcel-wide .parcel-rest .home-changes li:not(:last-child)::after {
+top: 32px;
+height: calc(100% - 28px);
+}
+.parcel-wide .source-head > .button {
+display: none;
+}
+.parcel-wide .parcel-columns {
+--side: min(480px, var(--search));
+grid-template: var(--wide) auto / minmax(0, 1fr);
+gap: 0;
+padding-top: 0;
+transform: none;
+}
+.parcel-wide .parcel-side {
+display: contents;
+visibility: visible;
+}
+.parcel-wide .parcel-place {
+grid-area: 1 / 1 / 3;
+align-self: start;
+position: sticky;
+top: calc(var(--top) + var(--bar));
+z-index: 4;
+background: var(--panel);
+}
+.parcel-wide .parcel-map {
+height: var(--wide);
+}
+.home .parcel-wide .parcel-under {
+position: absolute;
+left: 8px;
+top: 8px;
+z-index: 2;
+max-width: 320px;
+padding: 8px 12px;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--control-shadow);
+}
+.parcel-wide .parcel-rest {
+position: sticky;
+top: calc(var(--top) + var(--bar) + var(--wide));
+grid-area: 2 / 1;
+align-self: start;
+box-sizing: border-box;
+width: calc(var(--rest) + 8px);
+max-height: calc(100vh - var(--top) - var(--bar) - var(--wide));
+max-height: calc(100dvh - var(--top) - var(--bar) - var(--wide));
+margin-left: -4px;
+padding: 16px 4px 4px;
+overflow-y: auto;
+transition: visibility 0.4s;
+}
+.parcel-wide .parcel-main {
+grid-area: 2 / 1;
+min-height: 70vh;
+margin-left: calc(var(--rest) + var(--between));
+transition: margin 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.parcel-wide .parcel-tabs {
+position: sticky;
+top: calc(var(--top) + var(--bar) + var(--wide));
+z-index: 3;
+padding-top: 12px;
+background: var(--panel);
+}
+.parcel-wide .parcel-source {
+left: auto;
+right: 0;
+top: calc(var(--wide) + 12px);
+width: var(--side);
+transform: translateX(calc(100% + 32px));
+transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+animation: parcel-source-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes parcel-source-in {
+from {
+transform: translateX(calc(100% + 32px));
+}
+}
+.parcel-wide .source {
+top: calc(var(--top) + var(--bar) + var(--wide) + 12px);
+max-height: calc(100vh - var(--top) - var(--bar) - var(--wide) - 12px);
+max-height: calc(100dvh - var(--top) - var(--bar) - var(--wide) - 12px);
+}
+.parcel-wide .parcel-aside .parcel-rest {
+visibility: hidden;
+}
+.parcel-wide .parcel-aside > .parcel-main {
+margin-right: calc(var(--side) + var(--between));
+margin-left: 0;
+}
+.parcel-wide .parcel-aside > .parcel-source {
+transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+.parcel-wide .parcel-columns > *,
+.parcel-wide .parcel-rest {
+transition: none;
+animation: none;
+}
+}
+.parcel-map {
+}
+.parcel-rest {
+}
+.parcel-main {
+}
+.parcel-key {
+display: flex;
+flex-wrap: wrap;
+gap: 4px 16px;
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 18px;
+}
+.parcel-key span {
+display: inline-flex;
+align-items: center;
+gap: 4px;
+}
+.parcel-key i {
+width: 12px;
+height: 2px;
+border-radius: 2px;
+}
+.parcel-chart-key {
+padding-top: 4px;
+}
+.parcel-key-middle {
+background: var(--text-strong);
+}
+.parcel-key-each {
+background: var(--mark-quiet);
+}
+.parcel-key-own {
+background: var(--selected);
+}
+.parcel-key-oil {
+background: var(--around-oil);
+}
+.parcel-key-gas {
+background: var(--around-gas);
+}
+.parcel-key-other {
+background: var(--around-other);
+}
+.map-key {
+position: absolute;
+left: 8px;
+top: 8px;
+z-index: 2;
+display: grid;
+grid-template-columns: minmax(0, 1fr);
+gap: 8px;
+box-sizing: border-box;
+width: 200px;
+max-height: calc(100% - 48px);
+padding: 12px;
+overflow-y: auto;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--control-shadow);
+font-size: 12px;
+line-height: 18px;
+}
+.map-key .switcher {
+align-self: auto;
+}
+.home .map-key h2 {
+font-size: 12px;
+line-height: 18px;
+}
+.map-key h2 button {
+display: flex;
+align-items: center;
+justify-content: space-between;
+width: 100%;
+height: 24px;
+padding: 0;
+border: 0;
+background: transparent;
+font-weight: 600;
+text-align: left;
+cursor: pointer;
+}
+.map-key select {
+width: 100%;
+min-width: 0;
+height: 28px;
+padding: 0 4px;
+border: 1px solid var(--line-strong);
+border-radius: 4px;
+background: var(--panel);
+text-overflow: ellipsis;
+}
+.map-key ul {
+display: grid;
+grid-template-columns: minmax(0, 1fr);
+gap: 2px;
+margin: 0;
+padding: 0;
+list-style: none;
+}
+.map-key li {
+display: flex;
+align-items: center;
+gap: 8px;
+min-height: 18px;
+}
+.map-key li > i {
+flex: none;
+box-sizing: border-box;
+width: 12px;
+height: 12px;
+border-radius: 2px;
+}
+.map-key li > span {
+flex: 1 1 0;
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.map-key li > b {
+color: var(--text-quiet);
+font-weight: 400;
+}
+.map-key label {
+display: inline-flex;
+align-items: center;
+gap: 8px;
+min-height: 24px;
+cursor: pointer;
+}
+.map-key input {
+margin: 0;
+}
+.map-key .map-key-stripes {
+background: var(--holder-stripes);
+}
+.map-key .map-key-hatch {
+background: var(--holder-hatch);
+}
+.map-key .map-key-closed {
+border: 1px solid var(--danger);
+background: var(--closed-stripes);
+}
+.map-key .map-key-offered {
+border: 1px dashed var(--text);
+}
+.map-key .map-key-head {
+border: 2px solid var(--panel);
+border-radius: 999px;
+background: var(--text);
+box-shadow: 0 0 0 1px var(--line-strong);
+}
+.map-key .map-key-pipe {
+height: 4px;
+margin-left: 24px;
+}
+.map-key-ramp {
+display: flex;
+}
+.map-key-ramp i {
+flex: 1 1 0;
+height: 12px;
+}
+.map-key-ends {
+display: flex;
+justify-content: space-between;
+}
+.map-key-note {
+color: var(--text-quiet);
+line-height: 16px;
+}
+.home .map-key .home-empty {
+padding: 0;
+}
+.home .parcel-wide .parcel-map:has(.map-key) ~ .parcel-under {
+left: 216px;
+}
+.parcel-shown {
+position: absolute;
+left: 8px;
+right: 8px;
+bottom: 8px;
+z-index: 2;
+display: flex;
+align-items: center;
+gap: 8px;
+padding: 4px 4px 4px 12px;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--control-shadow);
+font-size: 12px;
+line-height: 18px;
+}
+.parcel-shown > span {
+flex: 1 1 0;
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.parcel-figures {
+display: grid;
+grid-auto-columns: minmax(0, 1fr);
+grid-auto-flow: column;
+border-block: 1px solid var(--line);
+}
+.parcel-figures > div {
+padding: 12px 16px 12px 8px;
+}
+.parcel-figures > div + div {
+padding-left: 16px;
+border-left: 1px solid var(--line);
+}
+.parcel-figures dt {
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 18px;
+}
+.parcel-figures dd > span {
+color: var(--text-quiet);
+font-size: 12px;
+font-weight: 400;
+font-variation-settings: normal;
+}
+.parcel-chart {
+position: relative;
+height: 224px;
+margin: 24px 48px 24px 0;
+cursor: crosshair;
+touch-action: pan-y;
+}
+.parcel-chart > svg {
+position: absolute;
+inset: 0;
+width: 100%;
+height: 100%;
+}
+.parcel-chart path {
+fill: none;
+stroke-width: 1.25;
+stroke-linejoin: round;
+stroke-linecap: round;
+vector-effect: non-scaling-stroke;
+}
+.parcel-chart .parcel-chart-grid {
+stroke: var(--line);
+stroke-width: 1;
+}
+.parcel-chart-each {
+stroke: var(--mark-quiet);
+stroke-width: 1;
+opacity: 0.7;
+}
+.parcel-chart .parcel-chart-middle {
+stroke: var(--text-strong);
+stroke-width: 2;
+}
+.parcel-chart .parcel-chart-own {
+stroke: var(--selected);
+stroke-width: 2;
+}
+.parcel-chart-rate,
+.parcel-chart-month {
+position: absolute;
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 18px;
+white-space: nowrap;
+}
+.parcel-chart-rate {
+left: 100%;
+padding-left: 8px;
+transform: translateY(-50%);
+}
+.parcel-chart-month {
+top: 100%;
+padding-top: 4px;
+transform: translateX(-50%);
+}
+.parcel-chart-month-first {
+transform: none;
+}
+.parcel-chart-waiting {
+height: 320px;
+cursor: default;
+}
+.parcel-chart-line {
+position: absolute;
+top: 0;
+bottom: 0;
+width: 1px;
+background: var(--bar);
+pointer-events: none;
+}
+.parcel-chart-tip {
+position: absolute;
+top: 8px;
+z-index: 3;
+padding: 8px 12px;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: var(--list-shadow);
+font-size: 12px;
+line-height: 18px;
+white-space: nowrap;
+pointer-events: none;
+}
+.parcel-table tbody tr,
+.parcel-goes {
+cursor: pointer;
+}
+.parcel-table td {
+overflow: hidden;
+text-overflow: ellipsis;
+}
+.parcel-table thead [data-column='well'] {
+width: 130px;
+}
+.parcel-table thead [data-column='type'] {
+width: 58px;
+}
+.parcel-table thead [data-column='spud'] {
+width: 88px;
+}
+.parcel-table thead [data-column='day'] {
+width: 108px;
+}
+.parcel-table thead [data-column='rate'] {
+width: 104px;
+}
+.parcel-rate {
+display: grid;
+grid-template-columns: minmax(0, 1fr) 40px;
+gap: 4px;
+align-items: baseline;
+}
+.parcel-rate > .home-strong {
+color: var(--text);
+}
+.parcel-rate > :last-child {
+font-size: 12px;
+text-align: left;
+}
+.parcel-table thead [data-column='buyer'] {
+width: 28%;
+}
+.parcel-table thead [data-column='gathers'] {
+width: 20%;
+}
+.parcel-table thead [data-column='away'] {
+width: 72px;
+}
+.parcel :is(.parcel-wells, .parcel-way) tbody tr > * {
+height: 27px;
+box-sizing: content-box;
+vertical-align: middle;
+}
+.parcel-table thead [data-column='licence'] {
+width: 80px;
+}
+.parcel-way thead [data-column='company'] {
+width: 118px;
+}
+.parcel-table thead [data-column='stage'] {
+width: 130px;
+}
+.parcel-table thead [data-column='news'] {
+width: 102px;
+}
+.parcel-way td:has(.way-stage) {
+text-overflow: clip;
+}
+.parcel-table thead [data-column='holder'] {
+width: 27%;
+}
+.parcel-table thead [data-column='ends'] {
+width: 194px;
+}
+.parcel-around thead [data-column='away'] {
+width: 76px;
+}
+.parcel
+:is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites, .parcel-way)
+tbody
+:is(th, td, th button) {
+white-space: normal;
+}
+.parcel :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites) tbody th button {
+height: auto;
+min-height: 24px;
+text-align: left;
+}
+.parcel :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites, .parcel-way) tbody .number,
+.parcel
+:is(.parcel-around td:nth-child(3), .parcel-sold td:nth-child(2), .parcel-same td:nth-child(4)) {
+white-space: nowrap;
+}
+.parcel-table thead [data-column='what'] {
+width: 108px;
+}
+.parcel-table thead [data-column='until'] {
+width: 108px;
+}
+.parcel-table thead [data-column='source'] {
+width: 108px;
+}
+.parcel-table thead [data-column='took'] {
+width: 104px;
+}
+.parcel-sold thead [data-column='buyer'] {
+width: 24%;
+}
+.parcel-codes {
+display: flex;
+flex-wrap: wrap;
+gap: 8px;
+margin: 0;
+padding-top: 8px;
+}
+.parcel-table thead [data-column='line'] {
+width: 104px;
+}
+.parcel-lines thead [data-column='holder'] {
+width: 34%;
+}
+.parcel-sites thead [data-column='holder'] {
+width: 30%;
+}
+.parcel-sites thead [data-column='gathers'] {
+width: 124px;
+}
+.parcel-conditions tbody tr {
+height: auto;
+}
+.parcel-conditions td {
+padding-top: 4px;
+padding-bottom: 4px;
+vertical-align: top;
+white-space: normal;
+}
+.parcel-conditions thead [data-column='covers'] {
+width: 24%;
+}
+.parcel-conditions thead [data-column='means'] {
+width: 144px;
+}
+.parcel-conditions .home-strong {
+color: var(--text);
+}
+.condition-more {
+display: block;
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 18px;
+overflow-wrap: anywhere;
+}
+.parcel-papers :is(td, tbody th) {
+height: 32px;
+white-space: normal;
+}
+.home .parcel-papers .paper-name {
+height: auto;
+min-height: 24px;
+white-space: normal;
+display: inline-flex;
+align-items: center;
+gap: 8px;
+max-width: 100%;
+text-align: left;
+vertical-align: middle;
+}
+.paper-kind {
+display: inline-grid;
+place-items: center;
+flex: none;
+width: 20px;
+height: 20px;
+border-radius: 4px;
+background: var(--tint);
+color: var(--text-quiet);
+}
+.paper-notice {
+background: var(--change-rig-tint);
+color: var(--change-rig-text);
+}
+.paper-results {
+background: var(--change-result-tint);
+color: var(--change-result-text);
+}
+.paper-slides {
+background: var(--change-licence-tint);
+color: var(--change-licence-text);
+}
+.parcel-papers thead [data-column='from'] {
+width: 76px;
+}
+.parcel-papers thead [data-column='upto'] {
+width: 158px;
+}
+.parcel-papers thead [data-column='pages'] {
+width: 64px;
+}
+.parcel-papers thead [data-column='backs'] {
+width: 30%;
+}
+.parcel-table .parcel-none {
+cursor: default;
+}
+.way-stage {
+display: inline-flex;
+align-items: center;
+gap: 4px;
+}
+.way-stage > i {
+width: 10px;
+height: 10px;
+border-radius: 999px;
+background: conic-gradient(currentcolor var(--done), transparent 0);
+box-shadow: inset 0 0 0 1px currentcolor;
+}
+.way-0 {
+--done: 25%;
+background: var(--change-licence-tint);
+color: var(--change-licence-text);
+}
+.way-1 {
+--done: 50%;
+background: var(--change-rig-tint);
+color: var(--change-rig-text);
+}
+.way-2 {
+--done: 75%;
+background: var(--waiting-tint);
+color: var(--waiting-text);
+}
+.type-oil {
+background: var(--oil-tint);
+color: var(--oil-text);
+}
+.type-gas {
+background: var(--gas-tint);
+color: var(--gas-text);
+}
+.glance-figures {
+display: grid;
+grid-template-columns: 1fr 1fr;
+border-block: 1px solid var(--line);
+}
+.glance-figure {
+display: grid;
+align-content: start;
+min-width: 0;
+padding: 12px 16px 12px 8px;
+cursor: pointer;
+}
+.glance-figure + .glance-figure {
+padding-left: 16px;
+border-left: 1px solid var(--line);
+}
+.glance-figure:hover,
+.glance > li:hover {
+background: var(--hover);
+}
+.glance-figure > b,
+.parcel-figures dd {
+font-size: 20px;
+line-height: 28px;
+font-weight: 600;
+}
+.glance-figure + .glance-figure > b,
+.parcel-figures > div + div dd {
+color: var(--text-quiet);
+font-weight: 500;
+}
+.home .glance-figure.glance-unknown > b,
+.glance-unknown .glance-answer {
+color: var(--text-quiet);
+font-size: 13px;
+font-weight: 400;
+}
+.glance-name {
+display: flex;
+align-items: flex-start;
+justify-content: space-between;
+}
+.glance-name > button:not(.source-mark) {
+min-height: 24px;
+margin: -2px 0;
+padding: 0;
+border: 0;
+background: transparent;
+color: var(--text-quiet);
+text-align: left;
+cursor: pointer;
+}
+.home .glance {
+border-top: 1px solid var(--line);
+list-style: none;
+}
+.glance > li {
+display: grid;
+grid-template-columns: 112px minmax(0, 1fr) auto 12px;
+gap: 4px 8px;
+padding: 12px 8px;
+border-bottom: 1px solid var(--line);
+cursor: pointer;
+}
+.glance > li > svg {
+align-self: center;
+color: var(--mark-quiet);
+}
+.glance-said {
+display: grid;
+gap: 4px;
+min-width: 0;
+overflow-wrap: anywhere;
+}
+.glance-said .tag {
+margin-right: 8px;
+}
+.parcel .glance-answer:has(.tag) {
+color: var(--text);
+font-weight: 400;
+}
+.glance-source {
+margin-top: -2px;
+}
+.home .glance-missing {
+padding-left: 16px;
+}
+.glance-missing > div {
+display: grid;
+grid-template-columns: 176px minmax(0, 1fr);
+gap: 8px;
+padding: 4px 0;
+color: var(--text-quiet);
+}
+.parcel-zones table,
+.parcel-held table,
+.parcel-rock table {
+table-layout: fixed;
+}
+.parcel :is(.parcel-held, .parcel-rock) tbody :is(td, th) {
+height: 32px;
+vertical-align: middle;
+white-space: normal;
+}
+.parcel-zones tbody tr > * {
+height: 27px;
+box-sizing: content-box;
+overflow: hidden;
+text-overflow: ellipsis;
+vertical-align: middle;
+}
+.parcel-zones :is(tbody th, thead [data-column='zone']) {
+padding-left: 16px;
+}
+.parcel-zones tbody th {
+position: relative;
+}
+.parcel-zones :is([data-offered='all'], [data-offered='part']) th::before {
+content: '';
+position: absolute;
+inset: 0 auto 0 0;
+width: 4px;
+background: var(--positive);
+}
+.parcel-zones [data-offered='part'] th::before {
+bottom: 50%;
+}
+.parcel .parcel-zones tr[data-offered='none'] th button {
+color: var(--text-quiet);
+font-weight: 400;
+}
+.parcel .parcel-zones :is([data-offered='all'], [data-offered='part']) :is(th button, .zone-held),
+.parcel-rock :is(tbody th, .home-strong) {
+color: var(--text-strong);
+}
+.parcel-zones [data-column='zone'] {
+width: 148px;
+}
+.parcel-zones [data-column='offered'],
+.parcel-zones [data-column='thick'] {
+width: 72px;
+}
+.parcel-zones [data-column='depth'] {
+width: 64px;
+}
+.parcel-zones [data-column='wells'] {
+width: 52px;
+}
+.parcel-rock [data-column='here'] {
+width: 104px;
+}
+.parcel-rock [data-column='against'] {
+width: 32%;
+}
+.parcel-rock [data-column='stands'] {
+width: 152px;
+}
+.parcel-zones .zone-held {
+white-space: normal;
+}
+.parcel-zones .zone-held .parcel-known {
+color: inherit;
+}
+.offered-mark {
+position: relative;
+display: inline-grid;
+place-items: center;
+width: 20px;
+height: 20px;
+border-radius: 999px;
+color: var(--panel);
+}
+.offered-yes {
+background: var(--positive);
+}
+.offered-no {
+background: var(--stop-tint);
+color: var(--stop-text);
+}
+.parcel-sources {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 0 16px;
+margin: 0;
+padding-top: 8px;
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 24px;
+}
+.parcel-sources > span {
+display: inline-flex;
+align-items: center;
+gap: 4px;
+}
+.parcel-sources .source-mark {
+margin-left: 0;
+}
+.parcel-sources + .parcel-sources {
+padding-top: 0;
+}
+.parcel-sources > span:first-child > .source-mark {
+margin-left: -8px;
+}
+.parcel-held [data-column='depths'] {
+width: 36%;
+}
+.parcel-held [data-column='share'] {
+width: 88px;
+}
+.parcel-held [data-column='ends'] {
+width: 112px;
+}
+.home .notice-words {
+display: grid;
+gap: 8px;
+padding: 12px 8px 0;
+border-top: 1px solid var(--line);
+}
+.notice-words > div {
+display: grid;
+grid-template-columns: 112px minmax(0, 1fr);
+gap: 8px;
+}
+.notice-words dt {
+color: var(--text-quiet);
+}
+.notice-words dd {
+display: grid;
+gap: 8px;
+}
+.range {
+position: relative;
+display: block;
+height: 16px;
+}
+.range::before {
+content: '';
+position: absolute;
+left: 0;
+right: 0;
+top: 7px;
+height: 2px;
+background: var(--line);
+}
+.range > i {
+position: absolute;
+top: 5px;
+height: 6px;
+border-radius: 4px;
+background: var(--mark-quiet);
+}
+.range > b {
+position: absolute;
+top: 3px;
+width: 10px;
+height: 10px;
+transform: translateX(-50%);
+border-radius: 999px;
+background: var(--text);
+box-shadow: 0 0 0 2px var(--panel);
+}
+.source-mark {
+display: inline-flex;
+white-space: nowrap;
+align-items: center;
+gap: 4px;
+height: 24px;
+margin-left: -4px;
+padding: 0 4px;
+border: 0;
+border-radius: 4px;
+background: transparent;
+color: var(--text-quiet);
+font-size: 12px;
+cursor: pointer;
+}
+.source-mark > span {
+line-height: 16px;
+border-bottom: 1px solid var(--line-strong);
+}
+.source-worked > span {
+border-bottom: 1px dotted currentColor;
+}
+.source-mark:hover {
+color: var(--text);
+}
+.parcel .source-mark:not(:hover, :focus-visible) > span {
+border-bottom-color: transparent;
+}
+.source-mark[aria-pressed='true'] {
+background: var(--tint);
+color: var(--text);
+}
+.source {
+position: sticky;
+top: 8px;
+display: grid;
+align-content: start;
+gap: 16px;
+max-height: calc(100vh - 8px);
+max-height: calc(100dvh - 8px);
+box-sizing: border-box;
+margin: 0 -4px;
+padding: 0 4px 16px;
+overflow-y: auto;
+overscroll-behavior: contain;
+}
+.source > * {
+min-width: 0;
+}
+.home .source h3 {
+margin: 0;
+padding-bottom: 8px;
+font-size: 13px;
+line-height: 19.5px;
+font-weight: 600;
+}
+.source-head {
+display: flex;
+align-items: center;
+gap: 8px;
+min-height: 32px;
+}
+.source-head h2 {
+flex: 1;
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.source-under {
+display: flex;
+align-items: center;
+justify-content: space-between;
+min-height: 24px;
+color: var(--text-quiet);
+font-size: 12px;
+}
+.home .source-page {
+max-height: 360px;
+padding: 12px 16px;
+overflow: auto;
+border: 1px solid var(--line-strong);
+border-radius: 4px;
+font-family: ui-monospace, Menlo, Consolas, monospace;
+font-size: 12px;
+line-height: 18px;
+}
+.source-page > div {
+display: grid;
+grid-template-columns: 104px minmax(0, 1fr);
+padding: 4px 0;
+}
+.source-page dt {
+color: var(--text-quiet);
+}
+.source-page dd {
+overflow-wrap: anywhere;
+}
+.source-page mark {
+background: var(--marked);
+color: inherit;
+}
+.source-steps {
+border-bottom: 1px solid var(--line-strong);
+}
+.source-steps > div {
+display: flex;
+justify-content: space-between;
+gap: 12px;
+padding: 4px 0;
+border-top: 1px solid var(--line);
+}
+.source-steps dt > span {
+display: block;
+color: var(--text-quiet);
+font-size: 12px;
+line-height: 18px;
+}
+.source-steps dd {
+font-weight: 600;
+text-align: right;
+}
+.source-rows table {
+table-layout: fixed;
+}
+.source-rows thead th:first-child {
+width: 36%;
+}
+.source-rows :is(td, th) {
+overflow: hidden;
+text-overflow: ellipsis;
+}
+@media (max-width: 1320px) {
+.parcel-columns {
+--between: 24px;
+}
+}
+@media (min-width: 1241px) {
+.parcel-main {
+container-type: inline-size;
+}
+@container (max-width: 700px) {
+.parcel-table [data-column='spud'],
+.parcel-way [data-column='away'],
+.parcel-sold [data-column='away'] {
+display: none;
+}
+.parcel-table thead [data-column='rate'] {
+width: 102px;
+}
+}
+@container (max-width: 600px) {
+.parcel-table thead [data-column='company'] {
+width: 122px;
+}
+.parcel-table:not(.parcel-around) thead [data-column='away'] {
+width: 60px;
+}
+.parcel-way thead [data-column='licence'] {
+width: 72px;
+}
+.parcel-way thead [data-column='company'] {
+width: 118px;
+}
+.parcel-around thead [data-column='holder'] {
+width: 132px;
+}
+.parcel-same thead [data-column='holder'] {
+width: 128px;
+}
+.parcel-same thead [data-column='what'] {
+width: 84px;
+}
+.parcel-records thead [data-column='backs'] {
+width: 144px;
+}
+}
+}
+@media (max-width: 1240px) {
+.parcel-columns {
+--side: 100%;
+grid-template-columns: minmax(0, 1fr);
+}
+.parcel-aside > .parcel-main {
+visibility: hidden;
+}
+.parcel-wide .parcel-columns {
+display: block;
+}
+.parcel-wide .parcel-rest,
+.parcel-wide .parcel-source {
+position: static;
+width: auto;
+max-height: none;
+margin: 0;
+padding: 16px 0 0;
+overflow: visible;
+}
+.parcel-wide .parcel-main,
+.parcel-wide .parcel-aside > .parcel-main {
+margin: 16px 0 0;
+}
+.parcel-wide .source {
+position: static;
+max-height: none;
+}
+.parcel-wide .parcel-aside > .parcel-main,
+.parcel-wide .parcel-aside .parcel-rest,
+.parcel-wide .parcel-columns:not(.parcel-aside) > .parcel-source {
+display: none;
+}
+}
+@media (max-width: 1000px) {
+.parcel-wide {
+--bar: 0px;
+--wide: 50vh;
+}
+.parcel-wide .parcel-crumb {
+position: static;
+flex-wrap: wrap;
+height: auto;
+padding: 8px 0;
+}
+}
+@media (max-width: 1100px) {
+.home-pair {
+grid-template-columns: minmax(0, 1fr);
+}
+.home-page-changes .home-pair {
+grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+gap: 16px;
+}
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+.data-table {
+position: relative;
+overflow-x: auto;
+}
+.data-table table {
+min-width: 860px;
+}
+.parcel :is(.parcel-wells, .parcel-way) table {
+min-width: 0;
+}
+.parcel-wells [data-column='spud'],
+.parcel-way [data-column='away'] {
+display: none;
+}
+.parcel-wells thead [data-column='company'] {
+width: 122px;
+}
+.parcel-table.parcel-wells thead [data-column='away'] {
+width: 64px;
+}
+.parcel-zones table {
+min-width: 540px;
+}
+.parcel-rock table {
+min-width: 0;
+}
+}
+@media (max-width: 760px) {
+.home {
+display: block;
+overflow-x: clip;
+}
+.home-menu {
+position: absolute;
+top: 56px;
+left: 0;
+right: 0;
+z-index: 30;
+width: auto;
+height: auto;
+display: none;
+padding: 8px;
+border-right: 0;
+box-shadow: var(--list-shadow);
+}
+.home-menu-open {
+display: flex;
+}
+.home:has(.parcel-wide) .home-menu {
+position: fixed;
+max-height: calc(100vh - 56px);
+max-height: calc(100dvh - 56px);
+box-sizing: border-box;
+overflow-y: auto;
+}
+.home-collapse {
+display: none;
+}
+.home-parts {
+flex: none;
+overflow: visible;
+}
+.home-org,
+.home-part-head,
+.home-part-head h2 button,
+.home-menu .home-item {
+height: 44px;
+}
+.home-menu .home-remove {
+flex-basis: 44px;
+width: 44px;
+height: 44px;
+}
+.home-saved > .home-dropdown {
+top: 0;
+}
+.home-add {
+width: 44px;
+height: 44px;
+border: 6px solid transparent;
+border-radius: 24px;
+background-clip: padding-box;
+}
+.home-org .home-dropdown > .menu-create {
+position: absolute;
+top: 100%;
+left: auto;
+right: 0;
+}
+.home-page {
+padding: 12px 16px 48px;
+}
+.parcel-tabs .line-tabs button {
+margin-bottom: 0;
+}
+.parcel .data-table tbody th button {
+text-align: left;
+}
+.glance-figures {
+grid-template-columns: 1fr;
+}
+.glance-figure + .glance-figure {
+padding-left: 8px;
+border-top: 1px solid var(--line);
+border-left: 0;
+}
+.glance > li {
+grid-template-columns: minmax(0, 1fr) auto 12px;
+}
+.glance > li > .glance-name {
+grid-column: 1 / -1;
+}
+.parcel-conditions .tag {
+white-space: normal;
+}
+.parcel-window {
+margin: 0 -16px;
+padding: 0 16px;
+}
+.home-menu-button {
+display: inline-flex;
+}
+.home-search {
+flex: 1 1 auto;
+}
+.home-top,
+.home-search {
+height: 44px;
+}
+.home-top {
+gap: 4px;
+}
+.home-page:has(.parcel-wide) {
+--top: 56px;
+padding-top: 0;
+}
+.home-page:has(.parcel-wide) .home-top {
+padding-top: 12px;
+}
+.home-search input,
+.home-name-field {
+font-size: 16px;
+}
+.home-map-window {
+flex: none;
+height: 380px;
+min-height: 0;
+}
+.home-page-map .home-pair:has(.home-facts) {
+grid-template-columns: minmax(0, 1fr);
+grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+.home-change {
+height: 44px;
+}
+.home-facts {
+max-height: none;
+}
+.home-head {
+position: relative;
+}
+.home-info {
+position: static;
+}
+.home-info-text {
+left: 0;
+right: 0;
+width: auto;
+}
+.data-table .home-wide-only,
+.home-tools .home-wide-only {
+display: none;
+}
+.home .data-table table {
+table-layout: auto;
+}
+.parcel-table,
+.parcel-zones,
+.parcel-held,
+.parcel-rock {
+overflow-x: auto;
+}
+.parcel-table table,
+.parcel-held table {
+min-width: 600px;
+}
+.parcel-zones table {
+min-width: 540px;
+}
+.parcel-rock [data-column='against'] {
+display: none;
+}
+.data-table thead th[data-column] {
+width: auto;
+}
+.parcel-conditions table {
+min-width: 0;
+}
+.home .parcel-conditions table {
+table-layout: fixed;
+}
+.parcel-conditions thead [data-column='means'] {
+width: 32%;
+}
+.home-top > .ib,
+.home-top > .home-dropdown > .ib,
+.data-table .ib {
+width: 44px;
+min-width: 44px;
+height: 44px;
+}
+.home-menu:not(.home-menu-closed) ~ .home-page .home-review {
+display: inline-block;
+}
+}
+.home .value-answer thead th:first-child {
+width: 38%;
+}
+.home .value-answer thead th:nth-child(3) {
+width: 22%;
+}
+.home .value-answer td,
+.home .value-answer tbody th {
+height: 32px;
+}
+.home .value-answer tbody th,
+.home .value-figures tbody th,
+.home .value-beside tbody th {
+color: var(--text-quiet);
+font-weight: 400;
+}
+.home .value-answer .value-top > *,
+.home .value-answer td:nth-child(3) {
+color: var(--text);
+font-weight: 600;
+}
+.home .value-answer .value-top > * {
+height: 40px;
+}
+.home .value-answer .value-top > td:nth-child(3) {
+font-size: 16px;
+}
+.parcel .value-answer tbody th .source-mark {
+margin-left: 0;
+font-weight: 400;
+}
+.home .value-figures thead [data-column='figure'] {
+width: 104px;
+}
+.home .value-figures thead [data-column='unit'] {
+width: 96px;
+}
+.home .value-figures thead [data-column='from'] {
+width: 32%;
+}
+.home .value-beside thead [data-column='from'] {
+width: 28%;
+}
+.home .value-figures td {
+height: 32px;
+}
+.value-input {
+width: 88px;
+height: 24px;
+padding: 0 8px;
+border: 0;
+border-radius: 4px;
+background: var(--panel);
+box-shadow: inset 0 0 0 1px var(--line-strong);
+color: var(--text);
+text-align: right;
+}
+.value-input[aria-invalid='true'] {
+box-shadow: inset 0 0 0 1px var(--danger);
+color: var(--danger);
+}
+.home .value-note,
+.home .value-missing {
+padding-top: 8px;
+}
+.value-missing {
+color: var(--preliminary-text);
+}
+.value-under {
+padding-bottom: 8px;
+}
+.value-two {
+display: grid;
+grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+gap: 32px;
+}
+.value-bars {
+margin: 0;
+}
+.value-bar,
+.value-bar > dd {
+display: grid;
+align-items: center;
+gap: 12px;
+}
+.value-bar {
+grid-template-columns: 88px minmax(0, 1fr);
+height: 24px;
+}
+.value-bar > dd {
+grid-template-columns: minmax(0, 1fr) 48px;
+height: 100%;
+margin: 0;
+}
+.value-moves .value-bar > dd {
+grid-template-columns: minmax(0, 1fr) 88px;
+}
+.value-track {
+position: relative;
+height: 12px;
+}
+.value-track > i {
+position: absolute;
+top: 0;
+bottom: 0;
+border-radius: 2px;
+background: var(--mark-quiet);
+}
+.value-track > .value-bad {
+background: var(--bar);
+}
+.value-track > .value-good {
+background: var(--good);
+}
+.value-track > u {
+position: absolute;
+top: -8px;
+bottom: -8px;
+left: 50%;
+width: 1px;
+background: var(--bar);
+}
+.value-amount {
+font-weight: 600;
+text-align: right;
+white-space: nowrap;
+}
+.source .source-note {
+padding-top: 8px;
+color: var(--text-quiet);
+}
+@media (max-width: 600px) {
+.home .value-answer table {
+min-width: 0;
+width: 100%;
+}
+.home .value-answer thead th:first-child {
+width: 28%;
+}
+.home .value-answer :is(th, td),
+.home .value-answer .value-top > td:nth-child(3) {
+padding: 4px 2px;
+font-size: 12px;
+white-space: normal;
+}
+}
+.series-oil, .series-condensate { --series: var(--around-oil); }
+.series-gas { --series: var(--around-gas); --series-tag: var(--gas-text); }
+.parcel-chart { border-bottom: 1px solid var(--line-strong); margin-top: 32px; }
+.parcel-chart .parcel-chart-fade { stroke: none; }
+.parcel-chart-each { opacity: 0.35; }
+.parcel-chart .parcel-chart-middle { stroke: var(--series); stroke-width: 2; }
+.parcel-chart-count { position: absolute; bottom: 0; width: 4px; margin-left: -2px; border-radius: 1px 1px 0 0; background: var(--series); opacity: 0.28; }
+.parcel-chart-count:first-of-type { margin-left: 0; }
+.parcel-chart-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 999px; background: var(--series); box-shadow: 0 0 0 2px var(--panel); }
+.parcel-chart-tag { position: absolute; left: 100%; margin-left: 4px; padding: 0 4px; transform: translateY(-50%); border-radius: 2px; background: var(--series-tag, var(--series)); color: #fff; font-size: 12px; line-height: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.parcel-key-middle { background: var(--series); }
+.parcel-key i.parcel-key-middle, .parcel-key i.parcel-key-each { width: 8px; height: 8px; border-radius: 2px; }
+.parcel-key i.parcel-key-count { width: 4px; height: 10px; border-radius: 1px; background: var(--series); opacity: 0.4; }
+:root{--ground: #F7F7F7; --panel: #FFFFFF; --tint: #F4F4F4; --line: #E5E5E5; --line-strong: #D2D2D2; --text: #2A2A2A; --text-strong: #111111; --text-quiet: #5E5E5E; --action: #2F6FDE; --action-text: #FFFFFF; --selected: #2F6FDE; --selected-row: #DCE9FC; --selected-row-inner: #EEF4FD; --link: #2F6FDE; --hover: #FAFAFA; --danger: #B42318; --action-hover: #2A64C8; --field-on-glass: rgba(255, 255, 255, 0.75); --focus: #2F6FDE; --positive: #1F7A4D; --avatar: #2A2A2A; --change-licence-tint: #EDE7FD; --change-licence-text: #5B34C4; --change-rig-tint: #FCEBC5; --change-rig-text: #7A4B00; --change-result-tint: #E3F1E8; --change-result-text: #176B45; --stop-tint: #FBE4E2; --stop-text: #9A1D14; --oil-tint: #F1EAE6; --oil-text: #5C3D2E; --gas-tint: #FDEBDD; --gas-text: #9A3B06; --waiting-tint: #EEEFF1; --waiting-text: #3A3F47; --good: #1F9D6B; --marked: #FFE27A; --preliminary-tint: #FBF1D9; --preliminary-text: #6B4B00; --chart-preliminary: repeating-linear-gradient(135deg, #A6A6A6 0 3px, #D2D2D2 3px 6px); --chart-bar: #2A2A2A; --chart-preliminary-edge: #7A7A7A; --pressed: rgba(17, 17, 17, 0.08); --divider-on-glass: rgba(17, 17, 17, 0.12); --pressed-on-glass: rgba(255, 255, 255, 0.5); --glass: radial-gradient(120% 80% at 18% -10%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%), radial-gradient(90% 60% at 100% 110%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 60%), rgba(255, 255, 255, 0.7); --glass-satellite: radial-gradient(120% 80% at 18% -10%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 55%), rgba(255, 255, 255, 0.86); --glass-no-filter: rgba(255, 255, 255, 0.8); --glass-column: rgba(255, 255, 255, 0.7); --glass-column-satellite: rgba(255, 255, 255, 0.86); --glass-filter: blur(16px) saturate(2.2) brightness(1.1) contrast(1.05); --glass-edge: inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.95), inset -1px -1px 0 rgba(255, 255, 255, 0.45), inset 0 0 22px rgba(255, 255, 255, 0.45), inset 0 -10px 18px -12px rgba(17, 17, 17, 0.1), 0 0 0 0.5px rgba(17, 17, 17, 0.1), 0 4px 10px -4px rgba(17, 17, 17, 0.14), 0 24px 48px -20px rgba(17, 17, 17, 0.3); --mask-fill: linear-gradient(#2A2A2A 0 0); --glass-rim: linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.15) 35%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, 0.2) 75%, rgba(255, 255, 255, 0.85) 100%); --menu-shadow: 16px 0 32px -16px rgba(17, 17, 17, 0.22); --scrim: rgba(17, 17, 17, 0.24); --drawer-shadow: 0 16px 48px rgba(17, 17, 17, 0.22), 0 0 0 1px rgba(17, 17, 17, 0.06); --shade-low: rgba(13, 6, 0, 0.04); --shade-high: rgba(13, 6, 0, 0.27); --shade-sat-low: rgba(230, 228, 226, 0.04); --shade-sat-high: rgba(230, 228, 226, 0.27); --pipeline-line: #7A7A7A; --pipeline-kinds: linear-gradient(90deg, #E8590C 0 33%, #2B8A3E 33% 67%, #1C7ED6 67%); --land-sale-edge: #2A2A2A; --around-oil: #5C3D2E; --around-gas: #E8590C; --around-other: #7A7A7A; --around-licence: #5E5E5E; --around-pipeline: #7A7A7A; --holder-hatch: repeating-linear-gradient(135deg, #A6A6A6 0 1px, #FFFFFF 1px 4px); --closed-stripes: repeating-linear-gradient(135deg, #B42318 0 2px, #FFFFFF 2px 4px); --holder-stripes: repeating-linear-gradient(135deg, #8B5CF6 0 3px, #1F9D6B 3px 6px); --mark-quiet: #A6A6A6; --bar: #7A7A7A; --control-shadow: 0 0 0 1px #E5E5E5, 0 1px 1.5px rgba(17, 17, 17, 0.16); --list-shadow: 0 0 0 1px #E5E5E5, 0 8px 24px rgba(17, 17, 17, 0.14); --grid-edge: #7A7A7A; --land-sale-fill: rgba(42, 42, 42, 0.08); --map-land: #EEF0EA; --map-thumb-light: linear-gradient(135deg, #EEF0EA 50%, #BFD6E5 50%); --map-thumb-satellite: linear-gradient(135deg, #56634B 50%, #2D4757 50%);}
+.page{position:relative;inset:auto;height:100vh;overflow:auto}
+.hue-pane{display:contents}
+.page .home-head{margin:0;padding:0 0 8px}.page .home-head :is(h2,p){margin:0}.page .home-head h2{font-size:16px;line-height:24px}.page :is(dl,dd,dt){margin:0}.page .home-head{align-items:center}</style>
+</helmet>
+<div class="page" style="overflow:auto"><div class="parcel" style="display:block;padding:32px;background:#fff;max-width:none"><h1 style="margin:0 0 24px;font-size:20px;line-height:28px;font-weight:600">The chart, up close (made-up records)</h1><div style="display:flex;gap:48px;margin-bottom:48px"><div><div style="margin-bottom:16px"><h2 style="margin:0;font-size:16px;line-height:24px;font-weight:600">A. Oil, in the colour of its wells on the map</h2><p style="margin:0;font-size:13px;line-height:20px;color:#5E5E5E">Suggested</p></div><div style="width:565px;"><section aria-label="Production decline"><div class="home-head"><h2>Production decline <span class="parcel-note">the middle of 13 oil wells within 10 km</span></h2><div class="switcher" role="group" aria-label="Product"><button type="button" aria-pressed="true">Oil</button><button type="button" aria-pressed="false">Gas</button></div></div><dl class="parcel-figures"><div><dt>Peak, month 2</dt><dd>106.0 <span>m³/d</span></dd></div><div><dt>Month 12</dt><dd>51.5 <span>m³/d</span></dd></div><div><dt>Month 49</dt><dd>17.4 <span>m³/d</span></dd></div></dl><div class="parcel-chart series-oil" role="slider" aria-label="Month on production" aria-valuemin="1" aria-valuemax="53" aria-valuenow="1" aria-valuetext="Month 1"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--series)" stop-opacity="0.28"></stop><stop offset="1" stop-color="var(--series)" stop-opacity="0"></stop></linearGradient></defs><path class="parcel-chart-fade" d="M0.00 54.29L1.92 29.35L3.85 38.62L5.77 44.70L7.69 45.57L9.62 50.73L11.54 53.88L13.46 57.29L15.38 59.64L17.31 62.44L19.23 63.65L21.15 65.67L23.08 65.16L25.00 65.99L26.92 69.56L28.85 71.47L30.77 71.50L32.69 72.72L34.62 73.12L36.54 75.19L38.46 75.53L40.38 76.24L42.31 77.70L44.23 78.00L46.15 80.06L48.08 80.30L50.00 80.97L51.92 81.30L53.85 80.57L55.77 82.73L57.69 83.34L59.62 84.35L61.54 82.62L63.46 84.05L65.38 83.72L67.31 83.38L69.23 84.17L71.15 84.23L73.08 84.93L75.00 84.97L76.92 84.58L78.85 85.79L80.77 84.90L82.69 85.93L84.62 85.27L86.54 87.04L88.46 87.55L90.38 87.61L92.31 88.39V100H0Z" style="fill: url(#fade1);"></path><path class="parcel-chart-each" d="M0.00 63.03L1.92 42.66L3.85 45.82L5.77 54.66L7.69 61.09L9.62 63.29L11.54 64.88L13.46 63.36L15.38 65.77L17.31 69.04L19.23 69.93L21.15 75.17L23.08 74.58L25.00 74.63L26.92 73.82L28.85 76.33L30.77 78.89L32.69 80.18L34.62 81.19L36.54 79.82L38.46 80.00L40.38 80.78L42.31 80.71L44.23 84.25L46.15 84.30L48.08 84.27L50.00 83.06L51.92 83.83L53.85 85.07L55.77 86.07L57.69 87.23"></path><path class="parcel-chart-each" d="M0.00 61.99L1.92 36.73L3.85 51.21L5.77 53.43L7.69 50.94L9.62 60.90L11.54 62.26L13.46 61.37L15.38 67.08L17.31 68.01L19.23 67.63L21.15 70.40L23.08 74.67L25.00 71.42L26.92 74.52L28.85 77.98L30.77 75.23L32.69 76.99L34.62 79.77L36.54 79.01L38.46 79.02L40.38 80.36L42.31 81.45L44.23 80.12L46.15 83.66L48.08 82.91L50.00 82.29L51.92 84.75L53.85 84.62L55.77 83.68L57.69 85.15L59.62 86.48L61.54 84.95L63.46 84.88L65.38 87.59L67.31 85.67L69.23 86.97L71.15 88.11L73.08 87.22L75.00 87.53L76.92 88.84L78.85 88.21"></path><path class="parcel-chart-each" d="M0.00 58.41L1.92 38.89L3.85 46.25L5.77 46.17L7.69 55.42L9.62 52.96L11.54 62.02L13.46 59.57L15.38 63.36L17.31 63.71L19.23 69.60L21.15 67.22L23.08 72.49L25.00 70.27L26.92 75.53L28.85 72.06L30.77 77.19L32.69 74.55L34.62 78.50L36.54 77.54L38.46 78.14L40.38 79.46L42.31 79.78L44.23 81.17L46.15 80.57L48.08 82.67L50.00 81.91L51.92 83.42L53.85 82.60L55.77 84.55L57.69 83.29L59.62 85.94L61.54 82.28L63.46 86.67L65.38 84.21L67.31 87.24L69.23 84.99L71.15 87.69L73.08 86.24L75.00 87.62L76.92 87.00L78.85 87.88L80.77 87.75L82.69 88.48L84.62 87.23L86.54 88.65L88.46 88.77L90.38 88.81L92.31 89.40L94.23 88.99L96.15 90.27L98.08 88.84L100.00 90.72"></path><path class="parcel-chart-each" d="M0.00 50.83L1.92 22.28L3.85 19.73L5.77 34.25L7.69 39.91L9.62 48.94L11.54 52.72L13.46 57.23L15.38 58.22L17.31 56.87L19.23 58.56L21.15 58.62L23.08 62.60L25.00 65.99L26.92 65.92L28.85 71.47L30.77 71.50L32.69 72.29L34.62 70.83L36.54 71.63L38.46 72.38L40.38 73.17L42.31 76.15"></path><path class="parcel-chart-each" d="M0.00 53.06L1.92 28.80L3.85 38.62L5.77 44.71L7.69 44.21L9.62 53.51L11.54 55.16L13.46 59.04L15.38 59.64L17.31 62.44L19.23 63.65L21.15 63.50L23.08 65.59L25.00 65.36L26.92 67.39L28.85 68.37L30.77 67.31L32.69 70.57L34.62 70.86L36.54 73.09L38.46 73.56L40.38 75.74L42.31 77.03L44.23 77.52L46.15 79.35L48.08 79.67L50.00 81.16L51.92 81.84L53.85 80.46L55.77 82.73L57.69 82.40L59.62 83.11L61.54 82.62L63.46 83.21L65.38 83.23L67.31 82.71L69.23 83.35L71.15 82.95L73.08 83.72L75.00 84.03L76.92 82.75L78.85 84.87L80.77 84.90L82.69 85.93L84.62 86.04L86.54 87.04L88.46 87.55L90.38 87.61L92.31 88.39"></path><path class="parcel-chart-each" d="M0.00 41.90L1.92 17.06L3.85 20.68L5.77 21.36L7.69 30.41L9.62 42.52L11.54 39.85L13.46 40.91L15.38 48.34L17.31 50.43L19.23 54.05L21.15 51.10L23.08 58.08L25.00 62.11L26.92 62.06L28.85 60.54L30.77 63.54L32.69 68.95L34.62 66.63L36.54 66.16L38.46 69.52L40.38 70.19L42.31 71.90L44.23 69.40L46.15 73.17L48.08 75.44L50.00 75.14L51.92 73.67L53.85 75.23L55.77 78.72"></path><path class="parcel-chart-each" d="M0.00 40.61L1.92 16.81L3.85 28.83L5.77 27.64L7.69 40.94L9.62 38.40L11.54 48.55L13.46 47.11L15.38 51.48L17.31 55.92L19.23 54.38L21.15 62.78L23.08 55.75L25.00 65.24L26.92 62.67L28.85 66.03L30.77 67.84L32.69 66.84L34.62 72.35L36.54 67.77L38.46 73.85L40.38 71.01L42.31 74.03L44.23 75.36L46.15 71.29L48.08 77.93L50.00 74.16L51.92 79.08L53.85 76.23L55.77 79.08L57.69 79.50L59.62 78.10L61.54 81.58L63.46 78.46L65.38 82.58L67.31 80.47L69.23 80.69L71.15 82.38L73.08 81.57L75.00 84.12L76.92 81.58L78.85 85.06L80.77 83.02L82.69 84.59L84.62 84.50"></path><path class="parcel-chart-each" d="M0.00 37.43L1.92 2.90L3.85 6.29L5.77 15.55L7.69 19.26L9.62 28.27L11.54 34.60L13.46 34.22L15.38 45.96L17.31 48.84L19.23 54.04L21.15 55.14L23.08 58.22L25.00 59.15L26.92 58.29L28.85 59.96L30.77 59.06L32.69 61.09L34.62 62.21L36.54 61.25L38.46 65.63L40.38 66.63L42.31 69.79L44.23 70.75L46.15 73.26L48.08 74.39L50.00 74.23L51.92 75.32L53.85 74.46L55.77 75.09L57.69 74.92L59.62 72.21L61.54 75.15L63.46 74.89L65.38 76.55L67.31 76.88L69.23 78.81L71.15 79.98L73.08 80.36L75.00 81.76L76.92 81.64L78.85 82.40L80.77 82.33L82.69 80.18L84.62 81.82L86.54 81.00L88.46 81.57L90.38 81.14L92.31 82.17L94.23 82.80L96.15 83.02L98.08 84.38"></path><path class="parcel-chart-each" d="M0.00 65.04L1.92 45.18L3.85 51.21L5.77 60.71L7.69 62.48L9.62 57.23L11.54 64.04L13.46 68.59L15.38 72.14L17.31 69.95L19.23 71.04L21.15 74.61L23.08 76.89L25.00 77.19L26.92 75.34L28.85 77.93L30.77 80.90L32.69 79.45L34.62 80.14L36.54 79.85L38.46 82.93L40.38 83.76L42.31 83.35L44.23 82.75L46.15 83.80L48.08 86.12"></path><path class="parcel-chart-each" d="M0.00 59.47L1.92 37.81L3.85 42.29L5.77 44.70L7.69 56.46L9.62 55.60L11.54 56.07L13.46 62.97L15.38 65.22L17.31 63.87L19.23 65.84L21.15 71.87L23.08 70.41L25.00 67.04L26.92 74.87L28.85 74.73L30.77 73.63L32.69 75.73L34.62 79.06L36.54 77.18L38.46 77.05L40.38 81.08"></path><path class="parcel-chart-each" d="M0.00 55.01L1.92 29.35L3.85 37.08L5.77 39.70L7.69 45.57L9.62 48.98L11.54 50.39L13.46 54.69L15.38 55.70L17.31 59.37L19.23 61.44L21.15 60.84L23.08 65.16L25.00 65.75L26.92 68.45L28.85 68.95L30.77 71.37L32.69 72.72L34.62 73.12L36.54 75.19L38.46 75.53L40.38 77.38L42.31 78.37L44.23 77.07L46.15 80.14L48.08 80.30L50.00 81.65L51.92 81.72L53.85 82.91L55.77 83.45L57.69 83.39L59.62 84.35L61.54 84.22L63.46 85.06L65.38 85.34L67.31 84.05L69.23 85.80L71.15 85.52L73.08 86.14L75.00 85.83L76.92 86.40L78.85 86.52L80.77 86.17L82.69 86.72"></path><path class="parcel-chart-each" d="M0.00 48.89L1.92 20.77L3.85 37.39L5.77 35.10L7.69 39.40L9.62 49.31L11.54 49.03L13.46 51.16L15.38 55.33L17.31 56.98L19.23 57.92L21.15 65.67L23.08 61.46L25.00 65.23L26.92 70.06L28.85 65.94L30.77 69.78L32.69 72.48L34.62 70.47L36.54 73.36L38.46 73.37L40.38 73.26L42.31 75.46L44.23 78.00L46.15 74.77L48.08 78.63L50.00 79.66L51.92 76.83L53.85 80.60"></path><path class="parcel-chart-each" d="M0.00 54.29L1.92 39.65L3.85 44.43L5.77 48.81L7.69 47.82L9.62 50.73L11.54 53.88L13.46 57.29L15.38 63.58L17.31 65.89L19.23 68.24L21.15 67.96L23.08 64.10L25.00 68.33L26.92 69.56L28.85 73.48L30.77 75.14L32.69 77.06L34.62 76.86L36.54 75.37L38.46 76.02L40.38 76.24L42.31 78.90L44.23 80.84L46.15 80.06L48.08 82.03L50.00 80.77L51.92 80.88L53.85 80.54L55.77 82.34L57.69 83.89L59.62 84.55L61.54 85.35"></path><path class="parcel-chart-middle" d="M0.00 54.29L1.92 29.35L3.85 38.62L5.77 44.70L7.69 45.57L9.62 50.73L11.54 53.88L13.46 57.29L15.38 59.64L17.31 62.44L19.23 63.65L21.15 65.67L23.08 65.16L25.00 65.99L26.92 69.56L28.85 71.47L30.77 71.50L32.69 72.72L34.62 73.12L36.54 75.19L38.46 75.53L40.38 76.24L42.31 77.70L44.23 78.00L46.15 80.06L48.08 80.30L50.00 80.97L51.92 81.30L53.85 80.57L55.77 82.73L57.69 83.34L59.62 84.35L61.54 82.62L63.46 84.05L65.38 83.72L67.31 83.38L69.23 84.17L71.15 84.23L73.08 84.93L75.00 84.97L76.92 84.58L78.85 85.79L80.77 84.90L82.69 85.93L84.62 85.27L86.54 87.04L88.46 87.55L90.38 87.61L92.31 88.39"></path></svg><i class="parcel-chart-count" style="left: 0%; height: 24px;"></i><i class="parcel-chart-count" style="left: 1.92308%; height: 24px;"></i><i class="parcel-chart-count" style="left: 3.84615%; height: 24px;"></i><i class="parcel-chart-count" style="left: 5.76923%; height: 24px;"></i><i class="parcel-chart-count" style="left: 7.69231%; height: 24px;"></i><i class="parcel-chart-count" style="left: 9.61538%; height: 24px;"></i><i class="parcel-chart-count" style="left: 11.5385%; height: 24px;"></i><i class="parcel-chart-count" style="left: 13.4615%; height: 24px;"></i><i class="parcel-chart-count" style="left: 15.3846%; height: 24px;"></i><i class="parcel-chart-count" style="left: 17.3077%; height: 24px;"></i><i class="parcel-chart-count" style="left: 19.2308%; height: 24px;"></i><i class="parcel-chart-count" style="left: 21.1538%; height: 24px;"></i><i class="parcel-chart-count" style="left: 23.0769%; height: 24px;"></i><i class="parcel-chart-count" style="left: 25%; height: 24px;"></i><i class="parcel-chart-count" style="left: 26.9231%; height: 24px;"></i><i class="parcel-chart-count" style="left: 28.8462%; height: 24px;"></i><i class="parcel-chart-count" style="left: 30.7692%; height: 24px;"></i><i class="parcel-chart-count" style="left: 32.6923%; height: 24px;"></i><i class="parcel-chart-count" style="left: 34.6154%; height: 24px;"></i><i class="parcel-chart-count" style="left: 36.5385%; height: 24px;"></i><i class="parcel-chart-count" style="left: 38.4615%; height: 24px;"></i><i class="parcel-chart-count" style="left: 40.3846%; height: 24px;"></i><i class="parcel-chart-count" style="left: 42.3077%; height: 22.1538px;"></i><i class="parcel-chart-count" style="left: 44.2308%; height: 20.3077px;"></i><i class="parcel-chart-count" style="left: 46.1538%; height: 20.3077px;"></i><i class="parcel-chart-count" style="left: 48.0769%; height: 20.3077px;"></i><i class="parcel-chart-count" style="left: 50%; height: 18.4615px;"></i><i class="parcel-chart-count" style="left: 51.9231%; height: 18.4615px;"></i><i class="parcel-chart-count" style="left: 53.8462%; height: 18.4615px;"></i><i class="parcel-chart-count" style="left: 55.7692%; height: 16.6154px;"></i><i class="parcel-chart-count" style="left: 57.6923%; height: 14.7692px;"></i><i class="parcel-chart-count" style="left: 59.6154%; height: 12.9231px;"></i><i class="parcel-chart-count" style="left: 61.5385%; height: 12.9231px;"></i><i class="parcel-chart-count" style="left: 63.4615%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 65.3846%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 67.3077%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 69.2308%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 71.1538%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 73.0769%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 75%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 76.9231%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 78.8462%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 80.7692%; height: 9.23077px;"></i><i class="parcel-chart-count" style="left: 82.6923%; height: 9.23077px;"></i><i class="parcel-chart-count" style="left: 84.6154%; height: 7.38462px;"></i><i class="parcel-chart-count" style="left: 86.5385%; height: 5.53846px;"></i><i class="parcel-chart-count" style="left: 88.4615%; height: 5.53846px;"></i><i class="parcel-chart-count" style="left: 90.3846%; height: 5.53846px;"></i><i class="parcel-chart-count" style="left: 92.3077%; height: 5.53846px;"></i><i class="parcel-chart-count" style="left: 94.2308%; height: 3.69231px;"></i><i class="parcel-chart-count" style="left: 96.1538%; height: 3.69231px;"></i><i class="parcel-chart-count" style="left: 98.0769%; height: 3.69231px;"></i><i class="parcel-chart-count" style="left: 100%; height: 1.84615px;"></i><i class="parcel-chart-dot" style="left: 1.92308%; top: 29.3532%;"></i><i class="parcel-chart-dot" style="left: 21.1538%; top: 65.6723%;"></i><i class="parcel-chart-dot" style="left: 92.3077%; top: 88.3946%;"></i><b class="parcel-chart-tag" style="top: 88.3946%;">17.4</b><span class="parcel-chart-rate" style="top: 100%;">0</span><span class="parcel-chart-rate" style="top: 66.6667%;">50</span><span class="parcel-chart-rate" style="top: 33.3333%;">100</span><span class="parcel-chart-rate" style="top: 0%;">150</span><span class="parcel-chart-month parcel-chart-month-first" style="left: 0%;">Month 1</span><span class="parcel-chart-month" style="left: 21.1538%;">12</span><span class="parcel-chart-month" style="left: 44.2308%;">24</span><span class="parcel-chart-month" style="left: 67.3077%;">36</span><span class="parcel-chart-month" style="left: 90.3846%;">48</span></div><div class="parcel-key parcel-chart-key series-oil"><span><i class="parcel-key-middle"></i>Middle well</span><span><i class="parcel-key-each"></i>Each well</span><span><i class="parcel-key-count"></i>Wells counted in the month, 13 at most</span></div><p class="parcel-note">4 more wells are not drawn: when they started is not in the months loaded.</p></section></div></div><div><div style="margin-bottom:16px"><h2 style="margin:0;font-size:16px;line-height:24px;font-weight:600">A. The same for gas</h2><p style="margin:0;font-size:13px;line-height:20px;color:#5E5E5E">What the Gas button shows</p></div><div style="width:565px;"><section aria-label="Production decline"><div class="home-head"><h2>Production decline <span class="parcel-note">the middle of 6 gas wells within 10 km</span></h2><div class="switcher" role="group" aria-label="Product"><button type="button" aria-pressed="false">Oil</button><button type="button" aria-pressed="true">Gas</button></div></div><dl class="parcel-figures"><div><dt>Peak, month 2</dt><dd>107.0 <span>e³m³/d</span></dd></div><div><dt>Month 12</dt><dd>53.2 <span>e³m³/d</span></dd></div><div><dt>Month 34</dt><dd>28.0 <span>e³m³/d</span></dd></div></dl><div class="parcel-chart series-gas" role="slider" aria-label="Month on production" aria-valuemin="1" aria-valuemax="48" aria-valuenow="1" aria-valuetext="Month 1"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--series)" stop-opacity="0.28"></stop><stop offset="1" stop-color="var(--series)" stop-opacity="0"></stop></linearGradient></defs><path class="parcel-chart-fade" d="M0.00 53.06L2.13 28.63L4.26 34.38L6.38 42.81L8.51 44.92L10.64 45.23L12.77 53.88L14.89 56.37L17.02 54.69L19.15 61.66L21.28 62.14L23.40 64.52L25.53 66.89L27.66 65.18L29.79 70.98L31.91 68.67L34.04 69.81L36.17 73.17L38.30 72.77L40.43 73.43L42.55 75.40L44.68 76.77L46.81 76.26L48.94 77.77L51.06 78.08L53.19 81.28L55.32 82.13L57.45 80.04L59.57 81.77L61.70 82.47L63.83 81.50L65.96 82.88L68.09 81.98L70.21 81.34V100H0Z" style="fill: url(#fade2);"></path><path class="parcel-chart-each" d="M0.00 57.52L2.13 38.08L4.26 37.38L6.38 47.36L8.51 51.97L10.64 50.99L12.77 56.20L14.89 59.14L17.02 59.37L19.15 67.25L21.28 63.09L23.40 67.92L25.53 71.36L27.66 67.52L29.79 73.29L31.91 73.07L34.04 72.46L36.17 77.10L38.30 73.16L40.43 76.05L42.55 78.96L44.68 77.36L46.81 78.55L48.94 81.20L51.06 79.02L53.19 81.28L55.32 82.13"></path><path class="parcel-chart-each" d="M0.00 48.59L2.13 10.96L4.26 31.39L6.38 38.26L8.51 37.88L10.64 39.48L12.77 51.56L14.89 53.61L17.02 49.44L19.15 56.07L21.28 61.19L23.40 61.12L25.53 60.16L27.66 61.97L29.79 68.67L31.91 65.04L34.04 67.17L36.17 71.10L38.30 72.38L40.43 70.20L42.55 71.85L44.68 76.18L46.81 73.97L48.94 73.83L51.06 77.13L53.19 76.47L55.32 76.72L57.45 76.46L59.57 80.36L61.70 79.65L63.83 78.57L65.96 80.28L68.09 81.98L70.21 81.34"></path><path class="parcel-chart-each" d="M0.00 37.65L2.13 13.29L4.26 23.55L6.38 28.07L8.51 34.46L10.64 34.60L12.77 38.19L14.89 39.85L17.02 38.32L19.15 45.72L21.28 48.22L23.40 54.30L25.53 56.97L27.66 61.54L29.79 63.57L31.91 63.30L34.04 64.60L36.17 63.21L38.30 64.38L40.43 64.92L42.55 62.58L44.68 68.11L46.81 69.36L48.94 72.53L51.06 73.41L53.19 75.33L55.32 75.68L57.45 74.67L59.57 75.06L61.70 73.90L63.83 74.82L65.96 75.44L68.09 74.06L70.21 78.01L72.34 78.77L74.47 80.64L76.60 80.73L78.72 81.53L80.85 81.29L82.98 80.20L85.11 80.46"></path><path class="parcel-chart-each" d="M0.00 60.43L2.13 43.82L4.26 45.37L6.38 50.13L8.51 52.41L10.64 60.83L12.77 58.52L14.89 65.39L17.02 64.09L19.15 69.19L21.28 68.04L23.40 70.96L25.53 72.38L27.66 72.45L29.79 76.50L31.91 72.31L34.04 78.72L36.17 75.24L38.30 80.05L40.43 77.51L42.55 80.74L44.68 80.49L46.81 80.50L48.94 82.53L51.06 80.92L53.19 84.14L55.32 82.19L57.45 83.62L59.57 83.17L61.70 85.29L63.83 84.42L65.96 85.48L68.09 85.79L70.21 85.98L72.34 86.62L74.47 86.09L76.60 87.64L78.72 86.42L80.85 88.66L82.98 85.65L85.11 88.91L87.23 87.49L89.36 88.91L91.49 88.48L93.62 88.83L95.74 89.74L97.87 88.45L100.00 90.41"></path><path class="parcel-chart-each" d="M0.00 43.85L2.13 19.18L4.26 28.00L6.38 28.20L8.51 22.38L10.64 36.81L12.77 44.03L14.89 51.34L17.02 50.02L19.15 50.35L21.28 52.06L23.40 55.87L25.53 62.42L27.66 62.85L29.79 62.71L31.91 61.97L34.04 60.46L36.17 68.42L38.30 70.14L40.43 70.81L42.55 68.29L44.68 69.52L46.81 72.17L48.94 74.35L51.06 76.11"></path><path class="parcel-chart-each" d="M0.00 65.88L2.13 45.92L4.26 55.34L6.38 53.23L8.51 63.33L10.64 60.44L12.77 67.43L14.89 65.46L17.02 70.78L19.15 70.00L21.28 73.76L23.40 71.23L25.53 75.20L27.66 76.62L29.79 76.46L31.91 79.29L34.04 77.84L36.17 81.77L38.30 78.75L40.43 82.89L42.55 80.59L44.68 83.51L46.81 83.05L48.94 82.13L51.06 84.75L53.19 83.65L55.32 86.15L57.45 84.13L59.57 87.16L61.70 85.35L63.83 87.35L65.96 86.29"></path><path class="parcel-chart-middle" d="M0.00 53.06L2.13 28.63L4.26 34.38L6.38 42.81L8.51 44.92L10.64 45.23L12.77 53.88L14.89 56.37L17.02 54.69L19.15 61.66L21.28 62.14L23.40 64.52L25.53 66.89L27.66 65.18L29.79 70.98L31.91 68.67L34.04 69.81L36.17 73.17L38.30 72.77L40.43 73.43L42.55 75.40L44.68 76.77L46.81 76.26L48.94 77.77L51.06 78.08L53.19 81.28L55.32 82.13L57.45 80.04L59.57 81.77L61.70 82.47L63.83 81.50L65.96 82.88L68.09 81.98L70.21 81.34"></path></svg><i class="parcel-chart-count" style="left: 0%; height: 24px;"></i><i class="parcel-chart-count" style="left: 2.12766%; height: 24px;"></i><i class="parcel-chart-count" style="left: 4.25532%; height: 24px;"></i><i class="parcel-chart-count" style="left: 6.38298%; height: 24px;"></i><i class="parcel-chart-count" style="left: 8.51064%; height: 24px;"></i><i class="parcel-chart-count" style="left: 10.6383%; height: 24px;"></i><i class="parcel-chart-count" style="left: 12.766%; height: 24px;"></i><i class="parcel-chart-count" style="left: 14.8936%; height: 24px;"></i><i class="parcel-chart-count" style="left: 17.0213%; height: 24px;"></i><i class="parcel-chart-count" style="left: 19.1489%; height: 24px;"></i><i class="parcel-chart-count" style="left: 21.2766%; height: 24px;"></i><i class="parcel-chart-count" style="left: 23.4043%; height: 24px;"></i><i class="parcel-chart-count" style="left: 25.5319%; height: 24px;"></i><i class="parcel-chart-count" style="left: 27.6596%; height: 24px;"></i><i class="parcel-chart-count" style="left: 29.7872%; height: 24px;"></i><i class="parcel-chart-count" style="left: 31.9149%; height: 24px;"></i><i class="parcel-chart-count" style="left: 34.0426%; height: 24px;"></i><i class="parcel-chart-count" style="left: 36.1702%; height: 24px;"></i><i class="parcel-chart-count" style="left: 38.2979%; height: 24px;"></i><i class="parcel-chart-count" style="left: 40.4255%; height: 24px;"></i><i class="parcel-chart-count" style="left: 42.5532%; height: 24px;"></i><i class="parcel-chart-count" style="left: 44.6809%; height: 24px;"></i><i class="parcel-chart-count" style="left: 46.8085%; height: 24px;"></i><i class="parcel-chart-count" style="left: 48.9362%; height: 24px;"></i><i class="parcel-chart-count" style="left: 51.0638%; height: 24px;"></i><i class="parcel-chart-count" style="left: 53.1915%; height: 20px;"></i><i class="parcel-chart-count" style="left: 55.3191%; height: 20px;"></i><i class="parcel-chart-count" style="left: 57.4468%; height: 16px;"></i><i class="parcel-chart-count" style="left: 59.5745%; height: 16px;"></i><i class="parcel-chart-count" style="left: 61.7021%; height: 16px;"></i><i class="parcel-chart-count" style="left: 63.8298%; height: 16px;"></i><i class="parcel-chart-count" style="left: 65.9574%; height: 16px;"></i><i class="parcel-chart-count" style="left: 68.0851%; height: 12px;"></i><i class="parcel-chart-count" style="left: 70.2128%; height: 12px;"></i><i class="parcel-chart-count" style="left: 72.3404%; height: 8px;"></i><i class="parcel-chart-count" style="left: 74.4681%; height: 8px;"></i><i class="parcel-chart-count" style="left: 76.5957%; height: 8px;"></i><i class="parcel-chart-count" style="left: 78.7234%; height: 8px;"></i><i class="parcel-chart-count" style="left: 80.8511%; height: 8px;"></i><i class="parcel-chart-count" style="left: 82.9787%; height: 8px;"></i><i class="parcel-chart-count" style="left: 85.1064%; height: 8px;"></i><i class="parcel-chart-count" style="left: 87.234%; height: 4px;"></i><i class="parcel-chart-count" style="left: 89.3617%; height: 4px;"></i><i class="parcel-chart-count" style="left: 91.4894%; height: 4px;"></i><i class="parcel-chart-count" style="left: 93.617%; height: 4px;"></i><i class="parcel-chart-count" style="left: 95.7447%; height: 4px;"></i><i class="parcel-chart-count" style="left: 97.8723%; height: 4px;"></i><i class="parcel-chart-count" style="left: 100%; height: 4px;"></i><i class="parcel-chart-dot" style="left: 2.12766%; top: 28.6346%;"></i><i class="parcel-chart-dot" style="left: 23.4043%; top: 64.5213%;"></i><i class="parcel-chart-dot" style="left: 70.2128%; top: 81.3382%;"></i><b class="parcel-chart-tag" style="top: 81.3382%;">28.0</b><span class="parcel-chart-rate" style="top: 100%;">0</span><span class="parcel-chart-rate" style="top: 66.6667%;">50</span><span class="parcel-chart-rate" style="top: 33.3333%;">100</span><span class="parcel-chart-rate" style="top: 0%;">150</span><span class="parcel-chart-month parcel-chart-month-first" style="left: 0%;">Month 1</span><span class="parcel-chart-month" style="left: 23.4043%;">12</span><span class="parcel-chart-month" style="left: 48.9362%;">24</span><span class="parcel-chart-month" style="left: 74.4681%;">36</span><span class="parcel-chart-month" style="left: 100%;">48</span></div><div class="parcel-key parcel-chart-key series-gas"><span><i class="parcel-key-middle"></i>Middle well</span><span><i class="parcel-key-each"></i>Each well</span><span><i class="parcel-key-count"></i>Wells counted in the month, 6 at most</span></div><p class="parcel-note">1 more well is not drawn: when it started is not in the months loaded.</p></section></div></div></div><div style="display:flex;gap:48px"><div><div style="margin-bottom:16px"><h2 style="margin:0;font-size:16px;line-height:24px;font-weight:600">B. Blue, for oil and gas alike</h2><p style="margin:0;font-size:13px;line-height:20px;color:#5E5E5E">Closer to your pictures in colour</p></div><div style="width:565px;"><section aria-label="Production decline"><div class="home-head"><h2>Production decline <span class="parcel-note">the middle of 13 oil wells within 10 km</span></h2><div class="switcher" role="group" aria-label="Product"><button type="button" aria-pressed="true">Oil</button><button type="button" aria-pressed="false">Gas</button></div></div><dl class="parcel-figures"><div><dt>Peak, month 2</dt><dd>106.0 <span>m³/d</span></dd></div><div><dt>Month 12</dt><dd>51.5 <span>m³/d</span></dd></div><div><dt>Month 49</dt><dd>17.4 <span>m³/d</span></dd></div></dl><div class="parcel-chart series-oil" style="--series:var(--selected);--series-tag:var(--selected)" role="slider" aria-label="Month on production" aria-valuemin="1" aria-valuemax="53" aria-valuenow="1" aria-valuetext="Month 1"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fade3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--series)" stop-opacity="0.28"></stop><stop offset="1" stop-color="var(--series)" stop-opacity="0"></stop></linearGradient></defs><path class="parcel-chart-fade" d="M0.00 54.29L1.92 29.35L3.85 38.62L5.77 44.70L7.69 45.57L9.62 50.73L11.54 53.88L13.46 57.29L15.38 59.64L17.31 62.44L19.23 63.65L21.15 65.67L23.08 65.16L25.00 65.99L26.92 69.56L28.85 71.47L30.77 71.50L32.69 72.72L34.62 73.12L36.54 75.19L38.46 75.53L40.38 76.24L42.31 77.70L44.23 78.00L46.15 80.06L48.08 80.30L50.00 80.97L51.92 81.30L53.85 80.57L55.77 82.73L57.69 83.34L59.62 84.35L61.54 82.62L63.46 84.05L65.38 83.72L67.31 83.38L69.23 84.17L71.15 84.23L73.08 84.93L75.00 84.97L76.92 84.58L78.85 85.79L80.77 84.90L82.69 85.93L84.62 85.27L86.54 87.04L88.46 87.55L90.38 87.61L92.31 88.39V100H0Z" style="fill: url(#fade3);"></path><path class="parcel-chart-each" d="M0.00 63.03L1.92 42.66L3.85 45.82L5.77 54.66L7.69 61.09L9.62 63.29L11.54 64.88L13.46 63.36L15.38 65.77L17.31 69.04L19.23 69.93L21.15 75.17L23.08 74.58L25.00 74.63L26.92 73.82L28.85 76.33L30.77 78.89L32.69 80.18L34.62 81.19L36.54 79.82L38.46 80.00L40.38 80.78L42.31 80.71L44.23 84.25L46.15 84.30L48.08 84.27L50.00 83.06L51.92 83.83L53.85 85.07L55.77 86.07L57.69 87.23"></path><path class="parcel-chart-each" d="M0.00 61.99L1.92 36.73L3.85 51.21L5.77 53.43L7.69 50.94L9.62 60.90L11.54 62.26L13.46 61.37L15.38 67.08L17.31 68.01L19.23 67.63L21.15 70.40L23.08 74.67L25.00 71.42L26.92 74.52L28.85 77.98L30.77 75.23L32.69 76.99L34.62 79.77L36.54 79.01L38.46 79.02L40.38 80.36L42.31 81.45L44.23 80.12L46.15 83.66L48.08 82.91L50.00 82.29L51.92 84.75L53.85 84.62L55.77 83.68L57.69 85.15L59.62 86.48L61.54 84.95L63.46 84.88L65.38 87.59L67.31 85.67L69.23 86.97L71.15 88.11L73.08 87.22L75.00 87.53L76.92 88.84L78.85 88.21"></path><path class="parcel-chart-each" d="M0.00 58.41L1.92 38.89L3.85 46.25L5.77 46.17L7.69 55.42L9.62 52.96L11.54 62.02L13.46 59.57L15.38 63.36L17.31 63.71L19.23 69.60L21.15 67.22L23.08 72.49L25.00 70.27L26.92 75.53L28.85 72.06L30.77 77.19L32.69 74.55L34.62 78.50L36.54 77.54L38.46 78.14L40.38 79.46L42.31 79.78L44.23 81.17L46.15 80.57L48.08 82.67L50.00 81.91L51.92 83.42L53.85 82.60L55.77 84.55L57.69 83.29L59.62 85.94L61.54 82.28L63.46 86.67L65.38 84.21L67.31 87.24L69.23 84.99L71.15 87.69L73.08 86.24L75.00 87.62L76.92 87.00L78.85 87.88L80.77 87.75L82.69 88.48L84.62 87.23L86.54 88.65L88.46 88.77L90.38 88.81L92.31 89.40L94.23 88.99L96.15 90.27L98.08 88.84L100.00 90.72"></path><path class="parcel-chart-each" d="M0.00 50.83L1.92 22.28L3.85 19.73L5.77 34.25L7.69 39.91L9.62 48.94L11.54 52.72L13.46 57.23L15.38 58.22L17.31 56.87L19.23 58.56L21.15 58.62L23.08 62.60L25.00 65.99L26.92 65.92L28.85 71.47L30.77 71.50L32.69 72.29L34.62 70.83L36.54 71.63L38.46 72.38L40.38 73.17L42.31 76.15"></path><path class="parcel-chart-each" d="M0.00 53.06L1.92 28.80L3.85 38.62L5.77 44.71L7.69 44.21L9.62 53.51L11.54 55.16L13.46 59.04L15.38 59.64L17.31 62.44L19.23 63.65L21.15 63.50L23.08 65.59L25.00 65.36L26.92 67.39L28.85 68.37L30.77 67.31L32.69 70.57L34.62 70.86L36.54 73.09L38.46 73.56L40.38 75.74L42.31 77.03L44.23 77.52L46.15 79.35L48.08 79.67L50.00 81.16L51.92 81.84L53.85 80.46L55.77 82.73L57.69 82.40L59.62 83.11L61.54 82.62L63.46 83.21L65.38 83.23L67.31 82.71L69.23 83.35L71.15 82.95L73.08 83.72L75.00 84.03L76.92 82.75L78.85 84.87L80.77 84.90L82.69 85.93L84.62 86.04L86.54 87.04L88.46 87.55L90.38 87.61L92.31 88.39"></path><path class="parcel-chart-each" d="M0.00 41.90L1.92 17.06L3.85 20.68L5.77 21.36L7.69 30.41L9.62 42.52L11.54 39.85L13.46 40.91L15.38 48.34L17.31 50.43L19.23 54.05L21.15 51.10L23.08 58.08L25.00 62.11L26.92 62.06L28.85 60.54L30.77 63.54L32.69 68.95L34.62 66.63L36.54 66.16L38.46 69.52L40.38 70.19L42.31 71.90L44.23 69.40L46.15 73.17L48.08 75.44L50.00 75.14L51.92 73.67L53.85 75.23L55.77 78.72"></path><path class="parcel-chart-each" d="M0.00 40.61L1.92 16.81L3.85 28.83L5.77 27.64L7.69 40.94L9.62 38.40L11.54 48.55L13.46 47.11L15.38 51.48L17.31 55.92L19.23 54.38L21.15 62.78L23.08 55.75L25.00 65.24L26.92 62.67L28.85 66.03L30.77 67.84L32.69 66.84L34.62 72.35L36.54 67.77L38.46 73.85L40.38 71.01L42.31 74.03L44.23 75.36L46.15 71.29L48.08 77.93L50.00 74.16L51.92 79.08L53.85 76.23L55.77 79.08L57.69 79.50L59.62 78.10L61.54 81.58L63.46 78.46L65.38 82.58L67.31 80.47L69.23 80.69L71.15 82.38L73.08 81.57L75.00 84.12L76.92 81.58L78.85 85.06L80.77 83.02L82.69 84.59L84.62 84.50"></path><path class="parcel-chart-each" d="M0.00 37.43L1.92 2.90L3.85 6.29L5.77 15.55L7.69 19.26L9.62 28.27L11.54 34.60L13.46 34.22L15.38 45.96L17.31 48.84L19.23 54.04L21.15 55.14L23.08 58.22L25.00 59.15L26.92 58.29L28.85 59.96L30.77 59.06L32.69 61.09L34.62 62.21L36.54 61.25L38.46 65.63L40.38 66.63L42.31 69.79L44.23 70.75L46.15 73.26L48.08 74.39L50.00 74.23L51.92 75.32L53.85 74.46L55.77 75.09L57.69 74.92L59.62 72.21L61.54 75.15L63.46 74.89L65.38 76.55L67.31 76.88L69.23 78.81L71.15 79.98L73.08 80.36L75.00 81.76L76.92 81.64L78.85 82.40L80.77 82.33L82.69 80.18L84.62 81.82L86.54 81.00L88.46 81.57L90.38 81.14L92.31 82.17L94.23 82.80L96.15 83.02L98.08 84.38"></path><path class="parcel-chart-each" d="M0.00 65.04L1.92 45.18L3.85 51.21L5.77 60.71L7.69 62.48L9.62 57.23L11.54 64.04L13.46 68.59L15.38 72.14L17.31 69.95L19.23 71.04L21.15 74.61L23.08 76.89L25.00 77.19L26.92 75.34L28.85 77.93L30.77 80.90L32.69 79.45L34.62 80.14L36.54 79.85L38.46 82.93L40.38 83.76L42.31 83.35L44.23 82.75L46.15 83.80L48.08 86.12"></path><path class="parcel-chart-each" d="M0.00 59.47L1.92 37.81L3.85 42.29L5.77 44.70L7.69 56.46L9.62 55.60L11.54 56.07L13.46 62.97L15.38 65.22L17.31 63.87L19.23 65.84L21.15 71.87L23.08 70.41L25.00 67.04L26.92 74.87L28.85 74.73L30.77 73.63L32.69 75.73L34.62 79.06L36.54 77.18L38.46 77.05L40.38 81.08"></path><path class="parcel-chart-each" d="M0.00 55.01L1.92 29.35L3.85 37.08L5.77 39.70L7.69 45.57L9.62 48.98L11.54 50.39L13.46 54.69L15.38 55.70L17.31 59.37L19.23 61.44L21.15 60.84L23.08 65.16L25.00 65.75L26.92 68.45L28.85 68.95L30.77 71.37L32.69 72.72L34.62 73.12L36.54 75.19L38.46 75.53L40.38 77.38L42.31 78.37L44.23 77.07L46.15 80.14L48.08 80.30L50.00 81.65L51.92 81.72L53.85 82.91L55.77 83.45L57.69 83.39L59.62 84.35L61.54 84.22L63.46 85.06L65.38 85.34L67.31 84.05L69.23 85.80L71.15 85.52L73.08 86.14L75.00 85.83L76.92 86.40L78.85 86.52L80.77 86.17L82.69 86.72"></path><path class="parcel-chart-each" d="M0.00 48.89L1.92 20.77L3.85 37.39L5.77 35.10L7.69 39.40L9.62 49.31L11.54 49.03L13.46 51.16L15.38 55.33L17.31 56.98L19.23 57.92L21.15 65.67L23.08 61.46L25.00 65.23L26.92 70.06L28.85 65.94L30.77 69.78L32.69 72.48L34.62 70.47L36.54 73.36L38.46 73.37L40.38 73.26L42.31 75.46L44.23 78.00L46.15 74.77L48.08 78.63L50.00 79.66L51.92 76.83L53.85 80.60"></path><path class="parcel-chart-each" d="M0.00 54.29L1.92 39.65L3.85 44.43L5.77 48.81L7.69 47.82L9.62 50.73L11.54 53.88L13.46 57.29L15.38 63.58L17.31 65.89L19.23 68.24L21.15 67.96L23.08 64.10L25.00 68.33L26.92 69.56L28.85 73.48L30.77 75.14L32.69 77.06L34.62 76.86L36.54 75.37L38.46 76.02L40.38 76.24L42.31 78.90L44.23 80.84L46.15 80.06L48.08 82.03L50.00 80.77L51.92 80.88L53.85 80.54L55.77 82.34L57.69 83.89L59.62 84.55L61.54 85.35"></path><path class="parcel-chart-middle" d="M0.00 54.29L1.92 29.35L3.85 38.62L5.77 44.70L7.69 45.57L9.62 50.73L11.54 53.88L13.46 57.29L15.38 59.64L17.31 62.44L19.23 63.65L21.15 65.67L23.08 65.16L25.00 65.99L26.92 69.56L28.85 71.47L30.77 71.50L32.69 72.72L34.62 73.12L36.54 75.19L38.46 75.53L40.38 76.24L42.31 77.70L44.23 78.00L46.15 80.06L48.08 80.30L50.00 80.97L51.92 81.30L53.85 80.57L55.77 82.73L57.69 83.34L59.62 84.35L61.54 82.62L63.46 84.05L65.38 83.72L67.31 83.38L69.23 84.17L71.15 84.23L73.08 84.93L75.00 84.97L76.92 84.58L78.85 85.79L80.77 84.90L82.69 85.93L84.62 85.27L86.54 87.04L88.46 87.55L90.38 87.61L92.31 88.39"></path></svg><i class="parcel-chart-count" style="left: 0%; height: 24px;"></i><i class="parcel-chart-count" style="left: 1.92308%; height: 24px;"></i><i class="parcel-chart-count" style="left: 3.84615%; height: 24px;"></i><i class="parcel-chart-count" style="left: 5.76923%; height: 24px;"></i><i class="parcel-chart-count" style="left: 7.69231%; height: 24px;"></i><i class="parcel-chart-count" style="left: 9.61538%; height: 24px;"></i><i class="parcel-chart-count" style="left: 11.5385%; height: 24px;"></i><i class="parcel-chart-count" style="left: 13.4615%; height: 24px;"></i><i class="parcel-chart-count" style="left: 15.3846%; height: 24px;"></i><i class="parcel-chart-count" style="left: 17.3077%; height: 24px;"></i><i class="parcel-chart-count" style="left: 19.2308%; height: 24px;"></i><i class="parcel-chart-count" style="left: 21.1538%; height: 24px;"></i><i class="parcel-chart-count" style="left: 23.0769%; height: 24px;"></i><i class="parcel-chart-count" style="left: 25%; height: 24px;"></i><i class="parcel-chart-count" style="left: 26.9231%; height: 24px;"></i><i class="parcel-chart-count" style="left: 28.8462%; height: 24px;"></i><i class="parcel-chart-count" style="left: 30.7692%; height: 24px;"></i><i class="parcel-chart-count" style="left: 32.6923%; height: 24px;"></i><i class="parcel-chart-count" style="left: 34.6154%; height: 24px;"></i><i class="parcel-chart-count" style="left: 36.5385%; height: 24px;"></i><i class="parcel-chart-count" style="left: 38.4615%; height: 24px;"></i><i class="parcel-chart-count" style="left: 40.3846%; height: 24px;"></i><i class="parcel-chart-count" style="left: 42.3077%; height: 22.1538px;"></i><i class="parcel-chart-count" style="left: 44.2308%; height: 20.3077px;"></i><i class="parcel-chart-count" style="left: 46.1538%; height: 20.3077px;"></i><i class="parcel-chart-count" style="left: 48.0769%; height: 20.3077px;"></i><i class="parcel-chart-count" style="left: 50%; height: 18.4615px;"></i><i class="parcel-chart-count" style="left: 51.9231%; height: 18.4615px;"></i><i class="parcel-chart-count" style="left: 53.8462%; height: 18.4615px;"></i><i class="parcel-chart-count" style="left: 55.7692%; height: 16.6154px;"></i><i class="parcel-chart-count" style="left: 57.6923%; height: 14.7692px;"></i><i class="parcel-chart-count" style="left: 59.6154%; height: 12.9231px;"></i><i class="parcel-chart-count" style="left: 61.5385%; height: 12.9231px;"></i><i class="parcel-chart-count" style="left: 63.4615%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 65.3846%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 67.3077%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 69.2308%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 71.1538%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 73.0769%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 75%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 76.9231%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 78.8462%; height: 11.0769px;"></i><i class="parcel-chart-count" style="left: 80.7692%; height: 9.23077px;"></i><i class="parcel-chart-count" style="left: 82.6923%; height: 9.23077px;"></i><i class="parcel-chart-count" style="left: 84.6154%; height: 7.38462px;"></i><i class="parcel-chart-count" style="left: 86.5385%; height: 5.53846px;"></i><i class="parcel-chart-count" style="left: 88.4615%; height: 5.53846px;"></i><i class="parcel-chart-count" style="left: 90.3846%; height: 5.53846px;"></i><i class="parcel-chart-count" style="left: 92.3077%; height: 5.53846px;"></i><i class="parcel-chart-count" style="left: 94.2308%; height: 3.69231px;"></i><i class="parcel-chart-count" style="left: 96.1538%; height: 3.69231px;"></i><i class="parcel-chart-count" style="left: 98.0769%; height: 3.69231px;"></i><i class="parcel-chart-count" style="left: 100%; height: 1.84615px;"></i><i class="parcel-chart-dot" style="left: 1.92308%; top: 29.3532%;"></i><i class="parcel-chart-dot" style="left: 21.1538%; top: 65.6723%;"></i><i class="parcel-chart-dot" style="left: 92.3077%; top: 88.3946%;"></i><b class="parcel-chart-tag" style="top: 88.3946%;">17.4</b><span class="parcel-chart-rate" style="top: 100%;">0</span><span class="parcel-chart-rate" style="top: 66.6667%;">50</span><span class="parcel-chart-rate" style="top: 33.3333%;">100</span><span class="parcel-chart-rate" style="top: 0%;">150</span><span class="parcel-chart-month parcel-chart-month-first" style="left: 0%;">Month 1</span><span class="parcel-chart-month" style="left: 21.1538%;">12</span><span class="parcel-chart-month" style="left: 44.2308%;">24</span><span class="parcel-chart-month" style="left: 67.3077%;">36</span><span class="parcel-chart-month" style="left: 90.3846%;">48</span></div><div class="parcel-key parcel-chart-key series-oil" style="--series:var(--selected);--series-tag:var(--selected)"><span><i class="parcel-key-middle"></i>Middle well</span><span><i class="parcel-key-each"></i>Each well</span><span><i class="parcel-key-count"></i>Wells counted in the month, 13 at most</span></div><p class="parcel-note">4 more wells are not drawn: when they started is not in the months loaded.</p></section></div></div><div style="width:565px"><div style="margin-bottom:16px"><h2 style="margin:0;font-size:16px;line-height:24px;font-weight:600">What each part follows</h2><p style="margin:0;font-size:13px;line-height:20px;color:#5E5E5E"></p></div><table style="width:100%;border-collapse:collapse;font-size:13px;line-height:20px;color:#5E5E5E;text-align:left;vertical-align:top"><tr><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5;font-weight:500;color:#2A2A2A">A coloured line over a fade of itself</td><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5">Linear’s Progress; your second picture</td><td style="padding:8px 0;border-top:1px solid #E5E5E5">The middle well is the coloured line. The wells it is read from stay behind it, in pale grey</td></tr><tr><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5;font-weight:500;color:#2A2A2A">No lines across, one at the foot</td><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5">Linear’s Progress</td><td style="padding:8px 0;border-top:1px solid #E5E5E5">The numbers at the right are enough to read a height</td></tr><tr><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5;font-weight:500;color:#2A2A2A">A dot where a figure is</td><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5">Linear’s Progress</td><td style="padding:8px 0;border-top:1px solid #E5E5E5">The peak, month 12 and the last month: the three figures above</td></tr><tr><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5;font-weight:500;color:#2A2A2A">The last figure, as a tag on the scale</td><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5">Your second picture</td><td style="padding:8px 0;border-top:1px solid #E5E5E5">In the line’s colour, where the line ends</td></tr><tr><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5;font-weight:500;color:#2A2A2A">Small bars along the foot</td><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5">Both pictures</td><td style="padding:8px 0;border-top:1px solid #E5E5E5">How many wells the month is read from. Fewer wells, less to go on</td></tr><tr><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5;font-weight:500;color:#2A2A2A">Left out: the dark ground and the glow</td><td style="padding:8px 16px 8px 0;border-top:1px solid #E5E5E5">Your second picture</td><td style="padding:8px 0;border-top:1px solid #E5E5E5">The rest of the page is white, and a glow blurs the line</td></tr></table></div></div></div></div>
+</x-dc>
+</body>
+</html>

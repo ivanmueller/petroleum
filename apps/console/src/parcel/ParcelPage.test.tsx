@@ -141,10 +141,20 @@ describe('a parcel’s own page (F-550)', () => {
     await toTab(user, 'Wells');
     // Its frame stands there empty until the production is read.
     await screen.findByRole('slider');
-    const chart = box('Nearby well production decline');
-    expect(chart.getByText('First month').parentElement).toHaveTextContent('20.0 m³/d');
-    expect(chart.getByText('Middle of 3 wells')).toBeVisible();
+    const chart = box('Production decline');
+    expect(chart.getByText('Peak, month 1').parentElement).toHaveTextContent('20.0 m³/d');
+    expect(chart.getByText('the middle of 3 oil wells within 10 km')).toBeVisible();
     expect(chart.getByText(/^1 more well is not drawn/)).toBeVisible();
+    // The middle line ends in its last figure, over how many wells each month is read from.
+    expect(document.querySelector('.parcel-chart-tag')).toHaveTextContent(/^\d+\.\d$/);
+    expect(document.querySelector('.parcel-chart')).toHaveClass('parcel-series-oil');
+    expect(chart.getByText('Wells counted in the month, 3 at most')).toBeVisible();
+    // What a well here makes stands before the wells it is read from.
+    expect(
+      screen
+        .getByRole('region', { name: 'Production decline' })
+        .compareDocumentPosition(screen.getByRole('region', { name: 'Wells nearby' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     const months = chart.getByRole('slider');
     act(() => {
       months.focus();
@@ -173,6 +183,23 @@ describe('a parcel’s own page (F-550)', () => {
       await box('Wells nearby').findByText('No producing well is loaded within 10 km.'),
     ).toBeVisible();
     expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('names the unit of its scale when too few wells are drawn for a middle', async () => {
+    const full = answeringAround();
+    await open(
+      '5',
+      {
+        ...full,
+        production: (uwi, signal) =>
+          uwi.startsWith('00/03') ? Promise.resolve(null) : full.production(uwi, signal),
+      },
+      'Wells',
+    );
+    await screen.findByRole('slider');
+    const chart = box('Production decline');
+    expect(chart.queryByText(/^Peak/)).toBeNull();
+    expect(chart.getByText(/^2 wells to draw/)).toHaveTextContent('Rates are in m³/d.');
   });
 
   it('says which production did not load, and Try again asks for it again', async () => {
@@ -209,7 +236,7 @@ describe('a parcel’s own page (F-550)', () => {
       answeringAround({ wells: () => Promise.resolve(madeUpWells({ wells })), production }),
       'Wells',
     );
-    expect(await box('Wells nearby').findByText('the closest 24 of 30 within 10 km')).toBeVisible();
+    expect(await box('Wells nearby').findByText('the 24 closest of 30 within 10 km')).toBeVisible();
     await waitFor(() => {
       expect(production).toHaveBeenCalledTimes(24);
     });
@@ -816,8 +843,8 @@ describe('a parcel’s own page (F-550)', () => {
       expect(
         rows('Wells on the way').map((r) => r.replace(/\s/g, ' ').replace(/\d\.\d km$/, 'KM')),
       ).toEqual([
-        'N000001Placeholder PetroleumDemoDrilling startedJan 2KM',
-        'N000002Placeholder PetroleumDemoLicensedJan 3KM',
+        'N000001Placeholder PetroleumDemoDrilling startedJan 2, 2027KM',
+        'N000002Placeholder PetroleumDemoLicensedJan 3, 2027KM',
       ]);
     });
     const way = box('Wells on the way');
@@ -827,7 +854,7 @@ describe('a parcel’s own page (F-550)', () => {
     );
     await user.click(way.getByRole('button', { name: 'N000001' }));
     expect(box('Parcel location').getByText(/Drilling started/)).toBeVisible();
-    await user.click(way.getByRole('button', { name: /^Daily lists and wells’ file/ }));
+    await user.click(way.getByRole('button', { name: /^Where they come from/ }));
     const source = box('Where this comes from');
     expect(source.getByText('It holds Demo only', { exact: false })).toBeVisible();
     expect(source.getByText('Rig listed, Jan 2')).toBeVisible();

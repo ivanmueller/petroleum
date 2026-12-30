@@ -275,6 +275,13 @@ describe('the seven well statuses (F-456-5-D1-06; the frozen board well-statuses
       expect(best).toBeGreaterThanOrEqual(NON_TEXT);
     });
 
+  it('the last figure on a production chart: white on the colour of its product', () => {
+    for (const ground of [AROUND_COLOURS.oil, RAW.gasText])
+      expect(contrast(hex(ROLES.panel), hex(ground))).toBeGreaterThanOrEqual(TEXT);
+    for (const line of [AROUND_COLOURS.oil, AROUND_COLOURS.gas])
+      expect(contrast(hex(line), hex(ROLES.panel))).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+
   for (const status of ST37_STATUS_CLASSES)
     it(`${status}'s tag: its text on its ground, as the board draws it`, () => {
       const board = readFileSync(

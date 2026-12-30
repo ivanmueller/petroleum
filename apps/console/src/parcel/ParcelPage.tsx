@@ -686,6 +686,10 @@ export function ParcelPage({
             )}
             {tab === 'Wells' && (
               <>
+                {ready?.production === null && wells.length > 0 && <RateChartWaiting />}
+                {ready?.production && (
+                  <RateChart wells={wells} production={ready.production} picked={shownId} />
+                )}
                 {middle ? (
                   <>
                     <Wells
@@ -716,7 +720,7 @@ export function ParcelPage({
                           open={opened ? source : null}
                           onOpen={openSource}
                           about="Wells on the way"
-                          name="Daily lists and wells’ file"
+                          name="Where they come from"
                         />
                       }
                       {...picking}
@@ -728,10 +732,6 @@ export function ParcelPage({
                   </>
                 ) : (
                   nothingNear
-                )}
-                {ready?.production === null && wells.length > 0 && <RateChartWaiting />}
-                {ready?.production && (
-                  <RateChart wells={wells} production={ready.production} picked={shownId} />
                 )}
               </>
             )}
