@@ -52,6 +52,12 @@ describe('kmBetween', () => {
     expect(kmBetween(square(0, 60.4, 1, 0.1), square(0.4, 60, 0.1, 1))).toBe(0);
     expect(kmBetween(one, [])).toBeNull();
   });
+
+  it('is 0 where one lies whole around any piece of the other, not the first alone', () => {
+    const pieces = [...square(0, 60, 0.01, 0.01), ...square(0.1, 60, 0.01, 0.01)];
+    const over = square(0.09, 59.99, 0.04, 0.04);
+    expect([kmBetween(pieces, over), kmBetween(over, pieces)]).toEqual([0, 0]);
+  });
 });
 
 describe('takesIn', () => {
