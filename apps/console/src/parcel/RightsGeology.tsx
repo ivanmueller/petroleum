@@ -10,6 +10,8 @@
 import { useState } from 'react';
 
 import type { SaleParcel } from '../api/landSales';
+import { Icon } from '../frame/icons';
+import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
 import { zoneText } from '../home/names';
 import { Head, Waiting } from '../home/sections';
 import {
@@ -38,13 +40,17 @@ type OnSource = (id: SourceId) => void;
 
 export const NOT_MODELLED = 'the survey’s model of the ground is not loaded for this land';
 
-function Offered({ row }: { row: ZoneRow }) {
+export function Offered({ row }: { row: ZoneRow }) {
   if (row.offered === null) return <>– not settled</>;
-  return row.offered === 'none' ? (
-    <>{REACH.none}</>
-  ) : (
-    <span className={`tag${row.offered === 'all' ? ' tag-offered' : ''}`}>
-      {REACH[row.offered]}
+  if (row.offered === 'part') return <span className="tag">{REACH.part}</span>;
+  const yes = row.offered === 'all';
+  return (
+    <span
+      className={`offered-mark ${yes ? 'offered-yes' : 'offered-no'}`}
+      title={REACH[row.offered]}
+    >
+      <Icon d={yes ? CHANGE_KINDS[2].icon : HOME_PATHS.close} size={12} />
+      <span className="home-hidden">{REACH[row.offered]}</span>
     </span>
   );
 }

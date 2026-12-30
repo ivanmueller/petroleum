@@ -1513,9 +1513,21 @@
 .parcel-zones .parcel-known {
   color: var(--text);
 }
-.tag-offered {
-  background: var(--change-licence-tint);
-  color: var(--change-licence-text);
+/* Offered or not (the owner, 2026-12-30): a check on green, a cross on red; the shape says it too. */
+.offered-mark {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  color: var(--panel);
+}
+.offered-yes {
+  background: var(--positive);
+}
+.offered-no {
+  background: var(--danger);
 }
 .parcel-sources {
   display: flex;

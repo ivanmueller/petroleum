@@ -14,7 +14,9 @@ import {
   madeUpWell,
   madeUpWells,
 } from '../test/around';
-import { answering, answeringActivity, answeringSites } from '../test/landSales';
+import { answering, answeringActivity, answeringSites, madeUpParcel } from '../test/landSales';
+import { columnOf, rightsOver } from './ground';
+import { Offered } from './RightsGeology';
 
 vi.mock('../wells/useToday', () => ({ useToday: () => '2027-01-04' }));
 
@@ -435,6 +437,29 @@ describe('a parcel’s own page (F-550)', () => {
     expect(document.querySelector('.home-dates')).toHaveTextContent(
       /Zones, depthsNov\s2, 2026Rights heldLoaded Dec\s10, 2026Rock samplesNov\s30, 2024/,
     );
+  });
+
+  it('marks each zone offered or not with a check or a cross, which also say it in words', () => {
+    const zone = 'PETROLEUM AND NATURAL GAS IN THE DUVERNAY FM';
+    const parcel = madeUpParcel(5, '2027-01-13', null, null, { zone });
+    const column = columnOf(parcel, madeUpLayers(parcel.shape[0]?.[0]?.[0] ?? [0, 0]));
+    const list = column ? rightsOver(parcel, column, null, null).rows : [];
+    render(
+      <>
+        {list.slice(-3).map((row) => (
+          <p key={row.zone}>
+            <Offered row={row} />
+          </p>
+        ))}
+      </>,
+    );
+    expect([...document.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Yes',
+      'No',
+      'No',
+    ]);
+    expect(document.querySelectorAll('.offered-yes')).toHaveLength(1);
+    expect(document.querySelectorAll('.offered-no')).toHaveLength(2);
   });
 
   it('where the ground is not modelled it says so, and still lists who holds rights over it', async () => {
