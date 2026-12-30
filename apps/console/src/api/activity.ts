@@ -103,33 +103,43 @@ export const licenceOf = ({ at, day, text }: Row): Licence => ({
 export const parseLicences = (body: unknown, more: readonly string[] = []) =>
   parseList(body, [...LICENCE_FIELDS, ...more]);
 
+const RIG_FIELDS = [
+  'licenceNumber',
+  'licenseeName',
+  'rigNumber',
+  'contractorName',
+  'activityType',
+] as const;
+/** The Worker says null for a zone not known. */
+const isZone = (v: unknown) => v === null || typeof v === 'string';
+
+const rigOf = (day: string, of: (field: string) => unknown) => ({
+  day,
+  licenceNumber: of('licenceNumber') as string,
+  company: of('licenseeName') as string,
+  rigNumber: of('rigNumber') as string,
+  contractor: of('contractorName') as string,
+  activity: of('activityType') as string,
+  zone: (of('targetZone') as string | null) ?? '',
+});
+
 /** The rigs' list; null when it is out of shape. */
 export function parseRigs(body: unknown) {
-  const list = parseList(body, [
-    'licenceNumber',
-    'licenseeName',
-    'rigNumber',
-    'contractorName',
-    'activityType',
-  ]);
-  // The Worker says null for a zone not known.
-  if (
-    !list?.rows.every(({ of }) => of('targetZone') === null || typeof of('targetZone') === 'string')
-  )
-    return null;
-  return {
-    ...list,
-    rigs: list.rows.map(({ at, day, text, of }) => ({
-      at,
-      day,
-      licenceNumber: text('licenceNumber'),
-      company: text('licenseeName'),
-      rigNumber: text('rigNumber'),
-      contractor: text('contractorName'),
-      activity: text('activityType'),
-      zone: (of('targetZone') as string | null) ?? '',
-    })),
-  };
+  const list = parseList(body, RIG_FIELDS);
+  if (!list?.rows.every(({ of }) => isZone(of('targetZone')))) return null;
+  return { ...list, rigs: list.rows.map(({ at, day, of }) => ({ at, ...rigOf(day, of) })) };
+}
+
+/** The rigs the Worker could not place, to be found by their licence; null when out of shape. */
+export function parseUnplacedRigs(body: unknown): Omit<Rig, 'at'>[] | null {
+  if (!isRecord(body) || !Array.isArray(body.unlocated)) return null;
+  const rigs: Omit<Rig, 'at'>[] = [];
+  for (const row of body.unlocated as unknown[]) {
+    if (!isRecord(row) || !isDay(row.listDate) || !isZone(row.targetZone)) return null;
+    if (!RIG_FIELDS.every((name) => typeof row[name] === 'string')) return null;
+    rigs.push(rigOf(row.listDate, (field) => row[field]));
+  }
+  return rigs;
 }
 
 export function parseActivity(licences: unknown, rigs: unknown): Activity | null {

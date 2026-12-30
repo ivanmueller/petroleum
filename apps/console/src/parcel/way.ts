@@ -91,7 +91,11 @@ export function wellsOnTheWay(
                 ? (answer.plays.get(well.formation) ?? null)
                 : null
               : zoneName(zone),
-          stage: drilled ? 2 : rig || well?.spudDate != null ? 1 : 0,
+          stage: drilled
+            ? 2
+            : rig || well?.statusClass === 'drilling' || well?.spudDate != null
+              ? 1
+              : 0,
           news: news[0] ?? null,
           at: place,
           path: well?.path ?? null,

@@ -35,6 +35,20 @@ it('takes how far along a well is from the file where it says more', () => {
   expect(way([file('licensed', licensed)])[0]).toMatchObject({ stage: 0, zone: 'Mock' });
 });
 
+it('is being drilled where the file says so, even without the day it was spudded', () => {
+  const undated = { spudDate: null, licenceDate: '2026-06-01' };
+  expect(way([file('drilling', undated)])[0]).toMatchObject({ stage: 1 });
+});
+
+it('takes a rig listed without a place to its licence, whose place another source gives', () => {
+  const rigs = madeUpLists().rigs.map((r) => ({ ...r, at: null }));
+  const old = file('licensed', { spudDate: null, licenceDate: '2025-06-01' });
+  expect(way([old], madeUpLists({ licences: [], rigs }))[0]).toMatchObject({ stage: 1 });
+  expect(way([], madeUpLists({ rigs }))[0]).toMatchObject({ licence: 'N000001', stage: 1 });
+  // With no place from any of them, nothing can be said of what it is near.
+  expect(way([], madeUpLists({ licences: [], rigs }))).toEqual([]);
+});
+
 it('leaves out a well that produced or was closed, whatever the lists say', () => {
   for (const over of ['producing', 'inactive', 'suspended', 'abandoned'])
     expect(way([file(over)], madeUpLists()).map((w) => w.licence)).toEqual(['N000002']);

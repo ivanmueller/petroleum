@@ -22,12 +22,20 @@ const rig = {
   listDate: '2027-01-02',
 };
 const licences = list('2027-01-03', licence, { ...licence, listDate: '2026-11-09' });
-const rigs = { ...list('2027-01-02', rig), listDates: ['2027-01-02', '2026-12-30'] };
+const unplaced = { ...rig, licenceNumber: 'X2' };
+const rigs = {
+  ...list('2027-01-02', rig),
+  unlocated: [unplaced],
+  listDates: ['2027-01-02', '2026-12-30'],
+};
 
 it('keeps each list’s own days and what a licensed well is for', () => {
   expect(parseLists(licences, rigs)).toMatchObject({
     licences: [{ licenceNumber: 'X1', type: 'PRODUCTION' }, { day: '2026-11-09' }],
-    rigs: [{ rigNumber: '900', zone: '' }],
+    rigs: [
+      { licenceNumber: 'X1', rigNumber: '900', zone: '', at: [-118, 54] },
+      { licenceNumber: 'X2', at: null },
+    ],
     licencesFrom: '2026-11-09',
     licencesTo: '2027-01-03',
     rigsTo: '2027-01-02',
@@ -40,6 +48,7 @@ it('refuses them whole when one is out of shape', () => {
   expect(parseLists(null, rigs)).toBeNull();
   expect(parseLists(list('2027-01-03', { ...licence, wellType: null }), rigs)).toBeNull();
   expect(parseLists(licences, { ...rigs, listDates: undefined })).toBeNull();
+  expect(parseLists(licences, { ...rigs, unlocated: [{ licenceNumber: 'X2' }] })).toBeNull();
   expect(parseLists(licences, { ...rigs, listDates: ['Jan 2'] })).toBeNull();
   expect(
     parseLists(licences, { ...list('2027-01-02', { ...rig, targetZone: 1 }), listDates: [] }),
