@@ -11,7 +11,7 @@ import { madeUpNearSites, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
 import { wellsNear } from './around';
 import { SHOWN_DOTS, SHOWN_LINE } from './mapLayer';
-import { ParcelMap } from './ParcelMap';
+import { ParcelMap, viewOf } from './ParcelMap';
 import { showSite, showSold, showWell, type Shown } from './shown';
 
 const fit = vi.fn();
@@ -76,4 +76,23 @@ it('shows the parcel alone, then with the one thing picked, in a new style too',
   rerender(map(null));
   expect(drawn()).toEqual([1, 0, 0]);
   expect(width()).toBe(alone);
+});
+
+it('leaves about 2 km around a parcel of one section, the margin of the map included', () => {
+  const [w, s] = [-115, 54];
+  const up = 1.6 / 111.2;
+  const e = w + up / Math.cos((s * Math.PI) / 180);
+  const ring = [
+    [w, s],
+    [e, s],
+    [e, s + up],
+    [w, s + up],
+    [w, s],
+  ] as [number, number][];
+  const parcel = { ...madeUpParcel(5, JAN_13, null, null), shape: [[ring]] };
+  const box = viewOf(parcel, null);
+  if (!box) throw new Error('no box');
+  // The map is 280 px high and keeps 40 px clear at the top and the foot.
+  const high = (box.north - box.south) * 111.2 * (280 / 200);
+  expect((high - 1.6) / 2).toBeCloseTo(2, 1);
 });

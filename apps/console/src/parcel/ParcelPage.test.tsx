@@ -76,16 +76,15 @@ describe('a parcel’s own page (F-550)', () => {
     const user = await open('5');
     await waitFor(() => {
       expect(rows('Wells nearby').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual([
-        '01-00-000-00W0Sample EnergyOilDemo AAug 202620.0 m³/dKM',
-        '02-00-000-00W0Sample EnergyOilDemo AJul 202610.0 m³/dKM',
-        '03-00-000-00W0Sample EnergyOilDemo AAug 202630.0 m³/dKM',
-        // Its first month loaded need not be its first, and its last is not the last loaded.
-        '04-00-000-00W0Northfield DemoOilDemo ABy Jan 2022– last Feb 2022KM',
-        '05-00-000-00W0Sample EnergyGasDemoSep 2026100.0 e³m³/dKM',
+        '01-00-000-00W0Sample EnergyOilDemo AJan 202420.0 m³/dKM',
+        '02-00-000-00W0Sample EnergyOilDemo AJan 202410.0 m³/dKM',
+        '03-00-000-00W0Sample EnergyOilDemo AJan 202430.0 m³/dKM',
+        // Its last month is not the last loaded.
+        '04-00-000-00W0Northfield DemoOilDemo AJun 2015– last Feb 2022KM',
+        '05-00-000-00W0Sample EnergyGasDemoJan 2024100.0 e³m³/dKM',
       ]);
     });
     expect(box('Wells nearby').getByText('5 within 10 km')).toBeVisible();
-    expect(box('Wells nearby').getByText(/^Only wells of the Demo are loaded/)).toBeVisible();
     // The dates of what this page reads stand in the menu while it is open.
     await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
     const dates = document.querySelector('.home-dates');
@@ -130,12 +129,10 @@ describe('a parcel’s own page (F-550)', () => {
   it('no producing well loaded is never said to be none there, and no chart is drawn', async () => {
     await open('5', answeringAround({ wells: () => Promise.resolve(madeUpWells({ wells: [] })) }));
     expect(
-      await box('Wells nearby').findByText(
-        /^No producing well is loaded within 10 km\. Only wells of the Demo are loaded: others may be here\./,
-      ),
+      await box('Wells nearby').findByText('No producing well is loaded within 10 km.'),
     ).toBeVisible();
     expect(screen.queryByRole('slider')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Who and what is nearby' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Nearby producers' })).toBeNull();
   });
 
   it('says which production did not load, and Try again asks for it again', async () => {
@@ -176,8 +173,8 @@ describe('a parcel’s own page (F-550)', () => {
     expect(rows('Wells nearby')).toHaveLength(24);
     expect(screen.getByRole('button', { name: 'Wells' })).toHaveFocus();
     expect(await screen.findByRole('slider')).toBeVisible();
-    // The shares are of every well.
-    expect(box('Who and what is nearby').getByText('30 of 30')).toBeVisible();
+    // The producers are of every well.
+    expect(box('Nearby producers').getByText('30 wells')).toBeVisible();
   });
 
   it('shows no months of two loads side by side', async () => {
@@ -201,16 +198,11 @@ describe('a parcel’s own page (F-550)', () => {
     });
     expect(rows('Sold nearby')[0]).toMatch(/^Y0101Dec\s30, 2026– not given256600\.00\d\.\d km$/);
     expect(box('What changed').getAllByRole('listitem')).toHaveLength(4);
-    const shares = box('Who and what is nearby');
-    expect(shares.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Sample Energy4 of 5 wells',
-      'Northfield Demo1 of 5 wells',
-    ]);
-    await user.click(shares.getByRole('button', { name: 'Types' }));
-    expect(shares.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
-      'Oil4 of 5 wells',
-      'Gas1 of 5 wells',
-    ]);
+    const producers = box('Nearby producers');
+    expect(producers.getByText('Sample Energy').nextSibling).toHaveTextContent('4 wells');
+    expect(producers.getByText('Northfield Demo').nextSibling).toHaveTextContent('1 well');
+    await user.click(producers.getByRole('button', { name: 'Nearby producers' }));
+    expect(producers.queryByText('Sample Energy')).toBeNull();
   });
 
   it('names the producing sites within 10 km, and never says none where none is known', async () => {
