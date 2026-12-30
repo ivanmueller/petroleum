@@ -37,7 +37,7 @@ const production = {
 const sites = {
   load: {
     loadedAt: '2026-12-01T00:00:00Z',
-    fileDate: null,
+    fileDate: '2026-11-30',
     area: { west: -120, south: 49, east: -110, north: 60 },
   },
   sites: [{ id: 'X1', name: 'MOCK BATTERY 1', operator: null, gathers: 'oil', at: [-115, 53] }],
@@ -75,7 +75,11 @@ describe('the answers around a parcel (F-550)', () => {
   });
 
   it('reads the producing sites, says when none is loaded, and refuses one out of shape', () => {
-    expect(parseNearSites(sites)).toEqual({ area: sites.load.area, sites: sites.sites });
+    expect(parseNearSites(sites)).toEqual({
+      fileDate: '2026-11-30',
+      area: sites.load.area,
+      sites: sites.sites,
+    });
     expect(parseNearSites({ load: null, sites: [] })).toBe('none');
     for (const wrong of [{ gathers: 'water' }, { at: [-115, 253] }, { name: 1 }])
       expect(parseNearSites({ ...sites, sites: [{ ...sites.sites[0], ...wrong }] })).toBeNull();

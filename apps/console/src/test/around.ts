@@ -78,6 +78,7 @@ const PRODUCTION: Record<string, ProductionAnswer> = {
 
 /** An oil and a gas site beside X0005, and one too far away. */
 export const madeUpNearSites = (extra: Partial<NearSites> = {}): NearSites => ({
+  fileDate: '2026-12-20',
   area: { west: -120, south: 49, east: -110, north: 60 },
   sites: [
     { ...{ id: 'M2', name: 'MOCK BATTERY 2', gathers: 'gas' }, operator: null, at: [X + 0.07, Y] },

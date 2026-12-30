@@ -32,7 +32,7 @@ export type SitesState =
   | { phase: 'loading' }
   | { phase: 'failed' }
   /** Null when no list of them has been loaded. */
-  | { phase: 'ready'; found: ReturnType<typeof sitesNear> | null };
+  | { phase: 'ready'; fileDate: string | null; found: ReturnType<typeof sitesNear> | null };
 
 export function useAround(ask: AskAround, x: number | null, y: number | null) {
   const [attempt, setAttempt] = useState(0);
@@ -83,7 +83,9 @@ export function useAround(ask: AskAround, x: number | null, y: number | null) {
       setSites(
         answer === null
           ? { phase: 'failed' }
-          : { phase: 'ready', found: answer === 'none' ? null : sitesNear(at, answer) },
+          : answer === 'none'
+            ? { phase: 'ready', found: null, fileDate: null }
+            : { phase: 'ready', found: sitesNear(at, answer), fileDate: answer.fileDate },
       );
     };
 
