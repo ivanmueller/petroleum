@@ -1059,6 +1059,7 @@
 }
 .parcel-crumb {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding-top: 16px;
@@ -1093,7 +1094,8 @@
   }
 }
 .parcel-main > *,
-.parcel-side > * {
+.parcel-side > *,
+.parcel-about > * {
   min-width: 0;
 }
 .parcel-name {
@@ -1104,24 +1106,27 @@
   min-height: 40px;
   padding-bottom: 8px;
 }
-/* The tabs' line runs under the buttons too; it ends where the map begins. */
+/* Its line ends where the map begins; more parts than fit are scrolled to. */
 .parcel-tabs {
-  position: relative;
-  padding-top: 8px;
+  padding: 8px 0 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.parcel-tabs .line-tabs {
+  width: max-content;
+  min-width: 100%;
 }
 .parcel-actions {
-  position: absolute;
-  right: 0;
-  bottom: 8px;
   display: flex;
   gap: 8px;
+  margin-left: auto;
 }
-/* A phone has no room for both: the buttons take the row under the tabs. */
-@media (max-width: 500px) {
-  .parcel-actions {
-    position: static;
-    margin-top: 12px;
-  }
+.parcel-about {
+  display: grid;
+  gap: 24px;
+}
+.parcel-about[hidden] {
+  display: none;
 }
 .parcel-fold > button {
   display: flex;
@@ -1164,12 +1169,6 @@
 }
 .parcel-properties dd .link {
   line-height: 24px;
-}
-.parcel-properties dd > .parcel-wording {
-  display: grid;
-  gap: 4px;
-  padding: 2px 0 8px;
-  line-height: 19.5px;
 }
 .parcel-note {
   color: var(--text-quiet);
@@ -1360,7 +1359,8 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.parcel-table tbody tr {
+.parcel-table tbody tr,
+.parcel-goes {
   cursor: pointer;
 }
 
@@ -1406,6 +1406,154 @@
 .parcel-table thead [data-column='away'] {
   width: 72px;
 }
+/* At a glance (Stripe, a customer's payments): rows of 32, what is known in the text's own colour. */
+.parcel-glance table {
+  table-layout: fixed;
+}
+.parcel-glance :is(td, tbody th) {
+  height: 32px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parcel-glance .parcel-known {
+  color: var(--text);
+}
+.parcel-glance td {
+  white-space: normal;
+}
+.parcel-glance [data-column='part'] {
+  width: 128px;
+}
+.parcel-glance [data-column='what'] {
+  width: 30%;
+}
+.parcel-glance [data-column='source'] {
+  width: 120px;
+}
+
+/* A source (F-552): its mark, an icon and an underlined name (Macro, a link in a document); and what
+   it opens in the left column. */
+.source-mark {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-left: -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-quiet);
+  font-size: 12px;
+  cursor: pointer;
+}
+.source-mark > span {
+  line-height: 16px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.source-worked > span {
+  border-bottom: 1px dotted currentColor;
+}
+.source-mark:hover {
+  color: var(--text);
+}
+.source-mark[aria-pressed='true'] {
+  background: var(--selected-row);
+  color: var(--change-licence-text);
+}
+.source {
+  display: grid;
+  gap: 16px;
+}
+.source > * {
+  min-width: 0;
+}
+.home .source h3 {
+  margin: 0;
+  padding-bottom: 8px;
+  font-size: 13px;
+  line-height: 19.5px;
+  font-weight: 600;
+}
+.source-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.source-head h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  color: var(--text-quiet);
+  font-size: 12px;
+}
+.home .source-page {
+  max-height: 360px;
+  padding: 12px 16px;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 18px;
+}
+.source-page > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  padding: 4px 0;
+}
+.source-page dt {
+  color: var(--text-quiet);
+}
+.source-page dd {
+  overflow-wrap: anywhere;
+}
+.source-page mark {
+  background: var(--marked);
+  color: inherit;
+}
+.source-steps {
+  border-bottom: 1px solid var(--line-strong);
+}
+.source-steps > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.source-steps dt > span {
+  display: block;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.source-steps dd {
+  font-weight: 600;
+  text-align: right;
+}
+.source-rows table {
+  table-layout: fixed;
+}
+.source-rows thead th:first-child {
+  width: 36%;
+}
+.source-rows :is(td, th) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .parcel-dot {
   display: inline-block;
   width: 8px;

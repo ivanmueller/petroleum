@@ -64,6 +64,8 @@ export const RAW = {
   tagLicensedGround: '#F4F4F4',
   tagLicensedText: '#5E5E5E',
   // The "Preliminary" tag (the map workspace's board).
+  // The words a source is read for, marked on its page (F-552; the board).
+  marker: '#FFE27A',
   amberTint: '#FBF1D9',
   amberText: '#6B4B00',
   // The kinds of change on the home page (F-541-2; the canvas's board "7.", Home23).
@@ -139,6 +141,8 @@ export const ROLES = {
   positive: RAW.green,
   avatar: RAW.grey800,
   glass: RAW.grey0,
+  /** Behind the words marked in a source (F-552). */
+  marked: RAW.marker,
   preliminaryTint: RAW.amberTint,
   preliminaryText: RAW.amberText,
   // The well's oil chart (F-456-8; the board): a month's bar, and a preliminary month's hatching.
@@ -476,6 +480,7 @@ export function cssProperties(): Record<string, string> {
     '--change-rig-text': CHANGE_TAGS.rig.text,
     '--change-result-tint': CHANGE_TAGS.result.ground,
     '--change-result-text': CHANGE_TAGS.result.text,
+    '--marked': ROLES.marked,
     '--preliminary-tint': ROLES.preliminaryTint,
     '--preliminary-text': ROLES.preliminaryText,
     '--chart-preliminary': `repeating-linear-gradient(135deg, ${ROLES.chartPreliminary} 0 3px, ${ROLES.chartPreliminaryAlt} 3px 6px)`,

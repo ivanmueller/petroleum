@@ -1,3 +1,6 @@
+// Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
+// Follows: docs/design/references/macro/document-and-task-side-by-side.jpg
+
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { AskAround } from '../api/around';
@@ -6,22 +9,32 @@ import { Icon } from '../frame/icons';
 import type { ParcelDates } from '../home/DataDates';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
 import { count, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
-import { areaText, companyName, zoneText } from '../home/names';
+import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
 import { Fold } from '../home/SavedViews';
 import type { Surroundings } from '../home/useNearby';
-import { sharesOf, type NearWell } from './around';
-import { Changed, monthName, Sites, Sold, Wells } from './Nearby';
+import { sharesOf, soldNear, type NearWell } from './around';
+import { monthName } from './months';
+import { Changed, Sites, Sold, Wells } from './Nearby';
+import { Overview, type Part } from './Overview';
 import { ParcelMap } from './ParcelMap';
 import { RateChart, RateChartWaiting } from './RateChart';
 import type { Shown } from './shown';
+import {
+  noticeSource,
+  priceSource,
+  rateSource,
+  rightsOf,
+  siteSource,
+  type SourceId,
+} from './sources';
+import { SourceMark, SourceView } from './SourceView';
 import { useAround } from './useAround';
 
 const NO_WELLS: readonly NearWell[] = [];
 const PRODUCERS_SHOWN = 6;
-const TABS = ['Overview', 'Wells', 'Activity'] as const;
-type Tab = (typeof TABS)[number];
-const RIGHTS = 'PETROLEUM AND NATURAL GAS ';
+/** The parts built so far, in the board's order (F-552). */
+const TABS: readonly Part[] = ['Overview', 'Wells', 'Land', 'Access', 'Activity'];
 
 function Property({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -73,10 +86,16 @@ function Producers({ wells }: { wells: readonly NearWell[] }) {
 }
 
 /** What the notice says of the parcel: Stripe's Details, which folds. */
-function Details({ parcel }: { parcel: SaleParcel }) {
-  const [wording, setWording] = useState(false);
-  const rights = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
-  const depths = parcel.zone === null ? null : zoneText(parcel.zone);
+function Details({
+  parcel,
+  open,
+  onSource,
+}: {
+  parcel: SaleParcel;
+  open: SourceId | null;
+  onSource: (id: SourceId) => void;
+}) {
+  const { rights, depths } = rightsOf(parcel);
   const area = areaText(parcel.land);
   return (
     <Folding title="Details">
@@ -105,57 +124,26 @@ function Details({ parcel }: { parcel: SaleParcel }) {
         )}
         <Property name="Region">{regionName(regionOf(parcel))}</Property>
         <Property name="Land">{area ?? parcel.land}</Property>
-        <Property name="Rights">
-          <span>
-            {depths === null
-              ? rights.length === 0
-                ? '– not given'
-                : 'By tract'
-              : parcel.zone?.trim().startsWith(RIGHTS) && depths !== 'Varies'
-                ? 'Petroleum and natural gas'
-                : depths}
-          </span>
-          <button
-            type="button"
-            className="link"
-            aria-expanded={wording}
-            onClick={() => {
-              setWording(!wording);
-            }}
-          >
-            {wording ? 'Hide the wording' : 'Full wording'}
-          </button>
-        </Property>
-        {wording && (
-          <Property name="As published">
-            <span className="parcel-wording">
-              {rights.map((text, i) => (
-                <span key={`${String(i)}:${text}`}>{text}</span>
-              ))}
-              <span>Land: {parcel.land}</span>
-            </span>
-          </Property>
-        )}
-        {depths !== null &&
-          depths !== 'Varies' &&
-          parcel.zone?.trim().startsWith(RIGHTS) === true && (
-            <Property name="Depths">{depths}</Property>
-          )}
+        <Property name="Rights">{rights}</Property>
+        {depths !== null && <Property name="Depths">{depths}</Property>}
         <Property name="Restrictions">{parcel.restrictions ?? 'None listed'}</Property>
         {parcel.reversionZones !== null && (
           <Property name="Reversion">
             <span title="Deeper rights reversion">{parcel.reversionZones}</span>
           </Property>
         )}
+        <Property name="Source">
+          <SourceMark id="notice" kind="notice" open={open} onOpen={onSource} about="Details" />
+        </Property>
       </dl>
     </Folding>
   );
 }
 
 /**
- * One parcel's own page (F-550-3; the board "G2" of the parcel page's canvas): at the left what it is,
- * its map alone and who is near; at the right, in three tabs, its wells, its past sales, what changed
- * and the producing sites, each within 10 km of its middle. The map shows the one thing picked there.
+ * One parcel's own page (F-550; since F-552 in parts, after the board "All the parts"): at the left what
+ * it is, its map alone and who is near; at the right one part at a time. The map shows the one thing
+ * picked there; a source opened there takes the left's place until it is closed.
  */
 export function ParcelPage({
   parcel,
@@ -185,11 +173,28 @@ export function ParcelPage({
 }) {
   const middle = useMemo(() => middleOf(parcel), [parcel]);
   const around = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
-  const [tab, setTab] = useState<Tab>('Overview');
+  const [tab, setTab] = useState<Part>('Overview');
   const [shown, setShown] = useState<Shown | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
+  const [source, setSource] = useState<SourceId | null>(null);
+  /** The mark a source was opened from, which takes the focus back. */
+  const opener = useRef<Element | null>(null);
+  const side = useRef<HTMLDivElement>(null);
+  const openSource = (id: SourceId) => {
+    if (source === null) opener.current = document.activeElement;
+    setSource(id === source ? null : id);
+  };
+  const closeSource = () => {
+    setSource(null);
+    if (opener.current instanceof HTMLElement) opener.current.focus();
+  };
+  // As for the map: in one column the source is above the table it was opened from.
+  useEffect(() => {
+    if (source !== null) side.current?.scrollIntoView({ block: 'nearest' });
+  }, [source]);
   const show = useCallback((thing: Shown) => {
+    setSource(null);
     setShown((before) => (before?.id === thing.id ? null : thing));
   }, []);
   // In one column the map is above the tables, out of sight: it comes back to show what was picked.
@@ -197,7 +202,7 @@ export function ParcelPage({
     if (shown) map.current?.scrollIntoView({ block: 'nearest' });
   }, [shown]);
   /** Opens a tab from a link that goes with it: its own button takes the focus. */
-  const openTab = (next: Tab) => {
+  const openTab = (next: Part) => {
     setTab(next);
     tabs.current?.querySelectorAll('button')[TABS.indexOf(next)]?.focus();
   };
@@ -227,24 +232,21 @@ export function ParcelPage({
   const sold = isSold(parcel);
   const shownId = shown?.id ?? null;
   const picking = { shown: shownId, onShow: show };
-  const listed = (all: boolean) =>
-    middle ? (
-      <Wells
-        state={around.wells}
-        {...picking}
-        onAll={
-          all
-            ? null
-            : () => {
-                openTab('Wells');
-              }
-        }
-        onRetry={around.retry}
-      />
-    ) : (
-      <p className="home-warning">This parcel has no shape, so nothing near it can be found.</p>
-    );
-  const sites = middle && <Sites state={around.sites} {...picking} onRetry={around.retry} />;
+  const nothingNear = (
+    <p className="home-warning">This parcel has no shape, so nothing near it can be found.</p>
+  );
+  const soldHere = useMemo(
+    () => (near.phase === 'ready' ? soldNear(parcel, near.past) : []),
+    [parcel, near],
+  );
+  const sources = {
+    notice: noticeSource(parcel, notice, 'Rights'),
+    restrictions: noticeSource(parcel, notice, 'Restrictions'),
+    rate: rateSource(around.wells),
+    price: priceSource(soldHere),
+    site: siteSource(around.sites),
+  };
+  const opened = source === null ? null : sources[source];
   const changed = (all: boolean) => (
     <Changed
       parcel={parcel}
@@ -272,35 +274,63 @@ export function ParcelPage({
         <span aria-current="page">{parcel.contractNo}</span>
         {/* Said here only while the menu, which says it, is not in sight. */}
         <span className="tag tag-review home-review">Under review</span>
+        <div className="parcel-actions">
+          {notice !== null && (
+            <a
+              className="button"
+              href={notice}
+              target="_blank"
+              rel="noreferrer"
+              title="The sale’s notice, a PDF"
+            >
+              <Icon d={CHANGE_KINDS[1].icon} size={14} />
+              Sale notice
+            </a>
+          )}
+          <button
+            type="button"
+            className={`button ${saved ? 'button-saved' : 'button-main'}`}
+            aria-pressed={saved}
+            title={saved ? 'Take it off My list' : 'Kept in this browser'}
+            onClick={onSave}
+          >
+            <Icon d={HOME_PATHS.save} size={14} />
+            {saved ? 'Saved to My list' : 'Save to My list'}
+          </button>
+        </div>
       </nav>
       <div className="parcel-columns">
-        <div className="parcel-side">
-          <div ref={map}>
-            <div className="parcel-name">
-              <h1 className="home-title">Parcel {parcel.contractNo}</h1>
-              <span className={`tag${parcel.status === null || sold ? ' tag-good' : ''}`}>
-                {parcel.status === null
-                  ? parcel.saleDate >= today
-                    ? 'On offer'
-                    : 'No result yet'
-                  : sold
-                    ? 'Sold'
-                    : named(parcel.status)}
-              </span>
+        <div ref={side} className="parcel-side">
+          {opened && <SourceView source={opened} onClose={closeSource} />}
+          {/* Kept behind a source, so the map is not loaded again. */}
+          <div className="parcel-about" hidden={opened !== null}>
+            <div ref={map}>
+              <div className="parcel-name">
+                <h1 className="home-title">Parcel {parcel.contractNo}</h1>
+                <span className={`tag${parcel.status === null || sold ? ' tag-good' : ''}`}>
+                  {parcel.status === null
+                    ? parcel.saleDate >= today
+                      ? 'On offer'
+                      : 'No result yet'
+                    : sold
+                      ? 'Sold'
+                      : named(parcel.status)}
+                </span>
+              </div>
+              {middle && (
+                <ParcelMap
+                  token={token}
+                  parcel={parcel}
+                  shown={shown}
+                  onClear={() => {
+                    setShown(null);
+                  }}
+                />
+              )}
             </div>
-            {middle && (
-              <ParcelMap
-                token={token}
-                parcel={parcel}
-                shown={shown}
-                onClear={() => {
-                  setShown(null);
-                }}
-              />
-            )}
+            <Details parcel={parcel} open={opened ? source : null} onSource={openSource} />
+            {wells.length > 0 && <Producers wells={wells} />}
           </div>
-          <Details parcel={parcel} />
-          {wells.length > 0 && <Producers wells={wells} />}
         </div>
         <div className="parcel-main">
           <div className="parcel-tabs">
@@ -318,49 +348,49 @@ export function ParcelPage({
                 </button>
               ))}
             </div>
-            <div className="parcel-actions">
-              {notice !== null && (
-                <a
-                  className="button"
-                  href={notice}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="The sale’s notice, a PDF"
-                >
-                  <Icon d={CHANGE_KINDS[1].icon} size={14} />
-                  Sale notice
-                </a>
-              )}
-              <button
-                type="button"
-                className={`button ${saved ? 'button-saved' : 'button-main'}`}
-                aria-pressed={saved}
-                title={saved ? 'Take it off My list' : 'Kept in this browser'}
-                onClick={onSave}
-              >
-                <Icon d={HOME_PATHS.save} size={14} />
-                {saved ? 'Saved to My list' : 'Save to My list'}
-              </button>
-            </div>
           </div>
           {tab === 'Overview' && (
             <>
-              {listed(false)}
-              <Sold parcel={parcel} near={near} {...picking} onRetry={onRetry} />
+              <Overview
+                parcel={parcel}
+                placed={middle !== null}
+                near={near}
+                sold={soldHere}
+                wells={around.wells}
+                sites={around.sites}
+                open={opened ? source : null}
+                kindOf={(id) => sources[id]?.kind ?? null}
+                onSource={openSource}
+                onPart={openTab}
+              />
               {changed(false)}
-              {sites}
             </>
           )}
           {tab === 'Wells' && (
             <>
+              {middle ? (
+                <Wells state={around.wells} {...picking} onRetry={around.retry} />
+              ) : (
+                nothingNear
+              )}
               {ready?.production === null && wells.length > 0 && <RateChartWaiting />}
               {ready?.production && (
                 <RateChart wells={wells} production={ready.production} picked={shownId} />
               )}
-              {listed(true)}
-              {sites}
             </>
           )}
+          {tab === 'Land' &&
+            (middle ? (
+              <Sold sold={soldHere} near={near} {...picking} onRetry={onRetry} />
+            ) : (
+              nothingNear
+            ))}
+          {tab === 'Access' &&
+            (middle ? (
+              <Sites state={around.sites} {...picking} onRetry={around.retry} />
+            ) : (
+              nothingNear
+            ))}
           {tab === 'Activity' && changed(true)}
         </div>
       </div>

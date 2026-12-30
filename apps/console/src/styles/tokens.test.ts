@@ -289,6 +289,8 @@ describe('the seven well statuses (F-456-5-D1-06; the frozen board well-statuses
     });
 
   it('the Preliminary tag’s text on its tint', () => {
+    // A source's marked words (F-552).
+    expect(contrast(hex(ROLES.text), hex(ROLES.marked))).toBeGreaterThanOrEqual(TEXT);
     expect(contrast(hex(ROLES.preliminaryText), hex(ROLES.preliminaryTint))).toBeGreaterThanOrEqual(
       TEXT,
     );
