@@ -228,7 +228,7 @@ function Held({
       ) : holdings.length === 0 ? (
         <p className="home-empty">No agreement in force lies over this parcel.</p>
       ) : (
-        <div className="data-table parcel-glance parcel-held">
+        <div className="data-table parcel-held">
           <table>
             <thead>
               <tr>
@@ -309,7 +309,7 @@ function Rock({
         </p>
       ) : (
         <>
-          <div className="data-table parcel-glance parcel-rock">
+          <div className="data-table parcel-rock">
             <table>
               <thead>
                 <tr>

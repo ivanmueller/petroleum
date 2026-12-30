@@ -2170,6 +2170,12 @@
 .parcel-rock table {
   table-layout: fixed;
 }
+/* Rows of 32, whose words take a second line rather than being cut (F-557-2). */
+.parcel :is(.parcel-held, .parcel-rock) tbody :is(td, th) {
+  height: 32px;
+  vertical-align: middle;
+  white-space: normal;
+}
 .parcel-zones tbody tr > * {
   height: 31px;
   box-sizing: content-box;
