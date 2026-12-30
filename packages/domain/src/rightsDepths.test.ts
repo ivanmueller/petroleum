@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+
+import { FORMATION_ZONES } from './formationZones';
+import { readRights, RIGHTS_FORMATIONS, zoneOfPool } from './rightsDepths';
+
+const PNG = 'PETROLEUM AND NATURAL GAS';
+// A made-up column: Belly River, Cardium, Viking, Mannville, Fernie, Banff, Duvernay, Leduc, Precambrian.
+const HERE = new Set([16, 28, 39, 45, 50, 53, 64, 68, 69, 90]);
+const reach = (zone: string | string[], present = HERE) => {
+  const { zones, unread } = readRights([zone].flat(), present);
+  const of = (r: string) => [...zones].filter(([, v]) => v === r).map(([n]) => n);
+  return { all: of('all'), part: of('part'), unread };
+};
+
+describe('readRights', () => {
+  it('reads a limit at a zone’s edge, down to the basement and not into it', () => {
+    expect(reach(`${PNG} BELOW THE BASE OF THE CARDIUM FM(D3) TO BASEMENT`)).toEqual({
+      all: [39, 45, 50, 53, 64, 68, 69],
+      part: [],
+      unread: [],
+    });
+    expect(reach(`${PNG} FROM SURFACE TO THE BASE OF THE MANNVILLE GRP(D4)`).all).toEqual([
+      16, 28, 39, 45, 50,
+    ]);
+    expect(
+      reach(`${PNG} BELOW THE TOP OF THE VIKING FM TO THE BASE OF THE BLUESKY - BULLHEAD`),
+    ).toMatchObject({ all: [39, 45, 50], part: [] });
+    expect(reach(`${PNG} IN THE DUVERNAY FM(D9)`).all).toEqual([68]);
+  });
+
+  it('a limit inside a zone the model does not divide leaves that zone in part', () => {
+    expect(reach(`${PNG} BELOW THE BASE OF THE ROCK CREEK MBR TO BASEMENT`)).toMatchObject({
+      all: [64, 68, 69],
+      part: [53],
+    });
+    expect(reach(`${PNG} IN THE NORDEGG MBR`)).toMatchObject({ all: [], part: [53] });
+  });
+
+  it('what is excepted, one substance alone, or one tract of several, is in part', () => {
+    const all = `${PNG} FROM SURFACE TO BASEMENT`;
+    expect(reach(`${all} EXCEPTING NATURAL GAS IN THE CARDIUM FM`).part).toEqual([28]);
+    const taken = reach(`${all} EXCEPTING ${PNG} IN THE CARDIUM FM`);
+    expect([taken.part, taken.all.includes(28)]).toEqual([[], false]);
+    expect(reach('NATURAL GAS IN THE VIKING FM')).toMatchObject({ all: [], part: [39] });
+    expect(reach('PETROLEUM IN THE VIKING FM')).toMatchObject({ all: [], part: [39] });
+    // Each exception takes its own substance, over its own interval only.
+    const mixed = reach(
+      `${all} EXCEPTING NATURAL GAS IN THE CARDIUM FM EXCEPTING ${PNG} IN THE VIKING FM`,
+    );
+    expect(mixed.part).toEqual([28]);
+    expect(mixed.all).toEqual([16, 45, 50, 53, 64, 68, 69]);
+    const both = `${all} EXCEPTING NATURAL GAS IN THE VIKING FM EXCEPTING PETROLEUM IN THE VIKING FM`;
+    expect([reach(both).part, reach(both).all.includes(39)]).toEqual([[], false]);
+    expect(reach('NATURAL GAS IN THE VIKING FM EXCEPTING NATURAL GAS IN THE VIKING FM')).toEqual({
+      all: [],
+      part: [],
+      unread: [],
+    });
+    expect(reach('PETROLEUM IN THE VIKING FM NATURAL GAS IN THE VIKING FM').all).toEqual([39]);
+    expect(reach('OIL SANDS IN THE VIKING FM').unread).toHaveLength(1);
+    // Several clauses of one tract add up; what one excepts is not taken from another.
+    const two = `${PNG} IN THE VIKING FM(D6) NATURAL GAS IN THE CARDIUM FM(D3)`;
+    expect(reach(two)).toMatchObject({ all: [39], part: [28] });
+    expect(
+      reach(`${all} EXCEPTING NATURAL GAS IN THE CARDIUM FM ${PNG} IN THE CARDIUM FM`).part,
+    ).toEqual([]);
+    expect(reach([`${PNG} IN THE VIKING FM`, `${PNG} IN THE CARDIUM FM`]).part).toEqual([28, 39]);
+    expect(reach([all, all]).part).toEqual([]);
+  });
+
+  it('says what it could not read, and then reads nothing: no guess', () => {
+    const unknown = `${PNG} BELOW THE BASE OF THE SAMPLE FM(D1) TO BASEMENT`;
+    expect(reach(unknown)).toEqual({ all: [], part: [], unread: ['SAMPLE FM'] });
+    expect(reach([`${PNG} IN THE VIKING FM`, unknown]).unread).toEqual(['SAMPLE FM']);
+    // Known, but not under this place.
+    expect(reach(`${PNG} IN THE MONTNEY FM`).unread).toEqual(['MONTNEY FM']);
+    // Inside the undivided Wapiti and Brazeau.
+    const west = new Set([8, 28]);
+    expect(reach(`${PNG} BELOW THE BASE OF THE BELLY RIVER GRP TO BASEMENT`, west).unread).toEqual([
+      'BELLY RIVER GRP',
+    ]);
+    expect(reach('WORDS OF ANOTHER KIND').unread).toEqual(['WORDS OF ANOTHER KIND']);
+    expect(readRights([], HERE).unread).toEqual(['no rights given']);
+  });
+});
+
+it('a pool is in the one zone its name begins with, or in none', () => {
+  expect(zoneOfPool('Cardium A', HERE)).toBe(28);
+  expect(zoneOfPool('DUVERNAY', HERE)).toBe(68);
+  expect(zoneOfPool('MANNVILLE B', HERE)).toBeNull();
+  expect(zoneOfPool('SAMPLE A', HERE)).toBeNull();
+  expect(zoneOfPool('MONTNEY A', HERE)).toBeNull();
+});
+
+it('each formation at a zone’s edge is named by that zone in the model’s own table', () => {
+  // The groups whose zones the model names one by one, and the names the province writes its own way.
+  const GROUPS = /EDMONTON|MANNVILLE|BLAIRMORE|BULLHEAD|TRIASSIC|JURASSIC|BEAVERHILL|ELK POINT/;
+  const OWN = new Map([
+    ['BADHEART', 'Bad Heart'],
+    ['GLAUCONITIC', 'Glauconitic'],
+  ]);
+  for (const [name, [top, base]] of RIGHTS_FORMATIONS) {
+    expect(base).toBeGreaterThanOrEqual(top);
+    if (GROUPS.test(name) || !Number.isInteger(top)) continue;
+    const zones = FORMATION_ZONES.slice(top, Math.ceil(base)).map((z) => z.name.toUpperCase());
+    const first = (name.split(/[-]| (?:FM|GRP|MBR|SS)$/)[0] ?? '').trim();
+    const word = (OWN.get(first) ?? first).toUpperCase();
+    expect(
+      zones.some((z) => z.includes(word)),
+      name,
+    ).toBe(true);
+  }
+});

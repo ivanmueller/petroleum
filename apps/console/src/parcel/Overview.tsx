@@ -22,7 +22,7 @@ import {
 } from './sources';
 import type { SitesState, WellsState } from './useAround';
 
-export type Part = 'Overview' | 'Wells' | 'Land' | 'Access' | 'Activity';
+export type Part = 'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Activity';
 
 const WAITING = '…';
 const FAILED = '– could not be loaded';
@@ -56,6 +56,7 @@ function siteLine(sites: SitesState): string {
 }
 
 const NOT_KNOWN = [
+  ['Porosity and pressure', 'No survey of them is loaded'],
   ['Room in lines and plants', 'Not public. Ask the company that runs them'],
   ['Cost of a pad and pipe', 'No reliable public figure'],
   ['Who may use the roads', 'No road records are loaded'],
@@ -68,6 +69,8 @@ export function Overview({
   sold,
   wells,
   sites,
+  zones,
+  held,
   open,
   kindOf,
   onSource,
@@ -80,6 +83,9 @@ export function Overview({
   sold: SoldNear;
   wells: WellsState;
   sites: SitesState;
+  /** What Rights and geology says in a line (F-552-2); null while it is asked for. */
+  zones: string | null;
+  held: string | null;
   /** The source open at the left. */
   open: SourceId | null;
   /** Null when there is nothing to show for it. */
@@ -99,8 +105,10 @@ export function Overview({
             ? depths
             : `${rights}, ${depths.charAt(0).toLowerCase()}${depths.slice(1)}`,
       source: 'notice',
-      part: null,
+      part: 'Rights and geology',
     },
+    { name: 'Zones', text: around(zones ?? WAITING), source: 'depth', part: 'Rights and geology' },
+    { name: 'Held now', text: around(held ?? WAITING), source: 'held', part: 'Rights and geology' },
     {
       name: 'Wells nearby',
       text: around(

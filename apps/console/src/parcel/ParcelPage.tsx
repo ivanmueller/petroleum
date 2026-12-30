@@ -8,34 +8,59 @@ import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
 import type { ParcelDates } from '../home/DataDates';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
-import { count, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
+import {
+  albertaDay,
+  count,
+  fullDay,
+  hectares,
+  isSold,
+  named,
+  regionName,
+  regionOf,
+} from '../home/model';
 import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
 import { Fold } from '../home/SavedViews';
 import type { Surroundings } from '../home/useNearby';
 import { sharesOf, soldNear, type NearWell } from './around';
+import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { monthName } from './months';
 import { Changed, Sites, Sold, Wells } from './Nearby';
 import { Overview, type Part } from './Overview';
 import { ParcelMap } from './ParcelMap';
 import { RateChart, RateChartWaiting } from './RateChart';
+import { NOT_MODELLED, RightsGeology } from './RightsGeology';
 import type { Shown } from './shown';
 import {
+  depthSource,
+  heldLine,
+  heldSource,
   noticeSource,
+  offeredSource,
   priceSource,
   rateSource,
   rightsOf,
+  rockSource,
   siteSource,
+  zonesLine,
   type Source,
   type SourceId,
 } from './sources';
 import { SourceMark, SourceView } from './SourceView';
 import { useAround } from './useAround';
+import { useGround } from './useGround';
 
 const NO_WELLS: readonly NearWell[] = [];
 const PRODUCERS_SHOWN = 6;
 /** The parts built so far, in the board's order (F-552). */
-const TABS: readonly Part[] = ['Overview', 'Wells', 'Land', 'Access', 'Activity'];
+const TABS: readonly Part[] = [
+  'Overview',
+  'Rights and geology',
+  'Wells',
+  'Land',
+  'Access',
+  'Activity',
+];
 
 function Property({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -177,6 +202,10 @@ export function ParcelPage({
   const middle = useMemo(() => middleOf(parcel), [parcel]);
   const around = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
   const [tab, setTab] = useState<Part>('Overview');
+  const box = useMemo(() => boxOf(parcel), [parcel]);
+  const [rock, setRock] = useState(false);
+  if (tab === 'Rights and geology' && !rock) setRock(true);
+  const ground = useGround(ask, box, rock);
   const [shown, setShown] = useState<Shown | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
@@ -207,6 +236,19 @@ export function ParcelPage({
   const ready = around.wells.phase === 'ready' ? around.wells : null;
   const wells = ready?.wells ?? NO_WELLS;
   const list = around.sites;
+  const layers = ground.layers.phase === 'ready' ? ground.layers.answer : null;
+  const land = ground.held.phase === 'ready' ? ground.held.answer : null;
+  const samples = ground.samples.phase === 'ready' ? ground.samples.answer : null;
+  const column = useMemo(() => layers && columnOf(parcel, layers), [parcel, layers]);
+  const rights = useMemo(
+    () => column && rightsOver(parcel, column, land, ready),
+    [parcel, column, land, ready],
+  );
+  const holdings = useMemo(
+    () => land && holdingsOf(parcel, land, new Set((column?.zones ?? []).map((z) => z.zone))),
+    [parcel, land, column],
+  );
+  const measures = useMemo(() => (samples ? rockOf(parcel, samples) : []), [parcel, samples]);
   useEffect(() => {
     const days = ready ? [...new Set(ready.answer.dates.values())] : [];
     const last = [...(ready?.production?.values() ?? [])]
@@ -217,8 +259,11 @@ export function ParcelPage({
       wells: days.map((d) => (d === null ? 'undated' : fullDay(d))),
       production: last === undefined ? null : monthName(last),
       sites: list.phase === 'ready' && list.found ? { fileDate: list.fileDate } : null,
+      zones: column && layers ? layers.date : null,
+      held: land?.loadedAt ? albertaDay(land.loadedAt) : null,
+      rock: samples?.date ?? null,
     });
-  }, [ready, list, onDates]);
+  }, [ready, list, column, layers, land, samples, onDates]);
   useEffect(
     () => () => {
       onDates(null);
@@ -241,6 +286,10 @@ export function ParcelPage({
     rate: rateSource(around.wells),
     price: priceSource(soldHere),
     site: siteSource(around.sites),
+    offered: rights && offeredSource(parcel, rights),
+    depth: rights && depthSource(rights, layers?.date ?? null),
+    held: holdings && heldSource(holdings, land?.loadedAt ?? null),
+    rock: rockSource(measures, samples?.date ?? null),
   };
   const opened = source === null ? null : sources[source];
   const closeSource = () => {
@@ -378,12 +427,44 @@ export function ParcelPage({
                   sold={soldHere}
                   wells={around.wells}
                   sites={around.sites}
+                  zones={
+                    rights
+                      ? zonesLine(rights)
+                      : ground.layers.phase === 'loading'
+                        ? null
+                        : ground.layers.phase === 'failed'
+                          ? '– could not be loaded'
+                          : `– ${NOT_MODELLED}`
+                  }
+                  held={
+                    ground.held.phase === 'loading'
+                      ? null
+                      : ground.held.phase === 'failed'
+                        ? '– could not be loaded'
+                        : heldLine(holdings)
+                  }
                   open={opened ? source : null}
                   kindOf={(id) => sources[id]?.kind ?? null}
                   onSource={openSource}
                   onPart={openTab}
                 />
                 {changed(false)}
+              </>
+            )}
+            {tab === 'Rights and geology' && (
+              <>
+                {!middle && nothingNear}
+                <RightsGeology
+                  parcel={parcel}
+                  ground={ground}
+                  column={column}
+                  rights={rights}
+                  holdings={holdings}
+                  measures={measures}
+                  open={opened ? source : null}
+                  onSource={openSource}
+                  onRetry={ground.retry}
+                />
               </>
             )}
             {tab === 'Wells' && (

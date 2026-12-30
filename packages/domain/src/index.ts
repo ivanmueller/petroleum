@@ -24,6 +24,7 @@ export * from './st37Zones';
 export * from './land';
 export * from './landSales';
 export * from './landRights';
+export * from './rightsDepths';
 export * from './townshipGrid';
 export * from './facilities';
 export * from './pipelines';

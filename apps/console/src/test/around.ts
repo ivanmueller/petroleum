@@ -1,5 +1,6 @@
 import type { AroundWell, AroundWells, AskAround, NearSites } from '../api/around';
 import { addMonths, type ProductionAnswer } from '../wells/production';
+import type { GroundLayers, HeldLand, RockSamples } from '../api/ground';
 import { JAN_13, madeUpParcel } from './landSales';
 
 // Made-up wells beside X0005, in the shape of the Worker's answers: section 00 and meridian W0, so
@@ -92,9 +93,109 @@ export const madeUpNearSites = (extra: Partial<NearSites> = {}): NearSites => ({
   ...extra,
 });
 
+/** A made-up column at every point of a box around a place: the ground 800 m up, each zone level. */
+export const madeUpLayers = (
+  [x, y]: [number, number],
+  extra: Partial<GroundLayers> = {},
+): GroundLayers => {
+  const [columns, rows] = [9, 9];
+  const all = (n: number) => Array.from({ length: columns * rows }, () => n);
+  const tops = new Map([
+    [6, 800],
+    [16, 300],
+    [28, -600],
+    [39, -900],
+    [45, -1000],
+    [53, -1250],
+    [64, -1400],
+    [68, -2200],
+    [69, -2240],
+    [90, -2900],
+  ]);
+  const edges = [...tops.values(), -4000];
+  return {
+    date: '2026-11-02',
+    lonStep: 0.016,
+    latStep: 0.009,
+    x0: Math.floor(x / 0.016),
+    y0: Math.floor(y / 0.009),
+    columns,
+    rows,
+    cells: columns * rows,
+    zones: [...tops].map(([zone, top], i) => ({
+      zone,
+      tops: all(top),
+      bases: all(edges[i + 1] ?? -4000),
+    })),
+    ...extra,
+  };
+};
+
+const PNG = 'PETROLEUM AND NATURAL GAS';
+const square = (x: number, y: number, w: number, h: number): HeldLand['agreements'][0]['shape'] => [
+  [
+    [
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h],
+      [x, y],
+    ],
+  ],
+];
+/** One agreement over the whole parcel above the Viking, one over half of it, and one only beside it. */
+export const madeUpHeld = ([x, y]: [number, number], extra: Partial<HeldLand> = {}): HeldLand => ({
+  loadedAt: '2026-12-10T16:20:00.000Z',
+  area: { west: -121, south: 48, east: -109, north: 61 },
+  truncated: false,
+  agreements: [
+    {
+      id: 'M1',
+      number: 'M0000001',
+      holder: 'PLACEHOLDER PETROLEUM LTD.',
+      zone: `${PNG} FROM SURFACE TO THE BASE OF THE CARDIUM FM(D3)`,
+      ends: '2029-05-01',
+      shape: square(x - 0.01, y - 0.01, 0.12, 0.08),
+    },
+    {
+      id: 'M2',
+      number: 'M0000002',
+      holder: 'NORTHFIELD DEMO INC.',
+      zone: `${PNG} IN THE LEDUC FM(D9)`,
+      ends: null,
+      shape: square(x - 0.01, y - 0.01, 0.06, 0.08),
+    },
+    {
+      id: 'M3',
+      number: 'M0000003',
+      holder: 'MOCK RIVER RESOURCES LTD.',
+      zone: `${PNG} FROM SURFACE TO BASEMENT`,
+      ends: '2028-01-01',
+      shape: square(x + 0.1, y, 0.1, 0.06),
+    },
+  ],
+  ...extra,
+});
+
+/** Eight samples beside a place and as many far away; one nearby without a reliable maturity. */
+export const madeUpSamples = ([x, y]: [number, number]): RockSamples => ({
+  date: '2024-11-30',
+  play: 'Duvernay',
+  samples: Array.from({ length: 16 }, (_, i) => ({
+    id: i + 1,
+    from: `00/${String(i % 4).padStart(2, '0')}-00-000-00W0/0`,
+    at: [x + (i < 8 ? 0.05 : 5), y + 0.01 * i] as [number, number],
+    carbon: 1 + (i % 8) * 0.5,
+    maturity: i === 0 ? null : 0.8 + i * 0.05,
+  })),
+});
+
 export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   wells: () => Promise.resolve(madeUpWells()),
   production: (uwi) => Promise.resolve(PRODUCTION[uwi] ?? null),
   sites: () => Promise.resolve(madeUpNearSites()),
+  layers: () => Promise.resolve(madeUpLayers([X, Y])),
+  held: () => Promise.resolve(madeUpHeld([X, Y])),
+  samples: () => Promise.resolve(madeUpSamples([X, Y])),
   ...extra,
 });

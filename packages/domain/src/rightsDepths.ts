@@ -1,0 +1,227 @@
+import { rightsClauses, rightsLines } from './landRights';
+
+/**
+ * Which zones of the Survey's model a notice's rights reach (F-552-2): the formations the province
+ * names in a zone ("BELOW THE BASE OF THE CARDIUM FM(D3) TO BASEMENT") set against the model's 90
+ * zones (formationZones.ts), which lie in their numbers' order at every place.
+ *
+ * Our reading, not the publisher's. The table below is written by hand from the names the model's own
+ * table gives its zones, and holds only names it settles: a limit at a zone's edge where the zone, or
+ * the run of zones, is the formation; inside a zone where the formation is part of one the model does
+ * not divide. A name it does not hold is not read: nothing is guessed, and the caller says so.
+ */
+
+/**
+ * A formation's top and base on the model's scale: `n` is the base of zone n (and the top of the one
+ * under it), `n - 0.5` somewhere inside zone n.
+ */
+type Span = readonly [top: number, base: number];
+
+const FORMATIONS: Readonly<Record<string, Span>> = {
+  'EDMONTON GRP': [4, 9],
+  'WAPITI GRP': [7, 8],
+  'BELLY RIVER GRP': [14, 18],
+  'BADHEART FM': [23, 24],
+  'CARDIUM FM': [27, 28],
+  'SECOND WHITE SPECKS': [30.5, 30.5],
+  'DOE CREEK MBR': [32, 33],
+  'DUNVEGAN FM': [33, 34],
+  'VIKING FM': [38, 39],
+  'PEACE RIVER FM': [39, 42],
+  'MANNVILLE GRP': [42, 52],
+  'BLAIRMORE GRP': [42, 52],
+  'GRAND RAPIDS FM': [42, 43],
+  'SPIRIT RIVER FM': [44, 45],
+  'GLAUCONITIC SS': [47, 48],
+  'BLUESKY-BULLHEAD': [49, 50],
+  'BLUESKY-GETHING': [49, 49.5],
+  'BLUESKY FM': [49, 49.5],
+  'GETHING FM': [49.5, 49.5],
+  'CADOMIN FM': [49.5, 49.5],
+  'BULLHEAD GRP': [49.5, 50],
+  'WABISKAW MBR': [50, 51],
+  'WABISKAW-MCMURRAY': [50, 52],
+  'MCMURRAY FM': [51, 52],
+  'NIKANASSIN FM': [52, 52.5],
+  'JURASSIC SYSTEM': [52.5, 53],
+  'FERNIE GRP': [52.5, 53],
+  'ROCK CREEK MBR': [52.5, 52.5],
+  'NORDEGG MBR': [52.5, 52.5],
+  'TRIASSIC SYSTEM': [53, 62],
+  'BALDONNEL FM': [53.5, 53.5],
+  'CHARLIE LAKE FM': [53.5, 53.5],
+  'HALFWAY FM': [53.5, 53.5],
+  'DOIG FM': [54, 55],
+  'MONTNEY FM': [55, 62],
+  'BELLOY FM': [62.5, 62.5],
+  'STODDART GRP': [62.5, 62.5],
+  'RUNDLE GRP': [62.5, 62.5],
+  'DEBOLT FM': [62.5, 62.5],
+  'TURNER VALLEY FM': [62.5, 62.5],
+  'ELKTON MBR': [62.5, 62.5],
+  'ELKTON-SHUNDA': [62.5, 62.5],
+  'SHUNDA FM': [62.5, 62.5],
+  'PEKISKO FM': [62.5, 62.5],
+  'BANFF FM': [63, 63.5],
+  'WABAMUN GRP': [64, 65],
+  'WINTERBURN GRP': [65, 66],
+  'NISKU FM': [65.5, 65.5],
+  'DUVERNAY FM': [67, 68],
+  'DUVERNAY-MAJEAU LAKE FM': [67, 70],
+  'LEDUC FM': [68, 69],
+  'COOKING LAKE FM': [70, 71],
+  'BEAVERHILL LAKE GRP': [71, 74],
+  'SLAVE POINT FM': [72, 73],
+  'SWAN HILLS FM': [72, 73],
+  'ELK POINT GRP': [74, 87],
+  'GILWOOD MBR': [74.5, 74.5],
+  'KEG RIVER FM': [79, 80],
+};
+
+/** Where the model keeps the Wapiti and the Brazeau whole, these two lie inside it, undivided. */
+const UNDIVIDED = 8;
+const INSIDE_UNDIVIDED = new Set(['EDMONTON GRP', 'BELLY RIVER GRP']);
+
+const ALL_ZONES = 90;
+
+function spanOf(name: string): Span | null {
+  const key = name.replace(/\s*-\s*/g, '-');
+  return Object.hasOwn(FORMATIONS, key) ? (FORMATIONS[key] ?? null) : null;
+}
+
+/** The formation is among the zones under the place: else its edge is nowhere there. */
+const isThere = ([top, base]: Span, present: ReadonlySet<number>) => {
+  for (let n = Math.floor(top) + 1; n <= Math.max(Math.ceil(base), Math.floor(top) + 1); n += 1)
+    if (present.has(n)) return true;
+  return false;
+};
+
+/** A limit's place on the scale; null when it is not settled at this place. */
+function placeOf(limit: string, present: ReadonlySet<number>): number | null {
+  if (limit === 'SURFACE') return 0;
+  if (limit === 'BASEMENT') return ALL_ZONES - 1;
+  const name = limit.slice(2);
+  const span = spanOf(name);
+  if (span === null || !isThere(span, present)) return null;
+  if (INSIDE_UNDIVIDED.has(name) && present.has(UNDIVIDED)) return null;
+  return limit.startsWith('T:') ? span[0] : span[1];
+}
+
+export type RightsReach = 'all' | 'part' | 'none';
+
+export interface RightsReading {
+  /** For each zone present, how much of it the rights reach. Empty when `unread` is not. */
+  zones: ReadonlyMap<number, RightsReach>;
+  /** The formations, or the words, that could not be set against the model at this place. */
+  unread: string[];
+}
+
+const nameOf = (limit: string) =>
+  limit === 'SURFACE' || limit === 'BASEMENT' ? limit : limit.slice(2);
+
+/** The substances a clause is about; null for any other than the two ("OIL SANDS"). */
+const SUBSTANCES = ['petroleum', 'gas'] as const;
+type Substance = (typeof SUBSTANCES)[number];
+function substancesOf(clause: string): readonly Substance[] | null {
+  const text = clause.replace(/^EXCEPTING /, '');
+  if (text.startsWith('PETROLEUM AND NATURAL GAS ')) return SUBSTANCES;
+  if (text.startsWith('PETROLEUM ')) return ['petroleum'];
+  return text.startsWith('NATURAL GAS ') ? ['gas'] : null;
+}
+
+const ORDER = { none: 0, part: 1, all: 2 } as const;
+
+/** How much of zone n an interval reaches. */
+const reachOf = (n: number, { upper, lower }: { upper: number; lower: number }): RightsReach =>
+  upper <= n - 1 && lower >= n ? 'all' : upper < n && lower > n - 1 ? 'part' : 'none';
+const most = (reaches: readonly RightsReach[]): RightsReach =>
+  reaches.reduce((a, b) => (ORDER[b] > ORDER[a] ? b : a), 'none');
+
+/**
+ * One tract's rights. Petroleum and gas are followed apart: each has the most that any one clause
+ * gives of it, less what that clause excepts of it, over that exception's own interval. A zone is
+ * reached whole only when both are.
+ */
+function readOne(statement: string, present: ReadonlySet<number>): RightsReading {
+  const missing = new Set<string>();
+  // `rightsLines` joins what is excepted to its clause with a semicolon.
+  const grants = rightsLines(statement).map((line) =>
+    line.split('; ').flatMap((text) => {
+      const { clauses, unread } = rightsClauses(text);
+      const [clause] = clauses;
+      const substances = substancesOf(text);
+      if (unread > 0 || !clause || !substances) {
+        missing.add(text);
+        return [];
+      }
+      const [upper, lower] = [placeOf(clause.upper, present), placeOf(clause.lower, present)];
+      if (upper === null) missing.add(nameOf(clause.upper));
+      if (lower === null) missing.add(nameOf(clause.lower));
+      return upper === null || lower === null
+        ? []
+        : [{ excepting: clause.excepting, substances, upper, lower }];
+    }),
+  );
+  if (grants.length === 0) missing.add('no rights given');
+  if (missing.size > 0) return { zones: new Map(), unread: [...missing] };
+  const zones = new Map<number, RightsReach>();
+  for (const n of present) {
+    const [petroleum, gas] = SUBSTANCES.map((substance) =>
+      most(
+        grants.map((clauses) => {
+          const reach = (excepting: boolean) =>
+            most(
+              clauses
+                .filter((c) => c.excepting === excepting && c.substances.includes(substance))
+                .map((c) => reachOf(n, c)),
+            );
+          const [given, taken] = [reach(false), reach(true)];
+          return taken === 'all' ? 'none' : taken === 'part' && given === 'all' ? 'part' : given;
+        }),
+      ),
+    );
+    zones.set(n, petroleum === gas ? (petroleum ?? 'none') : 'part');
+  }
+  return { zones, unread: [] };
+}
+
+/**
+ * How much of each zone the rights reach, for the statements of every tract: all of it only where
+ * every tract's rights do. One statement not read leaves the whole not read.
+ */
+export function readRights(
+  statements: readonly string[],
+  present: ReadonlySet<number>,
+): RightsReading {
+  const each = [...new Set(statements)].map((zone) => readOne(zone, present));
+  const unread = [...new Set(each.flatMap((r) => r.unread))];
+  if (each.length === 0) return { zones: new Map(), unread: ['no rights given'] };
+  if (unread.length > 0) return { zones: new Map(), unread };
+  const zones = new Map<number, RightsReach>();
+  for (const n of present) {
+    const reaches = new Set(each.map((r) => r.zones.get(n) ?? 'none'));
+    const [only = 'none'] = reaches;
+    zones.set(n, reaches.size === 1 ? only : 'part');
+  }
+  return { zones, unread: [] };
+}
+
+/**
+ * The one zone a pool or a play is in, from the formation its name begins with ("CARDIUM A" is the
+ * Cardium's); null when it is in several, or its name does not settle it.
+ */
+export function zoneOfPool(name: string, present: ReadonlySet<number>): number | null {
+  const text = name.toUpperCase().trim();
+  const found = Object.entries(FORMATIONS)
+    .map(([key, span]) => ({ key: key.replace(/ (?:FM|GRP|MBR|SS|SYSTEM)$/, ''), span }))
+    .filter(({ key }) => text === key || text.startsWith(`${key} `))
+    .sort((a, b) => b.key.length - a.key.length)[0];
+  if (!found) return null;
+  const [top, base] = found.span;
+  const inIt: number[] = [];
+  for (let n = Math.floor(top) + 1; n <= Math.max(Math.ceil(base), Math.floor(top) + 1); n += 1)
+    if (present.has(n)) inIt.push(n);
+  return inIt.length === 1 ? (inIt[0] ?? null) : null;
+}
+
+export const RIGHTS_FORMATIONS: ReadonlyMap<string, Span> = new Map(Object.entries(FORMATIONS));

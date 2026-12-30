@@ -5,6 +5,14 @@
 
 import type { Box } from '../wells/answer';
 import type { ProductionAnswer, ProductionMonth } from '../wells/production';
+import {
+  parseHeld,
+  parseLayers,
+  parseSamples,
+  type GroundLayers,
+  type HeldLand,
+  type RockSamples,
+} from './ground';
 
 type Point = [number, number];
 
@@ -55,6 +63,10 @@ export interface AskAround {
   production(uwi: string, signal: AbortSignal): Promise<ProductionAnswer | null>;
   /** `none` when no list of sites has been loaded. */
   sites(box: Box, signal: AbortSignal): Promise<NearSites | 'none' | null>;
+  /** The ground's layers in a box, the land held in it, and a play's rock samples (F-552-2). */
+  layers(box: Box, signal: AbortSignal): Promise<GroundLayers | null>;
+  held(box: Box, signal: AbortSignal): Promise<HeldLand | null>;
+  samples(play: string, signal: AbortSignal): Promise<RockSamples | null>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -197,5 +209,9 @@ export function aroundFromWorker(
       ask(`production/well?${new URLSearchParams({ uwi }).toString()}`, parseProduction, signal),
     sites: (box, signal) =>
       ask(`facilities/producing/near?${boxQuery(box)}`, parseNearSites, signal),
+    layers: (box, signal) => ask(`formation-layers?${boxQuery(box)}`, parseLayers, signal),
+    held: (box, signal) => ask(`land?${boxQuery(box)}&layers=agreements`, parseHeld, signal),
+    samples: (play, signal) =>
+      ask(`geology/samples?${new URLSearchParams({ play }).toString()}`, parseSamples, signal),
   };
 }
