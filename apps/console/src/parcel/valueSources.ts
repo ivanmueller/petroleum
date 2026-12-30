@@ -36,6 +36,32 @@ function slideSource(
   };
 }
 
+/** The pages used of one company's slides, together: what Documents opens. */
+function slidesSource(): Source {
+  const { well, running, land } = DUVERNAY_FIGURES;
+  const words = new Map<number, string[]>();
+  for (const { slide } of [well, land, running])
+    words.set(slide.page, [...(words.get(slide.page) ?? []), ...slide.words]);
+  const pages = [...words].sort(([a], [b]) => a - b);
+  return {
+    kind: 'notice',
+    title: `${well.slide.company}, pages ${pages.map(([page]) => String(page)).join(' and ')}`,
+    under: well.slide.deck,
+    href: well.slide.href,
+    lines: pages.map(([page, said]) => ({
+      name: `Page ${String(page)}`,
+      words: said,
+      marked: true,
+    })),
+    took: [
+      { name: 'Cost of one well', value: `C$${well.value} million` },
+      { name: 'Land for each well', value: `${land.value} ha` },
+      { name: 'Running cost', value: `C$${running.value} a barrel` },
+    ],
+    note: 'The company’s own figures, for its own land. The value starts from them until you type your own.',
+  };
+}
+
 function firstSource(first: FirstYear): Source {
   const { wells, failed, middle, low, high, second, after } = first;
   const few = `– under ${String(MIDDLE_OF)} wells`;
@@ -252,6 +278,7 @@ export function valueSources(
     oilprice: prices && priceSource(prices),
     royalty: royaltySource(worked),
     ...(theirs && {
+      slides: slidesSource(),
       spacing: landSource(),
       wellcost: slideSource(
         well.slide,

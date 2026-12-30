@@ -44,6 +44,8 @@ export interface LandSales {
   truncated: boolean;
   /** Each sale's notice on the department's site, by sale date. */
   notices: ReadonlyMap<string, string>;
+  /** Each sale's results there, by sale date, once it has them. */
+  results: ReadonlyMap<string, string>;
   parcels: SaleParcel[];
 }
 
@@ -142,12 +144,16 @@ export function parseLandSales(body: unknown): LandSales | null {
     parcels.push(parcel);
   }
   const notices = new Map<string, string>();
+  const results = new Map<string, string>();
+  // Only the department's own site is ever linked.
+  const isDocument = (v: unknown): v is string => typeof v === 'string' && v.startsWith(DOCUMENTS);
   if (isRecord(body.documents))
-    for (const [day, links] of Object.entries(body.documents))
-      // Only the department's own site is ever linked.
-      if (isRecord(links) && typeof links.notice === 'string' && links.notice.startsWith(DOCUMENTS))
-        notices.set(day, links.notice);
-  return { loadedAt, lastSale, truncated: body.truncated, notices, parcels };
+    for (const [day, links] of Object.entries(body.documents)) {
+      if (!isRecord(links)) continue;
+      if (isDocument(links.notice)) notices.set(day, links.notice);
+      if (isDocument(links.results)) results.set(day, links.results);
+    }
+  return { loadedAt, lastSale, truncated: body.truncated, notices, results, parcels };
 }
 
 /** The Worker's route, asked with the token the session holds at that moment. */

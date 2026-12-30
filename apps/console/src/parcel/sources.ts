@@ -44,6 +44,10 @@ export type SourceId =
   | 'wellcost'
   | 'running'
   | 'beside'
+  /** Every page used of the company's slides the value starts from. */
+  | 'slides'
+  /** One past sale's results, by its day (papers.ts). */
+  | `results:${string}`
   /** Another parcel's own words in its notice. */
   | `notice:${string}`;
 

@@ -16,6 +16,7 @@ import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
 import { soldNear, type NearWell } from './around';
+import { Documents } from './Documents';
 import { Folding } from './Folding';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { HeldAround, SameLand } from './Land';
@@ -32,6 +33,7 @@ import { Overview, type Part } from './Overview';
 import { firstYearOf } from './firstYear';
 import { ParcelMap } from './ParcelMap';
 import { Value } from './Value';
+import { papersOf, recordsOf, resultsSource, resultsUsed } from './papers';
 import { mostText, newestPrice, startsOf, workOut, type Typed } from './figures';
 import { valueSources } from './valueSources';
 import { RateChart, RateChartWaiting } from './RateChart';
@@ -74,6 +76,7 @@ const TABS: readonly Part[] = [
   'Land',
   'Access',
   'Value',
+  'Documents',
 ];
 
 function Property({ name, children }: { name: string; children: ReactNode }) {
@@ -189,11 +192,12 @@ export function ParcelPage({
   const [tab, setTab] = useState<Part>('Overview');
   const box = useMemo(() => boxOf(parcel), [parcel]);
   const [rock, setRock] = useState(false);
-  if (tab === 'Rights and geology' && !rock) setRock(true);
+  if ((tab === 'Rights and geology' || tab === 'Documents') && !rock) setRock(true);
   const ground = useGround(ask, box, rock);
-  // The daily lists are asked for once Wells is first opened, by the rule of useGround.ts.
+  // The daily lists are asked for once Wells, or Documents, which says their dates, is first opened, by
+  // the rule of useGround.ts.
   const [listed, setListed] = useState(false);
-  if (tab === 'Wells' && !listed) setListed(true);
+  if ((tab === 'Wells' || tab === 'Documents') && !listed) setListed(true);
   const [listsTry, setListsTry] = useState(0);
   const askLists = useCallback((signal: AbortSignal) => ask.lists(signal), [ask]);
   const lists = useAsked(listed ? askLists : null, listsTry);
@@ -414,6 +418,13 @@ export function ParcelPage({
     ...Object.fromEntries(
       others.map((p) => [`notice:${p.id}`, noticeSource(p, noticeOf(p), 'Rights')]),
     ),
+    ...(near.phase === 'ready' &&
+      Object.fromEntries(
+        resultsUsed(parcel, soldHere).map(([day, used]) => [
+          `results:${day}`,
+          resultsSource(day, used, parcel, near.results.get(day) ?? null),
+        ]),
+      )),
   };
   const valueWaits =
     prices.phase === 'loading' ||
@@ -589,6 +600,44 @@ export function ParcelPage({
                 ))}
               </div>
             </div>
+            {tab === 'Documents' && (
+              <Documents
+                papers={papersOf({
+                  ...{ parcel, others, near, prices },
+                  placed: middle !== null,
+                  sold: soldHere,
+                })}
+                records={
+                  middle &&
+                  recordsOf({
+                    wells: around.wells,
+                    sites: around.sites,
+                    lists,
+                    held: ground.held,
+                    land: view.data.land,
+                    pipes: view.data.pipes,
+                    layers: ground.layers,
+                    modelled: column !== null,
+                    samples: ground.samples,
+                    sampled: measures.length > 0,
+                  })
+                }
+                cut={near.phase === 'ready' && near.cut}
+                open={opened ? source : null}
+                onSource={openSource}
+                onRetry={() => {
+                  const failed = (...all: readonly { phase: string }[]) =>
+                    all.some((a) => a.phase === 'failed');
+                  if (failed(near)) onRetry();
+                  if (failed(prices)) setPricesTry((n) => n + 1);
+                  if (failed(lists)) setListsTry((n) => n + 1);
+                  if (failed(around.wells, around.sites) || (ready !== null && ready.failed > 0))
+                    around.retry();
+                  if (failed(ground.held, ground.layers, ground.samples)) ground.retry();
+                  if (failed(view.data.land, view.data.pipes)) view.data.retry();
+                }}
+              />
+            )}
             {tab === 'Overview' && (
               <>
                 <Overview

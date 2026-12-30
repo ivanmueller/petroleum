@@ -16,6 +16,8 @@ export type Surroundings =
   | {
       phase: 'ready';
       past: readonly SaleParcel[];
+      /** Each past sale's results on the department's site, by its day. */
+      results: ReadonlyMap<string, string>;
       activity: Activity;
       /** Null when no list of them has been loaded. */
       sites: Sites | null;
@@ -50,6 +52,7 @@ export function useNearby(
           ? {
               phase: 'ready',
               past: past.answer.parcels,
+              results: past.answer.results,
               activity,
               sites: sites === 'none' ? null : sites,
               cut: past.answer.truncated || activity.truncated,
