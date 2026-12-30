@@ -34,20 +34,12 @@ export function widened(box: Box, km: number): Box {
 
 type Shape = HeldAgreement['shape'] | SaleParcel['shape'];
 
+type Lines = readonly (readonly (readonly [number, number])[])[];
+const ringsOf = (shape: Shape): Lines => shape.flat();
+
 /** Kilometres between the edges of two shapes, on a flat sheet laid at the first; 0 where they overlap. */
 export function kmBetween(a: Shape, b: Shape): number | null {
-  const start = a[0]?.[0]?.[0];
-  if (!start) return null;
-  const across = KM_A_DEGREE * Math.cos((start[1] * Math.PI) / 180);
-  const flat = (shape: Shape) =>
-    shape.flatMap((rings) =>
-      rings.map((ring) =>
-        ring.map(([x, y]): Point => [(x - start[0]) * across, (y - start[1]) * KM_A_DEGREE]),
-      ),
-    );
-  const [one, two] = [flat(a), flat(b)];
-  const corner = two[0]?.[0];
-  if (!corner) return null;
+  if (!b[0]?.[0]?.[0]) return null;
   // Each piece is tried: one may lie whole inside the other while the rest are apart.
   const inside = (shape: Shape, other: Shape) =>
     shape.some((rings) => {
@@ -55,24 +47,67 @@ export function kmBetween(a: Shape, b: Shape): number | null {
       return at !== undefined && within(at, other);
     });
   if (inside(a, b) || inside(b, a)) return 0;
+  return nearestOf(ringsOf(a), ringsOf(b))?.km ?? null;
+}
+
+/** From a parcel's edge to a line: how far, and the line's place nearest it; 0 where it is on the parcel. */
+export function kmToLine(shape: Shape, parts: Lines): { km: number; at: Point } | null {
+  for (const part of parts) {
+    const [first] = part;
+    // One that starts outside and comes in crosses the edge, which is found below.
+    if (first && within([first[0], first[1]], shape)) return { km: 0, at: [first[0], first[1]] };
+  }
+  return nearestOf(ringsOf(shape), parts);
+}
+
+/** The least way between the sides of two sets of lines, and the place on the second where it ends. */
+function nearestOf(a: Lines, b: Lines): { km: number; at: Point } | null {
+  const start = a[0]?.[0];
+  if (!start) return null;
+  const across = KM_A_DEGREE * Math.cos((start[1] * Math.PI) / 180);
+  const flat = (lines: Lines) =>
+    lines.map((line) =>
+      line.map(([x, y]): Point => [(x - start[0]) * across, (y - start[1]) * KM_A_DEGREE]),
+    );
+  const back = ([x, y]: Point): Point => [start[0] + x / across, start[1] + y / KM_A_DEGREE];
+  const [one, two] = [flat(a), flat(b)];
   let least = Infinity;
+  let place: Point = [0, 0];
   const sides = (rings: Point[][]) =>
     rings.flatMap((ring) => ring.slice(1).map((to, i): [Point, Point] => [ring[i] ?? to, to]));
   const [mine, theirs] = [sides(one), sides(two)];
   const side = ([a1, a2]: [Point, Point], [x, y]: Point) =>
     Math.sign((a2[0] - a1[0]) * (y - a1[1]) - (a2[1] - a1[1]) * (x - a1[0]));
-  const reach = ([[x1, y1], [x2, y2]]: [Point, Point], [x, y]: Point) => {
+  /** The place on a side closest to a point. */
+  const onto = ([[x1, y1], [x2, y2]]: [Point, Point], [x, y]: Point): Point => {
     const [dx, dy] = [x2 - x1, y2 - y1];
     const long = dx * dx + dy * dy;
     const along = long === 0 ? 0 : Math.min(1, Math.max(0, ((x - x1) * dx + (y - y1) * dy) / long));
-    return Math.hypot(x - x1 - along * dx, y - y1 - along * dy);
+    return [x1 + along * dx, y1 + along * dy];
+  };
+  const take = (from: Point, to: Point) => {
+    const km = Math.hypot(from[0] - to[0], from[1] - to[1]);
+    if (km < least) [least, place] = [km, to];
   };
   for (const p of mine)
     for (const q of theirs) {
-      if (side(p, q[0]) * side(p, q[1]) < 0 && side(q, p[0]) * side(q, p[1]) < 0) return 0;
-      least = Math.min(least, reach(p, q[0]), reach(p, q[1]), reach(q, p[0]), reach(q, p[1]));
+      if (side(p, q[0]) * side(p, q[1]) < 0 && side(q, p[0]) * side(q, p[1]) < 0)
+        return { km: 0, at: back(crossing(p, q)) };
+      for (const end of q) take(onto(p, end), end);
+      for (const end of p) take(end, onto(q, end));
     }
-  return Number.isFinite(least) ? least : null;
+  return Number.isFinite(least) ? { km: least, at: back(place) } : null;
+}
+
+/** Where two sides known to cross meet. */
+function crossing(
+  [[x1, y1], [x2, y2]]: [Point, Point],
+  [[x3, y3], [x4, y4]]: [Point, Point],
+): Point {
+  const t =
+    ((x3 - x1) * (y2 - y1) - (y3 - y1) * (x2 - x1)) /
+    ((x2 - x1) * (y4 - y3) - (y2 - y1) * (x4 - x3));
+  return [x3 + t * (x4 - x3), y3 + t * (y4 - y3)];
 }
 
 /** A parcel's rights as the notice writes them, tract by tract where it was kept so. */

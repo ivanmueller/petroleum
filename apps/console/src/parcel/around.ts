@@ -33,19 +33,32 @@ export function boxAround([x, y]: Point): Box {
   return { west: x - across, south: y - up, east: x + across, north: y + up };
 }
 
-export const GATHERS = { oil: 'Oil', bitumen: 'Bitumen', gas: 'Gas' } as const;
+/** The kinds of site, in words. */
+export const SITE_KINDS = {
+  oil: 'Oil battery',
+  bitumen: 'Bitumen battery',
+  gas: 'Gas battery',
+  plant: 'Gas plant',
+} as const;
 
-/** The producing sites within NEAR_KM of a point, the closest first; `whole` when all of it is loaded. */
-export function sitesNear(at: Point, { area, sites }: NearSites) {
+/**
+ * The producing sites within NEAR_KM of a point, the closest first, and in `all` the gas plants with
+ * them; `whole` when all of it is loaded.
+ */
+export function sitesNear(at: Point, { area, sites, plants }: NearSites) {
   const { west, south, east, north } = boxAround(at);
   return {
     whole: area.west <= west && area.south <= south && area.east >= east && area.north >= north,
-    near: sites
-      .map((site) => ({ site, km: kilometres(at, site.at) }))
-      .filter(({ km }) => km <= NEAR_KM)
-      .sort((a, b) => a.km - b.km || a.site.id.localeCompare(b.site.id)),
+    near: closest(at, sites),
+    all: closest(at, [...sites, ...plants]),
   };
 }
+
+const closest = (at: Point, sites: NearSites['sites']) =>
+  sites
+    .map((site) => ({ site, km: kilometres(at, site.at) }))
+    .filter(({ km }) => km <= NEAR_KM)
+    .sort((a, b) => a.km - b.km || a.site.id.localeCompare(b.site.id));
 
 /** "Crude oil" is oil; "Gas", "Shale gas only" and the other gases are gas. */
 function typeOf(fluid: string | null): WellType | null {

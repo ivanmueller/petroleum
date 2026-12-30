@@ -7,11 +7,13 @@ import type { SaleParcel } from '../api/landSales';
 import { albertaDay, count, fullDay, hectares, named, shortDay } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
 import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
-import { GATHERS, latestRate, MIDDLE_OF, PRODUCTS, shortUwi, TYPE_NAMES } from './around';
+import { latestRate, MIDDLE_OF, PRODUCTS, shortUwi, SITE_KINDS, TYPE_NAMES } from './around';
 import type { NearWell, soldNear, WellType } from './around';
 import { monthName } from './months';
 import { SAMPLES_KM, type Holding, type RockMeasure, type Rights, type Spread } from './ground';
 import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
+import { MAP_KM } from './landView';
+import { lineAway, type LinesNear } from './lines';
 import type { SitesState, WellsState } from './useAround';
 import type { DailyLists } from '../api/lists';
 import { STAGES, type WayWell } from './way';
@@ -30,6 +32,7 @@ export type SourceId =
   | 'way'
   | 'around'
   | 'took'
+  | 'lines'
   /** Another parcel's own words in its notice. */
   | `notice:${string}`;
 
@@ -221,32 +224,60 @@ export function priceSource(sold: SoldNear): Source | null {
 export function siteSource(state: SitesState): Source | null {
   const found = state.phase === 'ready' ? state.found : null;
   const nearest = found?.near[0];
-  if (state.phase !== 'ready' || !found || !nearest) return null;
+  if (state.phase !== 'ready' || !found || found.all.length === 0) return null;
   return {
     kind: 'worked',
-    title: 'Nearest producing site',
+    title: 'Plants and batteries nearby',
     steps: [
       {
-        name: `Producing sites within ${String(NEAR_KM)} km`,
+        name: `Batteries within ${String(NEAR_KM)} km`,
+        how: 'Where wells’ production is gathered',
         value: String(found.near.length),
       },
-      { name: 'The nearest of them', value: `${nearest.km.toFixed(1)} km` },
+      ...(nearest ? [{ name: 'The nearest of them', value: `${nearest.km.toFixed(1)} km` }] : []),
+      { name: 'Gas plants', value: String(found.all.length - found.near.length) },
     ],
     rows: {
-      of: found.near.length,
-      head: ['Site', 'Gathers', 'Away'],
-      list: found.near
+      of: found.all.length,
+      head: ['Site', 'What it is', 'Away'],
+      list: found.all
         .slice(0, ROWS)
         .map(({ site, km }) => [
           site.name === null ? '– not given' : companyName(site.name),
-          GATHERS[site.gathers],
+          SITE_KINDS[site.gathers],
           `${km.toFixed(1)} km`,
         ]),
     },
-    how: `A straight line from the parcel’s middle to the site, not the way by road. ${
+    how: `A straight line from the parcel’s middle to the site, not the way by road. Only sites the regulator lists as active, and no test battery. ${
       state.fileDate === null
         ? 'The regulator’s list came undated.'
         : `From the regulator’s list of ${fullDay(state.fileDate)}.`
+    }`,
+  };
+}
+
+export function linesSource(lines: LinesNear): Source {
+  const found = lines.rows.flatMap(({ name, nearest }) => (nearest ? [{ name, ...nearest }] : []));
+  return {
+    kind: 'worked',
+    title: 'The nearest pipelines',
+    steps: lines.rows.map(({ name, inUse }) => ({
+      name: `${name}s in use`,
+      how: `Within ${String(MAP_KM)} km of the parcel’s edge`,
+      value: inUse === 0 && !lines.whole ? '– not known' : String(inUse),
+    })),
+    rows:
+      found.length === 0
+        ? null
+        : {
+            of: found.length,
+            head: ['Nearest', 'Licence', 'Away'],
+            list: found.map(({ name, pipe, km }) => [name, pipe.line, lineAway(km)]),
+          },
+    how: `A straight line from the parcel’s edge to the pipeline’s nearest place. In use is the regulator’s “operating”: a line permitted, shut in or abandoned is left out, and so is one that brings fuel gas to a site. An oil-well line carries what comes out of the wells, not yet separated. Many routes were drawn from maps, so they can be tens of metres out. ${
+      lines.fileDate === null
+        ? 'The regulator’s file came undated.'
+        : `From the regulator’s file of ${fullDay(lines.fileDate)}.`
     }`,
   };
 }

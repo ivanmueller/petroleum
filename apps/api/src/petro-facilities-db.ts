@@ -40,7 +40,7 @@ export interface ProducingSiteDbRow {
   latitude: string;
 }
 
-/** An active battery near a place, with its name and who runs it (F-550-3). */
+/** An active battery or gas plant near a place, with its name and who runs it (F-550-3, F-552-5). */
 export interface NearSiteDbRow extends ProducingSiteDbRow {
   facility_id: string;
   name: string | null;
@@ -54,7 +54,7 @@ export interface FacilitiesDatabase {
   producingSites(
     ctx: PetroleumContext,
   ): Promise<{ load: FacilityLoad | null; rows: ProducingSiteDbRow[] }>;
-  /** Members: the same batteries in a box, named (F-550-3). */
+  /** Members: the same batteries in a box, and its active gas plants, named (F-550-3, F-552-5). */
   producingSitesIn(
     ctx: PetroleumContext,
     box: St37Box,
@@ -130,7 +130,7 @@ export function facilityQueries(sql: postgres.Sql): FacilitiesDatabase {
           select facility_id, name, operator, sub_code,
                  longitude::text as longitude, latitude::text as latitude
           from petro.facilities
-          where status = 'Active' and sub_code between 311 and 366
+          where status = 'Active' and (sub_code between 311 and 366 or sub_code between 401 and 407)
             and longitude between ${west} and ${east} and latitude between ${south} and ${north}
           order by facility_id`;
         return { load, rows };

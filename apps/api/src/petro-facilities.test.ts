@@ -230,14 +230,15 @@ describe('GET /api/v1/petroleum/facilities/producing/near (F-550-3)', () => {
     at: [-116.5, 54.2],
   };
 
-  it('names each battery, who runs it and what it gathers', () => {
-    expect(nearSitesAnswer(LOAD, [site(311), site(342), site(351)])).toEqual({
+  it('names each battery, who runs it and what it gathers, and the gas plants apart', () => {
+    expect(nearSitesAnswer(LOAD, [site(311), site(342), site(351), site(401), site(601)])).toEqual({
       load: { loadedAt: LOAD.loadedAt, fileDate: LOAD.fileDate, area: LOAD.area },
       sites: [
         { ...answered, gathers: 'oil' },
         { ...answered, gathers: 'bitumen' },
         { ...answered, gathers: 'gas' },
       ],
+      plants: [answered],
     });
   });
 

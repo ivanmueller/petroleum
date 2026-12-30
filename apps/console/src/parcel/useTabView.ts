@@ -81,7 +81,8 @@ export function useTabView({
   const data = useMapData(ask, box, {
     land: picture === 'zone' || picture === 'land',
     rock: picture === 'rock',
-    pipes: picture === 'access' && piped,
+    // The page lists the nearest of them whether the map draws them or not (F-552-5).
+    pipes: picture === 'access',
   });
 
   const zones = useMemo(() => {

@@ -3,7 +3,16 @@ import { describe, expect, it } from 'vitest';
 import type { HeldAgreement } from '../api/ground';
 import { madeUpHeld } from '../test/around';
 import { JAN_13, JAN_27, madeUpParcel } from '../test/landSales';
-import { kmBetween, landAround, offeredHere, onScale, runsOut, takesIn, widened } from './holders';
+import {
+  kmBetween,
+  kmToLine,
+  landAround,
+  offeredHere,
+  onScale,
+  runsOut,
+  takesIn,
+  widened,
+} from './holders';
 import { aroundSource, endsText, tookSource } from './sources';
 
 const PNG = 'PETROLEUM AND NATURAL GAS';
@@ -39,6 +48,55 @@ const agreement = (
 const EAST = x + 0.1;
 const around = (agreements: HeldAgreement[], parcel = DEEP, extra = {}) =>
   landAround(parcel, madeUpHeld([x, y], { agreements, ...extra }));
+
+describe('kmToLine', () => {
+  const one = square(0, 60, 0.1, 0.1);
+  it('is from the edge to the line’s nearest place, whichever part or side that is on', () => {
+    // North of it: 0.05° of latitude is 5.56 km, straight above the corner the line passes.
+    const over: [number, number][] = [
+      [-1, 60.15],
+      [1, 60.15],
+    ];
+    const far: [number, number][] = [
+      [3, 60],
+      [3, 61],
+    ];
+    const near = kmToLine(one, [far, over]);
+    expect(near?.km).toBeCloseTo(5.56, 2);
+    expect(near?.at[1]).toBeCloseTo(60.15, 6);
+    expect(near?.at[0]).toBeGreaterThanOrEqual(-0.001);
+    expect(near?.at[0]).toBeLessThanOrEqual(0.101);
+    expect(kmToLine(one, [])).toBeNull();
+    expect(kmToLine([], [over])).toBeNull();
+  });
+  it('is 0 for one that crosses, or lies whole inside; a line bent around the parcel is not inside it', () => {
+    const through = kmToLine(one, [
+      [
+        [-1, 60.05],
+        [1, 60.05],
+      ],
+    ]);
+    expect(through?.km).toBe(0);
+    expect(through?.at[1]).toBeCloseTo(60.05, 6);
+    expect(
+      kmToLine(one, [
+        [
+          [0.02, 60.02],
+          [0.03, 60.02],
+        ],
+      ])?.km,
+    ).toBe(0);
+    const bent = kmToLine(one, [
+      [
+        [-0.1, 59.9],
+        [0.2, 59.9],
+        [0.2, 60.2],
+        [-0.1, 60.2],
+      ],
+    ]);
+    expect(bent?.km).toBeGreaterThan(5);
+  });
+});
 
 describe('kmBetween', () => {
   it('is from edge to edge, whichever way round, and 0 where they overlap or cross', () => {

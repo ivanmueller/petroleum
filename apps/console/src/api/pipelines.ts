@@ -4,17 +4,38 @@
 // nothing can be tied into them.
 
 import type { PipelineSquareAnswer, PipelineTuple } from '../pipelines/answer';
-import { kindOf, statusClassOf, type PipelineKind } from '../pipelines/kinds';
+import {
+  kindOf,
+  statusClassOf,
+  type PipelineKind,
+  type PipelineStatusClass,
+} from '../pipelines/kinds';
 import { lineInBox, mergeSquares } from '../pipelines/lines';
 import type { Box } from '../wells/answer';
 
 export type Carried = 'gas' | 'oil' | 'water' | 'other';
+export interface NearPipe {
+  id: number;
+  carries: Carried;
+  kind: PipelineKind;
+  /** What it carries, in the file's own word. */
+  substance: string | null;
+  status: PipelineStatusClass;
+  /** Its outside diameter in millimetres, and who holds its licence; null when not given. */
+  mm: number | null;
+  licensee: string | null;
+  /** Its licence and line ("X1234-1"). */
+  line: string;
+  parts: [number, number][][];
+}
 export interface NearPipes {
   /** The file's own date, or null when it came undated. */
   fileDate: string | null;
   /** Some lines were left out: the square holds more than one answer gives. */
   truncated: boolean;
-  lines: { id: number; carries: Carried; parts: [number, number][][] }[];
+  /** The rectangle loaded: outside it nothing is known. */
+  area: Box;
+  lines: NearPipe[];
 }
 
 const CARRIED: Record<PipelineKind, Carried> = {
@@ -34,6 +55,8 @@ const isText = (v: unknown): v is string | null => v === null || typeof v === 's
 const isWhole = (v: unknown): v is number => Number.isSafeInteger(v);
 const isWholes = (v: unknown): v is number[] => Array.isArray(v) && v.every(isWhole);
 const isTexts = (v: unknown): v is (string | null)[] => Array.isArray(v) && v.every(isText);
+const isCompany = (v: unknown): v is { code: string | null; name: string | null } =>
+  isRecord(v) && isText(v.code) && isText(v.name);
 const isLine = (v: unknown): v is PipelineTuple =>
   Array.isArray(v) &&
   v.length === 8 &&
@@ -48,9 +71,10 @@ const isLine = (v: unknown): v is PipelineTuple =>
 
 export function parseSquare(body: unknown): PipelineSquareAnswer | null {
   if (!isRecord(body) || typeof body.truncated !== 'boolean') return null;
-  const { load, statuses, substances, lines } = body;
+  const { load, statuses, substances, companies, lines } = body;
   if (!isTexts(statuses) || !isTexts(substances)) return null;
   if (!Array.isArray(lines) || !lines.every(isLine)) return null;
+  if (!Array.isArray(companies) || !companies.every(isCompany)) return null;
   const all = { level: 'all', truncated: body.truncated, statuses, substances } as const;
   if (load === null) return { ...all, load, companies: [], lines };
   if (!isRecord(load) || typeof load.loadedAt !== 'string' || !isWhole(load.segments)) return null;
@@ -63,8 +87,7 @@ export function parseSquare(body: unknown): PipelineSquareAnswer | null {
   return {
     ...all,
     load: { loadedAt, fileDate, segments, area: { west, south, east, north } as Box },
-    // Who runs a line is not read here.
-    companies: [],
+    companies,
     lines,
   };
 }
@@ -80,10 +103,18 @@ export function nearPipes(
     return {
       fileDate: load.fileDate,
       truncated,
+      area: load.area,
       lines: lines
         .filter((l) => !['Abandoned', 'Removed'].includes(statusClassOf(l.status)))
         .filter((l) => lineInBox(l, box))
-        .map(({ id, substance, parts }) => ({ id, parts, carries: CARRIED[kindOf(substance)] })),
+        .map(({ id, line, substance, status, diameterMm, licensee, parts }) => ({
+          ...{ id, line, substance, parts },
+          kind: kindOf(substance),
+          carries: CARRIED[kindOf(substance)],
+          status: statusClassOf(status),
+          mm: diameterMm,
+          licensee: licensee?.name ?? null,
+        })),
     };
   } catch {
     return null;
