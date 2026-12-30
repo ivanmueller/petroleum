@@ -15,13 +15,15 @@ import { ParcelMap, viewOf } from './ParcelMap';
 import { showSite, showSold, showWell, type Shown } from './shown';
 
 const fit = vi.fn();
+const zoomIn = vi.fn();
+const zoomOut = vi.fn();
 const host = new FakeHost();
 vi.mock('../map/BaseMap', async (original) => ({
   ...(await original<typeof import('../map/BaseMap')>()),
   BaseMap: ({ onReady }: { onReady: (m: MapHandle) => void }) => {
     useEffect(() => {
       const noop = () => undefined;
-      onReady({ zoomIn: noop, zoomOut: noop, zoomTo: noop, fit, layers: host });
+      onReady({ zoomIn, zoomOut, zoomTo: noop, fit, layers: host });
     }, [onReady]);
     return null;
   },
@@ -33,8 +35,8 @@ it('shows the parcel alone, then with the one thing picked, in a new style too',
   const [site] = madeUpNearSites().sites;
   if (!well || !site) throw new Error('nothing to pick');
   const onClear = vi.fn();
-  const map = (shown: Shown | null) => (
-    <ParcelMap token="pk.made-up" parcel={parcel} shown={shown} onClear={onClear} />
+  const map = (shown: Shown | null, wide = false) => (
+    <ParcelMap token="pk.made-up" parcel={parcel} shown={shown} wide={wide} onClear={onClear} />
   );
   const width = () => {
     const [box] = fit.mock.lastCall as [{ west: number; east: number }];
@@ -44,7 +46,16 @@ it('shows the parcel alone, then with the one thing picked, in a new style too',
 
   const { rerender } = render(map(null));
   expect(drawn()).toEqual([1, 0, 0]);
-  expect(screen.queryByRole('button')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  expect([zoomIn.mock.calls.length, zoomOut.mock.calls.length]).toEqual([1, 0]);
+  await userEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+  expect(zoomOut).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: 'Show the parcel only' })).toBeNull();
+  // Its box has changed: it fits it again.
+  const before = fit.mock.calls.length;
+  rerender(map(null, true));
+  expect(fit.mock.calls.length).toBe(before + 1);
+  rerender(map(null));
   const alone = width();
 
   const [x, y] = well.at;

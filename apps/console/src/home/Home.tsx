@@ -27,6 +27,7 @@ import {
   type Sale,
   type View,
 } from './model';
+import { moving } from './moving';
 import {
   changesNear,
   daysBefore,
@@ -141,7 +142,7 @@ export function Home({
     if (page) page.scrollTop = onPage === null ? homeScroll.current : 0;
   }, [onPage]);
 
-  /** The browser grows it from its place, or puts it back; at once where motion is unwanted. */
+  /** The browser grows it from its place, or puts it back. */
   const fill = useCallback(
     (next: Whole | null) => {
       const change = () => {
@@ -155,12 +156,7 @@ export function Home({
       };
       // Only what moves is moved by the browser: a part that leaves would lie over it until it is done.
       if (main.current) main.current.dataset.growing = next ?? whole ?? '';
-      if (
-        'startViewTransition' in document &&
-        !matchMedia('(prefers-reduced-motion: reduce)').matches
-      )
-        document.startViewTransition(change);
-      else change();
+      moving(change);
     },
     [whole],
   );
@@ -620,6 +616,7 @@ export function Home({
               near={near}
               ask={askAround}
               today={today}
+              inFront={shown}
               token={mapboxToken}
               saved={myList.has(opened)}
               onSave={() => {

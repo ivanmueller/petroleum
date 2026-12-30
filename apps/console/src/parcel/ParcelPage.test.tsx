@@ -401,6 +401,33 @@ describe('a parcel’s own page (F-550)', () => {
     expect(row).toHaveFocus();
   });
 
+  it('lays the map across the page and puts it back, the same map all along (F-553)', async () => {
+    const user = await open('5');
+    const map = document.querySelector('.parcel-map');
+    const wide = () => screen.getByRole('article').classList.contains('parcel-wide');
+    await user.click(screen.getByRole('button', { name: 'Make the map larger' }));
+    expect(wide()).toBe(true);
+    // Its one name is over the map, and every part is still there to choose.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Parcel X0005');
+    expect(screen.getByRole('button', { name: 'Make the map smaller' })).toHaveFocus();
+    await toTab(user, 'Land');
+    expect(box('Details').getByText('Sale')).toBeVisible();
+    // Escape shuts a source first, then the map goes back.
+    await user.click(screen.getByRole('button', { name: 'Notice: Details' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Where this comes from' })).toBeNull();
+    });
+    expect(wide()).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(wide()).toBe(false);
+    expect(screen.getByRole('button', { name: 'Make the map larger' })).toHaveFocus();
+    expect(document.querySelector('.parcel-map')).toBe(map);
+    await user.click(screen.getByRole('button', { name: 'Make the map larger' }));
+    await user.click(screen.getByRole('button', { name: 'Make the map smaller' }));
+    expect(wide()).toBe(false);
+  });
+
   it('keeps a source in sight while it slides out, and lets it come back halfway', async () => {
     const user = await open('5');
     let end: () => void = () => undefined;

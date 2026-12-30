@@ -171,7 +171,10 @@ export function SourceView({ source, onClose }: { source: Source; onClose: () =>
       className="source"
       aria-label="Where this comes from"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
+        if (e.key !== 'Escape') return;
+        // Said to be dealt with: the page's own Escape makes the map smaller.
+        e.preventDefault();
+        onClose();
       }}
     >
       <div className="source-head">
