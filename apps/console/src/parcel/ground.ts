@@ -286,6 +286,14 @@ export interface RockMeasure {
   all: { low: number; quarter: number; threeQuarters: number; high: number; samples: number };
 }
 
+/** Where the middle sample nearby stands among all of the play's. */
+export const standing = ({ here, all }: RockMeasure) =>
+  here.middle < all.quarter
+    ? 'In the lowest quarter'
+    : here.middle > all.threeQuarters
+      ? 'In the highest quarter'
+      : 'In the middle half';
+
 const at = (sorted: readonly number[], share: number) => {
   const place = (sorted.length - 1) * share;
   const [low, high] = [sorted[Math.floor(place)] ?? 0, sorted[Math.ceil(place)] ?? 0];

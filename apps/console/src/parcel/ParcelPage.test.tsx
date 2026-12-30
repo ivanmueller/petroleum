@@ -607,7 +607,7 @@ describe('a parcel’s own page (F-550)', () => {
     const user = await open('5', undefined, 'Rights and geology');
     const zones = 'Zones, from the top down';
     await waitFor(() => {
-      expect(rows(zones)[1]).toBe('Cardium– not settled1,400 m300 mPlaceholder Petroleum–');
+      expect(rows(zones)[1]).toBe('Cardium– not settled1,400300Placeholder Petroleum–');
     });
     expect(box(zones).getByText(/could not be set against the zones here/)).toBeVisible();
     // The list says how many it leaves out, and shows them all.
@@ -616,15 +616,18 @@ describe('a parcel’s own page (F-550)', () => {
     expect(rows(zones)).toHaveLength(10);
     expect(few).toBeLessThan(10);
     await waitFor(() => {
-      expect(rows('Rock')).toEqual(['Organic carbon2.8%1.0 to 4.5', 'Maturity1.0% Ro0.9 to 1.2']);
+      expect(rows('Rock')).toEqual([
+        'Organic carbon2.8%In the middle half',
+        'Maturity1.0% RoIn the lowest quarter',
+      ]);
     });
-    await user.click(screen.getByRole('button', { name: 'Our reading: Offered' }));
+    await user.click(screen.getByRole('button', { name: 'What is offered: Offered' }));
     expect(box('Where this comes from').getByText('No zone read')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: /^Survey model, \d+ points: / }));
+    await user.click(screen.getByRole('button', { name: /^Depths, from \d+ points: / }));
     expect(box('Where this comes from').getByText(/not measured on this land/)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Worked out: Held by' }));
+    await user.click(screen.getByRole('button', { name: 'Who holds it: Held by' }));
     expect(box('Where this comes from').getByText('M0000002')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Worked out: Rock' }));
+    await user.click(screen.getByRole('button', { name: 'How: Rock' }));
     expect(box('Where this comes from').getByText(/8 samples from 4 places/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
     expect(document.querySelector('.home-dates')).toHaveTextContent(

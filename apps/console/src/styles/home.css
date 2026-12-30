@@ -2164,65 +2164,78 @@
   color: var(--text-quiet);
 }
 
-/* Rights and geology (F-552-2): rows of 40 beside a column of rock, whose colour is the offer (Novi). */
+/* Rights and geology (F-552-2, F-557-2): rows of 36 (Stripe), a green edge on the zones offered. */
 .parcel-zones table,
 .parcel-held table,
 .parcel-rock table {
   table-layout: fixed;
 }
+/* Rows of 32, whose words take a second line rather than being cut (F-557-2). */
+.parcel :is(.parcel-held, .parcel-rock) tbody :is(td, th) {
+  height: 32px;
+  vertical-align: middle;
+  white-space: normal;
+}
 .parcel-zones tbody tr > * {
-  height: 31px;
+  height: 27px;
   box-sizing: content-box;
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: middle;
 }
-.parcel-zones [data-column='rock'] {
-  width: 24px;
+.parcel-zones :is(tbody th, thead [data-column='zone']) {
+  padding-left: 16px;
 }
-.parcel-zones tbody .zone-rock {
-  border: 1px solid var(--line-strong);
-  border-top: 0;
-  background: var(--tint);
+.parcel-zones tbody th {
+  position: relative;
 }
-.parcel-zones tbody .zone-rock[data-offered='all'] {
-  border-color: var(--text-quiet);
-  background: var(--text-quiet);
+/* The edge runs over the line between two rows; it stops halfway down a zone offered in part. */
+.parcel-zones :is([data-offered='all'], [data-offered='part']) th::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--positive);
 }
-.parcel-zones tbody .zone-rock[data-offered='part'] {
-  background: linear-gradient(135deg, var(--text-quiet) 50%, var(--tint) 50%);
+.parcel-zones [data-offered='part'] th::before {
+  bottom: 50%;
 }
 .parcel .parcel-zones tr[data-offered='none'] th button {
   color: var(--text-quiet);
   font-weight: 400;
 }
-.parcel-zones tbody .zone-rock[data-offered='unknown'] {
-  background: var(--panel);
+.parcel .parcel-zones :is([data-offered='all'], [data-offered='part']) :is(th button, .zone-held),
+.parcel-rock :is(tbody th, .home-strong) {
+  color: var(--text-strong);
 }
-.parcel-zones [data-column='offered'] {
-  width: 70px;
+.parcel-zones [data-column='zone'] {
+  width: 148px;
 }
-.parcel-zones [data-column='depth'] {
-  width: 84px;
-}
-.parcel-rock [data-column='here'] {
-  width: 96px;
-}
+.parcel-zones [data-column='offered'],
 .parcel-zones [data-column='thick'] {
   width: 72px;
 }
-.parcel-zones [data-column='zone'] {
-  width: 152px;
+.parcel-zones [data-column='depth'] {
+  width: 64px;
 }
 .parcel-zones [data-column='wells'] {
-  width: 46px;
+  width: 52px;
+}
+.parcel-rock [data-column='here'] {
+  width: 104px;
+}
+.parcel-rock [data-column='against'] {
+  width: 32%;
+}
+.parcel-rock [data-column='stands'] {
+  width: 152px;
 }
 /* Never cut off: a part of the land said to be held must not read as all of it. */
 .parcel-zones .zone-held {
   white-space: normal;
 }
-.parcel-zones .parcel-known {
-  color: var(--text);
+.parcel-zones .zone-held .parcel-known {
+  color: inherit;
 }
 /* Offered or not (the owner, 2026-12-30): a check on green, a cross on red; the shape says it too.
    The cross is pale (F-556): what is offered stands out. */
@@ -2261,6 +2274,9 @@
 .parcel-sources .source-mark {
   margin-left: 0;
 }
+.parcel-sources > span:first-child > .source-mark {
+  margin-left: -8px;
+}
 .parcel-held [data-column='depths'] {
   width: 36%;
 }
@@ -2270,11 +2286,24 @@
 .parcel-held [data-column='ends'] {
   width: 112px;
 }
-.parcel-rock [data-column='spread'] {
-  width: 128px;
+/* The notice's own words, plain: they prove what stands above (F-557-2). */
+.home .notice-words {
+  display: grid;
+  gap: 8px;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--line);
 }
-.parcel-rock [data-column='against'] {
-  width: 38%;
+.notice-words > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px;
+}
+.notice-words dt {
+  color: var(--text-quiet);
+}
+.notice-words dd {
+  display: grid;
+  gap: 8px;
 }
 /* Where one figure stands among many: a line from the least to the most, its middle half, and a dot. */
 .range {
@@ -2474,10 +2503,6 @@
     .parcel-table:not(.parcel-around) thead [data-column='away'] {
       width: 60px;
     }
-    .parcel-zones thead [data-column='held'] {
-      height: auto;
-      white-space: normal;
-    }
     .parcel-way thead [data-column='licence'] {
       width: 72px;
     }
@@ -2563,6 +2588,13 @@
   }
   .data-table table {
     min-width: 860px;
+  }
+  /* Rights and geology fits: nothing of it is off the side (F-557-2). */
+  .parcel-zones table {
+    min-width: 540px;
+  }
+  .parcel-rock table {
+    min-width: 0;
   }
 }
 
@@ -2730,10 +2762,15 @@
     overflow-x: auto;
   }
   .parcel-table table,
-  .parcel-zones table,
-  .parcel-held table,
-  .parcel-rock table {
+  .parcel-held table {
     min-width: 600px;
+  }
+  .parcel-zones table {
+    min-width: 540px;
+  }
+  /* The words say where a figure stands: a phone has no room for the picture of it. */
+  .parcel-rock [data-column='against'] {
+    display: none;
   }
   .data-table thead th[data-column] {
     width: auto;

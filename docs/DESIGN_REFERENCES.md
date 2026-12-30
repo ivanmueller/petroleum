@@ -89,6 +89,8 @@ The look of a screen is its anchor picture's (the owner, 2026-12-04, F-419-3). T
 
 **Its type and its Overview** (the owner, 2026-12-30, F-557; the boards `docs/design/console/parcel-overview-1798664654-05ce.dc.html`, `-findings-` and `-type-`; Stripe's customer record and home page). Figures stand close together, and are of equal width only where they line up in a column. The parcel's name, a section's name and the two figures of the Overview use Inter's own cut for large text. Near-black is for what leads: the name, the sections' names, an answer; 600 is for those names and the one leading figure, 500 for answers, tabs and links. The menu and the top bar are smoothed the same way. The Overview says what it could be worth, what could stop a bid, what you would get, and last what is not known; each line is an answer over a quiet line that explains it.
 
+**Its Rights and geology** (the owner, 2026-12-30, F-557-2; the board `docs/design/console/parcel-rights-1798667527-f40b.dc.html`; Stripe's customer record, Novi's legend table). A row that is what the person came for is near-black with a green edge; a row that is not is grey throughout. Rows of a table are of one height, 36 there, and a unit is said once, in the heading. A small chart has its reading in words beside it. The proof, the notice's own words, comes last and is plain: no highlighter outside the panel that shows the source.
+
 **What comes first on a screen** (F-541; Nielsen Norman Group on visual hierarchy, on the F-shaped reading of pages, and on dashboards):
 
 - At most three sizes of text (a parcel's page, above, has two more); rank is told by place, size and weight, in that order, before colour.

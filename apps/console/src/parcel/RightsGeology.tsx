@@ -1,10 +1,11 @@
+// Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
 // Follows: docs/design/references/novi/land-grid-with-well-sticks-and-legend-table.jpg
 // Follows: docs/design/references/tradingview/screener-table-small-chart-card-and-filter-list.jpg
 //
-// Page 2 of a parcel's page (F-552-2; the board "2. Rights and geology"): the zones under it from the
-// top down, after Novi's legend table, a column of rock beside the rows whose colour says what is
-// offered; the notice's own words; and the rock's samples, each row with its small chart, after
-// TradingView's. Porosity, pressure and what reports say are on the board and not here: no record
+// Page 2 of a parcel's page (F-552-2; as redrawn for F-557-2, the board "2. Rights and geology"): the
+// zones under it from the top down, after Novi's legend table and Stripe's rows, a green edge on those
+// offered and the rest quiet; the rock's samples, each with its small chart and where it stands in
+// words, after TradingView's; and last the notice's own words, their proof. Porosity, pressure and what reports say are on the board and not here: no record
 // loaded holds them.
 
 import { useState } from 'react';
@@ -12,10 +13,13 @@ import { useState } from 'react';
 import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
+import { count } from '../home/model';
 import { zoneText } from '../home/names';
+import { NEAR_KM } from '../home/nearby';
 import { Head, Waiting } from '../home/sections';
 import {
   SAMPLES_KM,
+  standing,
   tellingRows,
   type Column,
   type Holding,
@@ -26,11 +30,10 @@ import {
 import {
   agreementRights,
   endsText,
-  metres,
   REACH,
-  rockRange,
   rockText,
   shareText,
+  wholeMetres,
   type SourceId,
 } from './sources';
 import { SourceMark } from './SourceView';
@@ -42,7 +45,7 @@ export const NOT_MODELLED = 'the survey’s model of the ground is not loaded fo
 
 export function Offered({ row }: { row: ZoneRow }) {
   if (row.offered === null) return <>– not settled</>;
-  if (row.offered === 'part') return <span className="tag">{REACH.part}</span>;
+  if (row.offered === 'part') return <span className="tag tag-review">{REACH.part}</span>;
   const yes = row.offered === 'all';
   return (
     <span
@@ -113,7 +116,6 @@ function Zones({
         <table>
           <thead>
             <tr>
-              <td data-column="rock" />
               <th scope="col" data-column="zone">
                 Zone
               </th>
@@ -121,13 +123,13 @@ function Zones({
                 Offered
               </th>
               <th scope="col" className="number" data-column="depth">
-                Depth to top
+                Top (m)
               </th>
               <th scope="col" className="number" data-column="thick">
-                Thickness
+                Thick (m)
               </th>
               <th scope="col" data-column="held">
-                Held now by
+                Held by
               </th>
               <th
                 scope="col"
@@ -149,7 +151,6 @@ function Zones({
                   onZone(row.zone);
                 }}
               >
-                <td className="zone-rock" data-offered={row.offered ?? 'unknown'} />
                 <th scope="row">
                   {/* Its press goes up to the row. */}
                   <button type="button" title={row.name} aria-pressed={row.zone === zone}>
@@ -159,8 +160,8 @@ function Zones({
                 <td>
                   <Offered row={row} />
                 </td>
-                <td className="number">{metres(row.depth.middle)}</td>
-                <td className="number">{metres(row.thickness.middle)}</td>
+                <td className="number">{wholeMetres(row.depth.middle)}</td>
+                <td className="number">{wholeMetres(row.thickness.middle)}</td>
                 <td className="zone-held">
                   <HeldBy holders={row.holders} />
                 </td>
@@ -173,23 +174,24 @@ function Zones({
         </table>
       </div>
       <p className="parcel-sources">
+        Press a zone to see on the map who holds it nearby. Wells: producing, within {NEAR_KM} km.
+      </p>
+      <p className="parcel-sources">
         <span>
-          Offered:{' '}
           <SourceMark
             id="offered"
             kind="worked"
-            name="Our reading"
+            name="What is offered"
             open={open}
             onOpen={onSource}
             about="Offered"
           />
         </span>
         <span>
-          Depth and thickness:{' '}
           <SourceMark
             id="depth"
             kind="worked"
-            name={`Survey model, ${onParcel ? String(points) : 'nearest'} point${onParcel && points !== 1 ? 's' : ''}`}
+            name={`Depths, from ${onParcel ? count(points, 'point') : 'the nearest point'}`}
             open={open}
             onOpen={onSource}
             about="Depth and thickness"
@@ -197,8 +199,14 @@ function Zones({
         </span>
         {rights.holdings && (
           <span>
-            Held by:{' '}
-            <SourceMark id="held" kind="worked" open={open} onOpen={onSource} about="Held by" />
+            <SourceMark
+              id="held"
+              kind="worked"
+              name="Who holds it"
+              open={open}
+              onOpen={onSource}
+              about="Held by"
+            />
           </span>
         )}
       </p>
@@ -228,7 +236,7 @@ function Held({
       ) : holdings.length === 0 ? (
         <p className="home-empty">No agreement in force lies over this parcel.</p>
       ) : (
-        <div className="data-table parcel-glance parcel-held">
+        <div className="data-table parcel-held">
           <table>
             <thead>
               <tr>
@@ -291,14 +299,16 @@ function Rock({
   return (
     <section aria-label="Rock">
       <div className="home-head">
-        <h2>
-          {title}{' '}
-          {measures.length > 0 && (
-            <span className="parcel-note">dot: nearby; bar: middle half of all</span>
-          )}
-        </h2>
+        <h2>{title}</h2>
         {measures.length > 0 && (
-          <SourceMark id="rock" kind="worked" open={open} onOpen={onSource} about="Rock" />
+          <SourceMark
+            id="rock"
+            kind="worked"
+            name="How"
+            open={open}
+            onOpen={onSource}
+            about="Rock"
+          />
         )}
       </div>
       {state.phase !== 'ready' ? (
@@ -309,7 +319,7 @@ function Rock({
         </p>
       ) : (
         <>
-          <div className="data-table parcel-glance parcel-rock">
+          <div className="data-table parcel-rock">
             <table>
               <thead>
                 <tr>
@@ -317,11 +327,11 @@ function Rock({
                   <th scope="col" className="number" data-column="here">
                     Nearby
                   </th>
-                  <th scope="col" className="number" data-column="spread">
-                    Lowest to highest
-                  </th>
                   <th scope="col" data-column="against">
-                    Against all samples
+                    Among all samples
+                  </th>
+                  <th scope="col" data-column="stands">
+                    <span className="home-hidden">Where it stands</span>
                   </th>
                 </tr>
               </thead>
@@ -332,17 +342,18 @@ function Rock({
                     <td className="number">
                       <span className="home-strong">{rockText(m.here.middle, m.unit)}</span>
                     </td>
-                    <td className="number">{rockRange(m.here.low, m.here.high)}</td>
-                    <td>
+                    <td data-column="against">
                       <Range measure={m} />
                     </td>
+                    <td>{standing(m)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="parcel-sources">
-            Samples within {SAMPLES_KM} km. None was taken on this land.
+            Dot: the middle sample within {SAMPLES_KM} km, none on this land. Bar: the middle half
+            of all.
           </p>
         </>
       )}
@@ -414,35 +425,6 @@ export function RightsGeology({
             ))}
         </>
       )}
-      <section aria-label="As the notice writes it">
-        <Head title="As the notice writes it">
-          <SourceMark
-            id="notice"
-            kind="notice"
-            open={open}
-            onOpen={onSource}
-            about="As the notice writes it"
-          />
-        </Head>
-        <dl className="source-page">
-          <div>
-            <dt>Land</dt>
-            <dd>{parcel.land}</dd>
-          </div>
-          <div>
-            <dt>Rights</dt>
-            <dd>
-              {words.length === 0
-                ? '– none given'
-                : words.map((text, i) => (
-                    <p key={`${String(i)}:${text}`}>
-                      <mark>{text}</mark>
-                    </p>
-                  ))}
-            </dd>
-          </div>
-        </dl>
-      </section>
       {/* The samples are the Duvernay's: said only where the model has it, or has nothing to say. */}
       {(column === null || column.zones.some((z) => z.zone === ROCK_ZONE)) && (
         <Rock
@@ -453,6 +435,31 @@ export function RightsGeology({
           onRetry={onRetry}
         />
       )}
+      <section aria-label="As the notice writes it">
+        <Head title="As the notice writes it">
+          <SourceMark
+            id="notice"
+            kind="notice"
+            open={open}
+            onOpen={onSource}
+            about="As the notice writes it"
+          />
+        </Head>
+        <dl className="notice-words">
+          <div>
+            <dt>Land</dt>
+            <dd>{parcel.land}</dd>
+          </div>
+          <div>
+            <dt>Rights</dt>
+            <dd>
+              {words.length === 0
+                ? '– none given'
+                : words.map((text, i) => <p key={`${String(i)}:${text}`}>{text}</p>)}
+            </dd>
+          </div>
+        </dl>
+      </section>
     </>
   );
 }
