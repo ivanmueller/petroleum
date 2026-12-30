@@ -391,7 +391,9 @@ export function missingOf({ answer, failed }: ReadyWells): string | null {
   return missing.length === 0 ? null : missing.join('; ');
 }
 
-export const metres = (n: number) => `${Math.round(n).toLocaleString('en-CA')} m`;
+/** Whole metres without their unit, for a column whose heading says it. */
+export const wholeMetres = (n: number) => Math.round(n).toLocaleString('en-CA');
+export const metres = (n: number) => `${wholeMetres(n)} m`;
 /** "1,410 to 1,432 m", or one figure where the two are the same. */
 export const spreadText = ({ low, high }: Spread) =>
   Math.round(low) === Math.round(high)

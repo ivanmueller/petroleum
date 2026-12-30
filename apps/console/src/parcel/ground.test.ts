@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { madeUpHeld, madeUpLayers, madeUpSamples, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
 import { wellsNear } from './around';
-import { columnOf, holdingsOf, rightsOver, rockOf, shareOver, tellingRows } from './ground';
+import {
+  columnOf,
+  holdingsOf,
+  rightsOver,
+  rockOf,
+  shareOver,
+  standing,
+  tellingRows,
+} from './ground';
 import { endsText, shareText } from './sources';
 
 const PNG = 'PETROLEUM AND NATURAL GAS';
@@ -164,6 +172,19 @@ describe('rockOf', () => {
       all: { low: 1, high: 4.5, samples: 16 },
     });
     expect(maturity?.samples).toBe(7);
+  });
+
+  it('says where the nearby one stands: on a quarter mark is still the middle half', () => {
+    const [carbon] = rockOf(DEEP, madeUpSamples(corner));
+    if (!carbon) throw new Error('no measure');
+    const all = { ...carbon.all, quarter: 2, threeQuarters: 3 };
+    const at = (middle: number) => standing({ ...carbon, all, here: { ...carbon.here, middle } });
+    expect([1.9, 2, 3, 3.1].map(at)).toEqual([
+      'In the lowest quarter',
+      'In the middle half',
+      'In the middle half',
+      'In the highest quarter',
+    ]);
   });
 
   it('says nothing of fewer than three', () => {
