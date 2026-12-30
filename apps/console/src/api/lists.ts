@@ -2,7 +2,14 @@
 // activity.ts, for as long back as the Worker offers, with each list's own newest day, the days a
 // drilling list is held for, and what a licensed well is for. Refused whole when out of shape.
 
-import { licenceOf, parseLicences, parseRigs, type Licence, type Rig } from './activity';
+import {
+  licenceOf,
+  parseLicences,
+  parseRigs,
+  parseUnplacedRigs,
+  type Licence,
+  type Rig,
+} from './activity';
 
 /** The longest the Worker offers. */
 export const LIST_DAYS = 90;
@@ -10,7 +17,8 @@ export const LIST_DAYS = 90;
 export interface DailyLists {
   /** `type` is what the well is for, as published: PRODUCTION, DISPOSAL, OBSERVATION. */
   licences: (Licence & { type: string })[];
-  rigs: Rig[];
+  /** `at` is null where the list's own row could not be placed: its licence may be. */
+  rigs: (Omit<Rig, 'at'> & { at: Rig['at'] | null })[];
   /** The first and the last day new licences are held for, and the last of the drilling lists. */
   licencesFrom: string | null;
   licencesTo: string | null;
@@ -27,12 +35,13 @@ const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2
 export function parseLists(licences: unknown, rigs: unknown): DailyLists | null {
   const st1 = parseLicences(licences, ['wellType']);
   const st49 = parseRigs(rigs);
-  if (!st1 || !st49) return null;
+  const unplaced = parseUnplacedRigs(rigs);
+  if (!st1 || !st49 || !unplaced) return null;
   const days: unknown = (rigs as { listDates?: unknown }).listDates;
   if (!Array.isArray(days) || !days.every(isDay)) return null;
   return {
     licences: st1.rows.map((row) => ({ ...licenceOf(row), type: row.text('wellType') })),
-    rigs: st49.rigs,
+    rigs: [...st49.rigs, ...unplaced.map((rig) => ({ ...rig, at: null }))],
     licencesFrom: st1.rows.reduce<string | null>(
       (first, { day }) => (first !== null && first < day ? first : day),
       null,
