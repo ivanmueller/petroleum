@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+
+import type { HeldAgreement } from '../api/ground';
+import { madeUpHeld } from '../test/around';
+import { JAN_13, JAN_27, madeUpParcel } from '../test/landSales';
+import { kmBetween, landAround, offeredHere, onScale, runsOut, takesIn, widened } from './land';
+import { aroundSource, endsText, tookSource } from './sources';
+
+const PNG = 'PETROLEUM AND NATURAL GAS';
+const DEEP = madeUpParcel(5, JAN_13, null, null, {
+  zone: `${PNG} BELOW THE BASE OF THE CARDIUM FM(D3) TO BASEMENT`,
+});
+const [x, y] = DEEP.shape[0]?.[0]?.[0] ?? [0, 0];
+const square = (west: number, south: number, w = 0.02, h = 0.02): HeldAgreement['shape'] => [
+  [
+    [
+      [west, south],
+      [west + w, south],
+      [west + w, south + h],
+      [west, south + h],
+      [west, south],
+    ],
+  ],
+];
+const agreement = (
+  id: string,
+  west: number,
+  extra: Partial<HeldAgreement> = {},
+): HeldAgreement => ({
+  id,
+  number: id,
+  holder: 'SAMPLE ENERGY LTD.',
+  zone: `${PNG} FROM SURFACE TO BASEMENT`,
+  ends: 'INDEFINITE',
+  shape: square(west, y),
+  ...extra,
+});
+/** The parcel's east edge. */
+const EAST = x + 0.1;
+const around = (agreements: HeldAgreement[], parcel = DEEP, extra = {}) =>
+  landAround(parcel, madeUpHeld([x, y], { agreements, ...extra }));
+
+describe('kmBetween', () => {
+  it('is from edge to edge, whichever way round, and 0 where they overlap or cross', () => {
+    const [one, two] = [square(0, 60, 1, 1), square(1.1, 60, 1, 1)];
+    // A tenth of a degree of longitude at 60 degrees north; the north edge is a little nearer.
+    expect(kmBetween(one, two)).toBeCloseTo(5.56, 1);
+    expect(kmBetween(two, one)).toBeCloseTo(kmBetween(one, two) ?? 0, 5);
+    expect(kmBetween(one, square(0.4, 60.4, 0.1, 0.1))).toBe(0);
+    expect(kmBetween(square(0.4, 60.4, 0.1, 0.1), one)).toBe(0);
+    // A cross: neither has a corner in the other.
+    expect(kmBetween(square(0, 60.4, 1, 0.1), square(0.4, 60, 0.1, 1))).toBe(0);
+    expect(kmBetween(one, [])).toBeNull();
+  });
+});
+
+describe('takesIn', () => {
+  const rights = (words: string) => onScale([`${PNG} ${words}`]);
+  const offered = rights('BELOW THE BASE OF THE CARDIUM FM TO THE BASE OF THE VIKING FM');
+  it.each([
+    ['FROM SURFACE TO BASEMENT', 'all'],
+    ['BELOW THE TOP OF THE VIKING FM TO BASEMENT', 'part'],
+    ['FROM SURFACE TO THE BASE OF THE CARDIUM FM', 'none'],
+    ['BELOW THE BASE OF THE VIKING FM TO BASEMENT', 'none'],
+    ['IN THE MADE-UP FM', null],
+  ])('%s: %s', (words, much) => {
+    expect(takesIn(offered, rights(words))).toBe(much);
+  });
+
+  it('is not settled where the two meet only inside a zone neither has whole', () => {
+    expect(takesIn(rights('IN THE NISKU FM'), rights('IN THE NISKU FM'))).toBeNull();
+    expect(takesIn(null, offered)).toBeNull();
+  });
+});
+
+describe('landAround', () => {
+  it('lists what is within 2 km in the zones offered: touching first, then the closest', () => {
+    const found = around([
+      agreement('FAR', EAST + 0.05),
+      agreement('NEAR', EAST + 0.02),
+      agreement('NEXT', EAST + 0.0003),
+      agreement('SOON', EAST, { ends: '2027-05-31' }),
+      agreement('SHALLOW', EAST, { zone: `${PNG} FROM SURFACE TO THE BASE OF THE CARDIUM FM` }),
+      agreement('UNREAD', EAST + 0.01, { zone: `${PNG} IN THE MADE-UP FM` }),
+    ]);
+    // Two that touch: the one that runs out first.
+    expect(found?.holdings.map((h) => [h.agreement.id, h.settled])).toEqual([
+      ['SOON', true],
+      ['NEXT', true],
+      ['UNREAD', false],
+      ['NEAR', true],
+    ]);
+    expect(found).toMatchObject({ otherZones: 1, read: true, whole: true });
+    if (!found) throw new Error('none');
+    const source = aroundSource(found, null, '2027-01-04');
+    expect(source.kind === 'worked' && source.steps.map((s) => s.value)).toEqual([
+      '5',
+      '1',
+      '1',
+      '1',
+      '1',
+    ]);
+  });
+
+  it('leaves what lies over the parcel to the same land', () => {
+    expect(around([agreement('OVER', x)])?.holdings).toEqual([]);
+  });
+
+  it('lists every depth where the notice’s words are not read, and says so', () => {
+    const odd = { ...DEEP, zone: 'MADE-UP RIGHTS' };
+    const shallow = { zone: `${PNG} FROM SURFACE TO THE BASE OF THE CARDIUM FM` };
+    expect(around([agreement('A', EAST, shallow)], odd)).toMatchObject({
+      read: false,
+      otherZones: 0,
+      holdings: [{ settled: false }],
+    });
+  });
+
+  it('never says nobody where the land loaded does not reach', () => {
+    const short = { west: -121, south: 48, east: EAST + 0.001, north: 61 };
+    expect(around([], DEEP, { area: short })?.whole).toBe(false);
+    expect(around([], DEEP, { truncated: true })?.whole).toBe(false);
+    expect(around([], DEEP, { area: null })).toBeNull();
+    expect(around([], DEEP, { area: { ...short, east: x - 1 } })).toBeNull();
+  });
+
+  it('asks for as much land as it lists', () => {
+    const wide = widened({ west: 0, south: 60, east: 1, north: 61 }, 2);
+    expect(kmBetween(square(0, 60, 1, 1), square(wide.east, 60, 1, 1))).toBeGreaterThanOrEqual(
+      1.99,
+    );
+  });
+});
+
+it('offeredHere: the other parcels on offer over the same land, the soonest first', () => {
+  const here = (id: number, day: string, extra = {}) =>
+    madeUpParcel(id, day, null, null, { shape: DEEP.shape, ...extra });
+  const coming = [
+    DEEP,
+    here(12, JAN_27),
+    here(13, JAN_13),
+    here(14, JAN_13, { status: 'ACCEPTED' }),
+    here(15, JAN_13, { shape: square(EAST, y) }),
+  ];
+  expect(offeredHere(DEEP, coming).map((p) => p.id)).toEqual(['13', '12']);
+});
+
+it('runsOut: the time left within a year, past after it, and nothing where there is no day', () => {
+  const today = '2027-01-04';
+  expect(
+    ['2027-01-04', '2027-01-05', '2027-06-05', '2028-01-04', '2028-01-05', '2026-12-31'].map(
+      (day) => runsOut(day, today)?.text ?? null,
+    ),
+  ).toEqual(['Today', '1 day', '5 months', '12 months', null, 'Past']);
+  expect([runsOut('INDEFINITE', today), runsOut(null, today)]).toEqual([null, null]);
+  expect(['INDEFINITE', 'MULTIPLE', null].map(endsText)).toEqual([
+    'No end date',
+    'Several dates',
+    '– not given',
+  ]);
+});
+
+it('tookSource counts what each price took in, and says what is not settled', () => {
+  const sold = [1, 2, 3].map((id) => ({ sold: madeUpParcel(id, JAN_13, null, null), km: 1 }));
+  const source = tookSource(sold, ['all', 'none', null]);
+  expect(source?.kind === 'worked' && source.steps).toEqual([
+    { name: 'Included', value: '1' },
+    { name: 'In part', value: '0' },
+    { name: 'Not included', value: '1' },
+    { name: 'Not settled', value: '1' },
+  ]);
+  expect(tookSource([], [])).toBeNull();
+});

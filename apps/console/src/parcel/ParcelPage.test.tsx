@@ -221,12 +221,49 @@ describe('a parcel’s own page (F-550)', () => {
     await waitFor(() => {
       expect(rows('Sold nearby')).toHaveLength(2);
     });
-    expect(rows('Sold nearby')[0]).toMatch(/^Y0101Dec\s30, 2026– not given256600\.00\d\.\d km$/);
+    expect(rows('Sold nearby')[0]).toMatch(
+      /^Y0101Dec\s30, 2026– not given256600\.00– not settled\d\.\d km$/,
+    );
     const producers = within(await screen.findByRole('region', { name: 'Nearby producers' }));
     expect(producers.getByText('Sample Energy').nextSibling).toHaveTextContent('4 wells');
     expect(producers.getByText('Northfield Demo').nextSibling).toHaveTextContent('1 well');
     await user.click(producers.getByRole('button', { name: 'Nearby producers' }));
     expect(producers.queryByText('Sample Energy')).toBeNull();
+  });
+
+  it('lists who holds the land around it, and the same land, each with its source (F-552-4)', async () => {
+    const user = await open('5', undefined, 'Land');
+    await waitFor(() => {
+      expect(rows('Who holds the land around it').map((r) => r.replace(/\s/g, ' '))).toEqual([
+        'Mock River ResourcesAll depthsJan 1, 2028 11 monthsTouching',
+      ]);
+    });
+    expect(
+      box('Who holds the land around it').getByText(/Which zones are offered is not settled/),
+    ).toBeVisible();
+    expect(rows('Same land, other depths')).toHaveLength(2);
+    await user.click(
+      box('Who holds the land around it').getByRole('button', { name: 'Mock River Resources' }),
+    );
+    expect(box('Parcel location').getByRole('status')).toHaveTextContent(
+      'Mock River Resources touching, agreement M0000003',
+    );
+    await user.click(
+      box('Who holds the land around it').getByRole('button', { name: /Worked out/ }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Who holds the land around it', level: 2 }),
+    ).toBeVisible();
+  });
+
+  it('says when who holds the land is not known, and asks again', async () => {
+    const held = vi.fn<AskAround['held']>(() => Promise.resolve(null));
+    const user = await open('5', answeringAround({ held }), 'Land');
+    const again = await box('Who holds the land around it').findByRole('button', {
+      name: 'Try again',
+    });
+    await user.click(again);
+    expect(held).toHaveBeenCalledTimes(2);
   });
 
   it('names the producing sites within 10 km, and never says none where none is known', async () => {
@@ -482,7 +519,7 @@ describe('a parcel’s own page (F-550)', () => {
     ).toBeVisible();
     expect(rows('Rights held now').map((r) => r.replace(/\s/g, ' '))).toEqual([
       'Placeholder PetroleumSurface to CardiumAllMay 1, 2029',
-      'Northfield DemoP&NG in the Leduc FmAbout 50%– no one date',
+      'Northfield DemoP&NG in the Leduc FmAbout 50%No end date',
     ]);
     samples.mockResolvedValue({ date: null, play: 'Duvernay', samples: [] });
     await user.click(await box('Rock').findByRole('button', { name: 'Try again' }));

@@ -114,11 +114,13 @@ export function boxOf(points: Iterable<readonly [number, number]>): Bounds | nul
   return box;
 }
 
-export const outlineOf = (parcel: SaleParcel) =>
-  parcel.shape.flatMap((polygon) => polygon[0] ?? []);
+/** What is drawn of a parcel, or of any other land: its outline, or only its middle. */
+export type Outline = Pick<SaleParcel, 'id' | 'shape' | 'centre'>;
+
+export const outlineOf = (parcel: Outline) => parcel.shape.flatMap((polygon) => polygon[0] ?? []);
 
 /** The box around these parcels' shapes; null when none has a shape. */
-export const boundsOf = (parcels: readonly SaleParcel[]) => boxOf(parcels.flatMap(outlineOf));
+export const boundsOf = (parcels: readonly Outline[]) => boxOf(parcels.flatMap(outlineOf));
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

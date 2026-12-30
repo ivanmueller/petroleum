@@ -26,7 +26,7 @@ export interface HeldAgreement {
   holder: string | null;
   /** The rights, as published. */
   zone: string | null;
-  /** `YYYY-MM-DD`; null when it has no one date (indefinite, or several). */
+  /** `YYYY-MM-DD`; else the word published in its place (`INDEFINITE`, `MULTIPLE`), or null. */
   ends: string | null;
   shape: Rings;
 }
@@ -127,7 +127,7 @@ export function parseHeld(body: unknown): HeldLand | null {
       number: a.agreementNumber,
       holder,
       zone,
-      ends: day ? day.slice(1).join('-') : null,
+      ends: day ? day.slice(1).join('-') : expiryText,
       shape,
     });
   }

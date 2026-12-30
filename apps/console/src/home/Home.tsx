@@ -615,6 +615,8 @@ export function Home({
               key={opened.id}
               parcel={opened}
               notice={noticeOf(opened)}
+              coming={coming}
+              noticeOf={noticeOf}
               near={near}
               ask={askAround}
               today={today}
