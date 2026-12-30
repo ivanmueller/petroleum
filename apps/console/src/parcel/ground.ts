@@ -111,7 +111,7 @@ export function columnOf(parcel: SaleParcel, layers: GroundLayers): Column | nul
 /** The points each of a parcel's tracts is tried at against an agreement's shape, each way. */
 const TRIES = 16;
 /** Under this share the two only touch: their edges are drawn from different files. */
-const TOUCH = 0.02;
+export const TOUCH = 0.02;
 
 /**
  * The share of the parcel an agreement lies over, 0 to 1. Each tract is tried over its own box and

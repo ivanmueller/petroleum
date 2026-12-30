@@ -41,7 +41,7 @@ export function viewOf(parcel: SaleParcel, shown: Shown | null) {
   const box = boxOf([
     ...around(parcel),
     ...(shown === null ? [] : [...shown.places, ...(shown.path ?? [])]),
-    ...(shown?.sold ? outlineOf(shown.sold) : []),
+    ...(shown?.land ? outlineOf(shown.land) : []),
   ]);
   return box && shown ? { ...box, south: box.south - (box.north - box.south) / 4 } : box;
 }
@@ -62,7 +62,7 @@ export function ParcelMap({
   const drawn = useMemo(
     () => [
       { parcel, colour: PARCEL_COLOURS.shown },
-      ...(shown?.sold ? [{ parcel: shown.sold, colour: PARCEL_COLOURS.other }] : []),
+      ...(shown?.land ? [{ parcel: shown.land, colour: PARCEL_COLOURS.other }] : []),
     ],
     [parcel, shown],
   );

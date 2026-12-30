@@ -82,7 +82,7 @@ describe('what Rights and geology reads', () => {
     const held = parseHeld(land(items));
     expect(held?.agreements.map((a) => [a.id, a.ends])).toEqual([
       ['M1', '2029-05-01'],
-      ['M2', null],
+      ['M2', 'INDEFINITE'],
     ]);
     expect(held?.area).toEqual({ west: -120, south: 49, east: -110, north: 60 });
     // Nothing loaded: no area, so nothing is known of who holds what.

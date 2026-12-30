@@ -110,6 +110,11 @@ Each box is read as the wells' is; membership is checked first. The console read
 - **`GET /st37/wells`**: `licenceNumber`, `licenceDate` and `plannedFormation` of each well as well.
 - The three are put together by the licence's number. How far along a well is, is only what one of them says.
 
+### What a parcel's Land reads (F-552-4)
+
+- **`GET /land`**, the one answer Rights and geology reads, its box now the parcel's with 2 km of land around it. `expiryText` is shown as the province writes it: a day, `INDEFINITE` ("No end date") or `MULTIPLE` ("Several dates"). `source.loads`' `area` must reach all of the box, or the page says others may hold land there.
+- The other parcels on offer, and those sold, are the sales' answer the home page already holds. Which zones each has is our reading of its rights (`packages/domain/src/rightsDepths.ts`).
+
 ### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`
 
 The township grid's squares at one level, and the legal subdivision under a point; nothing stored, asked of the province by the Worker.

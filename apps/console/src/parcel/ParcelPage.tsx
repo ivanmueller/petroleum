@@ -24,6 +24,8 @@ import { Fold } from '../home/SavedViews';
 import type { Surroundings } from '../home/useNearby';
 import { sharesOf, soldNear, type NearWell } from './around';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
+import { HeldAround, SameLand } from './Land';
+import { landAround, offeredHere, onScale, takesIn, wordsOf } from './holders';
 import { monthName } from './months';
 import { Changed, Sites, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
@@ -33,6 +35,7 @@ import { RateChart, RateChartWaiting } from './RateChart';
 import { NOT_MODELLED, RightsGeology } from './RightsGeology';
 import type { Shown } from './shown';
 import {
+  aroundSource,
   depthSource,
   heldLine,
   heldSource,
@@ -43,6 +46,7 @@ import {
   rightsOf,
   rockSource,
   siteSource,
+  tookSource,
   waySource,
   zonesLine,
   type Source,
@@ -179,6 +183,8 @@ function Details({
 export function ParcelPage({
   parcel,
   notice,
+  coming,
+  noticeOf,
   near,
   ask,
   today,
@@ -191,6 +197,9 @@ export function ParcelPage({
   parcel: SaleParcel;
   /** Its sale's notice on the department's site, or null. */
   notice: string | null;
+  /** Every parcel on offer, for the others on the same land. */
+  coming: readonly SaleParcel[];
+  noticeOf: (parcel: SaleParcel) => string | null;
   near: Surroundings;
   ask: AskAround;
   today: string;
@@ -303,7 +312,18 @@ export function ParcelPage({
     () => (near.phase === 'ready' ? soldNear(parcel, near.past) : []),
     [parcel, near],
   );
-  const sources = {
+  const others = useMemo(() => offeredHere(parcel, coming), [parcel, coming]);
+  // Worked out once Land is on show: it reads the rights of everything around.
+  const onLand = tab === 'Land' || source === 'around' || source === 'took';
+  const landNear = useMemo(
+    () => (onLand && land ? landAround(parcel, land) : null),
+    [onLand, parcel, land],
+  );
+  const took = useMemo(() => {
+    const offered = onLand ? onScale(wordsOf(parcel)) : null;
+    return onLand ? soldHere.map(({ sold: p }) => takesIn(offered, onScale(wordsOf(p)))) : [];
+  }, [onLand, parcel, soldHere]);
+  const sources: Partial<Record<SourceId, Source | null>> = {
     notice: noticeSource(parcel, notice, 'Rights'),
     restrictions: noticeSource(parcel, notice, 'Restrictions'),
     rate: rateSource(around.wells),
@@ -314,8 +334,13 @@ export function ParcelPage({
     held: holdings && heldSource(holdings, land?.loadedAt ?? null),
     rock: rockSource(measures, samples?.date ?? null),
     way: waySource(way, daily, around.wells),
+    around: landNear && aroundSource(landNear, land?.loadedAt ?? null, today),
+    took: tookSource(soldHere, took),
+    ...Object.fromEntries(
+      others.map((p) => [`notice:${p.id}`, noticeSource(p, noticeOf(p), 'Rights')]),
+    ),
   };
-  const opened = source === null ? null : sources[source];
+  const opened = source === null ? null : (sources[source] ?? null);
   const closeSource = () => {
     setLeaving(opened);
     setSource(null);
@@ -544,7 +569,52 @@ export function ParcelPage({
             )}
             {tab === 'Land' &&
               (middle ? (
-                <Sold sold={soldHere} near={near} {...picking} onRetry={onRetry} />
+                <>
+                  <HeldAround
+                    phase={ground.held.phase}
+                    around={landNear}
+                    today={today}
+                    source={
+                      <SourceMark
+                        id="around"
+                        kind="worked"
+                        open={opened ? source : null}
+                        onOpen={openSource}
+                        about="Who holds the land around it"
+                      />
+                    }
+                    {...picking}
+                    onRetry={ground.retry}
+                  />
+                  <SameLand
+                    parcel={parcel}
+                    others={others}
+                    phase={ground.held.phase}
+                    holdings={holdings}
+                    today={today}
+                    open={opened ? source : null}
+                    onSource={openSource}
+                    {...picking}
+                    onRetry={ground.retry}
+                  />
+                  <Sold
+                    sold={soldHere}
+                    near={near}
+                    took={took}
+                    source={
+                      <SourceMark
+                        id="took"
+                        kind="worked"
+                        open={opened ? source : null}
+                        onOpen={openSource}
+                        about="Same zones"
+                        name="Our reading"
+                      />
+                    }
+                    {...picking}
+                    onRetry={onRetry}
+                  />
+                </>
               ) : (
                 nothingNear
               ))}

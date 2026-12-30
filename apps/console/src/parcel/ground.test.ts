@@ -166,7 +166,7 @@ it('shareOver: a hole in an agreement is not held', () => {
   expect([shareText(1), shareText(0.03), endsText(null)]).toEqual([
     'All',
     'Under 5%',
-    '– no one date',
+    '– not given',
   ]);
 });
 

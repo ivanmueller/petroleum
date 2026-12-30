@@ -16,7 +16,7 @@ import type { Surroundings } from '../home/useNearby';
 import { GATHERS, latestRate, PRODUCTS, TYPE_NAMES, type NearWell } from './around';
 import { monthName } from './months';
 import { showChange, showSite, showSold, showWell, type Shown } from './shown';
-import type { SoldNear } from './sources';
+import { tookText, type SoldNear, type Took } from './sources';
 import { WELLS_ASKED, type SitesState, type WellsState } from './useAround';
 
 /** How many rows a list shows until all are asked for. */
@@ -210,15 +210,29 @@ export function Wells({
   );
 }
 
+function TookIn({ took }: { took: Took }) {
+  return took === 'all' || took === 'part' ? (
+    <span className={`tag${took === 'all' ? ' tag-good' : ''}`}>{tookText(took)}</span>
+  ) : (
+    <>{tookText(took)}</>
+  );
+}
+
 export function Sold({
   sold,
   near,
+  took,
+  source,
   shown,
   onShow,
   onRetry,
 }: {
   sold: SoldNear;
   near: Surroundings;
+  /** For each of them, whether it took in the zones offered here. */
+  took: readonly Took[];
+  /** The mark that opens how that is read. */
+  source: ReactNode;
   shown: string | null;
   onShow: OnShow;
   onRetry: () => void;
@@ -243,7 +257,7 @@ export function Sold({
           {sold.length === 0 ? (
             <p className="home-empty">No parcel sold {NEARBY} in the sales loaded.</p>
           ) : (
-            <div className="data-table parcel-table">
+            <div className="data-table parcel-table parcel-sold">
               <table>
                 <thead>
                   <tr>
@@ -260,13 +274,16 @@ export function Sold({
                     <th scope="col" className="number">
                       C$/ha
                     </th>
+                    <th scope="col" data-column="took">
+                      Same zones
+                    </th>
                     <th scope="col" className="number" data-column="away">
                       Away
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(all ? sold : sold.slice(0, FEW)).map(({ sold: p, km }) => (
+                  {(all ? sold : sold.slice(0, FEW)).map(({ sold: p, km }, i) => (
                     <Row key={p.id} thing={showSold(p, km)} shown={shown} onShow={onShow}>
                       <td>{fullDay(p.saleDate)}</td>
                       <td title={p.buyers ?? undefined}>
@@ -280,12 +297,24 @@ export function Sold({
                           ? '– not given'
                           : dollars(Number(p.dollarsPerHectare))}
                       </td>
-                      <td className="number">{km.toFixed(1)} km</td>
+                      <td>
+                        <TookIn took={took[i] ?? null} />
+                      </td>
+                      <td className="number" data-column="away">
+                        {km.toFixed(1)} km
+                      </td>
                     </Row>
                   ))}
                 </tbody>
               </table>
             </div>
+          )}
+          {sold.length > 0 && (
+            <p className="parcel-sources">
+              <span>
+                A price covers every depth sold in the parcel. Which zones it took in: {source}
+              </span>
+            </p>
           )}
         </>
       )}

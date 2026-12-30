@@ -166,7 +166,7 @@ export const madeUpHeld = ([x, y]: [number, number], extra: Partial<HeldLand> = 
       number: 'M0000002',
       holder: 'NORTHFIELD DEMO INC.',
       zone: `${PNG} IN THE LEDUC FM(D9)`,
-      ends: null,
+      ends: 'INDEFINITE',
       shape: square(x - 0.01, y - 0.01, 0.06, 0.08),
     },
     {

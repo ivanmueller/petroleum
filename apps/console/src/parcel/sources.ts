@@ -4,13 +4,14 @@
 // to be on a page of the notice: the loader does not keep the page.
 
 import type { SaleParcel } from '../api/landSales';
-import { albertaDay, count, fullDay, hectares, shortDay } from '../home/model';
+import { albertaDay, count, fullDay, hectares, named, shortDay } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
 import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
 import { GATHERS, latestRate, MIDDLE_OF, PRODUCTS, shortUwi, TYPE_NAMES } from './around';
 import type { NearWell, soldNear, WellType } from './around';
 import { monthName } from './months';
 import { SAMPLES_KM, type Holding, type RockMeasure, type Rights, type Spread } from './ground';
+import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
 import type { SitesState, WellsState } from './useAround';
 import type { DailyLists } from '../api/lists';
 import { STAGES, type WayWell } from './way';
@@ -26,7 +27,11 @@ export type SourceId =
   | 'depth'
   | 'held'
   | 'rock'
-  | 'way';
+  | 'way'
+  | 'around'
+  | 'took'
+  /** Another parcel's own words in its notice. */
+  | `notice:${string}`;
 
 export type Source =
   | {
@@ -425,7 +430,17 @@ export const shareText = (share: number) =>
 /** An agreement's rights in a few words, without the province's own codes ("(D3)"). */
 export const agreementRights = (zone: string | null) =>
   zone === null ? '– not given' : zoneText(zone.replace(/\s*\([A-Z]+\s?\d+\)/g, ''));
-export const endsText = (ends: string | null) => (ends === null ? '– no one date' : fullDay(ends));
+/** An agreement's last day; where there is none, what the province writes in its place. */
+export const endsText = (ends: string | null) =>
+  ends === null
+    ? '– not given'
+    : /^\d/.test(ends)
+      ? fullDay(ends)
+      : ends === 'INDEFINITE'
+        ? 'No end date'
+        : ends === 'MULTIPLE'
+          ? 'Several dates'
+          : named(ends);
 
 export function heldSource(holdings: readonly Holding[], loadedAt: string | null): Source {
   return {
@@ -454,6 +469,74 @@ export function heldSource(holdings: readonly Holding[], loadedAt: string | null
     how: `The Crown’s petroleum and natural gas agreements in force whose land lies over the parcel, their rights read against the survey’s zones as the notice’s are. One that only touches its edge is left out. Land whose rights are not the Crown’s is not in it.${
       loadedAt === null ? '' : ` Loaded ${fullDay(albertaDay(loadedAt))}.`
     }`,
+  };
+}
+
+export function aroundSource(around: LandAround, loadedAt: string | null, today: string): Source {
+  const { holdings, otherZones, read } = around;
+  const unsettled = read ? holdings.filter((h) => !h.settled).length : 0;
+  return {
+    kind: 'worked',
+    title: 'Who holds the land around it',
+    steps: [
+      {
+        name: `Agreements within ${String(LAND_KM)} km`,
+        how: 'In force, beside the parcel',
+        value: String(holdings.length + otherZones),
+      },
+      ...(read
+        ? [{ name: 'In none of the zones offered', how: 'Left out', value: String(otherZones) }]
+        : []),
+      ...(unsettled > 0
+        ? [{ name: 'Not settled', how: 'Listed all the same', value: String(unsettled) }]
+        : []),
+      { name: 'Companies', value: String(new Set(holdings.map((h) => h.company)).size) },
+      {
+        name: 'Running out within a year',
+        value: String(holdings.filter((h) => runsOut(h.agreement.ends, today)?.soon).length),
+      },
+    ],
+    rows:
+      holdings.length === 0
+        ? null
+        : {
+            of: holdings.length,
+            head: ['Agreement', 'Company', 'Runs out'],
+            list: holdings
+              .slice(0, ROWS)
+              .map((h) => [h.agreement.number, h.company, endsText(h.agreement.ends)]),
+          },
+    how: `The Crown’s petroleum and natural gas agreements in force. Away is from the parcel’s edge to theirs; under ${String(TOUCHING_KM * 1000)} m is touching, as a road may lie between. Which zones each is in is our reading of its rights and the notice’s. “No end date” is where the province writes “indefinite”. Land whose rights are not the Crown’s is not in it.${
+      loadedAt === null ? '' : ` Loaded ${fullDay(albertaDay(loadedAt))}.`
+    }`,
+  };
+}
+
+export const TOOK = { all: 'Included', part: 'In part', none: 'Not included' } as const;
+export type Took = keyof typeof TOOK | null;
+export const tookText = (took: Took) => (took === null ? '– not settled' : TOOK[took]);
+
+export function tookSource(sold: SoldNear, took: readonly Took[]): Source | null {
+  if (sold.length === 0) return null;
+  const many = (what: Took) => took.filter((t) => t === what).length;
+  return {
+    kind: 'worked',
+    title: 'Which zones a price took in',
+    steps: ([...['all', 'part', 'none'], null] as Took[])
+      .filter((t) => t !== null || many(t) > 0)
+      .map((t) => ({ name: tookText(t).replace('– not', 'Not'), value: String(many(t)) })),
+    rows: {
+      of: sold.length,
+      head: ['Parcel', 'Its rights', 'Same zones'],
+      list: sold
+        .slice(0, ROWS)
+        .map(({ sold: p }, i) => [
+          p.contractNo,
+          agreementRights(p.zone),
+          tookText(took[i] ?? null),
+        ]),
+    },
+    how: 'Our reading of each parcel’s rights as its notice wrote them, against the rights offered here. Included: it had every zone offered here, whole. In part: some of them, or a part of one. A price covers every depth sold in the parcel, whichever these are.',
   };
 }
 

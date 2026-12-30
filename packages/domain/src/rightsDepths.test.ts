@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { FORMATION_ZONES } from './formationZones';
-import { readRights, RIGHTS_FORMATIONS, zoneOfPool } from './rightsDepths';
+import { readRights, RIGHTS_FORMATIONS, RIGHTS_SCALE, zoneOfPool } from './rightsDepths';
 
 const PNG = 'PETROLEUM AND NATURAL GAS';
 // A made-up column: Belly River, Cardium, Viking, Mannville, Fernie, Banff, Duvernay, Leduc, Precambrian.
@@ -110,4 +110,12 @@ it('each formation at a zone’s edge is named by that zone in the model’s own
       name,
     ).toBe(true);
   }
+});
+
+it('reads every formation of the table on the scale alone, but the Wapiti', () => {
+  const unread = [...RIGHTS_FORMATIONS.keys()].filter(
+    (name) =>
+      readRights([`PETROLEUM AND NATURAL GAS IN THE ${name}`], RIGHTS_SCALE).unread.length > 0,
+  );
+  expect(unread).toEqual(['WAPITI GRP']);
 });

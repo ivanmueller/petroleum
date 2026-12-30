@@ -2,11 +2,10 @@
 // close in, blue when it is in view and grey when it is not; the picked parcel larger, in a ring, and
 // drawn over the others. Written only while the map's style is loaded.
 
-import type { SaleParcel } from '../api/landSales';
 import { drawableShape } from '../landSales/mapLayer';
 import { LAND_SALE_DOT_EDGE, PARCEL_COLOURS } from '../styles/tokens';
 import type { WellsMap } from '../wells/mapLayer';
-import { boundsOf } from './model';
+import { boundsOf, type Outline } from './model';
 
 export const PARCEL_SHAPES = 'home-parcel-shapes';
 export const PARCEL_DOTS = 'home-parcel-dots';
@@ -18,7 +17,7 @@ export const PARCEL_EDGE = 'home-parcel-edge';
 export const SHAPES_FROM = 8;
 
 export interface DrawnParcel {
-  parcel: SaleParcel;
+  parcel: Outline;
   colour: string;
 }
 

@@ -1443,6 +1443,37 @@
 .parcel-table thead [data-column='news'] {
   width: 80px;
 }
+/* Land (F-552-4; Stripe, invoices): a date with the time left on its tint beside it. */
+.parcel-table thead [data-column='holder'] {
+  width: 27%;
+}
+.parcel-table thead [data-column='ends'] {
+  width: 180px;
+}
+.parcel-around thead [data-column='away'] {
+  width: 80px;
+}
+.parcel-around tbody :is(th, th button),
+.parcel-same tbody :is(th, th button) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parcel-table thead [data-column='what'] {
+  width: 108px;
+}
+.parcel-table thead [data-column='until'] {
+  width: 100px;
+}
+.parcel-table thead [data-column='source'] {
+  width: 112px;
+}
+.parcel-table thead [data-column='took'] {
+  width: 104px;
+}
+.parcel-sold thead [data-column='buyer'] {
+  width: 24%;
+}
 .way-stage,
 .way-stage > span {
   display: flex;
@@ -1779,7 +1810,8 @@
 /* Two columns with little room: the names stay readable, the spud is left to a wider screen. */
 @media (min-width: 1241px) and (max-width: 1320px) {
   .parcel-table [data-column='spud'],
-  .parcel-way [data-column='away'] {
+  .parcel-way [data-column='away'],
+  .parcel-sold [data-column='away'] {
     display: none;
   }
 }

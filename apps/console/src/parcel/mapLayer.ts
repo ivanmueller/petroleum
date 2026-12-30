@@ -29,8 +29,8 @@ export function drawShown(map: WellsMap, shown: Shown | null): void {
   const data = {
     [SHOWN_LINE]: collection(shown?.path && told ? [feature('LineString', shown.path, told)] : []),
     [SHOWN_DOTS]: collection(
-      // A parcel sold is drawn as a parcel, by its outline.
-      shown && told && shown.sold === null
+      // Land is drawn as a parcel is, by its outline.
+      shown && told && shown.land === null
         ? shown.places.map((at) => feature('Point', at, told))
         : [],
     ),

@@ -3,7 +3,8 @@
 
 import type { SaleParcel } from '../api/landSales';
 import type { NearSite } from '../api/around';
-import { fullDay } from '../home/model';
+import type { HeldAgreement } from '../api/ground';
+import { fullDay, type Outline } from '../home/model';
 import { companyName } from '../home/names';
 import { away, middleOf, type Change, type Point } from '../home/nearby';
 import { AROUND_COLOURS } from '../styles/tokens';
@@ -21,7 +22,8 @@ export interface Shown {
   places: readonly Point[];
   /** A well's drilled line. */
   path: readonly Point[] | null;
-  sold: SaleParcel | null;
+  /** Land with an outline of its own: a parcel, or what an agreement covers. */
+  land: Outline | null;
   mark: 'well' | 'licence' | 'site';
   colour: string;
 }
@@ -36,7 +38,7 @@ export const showWell = (w: NearWell): Shown => ({
   what: `${w.type === null ? 'Other' : TYPE_NAMES[w.type]} well, ${distance(w.km)}`,
   places: [w.at],
   path: w.path,
-  sold: null,
+  land: null,
   mark: 'well',
   colour: AROUND_COLOURS[w.type ?? 'other'],
 });
@@ -48,7 +50,7 @@ export const showWay = (w: WayWell): Shown => ({
   what: `${STAGES[w.stage]}, ${distance(w.km)}`,
   places: [w.at],
   path: w.path,
-  sold: null,
+  land: null,
   mark: 'licence',
   colour: AROUND_COLOURS.licence,
 });
@@ -61,7 +63,37 @@ export const showSold = (sold: SaleParcel, km: number): Shown => {
     what: `sold ${fullDay(sold.saleDate)}, ${distance(km)}`,
     places: at ? [at] : [],
     path: null,
-    sold,
+    land: sold,
+    mark: 'licence',
+    colour: AROUND_COLOURS.other,
+  };
+};
+
+/** An agreement's land, around the parcel or over it. */
+export const showHolding = (a: HeldAgreement, company: string, where: string): Shown => {
+  const from = a.shape[0]?.[0]?.[0];
+  return {
+    id: `held:${a.id}`,
+    name: company,
+    what: `${where.charAt(0).toLowerCase()}${where.slice(1)}${where.endsWith('km') ? ' away' : ''}, agreement ${a.number}`,
+    places: from ? [from] : [],
+    path: null,
+    land: { id: `held:${a.id}`, shape: a.shape, centre: null },
+    mark: 'licence',
+    colour: AROUND_COLOURS.other,
+  };
+};
+
+/** Another parcel on offer over the same land. */
+export const showOffered = (parcel: SaleParcel): Shown => {
+  const at = middleOf(parcel);
+  return {
+    id: `offered:${parcel.id}`,
+    name: parcel.contractNo,
+    what: `on offer ${fullDay(parcel.saleDate)}`,
+    places: at ? [at] : [],
+    path: null,
+    land: parcel,
     mark: 'licence',
     colour: AROUND_COLOURS.other,
   };
@@ -74,7 +106,7 @@ export const showSite = (site: NearSite, km: number): Shown => ({
   what: `${GATHERS[site.gathers]} site, ${distance(km)}`,
   places: [site.at],
   path: null,
-  sold: null,
+  land: null,
   mark: 'site',
   colour: AROUND_COLOURS[site.gathers === 'gas' ? 'gas' : 'oil'],
 });
@@ -90,7 +122,7 @@ export const showChange = (change: Change, past: readonly SaleParcel[]): Shown =
     what: `${change.what}, ${away(change)} away`,
     places: change.places,
     path: null,
-    sold: null,
+    land: null,
     mark: 'licence',
     colour: AROUND_COLOURS.licence,
   };

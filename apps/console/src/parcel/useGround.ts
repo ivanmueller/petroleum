@@ -1,6 +1,6 @@
 // The same rule as useAround.ts for what Rights and geology reads: one parcel's, in the open page's
 // memory only. The ground's layers and the land held are asked for with the page (Overview says a line
-// of each), the rock's samples once the part is first opened. Another parcel, Try again, or leaving the
+// of each; the land held with the 2 km around it, which Land lists), the rock's samples once the part is first opened. Another parcel, Try again, or leaving the
 // page stops what is being asked and drops what was kept.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AskAround } from '../api/around';
 import type { GroundLayers, HeldLand, RockSamples } from '../api/ground';
 import type { Box } from '../wells/answer';
+import { LAND_KM, widened } from './holders';
 
 export type Asked<T> = { phase: 'loading' } | { phase: 'failed' } | { phase: 'ready'; answer: T };
 export interface GroundState {
@@ -47,7 +48,8 @@ export function useGround(ask: AskAround, box: Box | null, rock: boolean) {
     [ask, box],
   );
   const held = useCallback(
-    (signal: AbortSignal) => (box ? ask.held(box, signal) : Promise.resolve(null)),
+    (signal: AbortSignal) =>
+      box ? ask.held(widened(box, LAND_KM), signal) : Promise.resolve(null),
     [ask, box],
   );
   const samples = useCallback((signal: AbortSignal) => ask.samples(PLAY, signal), [ask]);

@@ -84,6 +84,15 @@ const INSIDE_UNDIVIDED = new Set(['EDMONTON GRP', 'BELLY RIVER GRP']);
 
 const ALL_ZONES = 90;
 
+/**
+ * Every zone of the scale, as where the model divides them all: to set one statement of rights against
+ * another, which needs no model at the place. Rights naming the Wapiti are not read on it: it takes in
+ * formations the scale has elsewhere.
+ */
+export const RIGHTS_SCALE: ReadonlySet<number> = new Set(
+  Array.from({ length: ALL_ZONES }, (_, i) => i + 1).filter((n) => n !== UNDIVIDED),
+);
+
 function spanOf(name: string): Span | null {
   const key = name.replace(/\s*-\s*/g, '-');
   return Object.hasOwn(FORMATIONS, key) ? (FORMATIONS[key] ?? null) : null;
