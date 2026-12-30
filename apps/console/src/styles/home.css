@@ -2125,6 +2125,14 @@
   .home-menu-open {
     display: flex;
   }
+  /* The first row stays while the parcel's map lies across the page: the menu opens under it there too. */
+  .home:has(.parcel-wide) .home-menu {
+    position: fixed;
+    max-height: calc(100vh - 56px);
+    max-height: calc(100dvh - 56px);
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
   .home-collapse {
     display: none;
   }
