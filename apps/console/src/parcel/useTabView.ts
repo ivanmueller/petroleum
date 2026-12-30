@@ -17,7 +17,7 @@ import { widened } from './holders';
 import { holdersOf, landView, MAP_KM } from './landView';
 import type { Part } from './Overview';
 import { rockView, type RockMeasureKey } from './rockView';
-import { showHolding, showOffered, showWell, type Shown } from './shown';
+import { showHolding, showIdle, showOffered, showWell, wellId, type Shown } from './shown';
 import { agreementRights, endsText } from './sources';
 import type { WellsState } from './useAround';
 import { useMapData, type MapData } from './useMapData';
@@ -143,7 +143,7 @@ export function useTabView({
           ? []
           : [
               {
-                id: `well:${w.uwi}`,
+                id: wellId(w.uwi),
                 at: w.surface,
                 path: null,
                 colour: VIEW_COLOURS.casingSatellite,
@@ -169,6 +169,8 @@ export function useTabView({
   const find = (id: string): Shown | null => {
     const well = wells?.wells.find((w) => showWell(w).id === id);
     if (well) return showWell(well);
+    const idle = wells?.answer.wells.find((w) => wellId(w.uwi) === id);
+    if (idle && middle) return showIdle(idle, kilometres(middle, idle.surface));
     const parcelThere = offered.find((p) => `offered:${p.id}` === id);
     if (parcelThere) return showOffered(parcelThere);
     const lease = holders?.leases.find((l) => `held:${l.agreement.id}` === id);

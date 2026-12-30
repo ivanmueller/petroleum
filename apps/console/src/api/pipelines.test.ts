@@ -96,6 +96,13 @@ it('reads the land that is not the province’s, and says when that is not known
   expect(
     parseLandMap(answer(both, { truncated: false, items }))?.notCrown?.map((f) => f.federal),
   ).toEqual([false, true]);
+  // Its load is its own, with its own day.
+  const later = answer(both, { truncated: false, items });
+  Object.assign(later.source.loads[1] ?? {}, { loadedAt: '2026-12-21T10:00:00.000Z' });
+  expect(parseLandMap(later)).toMatchObject({
+    loadedAt: load.loadedAt,
+    notCrownAt: '2026-12-21T10:00:00.000Z',
+  });
   // Not loaded, or cut short: not known, never "none".
   expect(
     parseLandMap(answer(['png_agreements'], { truncated: false, items: [] }))?.notCrown,

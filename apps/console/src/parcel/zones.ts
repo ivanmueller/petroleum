@@ -15,6 +15,8 @@ export interface ZoneChoice {
   zone: number;
   name: string;
   offered: boolean;
+  /** Offered, but not one of the best known: listed apart, as a parcel can offer dozens. */
+  other?: true;
 }
 
 export function zoneChoices(parcel: SaleParcel, rights: Rights | null): ZoneChoice[] {
@@ -25,14 +27,20 @@ export function zoneChoices(parcel: SaleParcel, rights: Rights | null): ZoneChoi
       offered: r.offered === 'all' || r.offered === 'part',
     }));
   const offered = onScale(wordsOf(parcel));
-  return [...MAIN_ZONES]
-    .filter((zone) => RIGHTS_SCALE.has(zone))
+  const listed = [...RIGHTS_SCALE]
+    .filter((zone) => MAIN_ZONES.has(zone) || (offered?.get(zone) ?? 'none') !== 'none')
+    .sort((a, b) => a - b)
     .flatMap((zone) => {
-      const name = formationZone(zone)?.short;
-      return name === undefined
-        ? []
-        : [{ zone, name, offered: (offered?.get(zone) ?? 'none') !== 'none' }];
+      const known = formationZone(zone);
+      return known ? [{ zone, short: known.short, name: known.name }] : [];
     });
+  return listed.map(({ zone, short, name }) => ({
+    zone,
+    // Two parts of one formation can share their short name.
+    name: listed.filter((z) => z.short === short).length > 1 ? name : short,
+    offered: (offered?.get(zone) ?? 'none') !== 'none',
+    ...(MAIN_ZONES.has(zone) ? {} : { other: true as const }),
+  }));
 }
 
 export const firstZone = (choices: readonly ZoneChoice[]): number | null =>

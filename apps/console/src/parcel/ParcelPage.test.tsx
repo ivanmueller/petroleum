@@ -662,7 +662,9 @@ describe('the map of each part (F-554)', () => {
     await toTab(user, 'Land');
     expect(await key().findByText('Placeholder Petroleum')).toBeVisible();
     expect(key().getByRole('button', { name: 'Who holds the land' })).toBeVisible();
-    expect(key().getByText(/^Any depth, within 10 km/)).toHaveTextContent('Loaded Dec 10, 2026');
+    expect(key().getByText(/^Any depth, within 10 km/)).toHaveTextContent(
+      'Leases loaded Dec 10, 2026',
+    );
 
     await toTab(user, 'Wells');
     expect((await key().findByText('Oil well')).closest('li')).toHaveTextContent('Oil well4');
@@ -707,7 +709,7 @@ describe('the map of each part (F-554)', () => {
   it('says what it does not know: not loaded, not all loaded, or not read', async () => {
     const [held] = [await answeringAround().landMap({} as never, {} as never)];
     if (!held) throw new Error('no land');
-    const land = { ...held, truncated: true, notCrown: null };
+    const land = { ...held, truncated: true, notCrown: null, notCrownAt: null };
     const landMap = vi.fn(() => Promise.resolve<typeof land | null>(land));
     const layers = () => Promise.resolve(madeUpLayers([0, 0], { cells: 0, zones: [] }));
     const user = await open('5', answeringAround({ landMap, layers }), 'Rights and geology');

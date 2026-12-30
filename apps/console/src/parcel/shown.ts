@@ -1,8 +1,10 @@
 // The one thing a parcel's map shows beside the parcel (F-550-3): the well, the parcel sold, the
 // licences, the rigs or the site picked in the tables. Null is the parcel alone.
 
+import { ST37_STATUS_LABELS } from '@grain/domain';
+
 import type { SaleParcel } from '../api/landSales';
-import type { NearSite } from '../api/around';
+import type { AroundWell, NearSite } from '../api/around';
 import type { HeldAgreement } from '../api/ground';
 import { fullDay, type Outline } from '../home/model';
 import { companyName } from '../home/names';
@@ -43,6 +45,20 @@ export const showWell = (w: NearWell): Shown => ({
   land: null,
   mark: 'well',
   colour: AROUND_COLOURS[w.type ?? 'other'],
+});
+
+const STATES: ReadonlyMap<string, string> = new Map(Object.entries(ST37_STATUS_LABELS));
+
+/** A well that is not producing, by its state: only the map has it, not the wells' table. */
+export const showIdle = (w: AroundWell, km: number): Shown => ({
+  id: wellId(w.uwi),
+  name: shortUwi(w.uwi),
+  what: `${STATES.get(w.statusClass) ?? 'State not known'}, ${distance(km)}`,
+  places: [w.surface],
+  path: w.path,
+  land: null,
+  mark: 'well',
+  colour: AROUND_COLOURS.other,
 });
 
 /** A well on its way: where it is to be, and its line once one is drilled. */

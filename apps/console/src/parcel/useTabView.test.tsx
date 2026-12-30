@@ -1,0 +1,52 @@
+import { renderHook, waitFor } from '@testing-library/react';
+import { expect, it } from 'vitest';
+
+import { boundsOf } from '../home/model';
+import { middleOf } from '../home/nearby';
+import { answeringAround, madeUpWell, madeUpWells } from '../test/around';
+import { JAN_13, madeUpParcel } from '../test/landSales';
+import type { Part } from './Overview';
+import { MAIN_ZONES } from './ground';
+import { useAround } from './useAround';
+import { useTabView } from './useTabView';
+import { zoneChoices, firstZone } from './zones';
+
+const parcel = madeUpParcel(5, JAN_13, null, null);
+
+it('names every wellhead Access draws, whatever state its well is in', async () => {
+  const idle = madeUpWell(1, { uwi: '00/77-00-000-00W0/0', statusClass: 'suspended' });
+  const ask = answeringAround({
+    wells: () => Promise.resolve(madeUpWells({ wells: [madeUpWell(0), idle] })),
+  });
+  const [box, middle] = [boundsOf([parcel]), middleOf(parcel)];
+  const { result } = renderHook(() => {
+    const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
+    const tab: Part = 'Access';
+    return useTabView({ tab, parcel, box, middle, ask, rights: null, around, coming: [] });
+  });
+  await waitFor(() => {
+    expect(result.current.heads).toBe(2);
+  });
+  const drawn = result.current.view?.wells ?? [];
+  const said = drawn.map((w) => result.current.find(w.id)?.what);
+  expect(said).toEqual([
+    expect.stringMatching(/^Oil well, .+ away$/),
+    expect.stringMatching(/^Suspended, .+ away$/),
+  ]);
+});
+
+it('lists the zones on offer though the model is not loaded there, and opens on one', () => {
+  const offering = madeUpParcel(5, JAN_13, null, null, {
+    tractRights: null,
+    zone: 'PETROLEUM AND NATURAL GAS IN THE MONTNEY FM(D7)',
+  });
+  const choices = zoneChoices(offering, null);
+  const others = choices.filter((c) => c.other);
+  expect(others.some((c) => c.name.includes('Montney'))).toBe(true);
+  expect(others.every((c) => c.offered)).toBe(true);
+  // The best known stay, and no two are called the same.
+  expect(choices.filter((c) => !c.other)).toHaveLength(MAIN_ZONES.size);
+  expect(new Set(choices.map((c) => c.name)).size).toBe(choices.length);
+  expect(choices.find((c) => c.zone === firstZone(choices))?.offered).toBe(true);
+  expect(choices.map((c) => c.zone)).toEqual([...choices.map((c) => c.zone)].sort((a, b) => a - b));
+});
