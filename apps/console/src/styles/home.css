@@ -1147,6 +1147,19 @@
     top: 8px;
     align-self: start;
   }
+  /* The map stays; what is under it, taller than the window, scrolls by itself, as with the map made
+     larger. The edges leave room for the focus. */
+  .parcel:not(.parcel-wide) .parcel-side {
+    grid-template-rows: auto minmax(0, 1fr);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+  .parcel:not(.parcel-wide) .parcel-rest {
+    align-content: start;
+    margin: 0 -4px;
+    padding: 0 4px 4px;
+    overflow-y: auto;
+  }
 }
 .parcel-main > *,
 .parcel-side > * {
@@ -1175,7 +1188,12 @@
   gap: 8px;
   margin-left: auto;
 }
-.parcel-fold > button {
+.parcel-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.parcel-fold button[aria-expanded]:not(.link) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1292,6 +1310,21 @@
 }
 .parcel-wide .parcel-crumb .home-title {
   color: var(--text);
+}
+/* A narrow column: what changed takes the lines it needs, its mark by the first. */
+.parcel-wide .parcel-rest .home-change {
+  align-items: flex-start;
+  height: auto;
+  min-height: 36px;
+  padding: 8px;
+}
+.parcel-wide .parcel-rest .home-change-text {
+  display: block;
+  white-space: normal;
+}
+.parcel-wide .parcel-rest .home-changes li:not(:last-child)::after {
+  top: 32px;
+  height: calc(100% - 28px);
 }
 /* The map has not left: only the cross is needed. */
 .parcel-wide .source-head > .button {

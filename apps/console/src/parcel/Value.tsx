@@ -148,8 +148,12 @@ const signed = (n: number) => {
   return size === '0.0' ? size : `${n < 0 ? '–' : '+'}${size}`;
 };
 
+/** To the left of the middle for less, to the right for more: a stronger well that sells at a loss
+ *  loses more. */
+const side = (share: number) => across(50 + Math.min(0, share) * 48, Math.abs(share) * 48);
+
 function Moves({ moves }: { moves: Worked['moves'] }) {
-  const most = Math.max(...moves.flatMap((m) => [-m.worse, m.better]), 0.01);
+  const most = Math.max(...moves.flatMap((m) => [Math.abs(m.worse), Math.abs(m.better)]), 0.01);
   return (
     <section aria-label="What moves the answer">
       <div className="home-head">
@@ -161,11 +165,8 @@ function Moves({ moves }: { moves: Worked['moves'] }) {
       <dl className="value-bars value-moves">
         {moves.map(({ name, worse, better }) => (
           <Bar key={name} name={name} value={`${signed(worse)} / ${signed(better)}`}>
-            <i
-              className="value-bad"
-              style={across(50 + (worse / most) * 48, (-worse / most) * 48)}
-            />
-            <i className="value-good" style={across(50, (better / most) * 48)} />
+            <i className="value-bad" style={side(worse / most)} />
+            <i className="value-good" style={side(better / most)} />
             <u />
           </Bar>
         ))}

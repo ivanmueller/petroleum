@@ -159,6 +159,31 @@ it('follows a figure typed over, keeps it across the parts, and puts it back', a
   expect(answer()[4]?.[1]).toBe(before);
 });
 
+it('draws what moves the answer to the side it goes, also when each barrel is sold at a loss', async () => {
+  const user = await open();
+  await waitFor(() => {
+    expect(answer()[4]?.[1]).toMatch(/million$/);
+  });
+  const oil = () => {
+    const row = box('What moves the answer').getByText('First-year oil').parentElement;
+    return ['.value-bad', '.value-good'].map((q) => {
+      const { left = '', width = '' } = row?.querySelector<HTMLElement>(q)?.style ?? {};
+      return { left: parseFloat(left), width: parseFloat(width) };
+    });
+  };
+  const [bad, good] = oil();
+  expect((bad?.left ?? 0) + (bad?.width ?? 0)).toBeCloseTo(50);
+  expect(good?.left).toBe(50);
+  await user.clear(field('Running cost'));
+  await user.type(field('Running cost'), '100');
+  // A stronger well then loses more.
+  const [weaker, stronger] = oil();
+  expect(weaker?.left).toBe(50);
+  expect(weaker?.width).toBeGreaterThan(1);
+  expect(stronger?.width).toBeGreaterThan(1);
+  expect((stronger?.left ?? 0) + (stronger?.width ?? 0)).toBeCloseTo(50);
+});
+
 it('starts blank for other zones, and works from what is typed', async () => {
   const user = await open({ zone: 'PETROLEUM AND NATURAL GAS IN THE VIKING FM(D5)' });
   await waitFor(() => {

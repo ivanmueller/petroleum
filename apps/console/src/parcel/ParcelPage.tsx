@@ -14,9 +14,9 @@ import type { MonthPrice } from '../api/prices';
 import { albertaDay, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
 import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
-import { Fold } from '../home/SavedViews';
 import type { Surroundings } from '../home/useNearby';
 import { soldNear, type NearWell } from './around';
+import { Folding } from './Folding';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { HeldAround, SameLand } from './Land';
 import { KEY_WIDE, MapKey, useKeyOpen } from './MapKey';
@@ -82,28 +82,6 @@ function Property({ name, children }: { name: string; children: ReactNode }) {
       <dt>{name}</dt>
       <dd>{children}</dd>
     </>
-  );
-}
-
-/** A part of the left column that folds, after Stripe's Details. */
-function Folding({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(true);
-  return (
-    <section aria-label={title}>
-      <h2 className="parcel-fold">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          <Fold open={open} />
-          {title}
-        </button>
-      </h2>
-      {open && children}
-    </section>
   );
 }
 
@@ -590,6 +568,7 @@ export function ParcelPage({
                 open={opened ? source : null}
                 onSource={openSource}
               />
+              <Changed {...{ parcel, near, today, onRetry }} {...picking} />
             </div>
           </div>
           <div className="parcel-main">
@@ -642,7 +621,6 @@ export function ParcelPage({
                   onSource={openSource}
                   onPart={openTab}
                 />
-                <Changed {...{ parcel, near, today, onRetry }} {...picking} />
               </>
             )}
             {tab === 'Rights and geology' && (
