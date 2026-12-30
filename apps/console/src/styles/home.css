@@ -1901,6 +1901,39 @@
   color: var(--danger);
   font-weight: 600;
 }
+/* Documents (F-552-9; Stripe, invoices): a document's mark before its name; long words take a second line. */
+.parcel-papers :is(td, tbody th) {
+  height: 32px;
+  white-space: normal;
+}
+/* In a phone's wide table a name can take two lines. */
+.home .parcel-papers .paper-name {
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  text-align: left;
+  vertical-align: middle;
+}
+.paper-name > svg {
+  flex: none;
+  color: var(--text-quiet);
+}
+.parcel-papers thead [data-column='from'] {
+  width: 80px;
+}
+.parcel-papers thead [data-column='upto'] {
+  width: 160px;
+}
+.parcel-papers thead [data-column='pages'] {
+  width: 64px;
+}
+.parcel-papers thead [data-column='backs'] {
+  width: 30%;
+}
 .parcel-table .parcel-none {
   cursor: default;
 }

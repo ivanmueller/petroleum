@@ -56,6 +56,7 @@ export const madeUpLandSales = (extra: Partial<LandSales> = {}): LandSales => ({
   lastSale: JAN_27,
   truncated: false,
   notices: new Map([[JAN_13, 'https://content2.energy.alberta.ca/made-up/notice.pdf']]),
+  results: new Map([['2026-12-30', 'https://content2.energy.alberta.ca/made-up/results.pdf']]),
   parcels: [
     madeUpParcel(1, JAN_13, 'NORTHERN', '256.0000'),
     madeUpParcel(2, JAN_13, 'PLAINS', '1024.5000', {

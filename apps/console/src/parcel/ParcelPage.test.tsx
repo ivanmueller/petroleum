@@ -75,6 +75,8 @@ const rows = (name: string) =>
     .getAllByRole('row')
     .slice(1)
     .map((r) => r.textContent);
+/** Its dates with plain spaces. */
+const plainRows = (name: string) => rows(name).map((r) => r.replace(/\s/g, ' '));
 
 // This browser stand-in moves nothing.
 Element.prototype.getAnimations = () => [];
@@ -667,6 +669,58 @@ describe('a parcel’s own page (F-550)', () => {
     samples.mockResolvedValue({ date: null, play: 'Duvernay', samples: [] });
     await user.click(await box('Rock').findByRole('button', { name: 'Try again' }));
     expect(await box('Rock').findByText(/^Too few samples/)).toBeVisible();
+  });
+
+  it('lists the documents behind it, each opening what was used, and the date of each record (F-552-9)', async () => {
+    const user = await open('5', undefined, 'Documents');
+    await waitFor(() => {
+      expect(plainRows('Documents behind this page')).toEqual([
+        'Sale notice, Jan 13, 2027Province–Rights, restrictions',
+        'Sale results, Dec 30, 2026Province–Sold nearby, past price',
+        'Sale results, May 1, 2024Province–Sold nearby, past price',
+        'Oil par price, Nov 2026Province–Oil price, royalty',
+      ]);
+    });
+    await waitFor(() => {
+      expect(plainRows('Records behind this page').join()).not.toContain('…');
+    });
+    const records = plainRows('Records behind this page');
+    expect(records).toContain('Well listRegulatorNov 4, 2026Wells nearby, wellheads');
+    expect(records).toContain('Monthly productionRegulatorOct 2026Rates, first-year oil');
+    expect(records).toContain('Crown agreementsProvinceLoaded Dec 10, 2026Who holds the land');
+    expect(records).toContain('PipelinesRegulatorDec 18, 2026What is already there');
+    expect(records.filter((r) => r.includes('Preliminary'))).toHaveLength(2);
+    const mark = box('Documents behind this page').getByRole('button', { name: /Dec\s30, 2026$/ });
+    await user.click(mark);
+    const source = within(screen.getByRole('region', { name: 'Where this comes from' }));
+    expect(source.getByText('Y0101')).toBeVisible();
+    expect(source.getByText('C$600.00/ha')).toBeVisible();
+    expect(source.queryByText('Y0102')).toBeNull();
+    expect(source.getByRole('link', { name: 'Open the PDF' })).toHaveAttribute(
+      'href',
+      'https://content2.energy.alberta.ca/made-up/results.pdf',
+    );
+    expect(mark).toHaveAttribute('aria-pressed', 'true');
+    await user.click(mark);
+    expect(mark).toHaveFocus();
+  });
+
+  it('says which records could not be loaded, and asks for those again (F-552-9)', async () => {
+    const held = vi.fn(() => Promise.resolve(null));
+    const pipes = vi.fn(() => Promise.resolve('none' as const));
+    const user = await open('5', answeringAround({ held, pipes }), 'Documents');
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(plainRows('Records behind this page').join()).toContain('Pipelines');
+    await waitFor(() => {
+      expect(held).toHaveBeenCalledTimes(2);
+      expect(plainRows('Records behind this page')).toContain(
+        'Crown agreementsProvince– could not be loadedWho holds the land',
+      );
+    });
+    expect(pipes).toHaveBeenCalledTimes(1);
+    expect(plainRows('Records behind this page')).toContain(
+      'PipelinesRegulator– none loadedWhat is already there',
+    );
   });
 
   it('is saved to My list in this browser, and taken off again', async () => {

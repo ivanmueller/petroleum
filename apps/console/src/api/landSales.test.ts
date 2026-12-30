@@ -9,7 +9,11 @@ const body = (extra: Record<string, unknown> = {}) => ({
   truncated: false,
   documents: {
     '2027-01-13': { notice: 'https://content2.energy.alberta.ca/made-up.pdf', results: null },
-    '2027-01-27': { notice: 'https://elsewhere.example/notice.pdf', results: null },
+    '2026-12-30': { notice: null, results: 'https://content2.energy.alberta.ca/results.pdf' },
+    '2027-01-27': {
+      notice: 'https://elsewhere.example/notice.pdf',
+      results: 'https://elsewhere.example/r.pdf',
+    },
   },
   parcels,
   ...extra,
@@ -20,10 +24,11 @@ const signal = new AbortController().signal;
 const token = () => Promise.resolve('token-a');
 
 describe('the land sales answer', () => {
-  it('is read whole, linking only the department’s own notices', () => {
+  it('is read whole, linking only the department’s own notices and results', () => {
     const answer = parseLandSales(body());
     expect(answer?.parcels).toEqual(parcels);
     expect([...(answer?.notices.keys() ?? [])]).toEqual(['2027-01-13']);
+    expect([...(answer?.results.keys() ?? [])]).toEqual(['2026-12-30']);
   });
 
   it('is refused whole when one parcel is not in the contract’s shape', () => {

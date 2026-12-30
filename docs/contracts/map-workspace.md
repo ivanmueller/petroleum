@@ -35,6 +35,7 @@ Read against `main` at `cab165e`. Where this file and the Worker's code disagree
 | A parcel's own page (F-550): the wells nearby, their production, the producing sites and gas plants nearby | `GET /st37/wells` with a box of 10 km around the parcel's middle; `GET /production/well` for its closest 24 producing wells, six at a time; `GET /facilities/producing/near` with the same box | Exists; the last is new with F-550-3 |
 | The same page's Value (F-552-6): the price of oil | `GET /prices`, once a page | Exists |
 | The same page: the parcel, the sold nearby, What changed | The home page's own answers, from memory | Exists |
+| The same page's Documents (F-552-9): each past sale's results | `documents` of the home page's `GET /land-sales/dots`; opening it asks once for what Wells, Rights and geology, Land and Access read, for their dates | Exists |
 | Township grid | `GET /grid/{level}/{z}/{x}/{y}`, `GET /grid/at` | Exists |
 | The table's oil column, "Oil, {month}" in the legend | None | Gap G1 |
 | The search in the top bar | None | Gap G4 |

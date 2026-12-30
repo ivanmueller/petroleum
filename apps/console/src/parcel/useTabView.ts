@@ -1,5 +1,5 @@
 // Which picture the parcel's map shows for each part of the page (F-554; the owner, 2026-12-30: "the
-// map not displaying the proper view for the tab selected"). Overview is the parcel
+// map not displaying the proper view for the tab selected"). Overview, Value and Documents are the parcel
 // alone. Rights and geology is who holds a zone, or the rock; Wells the wells; Land who holds the
 // land at any depth; Access the Satellite picture with the wellheads and the pipelines.
 
@@ -84,10 +84,11 @@ export function useTabView({
   const picture =
     tab === 'Rights and geology' ? (mode === 'held' ? 'zone' : 'rock') : (PICTURES[tab] ?? null);
   const data = useMapData(ask, box, {
-    land: picture === 'zone' || picture === 'land',
+    // Documents says the date of each.
+    land: picture === 'zone' || picture === 'land' || tab === 'Documents',
     rock: picture === 'rock',
     // The page lists the nearest of them whether the map draws them or not (F-552-5).
-    pipes: picture === 'access',
+    pipes: picture === 'access' || tab === 'Documents',
   });
 
   const zones = useMemo(() => {
