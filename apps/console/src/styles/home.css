@@ -1070,21 +1070,30 @@
 }
 .parcel-columns {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr);
+  grid-template-columns: 368px minmax(0, 1fr);
   gap: 32px;
   padding-top: 8px;
 }
 .parcel-main,
-.parcel-side,
-.parcel-records {
+.parcel-side {
   display: grid;
   align-content: start;
-  gap: 24px;
+  gap: 32px;
   min-width: 0;
 }
+.parcel-side {
+  gap: 24px;
+}
+/* What is picked further down is still seen on the map. */
+@media (min-width: 1241px) {
+  .parcel-side {
+    position: sticky;
+    top: 8px;
+    align-self: start;
+  }
+}
 .parcel-main > *,
-.parcel-side > *,
-.parcel-records > * {
+.parcel-side > * {
   min-width: 0;
 }
 .parcel-name {
@@ -1092,6 +1101,32 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-height: 32px;
+  padding-bottom: 8px;
+}
+.parcel-name > .button {
+  margin-left: auto;
+}
+/* The tabs' line runs under the button too; it ends where the map begins. */
+.parcel-tabs {
+  position: relative;
+  padding-top: 8px;
+}
+.parcel-tabs > .button {
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+}
+.parcel-fold > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .parcel-properties {
@@ -1100,7 +1135,7 @@
   gap: 4px 0;
 }
 .home .parcel-properties {
-  margin-top: 24px;
+  margin-top: 4px;
 }
 .parcel-properties dt {
   color: var(--text-quiet);
@@ -1123,10 +1158,6 @@
 }
 .parcel-properties dd .link {
   line-height: 24px;
-}
-.parcel-properties svg {
-  margin-top: 4px;
-  color: var(--text-quiet);
 }
 .parcel-properties dd > .parcel-wording {
   display: grid;
@@ -1153,7 +1184,7 @@
 }
 .parcel-map {
   position: relative;
-  height: 448px;
+  height: 280px;
   overflow: hidden;
   border-radius: 4px;
   background: var(--ground);
@@ -1165,9 +1196,6 @@
   color: var(--text-quiet);
   font-size: 12px;
   line-height: 18px;
-}
-.parcel-map + .parcel-key {
-  padding-top: 8px;
 }
 .parcel-key span {
   display: inline-flex;
@@ -1197,18 +1225,42 @@
 .parcel-key-other {
   background: var(--around-other);
 }
-.parcel-key .parcel-key-licence {
-  box-sizing: border-box;
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--around-licence);
-  border-radius: 50%;
+.parcel-shown {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: var(--control-shadow);
+  font-size: 12px;
+  line-height: 18px;
 }
-.parcel-key .parcel-key-pipe {
-  width: 16px;
-  height: 0;
-  border-top: 1px dashed var(--around-pipeline);
-  border-radius: 0;
+.parcel-shown > span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parcel-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 48px;
+  padding: 8px 0;
+}
+.parcel-figures dt {
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.parcel-figures dd {
+  font-weight: 600;
 }
 
 .parcel-shares {
@@ -1319,6 +1371,9 @@
 .data-table .parcel-link {
   color: var(--link);
 }
+.parcel-table tbody tr {
+  cursor: pointer;
+}
 .data-table .picked .parcel-link {
   color: var(--action-hover);
 }
@@ -1329,22 +1384,28 @@
 }
 /* Wide enough for a whole identifier, date and rate at any width. */
 .parcel-table thead [data-column='well'] {
-  width: 144px;
+  width: 132px;
 }
 .parcel-table thead [data-column='type'] {
   width: 64px;
 }
-.parcel-table thead :is([data-column='started'], [data-column='day']) {
-  width: 104px;
+.parcel-table thead [data-column='started'] {
+  width: 100px;
+}
+.parcel-table thead [data-column='day'] {
+  width: 112px;
 }
 .parcel-table thead [data-column='rate'] {
-  width: 120px;
+  width: 112px;
 }
 .parcel-table thead [data-column='buyer'] {
   width: 28%;
 }
+.parcel-table thead [data-column='gathers'] {
+  width: 20%;
+}
 .parcel-table thead [data-column='away'] {
-  width: 12%;
+  width: 72px;
 }
 .parcel-dot {
   display: inline-block;
@@ -1356,45 +1417,23 @@
 .home .parcel-table .parcel-dot {
   vertical-align: baseline;
 }
-.home .home-changes > .parcel-change {
-  box-sizing: border-box;
-}
-/* The column is narrow: the name stays whole, and the end of the update is cut (its tip has it all). */
-.parcel-change .home-change-text > .home-strong {
-  flex: none;
-  max-width: 50%;
-}
-.parcel-change .home-change-text > .home-change-what {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.parcel-change:hover {
-  background: transparent;
-}
-.home .parcel-dates {
-  padding-top: 24px;
-  color: var(--text-quiet);
-  font-size: 12px;
-  line-height: 18px;
-}
 
 @media (max-width: 1320px) {
-  /* One column: what the parcel is, its map, its wells and sales, then what changed. */
   .parcel-columns {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 320px minmax(0, 1fr);
     gap: 24px;
   }
-  .parcel-main,
-  .parcel-side {
-    display: contents;
+}
+/* Two columns with little room: the names stay readable, the start is left to a wider screen. */
+@media (min-width: 1241px) and (max-width: 1320px) {
+  .parcel-table [data-column='started'] {
+    display: none;
   }
-  .parcel-main > .parcel-records {
-    order: 1;
-  }
-  .parcel-side > .parcel-records {
-    order: 2;
+}
+@media (max-width: 1240px) {
+  /* One column: what the parcel is, then what is near it. */
+  .parcel-columns {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 1100px) {
@@ -1536,10 +1575,6 @@
   .parcel-table table {
     min-width: 600px;
   }
-  .parcel-map {
-    height: 380px;
-  }
-
   .data-table thead th[data-column] {
     width: auto;
   }

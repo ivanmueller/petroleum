@@ -261,7 +261,7 @@ describe('the home page on the sale notices (F-540, F-541)', () => {
     expect(parcel.getByText('Sold')).toBeVisible();
     expect(parcel.getByText('Sample Land')).toBeVisible();
     expect(parcel.getByText('C$300.25/ha')).toBeVisible();
-    expect(parcel.getByText('C$76,864.00 paid')).toBeVisible();
+    expect(parcel.getByText('C$76,864.00')).toBeVisible();
     await backFrom(user, 'X0021');
     expect(box('Recent').getByRole('button', { name: /^X0021/ })).toBeVisible();
     // A coming parcel brings its own sale back.

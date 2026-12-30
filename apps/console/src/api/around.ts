@@ -1,11 +1,8 @@
 // What a parcel's own page reads around the parcel (F-550; docs/contracts/map-workspace.md, section
 // 3): the wells in a box (`GET /petroleum/st37/wells`), one well's production
-// (`/petroleum/production/well`) and a square of the pipelines. Read with the signed-in person's own
+// (`/petroleum/production/well`) and the producing sites in the box (`/facilities/producing/near`). Read with the signed-in person's own
 // token, never cached, and checked: an answer out of shape is refused whole, never used in part.
 
-import type { PipelineLevel, Tile } from '@grain/domain';
-
-import type { PipelineSquareAnswer } from '../pipelines/answer';
 import type { Box } from '../wells/answer';
 import type { ProductionAnswer, ProductionMonth } from '../wells/production';
 
@@ -36,15 +33,26 @@ export interface AroundWells {
   wells: AroundWell[];
 }
 
+/** An active battery, where wells' production is gathered, as the regulator's list has it. */
+export interface NearSite {
+  id: string;
+  name: string | null;
+  operator: string | null;
+  gathers: 'oil' | 'bitumen' | 'gas';
+  at: Point;
+}
+export interface NearSites {
+  /** The rectangle loaded: outside it nothing is known. */
+  area: Box;
+  sites: NearSite[];
+}
+
 /** Null when it could not be read. */
 export interface AskAround {
   wells(box: Box, signal: AbortSignal): Promise<AroundWells | null>;
   production(uwi: string, signal: AbortSignal): Promise<ProductionAnswer | null>;
-  pipelines(
-    tile: Tile,
-    level: PipelineLevel,
-    signal: AbortSignal,
-  ): Promise<PipelineSquareAnswer | null>;
+  /** `none` when no list of sites has been loaded. */
+  sites(box: Box, signal: AbortSignal): Promise<NearSites | 'none' | null>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -138,24 +146,29 @@ export function parseProduction(body: unknown): ProductionAnswer | null {
   };
 }
 
-const isNumbers = (v: unknown): v is number[] => Array.isArray(v) && v.every(Number.isFinite);
+const GATHERED = ['oil', 'bitumen', 'gas'] as const;
 
-export function parsePipelines(body: unknown): PipelineSquareAnswer | null {
-  if (!isRecord(body) || typeof body.truncated !== 'boolean') return null;
-  const { load, lines } = body;
-  if (!Array.isArray(lines) || !Array.isArray(body.statuses)) return null;
-  if (!Array.isArray(body.substances) || !Array.isArray(body.companies)) return null;
-  if (load !== null) {
-    if (!isRecord(load) || !isMoment(load.loadedAt) || !isRecord(load.area)) return null;
-    if (load.fileDate !== null && !isDay(load.fileDate)) return null;
-    const { west, south, east, north } = load.area;
-    if (!isNumbers([west, south, east, north])) return null;
+export function parseNearSites(body: unknown): NearSites | 'none' | null {
+  if (!isRecord(body) || !Array.isArray(body.sites)) return null;
+  const { load } = body;
+  if (load === null) return 'none';
+  if (!isRecord(load) || !isRecord(load.area)) return null;
+  const { west, south, east, north } = load.area;
+  if (![west, south, east, north].every((n) => Number.isFinite(n))) return null;
+  const sites: NearSite[] = [];
+  for (const s of body.sites as unknown[]) {
+    if (!isRecord(s) || typeof s.id !== 'string' || !isPoint(s.at)) return null;
+    const gathers = GATHERED.find((g) => g === s.gathers);
+    if (!isText(s.name) || !isText(s.operator) || !gathers) return null;
+    sites.push({ id: s.id, name: s.name, operator: s.operator, gathers, at: s.at });
   }
-  const sound = lines.every(
-    (l) => Array.isArray(l) && Number.isFinite(l[0]) && isNumbers(l[6]) && isNumbers(l[7]),
-  );
-  return sound ? (body as unknown as PipelineSquareAnswer) : null;
+  return { area: { west, south, east, north } as Box, sites };
 }
+
+const boxQuery = ({ west, south, east, north }: Box) =>
+  new URLSearchParams(
+    Object.entries({ west, south, east, north }).map(([k, v]) => [k, v.toFixed(5)]),
+  ).toString();
 
 export function aroundFromWorker(
   accessToken: () => Promise<string | null>,
@@ -176,15 +189,10 @@ export function aroundFromWorker(
     }
   };
   return {
-    wells({ west, south, east, north }, signal) {
-      const box = new URLSearchParams(
-        Object.entries({ west, south, east, north }).map(([k, v]) => [k, v.toFixed(5)]),
-      );
-      return ask(`st37/wells?${box.toString()}`, parseAroundWells, signal);
-    },
+    wells: (box, signal) => ask(`st37/wells?${boxQuery(box)}`, parseAroundWells, signal),
     production: (uwi, signal) =>
       ask(`production/well?${new URLSearchParams({ uwi }).toString()}`, parseProduction, signal),
-    pipelines: ({ z, x, y }, _level, signal) =>
-      ask(`pipelines/${String(z)}/${String(x)}/${String(y)}`, parsePipelines, signal),
+    sites: (box, signal) =>
+      ask(`facilities/producing/near?${boxQuery(box)}`, parseNearSites, signal),
   };
 }

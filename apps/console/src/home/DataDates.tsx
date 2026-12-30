@@ -1,6 +1,16 @@
 import { albertaDay, fullDay } from './model';
 
+/** What only a parcel's own page reads (F-550-3). */
+export interface ParcelDates {
+  /** The date of each list of wells loaded. */
+  wells: readonly string[];
+  /** The last month of production loaded. */
+  production: string | null;
+}
+
 export interface Dates {
+  /** Null while no parcel's page is open. */
+  parcel: ParcelDates | null;
   lastSale: string | null;
   loadedAt: string | null;
   /** The newest day both of the regulator's daily lists reach. */
@@ -13,7 +23,7 @@ export interface Dates {
  * Each source's own date (`AGENTS.md`, rule 4): the newest sale loaded and its load, and the lists,
  * in the menu, whose row says that they are under review.
  */
-export function DataDates({ lastSale, loadedAt, activity, sites }: Dates) {
+export function DataDates({ lastSale, loadedAt, activity, sites, parcel }: Dates) {
   return (
     <div className="home-dates">
       <dl>
@@ -25,6 +35,14 @@ export function DataDates({ lastSale, loadedAt, activity, sites }: Dates) {
         <dd>{activity === null ? '–' : fullDay(activity)}</dd>
         <dt>Oil, gas sites</dt>
         <dd>{sites === null ? '–' : fullDay(sites)}</dd>
+        {parcel && (
+          <>
+            <dt>Wells</dt>
+            <dd>{parcel.wells.length === 0 ? '–' : parcel.wells.join(', ')}</dd>
+            <dt>Production</dt>
+            <dd>{parcel.production === null ? '–' : `To ${parcel.production}`}</dd>
+          </>
+        )}
       </dl>
       <p>
         The sales cover the area loaded, not the whole province. Licences and rigs are from

@@ -1,6 +1,11 @@
 import { FACILITY_LOCATED, facilityGroupOf, type FacilityGroup } from '@grain/domain';
 
-import type { FacilityDbRow, FacilityLoad, ProducingSiteDbRow } from './petro-facilities-db';
+import type {
+  FacilityDbRow,
+  FacilityLoad,
+  NearSiteDbRow,
+  ProducingSiteDbRow,
+} from './petro-facilities-db';
 
 /** The Worker's facilities route needs this oil and gas schema (20261202010000). */
 export const FACILITIES_SCHEMA_VERSION = 15;
@@ -113,5 +118,39 @@ export function producingSitesAnswer(
     oil: of('oil_battery'),
     bitumen: of('bitumen'),
     gas: of('gas_battery'),
+  };
+}
+
+const GATHERS = { oil_battery: 'oil', bitumen: 'bitumen', gas_battery: 'gas' } as const;
+type Gathers = (typeof GATHERS)[keyof typeof GATHERS];
+
+/** The active batteries of a box, each with its name and operator as the AER writes them (F-550-3). */
+export interface NearSitesAnswer {
+  load: ProducingSitesAnswer['load'];
+  sites: {
+    id: string;
+    name: string | null;
+    operator: string | null;
+    gathers: Gathers;
+    at: SitePoint;
+  }[];
+}
+
+export function nearSitesAnswer(load: FacilityLoad | null, rows: NearSiteDbRow[]): NearSitesAnswer {
+  return {
+    load: load && { loadedAt: load.loadedAt, fileDate: load.fileDate, area: load.area },
+    sites: rows.flatMap((r) => {
+      const group = facilityGroupOf(r.sub_code);
+      if (group !== 'oil_battery' && group !== 'bitumen' && group !== 'gas_battery') return [];
+      return [
+        {
+          id: r.facility_id,
+          name: r.name,
+          operator: r.operator,
+          gathers: GATHERS[group],
+          at: [Number(r.longitude), Number(r.latitude)] as SitePoint,
+        },
+      ];
+    }),
   };
 }

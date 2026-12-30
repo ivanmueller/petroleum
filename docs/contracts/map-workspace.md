@@ -32,7 +32,7 @@ Read against `main` at `cab165e`. Where this file and the Worker's code disagree
 | The home page's coming sales, map and parcels (F-540) | `GET /land-sales` with all of Alberta as its box and `since` 45 days ago, so the last sale held comes with its results and shapes (F-545) | Exists |
 | The home page's What changed and Rankings (F-540) | `GET /land-sales/dots` with `since` five years ago and `until` today; `GET /aer/licences` and `/aer/rigs` with `days=30` | Exists |
 | Rankings' "Producing nearby" (F-542) | `GET /facilities/producing` | Exists |
-| A parcel's own page (F-550): the wells nearby, their production, the pipelines on its map | `GET /st37/wells` with a box of 10 km around the parcel's middle; `GET /production/well` for its closest 24 producing wells, six at a time; `GET /pipelines/{z}/{x}/{y}` | Exists |
+| A parcel's own page (F-550): the wells nearby, their production, the producing sites nearby | `GET /st37/wells` with a box of 10 km around the parcel's middle; `GET /production/well` for its closest 24 producing wells, six at a time; `GET /facilities/producing/near` with the same box | Exists; the last is new with F-550-3 |
 | The same page: the parcel, the sold nearby, What changed | The home page's own answers, from memory | Exists |
 | Township grid | `GET /grid/{level}/{z}/{x}/{y}`, `GET /grid/at` | Exists |
 | The table's oil column, "Oil, {month}" in the legend | None | Gap G1 |
@@ -91,6 +91,10 @@ Optional `rights`, `since` and `until` (dates `YYYY-MM-DD`). Answer: `source`, `
 ### `GET /facilities/producing`
 
 The active batteries of the AER's facility list (ST102) as points alone (F-542), kept with an ETag. `load`: `loadedAt`, `fileDate` (`YYYY-MM-DD` or null) and `area` (the rectangle loaded), or null when no list is loaded. `oil`, `bitumen`, `gas`: each a list of `[lon, lat]`, by the battery's subtype (311 to 322, 331 to 345, 351 to 366); a suspended battery and a test battery (371) are left out. A battery is where wells' production is gathered: the count is of sites, never of wells. A parcel whose 10 km circle reaches outside `area` is "not known", never none.
+
+### `GET /facilities/producing/near?west=&south=&east=&north=`
+
+The same active batteries in one box, each with its name (F-550-3). The box is read as the wells' is; membership is checked first. Answer: `{load, sites}`, `load` as in `GET /facilities/producing` (null when no list is loaded, and `sites` is then empty), each site `{id, name, operator, gathers, at}`: `name` and `operator` as the AER writes them, null where it gives none; `gathers` is `oil`, `bitumen` or `gas`; `at` is `[longitude, latitude]`. A box outside `load.area` has no answer to give: the screen says so, and never "none".
 
 ### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`
 

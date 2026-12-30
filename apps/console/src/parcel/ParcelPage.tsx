@@ -1,67 +1,28 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { AskAround } from '../api/around';
 import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
-import { Mark } from '../home/Changes';
-import { HOME_PATHS } from '../home/icons';
-import {
-  albertaDay,
-  count,
-  fullDay,
-  hectares,
-  isSold,
-  named,
-  regionName,
-  regionOf,
-  shortDay,
-} from '../home/model';
+import type { ParcelDates } from '../home/DataDates';
+import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
+import { fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
-import {
-  changesNear,
-  daysBefore,
-  dollars,
-  kilometres,
-  middleOf,
-  NEAR_KM,
-  PAST_YEARS,
-  perHectare,
-  type Point,
-} from '../home/nearby';
-import { CutWarning, Head, Waiting } from '../home/sections';
+import { dollars, middleOf, perHectare } from '../home/nearby';
+import { Fold } from '../home/SavedViews';
+import { Head } from '../home/sections';
 import type { Surroundings } from '../home/useNearby';
-import {
-  latestRate,
-  PRODUCTS,
-  sharesOf,
-  shortUwi,
-  soldNear,
-  startOf,
-  TYPE_NAMES,
-  type NearWell,
-} from './around';
+import { sharesOf, TYPE_NAMES, type NearWell } from './around';
+import { Changed, monthName, Sites, Sold, Wells } from './Nearby';
 import { ParcelMap } from './ParcelMap';
 import { RateChart, RateChartWaiting } from './RateChart';
-import { useAround, WELLS_ASKED, type WellsState } from './useAround';
+import type { Shown } from './shown';
+import { useAround } from './useAround';
 
-/** How many rows each list shows until all are asked for. */
-const FEW_WELLS = 6;
-const FEW = 5;
-const CHANGED_DAYS = 30;
 const NO_WELLS: readonly NearWell[] = [];
-const NEARBY = `within ${String(NEAR_KM)} km`;
-
-const MONTH = new Intl.DateTimeFormat('en-CA', {
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-/** '2026-11' as 'Nov 2026'. */
-function monthName(month: string) {
-  const parts = MONTH.formatToParts(new Date(`${month}-01T00:00:00Z`));
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return `${part('month').replace('.', '').slice(0, 3)} ${part('year')}`;
-}
+const SHARES_SHOWN = 6;
+const TABS = ['Overview', 'Wells', 'Activity'] as const;
+type Tab = (typeof TABS)[number];
+const RIGHTS = 'PETROLEUM AND NATURAL GAS ';
 
 function Property({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -69,312 +30,6 @@ function Property({ name, children }: { name: string; children: ReactNode }) {
       <dt>{name}</dt>
       <dd>{children}</dd>
     </>
-  );
-}
-
-function All({ all, onAll }: { all: boolean; onAll: (all: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      className="link"
-      aria-expanded={all}
-      onClick={() => {
-        onAll(!all);
-      }}
-    >
-      {all ? 'Show fewer' : 'View all'}
-    </button>
-  );
-}
-
-/** What the wells loaded are, so that none found is never read as none there. */
-function loadedText({
-  plays,
-  rectangle,
-}: {
-  plays: ReadonlyMap<string, string>;
-  rectangle: boolean;
-}) {
-  const names = [...plays.values()];
-  if (rectangle) names.push('one other area');
-  return names.length === 0
-    ? 'No wells have been loaded yet.'
-    : `Only wells of the ${names.join(', the ').replace('the one other', 'one other')} are loaded: others may be here.`;
-}
-
-function Wells({
-  state,
-  picked,
-  onPick,
-  onRetry,
-}: {
-  state: WellsState;
-  picked: string | null;
-  onPick: (uwi: string) => void;
-  onRetry: () => void;
-}) {
-  const [all, setAll] = useState(false);
-  if (state.phase !== 'ready')
-    return (
-      <section aria-label="Wells nearby">
-        <Head title="Wells nearby" />
-        <Waiting phase={state.phase} onRetry={onRetry} />
-      </section>
-    );
-  const { wells, production, failed, answer } = state;
-  const asked = wells.slice(0, WELLS_ASKED);
-  const few = asked.slice(0, FEW_WELLS);
-  const own = asked.find((w) => w.uwi === picked);
-  // One picked on the map past the first rows is shown too.
-  const rows = all ? asked : own && !few.includes(own) ? [...few, own] : few;
-  const rate = (w: NearWell) => {
-    if (production === null) return '…';
-    const months = production.get(w.uwi);
-    if (!months) return '– not loaded';
-    const latest = w.type === null ? null : latestRate(months, w.type);
-    if (!latest || w.type === null) return '– not known';
-    if (!latest.current) return `– last ${monthName(latest.month)}`;
-    const text = latest.rate.toLocaleString('en-CA', {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    });
-    return <span title={monthName(latest.month)}>{`${text} ${PRODUCTS[w.type].unit}`}</span>;
-  };
-  const started = (w: NearWell) => {
-    const months = production?.get(w.uwi);
-    const start = months && startOf(w, months);
-    if (!start) return production === null ? '…' : '–';
-    return start.first ? monthName(start.month) : `By ${monthName(start.month)}`;
-  };
-  return (
-    <section aria-label="Wells nearby">
-      <div className="home-head">
-        <h2>
-          Wells nearby{' '}
-          <span className="parcel-note">
-            {wells.length === 0
-              ? null
-              : wells.length > asked.length
-                ? `the closest ${String(asked.length)} of ${String(wells.length)} producing ${NEARBY}`
-                : `${String(wells.length)} producing ${NEARBY}, the closest first`}
-          </span>
-        </h2>
-        {asked.length > few.length && <All all={all} onAll={setAll} />}
-      </div>
-      {answer.truncated && <p className="home-warning">Not every well could be listed.</p>}
-      {failed > 0 && (
-        <p className="home-warning" role="alert">
-          The production of {count(failed, 'well')} could not be loaded.{' '}
-          <button type="button" className="link" onClick={onRetry}>
-            Try again
-          </button>
-        </p>
-      )}
-      {wells.length === 0 ? (
-        <p className="home-empty">
-          No producing well is loaded {NEARBY}. {loadedText(answer)}
-        </p>
-      ) : (
-        <>
-          <div className="data-table parcel-table">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col" data-column="well">
-                    Well
-                  </th>
-                  <th scope="col">Company</th>
-                  <th scope="col" data-column="type">
-                    Type
-                  </th>
-                  <th scope="col">Zone</th>
-                  <th scope="col" className="number" data-column="started">
-                    Started
-                  </th>
-                  <th scope="col" className="number" data-column="rate">
-                    Latest rate
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((w) => (
-                  <tr key={w.uwi} className={w.uwi === picked ? 'picked' : undefined}>
-                    <th scope="row">
-                      <button
-                        type="button"
-                        className="parcel-link"
-                        title={w.uwi}
-                        aria-pressed={w.uwi === picked}
-                        onClick={() => {
-                          onPick(w.uwi);
-                        }}
-                      >
-                        {shortUwi(w.uwi)}
-                      </button>
-                    </th>
-                    <td title={w.company ?? undefined}>{w.company ?? '– not given'}</td>
-                    <td>
-                      <i className={`parcel-dot parcel-key-${w.type ?? 'other'}`} />
-                      {w.type === null ? 'Other' : TYPE_NAMES[w.type]}
-                    </td>
-                    <td title={w.zone ?? undefined}>{w.zone ?? '– not given'}</td>
-                    <td className="number">{started(w)}</td>
-                    <td className="number home-strong">{rate(w)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="parcel-note parcel-under">{loadedText(answer)}</p>
-        </>
-      )}
-    </section>
-  );
-}
-
-function Sold({
-  parcel,
-  near,
-  onRetry,
-}: {
-  parcel: SaleParcel;
-  near: Surroundings;
-  onRetry: () => void;
-}) {
-  const [all, setAll] = useState(false);
-  const sold = useMemo(
-    () => (near.phase === 'ready' ? soldNear(parcel, near.past) : []),
-    [parcel, near],
-  );
-  return (
-    <section aria-label="Sold nearby">
-      <div className="home-head">
-        <h2>
-          Sold nearby{' '}
-          <span className="parcel-note">
-            last {PAST_YEARS} years, {NEARBY}
-          </span>
-        </h2>
-        {sold.length > FEW && <All all={all} onAll={setAll} />}
-      </div>
-      {near.phase !== 'ready' ? (
-        <Waiting phase={near.phase} onRetry={onRetry} />
-      ) : (
-        <>
-          {near.cut && <CutWarning />}
-          {sold.length === 0 ? (
-            <p className="home-empty">No parcel sold {NEARBY} in the sales loaded.</p>
-          ) : (
-            <div className="data-table parcel-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Parcel</th>
-                    <th scope="col" data-column="day">
-                      Sold
-                    </th>
-                    <th scope="col" data-column="buyer">
-                      Buyer
-                    </th>
-                    <th scope="col" className="number">
-                      Hectares
-                    </th>
-                    <th scope="col" className="number">
-                      C$/ha
-                    </th>
-                    <th scope="col" className="number" data-column="away">
-                      Away
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(all ? sold : sold.slice(0, FEW)).map(({ sold: p, km }) => (
-                    <tr key={p.id}>
-                      <th scope="row">{p.contractNo}</th>
-                      <td>{fullDay(p.saleDate)}</td>
-                      <td title={p.buyers ?? undefined}>
-                        {p.buyers === null ? '– not given' : companyName(p.buyers)}
-                      </td>
-                      <td className="number">
-                        {p.hectares === null ? '– not given' : hectares(p.hectares)}
-                      </td>
-                      <td className="number home-strong">
-                        {p.dollarsPerHectare === null
-                          ? '– not given'
-                          : dollars(Number(p.dollarsPerHectare))}
-                      </td>
-                      <td className="number">{km.toFixed(1)} km</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-function Changed({
-  parcel,
-  near,
-  today,
-  onRetry,
-}: {
-  parcel: SaleParcel;
-  near: Surroundings;
-  today: string;
-  onRetry: () => void;
-}) {
-  const [all, setAll] = useState(false);
-  const since = daysBefore(today, CHANGED_DAYS);
-  const changes = useMemo(
-    () =>
-      near.phase === 'ready'
-        ? changesNear(
-            [parcel],
-            near.past.filter((p) => p.id !== parcel.id),
-            near.activity,
-            since,
-          )
-        : [],
-    [parcel, near, since],
-  );
-  return (
-    <section aria-label="What changed">
-      <div className="home-head">
-        <h2>
-          What changed <span className="parcel-note">since {shortDay(since)}</span>
-        </h2>
-        {changes.length > FEW && <All all={all} onAll={setAll} />}
-      </div>
-      {near.phase !== 'ready' ? (
-        <Waiting phase={near.phase} onRetry={onRetry} />
-      ) : (
-        <>
-          {near.cut && <CutWarning />}
-          {changes.length === 0 && (
-            <p className="home-empty">
-              Nothing {near.cut ? 'in the list ' : ''}
-              {NEARBY}.
-            </p>
-          )}
-          <ul className="home-changes">
-            {(all ? changes : changes.slice(0, FEW)).map((c) => (
-              <li key={c.id} className="home-change parcel-change" title={c.detail}>
-                <Mark kind={c.kind} />
-                <span className="home-change-text">
-                  <span className="home-strong">{c.name}</span>{' '}
-                  <span className="home-change-what">{c.what}</span>
-                </span>
-                <span className="quiet home-change-day">{shortDay(c.day)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
   );
 }
 
@@ -405,7 +60,7 @@ function Shares({ wells }: { wells: readonly NearWell[] }) {
         ))}
       </div>
       <ul className="parcel-shares">
-        {sharesOf(wells.map(on.of), FEW + 1).map((s) => (
+        {sharesOf(wells.map(on.of), SHARES_SHOWN).map((s) => (
           <li key={s.name}>
             <span title={s.name}>{s.name}</span>
             <span className="home-bar" aria-hidden="true">
@@ -422,66 +77,212 @@ function Shares({ wells }: { wells: readonly NearWell[] }) {
   );
 }
 
+/** What the notice says of the parcel: Stripe's Details, which folds. */
+function Details({ parcel }: { parcel: SaleParcel }) {
+  const [open, setOpen] = useState(true);
+  const [wording, setWording] = useState(false);
+  const rights = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
+  const depths = parcel.zone === null ? null : zoneText(parcel.zone);
+  const area = areaText(parcel.land);
+  return (
+    <section aria-label="Details">
+      <h2 className="parcel-fold">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          <Fold open={open} />
+          Details
+        </button>
+      </h2>
+      {open && (
+        <dl className="parcel-properties">
+          <Property name="Sale">{fullDay(parcel.saleDate)}</Property>
+          {parcel.status !== null && (
+            <>
+              <Property name="Price">
+                {parcel.dollarsPerHectare === null
+                  ? '– no price'
+                  : perHectare(Number(parcel.dollarsPerHectare))}
+              </Property>
+              {parcel.bonus !== null && (
+                <Property name="Paid">C${dollars(Number(parcel.bonus))}</Property>
+              )}
+              {parcel.buyers !== null && (
+                <Property name="Buyer">{companyName(parcel.buyers)}</Property>
+              )}
+            </>
+          )}
+          <Property name="Size">
+            {parcel.hectares === null ? '– not given' : `${hectares(parcel.hectares)} ha`}
+          </Property>
+          {parcel.contractType !== null && (
+            <Property name="Type">{named(parcel.contractType)}</Property>
+          )}
+          <Property name="Region">{regionName(regionOf(parcel))}</Property>
+          <Property name="Land">{area ?? parcel.land}</Property>
+          <Property name="Rights">
+            <span>
+              {depths === null
+                ? rights.length === 0
+                  ? '– not given'
+                  : 'By tract'
+                : parcel.zone?.trim().startsWith(RIGHTS) && depths !== 'Varies'
+                  ? 'Petroleum and natural gas'
+                  : depths}
+            </span>
+            <button
+              type="button"
+              className="link"
+              aria-expanded={wording}
+              onClick={() => {
+                setWording(!wording);
+              }}
+            >
+              {wording ? 'Hide the wording' : 'Full wording'}
+            </button>
+          </Property>
+          {wording && (
+            <Property name="As published">
+              <span className="parcel-wording">
+                {rights.map((text, i) => (
+                  <span key={`${String(i)}:${text}`}>{text}</span>
+                ))}
+                <span>Land: {parcel.land}</span>
+              </span>
+            </Property>
+          )}
+          {depths !== null &&
+            depths !== 'Varies' &&
+            parcel.zone?.trim().startsWith(RIGHTS) === true && (
+              <Property name="Depths">{depths}</Property>
+            )}
+          <Property name="Restrictions">{parcel.restrictions ?? 'None listed'}</Property>
+          {parcel.reversionZones !== null && (
+            <Property name="Reversion">
+              <span title="Deeper rights reversion">{parcel.reversionZones}</span>
+            </Property>
+          )}
+        </dl>
+      )}
+    </section>
+  );
+}
+
 /**
- * One parcel's own page (F-550; the board "E2" of the parcel page's canvas): what it is at the top,
- * then its wells, its past sales, what changed and who is there, each within 10 km of its middle.
+ * One parcel's own page (F-550-3; the board "G2" of the parcel page's canvas): at the left what it is,
+ * its map alone and who is near; at the right, in three tabs, its wells, its past sales, what changed
+ * and the producing sites, each within 10 km of its middle. The map shows the one thing picked there.
  */
 export function ParcelPage({
   parcel,
   notice,
-  loadedAt,
   near,
   ask,
   today,
   token,
+  saved,
+  onSave,
+  onDates,
   onRetry,
 }: {
   parcel: SaleParcel;
   /** Its sale's notice on the department's site, or null. */
   notice: string | null;
-  /** When the sale notices were loaded. */
-  loadedAt: string | null;
   near: Surroundings;
   ask: AskAround;
   today: string;
   token: string | null;
+  /** It is on My list. */
+  saved: boolean;
+  onSave: () => void;
+  /** The dates of what only this page reads, for the menu's Data dates; null once it is left. */
+  onDates: (dates: ParcelDates | null) => void;
   onRetry: () => void;
 }) {
   const middle = useMemo(() => middleOf(parcel), [parcel]);
   const around = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [wording, setWording] = useState(false);
-  const pick = useCallback((uwi: string) => {
-    setPicked((before) => (before === uwi ? null : uwi));
+  const [tab, setTab] = useState<Tab>('Overview');
+  const [shown, setShown] = useState<Shown | null>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const map = useRef<HTMLDivElement>(null);
+  const show = useCallback((thing: Shown) => {
+    setShown((before) => (before?.id === thing.id ? null : thing));
   }, []);
+  // In one column the map is above the tables, out of sight: it comes back to show what was picked.
+  useEffect(() => {
+    if (shown) map.current?.scrollIntoView({ block: 'nearest' });
+  }, [shown]);
+  /** Opens a tab from a link that goes with it: its own button takes the focus. */
+  const openTab = (next: Tab) => {
+    setTab(next);
+    tabs.current?.querySelectorAll('button')[TABS.indexOf(next)]?.focus();
+  };
+
   const ready = around.wells.phase === 'ready' ? around.wells : null;
   const wells = ready?.wells ?? NO_WELLS;
-  const licences = useMemo(() => {
-    const places = new Map<string, Point>();
-    if (middle && near.phase === 'ready')
-      for (const l of near.activity.licences)
-        if (kilometres(middle, l.at) <= NEAR_KM) places.set(l.licenceNumber, l.at);
-    return [...places.values()];
-  }, [middle, near]);
+  useEffect(() => {
+    if (!ready) {
+      onDates(null);
+      return;
+    }
+    const days = [...new Set(ready.answer.dates.values())];
+    const last = [...(ready.production?.values() ?? [])]
+      .flatMap((a) => a.source.lastMonth ?? [])
+      .sort()
+      .at(-1);
+    onDates({
+      wells: days.map((d) => (d === null ? 'undated' : fullDay(d))),
+      production: last === undefined ? null : monthName(last),
+    });
+  }, [ready, onDates]);
+  useEffect(
+    () => () => {
+      onDates(null);
+    },
+    [onDates],
+  );
 
-  const rights = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
-  const area = areaText(parcel.land);
   const sold = isSold(parcel);
-  const wellDays = ready ? [...ready.answer.dates.values()] : [];
-  const lastMonth = [...(ready?.production?.values() ?? [])]
-    .flatMap((a) => a.source.lastMonth ?? [])
-    .sort()
-    .at(-1);
-  const dates = [
-    loadedAt !== null && `Sale notices loaded ${fullDay(albertaDay(loadedAt))}`,
-    near.phase === 'ready' &&
-      near.activity.latest !== null &&
-      `Licences and rigs to ${fullDay(near.activity.latest)}, from preliminary daily lists`,
-    ...[...new Set(wellDays)].map((d) => `Wells ${d === null ? 'undated' : fullDay(d)}`),
-    lastMonth !== undefined && `Production to ${monthName(lastMonth)}`,
-    around.pipes.phase === 'ready' &&
-      `Pipelines ${around.pipes.fileDate === null ? 'undated' : fullDay(around.pipes.fileDate)}`,
-  ].filter((d) => typeof d === 'string');
+  const shownId = shown?.id ?? null;
+  const picking = { shown: shownId, onShow: show };
+  const listed = (all: boolean) =>
+    middle ? (
+      <Wells
+        state={around.wells}
+        {...picking}
+        onAll={
+          all
+            ? null
+            : () => {
+                openTab('Wells');
+              }
+        }
+        onRetry={around.retry}
+      />
+    ) : (
+      <p className="home-warning">This parcel has no shape, so nothing near it can be found.</p>
+    );
+  const sites = middle && <Sites state={around.sites} {...picking} onRetry={around.retry} />;
+  const changed = (all: boolean) => (
+    <Changed
+      parcel={parcel}
+      near={near}
+      today={today}
+      {...picking}
+      onAll={
+        all
+          ? null
+          : () => {
+              openTab('Activity');
+            }
+      }
+      onRetry={onRetry}
+    />
+  );
 
   return (
     <article className="parcel" aria-label={`Parcel ${parcel.contractNo}`}>
@@ -491,10 +292,12 @@ export function ParcelPage({
         </a>
         <Icon d="M6 3.5 10.5 8 6 12.5" size={12} />
         <span aria-current="page">{parcel.contractNo}</span>
+        {/* Said here only while the menu, which says it, is not in sight. */}
+        <span className="tag tag-review home-review">Under review</span>
       </nav>
       <div className="parcel-columns">
-        <div className="parcel-main">
-          <div className="parcel-top">
+        <div className="parcel-side">
+          <div ref={map}>
             <div className="parcel-name">
               <h1 className="home-title">Parcel {parcel.contractNo}</h1>
               <span className={`tag${parcel.status === null || sold ? ' tag-good' : ''}`}>
@@ -506,133 +309,81 @@ export function ParcelPage({
                     ? 'Sold'
                     : named(parcel.status)}
               </span>
-            </div>
-            <p className="quiet">
-              {area === null
-                ? regionName(regionOf(parcel))
-                : `${area}, ${regionName(regionOf(parcel))}`}
-            </p>
-            <dl className="parcel-properties">
-              <Property name="Properties">
-                <span>
-                  <Icon d={HOME_PATHS.coming} size={14} />
-                  Sale {fullDay(parcel.saleDate)}
-                </span>
-                <span>
-                  <Icon d={HOME_PATHS.land} size={14} />
-                  {parcel.hectares === null ? 'Size not given' : `${hectares(parcel.hectares)} ha`}
-                </span>
-                {parcel.contractType !== null && (
-                  <span>
-                    <Icon d="M3.5 2h6l3 3v9h-9zM9.5 2v3h3" size={14} />
-                    {named(parcel.contractType)}
-                  </span>
-                )}
-              </Property>
-              {parcel.status !== null && (
-                <Property name="Result">
-                  <span>
-                    {parcel.dollarsPerHectare === null
-                      ? '– no price'
-                      : perHectare(Number(parcel.dollarsPerHectare))}
-                  </span>
-                  {parcel.bonus !== null && <span>C${dollars(Number(parcel.bonus))} paid</span>}
-                  {parcel.buyers !== null && <span>{companyName(parcel.buyers)}</span>}
-                </Property>
+              {notice !== null && (
+                <a
+                  className="button button-small"
+                  href={notice}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="The sale’s notice, a PDF"
+                >
+                  <Icon d={CHANGE_KINDS[1].icon} size={14} />
+                  Sale notice
+                </a>
               )}
-              <Property name="Rights">
-                <span>
-                  <Icon d="M8 2v9M4.5 7.5 8 11l3.5-3.5M3 14h10" size={14} />
-                  {parcel.zone === null
-                    ? rights.length === 0
-                      ? '– not given'
-                      : 'By tract'
-                    : zoneText(parcel.zone)}
-                </span>
+            </div>
+            {middle && (
+              <ParcelMap
+                token={token}
+                parcel={parcel}
+                shown={shown}
+                onClear={() => {
+                  setShown(null);
+                }}
+              />
+            )}
+          </div>
+          <Details parcel={parcel} />
+          {wells.length > 0 && <Shares wells={wells} />}
+        </div>
+        <div className="parcel-main">
+          <div className="parcel-tabs">
+            <div ref={tabs} className="line-tabs" role="group" aria-label="What to show">
+              {TABS.map((name) => (
                 <button
+                  key={name}
                   type="button"
-                  className="link"
-                  aria-expanded={wording}
+                  aria-pressed={name === tab}
                   onClick={() => {
-                    setWording(!wording);
+                    setTab(name);
                   }}
                 >
-                  {wording ? 'Hide the wording' : 'Full wording'}
+                  {name}
                 </button>
-              </Property>
-              {wording && (
-                <Property name="As published">
-                  <span className="parcel-wording">
-                    {rights.map((text, i) => (
-                      <span key={`${String(i)}:${text}`}>{text}</span>
-                    ))}
-                    <span>Land: {parcel.land}</span>
-                  </span>
-                </Property>
-              )}
-              <Property name="Restrictions">
-                <span>
-                  {parcel.restrictions !== null && (
-                    <Icon d="M8 2.5 14 13.5H2zM8 6.5v3.5M8 11.8h.01" size={14} />
-                  )}
-                  {parcel.restrictions ?? 'None listed'}
-                </span>
-              </Property>
-              {parcel.reversionZones !== null && (
-                <Property name="Reversion">
-                  <span title="Deeper rights reversion">{parcel.reversionZones}</span>
-                </Property>
-              )}
-              <Property name="Resources">
-                {notice !== null && (
-                  <a className="link" href={notice} target="_blank" rel="noreferrer">
-                    Sale notice (PDF)
-                  </a>
-                )}
-                <a className="link" href="#map">
-                  Open the map
-                </a>
-              </Property>
-            </dl>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={`button ${saved ? 'button-saved' : 'button-main'}`}
+              aria-pressed={saved}
+              title={saved ? 'Take it off My list' : 'Kept in this browser'}
+              onClick={onSave}
+            >
+              <Icon d={HOME_PATHS.save} size={14} />
+              {saved ? 'Saved to My list' : 'Save to My list'}
+            </button>
           </div>
-          <div className="parcel-records">
-            {ready?.production === null && wells.length > 0 && <RateChartWaiting />}
-            {ready?.production && (
-              <RateChart wells={ready.wells} production={ready.production} picked={picked} />
-            )}
-            {middle ? (
-              <Wells state={around.wells} picked={picked} onPick={pick} onRetry={around.retry} />
-            ) : (
-              <p className="home-warning">
-                This parcel has no shape, so nothing near it can be found.
-              </p>
-            )}
-            <Sold parcel={parcel} near={near} onRetry={onRetry} />
-          </div>
-        </div>
-        <div className="parcel-side">
-          {middle && (
-            <ParcelMap
-              token={token}
-              parcel={parcel}
-              at={middle}
-              wells={wells}
-              licences={licences}
-              pipes={around.pipes}
-              picked={picked}
-              onPick={pick}
-            />
+          {tab === 'Overview' && (
+            <>
+              {listed(false)}
+              <Sold parcel={parcel} near={near} {...picking} onRetry={onRetry} />
+              {changed(false)}
+              {sites}
+            </>
           )}
-          <div className="parcel-records">
-            <Changed parcel={parcel} near={near} today={today} onRetry={onRetry} />
-            {wells.length > 0 && <Shares wells={wells} />}
-          </div>
+          {tab === 'Wells' && (
+            <>
+              {ready?.production === null && wells.length > 0 && <RateChartWaiting />}
+              {ready?.production && (
+                <RateChart wells={wells} production={ready.production} picked={shownId} />
+              )}
+              {listed(true)}
+              {sites}
+            </>
+          )}
+          {tab === 'Activity' && changed(true)}
         </div>
       </div>
-      <p className="parcel-dates">
-        {dates.map((d) => `${d}. `).join('')}
-        <span className="tag tag-review">Under review</span>
-      </p>
     </article>
   );
 }

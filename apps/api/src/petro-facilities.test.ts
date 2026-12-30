@@ -5,6 +5,7 @@ import { createApp } from './index';
 import {
   FACILITIES_SCHEMA_VERSION,
   facilitiesAnswer,
+  nearSitesAnswer,
   producingSitesAnswer,
 } from './petro-facilities';
 import type { FacilityDbRow } from './petro-facilities-db';
@@ -208,5 +209,62 @@ describe('GET /api/v1/petroleum/facilities/producing (F-542)', () => {
     petroleum.schemaVersion.mockResolvedValue(14);
     expect((await app.request(PATH, { headers: AUTH }, WITH_PETROLEUM)).status).toBe(503);
     expect(petroleum.producingSites).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/v1/petroleum/facilities/producing/near (F-550-3)', () => {
+  const BOX = 'west=-116.6&south=54.1&east=-116.4&north=54.3';
+  const PATH = `/api/v1/petroleum/facilities/producing/near?${BOX}`;
+  const site = (sub_code: number) => ({
+    facility_id: 'ABBT0000001',
+    name: 'EXAMPLE 14-29 BATTERY',
+    operator: 'Example Energy Ltd.',
+    sub_code,
+    longitude: '-116.500000',
+    latitude: '54.200000',
+  });
+  const answered = {
+    id: 'ABBT0000001',
+    name: 'EXAMPLE 14-29 BATTERY',
+    operator: 'Example Energy Ltd.',
+    at: [-116.5, 54.2],
+  };
+
+  it('names each battery, who runs it and what it gathers', () => {
+    expect(nearSitesAnswer(LOAD, [site(311), site(342), site(351)])).toEqual({
+      load: { loadedAt: LOAD.loadedAt, fileDate: LOAD.fileDate, area: LOAD.area },
+      sites: [
+        { ...answered, gathers: 'oil' },
+        { ...answered, gathers: 'bitumen' },
+        { ...answered, gathers: 'gas' },
+      ],
+    });
+  });
+
+  it('sends a member those of the box asked for', async () => {
+    petroleum.producingSitesIn.mockResolvedValueOnce({ load: LOAD, rows: [site(311)] });
+    const res = await app.request(PATH, { headers: AUTH }, WITH_PETROLEUM);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-cache');
+    expect(await res.json()).toMatchObject({ sites: [{ ...answered, gathers: 'oil' }] });
+    expect(petroleum.producingSitesIn).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: USER_ID, organizationId: 'org-a', role: 'trader' }),
+      { west: -116.6, south: 54.1, east: -116.4, north: 54.3 },
+    );
+  });
+
+  it('refuses a box that is none, a person signed out and one not a member', async () => {
+    const bad = PATH.replace('north=54.3', 'north=x');
+    expect((await app.request(bad, { headers: AUTH }, WITH_PETROLEUM)).status).toBe(400);
+    db.memberships.mockResolvedValueOnce([]);
+    expect((await app.request(PATH, { headers: AUTH }, WITH_PETROLEUM)).status).toBe(403);
+    expect((await app.request(PATH, {}, WITH_PETROLEUM)).status).toBe(401);
+    expect(openPetroleum).not.toHaveBeenCalled();
+  });
+
+  it('waits for the migration it needs', async () => {
+    petroleum.schemaVersion.mockResolvedValue(14);
+    expect((await app.request(PATH, { headers: AUTH }, WITH_PETROLEUM)).status).toBe(503);
+    expect(petroleum.producingSitesIn).not.toHaveBeenCalled();
   });
 });

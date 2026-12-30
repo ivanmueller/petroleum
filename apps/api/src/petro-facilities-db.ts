@@ -40,6 +40,13 @@ export interface ProducingSiteDbRow {
   latitude: string;
 }
 
+/** An active battery near a place, with its name and who runs it (F-550-3). */
+export interface NearSiteDbRow extends ProducingSiteDbRow {
+  facility_id: string;
+  name: string | null;
+  operator: string | null;
+}
+
 export interface FacilitiesDatabase {
   /** Members: the latest load and every facility it holds. */
   facilities(ctx: PetroleumContext): Promise<{ load: FacilityLoad | null; rows: FacilityDbRow[] }>;
@@ -47,6 +54,11 @@ export interface FacilitiesDatabase {
   producingSites(
     ctx: PetroleumContext,
   ): Promise<{ load: FacilityLoad | null; rows: ProducingSiteDbRow[] }>;
+  /** Members: the same batteries in a box, named (F-550-3). */
+  producingSitesIn(
+    ctx: PetroleumContext,
+    box: St37Box,
+  ): Promise<{ load: FacilityLoad | null; rows: NearSiteDbRow[] }>;
 }
 
 /** The person, for the tables' own policies, and the latest load. */
@@ -107,6 +119,19 @@ export function facilityQueries(sql: postgres.Sql): FacilitiesDatabase {
           select sub_code, longitude::text as longitude, latitude::text as latitude
           from petro.facilities
           where status = 'Active' and sub_code between 311 and 366
+          order by facility_id`;
+        return { load, rows };
+      });
+    },
+    producingSitesIn(ctx, { west, south, east, north }) {
+      return sql.begin(async (tx) => {
+        const load = await begin(tx, ctx);
+        const rows = await tx<NearSiteDbRow[]>`
+          select facility_id, name, operator, sub_code,
+                 longitude::text as longitude, latitude::text as latitude
+          from petro.facilities
+          where status = 'Active' and sub_code between 311 and 366
+            and longitude between ${west} and ${east} and latitude between ${south} and ${north}
           order by facility_id`;
         return { load, rows };
       });

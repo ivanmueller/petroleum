@@ -1,90 +1,61 @@
-// What a parcel's own map draws over its shape (F-550): the pipelines in dashed grey, each producing
-// well as the line it was drilled, in the colour of what it produces, and the new licences as rings.
-// The well picked is drawn thicker. Written only while the map's style is loaded.
+// What a parcel's own map draws over its shape (F-550-3): the one thing picked in the tables, a well
+// as the line it was drilled with its head, licences and rigs as grey rings, a site as a larger ring in
+// the colour of what it gathers. Nothing else. Written only while the map's style is loaded.
 
-import type { PipelineLine } from '../pipelines/lines';
-import { AROUND_COLOURS, LAND_SALE_DOT_EDGE } from '../styles/tokens';
+import { LAND_SALE_DOT_EDGE } from '../styles/tokens';
 import type { WellsMap } from '../wells/mapLayer';
-import type { Point } from '../home/nearby';
-import type { NearWell } from './around';
+import type { Shown } from './shown';
 
-export const PIPES = 'parcel-pipes';
-export const WELL_LINES = 'parcel-well-lines';
-export const WELL_HEADS = 'parcel-well-heads';
-export const LICENCES = 'parcel-licences';
+export const SHOWN_LINE = 'parcel-shown-line';
+export const SHOWN_DOTS = 'parcel-shown-dots';
 
-export interface Drawn {
-  wells: readonly NearWell[];
-  licences: readonly Point[];
-  pipes: readonly PipelineLine[];
-}
+const RADIUS = { well: 5, licence: 5, site: 8 } as const;
 
 const collection = (features: object[]) => ({ type: 'FeatureCollection' as const, features });
-const feature = (type: string, coordinates: unknown, properties: object = {}) => ({
+const feature = (type: string, coordinates: unknown, properties: object) => ({
   type: 'Feature',
   geometry: { type, coordinates },
   properties,
 });
 
-export function drawAround(
-  map: WellsMap,
-  { wells, licences, pipes }: Drawn,
-  picked: string | null,
-): void {
-  const told = (w: NearWell) => ({
-    uwi: w.uwi,
-    colour: AROUND_COLOURS[w.type ?? 'other'],
-    picked: w.uwi === picked,
-  });
+export function drawShown(map: WellsMap, shown: Shown | null): void {
+  const whole = shown?.mark === 'well';
+  const told = shown && {
+    colour: shown.colour,
+    fill: whole ? shown.colour : LAND_SALE_DOT_EDGE,
+    edge: whole ? LAND_SALE_DOT_EDGE : shown.colour,
+    radius: RADIUS[shown.mark],
+  };
   const data = {
-    [PIPES]: collection(pipes.map((p) => feature('MultiLineString', p.parts))),
-    [WELL_LINES]: collection(
-      wells.flatMap((w) => (w.path === null ? [] : [feature('LineString', w.path, told(w))])),
+    [SHOWN_LINE]: collection(shown?.path && told ? [feature('LineString', shown.path, told)] : []),
+    [SHOWN_DOTS]: collection(
+      // A parcel sold is drawn as a parcel, by its outline.
+      shown && told && shown.sold === null
+        ? shown.places.map((at) => feature('Point', at, told))
+        : [],
     ),
-    [WELL_HEADS]: collection(wells.map((w) => feature('Point', w.at, told(w)))),
-    [LICENCES]: collection(licences.map((at) => feature('Point', at))),
   };
   for (const [id, features] of Object.entries(data)) {
     const source = map.getSource(id) as { setData(d: unknown): void } | undefined;
     if (source) source.setData(features);
     else map.addSource(id, { type: 'geojson', data: features });
   }
-  if (map.getLayer(PIPES)) return;
-  const PICKED = ['get', 'picked'];
-  const COLOUR = ['get', 'colour'];
+  if (map.getLayer(SHOWN_LINE)) return;
   map.addLayer({
-    id: PIPES,
+    id: SHOWN_LINE,
     type: 'line',
-    source: PIPES,
-    paint: { 'line-color': AROUND_COLOURS.pipeline, 'line-width': 1, 'line-dasharray': [4, 3] },
+    source: SHOWN_LINE,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'colour'], 'line-width': 5 },
   });
   map.addLayer({
-    id: WELL_LINES,
-    type: 'line',
-    source: WELL_LINES,
-    layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['case', PICKED, 1, 0] },
-    paint: { 'line-color': COLOUR, 'line-width': ['case', PICKED, 5, 2.5] },
-  });
-  map.addLayer({
-    id: WELL_HEADS,
+    id: SHOWN_DOTS,
     type: 'circle',
-    source: WELL_HEADS,
-    layout: { 'circle-sort-key': ['case', PICKED, 1, 0] },
+    source: SHOWN_DOTS,
     paint: {
-      'circle-radius': ['case', PICKED, 5, 3],
-      'circle-color': COLOUR,
-      'circle-stroke-color': LAND_SALE_DOT_EDGE,
-      'circle-stroke-width': 1,
-    },
-  });
-  map.addLayer({
-    id: LICENCES,
-    type: 'circle',
-    source: LICENCES,
-    paint: {
-      'circle-radius': 4,
-      'circle-color': LAND_SALE_DOT_EDGE,
-      'circle-stroke-color': AROUND_COLOURS.licence,
+      'circle-radius': ['get', 'radius'],
+      'circle-color': ['get', 'fill'],
+      'circle-stroke-color': ['get', 'edge'],
       'circle-stroke-width': 2,
     },
   });

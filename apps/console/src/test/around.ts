@@ -1,4 +1,4 @@
-import type { AroundWell, AroundWells, AskAround } from '../api/around';
+import type { AroundWell, AroundWells, AskAround, NearSites } from '../api/around';
 import { addMonths, type ProductionAnswer } from '../wells/production';
 import { JAN_13, madeUpParcel } from './landSales';
 
@@ -76,23 +76,24 @@ const PRODUCTION: Record<string, ProductionAnswer> = {
   '00/05-00-000-00W0/0': madeUpMonths('2026-09', [1500, 3100], 'gas'),
 };
 
+/** An oil and a gas site beside X0005, and one too far away. */
+export const madeUpNearSites = (extra: Partial<NearSites> = {}): NearSites => ({
+  area: { west: -120, south: 49, east: -110, north: 60 },
+  sites: [
+    { ...{ id: 'M2', name: 'MOCK BATTERY 2', gathers: 'gas' }, operator: null, at: [X + 0.07, Y] },
+    {
+      ...{ id: 'M1', name: 'MOCK BATTERY 1', gathers: 'oil' },
+      operator: 'SAMPLE ENERGY LTD.',
+      at: [X + 0.05, Y],
+    },
+    { ...{ id: 'M3', name: 'MOCK BATTERY 3', gathers: 'oil' }, operator: null, at: [X + 1, Y] },
+  ],
+  ...extra,
+});
+
 export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   wells: () => Promise.resolve(madeUpWells()),
   production: (uwi) => Promise.resolve(PRODUCTION[uwi] ?? null),
-  pipelines: (_tile, level) =>
-    Promise.resolve({
-      load: {
-        loadedAt: '2026-12-01T00:00:00.000Z',
-        fileDate: '2026-11-20',
-        area: { west: -120, south: 49, east: -110, north: 60 },
-        segments: 1,
-      },
-      level,
-      truncated: false,
-      statuses: [],
-      substances: [],
-      companies: [],
-      lines: [[1, 'X1-1', -1, -1, -1, null, [-11500000, 5300000, -11490000, 5310000], []]],
-    }),
+  sites: () => Promise.resolve(madeUpNearSites()),
   ...extra,
 });
