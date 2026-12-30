@@ -13,6 +13,7 @@ import { companyName } from '../home/names';
 import { changesNear, daysBefore, dollars, NEAR_KM, PAST_YEARS } from '../home/nearby';
 import { CutWarning, Head, Waiting } from '../home/sections';
 import type { Surroundings } from '../home/useNearby';
+import { Folding } from './Folding';
 import { latestRate, PRODUCTS, TYPE_NAMES, type NearWell } from './around';
 import { monthName } from './months';
 import { showChange, showSold, showWell, type Shown } from './shown';
@@ -316,6 +317,10 @@ export function Sold({
   );
 }
 
+const oneColumn = () =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1240px)').matches;
+
+/** Under Details, beside every part (the owner, 2026-12-30). */
 export function Changed({
   parcel,
   near,
@@ -346,13 +351,13 @@ export function Changed({
     [parcel, near, since],
   );
   return (
-    <section aria-label="What changed">
-      <div className="home-head">
-        <h2>
-          What changed <span className="parcel-note">since {shortDay(since)}</span>
-        </h2>
-        {changes.length > FEW && <All all={all} onAll={setAll} />}
-      </div>
+    <Folding
+      title="What changed"
+      note={`since ${shortDay(since)}`}
+      action={changes.length > FEW && <All all={all} onAll={setAll} />}
+      // In one column it stands over the parts: they come first.
+      folded={oneColumn()}
+    >
       {near.phase !== 'ready' ? (
         <Waiting phase={near.phase} onRetry={onRetry} />
       ) : (
@@ -388,7 +393,7 @@ export function Changed({
           </ul>
         </>
       )}
-    </section>
+    </Folding>
   );
 }
 

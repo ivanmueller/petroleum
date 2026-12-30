@@ -507,9 +507,9 @@ describe('a parcel’s own page (F-550)', () => {
     await user.click(mark);
     await user.click(mark);
     await waitFor(gone);
-    await user.click(mark);
-    const row = box('What changed').getAllByRole('button', { pressed: false })[0] ?? null;
-    if (row === null) throw new Error('No row');
+    await toTab(user, 'Land');
+    await user.click(await box('Sold nearby').findByRole('button', { name: /^Our reading/ }));
+    const row = box('Sold nearby').getByRole('button', { name: 'Y0101' });
     await user.click(row);
     await waitFor(gone);
     expect(row).toHaveFocus();
@@ -698,6 +698,15 @@ describe('a parcel’s own page (F-550)', () => {
     expect(box('What changed').getAllByRole('listitem')).toHaveLength(7);
     await user.click(box('What changed').getByRole('button', { name: 'Show fewer' }));
     expect(box('What changed').getAllByRole('listitem')).toHaveLength(5);
+    // Under Details, beside every part, and it folds as Details does.
+    await toTab(user, 'Land');
+    await user.click(box('What changed').getByRole('button', { name: /Mock 2 Oil/ }));
+    expect(document.querySelector('.parcel-shown')).toHaveTextContent(/^Mock 2 Oil/);
+    const fold = box('What changed').getByRole('button', { name: /^What changed since Dec\s5$/ });
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(box('What changed').queryByRole('listitem')).toBeNull();
+    expect(box('What changed').queryByRole('button', { name: 'View all' })).toBeNull();
   });
 
   it('stops asking when it is left, and an address of no parcel says so', async () => {
