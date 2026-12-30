@@ -1,60 +1,21 @@
 // Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
+// Follows: docs/design/references/stripe/home-with-today-figures-and-overview-cards.jpg
+// Follows: docs/design/references/linear/project-overview-with-progress-chart.jpg
 //
-// Page 1 of a parcel's page (F-552; the board "1. Overview"): what is known in one line each, after
-// Stripe's Payments table, every line with its source and opening its own part; then what no record
-// loaded can say. A line comes with the page that answers it: none stands here empty before that.
+// Page 1 of a parcel's page (F-552; as drawn for F-557, the board "1. Overview"): the bid first. What
+// it could be worth, in two figures; what could stop a bid; what it would get; then what no record
+// loaded can say. Every line has its source, and opens the part it comes from.
 
-import type { SaleParcel } from '../api/landSales';
-import { count } from '../home/model';
-import { companyName } from '../home/names';
-import { median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
-import type { Surroundings } from '../home/useNearby';
-import { leadOf } from './lead';
+import type { ReactNode } from 'react';
+
+import { Icon } from '../frame/icons';
+import { Folding } from './Folding';
+import { isUnknown, type Figure, type Piece, type Said } from './glance';
 import { SourceMark } from './SourceView';
-import {
-  pricesOf,
-  rightsOf,
-  wellsLine,
-  type Source,
-  type SoldNear,
-  type SourceId,
-} from './sources';
-import { SITE_KINDS } from './around';
-import type { SitesState, WellsState } from './useAround';
+import type { Source, SourceId } from './sources';
 
 export type Part =
   'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Value' | 'Documents';
-
-const WAITING = '…';
-const FAILED = '– could not be loaded';
-
-function soldLine(near: Surroundings, sold: SoldNear): string {
-  if (near.phase !== 'ready') return near.phase === 'loading' ? WAITING : FAILED;
-  const cut = near.cut ? ', of a list cut short' : '';
-  if (sold.length === 0) return `No parcel sold within ${String(NEAR_KM)} km in the sales loaded`;
-  const prices = pricesOf(sold);
-  const middle = median(prices);
-  const among = `${count(sold.length, 'parcel')} sold in ${String(PAST_YEARS)} years${cut}`;
-  if (middle === null) return `– no price given, ${among}`;
-  return prices.length === 1
-    ? `${perHectare(middle)}, ${among}`
-    : `${perHectare(middle)}, the middle of ${among}`;
-}
-
-function siteLine(sites: SitesState): string {
-  if (sites.phase !== 'ready') return sites.phase === 'loading' ? WAITING : FAILED;
-  if (sites.found === null) return '– no list of sites has been loaded';
-  const { near, whole } = sites.found;
-  const [nearest] = near;
-  if (!nearest)
-    return whole
-      ? `No producing site within ${String(NEAR_KM)} km in the list loaded`
-      : '– the list of sites loaded does not reach all of the land around';
-  const { name, gathers } = nearest.site;
-  return `${nearest.km.toFixed(1)} km to the nearest ${SITE_KINDS[gathers].toLowerCase()}${
-    name === null ? '' : `, ${companyName(name)}`
-  }${whole ? '' : ', in the part loaded'}`;
-}
 
 const NOT_KNOWN = [
   ['Porosity and pressure', 'No survey of them is loaded'],
@@ -63,47 +24,50 @@ const NOT_KNOWN = [
   ['Who may use the roads', 'No road records are loaded'],
 ] as const;
 
-/** A line's answer first and strong; no surface access on red, since it can end a bid. */
-function Known({ text }: { text: string }) {
-  const { lead, stops, rest } = leadOf(text);
+const TAGS = { stop: 'tag-stop', limits: 'tag-review', oil: 'type-oil', gas: 'type-gas' } as const;
+const words = (pieces: readonly Piece[]): ReactNode[] =>
+  pieces.map((p, i) =>
+    typeof p === 'string' ? (
+      p
+    ) : (
+      <span key={i} className={`tag ${TAGS[p.tag]}`}>
+        {p.text}
+      </span>
+    ),
+  );
+const unknown = ({ answer: [first] }: Said) => typeof first === 'string' && isUnknown(first);
+
+function Section({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <>
-      {lead !== '' && (stops ? <span className="tag tag-stop">{lead}</span> : <b>{lead}</b>)}
-      {rest}
-    </>
+    <section aria-label={name}>
+      <div className="home-head">
+        <h2>{name}</h2>
+      </div>
+      {children}
+    </section>
   );
 }
 
 export function Overview({
-  parcel,
-  conditions,
-  placed,
-  near,
-  sold,
+  worth,
+  price,
+  surface,
+  held,
+  zones,
   wells,
   sites,
-  zones,
-  held,
-  value,
   open,
   kindOf,
   onSource,
   onPart,
 }: {
-  parcel: SaleParcel;
-  /** Its restrictions in one line; null while they are asked for. */
-  conditions: string | null;
-  /** It has a shape, so what is near it can be found. */
-  placed: boolean;
-  near: Surroundings;
-  sold: SoldNear;
-  wells: WellsState;
-  sites: SitesState;
-  /** What Rights and geology says in a line (F-552-2); null while it is asked for. */
-  zones: string | null;
-  held: string | null;
-  /** The most that could be paid for it, in the middle case (F-552-6); null while it is worked out. */
-  value: string | null;
+  worth: Figure;
+  price: Figure;
+  surface: Said;
+  held: Said;
+  zones: Said;
+  wells: Said;
+  sites: Said;
   /** The source open at the left. */
   open: SourceId | null;
   /** Null when there is nothing to show for it. */
@@ -111,125 +75,95 @@ export function Overview({
   onSource: (id: SourceId) => void;
   onPart: (part: Part) => void;
 }) {
-  const { rights, depths } = rightsOf(parcel);
-  const around = (text: string) => (placed ? text : '– the parcel has no shape to look around');
-  // In the order a bid is decided: what it is worth, what could stop it, then the rest (F-556).
-  const lines: { name: string; text: string; source: SourceId; part: Part }[] = [
-    { name: 'Most to pay', text: value ?? WAITING, source: 'value', part: 'Value' },
-    { name: 'Past price', text: around(soldLine(near, sold)), source: 'price', part: 'Land' },
-    {
-      name: 'Restrictions',
-      text: conditions ?? WAITING,
-      source: 'restrictions',
-      part: 'Access',
-    },
-    { name: 'Zones', text: around(zones ?? WAITING), source: 'depth', part: 'Rights and geology' },
-    { name: 'Held now', text: around(held ?? WAITING), source: 'held', part: 'Rights and geology' },
-    {
-      name: 'Wells nearby',
-      text: around(
-        wells.phase === 'ready' ? wellsLine(wells) : wells.phase === 'loading' ? WAITING : FAILED,
-      ),
-      source: 'rate',
-      part: 'Wells',
-    },
-    { name: 'Getting there', text: around(siteLine(sites)), source: 'site', part: 'Access' },
-    {
-      name: 'Rights',
-      text:
-        depths === null
-          ? rights
-          : depths.startsWith('P&NG')
-            ? depths
-            : `${rights}, ${depths.charAt(0).toLowerCase()}${depths.slice(1)}`,
-      source: 'notice',
-      part: 'Rights and geology',
-    },
-  ];
+  const mark = (source: SourceId, about: string) => {
+    const kind = kindOf(source);
+    return (
+      kind && (
+        <SourceMark
+          id={source}
+          {...{ kind, open, about }}
+          onOpen={onSource}
+          name={kind === 'notice' ? 'Notice' : 'How'}
+        />
+      )
+    );
+  };
+  // A press anywhere on a line opens its part: the name's own goes up to it.
+  const opens = (name: string, part: Part) => (
+    <button type="button" title={`Opens ${part}`}>
+      {name}
+    </button>
+  );
+  const figure = (name: string, { answer, detail }: Figure, source: SourceId, part: Part) => (
+    <div
+      className={`glance-figure${isUnknown(answer) ? ' glance-unknown' : ''}`}
+      onClick={() => {
+        onPart(part);
+      }}
+    >
+      <div className="glance-name">
+        {opens(name, part)}
+        {mark(source, name)}
+      </div>
+      <b>{answer}</b>
+      {detail.map((line) => (
+        <span key={line} className="quiet">
+          {line}
+        </span>
+      ))}
+    </div>
+  );
+  const line = (name: string, said: Said, source: SourceId, part: Part) => (
+    <li
+      className={unknown(said) ? 'glance-unknown' : undefined}
+      onClick={() => {
+        onPart(part);
+      }}
+    >
+      <div className="glance-name">{opens(name, part)}</div>
+      <div className="glance-said">
+        <span className="glance-answer">{words(said.answer)}</span>
+        {said.detail.length > 0 && <span className="quiet">{words(said.detail)}</span>}
+      </div>
+      <div className="glance-source">{mark(source, name)}</div>
+      <Icon d="M6 3.5 10.5 8 6 12.5" size={12} />
+    </li>
+  );
   return (
     <>
-      <section aria-label="At a glance">
-        <div className="home-head">
-          <h2>At a glance</h2>
+      <Section name="What it could be worth">
+        <div className="glance-figures">
+          {figure('Most you could pay', worth, 'value', 'Value')}
+          {figure('Past price nearby', price, 'price', 'Land')}
         </div>
-        <div className="data-table parcel-glance">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col" data-column="part">
-                  Part
-                </th>
-                <th scope="col">What we know</th>
-                <th scope="col" data-column="source">
-                  Source
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map(({ name, text, source, part }) => {
-                const kind = kindOf(source);
-                return (
-                  <tr
-                    key={name}
-                    className="parcel-goes"
-                    onClick={() => {
-                      onPart(part);
-                    }}
-                  >
-                    <th scope="row">
-                      {/* Its press goes up to the row. */}
-                      <button type="button" title={`Opens ${part}`}>
-                        {name}
-                      </button>
-                    </th>
-                    <td className="parcel-known">
-                      <Known text={text} />
-                    </td>
-                    <td>
-                      {kind === null ? (
-                        '–'
-                      ) : (
-                        <SourceMark
-                          id={source}
-                          kind={kind}
-                          open={open}
-                          onOpen={onSource}
-                          about={name}
-                        />
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <section aria-label="Not known yet">
-        <div className="home-head">
-          <h2>Not known yet</h2>
-        </div>
-        <div className="data-table parcel-glance">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col" data-column="what">
-                  What
-                </th>
-                <th scope="col">Why</th>
-              </tr>
-            </thead>
-            <tbody>
-              {NOT_KNOWN.map(([what, why]) => (
-                <tr key={what}>
-                  <th scope="row">{what}</th>
-                  <td>{why}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      </Section>
+      <Section name="What could stop a bid">
+        <ul className="glance">
+          {line('Surface', surface, 'restrictions', 'Access')}
+          {line('Rights held', held, 'held', 'Rights and geology')}
+        </ul>
+      </Section>
+      <Section name="What you would get">
+        <ul className="glance">
+          {line('Zones', zones, 'depth', 'Rights and geology')}
+          {line('Wells nearby', wells, 'rate', 'Wells')}
+          {line('Getting there', sites, 'site', 'Access')}
+        </ul>
+      </Section>
+      <Folding
+        title="Not known yet"
+        noteFolded="Porosity and pressure, room in lines, pad costs, roads"
+        folded
+      >
+        <dl className="glance-missing">
+          {NOT_KNOWN.map(([what, why]) => (
+            <div key={what}>
+              <dt>{what}</dt>
+              <dd>{why}</dd>
+            </div>
+          ))}
+        </dl>
+      </Folding>
     </>
   );
 }

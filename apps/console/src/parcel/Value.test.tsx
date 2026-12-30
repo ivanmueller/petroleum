@@ -151,7 +151,7 @@ it('follows a figure typed over, keeps it across the parts, and puts it back', a
   expect(box('Where the money goes').getByText('Short by')).toBeVisible();
   const tabs = within(screen.getByRole('group', { name: 'What to show' }));
   await user.click(tabs.getByRole('button', { name: 'Overview' }));
-  expect(screen.getByText('Nothing in the middle case, with your figures')).toBeVisible();
+  expect(box('What it could be worth').getByText('With your figures')).toBeVisible();
   await user.click(tabs.getByRole('button', { name: 'Value' }));
   expect(field('Cost of one well')).toHaveValue('90');
   await user.click(box('Your figures').getByRole('button', { name: 'Put them back' }));

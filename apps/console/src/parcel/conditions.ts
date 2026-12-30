@@ -6,7 +6,6 @@ import { landKeyPart, landKeyText, surfaceAccess } from '@grain/domain';
 
 import type { Condition } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
-import { count } from '../home/model';
 
 export type Surface = ReturnType<typeof surfaceAccess>;
 export interface ConditionRow {
@@ -136,34 +135,6 @@ export function conditionRows(
       ];
     })
     .sort((a, b) => ORDER.indexOf(a.surface) - ORDER.indexOf(b.surface));
-}
-
-/** The conditions in one line, the hardest thing first. */
-export function conditionsLine(
-  parcel: SaleParcel,
-  conditions: readonly Condition[] | null,
-): string {
-  if (parcel.restrictions === null) return 'None listed';
-  if (conditions === null) return parcel.restrictions;
-  const rows = conditionRows(parcel, conditions);
-  const shut = conditions.filter((c) => surfaceAccess(c.access) === 'closed');
-  if (shut.length > 0) {
-    const covers = shut.some((c) => c.all)
-      ? 'All of it'
-      : coverText(
-          parcel,
-          shut.flatMap((c) => c.land),
-          shut.flatMap((c) => c.part),
-        );
-    return covers === '– not given'
-      ? 'No surface access on some of it'
-      : `No surface access on ${covers.charAt(0).toLowerCase()}${covers.slice(1)}`;
-  }
-  const [first] = rows;
-  if (!first) return parcel.restrictions;
-  return first.surface === 'limited'
-    ? `Access with limits: ${count(rows.length, 'condition')}`
-    : count(rows.length, 'condition');
 }
 
 /** The land one restriction covers, in the words the page uses for land. */

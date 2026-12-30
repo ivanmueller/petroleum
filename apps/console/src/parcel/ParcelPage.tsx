@@ -11,7 +11,17 @@ import type { ParcelDates } from '../home/DataDates';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
 import { moving } from '../home/moving';
 import type { MonthPrice } from '../api/prices';
-import { albertaDay, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
+import {
+  albertaDay,
+  count,
+  daysUntil,
+  fullDay,
+  hectares,
+  isSold,
+  named,
+  regionName,
+  regionOf,
+} from '../home/model';
 import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
@@ -25,7 +35,15 @@ import { MAP_KM } from './landView';
 import { landAround, offeredHere, onScale, takesIn, widened, wordsOf } from './holders';
 import { monthName } from './months';
 import { AlreadyThere, Conditions, Sites } from './Access';
-import { conditionsLine } from './conditions';
+import {
+  heldSaid,
+  priceFigure,
+  siteSaid,
+  surfaceSaid,
+  wellsSaid,
+  worthFigure,
+  zonesSaid,
+} from './glance';
 import { linesNear } from './lines';
 import { Changed, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
@@ -34,15 +52,14 @@ import { firstYearOf } from './firstYear';
 import { ParcelMap } from './ParcelMap';
 import { Value } from './Value';
 import { papersOf, recordsOf, resultsSource, resultsUsed } from './papers';
-import { mostText, newestPrice, startsOf, workOut, type Typed } from './figures';
+import { newestPrice, startsOf, workOut, type Typed } from './figures';
 import { valueSources } from './valueSources';
 import { RateChart, RateChartWaiting } from './RateChart';
-import { NOT_MODELLED, RightsGeology } from './RightsGeology';
+import { RightsGeology } from './RightsGeology';
 import type { Shown } from './shown';
 import {
   aroundSource,
   depthSource,
-  heldLine,
   heldSource,
   linesSource,
   noticeSource,
@@ -54,7 +71,6 @@ import {
   siteSource,
   tookSource,
   waySource,
-  zonesLine,
   type Source,
   type SourceId,
 } from './sources';
@@ -91,13 +107,10 @@ function Property({ name, children }: { name: string; children: ReactNode }) {
 /** What the notice says of the parcel: Stripe's Details, which folds. */
 function Details({
   parcel,
-  conditions,
   open,
   onSource,
 }: {
   parcel: SaleParcel;
-  /** Its restrictions in one line; null while they are asked for. */
-  conditions: string | null;
   open: SourceId | null;
   onSource: (id: SourceId) => void;
 }) {
@@ -132,7 +145,6 @@ function Details({
         <Property name="Land">{area ?? parcel.land}</Property>
         <Property name="Rights">{rights}</Property>
         {depths !== null && <Property name="Depths">{depths}</Property>}
-        <Property name="Restrictions">{conditions ?? '…'}</Property>
         {parcel.reversionZones !== null && (
           <Property name="Reversion">
             <span title="Deeper rights reversion">{parcel.reversionZones}</span>
@@ -211,10 +223,6 @@ export function ParcelPage({
   const restricted = parcel.restrictions !== null;
   const conditions = useAsked(restricted ? askConditions : null, conditionsTry);
   const meanings = conditions.phase === 'ready' ? conditions.answer : null;
-  const conditionsText =
-    restricted && conditions.phase === 'loading'
-      ? null
-      : conditionsLine(parcel, meanings?.conditions ?? null);
   const [pricesTry, setPricesTry] = useState(0);
   const askPrices = useCallback((signal: AbortSignal) => ask.prices(signal), [ask]);
   const prices = useAsked(askPrices, pricesTry);
@@ -374,6 +382,7 @@ export function ParcelPage({
   );
 
   const sold = isSold(parcel);
+  const daysLeft = daysUntil(parcel.saleDate, today);
   const shownId = shown?.id ?? null;
   const nothingNear = (
     <p className="home-warning">This parcel has no shape, so nothing near it can be found.</p>
@@ -430,12 +439,6 @@ export function ParcelPage({
     prices.phase === 'loading' ||
     (middle !== null &&
       (around.wells.phase === 'loading' || (ready !== null && ready.production === null)));
-  const valueLine =
-    worked.middle !== null
-      ? `${mostText(worked.middle)} in the middle case${Object.keys(typed).length > 0 ? ', with your figures' : ''}${firstYear?.failed ? ', not every nearby well loaded' : ''}`
-      : valueWaits
-        ? null
-        : '– needs figures typed under Value';
   const opened = source === null ? null : (sources[source] ?? null);
   const closeSource = () => {
     setLeaving(opened);
@@ -470,7 +473,7 @@ export function ParcelPage({
       <span className={`tag${parcel.status === null || sold ? ' tag-good' : ''}`}>
         {parcel.status === null
           ? parcel.saleDate >= today
-            ? 'On offer'
+            ? `On offer, ${daysLeft === 0 ? 'sale today' : `${count(daysLeft, 'day')} left`}`
             : 'No result yet'
           : sold
             ? 'Sold'
@@ -573,12 +576,7 @@ export function ParcelPage({
               )}
             </div>
             <div className="parcel-rest">
-              <Details
-                parcel={parcel}
-                conditions={conditionsText}
-                open={opened ? source : null}
-                onSource={openSource}
-              />
+              <Details parcel={parcel} open={opened ? source : null} onSource={openSource} />
               <Changed {...{ parcel, near, today, onRetry }} {...picking} />
             </div>
           </div>
@@ -641,30 +639,26 @@ export function ParcelPage({
             {tab === 'Overview' && (
               <>
                 <Overview
-                  parcel={parcel}
-                  conditions={conditionsText}
-                  placed={middle !== null}
-                  near={near}
-                  sold={soldHere}
-                  wells={around.wells}
-                  sites={around.sites}
-                  zones={
-                    rights
-                      ? zonesLine(rights)
-                      : ground.layers.phase === 'loading'
-                        ? null
-                        : ground.layers.phase === 'failed'
-                          ? '– could not be loaded'
-                          : `– ${NOT_MODELLED}`
+                  surface={surfaceSaid(
+                    parcel,
+                    meanings?.conditions ?? null,
+                    restricted && conditions.phase === 'loading',
+                  )}
+                  worth={worthFigure({
+                    worked,
+                    waits: valueWaits,
+                    own: Object.keys(typed).length > 0,
+                    partly: (firstYear?.failed ?? 0) > 0,
+                  })}
+                  price={
+                    middle
+                      ? priceFigure(parcel, near, soldHere)
+                      : { answer: '– no shape to look around', detail: [] }
                   }
-                  held={
-                    ground.held.phase === 'loading'
-                      ? null
-                      : ground.held.phase === 'failed'
-                        ? '– could not be loaded'
-                        : heldLine(holdings)
-                  }
-                  value={valueLine}
+                  held={heldSaid(middle !== null, ground.held.phase, holdings, rights)}
+                  zones={zonesSaid(middle !== null, ground.layers.phase, rights)}
+                  wells={wellsSaid(middle !== null, around.wells)}
+                  sites={siteSaid(middle !== null, around.sites)}
                   open={opened ? source : null}
                   kindOf={(id) => sources[id]?.kind ?? null}
                   onSource={openSource}

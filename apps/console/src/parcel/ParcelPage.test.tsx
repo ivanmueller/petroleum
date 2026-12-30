@@ -75,6 +75,11 @@ const rows = (name: string) =>
     .getAllByRole('row')
     .slice(1)
     .map((r) => r.textContent);
+/** The Overview's lines. */
+const lines = (name: string) =>
+  box(name)
+    .getAllByRole('listitem')
+    .map((r) => r.textContent);
 /** Its dates with plain spaces. */
 const plainRows = (name: string) => rows(name).map((r) => r.replace(/\s/g, ' '));
 
@@ -85,9 +90,10 @@ describe('a parcel’s own page (F-550)', () => {
   it('opens at its address, with what the notice says of it at the top', async () => {
     const user = await open('2');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Parcel X0002');
-    expect(screen.getByText('On offer')).toBeVisible();
+    expect(screen.getByText(/^On offer, \d+ days left$/)).toBeVisible();
     expect(screen.getByText('1,024.5 ha')).toBeVisible();
-    expect(await box('Details').findByText('AB CD')).toBeVisible();
+    expect(await box('What could stop a bid').findByText('AB CD')).toBeVisible();
+    expect(box('Details').queryByText('Restrictions')).toBeNull();
     expect(screen.getByRole('link', { name: 'Sale notice' })).toHaveAttribute(
       'href',
       'https://content2.energy.alberta.ca/made-up/notice.pdf',
@@ -430,22 +436,22 @@ describe('a parcel’s own page (F-550)', () => {
 
   it('says what is known in a line each, and each line opens its part (F-552)', async () => {
     const user = await open('5');
+    const WORTH = 'What it could be worth';
+    // In the order a bid is decided (F-557). No figure of a well's cost is loaded for zones not settled.
     await waitFor(() => {
-      expect(rows('At a glance').map((r) => r.replace(/\d\.\d km/, 'KM'))).toEqual([
-        // In the order a bid is decided (F-556). No figure of a well's cost is loaded for zones not settled.
-        'Most to pay– needs figures typed under Value–',
-        'Past priceC$400.00/ha, the middle of 2 parcels sold in 5 yearsWorked out',
-        'RestrictionsNone listedNotice',
-        expect.stringMatching(/^Zones– the notice’s words are not settled/),
-        'Held now2 agreements over it, of 2 companiesWorked out',
-        'Wells nearby5 producing wells within 10 km, middle oil well 20.0 m³/dWorked out',
-        'Getting thereKM to the nearest oil battery, Mock Battery 1Worked out',
-        expect.stringMatching(/^Rights.+Notice$/),
+      expect(lines('What you would get').map((r) => r.replace(/\d\.\d km/, 'KM'))).toEqual([
+        'Zones– not settledThe notice’s words could not be set against the zones hereHow',
+        expect.stringMatching(/^Wells nearby5 producing within 10 km4 oil1 gas.*20\.0 m³\/dHow$/),
+        expect.stringMatching(/^Getting thereKM to an oil batteryMock Battery 1.*How$/),
       ]);
     });
-    // The answer a line opens with is set apart from the words that explain it.
-    expect(box('At a glance').getByText('5 producing wells').tagName).toBe('B');
-    await user.click(box('At a glance').getByText(/^C\$400/));
+    expect(lines('What could stop a bid')).toEqual([
+      'SurfaceNo condition listedIn the sale’s noticeNotice',
+      'Rights held2 agreements over itHeld by 2 companiesHow',
+    ]);
+    expect(box(WORTH).getByText('– needs figures typed under Value')).toBeVisible();
+    expect(box(WORTH).getByText('Middle of 2 sales in 5 years')).toBeVisible();
+    await user.click(box(WORTH).getByText('C$400.00/ha'));
     expect(box('Sold nearby').getByRole('button', { name: 'Y0101' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Land' })).toHaveFocus();
   });
@@ -465,18 +471,18 @@ describe('a parcel’s own page (F-550)', () => {
       prices: () => Promise.resolve(null),
     });
     await waitFor(() => {
-      expect(rows('At a glance')[5]).toBe('Wells nearby– could not be loaded–');
+      expect(lines('What you would get')).toEqual([
+        'Zones– could not be loaded',
+        'Wells nearby– could not be loaded',
+        'Getting there– no list of sites has been loaded',
+      ]);
     });
-    expect(rows('At a glance').slice(3, 5)).toEqual([
-      'Zones– could not be loaded–',
-      'Held now– could not be loaded–',
-    ]);
-    expect(rows('At a glance')[6]).toBe('Getting there– no list of sites has been loaded–');
+    expect(lines('What could stop a bid')[1]).toBe('Rights held– could not be loaded');
   });
 
   it('slides a source in at the right, beside the table it is for, and gives the focus back', async () => {
     const user = await open('5');
-    const mark = await screen.findByRole('button', { name: 'Worked out: Wells nearby' });
+    const mark = await screen.findByRole('button', { name: 'How: Wells nearby' });
     await user.click(mark);
     const source = box('Where this comes from');
     expect(source.getByRole('heading', { level: 2 })).toHaveFocus();
@@ -490,9 +496,9 @@ describe('a parcel’s own page (F-550)', () => {
     // The table stays; the map has slid away, not been taken away.
     const map = document.querySelector('.parcel-map');
     expect(map).not.toBeNull();
-    expect(rows('At a glance')).toHaveLength(8);
+    expect(lines('What you would get')).toHaveLength(3);
     expect(document.querySelector('.parcel-aside')).not.toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Worked out: Past price' }));
+    await user.click(screen.getByRole('button', { name: 'How: Past price nearby' }));
     expect(box('Where this comes from').getByText('C$400.00/ha')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Close the source' }));
     const gone = () => {
@@ -557,7 +563,7 @@ describe('a parcel’s own page (F-550)', () => {
     const strip = document.querySelector('.parcel-columns');
     if (strip === null) throw new Error('No strip');
     strip.getAnimations = () => [{ finished } as unknown as Animation];
-    const mark = screen.getByRole('button', { name: 'Notice: Rights' });
+    const mark = screen.getByRole('button', { name: 'Notice: Details' });
     await user.click(mark);
     await user.click(screen.getByRole('button', { name: 'Map' }));
     expect(strip).not.toHaveClass('parcel-aside');
@@ -575,7 +581,7 @@ describe('a parcel’s own page (F-550)', () => {
 
   it('calls one sale’s price its price, never a middle', async () => {
     const user = await open('2');
-    await user.click(await screen.findByRole('button', { name: 'Worked out: Past price' }));
+    await user.click(await screen.findByRole('button', { name: 'How: Past price nearby' }));
     const source = box('Where this comes from');
     expect(source.getByText('Its price').nextSibling).toHaveTextContent('C$900.00/ha');
     expect(source.queryByText(/Half sold for more/)).toBeNull();
@@ -583,14 +589,14 @@ describe('a parcel’s own page (F-550)', () => {
 
   it('shows the notice’s own words, with those used marked and the PDF one press away', async () => {
     const user = await open('2');
-    await user.click(screen.getByRole('button', { name: 'Notice: Restrictions' }));
+    await user.click(screen.getByRole('button', { name: 'Notice: Surface' }));
     const source = box('Where this comes from');
     expect([...document.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['AB CD']);
     expect(source.getByRole('link', { name: 'Open the PDF' })).toHaveAttribute(
       'href',
       'https://content2.energy.alberta.ca/made-up/notice.pdf',
     );
-    await user.click(screen.getByRole('button', { name: 'Notice: Rights' }));
+    await user.click(screen.getByRole('button', { name: 'Notice: Details' }));
     expect([...document.querySelectorAll('mark')].map((m) => m.textContent)).toEqual([
       'MADE-UP TRACT ONE',
       'MADE-UP TRACT TWO',
@@ -746,7 +752,7 @@ describe('a parcel’s own page (F-550)', () => {
     const activity = madeUpActivity({ licences: [...licences, ...more] });
     const user = await open('5', undefined, undefined, activity);
     await user.click(screen.getByRole('button', { name: 'Details' }));
-    expect(box('Details').queryByText('Restrictions')).toBeNull();
+    expect(box('Details').queryByText('Region')).toBeNull();
     // No tab of their own (the owner, 2026-12-30).
     expect(screen.queryByRole('button', { name: 'Activity' })).toBeNull();
     expect(box('What changed').getAllByRole('listitem')).toHaveLength(5);
@@ -896,8 +902,12 @@ describe('the map of each part (F-554)', () => {
         closed: { shape: madeUpParcel(2, '2027-01-13', null, null).shape, whole: false },
       }),
     );
-    const user = await open('2', answeringAround({ conditions }), 'Access');
-    expect(await box('Details').findByText('No surface access on all of it')).toBeVisible();
+    const user = await open('2', answeringAround({ conditions }));
+    // The tag, then how much of the parcel.
+    const said = await box('What could stop a bid').findByText('No surface access');
+    expect(said).toHaveClass('tag-stop');
+    expect(said.parentElement).toHaveTextContent('No surface access on all of it');
+    await toTab(user, 'Access');
     expect(conditions.mock.calls[0]?.[0]).toMatchObject({ contractNo: 'X0002' });
     expect(key().getByText('No surface access')).toBeVisible();
     expect(key().getByText(/More of the parcel has no surface access/)).toBeVisible();

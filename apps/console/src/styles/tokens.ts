@@ -138,6 +138,8 @@ export const ROLES = {
   line: RAW.grey200,
   lineStrong: RAW.grey300,
   text: RAW.grey800,
+  /** What leads on a parcel's page (F-557): its name, a part's name, an answer. */
+  textStrong: RAW.grey950,
   textQuiet: RAW.grey600,
   /** The main button, and what is ticked or switched on (F-551): the blue of all that is clickable. */
   action: RAW.data2,
@@ -524,6 +526,7 @@ export function cssProperties(): Record<string, string> {
     '--line': ROLES.line,
     '--line-strong': ROLES.lineStrong,
     '--text': ROLES.text,
+    '--text-strong': ROLES.textStrong,
     '--text-quiet': ROLES.textQuiet,
     '--action': ROLES.action,
     '--action-text': ROLES.actionText,

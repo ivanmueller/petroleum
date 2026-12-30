@@ -4,7 +4,7 @@ import { madeUpHeld, madeUpLayers, madeUpSamples, madeUpWell, madeUpWells } from
 import { JAN_13, madeUpParcel } from '../test/landSales';
 import { wellsNear } from './around';
 import { columnOf, holdingsOf, rightsOver, rockOf, shareOver, tellingRows } from './ground';
-import { endsText, heldLine, shareText, wellsLine, zonesLine } from './sources';
+import { endsText, shareText } from './sources';
 
 const PNG = 'PETROLEUM AND NATURAL GAS';
 const parcel = (zone: string | null, extra = {}) =>
@@ -73,10 +73,6 @@ describe('rightsOver', () => {
       ['Placeholder Petroleum', 'All'],
       ['Northfield Demo', 'About 50%'],
     ]);
-    expect(zonesLine(over())).toBe(
-      '6 of 10 zones offered, from the Bow Island / Viking at 1,700 m down',
-    );
-    expect(heldLine(holdings)).toBe('2 agreements over it, of 2 companies');
   });
 
   it('never says nobody when an agreement’s rights, or the land itself, are not settled', () => {
@@ -91,7 +87,6 @@ describe('rightsOver', () => {
       { area: { west: -100, south: 48, east: -90, north: 61 } },
     ])
       expect(holdingsOf(DEEP, { ...held, ...wrong }, new Set([68]))).toBeNull();
-    expect(heldLine(null)).toMatch(/^– /);
     expect(rightsOver(DEEP, column, null, null).rows.every((r) => r.holders === null)).toBe(true);
   });
 
@@ -99,7 +94,6 @@ describe('rightsOver', () => {
     const { rows, unread } = over(parcel(`${PNG} BELOW THE BASE OF THE SAMPLE FM TO BASEMENT`));
     expect(unread).toEqual(['SAMPLE FM']);
     expect(rows.every((r) => r.offered === null)).toBe(true);
-    expect(zonesLine(over(parcel(null)))).toMatch(/^– /);
   });
 
   it('counts wells by zone, and says none only of a play loaded whole', () => {
@@ -116,16 +110,6 @@ describe('rightsOver', () => {
     expect([28, 68].map((z) => named(cut, z)?.wells)).toEqual([2, null]);
     const odd = over(DEEP, undefined, wells({ wells: [madeUpWell(1, { poolName: 'ODD' })] })).rows;
     expect(named(odd, 68)?.wells).toBeNull();
-  });
-
-  it('says so when wells, or their production, could not be read', () => {
-    const [answer, at] = [madeUpWells({ truncated: true }), [corner[0], corner[1]] as const];
-    const wells = wellsNear([...at], answer);
-    const state = { phase: 'ready', answer, wells, production: new Map(), failed: 2 } as const;
-    expect(wellsLine(state)).toMatch(
-      /\(not every well could be listed; the production of 2 wells could not be loaded\)$/,
-    );
-    expect(wellsLine({ ...state, answer: madeUpWells(), failed: 0 })).not.toContain('(');
   });
 
   it('the short list leaves out only rows that say nothing new', () => {

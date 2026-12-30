@@ -17,13 +17,14 @@ const pixels = (css: string, property: string) =>
 
 /**
  * A parcel's page has two more sizes and one more weight (F-556): 20 for the parcel, 16 for a part's
- * name and the one answer on Value, and 500 for the name that starts a row and a tag. 16 is also a
+ * name and the one answer on Value, and 500 for the name that starts a row, a tag, an answer and a tab;
+ * since F-557 the Overview's two figures are 20 too, the second in 500. 16 is also a
  * phone's fields, so that the page does not zoom in when one is touched. Nowhere else.
  */
 const PARCEL = {
   parts: { 16: 0, 20: 0, 500: 0 },
   app: { 16: 0, 20: 0, 500: 0 },
-  home: { 16: 3, 20: 1, 500: 1 },
+  home: { 16: 3, 20: 2, 500: 3 },
 };
 
 for (const [name, more] of Object.entries(PARCEL))
