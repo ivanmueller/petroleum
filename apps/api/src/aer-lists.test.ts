@@ -512,6 +512,7 @@ describe('the answers', () => {
     listDate: '2026-11-17',
     drillingOperation: 'HORIZONTAL',
     substance: 'CRUDE OIL',
+    wellType: 'PRODUCTION',
     terminatingZone: 'CARDIUM FM',
     projectedDepth: '2500.0M',
     surfaceLocation: '10-12-095-05W4',

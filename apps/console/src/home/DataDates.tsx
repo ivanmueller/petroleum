@@ -12,6 +12,8 @@ export interface ParcelDates {
   zones: string | null;
   held: string | null;
   rock: string | null;
+  /** The daily lists Wells reads, which may be newer than the home page's; null while not read. */
+  lists: { latest: string | null } | null;
 }
 
 export interface Dates {
@@ -30,6 +32,7 @@ export interface Dates {
  * in the menu, whose row says that they are under review.
  */
 export function DataDates({ lastSale, loadedAt, activity, sites, parcel }: Dates) {
+  const daily = parcel?.lists ? parcel.lists.latest : activity;
   const listed = parcel?.sites ? parcel.sites.fileDate : sites;
   return (
     <div className="home-dates">
@@ -39,7 +42,7 @@ export function DataDates({ lastSale, loadedAt, activity, sites, parcel }: Dates
         <dt>Loaded</dt>
         <dd>{loadedAt === null ? '–' : fullDay(albertaDay(loadedAt))}</dd>
         <dt>Licences, rigs</dt>
-        <dd>{activity === null ? '–' : fullDay(activity)}</dd>
+        <dd>{daily === null ? '–' : fullDay(daily)}</dd>
         <dt>Oil, gas sites</dt>
         <dd>{listed === null ? '–' : fullDay(listed)}</dd>
         {parcel && (

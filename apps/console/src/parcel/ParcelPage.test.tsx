@@ -9,6 +9,7 @@ import { ME } from '../test/fakeAuth';
 import {
   answeringAround,
   madeUpLayers,
+  madeUpLists,
   madeUpMonths,
   madeUpNearSites,
   madeUpWell,
@@ -179,7 +180,7 @@ describe('a parcel’s own page (F-550)', () => {
     const wells = Array.from({ length: 30 }, (_, i) =>
       madeUpWell(i + 1, { surface: madeUpWell(0).surface }),
     );
-    await open(
+    const user = await open(
       '5',
       answeringAround({ wells: () => Promise.resolve(madeUpWells({ wells })), production }),
       'Wells',
@@ -188,6 +189,7 @@ describe('a parcel’s own page (F-550)', () => {
     await waitFor(() => {
       expect(production).toHaveBeenCalledTimes(24);
     });
+    await user.click(box('Wells nearby').getByRole('button', { name: 'View all' }));
     expect(rows('Wells nearby')).toHaveLength(24);
     expect(await screen.findByRole('slider')).toBeVisible();
     // The producers are of every well.
@@ -305,6 +307,7 @@ describe('a parcel’s own page (F-550)', () => {
       layers: () => Promise.resolve(null),
       held: () => Promise.resolve(null),
       samples: () => Promise.resolve(null),
+      lists: () => Promise.resolve(null),
     });
     await waitFor(() => {
       expect(rows('At a glance')[3]).toBe('Wells nearby– could not be loaded–');
@@ -524,6 +527,56 @@ describe('a parcel’s own page (F-550)', () => {
     await waitFor(() => {
       expect(stopped?.aborted).toBe(true);
     });
+  });
+
+  it('shows the six closest wells until all are asked for', async () => {
+    const wells = Array.from({ length: 8 }, (_, i) => madeUpWell(i));
+    const user = await open(
+      '5',
+      answeringAround({ wells: () => Promise.resolve(madeUpWells({ wells })) }),
+      'Wells',
+    );
+    await waitFor(() => {
+      expect(rows('Wells nearby')).toHaveLength(6);
+    });
+    await user.click(box('Wells nearby').getByRole('button', { name: 'View all' }));
+    expect(rows('Wells nearby')).toHaveLength(8);
+  });
+
+  it('lists the wells on their way, how far along each is, and where that comes from', async () => {
+    const user = await open('5', undefined, 'Wells');
+    await waitFor(() => {
+      expect(
+        rows('Wells on the way').map((r) => r.replace(/\s/g, ' ').replace(/\d\.\d km$/, 'KM')),
+      ).toEqual([
+        'N000001Placeholder PetroleumDemoDrilling startedJan 2KM',
+        'N000002Placeholder PetroleumDemoLicensedJan 3KM',
+      ]);
+    });
+    const way = box('Wells on the way');
+    expect(way.getByText('2 within 10 km, not yet producing')).toBeVisible();
+    expect(way.getByText(/^The lists are preliminary/)).toHaveTextContent(
+      'No drilling list is held from Nov 2 to Nov 15 and from Nov 21 to Jan 1.',
+    );
+    await user.click(way.getByRole('button', { name: 'N000001' }));
+    expect(box('Parcel location').getByText(/Drilling started/)).toBeVisible();
+    await user.click(way.getByRole('button', { name: /^Daily lists and wells’ file/ }));
+    const source = box('Where this comes from');
+    expect(source.getByText('It holds Demo only', { exact: false })).toBeVisible();
+    expect(source.getByText('Rig listed, Jan 2')).toBeVisible();
+  });
+
+  it('says when the daily lists could not be loaded, and asks again', async () => {
+    const lists = vi
+      .fn<AskAround['lists']>(() => Promise.resolve(madeUpLists({ licences: [], rigs: [] })))
+      .mockResolvedValueOnce(null);
+    const user = await open('5', answeringAround({ lists }));
+    expect(lists).not.toHaveBeenCalled();
+    await toTab(user, 'Wells');
+    await user.click(await box('Wells on the way').findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/^No well on its way is in the lists loaded/)).toBeVisible();
+    expect(lists).toHaveBeenCalledTimes(2);
+    expect(rows('Wells nearby')).toHaveLength(5);
   });
 
   it('stays as it was while the map is in front', async () => {

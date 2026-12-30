@@ -19,7 +19,10 @@ const LOADING = { phase: 'loading' } as const;
 /** The one play with samples of its rock. */
 const PLAY = 'duvernay';
 
-function useAsked<T>(ask: ((signal: AbortSignal) => Promise<T | null>) | null, attempt: number) {
+export function useAsked<T>(
+  ask: ((signal: AbortSignal) => Promise<T | null>) | null,
+  attempt: number,
+) {
   const [state, setState] = useState<Asked<T>>(LOADING);
   useEffect(() => {
     setState(LOADING);

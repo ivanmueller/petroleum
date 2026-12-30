@@ -1,6 +1,7 @@
 import type { AroundWell, AroundWells, AskAround, NearSites } from '../api/around';
 import { addMonths, type ProductionAnswer } from '../wells/production';
 import type { GroundLayers, HeldLand, RockSamples } from '../api/ground';
+import type { DailyLists } from '../api/lists';
 import { JAN_13, madeUpParcel } from './landSales';
 
 // Made-up wells beside X0005, in the shape of the Worker's answers: section 00 and meridian W0, so
@@ -12,6 +13,9 @@ export const madeUpWell = (id: number, extra: Partial<AroundWell> = {}): AroundW
   const surface: [number, number] = [X + 0.05 + id * 0.01, Y + 0.03];
   return {
     uwi: `00/${String(id).padStart(2, '0')}-00-000-00W0/0`,
+    licenceNumber: `M${String(id).padStart(6, '0')}`,
+    licenceDate: '2023-12-01',
+    planned: null,
     licensee: 'SAMPLE ENERGY LTD.',
     statusClass: 'producing',
     fluid: 'Crude oil',
@@ -190,6 +194,36 @@ export const madeUpSamples = ([x, y]: [number, number]): RockSamples => ({
   })),
 });
 
+/** Beside X0005: a rig on one licence, one only licensed, one for water, and one too far away. */
+export const madeUpLists = (extra: Partial<DailyLists> = {}): DailyLists => {
+  const licence = (id: string, day: string, at: [number, number], type = 'PRODUCTION') => ({
+    ...{ licenceNumber: id, company: 'PLACEHOLDER PETROLEUM LTD.', zone: 'DEMO FM', day, at, type },
+    ...{ drilling: 'HORIZONTAL', substance: 'CRUDE OIL' },
+  });
+  return {
+    licences: [
+      licence('N000001', '2026-12-20', [X + 0.03, Y]),
+      licence('N000002', '2027-01-03', [X + 0.04, Y]),
+      licence('N000003', '2027-01-02', [X + 0.04, Y], 'DISPOSAL'),
+      licence('N000004', '2027-01-02', [X + 2, Y]),
+    ],
+    rigs: [
+      {
+        ...{ licenceNumber: 'N000001', company: 'PLACEHOLDER PETROLEUM LTD.', zone: 'DEMO FM' },
+        ...{ rigNumber: '900', contractor: 'Placeholder Drilling', activity: 'Drill to LD' },
+        ...{ day: '2027-01-02', at: [X + 0.031, Y] },
+      },
+    ],
+    licencesFrom: '2026-11-09',
+    licencesTo: '2027-01-03',
+    rigsTo: '2027-01-02',
+    rigDays: ['2026-10-31', '2026-11-01', '2026-11-16', '2026-11-20', '2027-01-02'],
+    unplaced: 0,
+    truncated: false,
+    ...extra,
+  };
+};
+
 export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   wells: () => Promise.resolve(madeUpWells()),
   production: (uwi) => Promise.resolve(PRODUCTION[uwi] ?? null),
@@ -197,5 +231,6 @@ export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   layers: () => Promise.resolve(madeUpLayers([X, Y])),
   held: () => Promise.resolve(madeUpHeld([X, Y])),
   samples: () => Promise.resolve(madeUpSamples([X, Y])),
+  lists: () => Promise.resolve(madeUpLists()),
   ...extra,
 });

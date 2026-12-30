@@ -4,7 +4,7 @@
 // to be on a page of the notice: the loader does not keep the page.
 
 import type { SaleParcel } from '../api/landSales';
-import { albertaDay, count, fullDay, hectares } from '../home/model';
+import { albertaDay, count, fullDay, hectares, shortDay } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
 import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
 import { GATHERS, latestRate, MIDDLE_OF, PRODUCTS, shortUwi, TYPE_NAMES } from './around';
@@ -12,10 +12,21 @@ import type { NearWell, soldNear, WellType } from './around';
 import { monthName } from './months';
 import { SAMPLES_KM, type Holding, type RockMeasure, type Rights, type Spread } from './ground';
 import type { SitesState, WellsState } from './useAround';
+import type { DailyLists } from '../api/lists';
+import { STAGES, type WayWell } from './way';
 import { WELLS_ASKED } from './useAround';
 
 export type SourceId =
-  'notice' | 'restrictions' | 'rate' | 'price' | 'site' | 'offered' | 'depth' | 'held' | 'rock';
+  | 'notice'
+  | 'restrictions'
+  | 'rate'
+  | 'price'
+  | 'site'
+  | 'offered'
+  | 'depth'
+  | 'held'
+  | 'rock'
+  | 'way';
 
 export type Source =
   | {
@@ -232,6 +243,75 @@ export function siteSource(state: SitesState): Source | null {
         ? 'The regulator’s list came undated.'
         : `From the regulator’s list of ${fullDay(state.fileDate)}.`
     }`,
+  };
+}
+
+/** "Nov 9, 2026 to Dec 28, 2026"; what is not known of it is said. */
+const daysText = (from: string | null | undefined, to: string | null) =>
+  to === null ? 'None held' : from ? `${fullDay(from)} to ${fullDay(to)}` : `To ${fullDay(to)}`;
+
+export function waySource(
+  way: readonly WayWell[] | null,
+  lists: DailyLists | null,
+  state: WellsState,
+): Source | null {
+  if (!way || !lists || state.phase !== 'ready') return null;
+  const { plays, rectangle, dates } = state.answer;
+  const covers = [...plays.values(), ...(rectangle ? ['one more area'] : [])].join(', ');
+  const file = [...new Set(dates.values())].map((d) => (d === null ? 'undated' : fullDay(d)));
+  const many = (where: keyof WayWell['found']) => String(way.filter((w) => w.found[where]).length);
+  return {
+    kind: 'worked',
+    title: 'Wells on the way',
+    steps: [
+      {
+        name: 'On the daily lists of new licences',
+        how: daysText(lists.licencesFrom, lists.licencesTo),
+        value: many('licences'),
+      },
+      {
+        name: 'On the daily drilling lists',
+        how: daysText(lists.rigDays[0], lists.rigsTo),
+        value: many('rigs'),
+      },
+      {
+        name: 'In the wells’ file',
+        how:
+          file.length === 0
+            ? 'None loaded'
+            : `${file.join(', ')}. It holds ${covers === '' ? 'no play' : covers} only`,
+        value: many('file'),
+      },
+      {
+        name: `Wells within ${String(NEAR_KM)} km`,
+        how: 'Each licence counted once',
+        value: String(way.length),
+      },
+      ...(lists.unplaced > 0
+        ? [
+            {
+              name: 'Rows with no place known',
+              how: 'Anywhere in the province: one of them may be here',
+              value: String(lists.unplaced),
+            },
+          ]
+        : []),
+    ],
+    rows:
+      way.length === 0
+        ? null
+        : {
+            of: way.length,
+            head: ['Licence', 'How far along', 'Last news'],
+            list: way
+              .slice(0, ROWS)
+              .map((w) => [
+                w.licence,
+                STAGES[w.stage],
+                w.news ? `${w.news.what}, ${shortDay(w.news.day)}` : '– not dated',
+              ]),
+          },
+    how: 'Licensed: no rig has been listed at it. Drilling started: a rig was listed at it, or the file has the day it was spudded; the rig may have left since. Drilled: the file has it drilled and waiting to produce. Left out: a well the file has as producing or closed, a licence more than a year old with no rig listed, and a well licensed to inject, dispose, observe or test oil sands. A rig’s well whose licence is older than the lists may still be one of those.',
   };
 }
 
