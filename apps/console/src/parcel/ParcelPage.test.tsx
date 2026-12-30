@@ -145,6 +145,10 @@ describe('a parcel’s own page (F-550)', () => {
     expect(chart.getByText('Peak, month 1').parentElement).toHaveTextContent('20.0 m³/d');
     expect(chart.getByText('the middle of 3 oil wells within 10 km')).toBeVisible();
     expect(chart.getByText(/^1 more well is not drawn/)).toBeVisible();
+    // The middle line ends in its last figure, over how many wells each month is read from.
+    expect(document.querySelector('.parcel-chart-tag')).toHaveTextContent(/^\d+\.\d$/);
+    expect(document.querySelector('.parcel-chart')).toHaveClass('parcel-series-oil');
+    expect(chart.getByText('Wells counted in the month, 3 at most')).toBeVisible();
     // What a well here makes stands before the wells it is read from.
     expect(
       screen

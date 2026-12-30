@@ -1,8 +1,9 @@
 // Follows: docs/design/references/novi/well-sticks-by-operator-with-decline-and-total-charts.jpg
+// Follows: docs/design/references/linear/project-overview-with-progress-chart.jpg
 // Follows: docs/design/references/tradingview/three-series-compared-in-percent.jpg
 // Follows: docs/design/references/stripe/home-with-today-figures-and-overview-cards.jpg
 
-import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 import type { NearWell } from './around';
 import {
@@ -54,11 +55,12 @@ export function RateChart({
 }: {
   wells: readonly NearWell[];
   production: ReadonlyMap<string, ProductionAnswer>;
-  /** What the map shows: a well of these is drawn in black. */
+  /** What the map shows: a well of these is drawn over the rest. */
   picked: string | null;
 }) {
   const [chosen, setChosen] = useState<Product | null>(null);
   const [month, setMonth] = useState<number | null>(null);
+  const fade = useId();
   const drawn = PRODUCT_KEYS.map((product) => ({
     product,
     lines: linesOf(wells, production, product),
@@ -74,11 +76,17 @@ export function RateChart({
   const { name, unit, of } = PRODUCTS[product];
   const middle = middleOfLines(lines);
   const figures = figuresOf(middle);
+  const last = middle.at(-1);
   const months = Math.max(13, ...lines.map((l) => l.rates.length));
   const { step, steps, top } = scaleOf(
     Math.max(...lines.flatMap((l) => l.rates.map((rate) => rate ?? 0))),
   );
-  const marks = Array.from({ length: steps + 1 }, (_, n) => n);
+  const across = (month: number) => `${String((100 * (month - 1)) / (months - 1))}%`;
+  const down = (rate: number) => `${String(100 - (100 * rate) / top)}%`;
+  // A number of the scale the last figure's tag would cover is left out.
+  const scale = Array.from({ length: steps + 1 }, (_, n) => n).filter(
+    (n) => last === undefined || Math.abs(n * step - last) / top > 0.08,
+  );
   const own = lines.find((l) => wellId(l.uwi) === picked);
   const left = [...production].filter(
     ([uwi]) =>
@@ -170,7 +178,7 @@ export function RateChart({
         </dl>
       )}
       <div
-        className="parcel-chart"
+        className={`parcel-chart parcel-series-${of}`}
         role="slider"
         tabIndex={0}
         aria-label="Month on production"
@@ -192,9 +200,19 @@ export function RateChart({
         onKeyDown={onKey}
       >
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {marks.map((n) => (
-            <path key={n} className="parcel-chart-grid" d={`M0 ${String((100 * n) / steps)}H100`} />
-          ))}
+          {middle.length > 0 && (
+            <>
+              <linearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
+                <stop className="parcel-chart-fade-top" offset="0" />
+                <stop className="parcel-chart-fade-foot" offset="1" />
+              </linearGradient>
+              <path
+                className="parcel-chart-fade"
+                fill={`url(#${fade})`}
+                d={`${pathOf(middle, months, top)}V100H0Z`}
+              />
+            </>
+          )}
           {lines.map((l) => (
             <path key={l.uwi} className="parcel-chart-each" d={path(l)} />
           ))}
@@ -203,7 +221,32 @@ export function RateChart({
           )}
           {own && <path className="parcel-chart-own" d={path(own)} />}
         </svg>
-        {marks.map((n) => (
+        {/* How many wells each month is read from. */}
+        {Array.from({ length: months }, (_, i) => {
+          const n = lines.filter((l) => (l.rates[i] ?? null) !== null).length;
+          return (
+            n > 0 && (
+              <i
+                key={i}
+                className="parcel-chart-count"
+                style={{ left: across(i + 1), height: `${String((24 * n) / lines.length)}px` }}
+              />
+            )
+          );
+        })}
+        {figures.map((f) => (
+          <i
+            key={f.name}
+            className="parcel-chart-dot"
+            style={{ left: across(f.month), top: down(f.rate) }}
+          />
+        ))}
+        {last !== undefined && (
+          <span className="parcel-chart-tag" style={{ top: down(last) }}>
+            {figure(last)}
+          </span>
+        )}
+        {scale.map((n) => (
           <span
             key={n}
             className="parcel-chart-rate"
@@ -247,7 +290,7 @@ export function RateChart({
           </>
         )}
       </div>
-      <div className="parcel-key parcel-chart-key">
+      <div className={`parcel-key parcel-chart-key parcel-series-${of}`}>
         {middle.length > 0 && (
           <span>
             <i className="parcel-key-middle" />
@@ -257,6 +300,10 @@ export function RateChart({
         <span>
           <i className="parcel-key-each" />
           Each well
+        </span>
+        <span>
+          <i className="parcel-key-count" />
+          Wells counted in the month, {lines.length} at most
         </span>
         {own && (
           <span>

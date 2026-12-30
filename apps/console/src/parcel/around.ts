@@ -197,7 +197,9 @@ export function middleOfLines(lines: readonly Line[]): number[] {
  * What is read first of the middle rate: its highest month (a first month is often only part of one),
  * the twelfth, and the last that enough wells are known in.
  */
-export function figuresOf(middle: readonly number[]): { name: string; rate: number }[] {
+export function figuresOf(
+  middle: readonly number[],
+): { name: string; month: number; rate: number }[] {
   const peak = middle.indexOf(Math.max(...middle)) + 1;
   return [...new Set([peak, 12, middle.length])]
     .sort((a, b) => a - b)
@@ -206,7 +208,7 @@ export function figuresOf(middle: readonly number[]): { name: string; rate: numb
       const month = `month ${String(n)}`;
       return rate === undefined
         ? []
-        : [{ name: n === peak ? `Peak, ${month}` : month.replace('m', 'M'), rate }];
+        : [{ name: n === peak ? `Peak, ${month}` : month.replace('m', 'M'), month: n, rate }];
     });
 }
 

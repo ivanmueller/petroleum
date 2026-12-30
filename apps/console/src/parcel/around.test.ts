@@ -128,13 +128,13 @@ describe('what the production chart says first', () => {
   it('leads with the highest month, not the first, then the twelfth and the last', () => {
     const middle = [68, 106, 92, 83, 80, 74, 69, 64, 60, 57, 55, 51, 50];
     expect(figuresOf(middle)).toEqual([
-      { name: 'Peak, month 2', rate: 106 },
-      { name: 'Month 12', rate: 51 },
-      { name: 'Month 13', rate: 50 },
+      { name: 'Peak, month 2', month: 2, rate: 106 },
+      { name: 'Month 12', month: 12, rate: 51 },
+      { name: 'Month 13', month: 13, rate: 50 },
     ]);
     expect(figuresOf([20, 18])).toEqual([
-      { name: 'Peak, month 1', rate: 20 },
-      { name: 'Month 2', rate: 18 },
+      { name: 'Peak, month 1', month: 1, rate: 20 },
+      { name: 'Month 2', month: 2, rate: 18 },
     ]);
     expect(figuresOf([])).toEqual([]);
   });

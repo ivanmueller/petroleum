@@ -1302,7 +1302,7 @@
   font-weight: 400;
 }
 .parcel .data-table tbody :is(th, th button),
-.parcel :is(.tag, .glance-answer),
+.parcel :is(.tag, .glance-answer, .parcel-chart-tag),
 .parcel .parcel-wells .parcel-rate > .home-strong {
   font-weight: 500;
 }
@@ -1558,8 +1558,19 @@
 .parcel-chart-key {
   padding-top: 4px;
 }
+.parcel-chart-key i {
+  width: 8px;
+  height: 8px;
+}
 .parcel-key-middle {
-  background: var(--text-strong);
+  background: var(--series);
+}
+.parcel-chart-key .parcel-key-count {
+  width: 4px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--series);
+  opacity: 0.4;
 }
 .parcel-key-each {
   background: var(--mark-quiet);
@@ -1766,7 +1777,8 @@
 .parcel-chart {
   position: relative;
   height: 224px;
-  margin: 24px 48px 24px 0;
+  margin: 32px 48px 24px 0;
+  border-bottom: 1px solid var(--line-strong);
   cursor: crosshair;
   touch-action: pan-y;
 }
@@ -1776,29 +1788,79 @@
   width: 100%;
   height: 100%;
 }
-.parcel-chart path {
+.parcel-chart path:where(:not(.parcel-chart-fade)) {
   fill: none;
   stroke-width: 1.25;
   stroke-linejoin: round;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
-.parcel-chart .parcel-chart-grid {
-  stroke: var(--line);
-  stroke-width: 1;
+/* In the colour of its wells on the map, over a fade of itself (Linear, a project's progress). */
+.parcel-series-oil {
+  --series: var(--around-oil);
+  --series-tag: var(--around-oil);
+}
+.parcel-series-gas {
+  --series: var(--around-gas);
+  --series-tag: var(--gas-text);
+}
+.parcel-chart-fade {
+  stroke: none;
+}
+.parcel-chart-fade-top {
+  stop-color: var(--series);
+  stop-opacity: 0.28;
+}
+.parcel-chart-fade-foot {
+  stop-color: var(--series);
+  stop-opacity: 0;
 }
 .parcel-chart-each {
   stroke: var(--mark-quiet);
   stroke-width: 1;
-  opacity: 0.7;
+  opacity: 0.35;
 }
 .parcel-chart .parcel-chart-middle {
-  stroke: var(--text-strong);
+  stroke: var(--series);
   stroke-width: 2;
 }
 .parcel-chart .parcel-chart-own {
   stroke: var(--selected);
   stroke-width: 2;
+}
+.parcel-chart-count,
+.parcel-chart-dot,
+.parcel-chart-tag {
+  position: absolute;
+  background: var(--series);
+  pointer-events: none;
+}
+.parcel-chart-count {
+  bottom: 0;
+  width: 4px;
+  border-radius: 1px 1px 0 0;
+  opacity: 0.28;
+  transform: translateX(-50%);
+}
+.parcel-chart-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--panel);
+  transform: translate(-50%, -50%);
+}
+/* The last figure stands on the scale, where its line ends (TradingView). */
+.parcel-chart-tag {
+  left: 100%;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--series-tag);
+  color: var(--panel);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-50%);
 }
 .parcel-chart-rate,
 .parcel-chart-month {
@@ -1823,7 +1885,8 @@
 }
 /* As high as the figures, the drawing and its key: nothing below moves when they come. */
 .parcel-chart-waiting {
-  height: 320px;
+  height: 336px;
+  border: 0;
   cursor: default;
 }
 .parcel-chart-line {
