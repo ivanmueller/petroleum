@@ -16,6 +16,7 @@ import {
   sectionCorners,
   sectionKey,
   sectionPartRing,
+  surfaceAccess,
   type SectionCorners,
   type SectionInventory,
   type SectionOutline,
@@ -319,6 +320,63 @@ describe('parseSaleNotice', () => {
     expect(kept.every((wording) => wording.endsWith(' FM'))).toBe(true);
   });
 
+  it('reads what each restriction means and the land it covers, and never the contacts (F-555)', () => {
+    const land = (key: string, portion = '') =>
+      `<RestrictionLand><LandKey>${key}</LandKey><Portion></Portion><MetesBoundsIndicator>${portion}</MetesBoundsIndicator></RestrictionLand>`;
+    const detail = (
+      code: string,
+      says: string,
+      lands: string,
+      access = 'SURFACE ACCESS IS NOT PERMITTED',
+    ) =>
+      `<RestrictionDetail><RestrictionCode>${code}</RestrictionCode>
+        <AppliesTo><ContractNo>A0001</ContractNo><RestrictionLandDescription>${lands}</RestrictionLandDescription></AppliesTo>
+        <RestrictionDescription>${says}</RestrictionDescription><SurfaceAccess>${access}</SurfaceAccess>
+        <Contact><ContactName>EXAMPLE PERSON</ContactName></Contact></RestrictionDetail>`;
+    const read = (...details: string[]) =>
+      parseSaleNotice(
+        `${NOTICE.split('<AddendaAndContacts>')[0] ?? ''}<AddendaAndContacts>${details.join('')}</AddendaAndContacts>`,
+      );
+    const whole = land('41203424') + land('41203424') + land('40303921SW', 'P');
+    const sale = read(detail('SHA009801', 'WITHIN AN\n  EXAMPLE &amp; SAMPLE AREA.', whole));
+    expect([...(sale?.conditions.values() ?? [])]).toEqual([
+      {
+        code: 'SHA009801',
+        says: 'WITHIN AN EXAMPLE & SAMPLE AREA.',
+        access: 'SURFACE ACCESS IS NOT PERMITTED',
+      },
+    ]);
+    expect(sale?.parcels[0]?.conditionLands.get('SHA009801')).toEqual({
+      land: ['41203424'],
+      part: ['40303921SW'],
+    });
+    expect(sale?.parcels[1]?.conditionLands.size).toBe(0);
+    // The same words twice are one meaning; two meanings, or no words, are none.
+    const same = detail('SHA009801', 'ONE.', land('41203424'));
+    expect(read(same, same)?.conditions.size).toBe(1);
+    expect(read(same, detail('SHA009801', 'ANOTHER.', ''))?.conditions.size).toBe(0);
+    expect(read(detail('SHA009801', '', ''))?.conditions.size).toBe(0);
+    expect(
+      read(same, detail('SHA009801', 'ONE.', land('41203425')))?.parcels[0]?.conditionLands.get(
+        'SHA009801',
+      )?.land,
+    ).toEqual(['41203424', '41203425']);
+  });
+
+  it('knows the notices’ lines on the surface, and guesses at no other', () => {
+    expect(
+      [
+        'SURFACE ACCESS IS NOT PERMITTED',
+        'SURFACE ACCESS IS SUBJECT TO SPECIFIC RESTRICTIONS',
+        'SURFACE ACCESS IS NOT AFFECTED',
+        'SURFACE ACCESS NOT AFFECTED',
+        'SURFACE ACCESS HAS YET TO BE DETERMINED',
+        'SURFACE ACCESS IS NOT PERMITTED IN WINTER',
+        null,
+      ].map(surfaceAccess),
+    ).toEqual(['closed', 'limited', 'unaffected', 'unaffected', 'undecided', null, null]);
+  });
+
   it('keeps a clause that takes rights away as one, with its codes (F-265)', () => {
     const png = 'PETROLEUM AND NATURAL GAS';
     const xml = NOTICE.replace(
@@ -396,6 +454,7 @@ describe('parseSaleNotice', () => {
           restrictions: ['SHA009801'],
           reversionZones: ['D00013'],
           tractRights: ['PETROLEUM AND NATURAL GAS BELOW THE BASE OF THE EXAMPLE FM; TO BASEMENT'],
+          conditionLands: new Map(),
         },
         {
           contractNo: 'B0018',
@@ -408,8 +467,10 @@ describe('parseSaleNotice', () => {
           restrictions: [],
           reversionZones: [],
           tractRights: ['PETROLEUM AND NATURAL GAS IN THE EXAMPLE & SAMPLE FM'],
+          conditionLands: new Map(),
         },
       ],
+      conditions: new Map(),
     });
   });
 

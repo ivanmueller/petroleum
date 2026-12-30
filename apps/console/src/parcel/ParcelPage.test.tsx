@@ -1,9 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AskAround } from '../api/around';
+import type { ParcelConditions } from '../api/conditions';
+import type { SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
+import type { Asked } from './useGround';
 import type { NearPipes } from '../api/pipelines';
 import { Home } from '../home/Home';
 import { ME } from '../test/fakeAuth';
@@ -71,7 +74,7 @@ describe('a parcel’s own page (F-550)', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Parcel X0002');
     expect(screen.getByText('On offer')).toBeVisible();
     expect(screen.getByText('1,024.5 ha')).toBeVisible();
-    expect(box('Details').getByText('AB CD')).toBeVisible();
+    expect(await box('Details').findByText('AB CD')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Sale notice' })).toHaveAttribute(
       'href',
       'https://content2.energy.alberta.ca/made-up/notice.pdf',
@@ -333,22 +336,54 @@ describe('a parcel’s own page (F-550)', () => {
     },
   );
 
-  it('gives the notice’s codes on the surface, and says their meaning is not loaded', () => {
-    const notice = {
-      source: null,
-      parcel: {
-        ...madeUpParcel(5, '2027-01-13', 'NORTHERN', '256.0000'),
-        restrictions: 'MCK000101 MCK000201',
-      },
+  it('says what each condition means and how much it covers, or that it is not known', () => {
+    const restricted = {
+      ...madeUpParcel(5, '2027-01-13', 'NORTHERN', '256.0000'),
+      land: '51806001 51806002',
+      restrictions: 'MCK000101 MCK000201',
     };
-    const { rerender } = render(<Conditions {...notice} />);
+    const answer: ParcelConditions = {
+      conditions: [
+        {
+          code: 'MCK000101',
+          says: 'ALL LAND(S) IS/ARE WITHIN A MADE-UP HABITAT AREA.',
+          access: 'SURFACE ACCESS IS SUBJECT TO SPECIFIC RESTRICTIONS',
+          ...{ all: true, land: [], part: [] },
+        },
+        {
+          code: 'MCK000201',
+          says: 'ALL LAND(S) IS/ARE WITHIN A MADE-UP PARK',
+          access: 'SURFACE ACCESS IS NOT PERMITTED',
+          ...{ all: false, land: ['51806002'], part: [] },
+        },
+      ],
+      closed: { shape: restricted.shape, whole: true },
+    };
+    const page = (state: Asked<ParcelConditions>, parcel: SaleParcel = restricted) => (
+      <Conditions parcel={parcel} state={state} source={null} onRetry={vi.fn()} />
+    );
+    const { rerender } = render(page({ phase: 'ready', answer }));
     const there = box('What the notice says about the surface');
     expect(there.getByRole('heading')).toHaveTextContent('2 conditions');
+    expect(
+      there
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.textContent),
+    ).toEqual([
+      'Made-up park1 of 2 sectionsNo surface access',
+      'Made-up habitat areaAll of itAccess with limits',
+    ]);
+    // Not loaded yet, or not read: the codes stand, and it says which.
+    rerender(page({ phase: 'ready', answer: { conditions: null, closed: null } }));
     expect(there.getByText('MCK000201')).toBeVisible();
     expect(there.getByText(/is not loaded yet/)).toBeVisible();
-    rerender(<Conditions {...notice} parcel={{ ...notice.parcel, restrictions: null }} />);
-    expect(there.getByText('The notice lists no condition on this land.')).toBeVisible();
+    rerender(page({ phase: 'failed' }));
+    expect(there.getByText('MCK000201')).toBeVisible();
+    expect(there.getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(there.queryByText(/is not loaded yet/)).toBeNull();
+    rerender(page({ phase: 'loading' }, { ...restricted, restrictions: null }));
+    expect(there.getByText('The notice lists no condition on this land.')).toBeVisible();
   });
 
   it('shows on the map the one row picked, and lets go of it by the row or the cross', async () => {
@@ -408,6 +443,7 @@ describe('a parcel’s own page (F-550)', () => {
       landMap: () => Promise.resolve(null),
       pipes: () => Promise.resolve(null),
       samples: () => Promise.resolve(null),
+      conditions: () => Promise.resolve(null),
       lists: () => Promise.resolve(null),
     });
     await waitFor(() => {
@@ -751,6 +787,40 @@ describe('the map of each part (F-554)', () => {
     await toTab(user, 'Activity');
     expect(screen.queryByRole('region', { name: 'Map key' })).toBeNull();
     expect(landMap).toHaveBeenCalledOnce();
+  });
+
+  it('draws the land with no surface access, says when not all of it, and shows the words (F-555)', async () => {
+    const conditions = vi.fn<AskAround['conditions']>(() =>
+      Promise.resolve({
+        conditions: [
+          {
+            code: 'AB',
+            says: 'ALL LAND(S) IS/ARE WITHIN A MADE-UP PARK',
+            access: 'SURFACE ACCESS IS NOT PERMITTED',
+            ...{ all: true, land: [], part: [] },
+          },
+          { code: 'CD', says: null, access: null, all: false, land: [], part: [] },
+        ],
+        closed: { shape: madeUpParcel(2, '2027-01-13', null, null).shape, whole: false },
+      }),
+    );
+    const user = await open('2', answeringAround({ conditions }), 'Access');
+    expect(await box('Details').findByText('No surface access on all of it')).toBeVisible();
+    expect(conditions.mock.calls[0]?.[0]).toMatchObject({ contractNo: 'X0002' });
+    expect(key().getByText('No surface access')).toBeVisible();
+    expect(key().getByText(/More of the parcel has no surface access/)).toBeVisible();
+    await user.click(
+      box('What the notice says about the surface').getByRole('button', { name: /^Notice/ }),
+    );
+    const source = box('Where this comes from');
+    expect(source.getByText('ALL LAND(S) IS/ARE WITHIN A MADE-UP PARK')).toBeVisible();
+    expect(source.getByText('SURFACE ACCESS IS NOT PERMITTED')).toBeVisible();
+    expect(source.getByText('All of the parcel’s land')).toBeVisible();
+    // A parcel with no restriction asks nothing.
+    cleanup();
+    await open('5', answeringAround({ conditions }), 'Access');
+    expect(conditions).toHaveBeenCalledOnce();
+    expect(key().queryByText('No surface access')).toBeNull();
   });
 
   it('asks about a zone from the key or from the table, as rights or as rock', async () => {

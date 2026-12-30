@@ -35,11 +35,20 @@ const sql = (text) => {
 const land = (key) =>
   `<Land><LandKey>${key}</LandKey><Portion></Portion><MetesBoundsIndicator></MetesBoundsIndicator><MetesBounds></MetesBounds></Land>`;
 const contract = (no) =>
-  `<Contract><ContractNo>${no}</ContractNo><Hectares>256</Hectares><Tract><LandDescription>${land('51806024')}</LandDescription>` +
+  `<Contract><ContractNo>${no}</ContractNo><Hectares>256</Hectares><RestrictionCodeApplies>TST000101</RestrictionCodeApplies><Tract><LandDescription>${land('51806024')}</LandDescription>` +
   '<ZoneDescription><Line><Substance>PETROLEUM AND NATURAL GAS</Substance><Qualifier>IN THE</Qualifier><ZoneName>EXAMPLE FM</ZoneName></Line></ZoneDescription></Tract></Contract>';
+const addenda = (numbers) =>
+  `<RestrictionDetail><RestrictionCode>TST000101</RestrictionCode>${numbers
+    .map(
+      (no) =>
+        `<AppliesTo><ContractNo>${no}</ContractNo><RestrictionLandDescription><RestrictionLand><LandKey>51806024SW</LandKey></RestrictionLand></RestrictionLandDescription></AppliesTo>`,
+    )
+    .join(
+      '',
+    )}<RestrictionDescription>ALL LAND(S) IS/ARE WITHIN AN EXAMPLE PARK</RestrictionDescription><SurfaceAccess>SURFACE ACCESS IS NOT PERMITTED</SurfaceAccess></RestrictionDetail>`;
 const notice = (date, numbers) =>
   `<?xml version="1.0"?><PublicOfferingNotice><MineralType>PETROLEUM AND NATURAL GAS</MineralType><SaleDate>${date}</SaleDate>` +
-  `<Schedule><ContractType>LEASE</ContractType><Region><Name>PLAINS</Name>${numbers.map(contract).join('')}</Region></Schedule><AddendaAndContacts></AddendaAndContacts></PublicOfferingNotice>`;
+  `<Schedule><ContractType>LEASE</ContractType><Region><Name>PLAINS</Name>${numbers.map(contract).join('')}</Region></Schedule><AddendaAndContacts>${addenda(numbers)}</AddendaAndContacts></PublicOfferingNotice>`;
 const result = ([no, status]) =>
   `<Parcel><ParcelNumber>${no.slice(1)}</ParcelNumber><ContractFlag>${no[0]}</ContractFlag><Status>${status}</Status><Clients /></Parcel>`;
 const results = (date, parcels) =>
@@ -72,6 +81,7 @@ before(() => {
 });
 after(() => {
   sql("delete from petro.land_sale_parcels where sale_date >= '2099-01-01'");
+  sql("delete from petro.land_sale_conditions where sale_date >= '2099-01-01'");
   sql("delete from petro.land_sale_loads where first_sale >= '2099-01-01'");
   rmSync(dir, { recursive: true, force: true });
 });
@@ -135,6 +145,19 @@ describe('a land sales load and what is on show (F-334, F-334-2)', () => {
     );
     assert.equal(shown(), BOTH);
     assert.equal(loads(), '1');
+    // What the restriction means, once a sale, and the quarter it closes (F-555).
+    assert.equal(
+      sql(
+        "select string_agg(sale_date || ' ' || code || ' ' || says, '; ' order by sale_date) from petro.land_sale_conditions",
+      ),
+      '2099-01-07 TST000101 ALL LAND(S) IS/ARE WITHIN AN EXAMPLE PARK; 2099-02-04 TST000101 ALL LAND(S) IS/ARE WITHIN AN EXAMPLE PARK',
+    );
+    assert.equal(
+      sql(
+        'select distinct conditions::text || closed_path::text || closed_whole from petro.land_sale_parcels',
+      ),
+      '[{"code": "TST000101", "land": ["51806024SW"], "part": []}]{-11600000,5400000,-11598750,5400000,-11598750,5400725,-11600000,5400725}true',
+    );
   });
 
   test('a later first year, or a sale with no results lost, is refused (PL002); the last load stays', () => {

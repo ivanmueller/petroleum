@@ -55,6 +55,7 @@ import {
   sectionKey,
   saleDocumentLinks,
   saleDocumentPath,
+  surfaceAccess,
 } from '../packages/domain/src/landSales.ts';
 import { beginLoad } from './review-migration-lock.js';
 
@@ -936,6 +937,46 @@ function readSaleFiles(dir) {
   return { listed: names.size, notices, results };
 }
 
+/**
+ * A parcel's restrictions as the database keeps them (F-555): each code with the land it
+ * covers, and the shape of the land with no surface access. A portion of a piece of land has no
+ * outline in the notice, so it is listed and not drawn; `whole` says whether the shape is all.
+ */
+function conditionsOf(parcel, notice, sections) {
+  const codes = parcel.restrictions.slice(0, 60);
+  if (codes.length === 0) return { entries: null, closed: null, whole: null };
+  const own = new Set(parcel.lands);
+  const closed = new Set();
+  let whole = null;
+  const entries = codes.map((code) => {
+    const covered = parcel.conditionLands.get(code);
+    const means = notice.conditions.get(code);
+    if (means && surfaceAccess(means.access) === 'closed') {
+      whole ??= true;
+      if (!covered || covered.part.length > 0 || covered.land.length === 0) whole = false;
+      for (const key of covered?.land ?? []) closed.add(key);
+    }
+    if (!covered || covered.land.length + covered.part.length === 0) return { code };
+    const all =
+      !parcel.portion &&
+      covered.part.length === 0 &&
+      covered.land.length === own.size &&
+      covered.land.every((key) => own.has(key));
+    return all ? { code, all } : { code, land: covered.land, part: covered.part };
+  });
+  const placed = closed.size > 0 ? placeParcel([...closed], sections) : null;
+  const drawn = placed?.shape.filter(([ring]) => ringHasArea(ring)) ?? [];
+  if (
+    closed.size > 0 &&
+    (!placed ||
+      placed.placed < placed.of ||
+      placed.approximate ||
+      drawn.length < placed.shape.length)
+  )
+    whole = false;
+  return { entries, closed: drawn.length > 0 ? packLandShape(drawn) : null, whole };
+}
+
 function mainSql(argv) {
   const [dir, sectionsFile, west, south, east, north, grainBytes] = argv;
   const area = areaOf(west, south, east, north);
@@ -977,6 +1018,10 @@ function mainSql(argv) {
   }
   const rows = [];
   const sales = [];
+  // What each restriction of the parcels kept means, once a sale; and those with no meaning in
+  // their notice, counted and named by file, never refused: the code is still shown (F-555).
+  const conditionRows = [];
+  const unexplained = [];
   let outside = 0;
   // A parcel with land on a section whose outline was not read refuses the load (F-363; the
   // owner, 2026-12-01): its shape would be wrong, or it would be counted outside the area.
@@ -990,6 +1035,7 @@ function mainSql(argv) {
     sales.push(notice.saleDate);
     const sold = results.get(notice.saleDate);
     const seen = new Set();
+    const used = new Set();
     for (const parcel of notice.parcels) {
       if (seen.has(parcel.contractNo) || parcel.lands.length === 0) continue;
       seen.add(parcel.contractNo);
@@ -1016,6 +1062,8 @@ function mainSql(argv) {
       }
       const result = sold?.get(parcel.contractNo);
       const [w, s, e, n] = placed.bounds;
+      const { entries, closed, whole } = conditionsOf(parcel, notice, sections);
+      for (const entry of entries ?? []) used.add(entry.code);
       rows.push(
         [
           notice.saleDate,
@@ -1036,11 +1084,23 @@ function mainSql(argv) {
           `(${String(e)},${String(n)}),(${String(w)},${String(s)})`,
           `{${packed.path.join(',')}}`,
           `{${packed.rings.join(',')}}`,
+          entries ? JSON.stringify(entries) : null,
+          closed ? `{${closed.path.join(',')}}` : null,
+          closed ? `{${closed.rings.join(',')}}` : null,
+          whole === null ? null : whole ? 't' : 'f',
         ]
           .map(csv)
           .join(','),
       );
     }
+    let without = 0;
+    for (const code of [...used].sort()) {
+      const means = notice.conditions.get(code);
+      if (means)
+        conditionRows.push([notice.saleDate, code, means.says, means.access].map(csv).join(','));
+      else without += 1;
+    }
+    if (without > 0) unexplained.push(`${day}PON ${String(without)}`);
   }
   if (onUnread > 0) {
     fail(
@@ -1065,8 +1125,15 @@ function mainSql(argv) {
     `Results of the first year with no notice on the list: ${named(unjoined)}. Results matching no contract of their notice: ${named(unmatched)}. Contracts of a held sale with no result: ${named(noResult)}.`,
   );
 
+  console.error(
+    `Meanings of restrictions: ${String(conditionRows.length)}. Codes with no meaning in their notice: ${named(unexplained)}.`,
+  );
+  // Codes and not one meaning: the notices are no longer written as they are read here.
+  if (conditionRows.length === 0 && unexplained.length > 0)
+    fail('No notice explains any of its restrictions; nothing was loaded.', 2);
+
   const columns =
-    'sale_date, contract_no, contract_type, region, hectares, zone, land, inexact, status, bonus, dollars_per_hectare, buyers, restrictions, reversion_zones, tract_rights, bounds, path, rings';
+    'sale_date, contract_no, contract_type, region, hectares, zone, land, inexact, status, bonus, dollars_per_hectare, buyers, restrictions, reversion_zones, tract_rights, bounds, path, rings, conditions, closed_path, closed_rings, closed_whole';
   const documents = readDocuments(dir, sales);
   const out = [
     '\\set ON_ERROR_STOP on',
@@ -1076,13 +1143,13 @@ function mainSql(argv) {
     // as dead weight that the size guard counts. The old copy's files stay on disk until the
     // commit and are counted by pg_database_size until then: its size, taken first, is left
     // out of the guard below (F-310), or a load that makes the table smaller could be refused.
-    "select set_config('petro.load_freed', pg_total_relation_size('petro.land_sale_parcels')::text, true);",
+    "select set_config('petro.load_freed', (pg_total_relation_size('petro.land_sale_parcels') + pg_total_relation_size('petro.land_sale_conditions'))::text, true);",
     // Every parcel on show, with whether it has a result, kept aside: the new copy must still
     // hold each sale (F-334-2-D1-01), each parcel (F-334-2-R1-01) and each result (F-334-R1-01,
     // R1-02). A run from a later first year, a notice lost, a section of the grid not read, a
     // results file lost or a result that no longer joins its contract would otherwise drop it.
     'create temporary table land_sale_parcels_before on commit drop as select sale_date, contract_no, status is not null as had_result from petro.land_sale_parcels;',
-    'truncate petro.land_sale_parcels;',
+    'truncate petro.land_sale_parcels, petro.land_sale_conditions;',
     `copy petro.land_sale_parcels (${columns}) from stdin with (format csv);`,
   ];
   const flush = () => {
@@ -1095,6 +1162,9 @@ function mainSql(argv) {
     flush();
   }
   out.push(
+    '\\.',
+    'copy petro.land_sale_conditions (sale_date, code, says, access) from stdin with (format csv);',
+    ...conditionRows,
     '\\.',
     'insert into petro.land_sale_loads (source_url, first_sale, last_sale, west, south, east, north, sales, parcels, documents)',
     // Only dates and paths of the department's own form are in it: no quote can be.

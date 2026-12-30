@@ -7,36 +7,94 @@
 
 import { useState, type ReactNode } from 'react';
 
+import type { ParcelConditions } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
 import { count, fullDay } from '../home/model';
 import { companyName } from '../home/names';
 import { NEAR_KM } from '../home/nearby';
 import { Waiting } from '../home/sections';
 import { SITE_KINDS } from './around';
+import { conditionRows } from './conditions';
 import { MAP_KM } from './landView';
 import { lineAway, lineSays, type LinesNear } from './lines';
 import { All, FEW, NEARBY, Row } from './Nearby';
 import { showLine, showSite, type Shown } from './shown';
 import type { SitesState } from './useAround';
+import type { Asked } from './useGround';
 
 type OnShow = (thing: Shown) => void;
 
-/** The notice's conditions on using the land. The loader keeps their codes, not yet what each means. */
-export function Conditions({ parcel, source }: { parcel: SaleParcel; source: ReactNode }) {
+/** The notice's conditions on using the land, and how much of it each covers. */
+export function Conditions({
+  parcel,
+  state,
+  source,
+  onRetry,
+}: {
+  parcel: SaleParcel;
+  /** Asked for only when the parcel has any. */
+  state: Asked<ParcelConditions>;
+  source: ReactNode;
+  onRetry: () => void;
+}) {
   const codes = parcel.restrictions?.split(' ').filter((c) => c !== '') ?? [];
+  const known = state.phase === 'ready' ? state.answer.conditions : null;
+  const rows = known && conditionRows(parcel, known);
+  const loaded = rows !== null && rows.length > 0;
   return (
     <section aria-label="What the notice says about the surface">
       <div className="home-head">
         <h2>
           What the notice says about the surface{' '}
           {codes.length > 0 && (
-            <span className="parcel-note">{count(codes.length, 'condition')}</span>
+            <span className="parcel-note">
+              {count(loaded ? rows.length : codes.length, 'condition')}
+            </span>
           )}
         </h2>
         {source}
       </div>
       {codes.length === 0 ? (
         <p className="home-empty">The notice lists no condition on this land.</p>
+      ) : state.phase === 'loading' ? (
+        <Waiting phase="loading" onRetry={onRetry} />
+      ) : loaded ? (
+        <div className="data-table parcel-table parcel-conditions">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Condition</th>
+                <th scope="col" data-column="covers">
+                  Applies to
+                </th>
+                <th scope="col" data-column="means">
+                  What it means
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.codes.join(' ')} className="parcel-none">
+                  <td title={row.codes.join(' ')}>
+                    <span className="home-strong">{row.name ?? row.codes.join(' ')}</span>
+                    {row.name === null && (
+                      <span className="condition-more">– the notice does not explain it</span>
+                    )}
+                    {row.more !== null && <span className="condition-more">{row.more}</span>}
+                  </td>
+                  <td>{row.covers}</td>
+                  <td>
+                    {row.surface === 'closed' ? (
+                      <span className="condition-closed">{row.means}</span>
+                    ) : (
+                      row.means
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <>
           <p className="parcel-codes">
@@ -46,10 +104,14 @@ export function Conditions({ parcel, source }: { parcel: SaleParcel; source: Rea
               </span>
             ))}
           </p>
-          <p className="parcel-sources">
-            What each code means, and which of the land it covers, is in the notice and is not
-            loaded yet.
-          </p>
+          {state.phase === 'failed' ? (
+            <Waiting phase="failed" onRetry={onRetry} />
+          ) : (
+            <p className="parcel-sources">
+              What each code means, and which of the land it covers, is in the notice and is not
+              loaded yet.
+            </p>
+          )}
         </>
       )}
     </section>

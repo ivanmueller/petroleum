@@ -32,6 +32,8 @@ export interface View {
   notCrown?: readonly NotCrown[] | null;
   /** The other parcels on offer, by their edges. */
   offered?: readonly Outline[];
+  /** The land with no surface access. */
+  closed?: Outline['shape'] | null;
   rock?: RockView | null;
   wells?: readonly ViewWell[];
   pipes?: readonly { id: number; carries: Carried; parts: readonly Point[][] }[];
@@ -49,6 +51,8 @@ export const VIEW_HATCH = id('not-crown');
 export const VIEW_LAND = id('land');
 export const VIEW_STRIPES = id('land-stripes');
 export const VIEW_LAND_EDGE = id('land-edge');
+export const VIEW_CLOSED = id('closed');
+export const VIEW_CLOSED_EDGE = id('closed-edge');
 export const VIEW_OFFERED = id('offered');
 export const VIEW_OFFERED_EDGE = id('offered-edge');
 export const VIEW_PIPES = id('pipes');
@@ -66,6 +70,7 @@ export const VIEW_PRESSED = [VIEW_HEADS, VIEW_WELLS, VIEW_OFFERED, VIEW_LAND] as
 
 const FILL = 0.42;
 const HATCH_IMAGE = id('hatch');
+const CLOSED_IMAGE = id('closed-stripes');
 const PILL_IMAGE = id('pill');
 const stripesOf = (colour: string) => id(`stripes-${colour}`);
 
@@ -110,6 +115,7 @@ function features(
         image: stripesOf(colour),
       }),
     ),
+    [VIEW_CLOSED]: view.closed ? [feature('MultiPolygon', drawableShape(view.closed))] : [],
     [VIEW_OFFERED]: (view.offered ?? []).map((p) =>
       feature('MultiPolygon', drawableShape(p.shape), { id: `offered:${p.id}` }),
     ),
@@ -194,6 +200,13 @@ function addLayers(map: WellsMap) {
     paint: { 'fill-pattern': ['get', 'image'] },
   });
   line(VIEW_LAND_EDGE, VIEW_LAND, { 'line-color': COLOUR, 'line-width': 1.5 });
+  add({
+    id: VIEW_CLOSED,
+    type: 'fill',
+    source: VIEW_CLOSED,
+    paint: { 'fill-pattern': CLOSED_IMAGE },
+  });
+  line(VIEW_CLOSED_EDGE, VIEW_CLOSED, { 'line-color': VIEW_COLOURS.closed, 'line-width': 1.5 });
   // Unseen, so that a press inside the edge finds the parcel.
   add({
     id: VIEW_OFFERED,
@@ -289,6 +302,7 @@ export function drawView(
   // Nothing has asked for a view yet: the map keeps to the parcel alone.
   if (!view && !made) return;
   add(HATCH_IMAGE, () => slantImage(VIEW_COLOURS.private, 14, 3, 1));
+  add(CLOSED_IMAGE, () => slantImage(VIEW_COLOURS.closed, 16, 5, 0.75));
   add(PILL_IMAGE, () => slantImage(VIEW_COLOURS.casing, 8, 8, 1));
   for (const colour of new Set(view?.land?.leases.map((l) => l.colour)))
     add(stripesOf(colour), () => slantImage(colour, 16, 8, 0.6));
@@ -298,6 +312,7 @@ export function drawView(
     VIEW_LINES,
     VIEW_HATCH,
     VIEW_LAND,
+    VIEW_CLOSED,
     VIEW_OFFERED,
     VIEW_PIPES,
     VIEW_WELLS,

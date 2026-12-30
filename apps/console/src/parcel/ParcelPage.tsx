@@ -23,6 +23,7 @@ import { MAP_KM } from './landView';
 import { landAround, offeredHere, onScale, takesIn, widened, wordsOf } from './holders';
 import { monthName } from './months';
 import { AlreadyThere, Conditions, Sites } from './Access';
+import { conditionsLine } from './conditions';
 import { linesNear } from './lines';
 import { Changed, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
@@ -101,10 +102,13 @@ function Folding({ title, children }: { title: string; children: ReactNode }) {
 /** What the notice says of the parcel: Stripe's Details, which folds. */
 function Details({
   parcel,
+  conditions,
   open,
   onSource,
 }: {
   parcel: SaleParcel;
+  /** Its restrictions in one line; null while they are asked for. */
+  conditions: string | null;
   open: SourceId | null;
   onSource: (id: SourceId) => void;
 }) {
@@ -139,7 +143,7 @@ function Details({
         <Property name="Land">{area ?? parcel.land}</Property>
         <Property name="Rights">{rights}</Property>
         {depths !== null && <Property name="Depths">{depths}</Property>}
-        <Property name="Restrictions">{parcel.restrictions ?? 'None listed'}</Property>
+        <Property name="Restrictions">{conditions ?? '…'}</Property>
         {parcel.reversionZones !== null && (
           <Property name="Reversion">
             <span title="Deeper rights reversion">{parcel.reversionZones}</span>
@@ -207,6 +211,20 @@ export function ParcelPage({
   const [listsTry, setListsTry] = useState(0);
   const askLists = useCallback((signal: AbortSignal) => ask.lists(signal), [ask]);
   const lists = useAsked(listed ? askLists : null, listsTry);
+  // What the notice's restrictions mean (F-555), asked for with the page when it has any.
+  const [conditionsTry, setConditionsTry] = useState(0);
+  const { saleDate, contractNo } = parcel;
+  const askConditions = useCallback(
+    (signal: AbortSignal) => ask.conditions({ saleDate, contractNo }, signal),
+    [ask, saleDate, contractNo],
+  );
+  const restricted = parcel.restrictions !== null;
+  const conditions = useAsked(restricted ? askConditions : null, conditionsTry);
+  const meanings = conditions.phase === 'ready' ? conditions.answer : null;
+  const conditionsText =
+    restricted && conditions.phase === 'loading'
+      ? null
+      : conditionsLine(parcel, meanings?.conditions ?? null);
   const [shown, setShown] = useState<Shown | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
@@ -294,7 +312,17 @@ export function ParcelPage({
     [parcel, land, column],
   );
   const [keyOpen, setKeyOpen] = useKeyOpen();
-  const view = useTabView({ tab, parcel, box, middle, ask, rights, coming, around: around.wells });
+  const view = useTabView({
+    tab,
+    parcel,
+    box,
+    middle,
+    ask,
+    rights,
+    coming,
+    around: around.wells,
+    closed: meanings?.closed ?? null,
+  });
   const mapped = view.data.land.phase === 'ready' ? view.data.land.answer : null;
   const mapWhole = useMemo(() => {
     if (!box || !mapped?.area || mapped.truncated) return false;
@@ -371,7 +399,7 @@ export function ParcelPage({
   );
   const sources: Partial<Record<SourceId, Source | null>> = {
     notice: noticeSource(parcel, notice, 'Rights'),
-    restrictions: noticeSource(parcel, notice, 'Restrictions'),
+    restrictions: noticeSource(parcel, notice, 'Restrictions', meanings?.conditions ?? null),
     rate: rateSource(around.wells),
     price: priceSource(soldHere),
     site: siteSource(around.sites),
@@ -541,7 +569,12 @@ export function ParcelPage({
               )}
             </div>
             <div className="parcel-rest">
-              <Details parcel={parcel} open={opened ? source : null} onSource={openSource} />
+              <Details
+                parcel={parcel}
+                conditions={conditionsText}
+                open={opened ? source : null}
+                onSource={openSource}
+              />
             </div>
           </div>
           <div className="parcel-main">
@@ -566,6 +599,7 @@ export function ParcelPage({
               <>
                 <Overview
                   parcel={parcel}
+                  conditions={conditionsText}
                   placed={middle !== null}
                   near={near}
                   sold={soldHere}
@@ -719,6 +753,10 @@ export function ParcelPage({
               <>
                 <Conditions
                   parcel={parcel}
+                  state={conditions}
+                  onRetry={() => {
+                    setConditionsTry((n) => n + 1);
+                  }}
                   source={
                     <SourceMark
                       id="restrictions"

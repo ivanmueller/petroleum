@@ -401,6 +401,37 @@ export interface SaleNoticeParcel {
    * `; `, a wording kept once however many tracts share it, in the notice's order.
    */
   tractRights: string[];
+  /** Which of its land each restriction covers, by code, as the notice's addenda list it. */
+  conditionLands: ReadonlyMap<string, ConditionLand>;
+}
+
+/** The land keys one restriction covers on one parcel: whole, and only a portion of. */
+export interface ConditionLand {
+  land: string[];
+  part: string[];
+}
+
+/** What a sale's notice says one restriction means (F-555). */
+export interface SaleCondition {
+  code: string;
+  /** Its words, as published. */
+  says: string;
+  /** Its line on the surface, as published: "SURFACE ACCESS IS NOT PERMITTED". */
+  access: string | null;
+}
+
+/** What a restriction's line on the surface comes to; null for words not known here, or none. */
+export type SurfaceAccess = 'closed' | 'limited' | 'unaffected' | 'undecided';
+export function surfaceAccess(access: string | null): SurfaceAccess | null {
+  // The five wordings of the notices since 2003 (one read for each year, 2026-12-30).
+  const m =
+    /^SURFACE ACCESS (?:IS )?(?:(NOT PERMITTED)|(SUBJECT TO SPECIFIC RESTRICTIONS)|(NOT AFFECTED)|(HAS YET TO BE DETERMINED))\.?$/.exec(
+      access ?? '',
+    );
+  if (!m) return null;
+  if (m[1]) return 'closed';
+  if (m[2]) return 'limited';
+  return m[3] ? 'unaffected' : 'undecided';
 }
 
 /** At most this many tract wordings, and this many characters of them, are kept for a parcel. */
@@ -431,6 +462,52 @@ function zoneOf(clauses: readonly string[]): string | null {
 export interface SaleNotice {
   saleDate: string;
   parcels: SaleNoticeParcel[];
+  /**
+   * What each restriction means, by code. A code the addenda leave out, give no words for, or
+   * give two different meanings has none here: nothing is guessed.
+   */
+  conditions: ReadonlyMap<string, SaleCondition>;
+}
+
+const CONDITION_CHARS = 8000;
+const ACCESS_CHARS = 200;
+
+/**
+ * The addenda of a notice: each restriction's words, and the land it covers by contract. The
+ * people they name as contacts are not read.
+ */
+function addendaOf(xml: string) {
+  const conditions = new Map<string, SaleCondition>();
+  const twice = new Set<string>();
+  const lands = new Map<string, Map<string, ConditionLand>>();
+  for (const detail of blocks(xml, 'RestrictionDetail')) {
+    const code = tag(detail, 'RestrictionCode');
+    if (!code || !/^[A-Z0-9]{2,12}$/.test(code)) continue;
+    const says = tag(detail, 'RestrictionDescription');
+    const access = tag(detail, 'SurfaceAccess');
+    if (says && says.length <= CONDITION_CHARS && (access?.length ?? 0) <= ACCESS_CHARS) {
+      const before = conditions.get(code);
+      if (before && (before.says !== says || before.access !== access)) twice.add(code);
+      conditions.set(code, { code, says, access });
+    }
+    for (const applies of blocks(detail, 'AppliesTo')) {
+      const contractNo = tag(applies, 'ContractNo');
+      if (!contractNo) continue;
+      const byCode = lands.get(contractNo) ?? new Map<string, ConditionLand>();
+      lands.set(contractNo, byCode);
+      const covered = byCode.get(code) ?? { land: [], part: [] };
+      byCode.set(code, covered);
+      for (const land of blocks(applies, 'RestrictionLand')) {
+        const key = tag(land, 'LandKey');
+        if (!key) continue;
+        const list =
+          tag(land, 'Portion') || tag(land, 'MetesBoundsIndicator') ? covered.part : covered.land;
+        if (!list.includes(key)) list.push(key);
+      }
+    }
+  }
+  for (const code of twice) conditions.delete(code);
+  return { conditions, lands };
 }
 
 /**
@@ -440,10 +517,11 @@ export interface SaleNotice {
 export function parseSaleNotice(xml: string): SaleNotice | null {
   if (!/<PublicOfferingNotice[\s>]/.test(xml)) return null;
   // The addenda repeat contract numbers and land for each restriction: not parcels.
-  const body = xml.split('<AddendaAndContacts>')[0] ?? '';
+  const [body = '', addenda = ''] = xml.split('<AddendaAndContacts>');
   const saleDate = tag(body, 'SaleDate');
   if (tag(body, 'MineralType') !== 'PETROLEUM AND NATURAL GAS') return null;
   if (!saleDate || !/^\d{4}-\d{2}-\d{2}$/.test(saleDate)) return null;
+  const { conditions, lands: conditionLands } = addendaOf(addenda);
   const parcels: SaleNoticeParcel[] = [];
   for (const schedule of blocks(body, 'Schedule')) {
     const contractType = tag(schedule, 'ContractType');
@@ -515,11 +593,12 @@ export function parseSaleNotice(xml: string): SaleNotice | null {
           restrictions: codes(contract, 'RestrictionCodeApplies'),
           reversionZones: codes(contract, 'DRRZDCode'),
           tractRights,
+          conditionLands: conditionLands.get(contractNo) ?? new Map<string, ConditionLand>(),
         });
       }
     }
   }
-  return { saleDate, parcels };
+  return { saleDate, parcels, conditions };
 }
 
 export interface SaleResultParcel {

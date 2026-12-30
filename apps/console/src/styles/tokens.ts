@@ -397,6 +397,8 @@ export const VIEW_COLOURS = {
   /** What is picked. */
   picked: { light: RAW.grey950, satellite: RAW.grey0 },
   private: RAW.grey400,
+  /** Land with no surface access (F-555), over the Satellite picture. */
+  closed: ROLES.danger,
 } as const;
 /** The Satellite picture is dimmed this much, so that what is drawn over it reads. */
 export const SATELLITE_DIM = 0.18;
@@ -576,6 +578,7 @@ export function cssProperties(): Record<string, string> {
     '--around-licence': AROUND_COLOURS.licence,
     '--around-pipeline': AROUND_COLOURS.pipeline,
     '--holder-hatch': `repeating-linear-gradient(135deg, ${VIEW_COLOURS.private} 0 1px, ${ROLES.panel} 1px 4px)`,
+    '--closed-stripes': `repeating-linear-gradient(135deg, ${VIEW_COLOURS.closed} 0 2px, ${ROLES.panel} 2px 4px)`,
     '--holder-stripes': `repeating-linear-gradient(135deg, ${HOLDER_COLOURS[2]} 0 3px, ${HOLDER_COLOURS[1]} 3px 6px)`,
     '--mark-quiet': RAW.grey400,
     '--bar': RAW.grey500,
