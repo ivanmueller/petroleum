@@ -138,7 +138,7 @@ export function noticeSource(
   };
 }
 
-const rateText = (rate: number, type: WellType) =>
+export const rateText = (rate: number, type: WellType) =>
   `${rate.toLocaleString('en-CA', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${PRODUCTS[type].unit}`;
 
 type ReadyWells = Extract<WellsState, { phase: 'ready' }>;
@@ -383,28 +383,12 @@ export function waySource(
 }
 
 /** What of the wells or their production is missing, said wherever they are counted; null for none. */
-function missingOf({ answer, failed }: ReadyWells): string | null {
+export function missingOf({ answer, failed }: ReadyWells): string | null {
   const missing = [
     ...(answer.truncated ? ['not every well could be listed'] : []),
     ...(failed > 0 ? [`the production of ${count(failed, 'well')} could not be loaded`] : []),
   ];
   return missing.length === 0 ? null : missing.join('; ');
-}
-
-/** "5 producing within 10 km, middle oil well 20.0 m³/d". */
-export function wellsLine(state: ReadyWells): string {
-  const n = state.wells.length;
-  if (n === 0)
-    return state.answer.dates.size === 0
-      ? 'No wells have been loaded yet'
-      : `No producing well is loaded within ${String(NEAR_KM)} km`;
-  const middle = middleRate(state);
-  const missing = missingOf(state);
-  return `${count(n, 'producing well')} within ${String(NEAR_KM)} km${
-    middle
-      ? `, middle ${TYPE_NAMES[middle.type].toLowerCase()} well ${rateText(middle.middle, middle.type)}`
-      : ''
-  }${missing === null ? '' : ` (${missing})`}`;
 }
 
 export const metres = (n: number) => `${Math.round(n).toLocaleString('en-CA')} m`;
@@ -631,24 +615,4 @@ export function rockSource(measures: readonly RockMeasure[], date: string | null
       date === null ? 'The list came undated.' : `The list’s date is ${fullDay(date)}.`
     }`,
   };
-}
-
-/** "14 of 33 zones offered, the highest at 1,234 m": the Overview's line; null when not settled. */
-export function zonesLine({ rows, unread }: Rights): string {
-  if (unread.length > 0) return '– the notice’s words are not settled against the zones here';
-  const offered = rows.filter((r) => r.offered !== 'none' && r.offered !== null);
-  const [first] = offered;
-  return first
-    ? `${String(offered.length)} of ${String(rows.length)} zones offered, from the ${first.name} at ${metres(first.depth.middle)} down`
-    : 'No zone here is offered';
-}
-
-export function heldLine(holdings: readonly Holding[] | null): string {
-  if (holdings === null) return '– the land held is not loaded whole here';
-  const names = [...new Set(holdings.map((h) => h.company))];
-  const [first] = names;
-  if (first === undefined) return 'No agreement in force lies over it';
-  return `${count(holdings.length, 'agreement')} over it, ${
-    names.length === 1 ? `all ${first}` : `of ${String(names.length)} companies`
-  }`.replace(/^1 agreement over it, all /, '1 agreement over it, ');
 }

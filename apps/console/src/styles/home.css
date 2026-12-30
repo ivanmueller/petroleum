@@ -1253,6 +1253,27 @@
   font-size: 20px;
   line-height: 28px;
 }
+/* Sharper type (F-557; Stripe's record and accounts): figures close together but where they stand in a
+   column, the type's own cut for large text, and black for what leads. */
+.parcel,
+.home-menu,
+.home-top {
+  font-variant-numeric: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.parcel :is(.number, input) {
+  font-variant-numeric: tabular-nums;
+}
+.parcel :is(h1.home-title, .glance-figure > b) {
+  font-variation-settings: 'opsz' 28;
+}
+.parcel .home-head h2 {
+  font-variation-settings: 'opsz' 24;
+}
+.parcel :is(h1.home-title, .home-head h2, .glance-answer, .glance-figure:first-child > b) {
+  color: var(--text-strong);
+}
 /* What is read first (F-556; Stripe, a customer's record): the parcel, a part's name, the one figure a
    row is read for. The rest is quiet, and blue is only the main button and the tab chosen. */
 .parcel-main .home-head h2,
@@ -1266,6 +1287,7 @@
 .parcel .link,
 .parcel .line-tabs button {
   color: var(--text-quiet);
+  font-weight: 500;
 }
 .parcel .link:hover,
 .parcel .line-tabs :is(button:hover, [aria-pressed='true'], [aria-selected='true']) {
@@ -1277,7 +1299,7 @@
   font-weight: 400;
 }
 .parcel .data-table tbody :is(th, th button),
-.parcel .tag {
+.parcel :is(.tag, .glance-answer) {
   font-weight: 500;
 }
 .parcel .data-table tbody :is(b, .home-strong) {
@@ -2046,27 +2068,100 @@
   background: var(--gas-tint);
   color: var(--gas-text);
 }
-/* At a glance (Stripe, a customer's payments): rows of 32, the answer in the text's own colour. */
-.parcel-glance table {
-  table-layout: fixed;
+/* the Overview (Stripe, a customer's payments): rows of 32, the answer in the text's own colour. */
+/* The Overview (F-557; Stripe, a customer's page and the home page's figures): two figures, then lines of
+   an answer over what explains it. The name is quiet: the answer is the one dark thing in a line. */
+.glance-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-block: 1px solid var(--line);
 }
-.parcel-glance :is(td, tbody th) {
-  height: 32px;
-  vertical-align: middle;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.glance-figure {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 12px 16px 12px 8px;
+  cursor: pointer;
 }
-.parcel-glance td {
-  white-space: normal;
+.glance-figure + .glance-figure {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
 }
-.parcel-glance [data-column='part'] {
-  width: 128px;
+.glance-figure:hover,
+.glance > li:hover {
+  background: var(--hover);
 }
-.parcel-glance [data-column='what'] {
-  width: 30%;
+.glance-figure > b {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
 }
-.parcel-glance [data-column='source'] {
-  width: 120px;
+.glance-figure + .glance-figure > b {
+  color: var(--text-quiet);
+  font-weight: 500;
+}
+.home .glance-figure.glance-unknown > b,
+.glance-unknown .glance-answer {
+  color: var(--text-quiet);
+  font-size: 13px;
+  font-weight: 400;
+}
+.glance-name {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.glance-name > button:not(.source-mark) {
+  min-height: 24px;
+  margin: -2px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-quiet);
+  text-align: left;
+  cursor: pointer;
+}
+.home .glance {
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.glance > li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto 12px;
+  gap: 4px 8px;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.glance > li > svg {
+  align-self: center;
+  color: var(--mark-quiet);
+}
+.glance-said {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.glance-said .tag {
+  margin-right: 8px;
+}
+.parcel .glance-answer:has(.tag) {
+  color: var(--text);
+  font-weight: 400;
+}
+.glance-source {
+  margin-top: -2px;
+}
+.home .glance-missing {
+  padding-left: 16px;
+}
+.glance-missing > div {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--text-quiet);
 }
 
 /* Rights and geology (F-552-2): rows of 40 beside a column of rock, whose colour is the offer (Novi). */
@@ -2546,6 +2641,20 @@
   }
   .parcel .data-table tbody th button {
     text-align: left;
+  }
+  .glance-figures {
+    grid-template-columns: 1fr;
+  }
+  .glance-figure + .glance-figure {
+    padding-left: 8px;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .glance > li {
+    grid-template-columns: minmax(0, 1fr) auto 12px;
+  }
+  .glance > li > .glance-name {
+    grid-column: 1 / -1;
   }
   .parcel-conditions .tag {
     white-space: normal;

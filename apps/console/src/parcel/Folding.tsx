@@ -8,6 +8,7 @@ import { Fold } from '../home/SavedViews';
 export function Folding({
   title,
   note,
+  noteFolded,
   action,
   folded = false,
   children,
@@ -15,6 +16,8 @@ export function Folding({
   title: string;
   /** Beside its name, folded or not. */
   note?: string;
+  /** Beside its name while it is folded: what is in it. */
+  noteFolded?: string;
   /** At the end of its line while it is open. */
   action?: ReactNode;
   /** How it starts. */
@@ -35,6 +38,7 @@ export function Folding({
           >
             <Fold open={open} />
             {title} {note !== undefined && <span className="parcel-note">{note}</span>}
+            {noteFolded !== undefined && !open && <span className="parcel-note">{noteFolded}</span>}
           </button>
         </h2>
         {open && action}

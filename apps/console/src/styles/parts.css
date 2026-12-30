@@ -24,6 +24,8 @@ body {
   font-size: 13px;
   line-height: 19.5px;
   font-variant-numeric: tabular-nums;
+  /* The cut for large text only where it is asked for (F-557). */
+  font-optical-sizing: none;
 }
 
 button,

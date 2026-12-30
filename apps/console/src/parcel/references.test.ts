@@ -8,7 +8,7 @@ import { expect, it } from 'vitest';
 
 const ROOT = '../..';
 const LIBRARY = 'docs/design/references/';
-const item = ['F-552', 'F-553', 'F-554']
+const item = ['F-552', 'F-553', 'F-554', 'F-557']
   .map((id) => readFileSync(`${ROOT}/docs/items/${id}.md`, 'utf8'))
   .join('\n');
 const pieces = readdirSync('src/parcel').filter((f) => f.endsWith('.tsx') && !f.includes('.test.'));

@@ -1,4 +1,4 @@
-import '@fontsource-variable/inter';
+import '@fontsource-variable/inter/opsz.css';
 import './styles/parts.css';
 import './styles/app.css';
 import './styles/home.css';
