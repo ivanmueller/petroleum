@@ -6,6 +6,8 @@ export interface ParcelDates {
   wells: readonly string[];
   /** The last month of production loaded. */
   production: string | null;
+  /** The list its sites are from, which may be newer than the home page's; null while none is read. */
+  sites: { fileDate: string | null } | null;
 }
 
 export interface Dates {
@@ -24,6 +26,7 @@ export interface Dates {
  * in the menu, whose row says that they are under review.
  */
 export function DataDates({ lastSale, loadedAt, activity, sites, parcel }: Dates) {
+  const listed = parcel?.sites ? parcel.sites.fileDate : sites;
   return (
     <div className="home-dates">
       <dl>
@@ -34,7 +37,7 @@ export function DataDates({ lastSale, loadedAt, activity, sites, parcel }: Dates
         <dt>Licences, rigs</dt>
         <dd>{activity === null ? '–' : fullDay(activity)}</dd>
         <dt>Oil, gas sites</dt>
-        <dd>{sites === null ? '–' : fullDay(sites)}</dd>
+        <dd>{listed === null ? '–' : fullDay(listed)}</dd>
         {parcel && (
           <>
             <dt>Wells</dt>

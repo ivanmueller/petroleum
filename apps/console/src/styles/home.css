@@ -1117,6 +1117,13 @@
   right: 0;
   bottom: 8px;
 }
+/* A narrow phone has no room for both: the button takes the row under the tabs. */
+@media (max-width: 370px) {
+  .parcel-tabs > .button {
+    position: static;
+    margin-top: 12px;
+  }
+}
 .parcel-fold > button {
   display: flex;
   align-items: center;
