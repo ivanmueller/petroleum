@@ -127,7 +127,7 @@ function Zones({
                 Thickness
               </th>
               <th scope="col" data-column="held">
-                Rights held now by
+                Held now by
               </th>
               <th
                 scope="col"
@@ -143,6 +143,7 @@ function Zones({
             {rows.map((row) => (
               <tr
                 key={row.zone}
+                data-offered={row.offered ?? 'unknown'}
                 className={row.zone === zone ? 'picked' : undefined}
                 onClick={() => {
                   onZone(row.zone);
@@ -293,9 +294,7 @@ function Rock({
         <h2>
           {title}{' '}
           {measures.length > 0 && (
-            <span className="parcel-note">
-              blue is the middle nearby sample, grey the middle half of all
-            </span>
+            <span className="parcel-note">dot: nearby; bar: middle half of all</span>
           )}
         </h2>
         {measures.length > 0 && (

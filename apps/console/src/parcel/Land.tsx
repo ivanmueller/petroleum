@@ -62,7 +62,6 @@ export function HeldAround({
 }) {
   const [all, setAll] = useState(false);
   const holdings = around?.holdings ?? [];
-  const soon = holdings.filter((h) => runsOut(h.agreement.ends, today)?.soon).length;
   const reach = `within ${String(LAND_KM)} km`;
   return (
     <section aria-label="Who holds the land around it">
@@ -72,7 +71,6 @@ export function HeldAround({
           {holdings.length > 0 && (
             <span className="parcel-note">
               {holdings.length} {reach}
-              {soon > 0 && `, ${String(soon)} ${soon === 1 ? 'runs' : 'run'} out within a year`}
             </span>
           )}
         </h2>

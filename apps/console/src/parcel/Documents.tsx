@@ -75,10 +75,12 @@ export function Documents({
             <tbody>
               {papers
                 .filter((p) => !folded.has(p))
-                .map(({ name, date, from, pages, backs, source }) => {
+                .map(({ kind, name, date, from, pages, backs, source }) => {
                   const label = (
                     <>
-                      <Icon d={CHANGE_KINDS[1].icon} size={14} />
+                      <i className={`paper-kind paper-${kind}`}>
+                        <Icon d={CHANGE_KINDS[1].icon} size={12} />
+                      </i>
                       <span>
                         {name}, {date}
                       </span>
@@ -131,7 +133,7 @@ export function Documents({
               <span className="parcel-note">lists and models, not pages to read</span>
             </h2>
           </div>
-          <div className="data-table parcel-table parcel-papers">
+          <div className="data-table parcel-table parcel-papers parcel-records">
             <table>
               <thead>
                 <tr>
@@ -155,7 +157,7 @@ export function Documents({
                       {preliminary && (
                         <>
                           {' '}
-                          <span className="tag">Preliminary</span>
+                          <span className="tag tag-review">Preliminary</span>
                         </>
                       )}
                     </th>

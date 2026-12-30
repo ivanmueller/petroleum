@@ -452,6 +452,18 @@ describe('the home page (F-539, F-541)', () => {
       expect(contrast(hex(text), hex(ground))).toBeGreaterThanOrEqual(TEXT);
   });
 
+  it('a parcel’s page: each tag’s word on its tint, and what is good at 3:1 (F-556)', () => {
+    for (const [ground, text] of [
+      [RAW.oilTint, RAW.oilText],
+      [RAW.gasTint, RAW.gasText],
+      [RAW.tagSuspendedGround, RAW.tagSuspendedText],
+      [RAW.tagAbandonedGround, RAW.tagAbandonedText],
+      [RAW.amberTint, RAW.amberText],
+    ] as const)
+      expect(contrast(hex(text), hex(ground))).toBeGreaterThanOrEqual(TEXT);
+    expect(contrast(hex(RAW.data3), hex(ROLES.panel))).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+
   it('its map: a parcel in view and one that is not stand at 3:1 on the land and apart', () => {
     for (const c of Object.values(PARCEL_COLOURS))
       expect(contrast(hex(c), hex(BASE_MAP_QUIET.land))).toBeGreaterThanOrEqual(NON_TEXT);

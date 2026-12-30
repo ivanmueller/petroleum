@@ -57,6 +57,8 @@ function setSource(map: WellsMap, id: string, data: unknown) {
 
 const PICKED = ['get', 'picked'];
 const COLOUR = ['get', 'colour'];
+// A parcel's own page draws it in the text's black: a light wash, so the land under it stays in sight.
+const FILL = ['case', ['==', COLOUR, PARCEL_COLOURS.own], 0.08, PICKED, 0.55, 0.3];
 
 export function drawParcels(
   map: WellsMap,
@@ -72,7 +74,7 @@ export function drawParcels(
     type: 'fill',
     source: PARCEL_SHAPES,
     minzoom: SHAPES_FROM,
-    paint: { 'fill-color': COLOUR, 'fill-opacity': ['case', PICKED, 0.55, 0.3] },
+    paint: { 'fill-color': COLOUR, 'fill-opacity': FILL },
   });
   map.addLayer({
     id: PARCEL_EDGE,

@@ -431,18 +431,20 @@ describe('a parcel’s own page (F-550)', () => {
   it('says what is known in a line each, and each line opens its part (F-552)', async () => {
     const user = await open('5');
     await waitFor(() => {
-      expect(rows('At a glance').map((r) => r.replace(/\d\.\d km away/, 'KM away'))).toEqual([
-        expect.stringMatching(/^Rights.+Notice$/),
+      expect(rows('At a glance').map((r) => r.replace(/\d\.\d km/, 'KM'))).toEqual([
+        // In the order a bid is decided (F-556). No figure of a well's cost is loaded for zones not settled.
+        'Most to pay– needs figures typed under Value–',
+        'Past priceC$400.00/ha, the middle of 2 parcels sold in 5 yearsWorked out',
+        'RestrictionsNone listedNotice',
         expect.stringMatching(/^Zones– the notice’s words are not settled/),
         'Held now2 agreements over it, of 2 companiesWorked out',
         'Wells nearby5 producing wells within 10 km, middle oil well 20.0 m³/dWorked out',
-        'Past priceC$400.00/ha, the middle of 2 parcels sold in 5 yearsWorked out',
-        'RestrictionsNone listedNotice',
-        'Getting thereNearest oil battery KM away, Mock Battery 1Worked out',
-        // No figure of a well's cost is loaded for zones not settled.
-        'Most to pay– needs figures typed under Value–',
+        'Getting thereKM to the nearest oil battery, Mock Battery 1Worked out',
+        expect.stringMatching(/^Rights.+Notice$/),
       ]);
     });
+    // The answer a line opens with is set apart from the words that explain it.
+    expect(box('At a glance').getByText('5 producing wells').tagName).toBe('B');
     await user.click(box('At a glance').getByText(/^C\$400/));
     expect(box('Sold nearby').getByRole('button', { name: 'Y0101' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Land' })).toHaveFocus();
@@ -463,9 +465,9 @@ describe('a parcel’s own page (F-550)', () => {
       prices: () => Promise.resolve(null),
     });
     await waitFor(() => {
-      expect(rows('At a glance')[3]).toBe('Wells nearby– could not be loaded–');
+      expect(rows('At a glance')[5]).toBe('Wells nearby– could not be loaded–');
     });
-    expect(rows('At a glance').slice(1, 3)).toEqual([
+    expect(rows('At a glance').slice(3, 5)).toEqual([
       'Zones– could not be loaded–',
       'Held now– could not be loaded–',
     ]);

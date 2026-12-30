@@ -240,8 +240,9 @@
   justify-content: center;
   border: 0;
   border-radius: 12px;
-  background: var(--link);
-  color: var(--action-text);
+  background: var(--panel);
+  box-shadow: var(--control-shadow);
+  color: var(--text);
 }
 .home-label {
   flex: 1;
@@ -1249,8 +1250,47 @@
   line-height: 19.5px;
 }
 .parcel h1.home-title {
-  font-size: 18px;
+  font-size: 20px;
+  line-height: 28px;
+}
+/* What is read first (F-556; Stripe, a customer's record): the parcel, a part's name, the one figure a
+   row is read for. The rest is quiet, and blue is only the main button and the tab chosen. */
+.parcel-main .home-head h2,
+.parcel-source h2 {
+  font-size: 16px;
   line-height: 24px;
+}
+.parcel-main .home-head h2 .parcel-note {
+  margin-left: 4px;
+}
+.parcel .link,
+.parcel .line-tabs button {
+  color: var(--text-quiet);
+}
+.parcel .link:hover,
+.parcel .line-tabs :is(button:hover, [aria-pressed='true'], [aria-selected='true']) {
+  color: var(--text);
+}
+.parcel .data-table thead th {
+  color: var(--text-quiet);
+  font-size: 12px;
+  font-weight: 400;
+}
+.parcel .data-table tbody :is(th, th button),
+.parcel .tag {
+  font-weight: 500;
+}
+.parcel .data-table tbody :is(b, .home-strong) {
+  color: var(--text);
+  font-weight: 600;
+}
+.parcel .data-table tbody :is(.picked, [aria-current='true']),
+.parcel .data-table tbody :is(.picked, [aria-current='true']):hover {
+  background: var(--tint);
+}
+.parcel .tag-stop {
+  background: var(--stop-tint);
+  color: var(--stop-text);
 }
 .parcel-map {
   position: relative;
@@ -1490,13 +1530,13 @@
   border-radius: 2px;
 }
 .parcel-key-middle {
-  background: var(--link);
+  background: var(--text);
 }
 .parcel-key-each {
   background: var(--mark-quiet);
 }
 .parcel-key-own {
-  background: var(--text);
+  background: var(--selected);
 }
 .parcel-key-oil {
   background: var(--around-oil);
@@ -1610,7 +1650,7 @@
   background: var(--closed-stripes);
 }
 .map-key .map-key-offered {
-  border: 1px dashed var(--link);
+  border: 1px dashed var(--text);
 }
 .map-key .map-key-head {
   border: 2px solid var(--panel);
@@ -1712,11 +1752,11 @@
   opacity: 0.7;
 }
 .parcel-chart .parcel-chart-middle {
-  stroke: var(--link);
+  stroke: var(--text);
   stroke-width: 2.5;
 }
 .parcel-chart .parcel-chart-own {
-  stroke: var(--text);
+  stroke: var(--selected);
   stroke-width: 2;
 }
 .parcel-chart-rate,
@@ -1775,19 +1815,19 @@
 }
 /* Wide enough for a whole identifier, date and rate at any width. */
 .parcel-table thead [data-column='well'] {
-  width: 132px;
+  width: 130px;
 }
 .parcel-table thead [data-column='type'] {
-  width: 64px;
+  width: 58px;
 }
 .parcel-table thead [data-column='spud'] {
   width: 88px;
 }
 .parcel-table thead [data-column='day'] {
-  width: 112px;
+  width: 108px;
 }
 .parcel-table thead [data-column='rate'] {
-  width: 112px;
+  width: 104px;
 }
 .parcel-rate {
   display: grid;
@@ -1813,7 +1853,7 @@
 }
 /* Wells on the way (F-552-3; Linear, the projects list): how far along as steps beside its word. */
 .parcel-table thead [data-column='licence'] {
-  width: 88px;
+  width: 80px;
 }
 .parcel-table thead [data-column='stage'] {
   width: 188px;
@@ -1826,25 +1866,36 @@
   width: 27%;
 }
 .parcel-table thead [data-column='ends'] {
-  width: 180px;
+  width: 194px;
 }
 .parcel-around thead [data-column='away'] {
-  width: 80px;
+  width: 76px;
 }
-.parcel-around tbody :is(th, th button),
-.parcel-same tbody :is(th, th button) {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* A name or its rights take a second line and are never cut off (F-556); a date and a figure stay whole. */
+.parcel
+  :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites, .parcel-way)
+  tbody
+  :is(th, td, th button) {
+  white-space: normal;
+}
+.parcel :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites) tbody th button {
+  height: auto;
+  min-height: 24px;
+  text-align: left;
+}
+.parcel :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites, .parcel-way) tbody .number,
+.parcel
+  :is(.parcel-around td:nth-child(3), .parcel-sold td:nth-child(2), .parcel-same td:nth-child(4)) {
+  white-space: nowrap;
 }
 .parcel-table thead [data-column='what'] {
   width: 108px;
 }
 .parcel-table thead [data-column='until'] {
-  width: 100px;
+  width: 108px;
 }
 .parcel-table thead [data-column='source'] {
-  width: 112px;
+  width: 108px;
 }
 .parcel-table thead [data-column='took'] {
   width: 104px;
@@ -1897,10 +1948,6 @@
   line-height: 18px;
   overflow-wrap: anywhere;
 }
-.condition-closed {
-  color: var(--danger);
-  font-weight: 600;
-}
 /* Documents (F-552-9; Stripe, invoices): a document's mark before its name; long words take a second line. */
 .parcel-papers :is(td, tbody th) {
   height: 32px;
@@ -1918,15 +1965,34 @@
   text-align: left;
   vertical-align: middle;
 }
-.paper-name > svg {
+/* A small colour for each kind of document (F-556), as in What changed. */
+.paper-kind {
+  display: inline-grid;
+  place-items: center;
   flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--tint);
   color: var(--text-quiet);
 }
+.paper-notice {
+  background: var(--change-rig-tint);
+  color: var(--change-rig-text);
+}
+.paper-results {
+  background: var(--change-result-tint);
+  color: var(--change-result-text);
+}
+.paper-slides {
+  background: var(--change-licence-tint);
+  color: var(--change-licence-text);
+}
 .parcel-papers thead [data-column='from'] {
-  width: 80px;
+  width: 76px;
 }
 .parcel-papers thead [data-column='upto'] {
-  width: 160px;
+  width: 158px;
 }
 .parcel-papers thead [data-column='pages'] {
   width: 64px;
@@ -1956,9 +2022,31 @@
   background: var(--text-quiet);
 }
 .way-stage [data-step='now'] {
-  background: var(--action);
+  background: var(--text-quiet);
 }
-/* At a glance (Stripe, a customer's payments): rows of 32, what is known in the text's own colour. */
+/* A well's stage and product in the colours of What changed and of its map (F-556). */
+.way-0 {
+  background: var(--change-licence-tint);
+  color: var(--change-licence-text);
+}
+.way-1 {
+  background: var(--change-rig-tint);
+  color: var(--change-rig-text);
+}
+.way-2,
+.way-3 {
+  background: var(--waiting-tint);
+  color: var(--waiting-text);
+}
+.type-oil {
+  background: var(--oil-tint);
+  color: var(--oil-text);
+}
+.type-gas {
+  background: var(--gas-tint);
+  color: var(--gas-text);
+}
+/* At a glance (Stripe, a customer's payments): rows of 32, the answer in the text's own colour. */
 .parcel-glance table {
   table-layout: fixed;
 }
@@ -1967,9 +2055,6 @@
   vertical-align: middle;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.parcel-glance .parcel-known {
-  color: var(--text);
 }
 .parcel-glance td {
   white-space: normal;
@@ -2006,30 +2091,36 @@
   background: var(--tint);
 }
 .parcel-zones tbody .zone-rock[data-offered='all'] {
-  border-color: var(--action);
-  background: var(--action);
+  border-color: var(--text-quiet);
+  background: var(--text-quiet);
 }
 .parcel-zones tbody .zone-rock[data-offered='part'] {
-  background: linear-gradient(135deg, var(--action) 50%, var(--tint) 50%);
+  background: linear-gradient(135deg, var(--text-quiet) 50%, var(--tint) 50%);
+}
+.parcel .parcel-zones tr[data-offered='none'] th button {
+  color: var(--text-quiet);
+  font-weight: 400;
 }
 .parcel-zones tbody .zone-rock[data-offered='unknown'] {
   background: var(--panel);
 }
 .parcel-zones [data-column='offered'] {
-  width: 72px;
+  width: 70px;
 }
-.parcel-zones [data-column='depth'],
+.parcel-zones [data-column='depth'] {
+  width: 84px;
+}
 .parcel-rock [data-column='here'] {
   width: 96px;
 }
 .parcel-zones [data-column='thick'] {
-  width: 80px;
+  width: 72px;
 }
 .parcel-zones [data-column='zone'] {
   width: 152px;
 }
 .parcel-zones [data-column='wells'] {
-  width: 48px;
+  width: 46px;
 }
 /* Never cut off: a part of the land said to be held must not read as all of it. */
 .parcel-zones .zone-held {
@@ -2038,7 +2129,8 @@
 .parcel-zones .parcel-known {
   color: var(--text);
 }
-/* Offered or not (the owner, 2026-12-30): a check on green, a cross on red; the shape says it too. */
+/* Offered or not (the owner, 2026-12-30): a check on green, a cross on red; the shape says it too.
+   The cross is pale (F-556): what is offered stands out. */
 .offered-mark {
   position: relative;
   display: inline-grid;
@@ -2052,7 +2144,8 @@
   background: var(--positive);
 }
 .offered-no {
-  background: var(--danger);
+  background: var(--stop-tint);
+  color: var(--stop-text);
 }
 .parcel-sources {
   display: flex;
@@ -2117,7 +2210,7 @@
   height: 10px;
   transform: translateX(-50%);
   border-radius: 999px;
-  background: var(--action);
+  background: var(--text);
   box-shadow: 0 0 0 2px var(--panel);
 }
 
@@ -2148,9 +2241,13 @@
 .source-mark:hover {
   color: var(--text);
 }
+/* Its icon says it opens; the line under it shows once it is pointed at (F-556). */
+.parcel .source-mark:not(:hover, :focus-visible) > span {
+  border-bottom-color: transparent;
+}
 .source-mark[aria-pressed='true'] {
-  background: var(--selected-row);
-  color: var(--change-licence-text);
+  background: var(--tint);
+  color: var(--text);
 }
 .source {
   position: sticky;
@@ -2253,17 +2350,6 @@
   text-overflow: ellipsis;
 }
 
-.parcel-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 8px;
-  border-radius: 50%;
-}
-.home .parcel-table .parcel-dot {
-  vertical-align: baseline;
-}
-
 @media (max-width: 1320px) {
   .parcel-columns {
     --between: 24px;
@@ -2282,29 +2368,38 @@
       display: none;
     }
     .parcel-table thead [data-column='rate'] {
-      width: 100px;
+      width: 102px;
     }
   }
   /* Beside a map as wide as the search: the companies' names take what the others can spare. */
   @container (max-width: 600px) {
     .parcel-table thead [data-column='company'] {
-      width: 120px;
+      width: 122px;
     }
     .parcel-table:not(.parcel-around) thead [data-column='away'] {
-      width: 64px;
-    }
-    .parcel-zones [data-column='zone'] {
-      width: 144px;
+      width: 60px;
     }
     .parcel-zones thead [data-column='held'] {
       height: auto;
       white-space: normal;
     }
     .parcel-way thead [data-column='licence'] {
-      width: 76px;
+      width: 72px;
     }
     .parcel-way thead [data-column='stage'] {
-      width: 172px;
+      width: 184px;
+    }
+    .parcel-around thead [data-column='holder'] {
+      width: 132px;
+    }
+    .parcel-same thead [data-column='holder'] {
+      width: 128px;
+    }
+    .parcel-same thead [data-column='what'] {
+      width: 84px;
+    }
+    .parcel-records thead [data-column='backs'] {
+      width: 144px;
     }
   }
 }
@@ -2445,6 +2540,16 @@
   .home-page {
     padding: 12px 16px 48px;
   }
+  /* The strip scrolls sideways, which would cut the line under the chosen tab. */
+  .parcel-tabs .line-tabs button {
+    margin-bottom: 0;
+  }
+  .parcel .data-table tbody th button {
+    text-align: left;
+  }
+  .parcel-conditions .tag {
+    white-space: normal;
+  }
   .parcel-window {
     margin: 0 -16px;
     padding: 0 16px;
@@ -2550,7 +2655,10 @@
 
 /* What the parcel could be worth (F-552-6; the board "6. Value"). */
 .home .value-answer thead th:first-child {
-  width: 40%;
+  width: 38%;
+}
+.home .value-answer thead th:nth-child(3) {
+  width: 22%;
 }
 .home .value-answer td,
 .home .value-answer tbody th {
@@ -2562,12 +2670,19 @@
   color: var(--text-quiet);
   font-weight: 400;
 }
-.home .value-answer .value-top > * {
-  background: var(--tint);
+/* The answer first (F-556): the middle case leads, and its figure is the largest on the page. */
+.home .value-answer .value-top > *,
+.home .value-answer td:nth-child(3) {
   color: var(--text);
   font-weight: 600;
 }
-.value-answer .source-mark {
+.home .value-answer .value-top > * {
+  height: 40px;
+}
+.home .value-answer .value-top > td:nth-child(3) {
+  font-size: 16px;
+}
+.parcel .value-answer tbody th .source-mark {
   margin-left: 0;
   font-weight: 400;
 }
@@ -2652,7 +2767,7 @@
   background: var(--bar);
 }
 .value-track > .value-good {
-  background: var(--selected);
+  background: var(--good);
 }
 .value-track > u {
   position: absolute;
@@ -2680,7 +2795,8 @@
   .home .value-answer thead th:first-child {
     width: 28%;
   }
-  .home .value-answer :is(th, td) {
+  .home .value-answer :is(th, td),
+  .home .value-answer .value-top > td:nth-child(3) {
     padding: 4px 2px;
     font-size: 12px;
     white-space: normal;

@@ -160,7 +160,7 @@ function Moves({ moves }: { moves: Worked['moves'] }) {
         <h2>What moves the answer</h2>
       </div>
       <p className="parcel-note value-under">
-        Each figure 20% worse (grey) or better (blue), C$ million
+        Each figure 20% worse (grey) or better (green), C$ million
       </p>
       <dl className="value-bars value-moves">
         {moves.map(({ name, worse, better }) => (
@@ -276,6 +276,14 @@ export function Value({
               </tr>
             </thead>
             <tbody>
+              <tr className="value-top">
+                <th scope="row">Most you could pay {mark('value', 'How', 'Most you could pay')}</th>
+                {cell(mostText)}
+              </tr>
+              <tr>
+                <th scope="row">For each hectare</th>
+                {cell(hectareText)}
+              </tr>
               <tr>
                 <th scope="row">
                   First-year oil, one well{' '}
@@ -300,16 +308,6 @@ export function Value({
               <tr>
                 <th scope="row">Wells that fit</th>
                 {cell((v) => Number(v.wells).toFixed(1))}
-              </tr>
-              <tr className="value-top">
-                <th scope="row">
-                  Most you could pay {mark('value', 'Worked out', 'Most you could pay')}
-                </th>
-                {cell(mostText)}
-              </tr>
-              <tr>
-                <th scope="row">For each hectare</th>
-                {cell(hectareText)}
               </tr>
             </tbody>
           </table>

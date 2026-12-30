@@ -15,18 +15,27 @@ const pixels = (css: string, property: string) =>
     [...(value ?? '').matchAll(/([\d.]+)px/g)].map((m) => Number(m[1])),
   );
 
-/** Text of 16 px, a phone's fields alone, so that it does not zoom in when one is touched. */
-const PHONE_FIELDS: Record<string, number> = { parts: 0, app: 0, home: 1 };
+/**
+ * A parcel's page has two more sizes and one more weight (F-556): 20 for the parcel, 16 for a part's
+ * name and the one answer on Value, and 500 for the name that starts a row and a tag. 16 is also a
+ * phone's fields, so that the page does not zoom in when one is touched. Nowhere else.
+ */
+const PARCEL = {
+  parts: { 16: 0, 20: 0, 500: 0 },
+  app: { 16: 0, 20: 0, 500: 0 },
+  home: { 16: 3, 20: 1, 500: 1 },
+};
 
-for (const [name, phoneFields] of Object.entries(PHONE_FIELDS))
+for (const [name, more] of Object.entries(PARCEL))
   describe(`${name}.css keeps to the scale`, () => {
     const css = read(name);
 
-    it('text in three sizes', () => {
+    it('text in its sizes', () => {
       const sizes = pixels(css, 'font-size');
       expect(sizes.length).toBeGreaterThan(5);
-      expect(sizes.filter((s) => ![12, 13, 16, 18].includes(s))).toEqual([]);
-      expect(sizes.filter((s) => s === 16)).toHaveLength(phoneFields);
+      expect(sizes.filter((s) => ![12, 13, 16, 18, 20].includes(s))).toEqual([]);
+      expect(sizes.filter((s) => s === 16)).toHaveLength(more[16]);
+      expect(sizes.filter((s) => s === 20)).toHaveLength(more[20]);
     });
 
     it('every space from the scale', () => {
@@ -38,9 +47,10 @@ for (const [name, phoneFields] of Object.entries(PHONE_FIELDS))
       expect(off).toEqual(name === 'app' ? [300] : []);
     });
 
-    it('two weights', () => {
+    it('its weights', () => {
       const weights = [...css.matchAll(/font-weight: (\w+)/g)].map((m) => m[1]);
-      expect(new Set(weights)).toEqual(new Set(['400', '600']));
+      expect(new Set(weights.filter((w) => w !== '500'))).toEqual(new Set(['400', '600']));
+      expect(weights.filter((w) => w === '500')).toHaveLength(more[500]);
     });
 
     it('corners: 4 on a control, 12 on a floating panel, a drawn mark’s own, a pill or a circle', () => {

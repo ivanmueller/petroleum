@@ -87,7 +87,7 @@ export function ParcelMap({
       view
         ? []
         : [
-            { parcel, colour: PARCEL_COLOURS.shown },
+            { parcel, colour: PARCEL_COLOURS.own },
             ...(shown?.land ? [{ parcel: shown.land, colour: PARCEL_COLOURS.other }] : []),
           ],
     [parcel, shown, view],

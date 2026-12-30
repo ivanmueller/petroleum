@@ -36,6 +36,8 @@ export interface Paper {
   source: SourceId | null;
 }
 export interface Records {
+  /** Some of it could not be loaded, though it has a date. */
+  partly?: boolean;
   name: string;
   /** The regulator's own word for it. */
   preliminary?: true;
@@ -239,12 +241,14 @@ export function recordsOf(read: RecordsRead): Records[] {
             from: 'Regulator',
             upTo:
               lastMonth !== undefined
-                ? monthName(lastMonth)
+                ? `${monthName(lastMonth)}${wells.phase === 'ready' && wells.failed > 0 ? ', not of every well' : ''}`
                 : wells.phase === 'loading' || (wells.phase === 'ready' && !wells.production)
                   ? WAITING
                   : wells.phase === 'failed' || wells.failed > 0
                     ? FAILED
                     : NONE,
+            // A month read from some of the wells is not all of them.
+            partly: wells.phase === 'ready' && wells.failed > 0,
             backs: 'Rates, first-year oil',
           } as const,
         ]),
@@ -256,7 +260,7 @@ export function recordsOf(read: RecordsRead): Records[] {
       backs: 'Wells on the way',
     },
     {
-      name: 'Daily drilling list',
+      name: 'Drilling list',
       preliminary: true,
       from: 'Regulator',
       upTo: dated(read.lists, (a) => dayOr(a.rigsTo, NONE)),
@@ -320,4 +324,4 @@ export function recordsOf(read: RecordsRead): Records[] {
 
 /** Something listed could not be loaded, and can be asked for again. */
 export const anyFailed = (papers: readonly Paper[], records: readonly Records[]) =>
-  papers.some((p) => p.date === FAILED) || records.some((r) => r.upTo === FAILED);
+  papers.some((p) => p.date === FAILED) || records.some((r) => r.upTo === FAILED || r.partly);
