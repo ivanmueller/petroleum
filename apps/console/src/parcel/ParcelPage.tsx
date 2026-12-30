@@ -224,21 +224,19 @@ export function ParcelPage({
 
   const ready = around.wells.phase === 'ready' ? around.wells : null;
   const wells = ready?.wells ?? NO_WELLS;
+  const list = around.sites;
   useEffect(() => {
-    if (!ready) {
-      onDates(null);
-      return;
-    }
-    const days = [...new Set(ready.answer.dates.values())];
-    const last = [...(ready.production?.values() ?? [])]
+    const days = ready ? [...new Set(ready.answer.dates.values())] : [];
+    const last = [...(ready?.production?.values() ?? [])]
       .flatMap((a) => a.source.lastMonth ?? [])
       .sort()
       .at(-1);
     onDates({
       wells: days.map((d) => (d === null ? 'undated' : fullDay(d))),
       production: last === undefined ? null : monthName(last),
+      sites: list.phase === 'ready' && list.found ? { fileDate: list.fileDate } : null,
     });
-  }, [ready, onDates]);
+  }, [ready, list, onDates]);
   useEffect(
     () => () => {
       onDates(null);

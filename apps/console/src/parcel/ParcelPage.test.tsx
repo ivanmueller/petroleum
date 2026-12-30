@@ -90,10 +90,13 @@ describe('a parcel’s own page (F-550)', () => {
     await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
     const dates = document.querySelector('.home-dates');
     expect(dates).toHaveTextContent(/WellsNov\s4, 2026ProductionTo Oct 2026/);
+    // The sites' date is the one of the list this page read, not of the home page's.
+    expect(dates).toHaveTextContent(/Oil, gas sitesDec\s20, 2026/);
     expect(dates).toHaveTextContent('preliminary daily lists');
     window.location.hash = '#home';
     await waitFor(() => {
       expect(dates).not.toHaveTextContent('Production');
+      expect(dates).not.toHaveTextContent(/Dec\s20, 2026/);
     });
   });
 

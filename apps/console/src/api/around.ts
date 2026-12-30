@@ -42,6 +42,8 @@ export interface NearSite {
   at: Point;
 }
 export interface NearSites {
+  /** The list's own date. */
+  fileDate: string | null;
   /** The rectangle loaded: outside it nothing is known. */
   area: Box;
   sites: NearSite[];
@@ -152,7 +154,8 @@ export function parseNearSites(body: unknown): NearSites | 'none' | null {
   if (!isRecord(body) || !Array.isArray(body.sites)) return null;
   const { load } = body;
   if (load === null) return 'none';
-  if (!isRecord(load) || !isRecord(load.area)) return null;
+  if (!isRecord(load) || !isRecord(load.area) || !(load.fileDate === null || isDay(load.fileDate)))
+    return null;
   const { west, south, east, north } = load.area;
   if (![west, south, east, north].every((n) => Number.isFinite(n))) return null;
   const sites: NearSite[] = [];
@@ -162,7 +165,7 @@ export function parseNearSites(body: unknown): NearSites | 'none' | null {
     if (!isText(s.name) || !isText(s.operator) || !gathers) return null;
     sites.push({ id: s.id, name: s.name, operator: s.operator, gathers, at: s.at });
   }
-  return { area: { west, south, east, north } as Box, sites };
+  return { fileDate: load.fileDate, area: { west, south, east, north } as Box, sites };
 }
 
 const boxQuery = ({ west, south, east, north }: Box) =>
