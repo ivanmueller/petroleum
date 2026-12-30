@@ -80,6 +80,7 @@ Every royalty price loaded. A parcel's Value (F-552-6) reads one series, `oil_li
 - `sources[]`: the province's address each price was read from.
 - `series[]`: `key`, `name`, `unit`, `points[]`, each `[month, price, source, keptFrom?]`: `YYYY-MM`, decimal text, a place in `sources`. The page takes only the unit `$/m3`; another refuses the answer. No such series, or no point in it, is "no price is loaded".
 - The newest month with a price is used, and its month is shown beside it and under Data dates. The page turns it into barrels itself (6.2898 to the cubic metre) and says so.
+- `keptFrom`, when a month has one, is when an earlier load last read it: that day is shown with the price, in its source and under Data dates.
 - `load` and `gaps` are not read.
 
 ### `GET /production/well?uwi=`

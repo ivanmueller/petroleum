@@ -10,6 +10,7 @@ import { Icon } from '../frame/icons';
 import type { ParcelDates } from '../home/DataDates';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
 import { moving } from '../home/moving';
+import type { MonthPrice } from '../api/prices';
 import { albertaDay, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
 import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
@@ -61,7 +62,9 @@ import { useAsked, useGround } from './useGround';
 import { useTabView } from './useTabView';
 import { wellsOnTheWay } from './way';
 
-const monthOf = (price: { month: string } | null) => price && monthName(price.month);
+const monthOf = (price: MonthPrice | null) =>
+  price &&
+  `${monthName(price.month)}${price.keptFrom ? `, last read ${fullDay(price.keptFrom)}` : ''}`;
 const NO_WELLS: readonly NearWell[] = [];
 /** The parts built so far, in the board's order (F-552). */
 const TABS: readonly Part[] = [
@@ -441,7 +444,7 @@ export function ParcelPage({
       (around.wells.phase === 'loading' || (ready !== null && ready.production === null)));
   const valueLine =
     worked.middle !== null
-      ? `${mostText(worked.middle)} in the middle case${Object.keys(typed).length > 0 ? ', with your figures' : ''}`
+      ? `${mostText(worked.middle)} in the middle case${Object.keys(typed).length > 0 ? ', with your figures' : ''}${firstYear?.failed ? ', not every nearby well loaded' : ''}`
       : valueWaits
         ? null
         : '– needs figures typed under Value';
@@ -858,7 +861,7 @@ export function ParcelPage({
                 sources={sources}
                 onSource={openSource}
                 onRetry={() => {
-                  if (around.wells.phase === 'failed') around.retry();
+                  if (around.wells.phase === 'failed' || firstYear?.failed) around.retry();
                   if (prices.phase === 'failed') setPricesTry((n) => n + 1);
                 }}
               />

@@ -11,6 +11,7 @@ import { DISCOUNT_PCT, VALUE_YEARS, type ParcelValue } from '@grain/domain';
 
 import type { OilPrices } from '../api/prices';
 import type { SaleParcel } from '../api/landSales';
+import { count, fullDay } from '../home/model';
 import { median, perHectare } from '../home/nearby';
 import { MIDDLE_OF } from './around';
 import type { FirstYear } from './firstYear';
@@ -60,7 +61,8 @@ function whyNone(
       if (wells.phase === 'loading' || (wells.phase === 'ready' && wells.production === null))
         return '…';
       if (wells.phase === 'failed') return '– could not be loaded';
-      return first === null ? '– the zones offered are not settled' : '– too few wells nearby';
+      if (first === null) return '– the zones offered are not settled';
+      return first.failed > 0 ? '– not every well could be loaded' : '– too few wells nearby';
     case 'royalty':
       return '– follows the others';
     case 'road':
@@ -141,19 +143,29 @@ function MoneyGoes({ value }: { value: ParcelValue }) {
   );
 }
 
+const signed = (n: number) => {
+  const size = Math.abs(n).toFixed(1);
+  return size === '0.0' ? size : `${n < 0 ? '–' : '+'}${size}`;
+};
+
 function Moves({ moves }: { moves: Worked['moves'] }) {
-  const most = Math.max(...moves.map((m) => m.by), 0.01);
+  const most = Math.max(...moves.flatMap((m) => [-m.worse, m.better]), 0.01);
   return (
     <section aria-label="What moves the answer">
       <div className="home-head">
         <h2>What moves the answer</h2>
       </div>
-      <p className="parcel-note value-under">Each figure 20% worse (grey) or better (blue)</p>
+      <p className="parcel-note value-under">
+        Each figure 20% worse (grey) or better (blue), C$ million
+      </p>
       <dl className="value-bars value-moves">
-        {moves.map(({ name, by }) => (
-          <Bar key={name} name={name} value={`± C$${by.toFixed(1)} M`}>
-            <i className="value-bad" style={across(50 - (by / most) * 48, (by / most) * 48)} />
-            <i className="value-good" style={across(50, (by / most) * 48)} />
+        {moves.map(({ name, worse, better }) => (
+          <Bar key={name} name={name} value={`${signed(worse)} / ${signed(better)}`}>
+            <i
+              className="value-bad"
+              style={across(50 + (worse / most) * 48, (-worse / most) * 48)}
+            />
+            <i className="value-good" style={across(50, (better / most) * 48)} />
             <u />
           </Bar>
         ))}
@@ -202,7 +214,8 @@ export function Value({
     const kind = sources[id]?.kind;
     return kind && <SourceMark {...{ id, kind, open, about, name }} onOpen={onSource} />;
   };
-  const failed = prices.phase === 'failed' || wells.phase === 'failed';
+  const unread = first?.failed ?? 0;
+  const failed = prices.phase === 'failed' || wells.phase === 'failed' || unread > 0;
   const price = newestPrice(
     prices.phase === 'ready' && prices.answer !== 'none' ? prices.answer : null,
   );
@@ -313,7 +326,9 @@ export function Value({
         </div>
         {failed && (
           <p className="value-missing">
-            Some of what this starts from could not be loaded.{' '}
+            {unread > 0
+              ? `The production of ${count(unread, 'nearby well')} could not be loaded, so the figures from nearby wells leave ${unread === 1 ? 'it' : 'them'} out.`
+              : 'Some of what this starts from could not be loaded.'}{' '}
             <button type="button" className="link" onClick={onRetry}>
               Try again
             </button>
@@ -399,6 +414,12 @@ export function Value({
             </tbody>
           </table>
         </div>
+        {price?.keptFrom && typed.price === undefined && (
+          <p className="parcel-note value-note">
+            The oil price of {monthName(price.month)} was last read on {fullDay(price.keptFrom)}.
+            The latest load did not read it again.
+          </p>
+        )}
       </section>
       {middle && (
         <div className="value-two">

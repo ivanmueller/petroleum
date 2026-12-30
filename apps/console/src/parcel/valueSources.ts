@@ -5,7 +5,7 @@ import { BBL_PER_M3, DISCOUNT_PCT, VALUE_YEARS } from '@grain/domain';
 
 import type { OilPrices } from '../api/prices';
 import type { SaleParcel } from '../api/landSales';
-import { hectares } from '../home/model';
+import { fullDay, hectares } from '../home/model';
 import { NEAR_KM } from '../home/nearby';
 import { MIDDLE_OF, shortUwi } from './around';
 import type { FirstYear } from './firstYear';
@@ -37,7 +37,7 @@ function slideSource(
 }
 
 function firstSource(first: FirstYear): Source {
-  const { wells, middle, low, high, second, after } = first;
+  const { wells, failed, middle, low, high, second, after } = first;
   const few = `– under ${String(MIDDLE_OF)} wells`;
   return {
     kind: 'worked',
@@ -48,6 +48,15 @@ function firstSource(first: FirstYear): Source {
         how: `Of the closest ${String(WELLS_ASKED)} within ${String(NEAR_KM)} km`,
         value: String(first.read),
       },
+      ...(failed === 0
+        ? []
+        : [
+            {
+              name: 'Nearby wells that could not be loaded',
+              how: 'Left out, whatever their zone',
+              value: String(failed),
+            },
+          ]),
       {
         name: 'With a whole first year on file',
         how: 'The rest are too new, too old, or miss a month',
@@ -106,7 +115,9 @@ function priceSource(prices: OilPrices): Source | null {
     steps: [
       {
         name: `Light oil, ${monthName(newest.month)}`,
-        how: 'The province’s par price, the last month loaded',
+        how: newest.keptFrom
+          ? `The province’s par price, last read on ${fullDay(newest.keptFrom)}: the latest load did not read it again`
+          : 'The province’s par price, the last month loaded',
         value: `C$${newest.price}/m³`,
       },
       {
@@ -121,7 +132,11 @@ function priceSource(prices: OilPrices): Source | null {
       list: months
         .slice(-ROWS)
         .reverse()
-        .map((m) => [monthName(m.month), m.price, perBarrel(m.price)]),
+        .map((m) => [
+          `${monthName(m.month)}${m.keptFrom ? `, read ${fullDay(m.keptFrom)}` : ''}`,
+          m.price,
+          perBarrel(m.price),
+        ]),
     },
     how: 'The price the province sets each month to work out royalties on light oil. It is held level for every year. What one well’s oil or condensate sells for differs.',
   };
