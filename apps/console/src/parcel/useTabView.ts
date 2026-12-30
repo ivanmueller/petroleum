@@ -1,5 +1,5 @@
 // Which picture the parcel's map shows for each part of the page (F-554; the owner, 2026-12-30: "the
-// map not displaying the proper view for the tab selected"). Overview and Activity are the parcel
+// map not displaying the proper view for the tab selected"). Overview is the parcel
 // alone. Rights and geology is who holds a zone, or the rock; Wells the wells; Land who holds the
 // land at any depth; Access the Satellite picture with the wellheads and the pipelines.
 
