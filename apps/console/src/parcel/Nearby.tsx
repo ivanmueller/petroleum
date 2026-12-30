@@ -20,14 +20,16 @@ import type { SoldNear } from './sources';
 import { WELLS_ASKED, type SitesState, type WellsState } from './useAround';
 
 /** How many rows a list shows until all are asked for. */
-const FEW = 5;
+export const FEW = 5;
+/** Of the producing wells, as many as the board draws: the wells on their way stay in sight. */
+const WELLS_SHOWN = 6;
 const CHANGED_DAYS = 30;
-const NEARBY = `within ${String(NEAR_KM)} km`;
+export const NEARBY = `within ${String(NEAR_KM)} km`;
 
 type OnShow = (thing: Shown) => void;
 
 /** A row whose thing the map shows; its name is the button, and a press anywhere on it does the same. */
-function Row({
+export function Row({
   thing,
   title,
   shown,
@@ -67,7 +69,7 @@ function ViewAll({ of, onAll }: { of: string; onAll: () => void }) {
   );
 }
 
-function All({ all, onAll }: { all: boolean; onAll: (all: boolean) => void }) {
+export function All({ all, onAll }: { all: boolean; onAll: (all: boolean) => void }) {
   return (
     <button
       type="button"
@@ -84,15 +86,19 @@ function All({ all, onAll }: { all: boolean; onAll: (all: boolean) => void }) {
 
 export function Wells({
   state,
+  source,
   shown,
   onShow,
   onRetry,
 }: {
   state: WellsState;
+  /** The mark that opens how the rate is worked out; null while there is none to show. */
+  source: ReactNode;
   shown: string | null;
   onShow: OnShow;
   onRetry: () => void;
 }) {
+  const [all, setAll] = useState(false);
   if (state.phase !== 'ready')
     return (
       <section aria-label="Wells nearby">
@@ -134,6 +140,8 @@ export function Wells({
                 : `${String(wells.length)} ${NEARBY}`}
           </span>
         </h2>
+        {source}
+        {asked.length > WELLS_SHOWN && <All all={all} onAll={setAll} />}
       </div>
       {answer.truncated && <p className="home-warning">Not every well could be listed.</p>}
       {failed > 0 && (
@@ -175,7 +183,7 @@ export function Wells({
               </tr>
             </thead>
             <tbody>
-              {asked.map((w) => (
+              {(all ? asked : asked.slice(0, WELLS_SHOWN)).map((w) => (
                 <Row key={w.uwi} thing={showWell(w)} title={w.uwi} shown={shown} onShow={onShow}>
                   <td title={w.company ?? undefined}>{w.company ?? '– not given'}</td>
                   <td>

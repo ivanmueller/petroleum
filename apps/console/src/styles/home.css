@@ -1433,6 +1433,37 @@
 .parcel-table thead [data-column='away'] {
   width: 72px;
 }
+/* Wells on the way (F-552-3; Linear, the projects list): how far along as steps beside its word. */
+.parcel-table thead [data-column='licence'] {
+  width: 88px;
+}
+.parcel-table thead [data-column='stage'] {
+  width: 188px;
+}
+.parcel-table thead [data-column='news'] {
+  width: 80px;
+}
+.way-stage,
+.way-stage > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.way-stage > span {
+  gap: 4px;
+}
+.way-stage i {
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.way-stage [data-step='done'] {
+  background: var(--text-quiet);
+}
+.way-stage [data-step='now'] {
+  background: var(--action);
+}
 /* At a glance (Stripe, a customer's payments): rows of 32, what is known in the text's own colour. */
 .parcel-glance table {
   table-layout: fixed;
@@ -1747,7 +1778,8 @@
 }
 /* Two columns with little room: the names stay readable, the spud is left to a wider screen. */
 @media (min-width: 1241px) and (max-width: 1320px) {
-  .parcel-table [data-column='spud'] {
+  .parcel-table [data-column='spud'],
+  .parcel-way [data-column='away'] {
     display: none;
   }
 }

@@ -105,6 +105,8 @@ export interface AerLicenceServed {
   listDate: string;
   drillingOperation: string;
   substance: string;
+  /** What the well is for, as ST1 writes it: PRODUCTION, DISPOSAL, OBSERVATION. */
+  wellType: string;
   terminatingZone: string;
   projectedDepth: string;
   surfaceLocation: string;
@@ -519,7 +521,8 @@ export function aerListsQueries(sql: postgres.Sql): AerListsDatabase {
         const rows = await tx<AerLicenceServed[]>`
           select l.licence_number as "licenceNumber", l.well_name as "wellName", l.licensee,
                  l.list_date::text as "listDate", l.drilling_operation as "drillingOperation",
-                 l.substance, l.terminating_zone as "terminatingZone",
+                 l.substance, l.well_type as "wellType",
+                 l.terminating_zone as "terminatingZone",
                  l.projected_depth as "projectedDepth", l.surface_location as "surfaceLocation",
                  p.longitude::float8 as longitude, p.latitude::float8 as latitude
           from petro.aer_served_licences l

@@ -104,6 +104,12 @@ Each box is read as the wells' is; membership is checked first. The console read
 - **`GET /land?west=&south=&east=&north=&layers=agreements`**: the Crown's agreements whose box touches the box. `source.loads`: for `png_agreements` its `loadedAt` and `area` (outside it nothing is known); `agreements`: `truncated` and `items`, each `id`, `rights`, `agreementNumber`, `status`, `holder`, `zone` (the rights as published), `expiryText` (`YYYY/MM/DD`, `INDEFINITE` or `MULTIPLE`) and `shape` (MultiPolygon coordinates). Whether one lies over a parcel is worked out by the console. Only `rights` `png` with `status` `ACTIVE` are rights held.
 - **`GET /geology/samples?play=duvernay`**: the play's rock samples. `source.sourceDate`, `play.name`, `samples`: each `sampleId`, `uwi` (null for an outcrop), `longitude`, `latitude`, `tocPct` (a decimal in text, or null), `ro` and `window` (null `window`: the reading is not reliable, and `ro` is not used). A sample may be listed more than once, a run each.
 
+### What a parcel's Wells reads (F-552-3)
+
+- **`GET /aer/licences?days=90`** and **`GET /aer/rigs?days=90`**, read as the home page reads them (`days=30`), and more of each: a licence's `wellType` (what it is for, as ST1 writes it: `PRODUCTION`, `DISPOSAL`, `OBSERVATION`…); `source.latestListDate` of each; the rigs' `listDates`, every day a drilling list is held for, so a stretch with none is said and never read as no drilling. The lists are preliminary.
+- **`GET /st37/wells`**: `licenceNumber`, `licenceDate` and `plannedFormation` of each well as well.
+- The three are put together by the licence's number. How far along a well is, is only what one of them says.
+
 ### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`
 
 The township grid's squares at one level, and the legal subdivision under a point; nothing stored, asked of the province by the Worker.

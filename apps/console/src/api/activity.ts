@@ -44,7 +44,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-interface Row {
+export interface Row {
   at: [number, number];
   day: string;
   text: (field: string) => string;
@@ -81,38 +81,45 @@ function parseList(body: unknown, fields: readonly string[]) {
   return { rows, latest: latestListDate, unplaced, truncated: body.truncated };
 }
 
-export function parseActivity(licences: unknown, rigs: unknown): Activity | null {
-  const st1 = parseList(licences, [
-    'licenceNumber',
-    'licensee',
-    'terminatingZone',
-    'drillingOperation',
-    'substance',
-  ]);
-  const st49 = parseList(rigs, [
+const LICENCE_FIELDS = [
+  'licenceNumber',
+  'licensee',
+  'terminatingZone',
+  'drillingOperation',
+  'substance',
+] as const;
+
+export const licenceOf = ({ at, day, text }: Row): Licence => ({
+  at,
+  day,
+  licenceNumber: text('licenceNumber'),
+  company: text('licensee'),
+  zone: text('terminatingZone'),
+  drilling: text('drillingOperation'),
+  substance: text('substance'),
+});
+
+/** The licences' list, with any more fields asked for; null when it is out of shape. */
+export const parseLicences = (body: unknown, more: readonly string[] = []) =>
+  parseList(body, [...LICENCE_FIELDS, ...more]);
+
+/** The rigs' list; null when it is out of shape. */
+export function parseRigs(body: unknown) {
+  const list = parseList(body, [
     'licenceNumber',
     'licenseeName',
     'rigNumber',
     'contractorName',
     'activityType',
   ]);
-  if (!st1 || !st49) return null;
   // The Worker says null for a zone not known.
   if (
-    !st49.rows.every(({ of }) => of('targetZone') === null || typeof of('targetZone') === 'string')
+    !list?.rows.every(({ of }) => of('targetZone') === null || typeof of('targetZone') === 'string')
   )
     return null;
   return {
-    licences: st1.rows.map(({ at, day, text }) => ({
-      at,
-      day,
-      licenceNumber: text('licenceNumber'),
-      company: text('licensee'),
-      zone: text('terminatingZone'),
-      drilling: text('drillingOperation'),
-      substance: text('substance'),
-    })),
-    rigs: st49.rows.map(({ at, day, text, of }) => ({
+    ...list,
+    rigs: list.rows.map(({ at, day, text, of }) => ({
       at,
       day,
       licenceNumber: text('licenceNumber'),
@@ -122,6 +129,16 @@ export function parseActivity(licences: unknown, rigs: unknown): Activity | null
       activity: text('activityType'),
       zone: (of('targetZone') as string | null) ?? '',
     })),
+  };
+}
+
+export function parseActivity(licences: unknown, rigs: unknown): Activity | null {
+  const st1 = parseLicences(licences);
+  const st49 = parseRigs(rigs);
+  if (!st1 || !st49) return null;
+  return {
+    licences: st1.rows.map(licenceOf),
+    rigs: st49.rigs,
     latest:
       st1.latest === null || st49.latest === null
         ? null

@@ -5,6 +5,7 @@
 
 import type { Box } from '../wells/answer';
 import type { ProductionAnswer, ProductionMonth } from '../wells/production';
+import { LIST_DAYS, parseLists, type DailyLists } from './lists';
 import {
   parseHeld,
   parseLayers,
@@ -18,6 +19,11 @@ type Point = [number, number];
 
 export interface AroundWell {
   uwi: string;
+  licenceNumber: string;
+  /** The day it was licensed, when the load read it. */
+  licenceDate: string | null;
+  /** The formation its licence plans for, as published, or null. */
+  planned: string | null;
   licensee: string | null;
   statusClass: string;
   /** What it produces, in the regulator's words (`Crude oil`), or null. */
@@ -67,6 +73,8 @@ export interface AskAround {
   layers(box: Box, signal: AbortSignal): Promise<GroundLayers | null>;
   held(box: Box, signal: AbortSignal): Promise<HeldLand | null>;
   samples(play: string, signal: AbortSignal): Promise<RockSamples | null>;
+  /** The regulator's daily lists of new licences and of rigs, the last 90 days (F-552-3). */
+  lists(signal: AbortSignal): Promise<DailyLists | null>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -102,11 +110,17 @@ export function parseAroundWells(body: unknown): AroundWells | null {
   for (const w of rows as unknown[]) {
     if (!isRecord(w) || typeof w.uwi !== 'string' || typeof w.statusClass !== 'string') return null;
     const { licensee, statusFluid = null, spudDate, surface, path, poolName, formation = null } = w;
+    const { licenceNumber, licenceDate = null, plannedFormation = null } = w;
+    if (typeof licenceNumber !== 'string' || !isText(plannedFormation)) return null;
+    if (licenceDate !== null && !isDay(licenceDate)) return null;
     if (!isText(licensee) || !isText(statusFluid) || !isText(poolName) || !isText(formation))
       return null;
     if ((spudDate !== null && !isDay(spudDate)) || !isPoint(surface)) return null;
     wells.push({
       uwi: w.uwi,
+      licenceNumber,
+      licenceDate,
+      planned: plannedFormation,
       licensee,
       statusClass: w.statusClass,
       fluid: statusFluid,
@@ -213,5 +227,14 @@ export function aroundFromWorker(
     held: (box, signal) => ask(`land?${boxQuery(box)}&layers=agreements`, parseHeld, signal),
     samples: (play, signal) =>
       ask(`geology/samples?${new URLSearchParams({ play }).toString()}`, parseSamples, signal),
+    lists: async (signal) => {
+      const whole = (body: unknown) => body;
+      const [licences, rigs] = await Promise.all(
+        ['licences', 'rigs'].map((list) =>
+          ask(`aer/${list}?days=${String(LIST_DAYS)}`, whole, signal),
+        ),
+      );
+      return parseLists(licences, rigs);
+    },
   };
 }

@@ -260,6 +260,7 @@ describe('the AER lists as petro_api', () => {
       expect(mine).toHaveLength(1);
       expect(mine[0]).toMatchObject({
         listDate: later,
+        wellType: 'PRODUCTION',
         surfaceLocation: placeText(after),
         longitude: -113.5,
         latitude: 53.5,

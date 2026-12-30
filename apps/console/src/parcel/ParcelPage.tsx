@@ -1,7 +1,7 @@
 // Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
 // Follows: docs/design/references/macro/document-and-task-side-by-side.jpg
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { AskAround } from '../api/around';
 import type { SaleParcel } from '../api/landSales';
@@ -26,6 +26,7 @@ import { sharesOf, soldNear, type NearWell } from './around';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { monthName } from './months';
 import { Changed, Sites, Sold, Wells } from './Nearby';
+import { OnTheWay } from './OnTheWay';
 import { Overview, type Part } from './Overview';
 import { ParcelMap } from './ParcelMap';
 import { RateChart, RateChartWaiting } from './RateChart';
@@ -42,13 +43,15 @@ import {
   rightsOf,
   rockSource,
   siteSource,
+  waySource,
   zonesLine,
   type Source,
   type SourceId,
 } from './sources';
 import { SourceMark, SourceView } from './SourceView';
 import { useAround } from './useAround';
-import { useGround } from './useGround';
+import { useAsked, useGround } from './useGround';
+import { wellsOnTheWay } from './way';
 
 const NO_WELLS: readonly NearWell[] = [];
 const PRODUCERS_SHOWN = 6;
@@ -206,6 +209,12 @@ export function ParcelPage({
   const [rock, setRock] = useState(false);
   if (tab === 'Rights and geology' && !rock) setRock(true);
   const ground = useGround(ask, box, rock);
+  // The daily lists are asked for once Wells is first opened, by the rule of useGround.ts.
+  const [listed, setListed] = useState(false);
+  if (tab === 'Wells' && !listed) setListed(true);
+  const [listsTry, setListsTry] = useState(0);
+  const askLists = useCallback((signal: AbortSignal) => ask.lists(signal), [ask]);
+  const lists = useAsked(listed ? askLists : null, listsTry);
   const [shown, setShown] = useState<Shown | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
@@ -248,6 +257,11 @@ export function ParcelPage({
     () => land && holdingsOf(parcel, land, new Set((column?.zones ?? []).map((z) => z.zone))),
     [parcel, land, column],
   );
+  const daily = lists.phase === 'ready' ? lists.answer : null;
+  const way = useMemo(
+    () => (middle && ready && daily ? wellsOnTheWay(middle, ready.answer, daily, today) : null),
+    [middle, ready, daily, today],
+  );
   const measures = useMemo(() => (samples ? rockOf(parcel, samples) : []), [parcel, samples]);
   useEffect(() => {
     const days = ready ? [...new Set(ready.answer.dates.values())] : [];
@@ -262,8 +276,17 @@ export function ParcelPage({
       zones: column && layers ? layers.date : null,
       held: land?.loadedAt ? albertaDay(land.loadedAt) : null,
       rock: samples?.date ?? null,
+      // The day both lists reach, as the home page's.
+      lists: daily && {
+        latest:
+          daily.licencesTo === null || daily.rigsTo === null
+            ? null
+            : daily.licencesTo < daily.rigsTo
+              ? daily.licencesTo
+              : daily.rigsTo,
+      },
     });
-  }, [ready, list, column, layers, land, samples, onDates]);
+  }, [ready, list, column, layers, land, samples, daily, onDates]);
   useEffect(
     () => () => {
       onDates(null);
@@ -290,6 +313,7 @@ export function ParcelPage({
     depth: rights && depthSource(rights, layers?.date ?? null),
     held: holdings && heldSource(holdings, land?.loadedAt ?? null),
     rock: rockSource(measures, samples?.date ?? null),
+    way: waySource(way, daily, around.wells),
   };
   const opened = source === null ? null : sources[source];
   const closeSource = () => {
@@ -470,7 +494,45 @@ export function ParcelPage({
             {tab === 'Wells' && (
               <>
                 {middle ? (
-                  <Wells state={around.wells} {...picking} onRetry={around.retry} />
+                  <>
+                    <Wells
+                      state={around.wells}
+                      source={
+                        sources.rate && (
+                          <SourceMark
+                            id="rate"
+                            kind="worked"
+                            open={opened ? source : null}
+                            onOpen={openSource}
+                            about="Wells nearby"
+                            name="How the rate is worked out"
+                          />
+                        )
+                      }
+                      {...picking}
+                      onRetry={around.retry}
+                    />
+                    <OnTheWay
+                      wells={around.wells}
+                      lists={lists}
+                      way={way}
+                      source={
+                        <SourceMark
+                          id="way"
+                          kind="worked"
+                          open={opened ? source : null}
+                          onOpen={openSource}
+                          about="Wells on the way"
+                          name="Daily lists and wells’ file"
+                        />
+                      }
+                      {...picking}
+                      onRetry={() => {
+                        if (around.wells.phase === 'failed') around.retry();
+                        if (lists.phase === 'failed') setListsTry((n) => n + 1);
+                      }}
+                    />
+                  </>
                 ) : (
                   nothingNear
                 )}

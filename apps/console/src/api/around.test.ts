@@ -4,6 +4,9 @@ import { aroundFromWorker, parseAroundWells, parseNearSites, parseProduction } f
 
 const well = {
   uwi: '00/01-00-000-00W0/0',
+  licenceNumber: 'M000001',
+  licenceDate: '2023-12-01',
+  plannedFormation: 'Demo Fm',
   licensee: 'Sample Energy',
   statusClass: 'producing',
   statusFluid: 'Crude oil',
