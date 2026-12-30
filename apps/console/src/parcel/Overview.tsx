@@ -65,6 +65,7 @@ const NOT_KNOWN = [
 
 export function Overview({
   parcel,
+  conditions,
   placed,
   near,
   sold,
@@ -78,6 +79,8 @@ export function Overview({
   onPart,
 }: {
   parcel: SaleParcel;
+  /** Its restrictions in one line; null while they are asked for. */
+  conditions: string | null;
   /** It has a shape, so what is near it can be found. */
   placed: boolean;
   near: Surroundings;
@@ -121,7 +124,7 @@ export function Overview({
     { name: 'Past price', text: around(soldLine(near, sold)), source: 'price', part: 'Land' },
     {
       name: 'Restrictions',
-      text: parcel.restrictions ?? 'None listed',
+      text: conditions ?? WAITING,
       source: 'restrictions',
       part: 'Access',
     },

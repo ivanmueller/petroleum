@@ -264,6 +264,7 @@ export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
       notCrownAt: '2026-12-11T10:00:00.000Z',
     }),
   pipes: () => Promise.resolve(madeUpPipes()),
+  conditions: () => Promise.resolve({ conditions: [], closed: null }),
   samples: () => Promise.resolve(madeUpSamples([X, Y])),
   lists: () => Promise.resolve(madeUpLists()),
   ...extra,

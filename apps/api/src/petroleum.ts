@@ -25,9 +25,12 @@ import { FORMATION_SCHEMA_VERSION, formationAnswer, formationRange } from './for
 import { keptJson } from './kept-json';
 import {
   LAND_SALES_MAX,
+  LAND_SALE_CONDITIONS_SCHEMA_VERSION,
   LAND_SALES_SCHEMA_VERSION,
   landSalesAnswer,
+  landSaleConditionsAnswer,
   landSaleSummaryAnswer,
+  parseSaleParcel,
   parseSince,
 } from './land-sales';
 import type { LandSaleFilter } from './land-sales-db';
@@ -1237,6 +1240,40 @@ export function petroleumRoutes(
       landSaleSummaryAnswer(await petroleum.landSaleSummary(ctx, filter)),
     ),
   );
+
+  // /petroleum/land-sales/conditions: what one parcel's restrictions mean, as its sale's notice
+  // words them, and the land they cover (F-555). Membership first.
+  routes.get('/land-sales/conditions', (c) => {
+    c.header('Cache-Control', 'no-store');
+    const parcel = parseSaleParcel(c.req.query('sale'), c.req.query('contract'));
+    if (typeof parcel === 'string') return apiError(c, 400, 'VALIDATION_FAILED', parcel);
+    return withDatabase(c, openDatabase, async (db, ctx) => {
+      const membership = membershipOf(c, await db.memberships(ctx.userId));
+      if (membership === null) return apiError(c, 403, 'FORBIDDEN', NOT_A_MEMBER);
+      return withPetroleum(c, openPetroleum, async (petroleum) => {
+        if ((await petroleum.schemaVersion()) < LAND_SALE_CONDITIONS_SCHEMA_VERSION) {
+          return apiError(
+            c,
+            503,
+            'PETROLEUM_NOT_READY',
+            'The oil and gas database is being updated. Try again in a few minutes.',
+          );
+        }
+        const found = await petroleum.landSaleConditions(
+          {
+            userId: ctx.userId,
+            organizationId: membership.organizationId,
+            role: membership.role,
+            requestId: ctx.requestId,
+          },
+          parcel,
+        );
+        return found === null
+          ? apiError(c, 404, 'NOT_FOUND', 'No such parcel is loaded.')
+          : c.json(landSaleConditionsAnswer(found));
+      });
+    });
+  });
 
   // /petroleum/production/well, /formation and /not-read: monthly production from Petrinex's
   // public data (F-252 step 3; F-338). Membership first, as above. JSON for the charts only, never

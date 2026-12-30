@@ -58,6 +58,8 @@ function textList(value: unknown): string[] | null {
     : null;
 }
 
+const keyList = (value: unknown): string[] => textList(value) ?? [];
+
 export interface LandSaleLoad {
   loadedAt: string;
   firstSale: string;
@@ -103,7 +105,36 @@ export interface LandSaleSummary {
   quarters: { quarter: string; bonus: string; sold: number }[];
 }
 
+/** One restriction of a parcel (F-555): what the notice says of it and the land it covers. */
+export interface LandSaleCondition {
+  code: string;
+  /** Its words and its line on the surface, as published; null when the notice gives none. */
+  says: string | null;
+  access: string | null;
+  /** It covers the parcel's land whole; `land` and `part` are then empty. */
+  all: boolean;
+  /** The land keys it covers whole, and those it covers only a portion of. */
+  land: string[];
+  part: string[];
+}
+
+export interface LandSaleConditions {
+  loadedAt: string | null;
+  /** Null when the parcel has restrictions and what they mean has not been loaded yet. */
+  conditions: LandSaleCondition[] | null;
+  /**
+   * The land with no surface access, null when none of it is known to be: its outline as far as
+   * the notice gives one, and whether that is all of it.
+   */
+  closed: { shape: LandShape; whole: boolean } | null;
+}
+
 export interface LandSalesDatabase {
+  /** Members: what one parcel's restrictions mean; null when no such parcel is loaded. */
+  landSaleConditions(
+    ctx: PetroleumContext,
+    parcel: { saleDate: string; contractNo: string },
+  ): Promise<LandSaleConditions | null>;
   /**
    * Members: the latest load, and up to `limit` parcels whose box touches the view (one more
    * tells the caller the view holds more), the newest sales first.
@@ -160,6 +191,48 @@ const inOutline = (tx: postgres.TransactionSql, filter: LandSaleFilter) => tx`
 
 export function landSalesQueries(sql: postgres.Sql): LandSalesDatabase {
   return {
+    landSaleConditions(ctx, { saleDate, contractNo }) {
+      return sql.begin(async (tx) => {
+        await asMember(tx, ctx);
+        const [row] = await tx<
+          {
+            restrictions: string | null;
+            conditions: { code: string; all?: unknown; land?: unknown; part?: unknown }[] | null;
+            closed_whole: boolean | null;
+            path: number[] | null;
+            rings: number[] | null;
+            loaded_at: Date | null;
+          }[]
+        >`
+          select restrictions, conditions, closed_whole,
+                 -- As JSON: the Worker's connection reads an array as text.
+                 to_jsonb(closed_path) as path, to_jsonb(closed_rings) as rings,
+                 (select loaded_at from petro.land_sale_loads order by id desc limit 1) as loaded_at
+          from petro.land_sale_parcels
+          where sale_date = ${saleDate}::date and contract_no = ${contractNo}`;
+        if (!row) return null;
+        const words = await tx<{ code: string; says: string; access: string | null }[]>`
+          select code, says, access from petro.land_sale_conditions
+          where sale_date = ${saleDate}::date`;
+        const means = new Map(words.map((w) => [w.code, w]));
+        return {
+          loadedAt: row.loaded_at?.toISOString() ?? null,
+          conditions:
+            row.conditions?.map(({ code, all, land, part }) => ({
+              code,
+              says: means.get(code)?.says ?? null,
+              access: means.get(code)?.access ?? null,
+              all: all === true,
+              land: keyList(land),
+              part: keyList(part),
+            })) ?? (row.restrictions === null ? [] : null),
+          closed:
+            row.closed_whole === null
+              ? null
+              : { shape: storedLandShape(row), whole: row.closed_whole },
+        };
+      });
+    },
     landSales(ctx, box, filter, limit) {
       return sql.begin(async (tx) => {
         await asMember(tx, ctx);

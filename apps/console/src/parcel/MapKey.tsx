@@ -210,12 +210,16 @@ function AccessKey({
   onRetry: () => void;
 }) {
   const { pipes } = tab.data;
+  const { closed } = tab;
   const near = pipes.phase === 'ready' && pipes.answer !== 'none' ? pipes.answer : null;
   return (
     <>
       <ul>
         {wells.phase === 'ready' && (
           <KeyRow mark="map-key-head" name="Wellhead" count={tab.heads} />
+        )}
+        {(closed?.shape.length ?? 0) > 0 && (
+          <KeyRow mark="map-key-closed" name="No surface access" />
         )}
         <li>
           <label>
@@ -251,6 +255,9 @@ function AccessKey({
       )}
       <p className="map-key-note">
         A road or clearing you can see is not a right to use it.
+        {closed &&
+          !closed.whole &&
+          ` ${closed.shape.length > 0 ? 'More' : 'Some'} of the parcel has no surface access: the notice does not outline it.`}
         {wells.phase === 'ready' && ` Wells as of ${datesOf(wells)}.`}
         {tab.piped &&
           pipes.phase === 'ready' &&

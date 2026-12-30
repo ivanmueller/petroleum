@@ -115,6 +115,14 @@ Each box is read as the wells' is; membership is checked first. The console read
 - **`GET /land`**, the one answer Rights and geology reads, its box now the parcel's with 2 km of land around it. `expiryText` is shown as the province writes it: a day, `INDEFINITE` ("No end date") or `MULTIPLE` ("Several dates"). `source.loads`' `area` must reach all of the box, or the page says others may hold land there.
 - The other parcels on offer, and those sold, are the sales' answer the home page already holds. Which zones each has is our reading of its rights (`packages/domain/src/rightsDepths.ts`).
 
+### `GET /land-sales/conditions?sale=&contract=` (F-555)
+
+What one parcel's restrictions mean, as its sale's notice words them; asked with the parcel's page when `restrictions` is not null. `sale` is the sale's date and `contract` the parcel's number: 400 for neither's form, 404 for a parcel not loaded, 503 until the database holds them (schema 37).
+
+- **`conditions`**: null while what they mean is not loaded (the codes are then shown, and that it is not loaded is said); else one a code, in the notice's order: `code`; `says`, its words, and `access`, its line on the surface, both as published, null when the notice gives none or two different ones; `all`, it covers the parcel's land whole; else `land` and `part`, the land keys it covers whole and those it covers only a portion of.
+- **`closed`**: the land whose line reads "SURFACE ACCESS IS NOT PERMITTED"; null when none is known. `shape` is a MultiPolygon's coordinates, `[]` when none of it can be drawn: a portion has no outline in the notice. `whole` false: not all of it is drawn, or not exactly, and the screen says so.
+- `source.loadedAt` is the sales' load. The people a notice names as contacts are not loaded.
+
 ### What a parcel's map reads (F-554)
 
 Asked once, when the part that needs it is first opened, for the parcel with 10 km of land around it.

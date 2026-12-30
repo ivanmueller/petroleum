@@ -22,7 +22,17 @@ it('names every wellhead Access draws, whatever state its well is in', async () 
   const { result } = renderHook(() => {
     const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
     const tab: Part = 'Access';
-    return useTabView({ tab, parcel, box, middle, ask, rights: null, around, coming: [] });
+    return useTabView({
+      tab,
+      parcel,
+      box,
+      middle,
+      ask,
+      rights: null,
+      around,
+      coming: [],
+      closed: null,
+    });
   });
   await waitFor(() => {
     expect(result.current.heads).toBe(2);

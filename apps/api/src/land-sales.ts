@@ -1,6 +1,11 @@
 import { LAND_SOURCE_NAME, SALE_DOCUMENTS_SITE, saleDocumentPath } from '@grain/domain';
 
-import type { LandSaleLoad, LandSaleParcelRow, LandSaleSummary } from './land-sales-db';
+import type {
+  LandSaleConditions,
+  LandSaleLoad,
+  LandSaleParcelRow,
+  LandSaleSummary,
+} from './land-sales-db';
 
 /**
  * Crown land sales on the oil and gas map (F-242; docs/FEATURES_OIL_GAS.md): the parcels of
@@ -14,6 +19,9 @@ import type { LandSaleLoad, LandSaleParcelRow, LandSaleSummary } from './land-sa
  * (F-310, 20261211010000_petro_land_shape_dropped.sql).
  */
 export const LAND_SALES_SCHEMA_VERSION = 24;
+
+/** The version what each restriction means is read from (F-555). */
+export const LAND_SALE_CONDITIONS_SCHEMA_VERSION = 37;
 
 /**
  * At most this many parcels per answer; a view holding more is drawn from the newest sales.
@@ -32,6 +40,20 @@ export function parseSince(raw: string | undefined): { since: string | null } | 
   return date && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
     ? { since: text }
     : 'since must be a date such as 2024-11-22.';
+}
+
+/** The one parcel asked for: its sale's date and its contract's number; a sentence for neither. */
+export function parseSaleParcel(
+  sale: string | undefined,
+  contract: string | undefined,
+): { saleDate: string; contractNo: string } | string {
+  const date = parseSince(sale);
+  if (typeof date === 'string' || date.since === null)
+    return 'sale must be a date such as 2024-11-22.';
+  const contractNo = contract?.trim() ?? '';
+  return /^[A-Z]\d{4}$/.test(contractNo)
+    ? { saleDate: date.since, contractNo }
+    : 'contract must be a parcel’s number such as A0001.';
 }
 
 const source = (load: LandSaleLoad | null) => ({
@@ -90,4 +112,8 @@ export function landSalesAnswer(load: LandSaleLoad | null, parcels: LandSaleParc
 
 export function landSaleSummaryAnswer(summary: LandSaleSummary) {
   return { source: { name: LAND_SALES_SOURCE_NAME }, currency: 'CAD' as const, ...summary };
+}
+
+export function landSaleConditionsAnswer({ loadedAt, ...answer }: LandSaleConditions) {
+  return { source: { name: LAND_SALES_SOURCE_NAME, loadedAt }, ...answer };
 }

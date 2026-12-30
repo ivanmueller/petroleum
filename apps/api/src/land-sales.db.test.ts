@@ -266,4 +266,62 @@ describe('land sales as petro_api', () => {
       await db.close();
     }
   });
+
+  it('reads what one parcel’s restrictions mean, and the land they close (F-555)', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const SALE = '1990-08-08';
+    const clean = async () => {
+      await admin`delete from petro.land_sale_parcels where sale_date = ${SALE}`;
+      await admin`delete from petro.land_sale_conditions where sale_date = ${SALE}`;
+    };
+    try {
+      await clean();
+      const a = square(-120, 59.95);
+      const entries = [
+        { code: 'TST000101', all: true },
+        { code: 'TST000201', land: ['61212624SW'], part: ['61212624SE'] },
+        { code: 'TST000301' },
+      ];
+      await admin`
+        insert into petro.land_sale_parcels
+          (sale_date, contract_no, land, restrictions, conditions, closed_path, closed_rings,
+           closed_whole, bounds, path)
+        values
+          (${SALE}, 'A0001', '61212624', 'TST000101 TST000201 TST000301', ${admin.json(entries)},
+           ${path(a.shape)}, '{}', false, ${a.bounds}::box, ${path(a.shape)}),
+          (${SALE}, 'A0002', '61212624', 'TST000101', null, null, null, null, ${a.bounds}::box,
+           ${path(a.shape)}),
+          (${SALE}, 'A0003', '61212624', null, null, null, null, null, ${a.bounds}::box,
+           ${path(a.shape)})`;
+      await admin`
+        insert into petro.land_sale_conditions (sale_date, code, says, access)
+        values (${SALE}, 'TST000101', 'AN EXAMPLE AREA.', null),
+               (${SALE}, 'TST000201', 'A SAMPLE PARK.', 'SURFACE ACCESS IS NOT PERMITTED')`;
+      const of = (contractNo: string, who = member()) =>
+        db.landSaleConditions(who, { saleDate: SALE, contractNo });
+      const none = { all: false, land: [], part: [] };
+      expect(await of('A0001')).toMatchObject({
+        conditions: [
+          { ...none, code: 'TST000101', says: 'AN EXAMPLE AREA.', access: null, all: true },
+          {
+            ...{ code: 'TST000201', says: 'A SAMPLE PARK.', all: false },
+            access: 'SURFACE ACCESS IS NOT PERMITTED',
+            ...{ land: ['61212624SW'], part: ['61212624SE'] },
+          },
+          { ...none, code: 'TST000301', says: null, access: null },
+        ],
+        closed: { shape: rounded(a.shape), whole: false },
+      });
+      // Codes whose meaning is not loaded yet are not the same as no codes.
+      expect(await of('A0002')).toMatchObject({ conditions: null, closed: null });
+      expect(await of('A0003')).toMatchObject({ conditions: [], closed: null });
+      expect(await of('A0009')).toBeNull();
+      expect(await of('A0001', { ...member(), role: 'stranger' })).toBeNull();
+    } finally {
+      await clean();
+      await db.close();
+      await admin.end();
+    }
+  });
 });

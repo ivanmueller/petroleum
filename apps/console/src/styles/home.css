@@ -1572,6 +1572,10 @@
 .map-key .map-key-hatch {
   background: var(--holder-hatch);
 }
+.map-key .map-key-closed {
+  border: 1px solid var(--danger);
+  background: var(--closed-stripes);
+}
 .map-key .map-key-offered {
   border: 1px dashed var(--link);
 }
@@ -1834,6 +1838,35 @@
 }
 .parcel-sites thead [data-column='gathers'] {
   width: 124px;
+}
+.parcel-conditions tbody tr {
+  height: auto;
+}
+.parcel-conditions td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  vertical-align: top;
+  white-space: normal;
+}
+.parcel-conditions thead [data-column='covers'] {
+  width: 24%;
+}
+.parcel-conditions thead [data-column='means'] {
+  width: 144px;
+}
+.parcel-conditions .home-strong {
+  color: var(--text);
+}
+.condition-more {
+  display: block;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.condition-closed {
+  color: var(--danger);
+  font-weight: 600;
 }
 .parcel-table .parcel-none {
   cursor: default;
@@ -2424,6 +2457,16 @@
   }
   .data-table thead th[data-column] {
     width: auto;
+  }
+  /* What a condition means is never off the side. */
+  .parcel-conditions table {
+    min-width: 0;
+  }
+  .home .parcel-conditions table {
+    table-layout: fixed;
+  }
+  .parcel-conditions thead [data-column='means'] {
+    width: 32%;
   }
 
   .home-top > .ib,

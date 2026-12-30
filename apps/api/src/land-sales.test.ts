@@ -4,6 +4,7 @@ import type { Database } from './db';
 import { clearLandRightsZones } from './land';
 import { createApp } from './index';
 import {
+  LAND_SALE_CONDITIONS_SCHEMA_VERSION,
   LAND_SALES_MAX,
   LAND_SALES_SCHEMA_VERSION,
   landSalesAnswer,
@@ -233,6 +234,44 @@ describe('GET /api/v1/petroleum/land-sales', () => {
       LAND_SALES_MAX,
     );
     expect(petroleum.landSales).not.toHaveBeenCalled();
+  });
+
+  it('gives what one parcel’s restrictions mean, to a member only (F-555)', async () => {
+    const path = 'land-sales/conditions?sale=2026-11-04&contract=A0001';
+    grain.memberships.mockResolvedValue([]);
+    expect((await get(path)).status).toBe(403);
+    expect(openPetroleum).not.toHaveBeenCalled();
+    viewer();
+    // Not before the database holds them, nor for a parcel it does not hold.
+    expect((await get(path)).status).toBe(503);
+    expect(petroleum.landSaleConditions).not.toHaveBeenCalled();
+    petroleum.schemaVersion.mockResolvedValue(LAND_SALE_CONDITIONS_SCHEMA_VERSION);
+    expect((await get(path)).status).toBe(404);
+    const conditions = [
+      {
+        code: 'SHA010301',
+        says: 'ALL LAND(S) IS/ARE WITHIN AN EXAMPLE AREA.',
+        access: 'SURFACE ACCESS IS NOT PERMITTED',
+        ...{ all: false, land: ['51806024SW'], part: [] },
+      },
+    ];
+    const closed = { shape: parcel('1').shape, whole: true };
+    const loadedAt = '2026-12-30T10:00:00.000Z';
+    petroleum.landSaleConditions.mockResolvedValue({ loadedAt, conditions, closed });
+    const res = await get(path);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toMatchObject({ source: { loadedAt }, conditions, closed });
+    expect(petroleum.landSaleConditions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ organizationId: 'org-a', role: 'viewer' }),
+      { saleDate: '2026-11-04', contractNo: 'A0001' },
+    );
+    for (const bad of [
+      'sale=2026-11-04',
+      'contract=A0001',
+      'sale=2026-13-04&contract=A0001',
+      'sale=2026-11-04&contract=A1',
+    ])
+      expect((await get(`land-sales/conditions?${bad}`)).status, bad).toBe(400);
   });
 
   it('gives the totals as the database summed them, money as text', async () => {

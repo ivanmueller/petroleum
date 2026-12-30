@@ -3,6 +3,7 @@
 // out, with its steps and the rows behind it. Nothing here is a record of its own, and nothing is said
 // to be on a page of the notice: the loader does not keep the page.
 
+import type { Condition } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
 import { albertaDay, count, fullDay, hectares, named, shortDay } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
@@ -10,6 +11,7 @@ import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby
 import { latestRate, MIDDLE_OF, PRODUCTS, shortUwi, SITE_KINDS, TYPE_NAMES } from './around';
 import type { NearWell, soldNear, WellType } from './around';
 import { monthName } from './months';
+import { landText } from './conditions';
 import { SAMPLES_KM, type Holding, type RockMeasure, type Rights, type Spread } from './ground';
 import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
 import { MAP_KM } from './landView';
@@ -72,6 +74,8 @@ export function noticeSource(
   parcel: SaleParcel,
   href: string | null,
   marked: 'Rights' | 'Restrictions',
+  /** What its restrictions mean; null while it is not known. */
+  conditions: readonly Condition[] | null = null,
 ): Source {
   const words = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
   const { rights, depths } = rightsOf(parcel);
@@ -90,11 +94,19 @@ export function noticeSource(
       line('Land', [parcel.land]),
       line('Rights', words),
       ...(parcel.reversionZones === null ? [] : [line('Reversion', [parcel.reversionZones])]),
-      line('Restrictions', parcel.restrictions === null ? [] : [parcel.restrictions]),
+      ...(conditions && conditions.length > 0
+        ? conditions.map((c) => ({
+            name: c.code,
+            words: [c.says, c.access].filter((w) => w !== null),
+            marked: marked === 'Restrictions',
+          }))
+        : [line('Restrictions', parcel.restrictions === null ? [] : [parcel.restrictions])]),
     ],
     took:
       marked === 'Restrictions'
-        ? [{ name: 'Restrictions', value: parcel.restrictions ?? 'None listed' }]
+        ? conditions && conditions.length > 0
+          ? conditions.map((c) => ({ name: c.code, value: landText(c) }))
+          : [{ name: 'Restrictions', value: parcel.restrictions ?? 'None listed' }]
         : [
             { name: 'Rights', value: rights },
             ...(depths === null ? [] : [{ name: 'Depths', value: depths }]),

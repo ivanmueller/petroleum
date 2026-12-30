@@ -3,6 +3,7 @@
 // (`/petroleum/production/well`) and the producing sites in the box (`/facilities/producing/near`). Read with the signed-in person's own
 // token, never cached, and checked: an answer out of shape is refused whole, never used in part.
 
+import { parseConditions, type ParcelConditions } from './conditions';
 import type { Box } from '../wells/answer';
 import { viewSquares } from '../pipelines/squares';
 import type { ProductionAnswer, ProductionMonth } from '../wells/production';
@@ -82,6 +83,11 @@ export interface AskAround {
   /** What the parcel's map reads (F-554): the land held with what is not the province's, and the pipelines. */
   landMap(box: Box, signal: AbortSignal): Promise<LandMap | null>;
   pipes(box: Box, signal: AbortSignal): Promise<NearPipes | 'none' | null>;
+  /** What one parcel's restrictions mean, as its sale's notice words them (F-555). */
+  conditions(
+    parcel: { saleDate: string; contractNo: string },
+    signal: AbortSignal,
+  ): Promise<ParcelConditions | null>;
   /** The regulator's daily lists of new licences and of rigs, the last 90 days (F-552-3). */
   lists(signal: AbortSignal): Promise<DailyLists | null>;
 }
@@ -256,6 +262,12 @@ export function aroundFromWorker(
       const read = answers.filter((a) => a !== null);
       return read.length < answers.length ? null : nearPipes(read, box);
     },
+    conditions: ({ saleDate, contractNo }, signal) =>
+      ask(
+        `land-sales/conditions?${new URLSearchParams({ sale: saleDate, contract: contractNo }).toString()}`,
+        parseConditions,
+        signal,
+      ),
     samples: (play, signal) =>
       ask(`geology/samples?${new URLSearchParams({ play }).toString()}`, parseSamples, signal),
     lists: async (signal) => {

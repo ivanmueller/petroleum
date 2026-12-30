@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 
 import type { AskAround } from '../api/around';
+import type { ParcelConditions } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
 import { boundsOf } from '../home/model';
 import { kilometres, NEAR_KM, type Point } from '../home/nearby';
@@ -43,6 +44,8 @@ export interface TabView {
   setPiped: (piped: boolean) => void;
   /** The wells' heads on the Satellite picture, whatever their state. */
   heads: number;
+  /** The land with no surface access: null when none is known. */
+  closed: ParcelConditions['closed'];
   /** What a press on the map finds, by its ID. */
   find: (id: string) => Shown | null;
 }
@@ -62,6 +65,7 @@ export function useTabView({
   rights,
   around,
   coming,
+  closed,
 }: {
   tab: Part;
   parcel: SaleParcel;
@@ -71,6 +75,7 @@ export function useTabView({
   rights: Rights | null;
   around: WellsState;
   coming: readonly SaleParcel[];
+  closed: ParcelConditions['closed'];
 }): TabView {
   const [mode, setMode] = useState<RightsMode>('held');
   const [chosen, setZone] = useState<number | null>(null);
@@ -163,9 +168,14 @@ export function useTabView({
     if (picture === 'rock') return { satellite: false, rock };
     if (picture === 'wells') return { satellite: false, wells: producing };
     if (picture === 'access')
-      return { satellite: true, wells: heads, pipes: piped ? (pipes?.lines ?? []) : [] };
+      return {
+        satellite: true,
+        wells: heads,
+        pipes: piped ? (pipes?.lines ?? []) : [],
+        closed: closed?.shape ?? null,
+      };
     return null;
-  }, [picture, inZone, anyDepth, land, offered, rock, producing, heads, piped, pipes]);
+  }, [picture, inZone, anyDepth, land, offered, rock, producing, heads, piped, pipes, closed]);
 
   const find = (id: string): Shown | null => {
     const well = wells?.wells.find((w) => showWell(w).id === id);
@@ -185,7 +195,7 @@ export function useTabView({
   };
   return {
     ...{ picture, view, data, mode, setMode, zones, zone, setZone, measure, setMeasure },
-    ...{ piped, setPiped, heads: heads.length, find },
+    ...{ piped, setPiped, heads: heads.length, closed, find },
   };
 }
 

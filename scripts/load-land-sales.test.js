@@ -40,9 +40,28 @@ const land = (key, portion = '') =>
 const contract = (no, lands, zone = 'EXAMPLE FM', codes = '', reversion = '') =>
   `<Contract><ContractNo>${no}</ContractNo><Hectares>256</Hectares>${codes}<Tract><LandDescription>${lands}</LandDescription>` +
   `<ZoneDescription><Line><Substance>PETROLEUM AND NATURAL GAS</Substance><Qualifier>IN THE</Qualifier><ZoneName>${zone}</ZoneName>${reversion}</Line></ZoneDescription></Tract></Contract>`;
-const notice = (date, contracts) =>
+/** One restriction of the addenda: what it says, its line on the surface, and the land it covers. */
+const detail = (code, says, access, applies) =>
+  `<RestrictionDetail><RestrictionCode>${code}</RestrictionCode>` +
+  Object.entries(applies)
+    .map(
+      ([no, lands]) =>
+        `<AppliesTo><ContractType>LEASE</ContractType><ContractNo>${no}</ContractNo><RestrictionLandDescription>${lands
+          .map(([key, portion]) =>
+            land(key, portion)
+              .replaceAll('<Land>', '<RestrictionLand>')
+              .replaceAll('</Land>', '</RestrictionLand>'),
+          )
+          .join('')}</RestrictionLandDescription></AppliesTo>`,
+    )
+    .join('') +
+  `<RestrictionDescription>${says}</RestrictionDescription><SurfaceAccess>${access}</SurfaceAccess>` +
+  '<Contact><ContactName>EXAMPLE PERSON</ContactName></Contact></RestrictionDetail>';
+const CLOSED = 'SURFACE ACCESS IS NOT PERMITTED';
+const LIMITED = 'SURFACE ACCESS IS SUBJECT TO SPECIFIC RESTRICTIONS';
+const notice = (date, contracts, addenda = '') =>
   `<?xml version="1.0"?><PublicOfferingNotice xmlns="http://tempuri.org/PON.xsd"><MineralType>PETROLEUM AND NATURAL GAS</MineralType><SaleDate>${date}</SaleDate>` +
-  `<Schedule><ContractType>LEASE</ContractType><Region><Name>PLAINS</Name>${contracts}</Region></Schedule><AddendaAndContacts></AddendaAndContacts></PublicOfferingNotice>`;
+  `<Schedule><ContractType>LEASE</ContractType><Region><Name>PLAINS</Name>${contracts}</Region></Schedule><AddendaAndContacts>${addenda}</AddendaAndContacts></PublicOfferingNotice>`;
 
 const files = join(dir, 'files');
 const LISTED = ['20261104PON', '20261104PSR', '20261202PON'];
@@ -73,6 +92,12 @@ function setUp(into, sold = 'EXAMPLE "LAND" LTD.\'); drop table x; --') {
       ) +
         contract('A0002', land('51806024SW', 'P') + land('41203424')) +
         contract('A0003', land('41203424')),
+      detail('SHA010301', 'ALL LAND(S) IS/ARE WITHIN AN EXAMPLE "HABITAT" AREA.', LIMITED, {
+        A0001: [['51806024']],
+      }) +
+        detail('SHA010401', 'ALL LAND(S) IS/ARE WITHIN A SAMPLE PARK', CLOSED, {
+          A0001: [['51806024SW']],
+        }),
     ),
   );
   writeFileSync(
@@ -154,7 +179,7 @@ describe('load-land-sales.js', () => {
     );
     assert.match(
       sql,
-      /truncate petro\.land_sale_parcels;\ncopy petro\.land_sale_parcels \(sale_date,/,
+      /truncate petro\.land_sale_parcels, petro\.land_sale_conditions;\ncopy petro\.land_sale_parcels \(sale_date,/,
     );
     // The sold parcel: its money as published, its buyer's quotes doubled so it stays one value.
     assert.ok(
@@ -186,7 +211,7 @@ describe('load-land-sales.js', () => {
     // are freed only at the commit (F-310).
     assert.match(
       sql,
-      /set_config\('petro\.load_freed', pg_total_relation_size\('petro\.land_sale_parcels'\)::text, true\);\ncreate temporary table land_sale_parcels_before [^\n]+\ntruncate petro\.land_sale_parcels;/,
+      /set_config\('petro\.load_freed', \(pg_total_relation_size\('petro\.land_sale_parcels'\) \+ pg_total_relation_size\('petro\.land_sale_conditions'\)\)::text, true\);\ncreate temporary table land_sale_parcels_before [^\n]+\ntruncate petro\.land_sale_parcels, petro\.land_sale_conditions;/,
     );
     assert.match(
       sql,
@@ -197,6 +222,84 @@ describe('load-land-sales.js', () => {
       out.stderr,
       /2 sales from 2026-11-04 to 2026-12-02, 1 results files; 3 parcels in the area, 1 outside it\./,
     );
+  });
+
+  test("sql: each restriction's words and land, and the shape of the land it closes (F-555)", () => {
+    const into = join(dir, 'conditions');
+    setUp(into);
+    const load = (addenda, codes = ['SHA010301', 'SHA010401']) => {
+      writeFileSync(
+        join(into, '20261104PON.xml'),
+        notice(
+          '2026-11-04',
+          contract(
+            'A0001',
+            land('51806024'),
+            'EXAMPLE FM',
+            codes.map((c) => `<RestrictionCodeApplies>${c}</RestrictionCodeApplies>`).join(''),
+          ) + contract('A0002', land('51806024SW', 'P') + land('41203424')),
+          addenda,
+        ),
+      );
+      return run('sql', into, sections, '-117', '53', '-115', '55', '1000');
+    };
+    const says = 'ALL LAND(S) IS/ARE WITHIN AN EXAMPLE AREA.';
+    const row = (out) => /"2026-11-04","A0001",[^\n]*/.exec(out.stdout)?.[0] ?? '';
+
+    setUp(into);
+    const first = run('sql', into, sections, '-117', '53', '-115', '55', '1000');
+    assert.equal(first.status, 0, first.stderr);
+    // The words once a sale, their quotes doubled; the people named are never written.
+    assert.ok(
+      first.stdout.includes(
+        `\ncopy petro.land_sale_conditions (sale_date, code, says, access) from stdin with (format csv);\n"2026-11-04","SHA010301","ALL LAND(S) IS/ARE WITHIN AN EXAMPLE ""HABITAT"" AREA.","${LIMITED}"\n"2026-11-04","SHA010401","ALL LAND(S) IS/ARE WITHIN A SAMPLE PARK","${CLOSED}"\n\\.\n`,
+      ),
+    );
+    assert.doesNotMatch(first.stdout, /EXAMPLE PERSON/);
+    assert.match(
+      first.stderr,
+      /Meanings of restrictions: 2\. Codes with no meaning in their notice: none\./,
+    );
+    // All of the land for one; the quarter the other closes, drawn as a quarter, all of it.
+    assert.ok(
+      row(first).endsWith(
+        '"[{""code"":""SHA010301"",""all"":true},{""code"":""SHA010401"",""land"":[""51806024SW""],""part"":[]}]","{-11600000,5400000,-11598750,5400000,-11598750,5400725,-11600000,5400725}","{}","t"',
+      ),
+      row(first),
+    );
+    // A parcel with no code has nothing in the four columns.
+    assert.match(first.stdout, /"2026-11-04","A0002",[^\n]*,,,,\n/);
+
+    // A portion closed has no outline in the notice: listed, not drawn, and said not to be all.
+    const portion = load(detail('SHA010401', says, CLOSED, { A0001: [['51806024SW', 'P']] }), [
+      'SHA010401',
+    ]);
+    assert.ok(
+      row(portion).endsWith(
+        '"[{""code"":""SHA010401"",""land"":[],""part"":[""51806024SW""]}]",,,"f"',
+      ),
+      row(portion),
+    );
+    // Land closed on no section read: not all of it is drawn.
+    const away = load(
+      detail('SHA010401', says, CLOSED, { A0001: [['51806024SW'], ['41203424']] }),
+      ['SHA010401'],
+    );
+    assert.match(row(away), /"\{-11600000[^"]*\}","\{\}","f"$/);
+    // One code explained, the other not, or two ways: its code alone, and named by file.
+    const twice =
+      detail('SHA010401', says, CLOSED, { A0001: [['51806024']] }) +
+      detail('SHA010401', 'SOMETHING ELSE.', CLOSED, {});
+    const one = load(detail('SHA010301', says, LIMITED, { A0001: [['51806024']] }) + twice);
+    assert.equal(one.status, 0, one.stderr);
+    assert.match(one.stderr, /Codes with no meaning in their notice: 20261104PON 1\./);
+    assert.doesNotMatch(one.stdout, /SOMETHING ELSE/);
+    assert.match(row(one), /,,,$/);
+    // Not one meaning read: the notices are written another way, and nothing is loaded.
+    const none = load('');
+    assert.equal(none.status, 2);
+    assert.match(none.stderr, /No notice explains any of its restrictions; nothing was loaded\./);
+    assert.equal(none.stdout, '');
   });
 
   test('sql: the PDF links fetch kept go with the load, only for its sales and in their form', () => {
@@ -1134,7 +1237,7 @@ describe('load-land-sales.js', () => {
     );
     const check = at('create temporary table land_sale_lost on commit drop');
     assert.ok(at('select pg_advisory_xact_lock(732303230325);') < kept);
-    assert.ok(kept < at('truncate petro.land_sale_parcels;'));
+    assert.ok(kept < at('truncate petro.land_sale_parcels, petro.land_sale_conditions;'));
     assert.ok(at('\\.') < check);
     assert.ok(check < at("select format('Sales on show before this load"));
     // A sale, a parcel and a result lost, and the size guard, each refuse with a code of its
