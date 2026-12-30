@@ -30,6 +30,24 @@ it('says how much of the parcel is covered, and a portion as a part', () => {
   expect(coverText(parcel, [], [])).toBe('– not given');
 });
 
+it('reads a section and its quarters, or its legal subdivisions, as the same land', () => {
+  const quarters = ['NE', 'NW', 'SE', 'SW'].map((q) => `${A}${q}`);
+  const whole = { ...parcel, land: A };
+  expect(coverText(whole, quarters, [])).toBe('All of it');
+  expect(coverText({ ...parcel, land: quarters.join(' ') }, [A], [])).toBe('All of it');
+  expect(
+    coverText(
+      { ...parcel, land: `${A}SW` },
+      ['03', '04', '05', '06'].map((n) => A + n),
+      [],
+    ),
+  ).toBe('All of it');
+  expect(coverText({ ...parcel, land: `${A} ${B}` }, quarters, [])).toBe('1 of 2 sections');
+  expect(coverText(whole, quarters.slice(1), [])).toBe('Part of it');
+  // The land is all there, but the notice says a portion of one.
+  expect(coverText(whole, quarters.slice(1), quarters.slice(0, 1))).toBe('Part of it');
+});
+
 it('puts those that say the same in one row, the hardest first', () => {
   const rows = conditionRows(parcel, [
     condition('MCK000101'),

@@ -2,7 +2,7 @@
 // of the same words and the same line on the surface are one, the hardest first. The words are the
 // notice's, put in sentence case; the source shows them as published.
 
-import { landKeyText, surfaceAccess } from '@grain/domain';
+import { landKeyPart, landKeyText, surfaceAccess } from '@grain/domain';
 
 import type { Condition } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
@@ -64,17 +64,38 @@ const keysOf = (parcel: SaleParcel) => [
   ...new Set(parcel.land.split(' ').filter((key) => key !== '')),
 ];
 
+const EIGHTHS = 8;
+/**
+ * A key's land in sixty-fourths of its section, the quarters of a legal subdivision, so that a section
+ * and its four quarters are the same land. A key not in the notices' form is only itself.
+ */
+function squaresOf(key: string): string[] {
+  const part = landKeyPart(key);
+  if (!part) return [key];
+  const [west, south, east, north] = part.rect.map((n) => Math.round(n * EIGHTHS)) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const squares: string[] = [];
+  for (let x = west; x < east; x += 1)
+    for (let y = south; y < north; y += 1)
+      squares.push(`${sectionOf(key)}:${String(x)}:${String(y)}`);
+  return squares;
+}
+
 /** How much of the parcel some land of it is: "All of it", "1 of 4 sections", "Part of 2 of 4 …". */
 export function coverText(parcel: SaleParcel, land: readonly string[], part: readonly string[]) {
   const own = keysOf(parcel);
-  const whole = new Set(land);
-  if (part.length === 0 && own.every((key) => whole.has(key))) return 'All of it';
+  const covered = new Set(land.flatMap(squaresOf));
+  const whole = (key: string) => squaresOf(key).every((square) => covered.has(square));
+  if (part.length === 0 && own.every(whole)) return 'All of it';
   const sections = new Set(own.map(sectionOf));
   const touched = new Set([...land, ...part].map(sectionOf));
   if (touched.size === 0) return '– not given';
   if (sections.size === 1) return 'Part of it';
-  const full =
-    part.length === 0 && own.every((key) => !touched.has(sectionOf(key)) || whole.has(key));
+  const full = part.length === 0 && own.every((key) => !touched.has(sectionOf(key)) || whole(key));
   const some = `${String(touched.size)} of ${String(sections.size)} sections`;
   return full ? some : `Part of ${some}`;
 }

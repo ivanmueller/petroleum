@@ -4,6 +4,7 @@
 // token, never cached, and checked: an answer out of shape is refused whole, never used in part.
 
 import { parseConditions, type ParcelConditions } from './conditions';
+import { parseOilPrices, type OilPrices } from './prices';
 import type { Box } from '../wells/answer';
 import { viewSquares } from '../pipelines/squares';
 import type { ProductionAnswer, ProductionMonth } from '../wells/production';
@@ -90,6 +91,8 @@ export interface AskAround {
   ): Promise<ParcelConditions | null>;
   /** The regulator's daily lists of new licences and of rigs, the last 90 days (F-552-3). */
   lists(signal: AbortSignal): Promise<DailyLists | null>;
+  /** The province's price of light oil by month (F-552-6). */
+  prices(signal: AbortSignal): Promise<OilPrices | 'none' | null>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -268,6 +271,7 @@ export function aroundFromWorker(
         parseConditions,
         signal,
       ),
+    prices: (signal) => ask('prices', parseOilPrices, signal),
     samples: (play, signal) =>
       ask(`geology/samples?${new URLSearchParams({ play }).toString()}`, parseSamples, signal),
     lists: async (signal) => {

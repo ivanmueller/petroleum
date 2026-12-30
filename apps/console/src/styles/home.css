@@ -2481,3 +2481,142 @@
     display: inline-block;
   }
 }
+
+/* What the parcel could be worth (F-552-6; the board "6. Value"). */
+.home .value-answer thead th:first-child {
+  width: 40%;
+}
+.home .value-answer td,
+.home .value-answer tbody th {
+  height: 32px;
+}
+.home .value-answer tbody th,
+.home .value-figures tbody th,
+.home .value-beside tbody th {
+  color: var(--text-quiet);
+  font-weight: 400;
+}
+.home .value-answer .value-top > * {
+  background: var(--tint);
+  color: var(--text);
+  font-weight: 600;
+}
+.value-answer .source-mark {
+  margin-left: 0;
+  font-weight: 400;
+}
+.home .value-figures thead [data-column='figure'] {
+  width: 104px;
+}
+.home .value-figures thead [data-column='unit'] {
+  width: 96px;
+}
+.home .value-figures thead [data-column='from'] {
+  width: 32%;
+}
+.home .value-beside thead [data-column='from'] {
+  width: 28%;
+}
+.home .value-figures td {
+  height: 32px;
+}
+.value-input {
+  width: 88px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text);
+  text-align: right;
+}
+.value-input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+  color: var(--danger);
+}
+.home .value-note,
+.home .value-missing {
+  padding-top: 8px;
+}
+.value-missing {
+  color: var(--preliminary-text);
+}
+.value-under {
+  padding-bottom: 8px;
+}
+.value-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 32px;
+}
+.value-bars {
+  margin: 0;
+}
+.value-bar,
+.value-bar > dd {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+}
+.value-bar {
+  grid-template-columns: 88px minmax(0, 1fr);
+  height: 24px;
+}
+.value-bar > dd {
+  grid-template-columns: minmax(0, 1fr) 48px;
+  height: 100%;
+  margin: 0;
+}
+.value-moves .value-bar > dd {
+  grid-template-columns: minmax(0, 1fr) 88px;
+}
+.value-track {
+  position: relative;
+  height: 12px;
+}
+.value-track > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--mark-quiet);
+}
+.value-track > .value-bad {
+  background: var(--bar);
+}
+.value-track > .value-good {
+  background: var(--selected);
+}
+.value-track > u {
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  left: 50%;
+  width: 1px;
+  background: var(--bar);
+}
+.value-amount {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.source .source-note {
+  padding-top: 8px;
+  color: var(--text-quiet);
+}
+/* The three answers side by side on a phone too: the figure's name gives the room. */
+@media (max-width: 600px) {
+  .home .value-answer table {
+    min-width: 0;
+    width: 100%;
+  }
+  .home .value-answer thead th:first-child {
+    width: 28%;
+  }
+  .home .value-answer :is(th, td) {
+    padding: 4px 2px;
+    font-size: 12px;
+    white-space: normal;
+  }
+}

@@ -35,6 +35,15 @@ export type SourceId =
   | 'around'
   | 'took'
   | 'lines'
+  /** What the value is worked out from (valueSources.ts). */
+  | 'value'
+  | 'first'
+  | 'oilprice'
+  | 'royalty'
+  | 'spacing'
+  | 'wellcost'
+  | 'running'
+  | 'beside'
   /** Another parcel's own words in its notice. */
   | `notice:${string}`;
 
@@ -42,15 +51,21 @@ export type Source =
   | {
       kind: 'notice';
       title: string;
+      /** What stands under the title when it is not a sale's notice. */
+      under?: string;
       /** The notice itself, on the department's site. */
       href: string | null;
       /** What the notice prints of the parcel, in its order; the marked ones are what was used. */
       lines: { name: string; words: readonly string[]; marked: boolean }[];
       took: { name: string; value: string }[];
+      /** What to bear in mind of it. */
+      note?: string;
     }
   | {
       kind: 'worked';
       title: string;
+      /** The document the figure is printed in. */
+      href?: string;
       steps: { name: string; how?: string; value: string }[];
       rows: { of: number; head: readonly string[]; list: string[][] } | null;
       how: string;

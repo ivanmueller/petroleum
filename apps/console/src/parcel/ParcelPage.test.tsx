@@ -426,6 +426,8 @@ describe('a parcel’s own page (F-550)', () => {
         'Past priceC$400.00/ha, the middle of 2 parcels sold in 5 yearsWorked out',
         'RestrictionsNone listedNotice',
         'Getting thereNearest oil battery KM away, Mock Battery 1Worked out',
+        // No figure of a well's cost is loaded for zones not settled.
+        'Most to pay– needs figures typed under Value–',
       ]);
     });
     await user.click(box('At a glance').getByText(/^C\$400/));
@@ -445,6 +447,7 @@ describe('a parcel’s own page (F-550)', () => {
       samples: () => Promise.resolve(null),
       conditions: () => Promise.resolve(null),
       lists: () => Promise.resolve(null),
+      prices: () => Promise.resolve(null),
     });
     await waitFor(() => {
       expect(rows('At a glance')[3]).toBe('Wells nearby– could not be loaded–');
@@ -472,7 +475,7 @@ describe('a parcel’s own page (F-550)', () => {
     // The table stays; the map has slid away, not been taken away.
     const map = document.querySelector('.parcel-map');
     expect(map).not.toBeNull();
-    expect(rows('At a glance')).toHaveLength(7);
+    expect(rows('At a glance')).toHaveLength(8);
     expect(document.querySelector('.parcel-aside')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Worked out: Past price' }));
     expect(box('Where this comes from').getByText('C$400.00/ha')).toBeVisible();

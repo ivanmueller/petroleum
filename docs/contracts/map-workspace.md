@@ -33,6 +33,7 @@ Read against `main` at `cab165e`. Where this file and the Worker's code disagree
 | The home page's What changed and Rankings (F-540) | `GET /land-sales/dots` with `since` five years ago and `until` today; `GET /aer/licences` and `/aer/rigs` with `days=30` | Exists |
 | Rankings' "Producing nearby" (F-542) | `GET /facilities/producing` | Exists |
 | A parcel's own page (F-550): the wells nearby, their production, the producing sites and gas plants nearby | `GET /st37/wells` with a box of 10 km around the parcel's middle; `GET /production/well` for its closest 24 producing wells, six at a time; `GET /facilities/producing/near` with the same box | Exists; the last is new with F-550-3 |
+| The same page's Value (F-552-6): the price of oil | `GET /prices`, once a page | Exists |
 | The same page: the parcel, the sold nearby, What changed | The home page's own answers, from memory | Exists |
 | Township grid | `GET /grid/{level}/{z}/{x}/{y}`, `GET /grid/at` | Exists |
 | The table's oil column, "Oil, {month}" in the legend | None | Gap G1 |
@@ -40,7 +41,7 @@ Read against `main` at `cab165e`. Where this file and the Worker's code disagree
 | Workspaces, their tabs and Save | None | Gap G5 |
 | The base map and its credit | Mapbox, from the browser, the app's own public token | Not a Worker route |
 
-Not read by the workspace: layers added from another website (`/layers`, switched off by policy), Ask (`/ask`, switched off), the AER's daily lists, facilities, operators, prices, frac, geology and the 3D view. Each is added to this contract before a screen reads it.
+Not read by the workspace: layers added from another website (`/layers`, switched off by policy), Ask (`/ask`, switched off), the AER's daily lists, facilities, operators, frac, geology and the 3D view. Each is added to this contract before a screen reads it.
 
 ### `GET /st37/wells?west=&south=&east=&north=`
 
@@ -71,6 +72,15 @@ What the old map drew (`apps/web/src/lib/st37Map.ts`, `mapDetail.ts`, `formation
 ### `GET /st37/licence?licence=`
 
 Every leg loaded under one licence (at most 100): `licence`, `truncated`, `legs[]` of the same row shape. The panel's Overview names each leg; its dates stay with the wells layer.
+
+### `GET /prices`
+
+Every royalty price loaded. A parcel's Value (F-552-6) reads one series, `oil_light_par`.
+
+- `sources[]`: the province's address each price was read from.
+- `series[]`: `key`, `name`, `unit`, `points[]`, each `[month, price, source, keptFrom?]`: `YYYY-MM`, decimal text, a place in `sources`. The page takes only the unit `$/m3`; another refuses the answer. No such series, or no point in it, is "no price is loaded".
+- The newest month with a price is used, and its month is shown beside it and under Data dates. The page turns it into barrels itself (6.2898 to the cubic metre) and says so.
+- `load` and `gaps` are not read.
 
 ### `GET /production/well?uwi=`
 

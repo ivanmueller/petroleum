@@ -28,7 +28,11 @@ import { linesNear } from './lines';
 import { Changed, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
 import { Overview, type Part } from './Overview';
+import { firstYearOf } from './firstYear';
 import { ParcelMap } from './ParcelMap';
+import { Value } from './Value';
+import { mostText, newestPrice, startsOf, workOut, type Typed } from './figures';
+import { valueSources } from './valueSources';
 import { RateChart, RateChartWaiting } from './RateChart';
 import { NOT_MODELLED, RightsGeology } from './RightsGeology';
 import type { Shown } from './shown';
@@ -57,6 +61,7 @@ import { useAsked, useGround } from './useGround';
 import { useTabView } from './useTabView';
 import { wellsOnTheWay } from './way';
 
+const monthOf = (price: { month: string } | null) => price && monthName(price.month);
 const NO_WELLS: readonly NearWell[] = [];
 /** The parts built so far, in the board's order (F-552). */
 const TABS: readonly Part[] = [
@@ -65,6 +70,7 @@ const TABS: readonly Part[] = [
   'Wells',
   'Land',
   'Access',
+  'Value',
   'Activity',
 ];
 
@@ -225,6 +231,12 @@ export function ParcelPage({
     restricted && conditions.phase === 'loading'
       ? null
       : conditionsLine(parcel, meanings?.conditions ?? null);
+  const [pricesTry, setPricesTry] = useState(0);
+  const askPrices = useCallback((signal: AbortSignal) => ask.prices(signal), [ask]);
+  const prices = useAsked(askPrices, pricesTry);
+  const oilPrices = prices.phase === 'ready' && prices.answer !== 'none' ? prices.answer : null;
+  /** What was typed over the value's figures: kept while this parcel's page is open, nowhere else. */
+  const [typed, setTyped] = useState<Typed>({});
   const [shown, setShown] = useState<Shown | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
@@ -339,6 +351,11 @@ export function ParcelPage({
     () => (middle && ready && daily ? wellsOnTheWay(middle, ready.answer, daily, today) : null),
     [middle, ready, daily, today],
   );
+  const firstYear = useMemo(() => firstYearOf(parcel, around.wells), [parcel, around.wells]);
+  const worked = useMemo(
+    () => workOut(parcel, firstYear, startsOf(parcel, firstYear, oilPrices), typed),
+    [parcel, firstYear, oilPrices, typed],
+  );
   const measures = useMemo(() => (samples ? rockOf(parcel, samples) : []), [parcel, samples]);
   useEffect(() => {
     const days = ready ? [...new Set(ready.answer.dates.values())] : [];
@@ -362,8 +379,9 @@ export function ParcelPage({
               ? daily.licencesTo
               : daily.rigsTo,
       },
+      price: monthOf(newestPrice(oilPrices)),
     });
-  }, [ready, list, column, layers, land, samples, daily, onDates]);
+  }, [ready, list, column, layers, land, samples, daily, oilPrices, onDates]);
   useEffect(
     () => () => {
       onDates(null);
@@ -387,10 +405,11 @@ export function ParcelPage({
     () => (onLand && land ? landAround(parcel, land) : null),
     [onLand, parcel, land],
   );
+  const onTook = onLand || tab === 'Value';
   const took = useMemo(() => {
-    const offered = onLand ? onScale(wordsOf(parcel)) : null;
-    return onLand ? soldHere.map(({ sold: p }) => takesIn(offered, onScale(wordsOf(p)))) : [];
-  }, [onLand, parcel, soldHere]);
+    const offered = onTook ? onScale(wordsOf(parcel)) : null;
+    return onTook ? soldHere.map(({ sold: p }) => takesIn(offered, onScale(wordsOf(p)))) : [];
+  }, [onTook, parcel, soldHere]);
   const piped = view.data.pipes;
   const lines = useMemo(
     () =>
@@ -411,10 +430,21 @@ export function ParcelPage({
     around: landNear && aroundSource(landNear, land?.loadedAt ?? null, today),
     took: tookSource(soldHere, took),
     lines: lines && linesSource(lines),
+    ...valueSources(parcel, firstYear, oilPrices, worked),
     ...Object.fromEntries(
       others.map((p) => [`notice:${p.id}`, noticeSource(p, noticeOf(p), 'Rights')]),
     ),
   };
+  const valueWaits =
+    prices.phase === 'loading' ||
+    (middle !== null &&
+      (around.wells.phase === 'loading' || (ready !== null && ready.production === null)));
+  const valueLine =
+    worked.middle !== null
+      ? `${mostText(worked.middle)} in the middle case${Object.keys(typed).length > 0 ? ', with your figures' : ''}`
+      : valueWaits
+        ? null
+        : '– needs figures typed under Value';
   const opened = source === null ? null : (sources[source] ?? null);
   const closeSource = () => {
     setLeaving(opened);
@@ -621,6 +651,7 @@ export function ParcelPage({
                         ? '– could not be loaded'
                         : heldLine(holdings)
                   }
+                  value={valueLine}
                   open={opened ? source : null}
                   kindOf={(id) => sources[id]?.kind ?? null}
                   onSource={openSource}
@@ -809,6 +840,28 @@ export function ParcelPage({
                   nothingNear
                 )}
               </>
+            )}
+            {tab === 'Value' && (
+              <Value
+                parcel={parcel}
+                placed={middle !== null}
+                waiting={valueWaits}
+                worked={worked}
+                typed={typed}
+                onTyped={setTyped}
+                wells={around.wells}
+                first={firstYear}
+                prices={prices}
+                sold={soldHere}
+                took={took}
+                open={opened ? source : null}
+                sources={sources}
+                onSource={openSource}
+                onRetry={() => {
+                  if (around.wells.phase === 'failed') around.retry();
+                  if (prices.phase === 'failed') setPricesTry((n) => n + 1);
+                }}
+              />
             )}
             {tab === 'Activity' && changed(true)}
           </div>

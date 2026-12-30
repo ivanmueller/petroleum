@@ -23,7 +23,8 @@ import {
 import { SITE_KINDS } from './around';
 import type { SitesState, WellsState } from './useAround';
 
-export type Part = 'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Activity';
+export type Part =
+  'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Value' | 'Activity';
 
 const WAITING = '…';
 const FAILED = '– could not be loaded';
@@ -59,7 +60,7 @@ function siteLine(sites: SitesState): string {
 const NOT_KNOWN = [
   ['Porosity and pressure', 'No survey of them is loaded'],
   ['Room in lines and plants', 'Not public. Ask the company that runs them'],
-  ['Cost of a pad and pipe', 'No reliable public figure'],
+  ['Cost of a pad and pipe', 'No reliable public figure. Add your own under Value'],
   ['Who may use the roads', 'No road records are loaded'],
 ] as const;
 
@@ -73,6 +74,7 @@ export function Overview({
   sites,
   zones,
   held,
+  value,
   open,
   kindOf,
   onSource,
@@ -90,6 +92,8 @@ export function Overview({
   /** What Rights and geology says in a line (F-552-2); null while it is asked for. */
   zones: string | null;
   held: string | null;
+  /** The most that could be paid for it, in the middle case (F-552-6); null while it is worked out. */
+  value: string | null;
   /** The source open at the left. */
   open: SourceId | null;
   /** Null when there is nothing to show for it. */
@@ -129,6 +133,7 @@ export function Overview({
       part: 'Access',
     },
     { name: 'Getting there', text: around(siteLine(sites)), source: 'site', part: 'Access' },
+    { name: 'Most to pay', text: value ?? WAITING, source: 'value', part: 'Value' },
   ];
   return (
     <>

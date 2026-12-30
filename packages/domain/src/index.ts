@@ -32,6 +32,7 @@ export * from './frac';
 export * from './licenceHolders';
 export * from './prices';
 export * from './royalties';
+export * from './parcelValue';
 export * from './waterflood';
 export * from './waterfloodDecline';
 export * from './forecastSplit';

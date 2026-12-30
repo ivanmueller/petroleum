@@ -3,6 +3,7 @@ import { addMonths, type ProductionAnswer } from '../wells/production';
 import type { GroundLayers, HeldLand, RockSamples } from '../api/ground';
 import type { NearPipes } from '../api/pipelines';
 import type { DailyLists } from '../api/lists';
+import type { OilPrices } from '../api/prices';
 import { JAN_13, madeUpParcel } from './landSales';
 
 // Made-up wells beside X0005, in the shape of the Worker's answers: section 00 and meridian W0, so
@@ -251,6 +252,36 @@ export const madeUpPipes = (): NearPipes => ({
   })),
 });
 
+/** Whole years of a made-up well from January 2023, each year at its own rate a day, in m3. */
+export const madeUpYears = (rates: readonly number[], extra: Partial<ProductionAnswer> = {}) =>
+  madeUpMonths(
+    '2023-01',
+    rates.flatMap((rate, y) =>
+      Array.from(
+        { length: 12 },
+        (_, m) => rate * new Date(Date.UTC(2023 + y, m + 1, 0)).getUTCDate(),
+      ),
+    ),
+    'oil',
+    extra,
+  );
+
+/** Two made-up months of light oil, the newest C$80 a barrel to the cent. */
+export const madeUpPrices = (): OilPrices => ({
+  months: [
+    {
+      month: '2026-10',
+      price: '471.74',
+      source: 'https://training.energy.gov.ab.ca/made-up-10.pdf',
+    },
+    {
+      month: '2026-11',
+      price: '503.18',
+      source: 'https://training.energy.gov.ab.ca/made-up-11.pdf',
+    },
+  ],
+});
+
 export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   wells: () => Promise.resolve(madeUpWells()),
   production: (uwi) => Promise.resolve(PRODUCTION[uwi] ?? null),
@@ -267,5 +298,6 @@ export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   conditions: () => Promise.resolve({ conditions: [], closed: null }),
   samples: () => Promise.resolve(madeUpSamples([X, Y])),
   lists: () => Promise.resolve(madeUpLists()),
+  prices: () => Promise.resolve(madeUpPrices()),
   ...extra,
 });
