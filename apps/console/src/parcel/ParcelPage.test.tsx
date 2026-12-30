@@ -20,7 +20,13 @@ import {
   madeUpWell,
   madeUpWells,
 } from '../test/around';
-import { answering, answeringActivity, answeringSites, madeUpParcel } from '../test/landSales';
+import {
+  answering,
+  answeringActivity,
+  answeringSites,
+  madeUpActivity,
+  madeUpParcel,
+} from '../test/landSales';
 import { Conditions } from './Access';
 import { columnOf, rightsOver } from './ground';
 import { Offered } from './RightsGeology';
@@ -35,14 +41,19 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-const open = async (id: string, askAround: AskAround = answeringAround(), part?: string) => {
+const open = async (
+  id: string,
+  askAround: AskAround = answeringAround(),
+  part?: string,
+  activity = madeUpActivity(),
+) => {
   window.location.hash = `#parcel/${id}`;
   render(
     <Home
       me={ME('a') as Me}
       shown
       askSales={answering()}
-      askActivity={answeringActivity()}
+      askActivity={answeringActivity(activity)}
       askSites={answeringSites()}
       askAround={askAround}
       onSignOut={vi.fn()}
@@ -667,13 +678,26 @@ describe('a parcel’s own page (F-550)', () => {
     expect(screen.getByRole('button', { name: 'Save to My list' })).toBeVisible();
   });
 
-  it('folds the details, and lists every change in its own tab', async () => {
-    const user = await open('5');
+  it('folds the details, and lists every change where they stand', async () => {
+    const { licences } = madeUpActivity();
+    const more = [1, 2, 3].flatMap((n) =>
+      licences.slice(0, 1).map((l) => ({
+        ...l,
+        licenceNumber: `Y${String(n)}`,
+        company: `Mock ${String(n)} Oil`,
+      })),
+    );
+    const activity = madeUpActivity({ licences: [...licences, ...more] });
+    const user = await open('5', undefined, undefined, activity);
     await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(box('Details').queryByText('Restrictions')).toBeNull();
-    await toTab(user, 'Activity');
-    expect(box('What changed').getAllByRole('listitem')).toHaveLength(4);
-    expect(screen.queryByRole('region', { name: 'Wells nearby' })).toBeNull();
+    // No tab of their own (the owner, 2026-12-30).
+    expect(screen.queryByRole('button', { name: 'Activity' })).toBeNull();
+    expect(box('What changed').getAllByRole('listitem')).toHaveLength(5);
+    await user.click(box('What changed').getByRole('button', { name: 'View all' }));
+    expect(box('What changed').getAllByRole('listitem')).toHaveLength(7);
+    await user.click(box('What changed').getByRole('button', { name: 'Show fewer' }));
+    expect(box('What changed').getAllByRole('listitem')).toHaveLength(5);
   });
 
   it('stops asking when it is left, and an address of no parcel says so', async () => {
@@ -760,7 +784,7 @@ describe('a parcel’s own page (F-550)', () => {
 describe('the map of each part (F-554)', () => {
   const key = () => box('Map key');
 
-  it('is the parcel alone on Overview and Activity, and says on the others what it shows', async () => {
+  it('is the parcel alone on Overview, and says on the others what it shows', async () => {
     const landMap = vi.fn<AskAround['landMap']>((...of) => answeringAround().landMap(...of));
     const pipes = vi.fn<AskAround['pipes']>((...of) => answeringAround().pipes(...of));
     const user = await open('5', answeringAround({ landMap, pipes }));
@@ -787,7 +811,7 @@ describe('the map of each part (F-554)', () => {
     await user.click(key().getByRole('checkbox', { name: 'Pipelines' }));
     expect(await key().findByText('Gas')).toBeVisible();
     expect(key().getByText(/not a right/)).toHaveTextContent('Pipelines as of Dec 18, 2026');
-    await toTab(user, 'Activity');
+    await toTab(user, 'Overview');
     expect(screen.queryByRole('region', { name: 'Map key' })).toBeNull();
     expect(landMap).toHaveBeenCalledOnce();
   });

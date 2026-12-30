@@ -23,8 +23,7 @@ import {
 import { SITE_KINDS } from './around';
 import type { SitesState, WellsState } from './useAround';
 
-export type Part =
-  'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Value' | 'Activity';
+export type Part = 'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Value';
 
 const WAITING = '…';
 const FAILED = '– could not be loaded';

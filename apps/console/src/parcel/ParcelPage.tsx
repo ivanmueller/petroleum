@@ -74,7 +74,6 @@ const TABS: readonly Part[] = [
   'Land',
   'Access',
   'Value',
-  'Activity',
 ];
 
 function Property({ name, children }: { name: string; children: ReactNode }) {
@@ -505,23 +504,6 @@ export function ParcelPage({
     </button>
   );
   const picking = { shown: shownId, onShow: show };
-  const changed = (all: boolean) => (
-    <Changed
-      parcel={parcel}
-      near={near}
-      today={today}
-      {...picking}
-      onAll={
-        all
-          ? null
-          : () => {
-              openTab('Activity');
-            }
-      }
-      onRetry={onRetry}
-    />
-  );
-
   return (
     <article
       ref={page}
@@ -660,7 +642,7 @@ export function ParcelPage({
                   onSource={openSource}
                   onPart={openTab}
                 />
-                {changed(false)}
+                <Changed {...{ parcel, near, today, onRetry }} {...picking} />
               </>
             )}
             {tab === 'Rights and geology' && (
@@ -866,7 +848,6 @@ export function ParcelPage({
                 }}
               />
             )}
-            {tab === 'Activity' && changed(true)}
           </div>
           {inView && (
             <div className="parcel-source">

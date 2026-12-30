@@ -61,14 +61,6 @@ export function Row({
   );
 }
 
-function ViewAll({ of, onAll }: { of: string; onAll: () => void }) {
-  return (
-    <button type="button" className="link" aria-label={`View all the ${of}`} onClick={onAll}>
-      View all
-    </button>
-  );
-}
-
 export function All({ all, onAll }: { all: boolean; onAll: (all: boolean) => void }) {
   return (
     <button
@@ -330,7 +322,6 @@ export function Changed({
   today,
   shown,
   onShow,
-  onAll,
   onRetry,
 }: {
   parcel: SaleParcel;
@@ -338,10 +329,9 @@ export function Changed({
   today: string;
   shown: string | null;
   onShow: OnShow;
-  /** Opens the tab that lists them all; null in that tab. */
-  onAll: (() => void) | null;
   onRetry: () => void;
 }) {
+  const [all, setAll] = useState(false);
   const since = daysBefore(today, CHANGED_DAYS);
   const changes = useMemo(
     () =>
@@ -361,7 +351,7 @@ export function Changed({
         <h2>
           What changed <span className="parcel-note">since {shortDay(since)}</span>
         </h2>
-        {onAll && changes.length > FEW && <ViewAll of="changes" onAll={onAll} />}
+        {changes.length > FEW && <All all={all} onAll={setAll} />}
       </div>
       {near.phase !== 'ready' ? (
         <Waiting phase={near.phase} onRetry={onRetry} />
@@ -375,7 +365,7 @@ export function Changed({
             </p>
           )}
           <ul className="home-changes">
-            {(onAll === null ? changes : changes.slice(0, FEW)).map((c) => (
+            {(all ? changes : changes.slice(0, FEW)).map((c) => (
               <li key={c.id}>
                 <button
                   type="button"
