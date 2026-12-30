@@ -37,15 +37,12 @@ type OnShow = (thing: Shown) => void;
 /** A row whose thing the map shows; its name is the button, and a press anywhere on it does the same. */
 function Row({
   thing,
-  linked = false,
   title,
   shown,
   onShow,
   children,
 }: {
   thing: Shown;
-  /** Its name is in the colour of a link: the wells' alone, so that the page is not all blue. */
-  linked?: boolean;
   title?: string | undefined;
   shown: string | null;
   onShow: OnShow;
@@ -61,12 +58,7 @@ function Row({
     >
       <th scope="row">
         {/* Its press goes up to the row. */}
-        <button
-          type="button"
-          className={linked ? 'parcel-link' : undefined}
-          title={title}
-          aria-pressed={on}
-        >
+        <button type="button" title={title} aria-pressed={on}>
           {thing.name}
         </button>
       </th>
@@ -200,14 +192,7 @@ export function Wells({
             </thead>
             <tbody>
               {rows.map((w) => (
-                <Row
-                  key={w.uwi}
-                  linked
-                  thing={showWell(w)}
-                  title={w.uwi}
-                  shown={shown}
-                  onShow={onShow}
-                >
+                <Row key={w.uwi} thing={showWell(w)} title={w.uwi} shown={shown} onShow={onShow}>
                   <td title={w.company ?? undefined}>{w.company ?? '– not given'}</td>
                   <td>
                     <i className={`parcel-dot parcel-key-${w.type ?? 'other'}`} />

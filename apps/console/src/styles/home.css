@@ -1360,14 +1360,8 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.data-table .parcel-link {
-  color: var(--link);
-}
 .parcel-table tbody tr {
   cursor: pointer;
-}
-.data-table .picked .parcel-link {
-  color: var(--action-hover);
 }
 
 .parcel-table td {
