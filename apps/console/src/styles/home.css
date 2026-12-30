@@ -498,6 +498,17 @@
 
 /* The page's first rows. */
 
+/* The search, and the parcel's map under it, which ends where it does: less on a narrow screen, so the
+   tables beside that map keep the room they need. */
+.home {
+  --search: 540px;
+}
+@media (min-width: 1241px) {
+  .home {
+    --search: clamp(344px, calc(100vw - 896px), 540px);
+  }
+}
+
 .home-page {
   flex: 1;
   min-width: 0;
@@ -512,7 +523,7 @@
   height: 32px;
 }
 .home-search {
-  flex: 0 1 540px;
+  flex: 0 1 var(--search);
   min-width: 0;
   margin-right: auto;
 }
@@ -1081,7 +1092,7 @@
   overflow-x: clip;
 }
 .parcel-columns {
-  --side: 480px;
+  --side: var(--search);
   --between: 32px;
   position: relative;
   display: grid;
@@ -1245,17 +1256,34 @@
   box-shadow: var(--control-shadow);
 }
 
+/* While the map lies across the page the first row stays too, and everything under it starts where it
+   stays, so nothing moves before the parts scroll. */
+.home-page:has(.parcel-wide) {
+  --top: 40px;
+  padding-top: 0;
+}
+.home-page:has(.parcel-wide) .home-top {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  box-sizing: border-box;
+  height: var(--top);
+  padding-top: 8px;
+  background: var(--panel);
+  view-transition-name: parcel-top;
+}
 /* The map across the page, down to a little past its middle, and what is known under it, which scrolls
    while the map and the parts' names stay (F-553; Felt, the table under the whole map). */
 .parcel-wide {
   --bar: 48px;
   --rest: 272px;
-  --wide: clamp(400px, calc(58vh - 100px), 640px);
+  --wide: clamp(360px, calc(58vh - 100px), 640px);
 }
 .parcel-wide .parcel-crumb {
   position: sticky;
-  top: 0;
+  top: var(--top);
   z-index: 5;
+  view-transition-name: parcel-crumb;
   flex-wrap: nowrap;
   height: var(--bar);
   padding-top: 0;
@@ -1270,6 +1298,7 @@
   display: none;
 }
 .parcel-wide .parcel-columns {
+  --side: min(480px, var(--search));
   display: block;
   padding-top: 0;
   transform: none;
@@ -1280,7 +1309,7 @@
 }
 .parcel-wide .parcel-place {
   position: sticky;
-  top: var(--bar);
+  top: calc(var(--top) + var(--bar));
   z-index: 4;
   background: var(--panel);
 }
@@ -1313,7 +1342,7 @@
 }
 .parcel-wide .parcel-tabs {
   position: sticky;
-  top: calc(var(--bar) + var(--wide));
+  top: calc(var(--top) + var(--bar) + var(--wide));
   z-index: 3;
   padding-top: 12px;
   background: var(--panel);
@@ -1333,9 +1362,9 @@
   }
 }
 .parcel-wide .source {
-  top: calc(var(--bar) + var(--wide) + 12px);
-  max-height: calc(100vh - var(--bar) - var(--wide) - 12px);
-  max-height: calc(100dvh - var(--bar) - var(--wide) - 12px);
+  top: calc(var(--top) + var(--bar) + var(--wide) + 12px);
+  max-height: calc(100vh - var(--top) - var(--bar) - var(--wide) - 12px);
+  max-height: calc(100dvh - var(--top) - var(--bar) - var(--wide) - 12px);
 }
 .parcel-wide .parcel-aside .parcel-rest {
   visibility: hidden;
@@ -1353,6 +1382,11 @@
     transition: none;
     animation: none;
   }
+}
+/* Over what moves: a part scrolled under them goes back under them. */
+::view-transition-group(parcel-top),
+::view-transition-group(parcel-crumb) {
+  z-index: 2;
 }
 /* The browser moves the three from place to place, as the home page's map. */
 .parcel-map {
@@ -1465,15 +1499,6 @@
   font-weight: 600;
 }
 
-/* The names take the room, the counts the right edge. */
-.parcel-producers {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.parcel-producers dt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* The chart: its drawing fills the box; the figures stand outside it. */
 .parcel-chart {
   position: relative;
@@ -1973,7 +1998,6 @@
 
 @media (max-width: 1320px) {
   .parcel-columns {
-    --side: 368px;
     --between: 24px;
   }
 }
@@ -1991,6 +2015,28 @@
     }
     .parcel-table thead [data-column='rate'] {
       width: 100px;
+    }
+  }
+  /* Beside a map as wide as the search: the companies' names take what the others can spare. */
+  @container (max-width: 600px) {
+    .parcel-table thead [data-column='company'] {
+      width: 120px;
+    }
+    .parcel-table:not(.parcel-around) thead [data-column='away'] {
+      width: 64px;
+    }
+    .parcel-zones [data-column='zone'] {
+      width: 144px;
+    }
+    .parcel-zones thead [data-column='held'] {
+      height: auto;
+      white-space: normal;
+    }
+    .parcel-way thead [data-column='licence'] {
+      width: 76px;
+    }
+    .parcel-way thead [data-column='stage'] {
+      width: 172px;
     }
   }
 }
@@ -2134,6 +2180,13 @@
 
   .home-top {
     gap: 4px;
+  }
+  .home-page:has(.parcel-wide) {
+    --top: 56px;
+    padding-top: 0;
+  }
+  .home-page:has(.parcel-wide) .home-top {
+    padding-top: 12px;
   }
   /* The phone's own rule: a field in smaller text makes it zoom in when it is touched. */
   .home-search input,

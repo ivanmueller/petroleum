@@ -180,21 +180,6 @@ export function middleOfLines(lines: readonly Line[]): number[] {
   }
 }
 
-/** How many wells have each value, the most first; the ones past `most` as one. */
-export function sharesOf(values: readonly (string | null)[], most: number) {
-  const counts = new Map<string, number>();
-  for (const v of values) counts.set(v ?? '– not given', (counts.get(v ?? '– not given') ?? 0) + 1);
-  const all = [...counts]
-    .map(([name, wells]) => ({ name, wells }))
-    .sort((a, b) => b.wells - a.wells || a.name.localeCompare(b.name));
-  if (all.length <= most) return all;
-  const rest = all.slice(most - 1);
-  return [
-    ...all.slice(0, most - 1),
-    { name: `${String(rest.length)} others`, wells: rest.reduce((n, r) => n + r.wells, 0) },
-  ];
-}
-
 /** The parcels sold within NEAR_KM of this one, the newest sale first and then the closest. */
 export function soldNear(parcel: SaleParcel, past: readonly SaleParcel[]) {
   const at = middleOf(parcel);

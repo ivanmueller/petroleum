@@ -8,7 +8,6 @@ import {
   latestRate,
   linesOf,
   middleOfLines,
-  sharesOf,
   shortUwi,
   soldNear,
   startOf,
@@ -112,16 +111,6 @@ describe('the wells by month on production (F-550)', () => {
     expect(middleOfLines(three)).toEqual([20, 20]);
     expect(middleOfLines(three.slice(0, 2))).toEqual([]);
   });
-});
-
-it('counts shares, the most first, and folds the smallest into one', () => {
-  const values = ['A', 'B', 'A', null, 'C', 'D'];
-  expect(sharesOf(values, 3)).toEqual([
-    { name: 'A', wells: 2 },
-    { name: '– not given', wells: 1 },
-    { name: '3 others', wells: 3 },
-  ]);
-  expect(sharesOf(values, 5)).toHaveLength(5);
 });
 
 it('the parcels sold nearby, the newest first; never itself, nor one not sold', () => {
