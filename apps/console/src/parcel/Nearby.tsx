@@ -166,7 +166,9 @@ export function Wells({
                 <th scope="col" data-column="well">
                   Well
                 </th>
-                <th scope="col">Company</th>
+                <th scope="col" data-column="company">
+                  Company
+                </th>
                 <th scope="col" data-column="type">
                   Type
                 </th>

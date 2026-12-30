@@ -10,21 +10,12 @@ import { Icon } from '../frame/icons';
 import type { ParcelDates } from '../home/DataDates';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
 import { moving } from '../home/moving';
-import {
-  albertaDay,
-  count,
-  fullDay,
-  hectares,
-  isSold,
-  named,
-  regionName,
-  regionOf,
-} from '../home/model';
+import { albertaDay, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
 import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
 import { Fold } from '../home/SavedViews';
 import type { Surroundings } from '../home/useNearby';
-import { sharesOf, soldNear, type NearWell } from './around';
+import { soldNear, type NearWell } from './around';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { HeldAround, SameLand } from './Land';
 import { landAround, offeredHere, onScale, takesIn, wordsOf } from './holders';
@@ -60,7 +51,6 @@ import { useAsked, useGround } from './useGround';
 import { wellsOnTheWay } from './way';
 
 const NO_WELLS: readonly NearWell[] = [];
-const PRODUCERS_SHOWN = 6;
 /** The parts built so far, in the board's order (F-552). */
 const TABS: readonly Part[] = [
   'Overview',
@@ -99,24 +89,6 @@ function Folding({ title, children }: { title: string; children: ReactNode }) {
       </h2>
       {open && children}
     </section>
-  );
-}
-
-/** Whose the producing wells nearby are, the most wells first. */
-function Producers({ wells }: { wells: readonly NearWell[] }) {
-  return (
-    <Folding title="Nearby producers">
-      <dl className="parcel-properties parcel-producers">
-        {sharesOf(
-          wells.map((w) => w.company),
-          PRODUCERS_SHOWN,
-        ).map((s) => (
-          <Property key={s.name} name={s.name}>
-            {count(s.wells, 'well')}
-          </Property>
-        ))}
-      </dl>
-    </Folding>
   );
 }
 
@@ -269,11 +241,12 @@ export function ParcelPage({
   const toTop = () => {
     const scroller = page.current?.closest('.page');
     if (!wide || !scroller || !page.current) return;
-    const start =
-      page.current.getBoundingClientRect().top -
-      scroller.getBoundingClientRect().top +
-      scroller.scrollTop;
-    scroller.scrollTop = Math.min(scroller.scrollTop, start);
+    const place = page.current.querySelector('.parcel-place');
+    const main = page.current.querySelector('.parcel-main');
+    if (!place || !main) return;
+    // How far the part's top lies under the map; above it, once scrolled.
+    const under = main.getBoundingClientRect().top - place.getBoundingClientRect().bottom;
+    scroller.scrollTop = Math.min(scroller.scrollTop, scroller.scrollTop + under);
   };
   const openSource = (id: SourceId) => {
     if (source === id) {
@@ -521,7 +494,6 @@ export function ParcelPage({
             </div>
             <div className="parcel-rest">
               <Details parcel={parcel} open={opened ? source : null} onSource={openSource} />
-              {wells.length > 0 && <Producers wells={wells} />}
             </div>
           </div>
           <div className="parcel-main">

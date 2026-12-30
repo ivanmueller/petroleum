@@ -148,7 +148,6 @@ describe('a parcel’s own page (F-550)', () => {
       await box('Wells nearby').findByText('No producing well is loaded within 10 km.'),
     ).toBeVisible();
     expect(screen.queryByRole('slider')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Nearby producers' })).toBeNull();
   });
 
   it('says which production did not load, and Try again asks for it again', async () => {
@@ -192,8 +191,6 @@ describe('a parcel’s own page (F-550)', () => {
     await user.click(box('Wells nearby').getByRole('button', { name: 'View all' }));
     expect(rows('Wells nearby')).toHaveLength(24);
     expect(await screen.findByRole('slider')).toBeVisible();
-    // The producers are of every well.
-    expect(box('Nearby producers').getByText('30 wells')).toBeVisible();
   });
 
   it('shows no months of two loads side by side', async () => {
@@ -214,7 +211,7 @@ describe('a parcel’s own page (F-550)', () => {
     expect(await box('Wells nearby').findByRole('alert')).toHaveTextContent('could not be loaded');
   });
 
-  it('shows what sold and what changed near this parcel, and who is there', async () => {
+  it('shows what sold and what changed near this parcel', async () => {
     const user = await open('5');
     expect(box('What changed').getAllByRole('listitem')).toHaveLength(4);
     await toTab(user, 'Land');
@@ -224,11 +221,6 @@ describe('a parcel’s own page (F-550)', () => {
     expect(rows('Sold nearby')[0]).toMatch(
       /^Y0101Dec\s30, 2026– not given256600\.00– not settled\d\.\d km$/,
     );
-    const producers = within(await screen.findByRole('region', { name: 'Nearby producers' }));
-    expect(producers.getByText('Sample Energy').nextSibling).toHaveTextContent('4 wells');
-    expect(producers.getByText('Northfield Demo').nextSibling).toHaveTextContent('1 well');
-    await user.click(producers.getByRole('button', { name: 'Nearby producers' }));
-    expect(producers.queryByText('Sample Energy')).toBeNull();
   });
 
   it('lists who holds the land around it, and the same land, each with its source (F-552-4)', async () => {
@@ -407,6 +399,8 @@ describe('a parcel’s own page (F-550)', () => {
     const wide = () => screen.getByRole('article').classList.contains('parcel-wide');
     await user.click(screen.getByRole('button', { name: 'Make the map larger' }));
     expect(wide()).toBe(true);
+    // The search, the alerts and the account are still over it.
+    expect(screen.getByRole('search')).toBeVisible();
     // Its one name is over the map, and every part is still there to choose.
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Parcel X0005');
     expect(screen.getByRole('button', { name: 'Make the map smaller' })).toHaveFocus();
