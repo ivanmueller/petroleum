@@ -19,6 +19,7 @@ export function SourceMark({
   open,
   onOpen,
   about,
+  name = kind === 'notice' ? 'Notice' : 'Worked out',
 }: {
   id: SourceId;
   kind: Source['kind'];
@@ -26,8 +27,9 @@ export function SourceMark({
   onOpen: (id: SourceId) => void;
   /** What it is the source of, for a screen reader. */
   about: string;
+  /** What stands on the mark, when more than its kind is said. */
+  name?: string;
 }) {
-  const name = kind === 'notice' ? 'Notice' : 'Worked out';
   return (
     <button
       type="button"

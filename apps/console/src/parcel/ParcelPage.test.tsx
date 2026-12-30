@@ -8,6 +8,7 @@ import { Home } from '../home/Home';
 import { ME } from '../test/fakeAuth';
 import {
   answeringAround,
+  madeUpLayers,
   madeUpMonths,
   madeUpNearSites,
   madeUpWell,
@@ -281,6 +282,8 @@ describe('a parcel’s own page (F-550)', () => {
     await waitFor(() => {
       expect(rows('At a glance').map((r) => r.replace(/\d\.\d km away/, 'KM away'))).toEqual([
         expect.stringMatching(/^Rights.+Notice$/),
+        expect.stringMatching(/^Zones– the notice’s words are not settled/),
+        'Held now2 agreements over it, of 2 companiesWorked out',
         'Wells nearby5 producing wells within 10 km, middle oil well 20.0 m³/dWorked out',
         'Past priceC$400.00/ha, the middle of 2 parcels sold in 5 yearsWorked out',
         'RestrictionsNone listedNotice',
@@ -297,11 +300,18 @@ describe('a parcel’s own page (F-550)', () => {
       wells: () => Promise.resolve(null),
       production: () => Promise.resolve(null),
       sites: () => Promise.resolve('none'),
+      layers: () => Promise.resolve(null),
+      held: () => Promise.resolve(null),
+      samples: () => Promise.resolve(null),
     });
     await waitFor(() => {
-      expect(rows('At a glance')[1]).toBe('Wells nearby– could not be loaded–');
+      expect(rows('At a glance')[3]).toBe('Wells nearby– could not be loaded–');
     });
-    expect(rows('At a glance')[4]).toBe('Getting there– no list of sites has been loaded–');
+    expect(rows('At a glance').slice(1, 3)).toEqual([
+      'Zones– could not be loaded–',
+      'Held now– could not be loaded–',
+    ]);
+    expect(rows('At a glance')[6]).toBe('Getting there– no list of sites has been loaded–');
   });
 
   it('slides a source in at the right, beside the table it is for, and gives the focus back', async () => {
@@ -320,7 +330,7 @@ describe('a parcel’s own page (F-550)', () => {
     // The table stays; the map has slid away, not been taken away.
     const map = document.querySelector('.parcel-map');
     expect(map).not.toBeNull();
-    expect(rows('At a glance')).toHaveLength(5);
+    expect(rows('At a glance')).toHaveLength(7);
     expect(document.querySelector('.parcel-aside')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Worked out: Past price' }));
     expect(box('Where this comes from').getByText('C$400.00/ha')).toBeVisible();
@@ -396,6 +406,59 @@ describe('a parcel’s own page (F-550)', () => {
       'MADE-UP TRACT ONE',
       'MADE-UP TRACT TWO',
     ]);
+  });
+
+  it('sets the zones beside who holds them, says what it could not read, and opens each source', async () => {
+    const user = await open('5', undefined, 'Rights and geology');
+    const zones = 'Zones, from the top down';
+    await waitFor(() => {
+      expect(rows(zones)[1]).toBe('Cardium– not settled1,400 m300 mPlaceholder Petroleum–');
+    });
+    expect(box(zones).getByText(/could not be set against the zones here/)).toBeVisible();
+    // The list says how many it leaves out, and shows them all.
+    const few = rows(zones).length;
+    await user.click(box(zones).getByRole('button', { name: 'View all' }));
+    expect(rows(zones)).toHaveLength(10);
+    expect(few).toBeLessThan(10);
+    await waitFor(() => {
+      expect(rows('Rock')).toEqual(['Organic carbon2.8%1.0 to 4.5', 'Maturity1.0% Ro0.9 to 1.2']);
+    });
+    await user.click(screen.getByRole('button', { name: 'Our reading: Offered' }));
+    expect(box('Where this comes from').getByText('No zone read')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /^Survey model, \d+ points: / }));
+    expect(box('Where this comes from').getByText(/not measured on this land/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Worked out: Held by' }));
+    expect(box('Where this comes from').getByText('M0000002')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Worked out: Rock' }));
+    expect(box('Where this comes from').getByText(/8 samples from 4 places/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
+    expect(document.querySelector('.home-dates')).toHaveTextContent(
+      /Zones, depthsNov\s2, 2026Rights heldLoaded Dec\s10, 2026Rock samplesNov\s30, 2024/,
+    );
+  });
+
+  it('where the ground is not modelled it says so, and still lists who holds rights over it', async () => {
+    const samples = vi.fn<AskAround['samples']>(() => Promise.resolve(null));
+    const user = await open(
+      '5',
+      answeringAround({
+        layers: () => Promise.resolve(madeUpLayers([0, 0], { cells: 0, zones: [] })),
+        samples,
+      }),
+    );
+    // The samples are asked for only once the part is opened.
+    expect(samples).not.toHaveBeenCalled();
+    await toTab(user, 'Rights and geology');
+    expect(
+      await screen.findByText(/model of the ground is not loaded for this land/),
+    ).toBeVisible();
+    expect(rows('Rights held now').map((r) => r.replace(/\s/g, ' '))).toEqual([
+      'Placeholder PetroleumSurface to CardiumAllMay 1, 2029',
+      'Northfield DemoP&NG in the Leduc FmAbout 50%– no one date',
+    ]);
+    samples.mockResolvedValue({ date: null, play: 'Duvernay', samples: [] });
+    await user.click(await box('Rock').findByRole('button', { name: 'Try again' }));
+    expect(await box('Rock').findByText(/^Too few samples/)).toBeVisible();
   });
 
   it('is saved to My list in this browser, and taken off again', async () => {

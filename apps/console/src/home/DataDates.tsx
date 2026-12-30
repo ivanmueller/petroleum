@@ -8,6 +8,10 @@ export interface ParcelDates {
   production: string | null;
   /** The list its sites are from, which may be newer than the home page's; null while none is read. */
   sites: { fileDate: string | null } | null;
+  /** What Rights and geology reads (F-552-2): each its own date, null while it is not read. */
+  zones: string | null;
+  held: string | null;
+  rock: string | null;
 }
 
 export interface Dates {
@@ -44,6 +48,12 @@ export function DataDates({ lastSale, loadedAt, activity, sites, parcel }: Dates
             <dd>{parcel.wells.length === 0 ? '–' : parcel.wells.join(', ')}</dd>
             <dt>Production</dt>
             <dd>{parcel.production === null ? '–' : `To ${parcel.production}`}</dd>
+            <dt>Zones, depths</dt>
+            <dd>{parcel.zones === null ? '–' : fullDay(parcel.zones)}</dd>
+            <dt>Rights held</dt>
+            <dd>{parcel.held === null ? '–' : `Loaded ${fullDay(parcel.held)}`}</dd>
+            <dt>Rock samples</dt>
+            <dd>{parcel.rock === null ? '–' : fullDay(parcel.rock)}</dd>
           </>
         )}
       </dl>

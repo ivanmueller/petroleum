@@ -1459,6 +1459,131 @@
   width: 120px;
 }
 
+/* Rights and geology (F-552-2): rows of 40 beside a column of rock, whose colour is the offer (Novi). */
+.parcel-zones table,
+.parcel-held table,
+.parcel-rock table {
+  table-layout: fixed;
+}
+.parcel-zones tbody tr > * {
+  height: 31px;
+  box-sizing: content-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.parcel-zones [data-column='rock'] {
+  width: 24px;
+}
+.parcel-zones tbody .zone-rock {
+  border: 1px solid var(--line-strong);
+  border-top: 0;
+  background: var(--tint);
+}
+.parcel-zones tbody .zone-rock[data-offered='all'] {
+  border-color: var(--action);
+  background: var(--action);
+}
+.parcel-zones tbody .zone-rock[data-offered='part'] {
+  background: linear-gradient(135deg, var(--action) 50%, var(--tint) 50%);
+}
+.parcel-zones tbody .zone-rock[data-offered='unknown'] {
+  background: var(--panel);
+}
+.parcel-zones [data-column='offered'] {
+  width: 72px;
+}
+.parcel-zones [data-column='depth'],
+.parcel-rock [data-column='here'] {
+  width: 96px;
+}
+.parcel-zones [data-column='thick'] {
+  width: 80px;
+}
+.parcel-zones [data-column='zone'] {
+  width: 152px;
+}
+.parcel-zones [data-column='wells'] {
+  width: 48px;
+}
+/* Never cut off: a part of the land said to be held must not read as all of it. */
+.parcel-zones .zone-held {
+  white-space: normal;
+}
+.parcel-zones .parcel-known {
+  color: var(--text);
+}
+.tag-offered {
+  background: var(--change-licence-tint);
+  color: var(--change-licence-text);
+}
+.parcel-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin: 0;
+  padding-top: 8px;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 24px;
+}
+.parcel-sources > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.parcel-sources .source-mark {
+  margin-left: 0;
+}
+.parcel-held [data-column='depths'] {
+  width: 36%;
+}
+.parcel-held [data-column='share'] {
+  width: 88px;
+}
+.parcel-held [data-column='ends'] {
+  width: 112px;
+}
+.parcel-rock [data-column='spread'] {
+  width: 128px;
+}
+.parcel-rock [data-column='against'] {
+  width: 38%;
+}
+/* Where one figure stands among many: a line from the least to the most, its middle half, and a dot. */
+.range {
+  position: relative;
+  display: block;
+  height: 16px;
+}
+.range::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  height: 2px;
+  background: var(--line);
+}
+.range > i {
+  position: absolute;
+  top: 5px;
+  height: 6px;
+  border-radius: 4px;
+  background: var(--mark-quiet);
+}
+.range > b {
+  position: absolute;
+  top: 3px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--action);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
 /* A source (F-552): its mark, an icon and an underlined name (Macro, a link in a document); and what
    it opens at the right, which stays in view and scrolls by itself when it is long. */
 .source-mark {
@@ -1761,10 +1886,16 @@
   .home .data-table table {
     table-layout: auto;
   }
-  .parcel-table {
+  .parcel-table,
+  .parcel-zones,
+  .parcel-held,
+  .parcel-rock {
     overflow-x: auto;
   }
-  .parcel-table table {
+  .parcel-table table,
+  .parcel-zones table,
+  .parcel-held table,
+  .parcel-rock table {
     min-width: 600px;
   }
   .data-table thead th[data-column] {

@@ -4,16 +4,18 @@
 // to be on a page of the notice: the loader does not keep the page.
 
 import type { SaleParcel } from '../api/landSales';
-import { count, fullDay, hectares } from '../home/model';
+import { albertaDay, count, fullDay, hectares } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
 import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
 import { GATHERS, latestRate, MIDDLE_OF, PRODUCTS, shortUwi, TYPE_NAMES } from './around';
 import type { NearWell, soldNear, WellType } from './around';
 import { monthName } from './months';
+import { SAMPLES_KM, type Holding, type RockMeasure, type Rights, type Spread } from './ground';
 import type { SitesState, WellsState } from './useAround';
 import { WELLS_ASKED } from './useAround';
 
-export type SourceId = 'notice' | 'restrictions' | 'rate' | 'price' | 'site';
+export type SourceId =
+  'notice' | 'restrictions' | 'rate' | 'price' | 'site' | 'offered' | 'depth' | 'held' | 'rock';
 
 export type Source =
   | {
@@ -118,11 +120,13 @@ export function rateSource(state: WellsState): Source | null {
   const { type, month, list } = middle;
   const kind = TYPE_NAMES[type].toLowerCase();
   const asked = Math.min(state.wells.length, WELLS_ASKED);
+  const missing = missingOf(state);
   return {
     kind: 'worked',
     title: `${TYPE_NAMES[type]} from nearby wells`,
     steps: [
       { name: `Producing wells within ${String(NEAR_KM)} km`, value: String(state.wells.length) },
+      ...(missing === null ? [] : [{ name: 'Not complete', how: missing, value: '–' }]),
       ...(asked < state.wells.length
         ? [{ name: 'Whose production was read', how: 'The closest', value: String(asked) }]
         : []),
@@ -231,6 +235,15 @@ export function siteSource(state: SitesState): Source | null {
   };
 }
 
+/** What of the wells or their production is missing, said wherever they are counted; null for none. */
+function missingOf({ answer, failed }: ReadyWells): string | null {
+  const missing = [
+    ...(answer.truncated ? ['not every well could be listed'] : []),
+    ...(failed > 0 ? [`the production of ${count(failed, 'well')} could not be loaded`] : []),
+  ];
+  return missing.length === 0 ? null : missing.join('; ');
+}
+
 /** "5 producing within 10 km, middle oil well 20.0 m³/d". */
 export function wellsLine(state: ReadyWells): string {
   const n = state.wells.length;
@@ -239,9 +252,178 @@ export function wellsLine(state: ReadyWells): string {
       ? 'No wells have been loaded yet'
       : `No producing well is loaded within ${String(NEAR_KM)} km`;
   const middle = middleRate(state);
+  const missing = missingOf(state);
   return `${count(n, 'producing well')} within ${String(NEAR_KM)} km${
     middle
       ? `, middle ${TYPE_NAMES[middle.type].toLowerCase()} well ${rateText(middle.middle, middle.type)}`
       : ''
-  }`;
+  }${missing === null ? '' : ` (${missing})`}`;
+}
+
+export const metres = (n: number) => `${Math.round(n).toLocaleString('en-CA')} m`;
+/** "1,410 to 1,432 m", or one figure where the two are the same. */
+export const spreadText = ({ low, high }: Spread) =>
+  Math.round(low) === Math.round(high)
+    ? metres(low)
+    : `${Math.round(low).toLocaleString('en-CA')} to ${metres(high)}`;
+
+export const REACH = { all: 'Yes', part: 'In part', none: 'No' } as const;
+
+/** Our reading of the notice's words against the Survey's zones. */
+export function offeredSource(parcel: SaleParcel, { rows, unread }: Rights): Source {
+  const words = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
+  const zones = (reach: 'all' | 'part') => rows.filter((r) => r.offered === reach).length;
+  return {
+    kind: 'worked',
+    title: 'Which zones the notice offers',
+    steps: [
+      ...words.map((text, i) => ({
+        name:
+          words.length > 1
+            ? `Tract ${String(i + 1)}, as the notice writes it`
+            : 'As the notice writes it',
+        how: text,
+        value: '',
+      })),
+      { name: 'Zones under the parcel', value: String(rows.length) },
+      ...(unread.length > 0
+        ? [{ name: 'Not settled', how: unread.join('; '), value: 'No zone read' }]
+        : [
+            { name: 'Offered whole', value: String(zones('all')) },
+            { name: 'Offered in part', value: String(zones('part')) },
+          ]),
+    ],
+    rows:
+      unread.length > 0
+        ? null
+        : {
+            of: rows.length,
+            head: ['Zone', 'Offered'],
+            list: rows.map((r) => [
+              r.name,
+              r.offered === null ? '– not settled' : REACH[r.offered],
+            ]),
+          },
+    how: 'Our reading, not the publisher’s: each formation the notice names is set against the survey’s zones. In part: the limit falls inside the zone, only oil or only gas is offered, some is excepted, or only some tracts have it.',
+  };
+}
+
+export function depthSource({ column }: Rights, date: string | null): Source {
+  return {
+    kind: 'worked',
+    title: 'Depth and thickness',
+    steps: [
+      {
+        name: 'Points of the model on the parcel',
+        ...(column.onParcel ? {} : { how: 'The nearest one beside it was read' }),
+        value: column.onParcel ? String(column.points) : '0',
+      },
+      {
+        name: 'Depth to a zone’s top',
+        how: 'The model’s ground less the zone’s top, at each point',
+        value: 'Middle point',
+      },
+      { name: 'Thickness', how: 'Its top less its base', value: 'Middle point' },
+    ],
+    rows: {
+      of: column.zones.length,
+      head: ['Zone', 'Depth to top', 'Thickness'],
+      list: column.zones.map((z) => [z.name, spreadText(z.depth), spreadText(z.thickness)]),
+    },
+    how: `The survey’s model of the province, drawn between wells and read about every kilometre: not measured on this land. The rows give the least and the most of the points. ${
+      date === null ? 'It came undated.' : `Its date is ${fullDay(date)}.`
+    }`,
+  };
+}
+
+export const shareText = (share: number) =>
+  share >= 0.98
+    ? 'All'
+    : share < 0.05
+      ? 'Under 5%'
+      : `About ${String(Math.round(share * 20) * 5)}%`;
+/** An agreement's rights in a few words, without the province's own codes ("(D3)"). */
+export const agreementRights = (zone: string | null) =>
+  zone === null ? '– not given' : zoneText(zone.replace(/\s*\([A-Z]+\s?\d+\)/g, ''));
+export const endsText = (ends: string | null) => (ends === null ? '– no one date' : fullDay(ends));
+
+export function heldSource(holdings: readonly Holding[], loadedAt: string | null): Source {
+  return {
+    kind: 'worked',
+    title: 'Rights held now',
+    steps: [
+      { name: 'Agreements over the parcel', value: String(holdings.length) },
+      {
+        name: 'Companies',
+        value: String(new Set(holdings.map((h) => h.company)).size),
+      },
+    ],
+    rows:
+      holdings.length === 0
+        ? null
+        : {
+            of: holdings.length,
+            head: ['Agreement', 'Rights', 'Company', 'Of parcel'],
+            list: holdings.map((h) => [
+              h.agreement.number,
+              agreementRights(h.agreement.zone),
+              h.company,
+              shareText(h.share),
+            ]),
+          },
+    how: `The Crown’s petroleum and natural gas agreements in force whose land lies over the parcel, their rights read against the survey’s zones as the notice’s are. One that only touches its edge is left out. Land whose rights are not the Crown’s is not in it.${
+      loadedAt === null ? '' : ` Loaded ${fullDay(albertaDay(loadedAt))}.`
+    }`,
+  };
+}
+
+const figure = (n: number) =>
+  n.toLocaleString('en-CA', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const rockText = (n: number, unit: string) =>
+  `${figure(n)}${unit.startsWith('%') ? '' : ' '}${unit}`;
+export const rockRange = (low: number, high: number) => `${figure(low)} to ${figure(high)}`;
+
+export function rockSource(measures: readonly RockMeasure[], date: string | null): Source | null {
+  if (measures.length === 0) return null;
+  return {
+    kind: 'worked',
+    title: 'Rock samples nearby',
+    steps: measures.map((m) => ({
+      name: `${m.name}, middle sample`,
+      how: `${count(m.samples, 'sample')} from ${count(m.from, 'place')} within ${String(SAMPLES_KM)} km`,
+      value: rockText(m.here.middle, m.unit),
+    })),
+    rows: {
+      of: measures.length,
+      head: ['Measure', 'Nearby', 'Middle half of all'],
+      list: measures.map((m) => [
+        m.name,
+        `${rockRange(m.here.low, m.here.high)}${m.unit}`,
+        `${rockRange(m.all.quarter, m.all.threeQuarters)}${m.unit}`,
+      ]),
+    },
+    how: `Measured on cores and cuttings in a laboratory, none on this land. A sample whose maturity reading is not reliable is left out of it. ${
+      date === null ? 'The list came undated.' : `The list’s date is ${fullDay(date)}.`
+    }`,
+  };
+}
+
+/** "14 of 33 zones offered, the highest at 1,234 m": the Overview's line; null when not settled. */
+export function zonesLine({ rows, unread }: Rights): string {
+  if (unread.length > 0) return '– the notice’s words are not settled against the zones here';
+  const offered = rows.filter((r) => r.offered !== 'none' && r.offered !== null);
+  const [first] = offered;
+  return first
+    ? `${String(offered.length)} of ${String(rows.length)} zones offered, from the ${first.name} at ${metres(first.depth.middle)} down`
+    : 'No zone here is offered';
+}
+
+export function heldLine(holdings: readonly Holding[] | null): string {
+  if (holdings === null) return '– the land held is not loaded whole here';
+  const names = [...new Set(holdings.map((h) => h.company))];
+  const [first] = names;
+  if (first === undefined) return 'No agreement in force lies over it';
+  return `${count(holdings.length, 'agreement')} over it, ${
+    names.length === 1 ? `all ${first}` : `of ${String(names.length)} companies`
+  }`.replace(/^1 agreement over it, all /, '1 agreement over it, ');
 }

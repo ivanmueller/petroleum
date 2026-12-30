@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+
+import { madeUpHeld, madeUpLayers, madeUpSamples, madeUpWell, madeUpWells } from '../test/around';
+import { JAN_13, madeUpParcel } from '../test/landSales';
+import { wellsNear } from './around';
+import { columnOf, holdingsOf, rightsOver, rockOf, shareOver, tellingRows } from './ground';
+import { endsText, heldLine, shareText, wellsLine, zonesLine } from './sources';
+
+const PNG = 'PETROLEUM AND NATURAL GAS';
+const parcel = (zone: string | null, extra = {}) =>
+  madeUpParcel(5, JAN_13, null, null, { zone, ...extra });
+const DEEP = parcel(`${PNG} BELOW THE BASE OF THE CARDIUM FM(D3) TO BASEMENT`);
+const corner = DEEP.shape[0]?.[0]?.[0] ?? [0, 0];
+const layers = madeUpLayers(corner);
+const column = columnOf(DEEP, layers);
+if (!column) throw new Error('no column');
+const over = (p = DEEP, held = madeUpHeld(corner), wells = madeUpWells()) =>
+  rightsOver(p, column, held, {
+    answer: wells,
+    wells: wellsNear([corner[0] + 0.05, corner[1] + 0.03], wells),
+  });
+const named = (rows: ReturnType<typeof over>['rows'], zone: number) =>
+  rows.find((r) => r.zone === zone);
+
+describe('columnOf', () => {
+  it('has each zone’s depth below the model’s ground and its thickness, from the top down', () => {
+    expect(column.onParcel).toBe(true);
+    expect(column.points).toBeGreaterThan(20);
+    expect(column.zones.map((z) => z.zone)).toEqual([6, 16, 28, 39, 45, 53, 64, 68, 69, 90]);
+    expect(column.zones.find((z) => z.zone === 68)).toMatchObject({
+      depth: { middle: 3000, low: 3000, high: 3000 },
+      thickness: { middle: 40 },
+    });
+  });
+
+  it('takes the nearest point where none lies on the parcel, and nothing from farther', () => {
+    const [x, y] = [layers.x0 * layers.lonStep, layers.y0 * layers.latStep];
+    const small = (at: number) =>
+      parcel(null, {
+        shape: [
+          [
+            [
+              [x + at, y + 0.001],
+              [x + at + 0.002, y + 0.001],
+              [x + at + 0.002, y + 0.003],
+              [x + at, y + 0.003],
+              [x + at, y + 0.001],
+            ],
+          ],
+        ],
+      });
+    expect(columnOf(small(0.003), layers)).toMatchObject({ points: 1, onParcel: false });
+    expect(columnOf(small(-0.1), layers)).toBeNull();
+  });
+
+  it('is null where the model is not loaded, or the parcel has no shape', () => {
+    expect(columnOf(DEEP, { ...layers, cells: 0, zones: [] })).toBeNull();
+    expect(columnOf(parcel(null, { shape: [] }), layers)).toBeNull();
+  });
+});
+
+describe('rightsOver', () => {
+  it('says what is offered, and who holds each zone: a neighbour that only touches is left out', () => {
+    const { rows, holdings } = over();
+    expect(named(rows, 28)).toMatchObject({
+      offered: 'none',
+      holders: [{ name: 'Placeholder Petroleum', whole: true }],
+    });
+    expect(named(rows, 68)).toMatchObject({ offered: 'all', holders: [] });
+    // Half of the parcel only.
+    expect(named(rows, 69)?.holders).toEqual([{ name: 'Northfield Demo', whole: false }]);
+    expect(holdings?.map((h) => [h.company, shareText(h.share)])).toEqual([
+      ['Placeholder Petroleum', 'All'],
+      ['Northfield Demo', 'About 50%'],
+    ]);
+    expect(zonesLine(over())).toBe(
+      '6 of 10 zones offered, from the Bow Island / Viking at 1,700 m down',
+    );
+    expect(heldLine(holdings)).toBe('2 agreements over it, of 2 companies');
+  });
+
+  it('never says nobody when an agreement’s rights, or the land itself, are not settled', () => {
+    const held = madeUpHeld(corner);
+    const odd = held.agreements.map((a, i) => (i === 1 ? { ...a, zone: 'WORDS NOT KNOWN' } : a));
+    const { rows } = over(DEEP, { ...held, agreements: odd });
+    expect(named(rows, 68)?.holders).toBeNull();
+    expect(named(rows, 28)?.holders).toEqual([{ name: 'Placeholder Petroleum', whole: true }]);
+    for (const wrong of [
+      { truncated: true },
+      { area: null },
+      { area: { west: -100, south: 48, east: -90, north: 61 } },
+    ])
+      expect(holdingsOf(DEEP, { ...held, ...wrong }, new Set([68]))).toBeNull();
+    expect(heldLine(null)).toMatch(/^– /);
+    expect(rightsOver(DEEP, column, null, null).rows.every((r) => r.holders === null)).toBe(true);
+  });
+
+  it('what it cannot read of the notice leaves every zone not settled', () => {
+    const { rows, unread } = over(parcel(`${PNG} BELOW THE BASE OF THE SAMPLE FM TO BASEMENT`));
+    expect(unread).toEqual(['SAMPLE FM']);
+    expect(rows.every((r) => r.offered === null)).toBe(true);
+    expect(zonesLine(over(parcel(null)))).toMatch(/^– /);
+  });
+
+  it('counts wells by zone, and says none only of a play loaded whole', () => {
+    const wells = (extra = {}) =>
+      madeUpWells({
+        plays: new Map([['duvernay', 'Duvernay']]),
+        dates: new Map([['duvernay', '2026-11-04']]),
+        wells: [madeUpWell(1, { poolName: 'CARDIUM A' }), madeUpWell(2, { poolName: 'CARDIUM A' })],
+        ...extra,
+      });
+    const { rows } = over(DEEP, undefined, wells());
+    expect([28, 68, 69].map((z) => named(rows, z)?.wells)).toEqual([2, 0, null]);
+    const cut = over(DEEP, undefined, wells({ truncated: true })).rows;
+    expect([28, 68].map((z) => named(cut, z)?.wells)).toEqual([2, null]);
+    const odd = over(DEEP, undefined, wells({ wells: [madeUpWell(1, { poolName: 'ODD' })] })).rows;
+    expect(named(odd, 68)?.wells).toBeNull();
+  });
+
+  it('says so when wells, or their production, could not be read', () => {
+    const [answer, at] = [madeUpWells({ truncated: true }), [corner[0], corner[1]] as const];
+    const wells = wellsNear([...at], answer);
+    const state = { phase: 'ready', answer, wells, production: new Map(), failed: 2 } as const;
+    expect(wellsLine(state)).toMatch(
+      /\(not every well could be listed; the production of 2 wells could not be loaded\)$/,
+    );
+    expect(wellsLine({ ...state, answer: madeUpWells(), failed: 0 })).not.toContain('(');
+  });
+
+  it('the short list leaves out only rows that say nothing new', () => {
+    expect(tellingRows(over().rows).map((r) => r.zone)).toEqual([6, 28, 39, 45, 68, 69]);
+  });
+});
+
+it('shareOver: a hole in an agreement is not held', () => {
+  const [x, y] = corner;
+  const ring = (a: number, b: number): [number, number][] => [
+    [x + a, y - 1],
+    [x + b, y - 1],
+    [x + b, y + 1],
+    [x + a, y + 1],
+    [x + a, y - 1],
+  ];
+  expect(shareOver(DEEP, [[ring(-1, 1)]])).toBe(1);
+  expect(shareOver(DEEP, [[ring(-1, 1), ring(-0.5, 0.05)]])).toBeCloseTo(0.5);
+  expect(shareOver(DEEP, [])).toBe(0);
+  expect([shareText(1), shareText(0.03), endsText(null)]).toEqual([
+    'All',
+    'Under 5%',
+    '– no one date',
+  ]);
+});
+
+describe('rockOf', () => {
+  it('sets the samples nearby against all of them, those without a reading left out', () => {
+    const [carbon, maturity] = rockOf(DEEP, madeUpSamples(corner));
+    expect(carbon).toMatchObject({
+      here: { middle: 2.75, low: 1, high: 4.5 },
+      samples: 8,
+      from: 4,
+      all: { low: 1, high: 4.5, samples: 16 },
+    });
+    expect(maturity?.samples).toBe(7);
+  });
+
+  it('says nothing of fewer than three', () => {
+    const { samples, ...rest } = madeUpSamples(corner);
+    expect(rockOf(DEEP, { ...rest, samples: samples.slice(0, 2) })).toEqual([]);
+    expect(rockOf(DEEP, { ...rest, samples: samples.slice(8) })).toEqual([]);
+  });
+});

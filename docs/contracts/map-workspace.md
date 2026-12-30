@@ -96,6 +96,14 @@ The active batteries of the AER's facility list (ST102) as points alone (F-542),
 
 The same active batteries in one box, each with its name (F-550-3). The box is read as the wells' is; membership is checked first. Answer: `{load, sites}`, `load` as in `GET /facilities/producing` (null when no list is loaded, and `sites` is then empty), each site `{id, name, operator, gathers, at}`: `name` and `operator` as the AER writes them, null where it gives none; `gathers` is `oil`, `bitumen` or `gas`; `at` is `[longitude, latitude]`. A box outside `load.area` has no answer to give: the screen says so, and never "none".
 
+### What a parcel's Rights and geology reads (F-552-2)
+
+Each box is read as the wells' is; membership is checked first. The console reads only what is named here, and refuses an answer out of shape whole.
+
+- **`GET /formation-layers?west=&south=&east=&north=`**: the ground's zones in the Survey's model. `source.sourceDate` (the model's date or null); `grid`: `lonStep`, `latStep`, `x0`, `y0`, `columns`, `rows`, a point at `((x0 + column) × lonStep, (y0 + row) × latStep)`; `cells`, how many of them are loaded (0: the model is not loaded there, which is "not known"); `zones`: each `{zone, tops, bases}`, metres above sea level, the south row first, null where the zone is not there. At most 64 cells a side.
+- **`GET /land?west=&south=&east=&north=&layers=agreements`**: the Crown's agreements whose box touches the box. `source.loads`: for `png_agreements` its `loadedAt` and `area` (outside it nothing is known); `agreements`: `truncated` and `items`, each `id`, `rights`, `agreementNumber`, `status`, `holder`, `zone` (the rights as published), `expiryText` (`YYYY/MM/DD`, `INDEFINITE` or `MULTIPLE`) and `shape` (MultiPolygon coordinates). Whether one lies over a parcel is worked out by the console. Only `rights` `png` with `status` `ACTIVE` are rights held.
+- **`GET /geology/samples?play=duvernay`**: the play's rock samples. `source.sourceDate`, `play.name`, `samples`: each `sampleId`, `uwi` (null for an outcrop), `longitude`, `latitude`, `tocPct` (a decimal in text, or null), `ro` and `window` (null `window`: the reading is not reliable, and `ro` is not used). A sample may be listed more than once, a run each.
+
 ### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`
 
 The township grid's squares at one level, and the legal subdivision under a point; nothing stored, asked of the province by the Worker.
