@@ -193,6 +193,32 @@ export function middleOfLines(lines: readonly Line[]): number[] {
   }
 }
 
+/**
+ * What is read first of the middle rate: its highest month (a first month is often only part of one),
+ * the twelfth, and the last that enough wells are known in.
+ */
+export function figuresOf(middle: readonly number[]): { name: string; rate: number }[] {
+  const peak = middle.indexOf(Math.max(...middle)) + 1;
+  return [...new Set([peak, 12, middle.length])]
+    .sort((a, b) => a - b)
+    .flatMap((n) => {
+      const rate = middle[n - 1];
+      const month = `month ${String(n)}`;
+      return rate === undefined
+        ? []
+        : [{ name: n === peak ? `Peak, ${month}` : month.replace('m', 'M'), rate }];
+    });
+}
+
+/** The first round line at or over the highest rate, in a step that makes four lines of it at most. */
+export function scaleOf(highest: number) {
+  const rough = highest / 4;
+  const size = 10 ** Math.floor(Math.log10(rough));
+  const step = ([1, 2, 2.5, 5, 10].find((n) => n * size >= rough) ?? 10) * size;
+  const steps = Math.ceil(highest / step);
+  return { step, steps, top: step * steps };
+}
+
 /** The parcels sold within NEAR_KM of this one, the newest sale first and then the closest. */
 export function soldNear(parcel: SaleParcel, past: readonly SaleParcel[]) {
   const at = middleOf(parcel);

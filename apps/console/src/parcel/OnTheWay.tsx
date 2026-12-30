@@ -1,7 +1,8 @@
 // Follows: docs/design/references/linear/projects-list-with-lead-date-and-status.jpg
+// Follows: docs/design/references/linear/project-overview-with-progress-chart.jpg
 //
 // The wells licensed or being drilled beside a parcel (F-552-3), after Linear's list of projects: one
-// line each, who leads it, how far along it is in a column of its own, and its newest date.
+// line each, who leads it, how far along it is as one tag whose ring fills, and its newest date.
 
 import { useState, type ReactNode } from 'react';
 
@@ -71,13 +72,15 @@ export function OnTheWay({
                     <th scope="col" data-column="licence">
                       Licence
                     </th>
-                    <th scope="col">Company</th>
+                    <th scope="col" data-column="company">
+                      Company
+                    </th>
                     <th scope="col">Zone</th>
                     <th scope="col" data-column="stage">
-                      How far along
+                      Stage
                     </th>
                     <th scope="col" className="number" data-column="news">
-                      Last news
+                      Updated
                     </th>
                     <th scope="col" className="number" data-column="away">
                       Away
@@ -90,23 +93,16 @@ export function OnTheWay({
                       <td title={w.company ?? undefined}>{w.company ?? '– not given'}</td>
                       <td title={w.zone ?? undefined}>{w.zone ?? '– not given'}</td>
                       <td>
-                        <span className="way-stage">
-                          <span aria-hidden="true">
-                            {STAGES.map((name, i) => (
-                              <i
-                                key={name}
-                                data-step={i === w.stage ? 'now' : i < w.stage ? 'done' : undefined}
-                              />
-                            ))}
-                          </span>
-                          <span className={`tag way-${String(w.stage)}`}>{STAGES[w.stage]}</span>
+                        <span className={`tag way-stage way-${String(w.stage)}`}>
+                          <i aria-hidden="true" />
+                          {STAGES[w.stage]}
                         </span>
                       </td>
                       <td
                         className="number"
                         title={w.news ? `${w.news.what}, ${fullDay(w.news.day)}` : undefined}
                       >
-                        {w.news ? shortDay(w.news.day) : '– not dated'}
+                        {w.news ? fullDay(w.news.day) : '– not dated'}
                       </td>
                       <td className="number" data-column="away">
                         {w.km.toFixed(1)} km
@@ -118,11 +114,11 @@ export function OnTheWay({
             </div>
           )}
           <p className="parcel-sources">
-            {source}
-            <span>
-              The lists are preliminary.
-              {gaps.length > 0 && ` No drilling list is held from ${gaps.join(' and from ')}.`}
-            </span>
+            The lists are preliminary.
+            {gaps.length > 0 && ` No drilling list is held from ${gaps.join(' and from ')}.`}
+          </p>
+          <p className="parcel-sources">
+            <span>{source}</span>
           </p>
         </>
       )}

@@ -1265,13 +1265,16 @@
 .parcel :is(.number, input) {
   font-variant-numeric: tabular-nums;
 }
-.parcel :is(h1.home-title, .glance-figure > b) {
+.parcel :is(h1.home-title, .glance-figure > b, .parcel-figures dd) {
   font-variation-settings: 'opsz' 28;
 }
 .parcel .home-head h2 {
   font-variation-settings: 'opsz' 24;
 }
-.parcel :is(h1.home-title, .home-head h2, .glance-answer, .glance-figure:first-child > b) {
+.parcel :is(h1.home-title, .home-head h2, .glance-answer, .glance-figure:first-child > b),
+.parcel-figures > :first-child dd,
+.parcel :is(.parcel-wells, .parcel-way) tbody th button,
+.parcel-wells .parcel-rate > .home-strong {
   color: var(--text-strong);
 }
 /* What is read first (F-556; Stripe, a customer's record): the parcel, a part's name, the one figure a
@@ -1299,7 +1302,8 @@
   font-weight: 400;
 }
 .parcel .data-table tbody :is(th, th button),
-.parcel :is(.tag, .glance-answer) {
+.parcel :is(.tag, .glance-answer),
+.parcel .parcel-wells .parcel-rate > .home-strong {
   font-weight: 500;
 }
 .parcel .data-table tbody :is(b, .home-strong) {
@@ -1548,11 +1552,14 @@
 }
 .parcel-key i {
   width: 12px;
-  height: 4px;
+  height: 2px;
   border-radius: 2px;
 }
+.parcel-chart-key {
+  padding-top: 4px;
+}
 .parcel-key-middle {
-  background: var(--text);
+  background: var(--text-strong);
 }
 .parcel-key-each {
   background: var(--mark-quiet);
@@ -1729,26 +1736,37 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The Overview's figures again (F-557-3; Stripe, the home page): the first is the one to read. */
 .parcel-figures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 48px;
-  padding: 8px 0;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  border-block: 1px solid var(--line);
+}
+.parcel-figures > div {
+  padding: 12px 16px 12px 8px;
+}
+.parcel-figures > div + div {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
 }
 .parcel-figures dt {
   color: var(--text-quiet);
   font-size: 12px;
   line-height: 18px;
 }
-.parcel-figures dd {
-  font-weight: 600;
+.parcel-figures dd > span {
+  color: var(--text-quiet);
+  font-size: 12px;
+  font-weight: 400;
+  font-variation-settings: normal;
 }
 
-/* The chart: its drawing fills the box; the figures stand outside it. */
+/* The chart: its drawing fills the box, and its scale stands at the right (F-557-3; TradingView). */
 .parcel-chart {
   position: relative;
-  height: 280px;
-  margin: 12px 0 24px 48px;
+  height: 224px;
+  margin: 24px 48px 24px 0;
   cursor: crosshair;
   touch-action: pan-y;
 }
@@ -1771,11 +1789,12 @@
 }
 .parcel-chart-each {
   stroke: var(--mark-quiet);
+  stroke-width: 1;
   opacity: 0.7;
 }
 .parcel-chart .parcel-chart-middle {
-  stroke: var(--text);
-  stroke-width: 2.5;
+  stroke: var(--text-strong);
+  stroke-width: 2;
 }
 .parcel-chart .parcel-chart-own {
   stroke: var(--selected);
@@ -1790,8 +1809,8 @@
   white-space: nowrap;
 }
 .parcel-chart-rate {
-  right: 100%;
-  padding-right: 8px;
+  left: 100%;
+  padding-left: 8px;
   transform: translateY(-50%);
 }
 .parcel-chart-month {
@@ -1802,7 +1821,9 @@
 .parcel-chart-month-first {
   transform: none;
 }
+/* As high as the figures, the drawing and its key: nothing below moves when they come. */
 .parcel-chart-waiting {
+  height: 320px;
   cursor: default;
 }
 .parcel-chart-line {
@@ -1873,15 +1894,28 @@
 .parcel-table thead [data-column='away'] {
   width: 72px;
 }
-/* Wells on the way (F-552-3; Linear, the projects list): how far along as steps beside its word. */
+/* Wells (F-557-3; Stripe, a customer's payments): rows of 36. */
+.parcel :is(.parcel-wells, .parcel-way) tbody tr > * {
+  height: 27px;
+  box-sizing: content-box;
+  vertical-align: middle;
+}
+/* Wells on the way (F-552-3; Linear, the projects list): how far along as one tag, its ring filled so far (F-557-3). */
 .parcel-table thead [data-column='licence'] {
   width: 80px;
 }
+.parcel-way thead [data-column='company'] {
+  width: 118px;
+}
 .parcel-table thead [data-column='stage'] {
-  width: 188px;
+  width: 130px;
 }
 .parcel-table thead [data-column='news'] {
-  width: 80px;
+  width: 102px;
+}
+/* Its tag fills the column: a cell cut short would dot it. */
+.parcel-way td:has(.way-stage) {
+  text-overflow: clip;
 }
 /* Land (F-552-4; Stripe, invoices): a date with the time left on its tint beside it. */
 .parcel-table thead [data-column='holder'] {
@@ -2025,38 +2059,31 @@
 .parcel-table .parcel-none {
   cursor: default;
 }
-.way-stage,
-.way-stage > span {
-  display: flex;
+.way-stage {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-}
-.way-stage > span {
   gap: 4px;
 }
-.way-stage i {
-  width: 12px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--line-strong);
-}
-.way-stage [data-step='done'] {
-  background: var(--text-quiet);
-}
-.way-stage [data-step='now'] {
-  background: var(--text-quiet);
+.way-stage > i {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: conic-gradient(currentcolor var(--done), transparent 0);
+  box-shadow: inset 0 0 0 1px currentcolor;
 }
 /* A well's stage and product in the colours of What changed and of its map (F-556). */
 .way-0 {
+  --done: 25%;
   background: var(--change-licence-tint);
   color: var(--change-licence-text);
 }
 .way-1 {
+  --done: 50%;
   background: var(--change-rig-tint);
   color: var(--change-rig-text);
 }
-.way-2,
-.way-3 {
+.way-2 {
+  --done: 75%;
   background: var(--waiting-tint);
   color: var(--waiting-text);
 }
@@ -2091,12 +2118,14 @@
 .glance > li:hover {
   background: var(--hover);
 }
-.glance-figure > b {
+.glance-figure > b,
+.parcel-figures dd {
   font-size: 20px;
   line-height: 28px;
   font-weight: 600;
 }
-.glance-figure + .glance-figure > b {
+.glance-figure + .glance-figure > b,
+.parcel-figures > div + div dd {
   color: var(--text-quiet);
   font-weight: 500;
 }
@@ -2273,6 +2302,9 @@
 }
 .parcel-sources .source-mark {
   margin-left: 0;
+}
+.parcel-sources + .parcel-sources {
+  padding-top: 0;
 }
 .parcel-sources > span:first-child > .source-mark {
   margin-left: -8px;
@@ -2506,8 +2538,8 @@
     .parcel-way thead [data-column='licence'] {
       width: 72px;
     }
-    .parcel-way thead [data-column='stage'] {
-      width: 184px;
+    .parcel-way thead [data-column='company'] {
+      width: 118px;
     }
     .parcel-around thead [data-column='holder'] {
       width: 132px;
@@ -2588,6 +2620,20 @@
   }
   .data-table table {
     min-width: 860px;
+  }
+  /* Wells fits (F-557-3): the spud is left to a wider screen. */
+  .parcel :is(.parcel-wells, .parcel-way) table {
+    min-width: 0;
+  }
+  .parcel-wells [data-column='spud'],
+  .parcel-way [data-column='away'] {
+    display: none;
+  }
+  .parcel-wells thead [data-column='company'] {
+    width: 122px;
+  }
+  .parcel-table.parcel-wells thead [data-column='away'] {
+    width: 64px;
   }
   /* Rights and geology fits: nothing of it is off the side (F-557-2). */
   .parcel-zones table {

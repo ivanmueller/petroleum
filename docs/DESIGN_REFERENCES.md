@@ -91,6 +91,8 @@ The look of a screen is its anchor picture's (the owner, 2026-12-04, F-419-3). T
 
 **Its Rights and geology** (the owner, 2026-12-30, F-557-2; the board `docs/design/console/parcel-rights-1798667527-f40b.dc.html`; Stripe's customer record, Novi's legend table). A row that is what the person came for is near-black with a green edge; a row that is not is grey throughout. Rows of a table are of one height, 36 there, and a unit is said once, in the heading. A small chart has its reading in words beside it. The proof, the notice's own words, comes last and is plain: no highlighter outside the panel that shows the source.
 
+**Its Wells** (the owner, 2026-12-30, F-557-3; the board `docs/design/console/parcel-wells-1798670748-3c04.dc.html`; Novi's production chart, TradingView's scale, Stripe's figures). A chart that answers the page's question comes before the tables it is read from. Its two or three figures stand over it as the Overview's do, the first darkest, the units small and quiet; its scale stands at the right and ends at the first line over the highest value. A stage is one tag with a ring filled so far, never a second row of marks. A date says its year. A link to a source stands under its table.
+
 **What comes first on a screen** (F-541; Nielsen Norman Group on visual hierarchy, on the F-shaped reading of pages, and on dashboards):
 
 - At most three sizes of text (a parcel's page, above, has two more); rank is told by place, size and weight, in that order, before colour.

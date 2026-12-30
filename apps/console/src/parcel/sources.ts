@@ -369,7 +369,7 @@ export function waySource(
         ? null
         : {
             of: way.length,
-            head: ['Licence', 'How far along', 'Last news'],
+            head: ['Licence', 'Stage', 'Updated'],
             list: way
               .slice(0, ROWS)
               .map((w) => [
