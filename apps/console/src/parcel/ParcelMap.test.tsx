@@ -82,7 +82,7 @@ it('shows the parcel alone, then with the one thing picked, in a new style too',
   rerender(map(showSite(site, 4.7)));
   expect(drawn()).toEqual([1, 0, 1]);
   expect(host.features(SHOWN_DOTS)[0]).toMatchObject({ properties: { edge: AROUND_COLOURS.gas } });
-  expect(screen.getByRole('status')).toHaveTextContent('Mock Battery 2 Gas site, 4.7 km away');
+  expect(screen.getByRole('status')).toHaveTextContent('Mock Battery 2 Gas battery, 4.7 km away');
 
   // A parcel sold is its outline, in grey beside this one's blue.
   rerender(map(showSold(madeUpParcel(6, JAN_13, null, null), 6.4)));

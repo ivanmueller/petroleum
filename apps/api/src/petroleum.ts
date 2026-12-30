@@ -891,8 +891,8 @@ export function petroleumRoutes(
     });
   });
 
-  // /petroleum/facilities/producing/near?west=&south=&east=&north=: the same batteries in a box, with
-  // their names and operators (F-550-3), for a parcel's page. Membership first, as above.
+  // /petroleum/facilities/producing/near?west=&south=&east=&north=: the same batteries in a box, and
+  // its active gas plants (F-552-5), with their names and operators (F-550-3), for a parcel's page. Membership first, as above.
   routes.get('/facilities/producing/near', (c) => {
     c.header('Cache-Control', 'no-store');
     const box = parseSt37Box(c.req.query());

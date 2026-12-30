@@ -51,12 +51,12 @@ export interface AroundWells {
   wells: AroundWell[];
 }
 
-/** An active battery, where wells' production is gathered, as the regulator's list has it. */
+/** An active battery, where wells' production is gathered, or a gas plant, as the regulator's list has it. */
 export interface NearSite {
   id: string;
   name: string | null;
   operator: string | null;
-  gathers: 'oil' | 'bitumen' | 'gas';
+  gathers: 'oil' | 'bitumen' | 'gas' | 'plant';
   at: Point;
 }
 export interface NearSites {
@@ -65,6 +65,8 @@ export interface NearSites {
   /** The rectangle loaded: outside it nothing is known. */
   area: Box;
   sites: NearSite[];
+  /** The active gas plants, apart: gas goes to them, none is produced there. */
+  plants: NearSite[];
 }
 
 /** Null when it could not be read. */
@@ -184,7 +186,7 @@ export function parseProduction(body: unknown): ProductionAnswer | null {
 const GATHERED = ['oil', 'bitumen', 'gas'] as const;
 
 export function parseNearSites(body: unknown): NearSites | 'none' | null {
-  if (!isRecord(body) || !Array.isArray(body.sites)) return null;
+  if (!isRecord(body) || !Array.isArray(body.sites) || !Array.isArray(body.plants)) return null;
   const { load } = body;
   if (load === null) return 'none';
   if (!isRecord(load) || !isRecord(load.area) || !(load.fileDate === null || isDay(load.fileDate)))
@@ -198,7 +200,13 @@ export function parseNearSites(body: unknown): NearSites | 'none' | null {
     if (!isText(s.name) || !isText(s.operator) || !gathers) return null;
     sites.push({ id: s.id, name: s.name, operator: s.operator, gathers, at: s.at });
   }
-  return { fileDate: load.fileDate, area: { west, south, east, north } as Box, sites };
+  const plants: NearSite[] = [];
+  for (const p of body.plants as unknown[]) {
+    if (!isRecord(p) || typeof p.id !== 'string' || !isPoint(p.at)) return null;
+    if (!isText(p.name) || !isText(p.operator)) return null;
+    plants.push({ id: p.id, name: p.name, operator: p.operator, gathers: 'plant', at: p.at });
+  }
+  return { fileDate: load.fileDate, area: { west, south, east, north } as Box, sites, plants };
 }
 
 const boxQuery = ({ west, south, east, north }: Box) =>

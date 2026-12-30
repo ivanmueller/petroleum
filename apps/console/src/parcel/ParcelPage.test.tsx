@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AskAround } from '../api/around';
 import type { Me } from '../api/me';
+import type { NearPipes } from '../api/pipelines';
 import { Home } from '../home/Home';
 import { ME } from '../test/fakeAuth';
 import {
@@ -12,10 +13,12 @@ import {
   madeUpLists,
   madeUpMonths,
   madeUpNearSites,
+  madeUpPipes,
   madeUpWell,
   madeUpWells,
 } from '../test/around';
 import { answering, answeringActivity, answeringSites, madeUpParcel } from '../test/landSales';
+import { Conditions } from './Access';
 import { columnOf, rightsOver } from './ground';
 import { Offered } from './RightsGeology';
 
@@ -261,35 +264,102 @@ describe('a parcel’s own page (F-550)', () => {
   it('names the producing sites within 10 km, and never says none where none is known', async () => {
     await open('5', undefined, 'Access');
     await waitFor(() => {
-      expect(rows('Producing sites nearby').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual([
-        'Mock Battery 1Sample EnergyOilKM',
-        'Mock Battery 2– not givenGasKM',
-      ]);
+      expect(rows('Plants and batteries nearby').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual(
+        [
+          'Mock Battery 1Sample EnergyOil batteryKM',
+          'Mock Gas Plant– not givenGas plantKM',
+          'Mock Battery 2– not givenGas batteryKM',
+        ],
+      );
     });
-    expect(box('Producing sites nearby').queryByText(/others may be here/)).toBeNull();
+    expect(box('Plants and batteries nearby').queryByText(/others may be here/)).toBeNull();
   });
 
   it.each([
     ['none', 'No list of sites has been loaded.'],
     [null, 'This could not be loaded.'],
     [
-      madeUpNearSites({ sites: [], area: { west: -115, south: 54, east: -114.9, north: 54.1 } }),
+      madeUpNearSites({
+        sites: [],
+        plants: [],
+        area: { west: -115, south: 54, east: -114.9, north: 54.1 },
+      }),
       'The list of sites loaded does not reach all of the 10 km: others may be here.',
     ],
   ] as const)('says when the sites are not known (%#)', async (answer, words) => {
     await open('5', answeringAround({ sites: () => Promise.resolve(answer) }), 'Access');
-    expect(await box('Producing sites nearby').findByText(words, { exact: false })).toBeVisible();
+    expect(
+      await box('Plants and batteries nearby').findByText(words, { exact: false }),
+    ).toBeVisible();
+  });
+
+  it('lists the nearest pipeline in use of each kind, from the edge, and draws them once one is picked (F-552-5)', async () => {
+    const user = await open('5', undefined, 'Access');
+    await waitFor(() => {
+      expect(rows('What is already there').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual([
+        'Gas lineSour natural gas, 219 mmNorthfield DemoOn it',
+        'Oil lineNone in use here–',
+        'Oil-well lineNone in use here–',
+        'Water lineSalt water, size not given– not givenOn it',
+      ]);
+    });
+    expect(box('What is already there').getByText(/^Pipelines of Dec 18, 2026/)).toBeVisible();
+    await user.click(box('What is already there').getByRole('button', { name: 'Gas line' }));
+    expect(box('Parcel location').getByRole('status')).toHaveTextContent(
+      'Gas line sour natural gas, 219 mm, on the parcel',
+    );
+    expect(box('Map key').getByRole('checkbox', { name: 'Pipelines' })).toBeChecked();
+    await user.click(box('What is already there').getByRole('button', { name: /^Worked out/ }));
+    const source = within(screen.getByRole('region', { name: 'Where this comes from' }));
+    expect(source.getByText('X0001-1')).toBeVisible();
+    expect(source.getByText(/regulator’s file of Dec 18, 2026/)).toBeVisible();
+  });
+
+  it.each([
+    [null, 'This could not be loaded.'],
+    ['none', 'No pipelines have been loaded.'],
+    [{ ...madeUpPipes(), truncated: true, lines: [] }, /a nearer one may be missing/],
+    [
+      { ...madeUpPipes(), lines: [], area: { west: -115, south: 54, east: -114.9, north: 54.1 } },
+      /do not reach all of the 10 km/,
+    ],
+  ] satisfies [NearPipes | 'none' | null, string | RegExp][])(
+    'never says no pipeline is there where that is not known (%#)',
+    async (answer, words) => {
+      await open('5', answeringAround({ pipes: () => Promise.resolve(answer) }), 'Access');
+      const there = box('What is already there');
+      expect(await there.findByText(words, { exact: false })).toBeVisible();
+      expect(there.queryByText('None in use here')).toBeNull();
+    },
+  );
+
+  it('gives the notice’s codes on the surface, and says their meaning is not loaded', () => {
+    const notice = {
+      source: null,
+      parcel: {
+        ...madeUpParcel(5, '2027-01-13', 'NORTHERN', '256.0000'),
+        restrictions: 'MCK000101 MCK000201',
+      },
+    };
+    const { rerender } = render(<Conditions {...notice} />);
+    const there = box('What the notice says about the surface');
+    expect(there.getByRole('heading')).toHaveTextContent('2 conditions');
+    expect(there.getByText('MCK000201')).toBeVisible();
+    expect(there.getByText(/is not loaded yet/)).toBeVisible();
+    rerender(<Conditions {...notice} parcel={{ ...notice.parcel, restrictions: null }} />);
+    expect(there.getByText('The notice lists no condition on this land.')).toBeVisible();
+    expect(there.queryByText(/is not loaded yet/)).toBeNull();
   });
 
   it('shows on the map the one row picked, and lets go of it by the row or the cross', async () => {
     const user = await open('5', undefined, 'Access');
     const label = () => box('Parcel location').getByRole('status').textContent;
-    const site = await box('Producing sites nearby').findByRole('button', {
+    const site = await box('Plants and batteries nearby').findByRole('button', {
       name: 'Mock Battery 1',
     });
     expect(label()).toBe('');
     await user.click(site);
-    expect(label()).toMatch(/^Mock Battery 1 Oil site, \d\.\d km away$/);
+    expect(label()).toMatch(/^Mock Battery 1 Oil battery, \d\.\d km away$/);
     // A press anywhere on a row; the one before is let go.
     await toTab(user, 'Wells');
     await user.click(await box('Wells nearby').findByText('Northfield Demo'));
@@ -320,7 +390,7 @@ describe('a parcel’s own page (F-550)', () => {
         'Wells nearby5 producing wells within 10 km, middle oil well 20.0 m³/dWorked out',
         'Past priceC$400.00/ha, the middle of 2 parcels sold in 5 yearsWorked out',
         'RestrictionsNone listedNotice',
-        'Getting thereNearest oil site KM away, Mock Battery 1Worked out',
+        'Getting thereNearest oil battery KM away, Mock Battery 1Worked out',
       ]);
     });
     await user.click(box('At a glance').getByText(/^C\$400/));
@@ -672,7 +742,9 @@ describe('the map of each part (F-554)', () => {
 
     await toTab(user, 'Access');
     expect(key().getByText(/not a right to use it/)).toBeVisible();
-    expect(pipes).not.toHaveBeenCalled();
+    // The page lists the nearest; the map draws none until it is ticked.
+    expect(pipes).toHaveBeenCalledOnce();
+    expect(key().queryByText('Gas')).toBeNull();
     await user.click(key().getByRole('checkbox', { name: 'Pipelines' }));
     expect(await key().findByText('Gas')).toBeVisible();
     expect(key().getByText(/not a right/)).toHaveTextContent('Pipelines as of Dec 18, 2026');

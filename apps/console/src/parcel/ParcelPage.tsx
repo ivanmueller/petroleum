@@ -22,7 +22,9 @@ import { KEY_WIDE, MapKey, useKeyOpen } from './MapKey';
 import { MAP_KM } from './landView';
 import { landAround, offeredHere, onScale, takesIn, widened, wordsOf } from './holders';
 import { monthName } from './months';
-import { Changed, Sites, Sold, Wells } from './Nearby';
+import { AlreadyThere, Conditions, Sites } from './Access';
+import { linesNear } from './lines';
+import { Changed, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
 import { Overview, type Part } from './Overview';
 import { ParcelMap } from './ParcelMap';
@@ -34,6 +36,7 @@ import {
   depthSource,
   heldLine,
   heldSource,
+  linesSource,
   noticeSource,
   offeredSource,
   priceSource,
@@ -360,6 +363,12 @@ export function ParcelPage({
     const offered = onLand ? onScale(wordsOf(parcel)) : null;
     return onLand ? soldHere.map(({ sold: p }) => takesIn(offered, onScale(wordsOf(p)))) : [];
   }, [onLand, parcel, soldHere]);
+  const piped = view.data.pipes;
+  const lines = useMemo(
+    () =>
+      piped.phase === 'ready' && piped.answer !== 'none' ? linesNear(parcel, piped.answer) : null,
+    [parcel, piped],
+  );
   const sources: Partial<Record<SourceId, Source | null>> = {
     notice: noticeSource(parcel, notice, 'Rights'),
     restrictions: noticeSource(parcel, notice, 'Restrictions'),
@@ -373,6 +382,7 @@ export function ParcelPage({
     way: waySource(way, daily, around.wells),
     around: landNear && aroundSource(landNear, land?.loadedAt ?? null, today),
     took: tookSource(soldHere, took),
+    lines: lines && linesSource(lines),
     ...Object.fromEntries(
       others.map((p) => [`notice:${p.id}`, noticeSource(p, noticeOf(p), 'Rights')]),
     ),
@@ -705,12 +715,63 @@ export function ParcelPage({
               ) : (
                 nothingNear
               ))}
-            {tab === 'Access' &&
-              (middle ? (
-                <Sites state={around.sites} {...picking} onRetry={around.retry} />
-              ) : (
-                nothingNear
-              ))}
+            {tab === 'Access' && (
+              <>
+                <Conditions
+                  parcel={parcel}
+                  source={
+                    <SourceMark
+                      id="restrictions"
+                      kind="notice"
+                      open={opened ? source : null}
+                      onOpen={openSource}
+                      about="What the notice says about the surface"
+                    />
+                  }
+                />
+                {middle ? (
+                  <>
+                    <AlreadyThere
+                      phase={piped.phase}
+                      lines={lines}
+                      source={
+                        <SourceMark
+                          id="lines"
+                          kind="worked"
+                          open={opened ? source : null}
+                          onOpen={openSource}
+                          about="What is already there"
+                        />
+                      }
+                      shown={shownId}
+                      onShow={(line) => {
+                        // The line itself is drawn with the others.
+                        view.setPiped(true);
+                        show(line);
+                      }}
+                      onRetry={view.data.retry}
+                    />
+                    <Sites
+                      state={around.sites}
+                      source={
+                        <SourceMark
+                          id="site"
+                          kind="worked"
+                          open={opened ? source : null}
+                          onOpen={openSource}
+                          about="Plants and batteries nearby"
+                          name="How it was counted"
+                        />
+                      }
+                      {...picking}
+                      onRetry={around.retry}
+                    />
+                  </>
+                ) : (
+                  nothingNear
+                )}
+              </>
+            )}
             {tab === 'Activity' && changed(true)}
           </div>
           {inView && (

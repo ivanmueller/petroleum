@@ -20,6 +20,7 @@ import {
   type SoldNear,
   type SourceId,
 } from './sources';
+import { SITE_KINDS } from './around';
 import type { SitesState, WellsState } from './useAround';
 
 export type Part = 'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Activity';
@@ -50,7 +51,7 @@ function siteLine(sites: SitesState): string {
       ? `No producing site within ${String(NEAR_KM)} km in the list loaded`
       : '– the list of sites loaded does not reach all of the land around';
   const { name, gathers } = nearest.site;
-  return `Nearest ${gathers} site ${nearest.km.toFixed(1)} km away${
+  return `Nearest ${SITE_KINDS[gathers].toLowerCase()} ${nearest.km.toFixed(1)} km away${
     name === null ? '' : `, ${companyName(name)}`
   }${whole ? '' : ', in the part loaded'}`;
 }
@@ -95,7 +96,7 @@ export function Overview({
 }) {
   const { rights, depths } = rightsOf(parcel);
   const around = (text: string) => (placed ? text : '– the parcel has no shape to look around');
-  const lines: { name: string; text: ReactNode; source: SourceId; part: Part | null }[] = [
+  const lines: { name: string; text: ReactNode; source: SourceId; part: Part }[] = [
     {
       name: 'Rights',
       text:
@@ -122,7 +123,7 @@ export function Overview({
       name: 'Restrictions',
       text: parcel.restrictions ?? 'None listed',
       source: 'restrictions',
-      part: null,
+      part: 'Access',
     },
     { name: 'Getting there', text: around(siteLine(sites)), source: 'site', part: 'Access' },
   ];
@@ -151,24 +152,16 @@ export function Overview({
                 return (
                   <tr
                     key={name}
-                    className={part === null ? undefined : 'parcel-goes'}
-                    onClick={
-                      part === null
-                        ? undefined
-                        : () => {
-                            onPart(part);
-                          }
-                    }
+                    className="parcel-goes"
+                    onClick={() => {
+                      onPart(part);
+                    }}
                   >
                     <th scope="row">
                       {/* Its press goes up to the row. */}
-                      {part === null ? (
-                        name
-                      ) : (
-                        <button type="button" title={`Opens ${part}`}>
-                          {name}
-                        </button>
-                      )}
+                      <button type="button" title={`Opens ${part}`}>
+                        {name}
+                      </button>
                     </th>
                     <td className="parcel-known">{text}</td>
                     <td>

@@ -44,6 +44,7 @@ const sites = {
     area: { west: -120, south: 49, east: -110, north: 60 },
   },
   sites: [{ id: 'X1', name: 'MOCK BATTERY 1', operator: null, gathers: 'oil', at: [-115, 53] }],
+  plants: [{ id: 'X2', name: null, operator: 'MOCK LTD.', at: [-115, 53.1] }],
 };
 const signal = new AbortController().signal;
 
@@ -82,10 +83,13 @@ describe('the answers around a parcel (F-550)', () => {
       fileDate: '2026-11-30',
       area: sites.load.area,
       sites: sites.sites,
+      plants: [{ ...sites.plants[0], gathers: 'plant' }],
     });
-    expect(parseNearSites({ load: null, sites: [] })).toBe('none');
+    expect(parseNearSites({ load: null, sites: [], plants: [] })).toBe('none');
     for (const wrong of [{ gathers: 'water' }, { at: [-115, 253] }, { name: 1 }])
       expect(parseNearSites({ ...sites, sites: [{ ...sites.sites[0], ...wrong }] })).toBeNull();
+    expect(parseNearSites({ ...sites, plants: [{ id: 'X2' }] })).toBeNull();
+    expect(parseNearSites({ ...sites, plants: undefined })).toBeNull();
     expect(parseNearSites({ ...sites, load: { loadedAt: 'x' } })).toBeNull();
   });
 

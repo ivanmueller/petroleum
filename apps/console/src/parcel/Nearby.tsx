@@ -1,8 +1,8 @@
 // Follows: docs/design/references/stripe/invoices-table-with-status-tabs-and-row-menu.jpg
 // Follows: docs/design/references/linear/one-issue-page-with-activity-and-assistant-panel.jpg
 //
-// What stands in the parts of a parcel's page (F-550-3): its wells, its past sales, what changed and
-// the producing sites, each within 10 km of its middle. A row picked is shown on the page's map.
+// What stands in the parts of a parcel's page (F-550-3): its wells, its past sales and what changed,
+// each within 10 km of its middle. A row picked is shown on the page's map.
 
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -13,11 +13,11 @@ import { companyName } from '../home/names';
 import { changesNear, daysBefore, dollars, NEAR_KM, PAST_YEARS } from '../home/nearby';
 import { CutWarning, Head, Waiting } from '../home/sections';
 import type { Surroundings } from '../home/useNearby';
-import { GATHERS, latestRate, PRODUCTS, TYPE_NAMES, type NearWell } from './around';
+import { latestRate, PRODUCTS, TYPE_NAMES, type NearWell } from './around';
 import { monthName } from './months';
-import { showChange, showSite, showSold, showWell, type Shown } from './shown';
+import { showChange, showSold, showWell, type Shown } from './shown';
 import { tookText, type SoldNear, type Took } from './sources';
-import { WELLS_ASKED, type SitesState, type WellsState } from './useAround';
+import { WELLS_ASKED, type WellsState } from './useAround';
 
 /** How many rows a list shows until all are asked for. */
 export const FEW = 5;
@@ -403,83 +403,3 @@ export function Changed({
 }
 
 /** The active batteries, where wells' production is gathered: Stripe's plain table. */
-export function Sites({
-  state,
-  shown,
-  onShow,
-  onRetry,
-}: {
-  state: SitesState;
-  shown: string | null;
-  onShow: OnShow;
-  onRetry: () => void;
-}) {
-  const [all, setAll] = useState(false);
-  const found = state.phase === 'ready' ? state.found : null;
-  const near = found?.near ?? [];
-  return (
-    <section aria-label="Producing sites nearby">
-      <div className="home-head">
-        <h2>
-          Producing sites nearby{' '}
-          <span className="parcel-note">
-            {near.length > 0 && `${String(near.length)} ${NEARBY}`}
-          </span>
-        </h2>
-        {near.length > FEW && <All all={all} onAll={setAll} />}
-      </div>
-      {state.phase !== 'ready' ? (
-        <Waiting phase={state.phase} onRetry={onRetry} />
-      ) : (
-        <>
-          {found?.whole === false && (
-            <p className="home-warning">
-              The list of sites loaded does not reach all of the {NEAR_KM} km: others may be here.
-            </p>
-          )}
-          {near.length === 0 ? (
-            <p className="home-empty">
-              {found === null
-                ? 'No list of sites has been loaded.'
-                : `No producing site ${NEARBY} in the list loaded.`}
-            </p>
-          ) : (
-            <div className="data-table parcel-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Site</th>
-                    <th scope="col">Company</th>
-                    <th scope="col" data-column="gathers">
-                      Gathers
-                    </th>
-                    <th scope="col" className="number" data-column="away">
-                      Away
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(all ? near : near.slice(0, FEW)).map(({ site, km }) => (
-                    <Row
-                      key={site.id}
-                      thing={showSite(site, km)}
-                      title={site.name ?? undefined}
-                      shown={shown}
-                      onShow={onShow}
-                    >
-                      <td title={site.operator ?? undefined}>
-                        {site.operator === null ? '– not given' : companyName(site.operator)}
-                      </td>
-                      <td>{GATHERS[site.gathers]}</td>
-                      <td className="number">{km.toFixed(1)} km</td>
-                    </Row>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
-}

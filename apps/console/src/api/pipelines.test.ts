@@ -13,12 +13,13 @@ const load = {
   segments: 4,
 };
 const line = (id: number, status: number, substance: number, lon = -11500000) => [
-  ...[id, `X0001-${String(id)}`, status, substance, -1, 114.3],
+  ...[id, `X0001-${String(id)}`, status, substance, id === 1 ? 0 : -1, id === 2 ? 0 : 114.3],
   [lon, 5400000, lon + 1000, 5400000],
   [],
 ];
 const body = (extra: object = {}) => ({
-  ...{ load, level: 'all', truncated: false, companies: [] },
+  ...{ load, level: 'all', truncated: false },
+  companies: [{ code: 'M001', name: 'MOCK LTD.' }],
   statuses: ['Operating', 'Abandoned', null],
   substances: ['Natural Gas', 'Salt Water', null],
   lines: [line(1, 0, 0), line(2, 0, 1), line(3, 1, 0), line(4, 2, 2), line(5, 0, 0, -11600000)],
@@ -36,6 +37,13 @@ it('keeps the lines in the box that something could be tied into, by what they c
     [2, 'water'],
     [4, 'other'],
   ]);
+  expect(near.lines.map((l) => [l.status, l.substance, l.mm, l.licensee, l.line])).toEqual([
+    ['Operating', 'Natural Gas', 114.3, 'MOCK LTD.', 'X0001-1'],
+    // A size of 0 is one not given.
+    ['Operating', 'Salt Water', null, null, 'X0001-2'],
+    ['unknown', null, 114.3, null, 'X0001-4'],
+  ]);
+  expect(near.area).toEqual(load.area);
   expect(near.fileDate).toBe('2026-12-18');
   const empty = parseSquare(body({ load: null, lines: [] }));
   expect(empty && nearPipes([empty], box)).toBe('none');
@@ -48,6 +56,7 @@ it('refuses an answer out of shape, and squares of two loads', () => {
     body({ load: { ...load, fileDate: 'yesterday' } }),
     body({ load: { ...load, area: null } }),
     body({ truncated: undefined }),
+    body({ companies: [{ name: 1 }] }),
   ])
     expect(parseSquare(bad)).toBeNull();
   const [a, b] = [parseSquare(body()), parseSquare(body({ load: { ...load, segments: 9 } }))];

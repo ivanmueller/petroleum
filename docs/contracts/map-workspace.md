@@ -32,7 +32,7 @@ Read against `main` at `cab165e`. Where this file and the Worker's code disagree
 | The home page's coming sales, map and parcels (F-540) | `GET /land-sales` with all of Alberta as its box and `since` 45 days ago, so the last sale held comes with its results and shapes (F-545) | Exists |
 | The home page's What changed and Rankings (F-540) | `GET /land-sales/dots` with `since` five years ago and `until` today; `GET /aer/licences` and `/aer/rigs` with `days=30` | Exists |
 | Rankings' "Producing nearby" (F-542) | `GET /facilities/producing` | Exists |
-| A parcel's own page (F-550): the wells nearby, their production, the producing sites nearby | `GET /st37/wells` with a box of 10 km around the parcel's middle; `GET /production/well` for its closest 24 producing wells, six at a time; `GET /facilities/producing/near` with the same box | Exists; the last is new with F-550-3 |
+| A parcel's own page (F-550): the wells nearby, their production, the producing sites and gas plants nearby | `GET /st37/wells` with a box of 10 km around the parcel's middle; `GET /production/well` for its closest 24 producing wells, six at a time; `GET /facilities/producing/near` with the same box | Exists; the last is new with F-550-3 |
 | The same page: the parcel, the sold nearby, What changed | The home page's own answers, from memory | Exists |
 | Township grid | `GET /grid/{level}/{z}/{x}/{y}`, `GET /grid/at` | Exists |
 | The table's oil column, "Oil, {month}" in the legend | None | Gap G1 |
@@ -94,7 +94,7 @@ The active batteries of the AER's facility list (ST102) as points alone (F-542),
 
 ### `GET /facilities/producing/near?west=&south=&east=&north=`
 
-The same active batteries in one box, each with its name (F-550-3). The box is read as the wells' is; membership is checked first. Answer: `{load, sites}`, `load` as in `GET /facilities/producing` (null when no list is loaded, and `sites` is then empty), each site `{id, name, operator, gathers, at}`: `name` and `operator` as the AER writes them, null where it gives none; `gathers` is `oil`, `bitumen` or `gas`; `at` is `[longitude, latitude]`. A box outside `load.area` has no answer to give: the screen says so, and never "none".
+The same active batteries in one box, each with its name (F-550-3). The box is read as the wells' is; membership is checked first. Answer: `{load, sites}`, `load` as in `GET /facilities/producing` (null when no list is loaded, and `sites` is then empty), each site `{id, name, operator, gathers, at}`: `name` and `operator` as the AER writes them, null where it gives none; `gathers` is `oil`, `bitumen` or `gas`; `at` is `[longitude, latitude]`. A box outside `load.area` has no answer to give: the screen says so, and never "none". `plants` (F-552-5): the active gas plants of the box (subtypes 401 to 407), each `{id, name, operator, at}`; apart from `sites`, as nothing is produced at one.
 
 ### What a parcel's Rights and geology reads (F-552-2)
 
@@ -121,7 +121,7 @@ Asked once, when the part that needs it is first opened, for the parcel with 10 
 
 - **`GET /land?…&layers=agreements,freehold`** (Rights held, Land): the agreements as above, and `freehold`: `truncated` and `items`, each `id`, `nationalPark`, `reserveNumber` and `shape`: land whose rights are not the province's to lease. `source.loads` must name the `freehold` layer and its answer be whole, or private land is said to be not known.
 - **`GET /formation-layers`** (Geology), as above, with the wider box.
-- **`GET /pipelines/{z}/{x}/{y}`** (Access, once Pipelines is ticked): the squares of level 10 over the box, whose `level` is `all`; of each line its status, substance and path. Lines abandoned or removed are left out; one whose status is not given stays. Squares of two loads are not put together: it is asked again.
+- **`GET /pipelines/{z}/{x}/{y}`** (Access: its table of the nearest lines, F-552-5, and the map once Pipelines is ticked): the squares of level 10 over the box, whose `level` is `all`; of each line its number, status, substance, diameter, licensee and path. Lines abandoned or removed are left out; one whose status is not given stays. Squares of two loads are not put together: it is asked again.
 - The wells are the answer the tables already hold. Access's picture is the base map's own Satellite style, with its own roads.
 
 ### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`

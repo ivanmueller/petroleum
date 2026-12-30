@@ -124,17 +124,27 @@ export function producingSitesAnswer(
 const GATHERS = { oil_battery: 'oil', bitumen: 'bitumen', gas_battery: 'gas' } as const;
 type Gathers = (typeof GATHERS)[keyof typeof GATHERS];
 
+interface NamedSite {
+  id: string;
+  name: string | null;
+  operator: string | null;
+  at: SitePoint;
+}
+
 /** The active batteries of a box, each with its name and operator as the AER writes them (F-550-3). */
 export interface NearSitesAnswer {
   load: ProducingSitesAnswer['load'];
-  sites: {
-    id: string;
-    name: string | null;
-    operator: string | null;
-    gathers: Gathers;
-    at: SitePoint;
-  }[];
+  sites: (NamedSite & { gathers: Gathers })[];
+  /** The box's active gas plants (F-552-5): where gas is made ready to sell, not where it is produced. */
+  plants: NamedSite[];
 }
+
+const namedSite = (r: NearSiteDbRow): NamedSite => ({
+  id: r.facility_id,
+  name: r.name,
+  operator: r.operator,
+  at: [Number(r.longitude), Number(r.latitude)],
+});
 
 export function nearSitesAnswer(load: FacilityLoad | null, rows: NearSiteDbRow[]): NearSitesAnswer {
   return {
@@ -142,15 +152,8 @@ export function nearSitesAnswer(load: FacilityLoad | null, rows: NearSiteDbRow[]
     sites: rows.flatMap((r) => {
       const group = facilityGroupOf(r.sub_code);
       if (group !== 'oil_battery' && group !== 'bitumen' && group !== 'gas_battery') return [];
-      return [
-        {
-          id: r.facility_id,
-          name: r.name,
-          operator: r.operator,
-          gathers: GATHERS[group],
-          at: [Number(r.longitude), Number(r.latitude)] as SitePoint,
-        },
-      ];
+      return [{ ...namedSite(r), gathers: GATHERS[group] }];
     }),
+    plants: rows.filter((r) => facilityGroupOf(r.sub_code) === 'gas_plant').map(namedSite),
   };
 }

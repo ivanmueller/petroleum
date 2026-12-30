@@ -45,7 +45,11 @@ describe('facilities as petro_api', () => {
           ('ABZZ9999903', null, null, null, 351, null, null, null, null, null, 'Suspended', null,
            -119.93, 59.93),
           ('ABZZ9999904', null, null, null, 371, null, null, null, null, null, 'Active', null,
-           -119.92, 59.92)`;
+           -119.92, 59.92),
+          ('ABZZ9999905', 'EXAMPLE GAS PLANT', null, null, 401, null, null, null, null, null,
+           'Active', null, -119.91, 59.91),
+          ('ABZZ9999906', null, null, null, 402, null, null, null, null, null, 'Suspended', null,
+           -119.91, 59.91)`;
       const [row] = await admin<{ id: string }[]>`
         insert into petro.facility_loads (source_url, file_date, west, south, east, north, facilities)
         values ('https://static.aer.ca/prd/data/codes/ST102-SHP.zip', '2026-11-02',
@@ -80,6 +84,8 @@ describe('facilities as petro_api', () => {
         expect.objectContaining({ facility_id: 'ABZZ9999902', name: null, sub_code: null }),
         expect.objectContaining({ facility_id: 'ABZZ9999903', status: 'Suspended' }),
         expect.objectContaining({ facility_id: 'ABZZ9999904', sub_code: 371 }),
+        expect.objectContaining({ facility_id: 'ABZZ9999905', sub_code: 401 }),
+        expect.objectContaining({ facility_id: 'ABZZ9999906', status: 'Suspended' }),
       ]);
 
       // The active batteries alone: not one suspended, nor a test battery (F-542).
@@ -102,8 +108,11 @@ describe('facilities as petro_api', () => {
           longitude: '-119.950000',
           latitude: '59.950000',
         },
+        // The active gas plant with them, not the one suspended (F-552-5).
+        expect.objectContaining({ facility_id: 'ABZZ9999905', name: 'EXAMPLE GAS PLANT' }),
       ]);
-      expect((await db.producingSitesIn(member(), { ...box, west: -119.94 })).rows).toEqual([]);
+      const inside = { west: -119.94, south: 59.92, east: -119.9, north: 60 };
+      expect((await db.producingSitesIn(member(), inside)).rows).toEqual([]);
     } finally {
       await clean();
       await admin.end();

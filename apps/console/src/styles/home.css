@@ -1815,6 +1815,29 @@
 .parcel-sold thead [data-column='buyer'] {
   width: 24%;
 }
+/* Access (F-552-5): the notice's codes on their tint, and the pipelines, whose short names stay whole. */
+.parcel-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding-top: 8px;
+}
+.parcel-table thead [data-column='line'] {
+  width: 104px;
+}
+.parcel-lines thead [data-column='holder'] {
+  width: 34%;
+}
+.parcel-sites thead [data-column='holder'] {
+  width: 30%;
+}
+.parcel-sites thead [data-column='gathers'] {
+  width: 124px;
+}
+.parcel-table .parcel-none {
+  cursor: default;
+}
 .way-stage,
 .way-stage > span {
   display: flex;

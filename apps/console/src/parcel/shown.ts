@@ -9,10 +9,11 @@ import type { HeldAgreement } from '../api/ground';
 import { fullDay, type Outline } from '../home/model';
 import { companyName } from '../home/names';
 import { away, middleOf, type Change, type Point } from '../home/nearby';
-import { AROUND_COLOURS } from '../styles/tokens';
+import { AROUND_COLOURS, SATELLITE_PIPES } from '../styles/tokens';
 import type { WayWell } from './way';
 import { STAGES } from './way';
-import { GATHERS, shortUwi, TYPE_NAMES, type NearWell } from './around';
+import { shortUwi, SITE_KINDS, TYPE_NAMES, type NearWell } from './around';
+import { lineSays, type NearLine } from './lines';
 
 export interface Shown {
   /** Its kind and its own ID: the rows of the same thing are marked together. */
@@ -121,12 +122,24 @@ export const showSite = (site: NearSite, km: number): Shown => ({
   id: `site:${site.id}`,
   // The list prints names in capitals; only the letters' case changes, as for a company.
   name: site.name === null ? '– no name given' : companyName(site.name),
-  what: `${GATHERS[site.gathers]} site, ${distance(km)}`,
+  what: `${SITE_KINDS[site.gathers]}, ${distance(km)}`,
   places: [site.at],
   path: null,
   land: null,
   mark: 'site',
-  colour: AROUND_COLOURS[site.gathers === 'gas' ? 'gas' : 'oil'],
+  colour: AROUND_COLOURS[site.gathers === 'gas' || site.gathers === 'plant' ? 'gas' : 'oil'],
+});
+
+/** A pipeline, by its place nearest the parcel; the map draws the line itself with the others. */
+export const showLine = (name: string, { pipe, km, at }: NearLine): Shown => ({
+  id: `line:${String(pipe.id)}`,
+  name,
+  what: `${lineSays(pipe).toLowerCase()}, ${km === 0 ? 'on the parcel' : distance(km)}`,
+  places: [at],
+  path: null,
+  land: null,
+  mark: 'site',
+  colour: SATELLITE_PIPES[pipe.carries],
 });
 
 /** A line of What changed: the parcel it says was sold, or the places of its licences or rigs. */

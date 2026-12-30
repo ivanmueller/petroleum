@@ -82,10 +82,13 @@ const PRODUCTION: Record<string, ProductionAnswer> = {
   '00/05-00-000-00W0/0': madeUpMonths('2026-09', [1500, 3100], 'gas'),
 };
 
-/** An oil and a gas site beside X0005, and one too far away. */
+/** An oil and a gas site and a gas plant beside X0005, and one too far away. */
 export const madeUpNearSites = (extra: Partial<NearSites> = {}): NearSites => ({
   fileDate: '2026-12-20',
   area: { west: -120, south: 49, east: -110, north: 60 },
+  plants: [
+    { id: 'M4', name: 'MOCK GAS PLANT', operator: null, gathers: 'plant', at: [X + 0.06, Y] },
+  ],
   sites: [
     { ...{ id: 'M2', name: 'MOCK BATTERY 2', gathers: 'gas' }, operator: null, at: [X + 0.07, Y] },
     {
@@ -229,9 +232,16 @@ export const madeUpLists = (extra: Partial<DailyLists> = {}): DailyLists => {
 export const madeUpPipes = (): NearPipes => ({
   fileDate: '2026-12-18',
   truncated: false,
+  area: { west: -120, south: 49, east: -110, north: 60 },
   lines: (['gas', 'water'] as const).map((carries, i) => ({
     id: i + 1,
     carries,
+    kind: carries,
+    status: 'Operating',
+    substance: carries === 'gas' ? 'Sour Natural Gas' : 'Salt Water',
+    mm: carries === 'gas' ? 219.1 : null,
+    licensee: carries === 'gas' ? 'NORTHFIELD DEMO LTD.' : null,
+    line: `X000${String(i + 1)}-1`,
     parts: [
       [
         [X - 0.02, Y + 0.01 * i],

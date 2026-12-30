@@ -1,5 +1,5 @@
 // What only a parcel's map reads (F-554): the land held and the rock for MAP_KM around it, and the
-// pipelines, each asked for once the part, or the box ticked, that draws it is first on show, by the
+// pipelines, which Access lists too, each asked for once the part that needs it is first on show, by the
 // rule of useGround.ts.
 
 import { useCallback, useState } from 'react';
