@@ -6,13 +6,22 @@ import { expect, it, vi } from 'vitest';
 import { PARCEL_SHAPES } from '../home/parcelLayer';
 import type { MapHandle } from '../map/BaseMap';
 import { FakeHost } from '../pipelines/testHost';
-import { AROUND_COLOURS, PARCEL_COLOURS } from '../styles/tokens';
+import { AROUND_COLOURS, PARCEL_COLOURS, SATELLITE_DIM } from '../styles/tokens';
 import { madeUpNearSites, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
 import { wellsNear } from './around';
 import { SHOWN_DOTS, SHOWN_LINE } from './mapLayer';
 import { ParcelMap, viewOf } from './ParcelMap';
 import { showSite, showSold, showWell, type Shown } from './shown';
+import {
+  slantImage,
+  VIEW_DIM,
+  VIEW_HEADS,
+  VIEW_LAND,
+  VIEW_PARCEL,
+  VIEW_WELLS,
+  type View,
+} from './viewLayer';
 
 const fit = vi.fn();
 const zoomIn = vi.fn();
@@ -106,4 +115,72 @@ it('leaves about 2 km around a parcel of one section, the margin of the map incl
   // The map is 280 px high and keeps 40 px clear at the top and the foot.
   const high = (box.north - box.south) * 111.2 * (280 / 200);
   expect((high - 1.6) / 2).toBeCloseTo(2, 1);
+});
+
+it('draws a part’s view, finds what is pressed in it, and stays where it is for that', () => {
+  const parcel = madeUpParcel(5, JAN_13, null, null);
+  const at = madeUpWell(0).surface;
+  const view: View = {
+    satellite: false,
+    wells: [{ id: 'well:M1', at, path: [at, [at[0] + 0.01, at[1]]], colour: AROUND_COLOURS.gas }],
+  };
+  const onPress = vi.fn();
+  const map = (props: Partial<Parameters<typeof ParcelMap>[0]>) => (
+    <ParcelMap
+      token="pk.made-up"
+      parcel={parcel}
+      shown={null}
+      wide={false}
+      onPress={onPress}
+      onClear={vi.fn()}
+      {...props}
+    />
+  );
+  host.restyle();
+  const { rerender } = render(map({}));
+  // The parcel alone asks for none of a view's layers.
+  expect(host.order).not.toContain(VIEW_PARCEL);
+  rerender(map({ view, beside: 208 }));
+  expect(fit.mock.lastCall?.[2]).toBe(208);
+  const drawn = () =>
+    [PARCEL_SHAPES, VIEW_PARCEL, VIEW_WELLS, VIEW_HEADS].map((s) => host.features(s).length);
+  // The view draws the parcel, by its edge alone.
+  expect(drawn()).toEqual([0, 1, 1, 1]);
+  expect(host.layers.get(VIEW_DIM)).toMatchObject({ paint: { 'background-opacity': 0 } });
+  // Over the land and the wells, under what is picked.
+  expect(host.order.indexOf(VIEW_LAND)).toBeLessThan(host.order.indexOf(VIEW_PARCEL));
+  expect(host.order.indexOf(VIEW_PARCEL)).toBeLessThan(host.order.indexOf(SHOWN_LINE));
+
+  const press = (id: string) => {
+    const under = vi
+      .spyOn(host.pick, 'queryRenderedFeatures')
+      .mockReturnValue([{ properties: { id } }]);
+    host.pickListeners.get('click')?.({ point: { x: 1, y: 1 } });
+    under.mockRestore();
+  };
+  press('well:M1');
+  expect(onPress).toHaveBeenCalledWith('well:M1');
+  const [near] = wellsNear(at, madeUpWells());
+  if (!near) throw new Error('no well');
+  const fits = fit.mock.calls.length;
+  rerender(map({ view, beside: 208, shown: { ...showWell(near), still: true } }));
+  expect(fit.mock.calls.length).toBe(fits);
+
+  // A change to the Satellite picture drops everything; the next style has it again, dimmed.
+  rerender(map({ view: { ...view, satellite: true }, beside: 208 }));
+  host.restyle();
+  expect(drawn()).toEqual([0, 1, 1, 1]);
+  expect(host.layers.get(VIEW_DIM)).toMatchObject({
+    paint: { 'background-opacity': SATELLITE_DIM },
+  });
+  rerender(map({ view: null }));
+  expect(drawn()).toEqual([1, 0, 0, 0]);
+  expect(host.pickListeners.has('click')).toBe(false);
+});
+
+it('stripes repeat without a seam', () => {
+  const { width, data } = slantImage('#1F9D6B', 16, 8, 0.5);
+  const on = (x: number, y: number) => data[((y % 16) * width + (x % 16)) * 4 + 3];
+  for (let y = 0; y < 16; y += 1) expect(on(16, y)).toBe(on(15, y + 1));
+  expect(data.filter((_, i) => i % 4 === 3 && data[i] === 128)).toHaveLength(128);
 });

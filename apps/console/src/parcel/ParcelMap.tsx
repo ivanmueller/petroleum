@@ -1,8 +1,10 @@
 // Follows: docs/design/references/felt/detail-panel-beside-the-map.jpg
 // Follows: docs/design/references/felt/whole-map-screen-with-legend-panel-and-table.jpg
 // Follows: docs/design/references/novi/land-grid-with-well-sticks-and-legend-table.jpg
+// Follows: docs/design/references/felt/areas-by-range-with-a-detail-card.jpg
+// Follows: docs/design/references/felt/satellite-map-with-zones-roads-and-icons.jpg
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { SaleParcel } from '../api/landSales';
 import { Icon, PATHS } from '../frame/icons';
@@ -12,8 +14,10 @@ import type { Point } from '../home/nearby';
 import { drawParcels } from '../home/parcelLayer';
 import { BaseMap, type MapHandle } from '../map/BaseMap';
 import { PARCEL_COLOURS } from '../styles/tokens';
+import type { LayerEvent } from '../wells/mapLayer';
 import { drawShown } from './mapLayer';
 import type { Shown } from './shown';
+import { drawView, VIEW_PRESSED, type View } from './viewLayer';
 
 /** The closest the map goes by itself: a section is still a small square in it. */
 const CLOSEST = 13;
@@ -47,12 +51,19 @@ export function viewOf(parcel: SaleParcel, shown: Shown | null) {
   return box && shown ? { ...box, south: box.south - (box.north - box.south) / 4 } : box;
 }
 
-/** The parcel alone (F-550-3; the board "G2"), or with the one thing picked in the tables. */
+/**
+ * The parcel alone (F-550-3; the board "G2"), or what the part of the page on show is about (F-554);
+ * and the one thing picked in the tables, or on the map.
+ */
 export function ParcelMap({
   token,
   parcel,
   shown,
   wide,
+  view = null,
+  mapKey = null,
+  beside = 0,
+  onPress,
   onClear,
 }: {
   token: string | null;
@@ -60,35 +71,89 @@ export function ParcelMap({
   shown: Shown | null;
   /** It lies across the page: it fits its box again when that changes. */
   wide: boolean;
+  /** Null is the parcel alone. */
+  view?: View | null;
+  /** The key that lies over it, and how much of its left that covers. */
+  mapKey?: ReactNode;
+  beside?: number;
+  /** Something of the view was pressed: its ID, for the caller to say what it is. */
+  onPress?: (id: string) => void;
   onClear: () => void;
 }) {
   const [map, setMap] = useState<MapHandle | null>(null);
   const drawn = useMemo(
-    () => [
-      { parcel, colour: PARCEL_COLOURS.shown },
-      ...(shown?.land ? [{ parcel: shown.land, colour: PARCEL_COLOURS.other }] : []),
-    ],
-    [parcel, shown],
+    () =>
+      // A view draws the parcel and what is picked itself, by their edges.
+      view
+        ? []
+        : [
+            { parcel, colour: PARCEL_COLOURS.shown },
+            ...(shown?.land ? [{ parcel: shown.land, colour: PARCEL_COLOURS.other }] : []),
+          ],
+    [parcel, shown, view],
   );
   useEffect(() => {
     if (!map) return;
     const paint = () => {
       if (!map.layers.isStyled()) return;
+      drawView(map.layers.gl, view, parcel, shown);
       drawParcels(map.layers.gl, drawn, parcel.id);
       drawShown(map.layers.gl, shown);
     };
     paint();
     return map.layers.onStyled(paint);
-  }, [map, drawn, parcel, shown]);
+  }, [map, drawn, parcel, shown, view]);
+  // What is pressed on the map is in sight already: the map stays.
+  const aim = shown?.still ? null : shown;
   useEffect(() => {
-    const box = viewOf(parcel, shown);
-    if (map && box) map.fit(box, CLOSEST);
-  }, [map, parcel, shown, wide]);
+    const box = viewOf(parcel, aim);
+    if (map && box) map.fit(box, CLOSEST, beside);
+  }, [map, parcel, aim, wide, beside]);
+  const press = useRef(onPress);
+  press.current = onPress;
+  useEffect(() => {
+    if (!map || !view) return;
+    const { gl, pick } = map.layers;
+    const canvas = pick.getCanvas();
+    const onClick = (e: LayerEvent) => {
+      if (!e.point || !map.layers.isStyled()) return;
+      const layers = VIEW_PRESSED.filter((layer) => gl.getLayer(layer));
+      if (layers.length === 0) return;
+      const [found] = pick.queryRenderedFeatures(e.point, { layers });
+      const id = found?.properties?.id;
+      if (typeof id === 'string') press.current?.(id);
+    };
+    const over = () => {
+      canvas.style.cursor = 'pointer';
+    };
+    const out = () => {
+      canvas.style.cursor = '';
+    };
+    pick.on('click', onClick);
+    for (const layer of VIEW_PRESSED) {
+      pick.on('mouseenter', layer, over);
+      pick.on('mouseleave', layer, out);
+    }
+    return () => {
+      out();
+      pick.off('click', onClick);
+      for (const layer of VIEW_PRESSED) {
+        pick.off('mouseenter', layer, over);
+        pick.off('mouseleave', layer, out);
+      }
+    };
+  }, [map, view]);
 
   return (
     <section aria-label="Parcel location">
       <div className="parcel-map">
-        <BaseMap token={token} kind="light" embedded onReady={setMap} />
+        <BaseMap
+          token={token}
+          kind={view?.satellite ? 'satellite' : 'light'}
+          embedded
+          onReady={setMap}
+        />
+        {mapKey}
         {map && (
           <div className="parcel-zoom">
             <button

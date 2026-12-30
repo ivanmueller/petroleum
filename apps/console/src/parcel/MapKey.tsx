@@ -1,0 +1,331 @@
+// Follows: docs/design/references/felt/legend-over-the-map.jpg
+// Follows: docs/design/references/novi/land-grid-with-well-sticks-and-legend-table.jpg
+//
+// The key over a parcel's map (F-554; the board "Map for each tab"): after Felt's legend, a white card
+// at the map's top left that says what is drawn, each row a colour, a name and how many, as Novi's
+// table of operators. It folds, and holds the map's own choices: rights or rock, the zone, the measure.
+
+import { useState, type ReactNode } from 'react';
+
+import { albertaDay, fullDay } from '../home/model';
+import { Fold } from '../home/SavedViews';
+import { Waiting } from '../home/sections';
+import { AROUND_COLOURS, SATELLITE_PIPES } from '../styles/tokens';
+import type { ZoneRow } from './ground';
+import { MAP_KM, type LandView } from './landView';
+import type { RockMeasureKey } from './rockView';
+import { NOT_MODELLED } from './RightsGeology';
+import { metres } from './sources';
+import type { WellsState } from './useAround';
+import type { RightsMode, TabView } from './useTabView';
+
+const TITLES = {
+  zone: 'Who holds this zone',
+  rock: 'Rock under the land',
+  wells: 'Wells nearby',
+  land: 'Who holds the land',
+  access: 'Getting there',
+} as const;
+const MODES: readonly [RightsMode, string][] = [
+  ['held', 'Rights held'],
+  ['rock', 'Geology'],
+];
+/** What the rock could show besides, were it loaded. */
+const NOT_LOADED = ['Porosity', 'Pressure', 'Organic carbon', 'Condensate'];
+const PIPES = [
+  ['gas', 'Gas'],
+  ['oil', 'Oil'],
+  ['water', 'Water'],
+  ['other', 'Other'],
+] as const;
+
+function KeyRow({
+  colour,
+  mark = '',
+  name,
+  count,
+}: {
+  colour?: string;
+  mark?: string;
+  name: string;
+  count?: number;
+}) {
+  return (
+    <li>
+      <i className={mark} style={colour === undefined ? undefined : { background: colour }} />
+      <span title={name}>{name}</span>
+      {count !== undefined && <b>{count.toLocaleString('en-CA')}</b>}
+    </li>
+  );
+}
+
+function ZoneMenu({ tab }: { tab: TabView }) {
+  return (
+    <select
+      aria-label="Zone"
+      value={tab.zone ?? ''}
+      onChange={(e) => {
+        tab.setZone(Number(e.target.value));
+      }}
+    >
+      {tab.zones.map((z) => (
+        <option key={z.zone} value={z.zone}>
+          {z.name}
+          {z.offered ? ', offered' : ''}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function LandKey({ tab, whole }: { tab: TabView; whole: boolean }) {
+  const { data, picture, view } = tab;
+  if (data.land.phase !== 'ready') return <Waiting phase={data.land.phase} onRetry={data.retry} />;
+  const { loadedAt, notCrown } = data.land.answer;
+  if (loadedAt === null || !view?.land)
+    return <p className="map-key-note">– not known: the land held is not loaded here.</p>;
+  const land: LandView = view.land;
+  const some = (notCrown ?? []).length > 0;
+  return (
+    <>
+      <ul>
+        {land.key.map((k) => (
+          <KeyRow key={k.name} colour={k.colour} name={k.name} count={k.leases} />
+        ))}
+        {land.stripes && (
+          <KeyRow
+            mark="map-key-stripes"
+            name={picture === 'land' ? 'Two holders, by depth' : 'Two holders'}
+          />
+        )}
+        {(view.offered ?? []).length > 0 && <KeyRow mark="map-key-offered" name="Also on offer" />}
+        {some && (
+          <KeyRow
+            mark="map-key-hatch"
+            name={notCrown?.some((f) => f.federal) ? 'Private, park or reserve' : 'Private land'}
+          />
+        )}
+      </ul>
+      <p className="map-key-note">
+        {picture === 'land'
+          ? `Any depth, within ${String(MAP_KM)} km. Numbers count leases.`
+          : `Blank land within ${String(MAP_KM)} km: nobody listed in this zone.`}
+        {land.unread > 0 &&
+          ` Not drawn: ${String(land.unread)} ${land.unread === 1 ? 'lease' : 'leases'} whose zones could not be read.`}
+        {!whole && ' Some of this land is not loaded, and may be held.'}
+        {notCrown === null && ' Private land is not known here.'} Loaded{' '}
+        {fullDay(albertaDay(loadedAt))}
+      </p>
+    </>
+  );
+}
+
+function RockKey({ tab, row }: { tab: TabView; row: ZoneRow | undefined }) {
+  const { data, view, measure } = tab;
+  const rock = view?.rock;
+  if (data.rock.phase !== 'ready') return <Waiting phase={data.rock.phase} onRetry={data.retry} />;
+  const here = row && (measure === 'depth' ? row.depth : row.thickness).middle;
+  const [first, last] = [rock?.bands[0], rock?.bands.at(-1)];
+  return (
+    <>
+      <select
+        aria-label="What to show"
+        value={measure}
+        onChange={(e) => {
+          tab.setMeasure(e.target.value as RockMeasureKey);
+        }}
+      >
+        <option value="depth">Depth to top</option>
+        <option value="thickness">Thickness</option>
+        {NOT_LOADED.map((name) => (
+          <option key={name} disabled>
+            {name}: not loaded
+          </option>
+        ))}
+      </select>
+      <ZoneMenu tab={tab} />
+      {!rock || !first || !last ? (
+        <p className="map-key-note">– not known: {NOT_MODELLED}.</p>
+      ) : (
+        <>
+          <div className="map-key-ramp" aria-hidden="true">
+            {rock.bands.map((b) => (
+              <i key={b.from} style={{ background: b.colour }} />
+            ))}
+          </div>
+          <p className="map-key-ends">
+            <span>{metres(first.from)}</span>
+            <span>{metres(last.to)}</span>
+          </p>
+          <p className="map-key-note">
+            {here !== undefined && <span className="home-strong">{metres(here)} here. </span>}
+            The survey’s regional map, not a measurement on this land.{' '}
+            {data.rock.answer.date === null ? 'Undated' : `Dated ${fullDay(data.rock.answer.date)}`}
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
+const datesOf = (wells: WellsState) =>
+  wells.phase === 'ready'
+    ? [...new Set(wells.answer.dates.values())]
+        .map((d) => (d === null ? 'undated' : fullDay(d)))
+        .join(' and ')
+    : '';
+
+function WellsKey({ wells, onRetry }: { wells: WellsState; onRetry: () => void }) {
+  if (wells.phase !== 'ready') return <Waiting phase={wells.phase} onRetry={onRetry} />;
+  const count = (type: string | null) => wells.wells.filter((w) => w.type === type).length;
+  return (
+    <>
+      <ul>
+        <KeyRow colour={AROUND_COLOURS.oil} name="Oil well" count={count('oil')} />
+        <KeyRow colour={AROUND_COLOURS.gas} name="Gas well" count={count('gas')} />
+        {count(null) > 0 && (
+          <KeyRow colour={AROUND_COLOURS.other} name="Other well" count={count(null)} />
+        )}
+      </ul>
+      <p className="map-key-note">
+        Producing, within 10 km. The dot is the wellhead, the line is where it runs. As of{' '}
+        {datesOf(wells)}
+      </p>
+    </>
+  );
+}
+
+function AccessKey({
+  tab,
+  wells,
+  onRetry,
+}: {
+  tab: TabView;
+  wells: WellsState;
+  onRetry: () => void;
+}) {
+  const { pipes } = tab.data;
+  const near = pipes.phase === 'ready' && pipes.answer !== 'none' ? pipes.answer : null;
+  return (
+    <>
+      <ul>
+        {wells.phase === 'ready' && (
+          <KeyRow mark="map-key-head" name="Wellhead" count={tab.heads} />
+        )}
+        <li>
+          <label>
+            <input
+              type="checkbox"
+              checked={tab.piped}
+              onChange={(e) => {
+                tab.setPiped(e.target.checked);
+              }}
+            />
+            Pipelines
+          </label>
+        </li>
+        {tab.piped &&
+          PIPES.map(([carries, name]) => {
+            const count = near?.lines.filter((l) => l.carries === carries).length ?? 0;
+            return (
+              count > 0 && (
+                <KeyRow
+                  key={carries}
+                  mark="map-key-pipe"
+                  colour={SATELLITE_PIPES[carries]}
+                  name={name}
+                  count={count}
+                />
+              )
+            );
+          })}
+      </ul>
+      {wells.phase !== 'ready' && <Waiting phase={wells.phase} onRetry={onRetry} />}
+      {tab.piped && pipes.phase !== 'ready' && (
+        <Waiting phase={pipes.phase} onRetry={tab.data.retry} />
+      )}
+      <p className="map-key-note">
+        A road or clearing you can see is not a right to use it.
+        {wells.phase === 'ready' && ` Wells as of ${datesOf(wells)}.`}
+        {tab.piped &&
+          pipes.phase === 'ready' &&
+          (near
+            ? ` Pipelines as of ${near.fileDate === null ? 'an undated file' : fullDay(near.fileDate)}, without those abandoned${near.truncated ? '; not all are drawn' : ''}.`
+            : ' No pipelines are loaded.')}
+      </p>
+    </>
+  );
+}
+
+export function MapKey({
+  tab,
+  row,
+  whole,
+  wells,
+  open,
+  onOpen,
+  onRetry,
+}: {
+  tab: TabView;
+  /** The chosen zone under the parcel, as the table has it. */
+  row: ZoneRow | undefined;
+  /** The land loaded reaches all that is drawn. */
+  whole: boolean;
+  wells: WellsState;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onRetry: () => void;
+}) {
+  const { picture } = tab;
+  if (picture === null) return null;
+  const inside: Record<typeof picture, () => ReactNode> = {
+    zone: () => (
+      <>
+        <ZoneMenu tab={tab} />
+        <LandKey tab={tab} whole={whole} />
+      </>
+    ),
+    rock: () => <RockKey tab={tab} row={row} />,
+    wells: () => <WellsKey wells={wells} onRetry={onRetry} />,
+    land: () => <LandKey tab={tab} whole={whole} />,
+    access: () => <AccessKey tab={tab} wells={wells} onRetry={onRetry} />,
+  };
+  return (
+    <section className="map-key" aria-label="Map key">
+      {(picture === 'zone' || picture === 'rock') && (
+        <div className="switcher" role="group" aria-label="What the map shows">
+          {MODES.map(([mode, name]) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={tab.mode === mode}
+              onClick={() => {
+                tab.setMode(mode);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => {
+            onOpen(!open);
+          }}
+        >
+          {TITLES[picture]}
+          <Fold open={open} />
+        </button>
+      </h2>
+      {open && inside[picture]()}
+    </section>
+  );
+}
+
+/** The key's width and the space beside it: what of the map it lies over. */
+export const KEY_WIDE = 208;
+/** On a phone it would cover the map: it starts folded there. */
+export const useKeyOpen = () => useState(() => window.innerWidth > 700);

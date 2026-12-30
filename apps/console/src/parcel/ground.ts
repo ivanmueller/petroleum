@@ -254,9 +254,9 @@ const heldText = (row: ZoneRow) =>
 /** The rock under every zone sold: only the whole list has it. */
 const BASEMENT = 90;
 /** The zones the notices name most often: Cardium, Viking, Spirit River, Bluesky, Duvernay, Leduc. */
-const MAIN = new Set([28, 39, 45, 50, 68, 69]);
+export const MAIN_ZONES: ReadonlySet<number> = new Set([28, 39, 45, 50, 68, 69]);
 
-/** The rows that say something: where the rights or the holder change, what wells produce from, and MAIN. */
+/** The rows that say something: where the rights or the holder change, what wells produce from, and MAIN_ZONES. */
 export function tellingRows(rows: readonly ZoneRow[]): ZoneRow[] {
   return rows.filter((row, i) => {
     const before = rows[i - 1];
@@ -264,7 +264,7 @@ export function tellingRows(rows: readonly ZoneRow[]): ZoneRow[] {
     return (
       before === undefined ||
       (row.wells ?? 0) > 0 ||
-      MAIN.has(row.zone) ||
+      MAIN_ZONES.has(row.zone) ||
       row.offered !== before.offered ||
       heldText(row) !== heldText(before)
     );

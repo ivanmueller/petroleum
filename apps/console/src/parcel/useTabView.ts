@@ -1,0 +1,193 @@
+// Which picture the parcel's map shows for each part of the page (F-554; the owner, 2026-12-30: "the
+// map not displaying the proper view for the tab selected"). Overview and Activity are the parcel
+// alone. Rights and geology is who holds a zone, or the rock; Wells the wells; Land who holds the
+// land at any depth; Access the Satellite picture with the wellheads and the pipelines.
+
+import { useMemo, useState } from 'react';
+
+import type { AskAround } from '../api/around';
+import type { SaleParcel } from '../api/landSales';
+import { boundsOf } from '../home/model';
+import { kilometres, NEAR_KM, type Point } from '../home/nearby';
+import { AROUND_COLOURS, VIEW_COLOURS } from '../styles/tokens';
+import type { Box } from '../wells/answer';
+import type { NearWell } from './around';
+import type { Rights } from './ground';
+import { widened } from './holders';
+import { holdersOf, landView, MAP_KM } from './landView';
+import type { Part } from './Overview';
+import { rockView, type RockMeasureKey } from './rockView';
+import { showHolding, showOffered, showWell, type Shown } from './shown';
+import { agreementRights, endsText } from './sources';
+import type { WellsState } from './useAround';
+import { useMapData, type MapData } from './useMapData';
+import type { View } from './viewLayer';
+import { firstZone, zoneChoices, type ZoneChoice } from './zones';
+
+export type RightsMode = 'held' | 'rock';
+/** What the key over the map says and changes. */
+export interface TabView {
+  /** Which picture; null is the parcel alone, which needs no key. */
+  picture: 'zone' | 'rock' | 'wells' | 'land' | 'access' | null;
+  view: View | null;
+  data: MapData;
+  mode: RightsMode;
+  setMode: (mode: RightsMode) => void;
+  zones: readonly ZoneChoice[];
+  zone: number | null;
+  setZone: (zone: number) => void;
+  measure: RockMeasureKey;
+  setMeasure: (measure: RockMeasureKey) => void;
+  /** The pipelines are ticked. */
+  piped: boolean;
+  setPiped: (piped: boolean) => void;
+  /** The wells' heads on the Satellite picture, whatever their state. */
+  heads: number;
+  /** What a press on the map finds, by its ID. */
+  find: (id: string) => Shown | null;
+}
+
+const PICTURES: Partial<Record<Part, TabView['picture']>> = {
+  Wells: 'wells',
+  Land: 'land',
+  Access: 'access',
+};
+
+export function useTabView({
+  tab,
+  parcel,
+  box,
+  middle,
+  ask,
+  rights,
+  around,
+  coming,
+}: {
+  tab: Part;
+  parcel: SaleParcel;
+  box: Box | null;
+  middle: Point | null;
+  ask: AskAround;
+  rights: Rights | null;
+  around: WellsState;
+  coming: readonly SaleParcel[];
+}): TabView {
+  const [mode, setMode] = useState<RightsMode>('held');
+  const [chosen, setZone] = useState<number | null>(null);
+  const [measure, setMeasure] = useState<RockMeasureKey>('depth');
+  const [piped, setPiped] = useState(false);
+  const picture =
+    tab === 'Rights and geology' ? (mode === 'held' ? 'zone' : 'rock') : (PICTURES[tab] ?? null);
+  const data = useMapData(ask, box, {
+    land: picture === 'zone' || picture === 'land',
+    rock: picture === 'rock',
+    pipes: picture === 'access' && piped,
+  });
+
+  const zones = useMemo(() => {
+    const choices = zoneChoices(parcel, rights);
+    const row = rights?.rows.find((r) => r.zone === chosen);
+    // One picked from the whole table joins the ones listed.
+    return row && !choices.some((c) => c.zone === chosen)
+      ? [
+          ...choices,
+          {
+            zone: row.zone,
+            name: row.name,
+            offered: row.offered === 'all' || row.offered === 'part',
+          },
+        ].sort((a, b) => a.zone - b.zone)
+      : choices;
+  }, [parcel, rights, chosen]);
+  const zone = zones.some((z) => z.zone === chosen) ? chosen : firstZone(zones);
+
+  const land = data.land.phase === 'ready' ? data.land.answer : null;
+  const holders = useMemo(() => (land && box ? holdersOf(box, land) : null), [land, box]);
+  const inZone = useMemo(
+    () => (picture === 'zone' && holders && middle ? landView(holders, zone, middle) : null),
+    [picture, holders, middle, zone],
+  );
+  const anyDepth = useMemo(
+    () => (picture === 'land' && holders && middle ? landView(holders, null, middle) : null),
+    [picture, holders, middle],
+  );
+  const model = data.rock.phase === 'ready' ? data.rock.answer : null;
+  const rock = useMemo(
+    () => (picture === 'rock' && model && zone !== null ? rockView(model, zone, measure) : null),
+    [picture, model, zone, measure],
+  );
+  const offered = useMemo(() => {
+    if (!box) return [];
+    const wide = widened(box, MAP_KM);
+    return coming.filter((p) => {
+      const there = p.id === parcel.id || p.status !== null ? null : boundsOf([p]);
+      return (
+        there !== null &&
+        there.west <= wide.east &&
+        there.east >= wide.west &&
+        there.south <= wide.north &&
+        there.north >= wide.south
+      );
+    });
+  }, [box, coming, parcel]);
+  const wells = around.phase === 'ready' ? around : null;
+  const producing = useMemo(
+    () => (wells?.wells ?? []).map((w) => ({ ...drawnAs(w), id: showWell(w).id })),
+    [wells],
+  );
+  const heads = useMemo(
+    () =>
+      (wells?.answer.wells ?? []).flatMap((w) =>
+        // One only licensed has no wellhead yet.
+        w.statusClass === 'licensed' || !middle || kilometres(middle, w.surface) > NEAR_KM
+          ? []
+          : [
+              {
+                id: `well:${w.uwi}`,
+                at: w.surface,
+                path: null,
+                colour: VIEW_COLOURS.casingSatellite,
+              },
+            ],
+      ),
+    [wells, middle],
+  );
+  const pipes =
+    data.pipes.phase === 'ready' && data.pipes.answer !== 'none' ? data.pipes.answer : null;
+  const view = useMemo((): View | null => {
+    if (picture === 'zone')
+      return { satellite: false, land: inZone, notCrown: land?.notCrown ?? [] };
+    if (picture === 'land')
+      return { satellite: false, land: anyDepth, notCrown: land?.notCrown ?? [], offered };
+    if (picture === 'rock') return { satellite: false, rock };
+    if (picture === 'wells') return { satellite: false, wells: producing };
+    if (picture === 'access')
+      return { satellite: true, wells: heads, pipes: piped ? (pipes?.lines ?? []) : [] };
+    return null;
+  }, [picture, inZone, anyDepth, land, offered, rock, producing, heads, piped, pipes]);
+
+  const find = (id: string): Shown | null => {
+    const well = wells?.wells.find((w) => showWell(w).id === id);
+    if (well) return showWell(well);
+    const parcelThere = offered.find((p) => `offered:${p.id}` === id);
+    if (parcelThere) return showOffered(parcelThere);
+    const lease = holders?.leases.find((l) => `held:${l.agreement.id}` === id);
+    if (!lease) return null;
+    const { zone: rightsHeld, ends } = lease.agreement;
+    const until = ends !== null && /^\d/.test(ends) ? `runs to ${endsText(ends)}` : endsText(ends);
+    return {
+      ...showHolding(lease.agreement, lease.company, 'On this land'),
+      what: `${agreementRights(rightsHeld)}, ${until}`,
+    };
+  };
+  return {
+    ...{ picture, view, data, mode, setMode, zones, zone, setZone, measure, setMeasure },
+    ...{ piped, setPiped, heads: heads.length, find },
+  };
+}
+
+const drawnAs = (w: NearWell) => ({
+  at: w.at,
+  path: w.path,
+  colour: AROUND_COLOURS[w.type ?? 'other'],
+});

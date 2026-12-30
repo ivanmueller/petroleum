@@ -104,6 +104,18 @@ export const RAW = {
   pipeWater: '#1C7ED6',
   pipeOther: '#868E96',
   pipeNotStated: '#C4C9CF',
+  // The rock's depth or thickness, light to dark, and the figures on it (F-554; the board
+  // docs/design/console/parcel-map-tabs-1798611534-d7e3.dc.html).
+  rock1: '#E6EFFB',
+  rock2: '#C9DCF6',
+  rock3: '#A3C2EE',
+  rock4: '#7AA5E3',
+  rock5: '#4F85D4',
+  rock6: '#2F64B5',
+  // Pipelines over the Satellite picture, lighter than on the Light map (the same board).
+  satelliteGas: '#FF8A3D',
+  satelliteOil: '#B98A6B',
+  satelliteWater: '#58B7FF',
 } as const;
 
 /**
@@ -350,6 +362,45 @@ export const AROUND_COLOURS = {
   pipeline: RAW.grey500,
 } as const;
 
+/**
+ * The map of each part of a parcel's page (F-554). The holders of land, the four with most of it near
+ * the parcel in this order and grey for the others: the data colours but the second, which is the
+ * parcel's own blue. The map and its key read these values.
+ */
+export const HOLDER_COLOURS = [RAW.data1, RAW.data3, RAW.data4, RAW.data5] as const;
+export const HOLDER_OTHER = RAW.dataOther;
+/** One blue, the darker the deeper or the thicker. */
+export const ROCK_BANDS = [
+  RAW.rock1,
+  RAW.rock2,
+  RAW.rock3,
+  RAW.rock4,
+  RAW.rock5,
+  RAW.rock6,
+] as const;
+/** What a pipeline carries, over the Satellite picture. */
+export const SATELLITE_PIPES = {
+  gas: RAW.satelliteGas,
+  oil: RAW.satelliteOil,
+  water: RAW.satelliteWater,
+  other: RAW.grey300,
+} as const;
+export const VIEW_COLOURS = {
+  parcel: PARCEL_COLOURS.shown,
+  /** Under a line or a name, so that it reads over anything. */
+  casing: RAW.grey0,
+  casingSatellite: RAW.grey950,
+  /** The names on the land, the parcel's own and the rock's figures. */
+  name: ROLES.text,
+  parcelName: RAW.blueText,
+  figure: RAW.blueText,
+  /** What is picked. */
+  picked: { light: RAW.grey950, satellite: RAW.grey0 },
+  private: RAW.grey400,
+} as const;
+/** The Satellite picture is dimmed this much, so that what is drawn over it reads. */
+export const SATELLITE_DIM = 0.18;
+
 /** The home page's side menu (F-539): white, or black when the person chooses it. */
 export const MENU_THEMES = {
   white: {
@@ -524,6 +575,8 @@ export function cssProperties(): Record<string, string> {
     '--around-other': AROUND_COLOURS.other,
     '--around-licence': AROUND_COLOURS.licence,
     '--around-pipeline': AROUND_COLOURS.pipeline,
+    '--holder-hatch': `repeating-linear-gradient(135deg, ${VIEW_COLOURS.private} 0 1px, ${ROLES.panel} 1px 4px)`,
+    '--holder-stripes': `repeating-linear-gradient(135deg, ${HOLDER_COLOURS[2]} 0 3px, ${HOLDER_COLOURS[1]} 3px 6px)`,
     '--mark-quiet': RAW.grey400,
     '--bar': RAW.grey500,
     '--control-shadow': `0 0 0 1px ${ROLES.line}, 0 1px 1.5px ${rgba(ROLES.shade, 0.16)}`,

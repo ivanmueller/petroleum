@@ -115,6 +115,15 @@ Each box is read as the wells' is; membership is checked first. The console read
 - **`GET /land`**, the one answer Rights and geology reads, its box now the parcel's with 2 km of land around it. `expiryText` is shown as the province writes it: a day, `INDEFINITE` ("No end date") or `MULTIPLE` ("Several dates"). `source.loads`' `area` must reach all of the box, or the page says others may hold land there.
 - The other parcels on offer, and those sold, are the sales' answer the home page already holds. Which zones each has is our reading of its rights (`packages/domain/src/rightsDepths.ts`).
 
+### What a parcel's map reads (F-554)
+
+Asked once, when the part that needs it is first opened, for the parcel with 10 km of land around it.
+
+- **`GET /land?…&layers=agreements,freehold`** (Rights held, Land): the agreements as above, and `freehold`: `truncated` and `items`, each `id`, `nationalPark`, `reserveNumber` and `shape`: land whose rights are not the province's to lease. `source.loads` must name the `freehold` layer and its answer be whole, or private land is said to be not known.
+- **`GET /formation-layers`** (Geology), as above, with the wider box.
+- **`GET /pipelines/{z}/{x}/{y}`** (Access, once Pipelines is ticked): the squares of level 10 over the box, whose `level` is `all`; of each line its status, substance and path. Lines abandoned or removed are left out; one whose status is not given stays. Squares of two loads are not put together: it is asked again.
+- The wells are the answer the tables already hold. Access's picture is the base map's own Satellite style, with its own roads.
+
 ### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`
 
 The township grid's squares at one level, and the legal subdivision under a point; nothing stored, asked of the province by the Worker.

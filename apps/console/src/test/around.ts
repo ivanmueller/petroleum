@@ -1,6 +1,7 @@
 import type { AroundWell, AroundWells, AskAround, NearSites } from '../api/around';
 import { addMonths, type ProductionAnswer } from '../wells/production';
 import type { GroundLayers, HeldLand, RockSamples } from '../api/ground';
+import type { NearPipes } from '../api/pipelines';
 import type { DailyLists } from '../api/lists';
 import { JAN_13, madeUpParcel } from './landSales';
 
@@ -224,12 +225,30 @@ export const madeUpLists = (extra: Partial<DailyLists> = {}): DailyLists => {
   };
 };
 
+/** Beside X0005: a gas line and a water line. */
+export const madeUpPipes = (): NearPipes => ({
+  fileDate: '2026-12-18',
+  truncated: false,
+  lines: (['gas', 'water'] as const).map((carries, i) => ({
+    id: i + 1,
+    carries,
+    parts: [
+      [
+        [X - 0.02, Y + 0.01 * i],
+        [X + 0.2, Y + 0.01 * i],
+      ],
+    ],
+  })),
+});
+
 export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   wells: () => Promise.resolve(madeUpWells()),
   production: (uwi) => Promise.resolve(PRODUCTION[uwi] ?? null),
   sites: () => Promise.resolve(madeUpNearSites()),
   layers: () => Promise.resolve(madeUpLayers([X, Y])),
   held: () => Promise.resolve(madeUpHeld([X, Y])),
+  landMap: () => Promise.resolve({ ...madeUpHeld([X, Y]), notCrown: [] }),
+  pipes: () => Promise.resolve(madeUpPipes()),
   samples: () => Promise.resolve(madeUpSamples([X, Y])),
   lists: () => Promise.resolve(madeUpLists()),
   ...extra,

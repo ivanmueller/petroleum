@@ -4,16 +4,20 @@
 // token, never cached, and checked: an answer out of shape is refused whole, never used in part.
 
 import type { Box } from '../wells/answer';
+import { viewSquares } from '../pipelines/squares';
 import type { ProductionAnswer, ProductionMonth } from '../wells/production';
 import { LIST_DAYS, parseLists, type DailyLists } from './lists';
 import {
   parseHeld,
+  parseLandMap,
   parseLayers,
   parseSamples,
   type GroundLayers,
   type HeldLand,
+  type LandMap,
   type RockSamples,
 } from './ground';
+import { nearPipes, parseSquare, type NearPipes } from './pipelines';
 
 type Point = [number, number];
 
@@ -73,6 +77,9 @@ export interface AskAround {
   layers(box: Box, signal: AbortSignal): Promise<GroundLayers | null>;
   held(box: Box, signal: AbortSignal): Promise<HeldLand | null>;
   samples(play: string, signal: AbortSignal): Promise<RockSamples | null>;
+  /** What the parcel's map reads (F-554): the land held with what is not the province's, and the pipelines. */
+  landMap(box: Box, signal: AbortSignal): Promise<LandMap | null>;
+  pipes(box: Box, signal: AbortSignal): Promise<NearPipes | 'none' | null>;
   /** The regulator's daily lists of new licences and of rigs, the last 90 days (F-552-3). */
   lists(signal: AbortSignal): Promise<DailyLists | null>;
 }
@@ -199,6 +206,9 @@ const boxQuery = ({ west, south, east, north }: Box) =>
     Object.entries({ west, south, east, north }).map(([k, v]) => [k, v.toFixed(5)]),
   ).toString();
 
+/** Close enough for the level with every line. */
+const PIPES_ZOOM = 12;
+
 export function aroundFromWorker(
   accessToken: () => Promise<string | null>,
   fetcher: typeof fetch = (input, init) => fetch(input, init),
@@ -225,6 +235,19 @@ export function aroundFromWorker(
       ask(`facilities/producing/near?${boxQuery(box)}`, parseNearSites, signal),
     layers: (box, signal) => ask(`formation-layers?${boxQuery(box)}`, parseLayers, signal),
     held: (box, signal) => ask(`land?${boxQuery(box)}&layers=agreements`, parseHeld, signal),
+    landMap: (box, signal) =>
+      ask(`land?${boxQuery(box)}&layers=agreements,freehold`, parseLandMap, signal),
+    pipes: async (box, signal) => {
+      const squares = viewSquares(box, PIPES_ZOOM);
+      if (squares.kind !== 'squares') return null;
+      const answers = await Promise.all(
+        squares.tiles.map(({ z, x, y }) =>
+          ask(`pipelines/${String(z)}/${String(x)}/${String(y)}`, parseSquare, signal),
+        ),
+      );
+      const read = answers.filter((a) => a !== null);
+      return read.length < answers.length ? null : nearPipes(read, box);
+    },
     samples: (play, signal) =>
       ask(`geology/samples?${new URLSearchParams({ play }).toString()}`, parseSamples, signal),
     lists: async (signal) => {

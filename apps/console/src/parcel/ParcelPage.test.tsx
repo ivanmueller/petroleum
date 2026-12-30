@@ -296,14 +296,14 @@ describe('a parcel’s own page (F-550)', () => {
     expect(label()).toMatch(/^04-00-000-00W0 Oil well/);
     await user.click(box('Wells nearby').getByRole('button', { name: '04-00-000-00W0' }));
     expect(label()).toBe('');
-    // A parcel sold is the same in both of its lists.
+    // Another part, another map: what was picked goes (F-554).
     await toTab(user, 'Land');
     await user.click(box('Sold nearby').getByRole('button', { name: 'Y0101' }));
+    expect(label()).toMatch(/^Y0101/);
     await toTab(user, 'Overview');
-    expect(box('What changed').getByRole('button', { name: /Y0101/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(label()).toBe('');
+    await user.click(box('What changed').getByRole('button', { name: /Y0101/ }));
+    expect(label()).toMatch(/^Y0101/);
     await user.click(screen.getByRole('button', { name: 'Show the parcel only' }));
     expect(box('What changed').queryByRole('button', { pressed: true })).toBeNull();
     await user.click(box('What changed').getAllByRole('button', { pressed: false })[0] as Element);
@@ -335,6 +335,8 @@ describe('a parcel’s own page (F-550)', () => {
       sites: () => Promise.resolve('none'),
       layers: () => Promise.resolve(null),
       held: () => Promise.resolve(null),
+      landMap: () => Promise.resolve(null),
+      pipes: () => Promise.resolve(null),
       samples: () => Promise.resolve(null),
       lists: () => Promise.resolve(null),
     });
@@ -643,5 +645,76 @@ describe('a parcel’s own page (F-550)', () => {
     window.location.hash = '#map';
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.getByRole('region', { name: 'Where this comes from' })).toBeVisible();
+  });
+});
+
+describe('the map of each part (F-554)', () => {
+  const key = () => box('Map key');
+
+  it('is the parcel alone on Overview and Activity, and says on the others what it shows', async () => {
+    const landMap = vi.fn<AskAround['landMap']>((...of) => answeringAround().landMap(...of));
+    const pipes = vi.fn<AskAround['pipes']>((...of) => answeringAround().pipes(...of));
+    const user = await open('5', answeringAround({ landMap, pipes }));
+    expect(screen.queryByRole('region', { name: 'Map key' })).toBeNull();
+    // Nothing of a map's own is asked for before it is on show.
+    expect(landMap).not.toHaveBeenCalled();
+
+    await toTab(user, 'Land');
+    expect(await key().findByText('Placeholder Petroleum')).toBeVisible();
+    expect(key().getByRole('button', { name: 'Who holds the land' })).toBeVisible();
+    expect(key().getByText(/^Any depth, within 10 km/)).toHaveTextContent('Loaded Dec 10, 2026');
+
+    await toTab(user, 'Wells');
+    expect((await key().findByText('Oil well')).closest('li')).toHaveTextContent('Oil well4');
+    expect(key().getByText(/^Producing, within 10 km/)).toHaveTextContent('Nov 4, 2026');
+
+    await toTab(user, 'Access');
+    expect(key().getByText(/not a right to use it/)).toBeVisible();
+    expect(pipes).not.toHaveBeenCalled();
+    await user.click(key().getByRole('checkbox', { name: 'Pipelines' }));
+    expect(await key().findByText('Gas')).toBeVisible();
+    expect(key().getByText(/not a right/)).toHaveTextContent('Pipelines as of Dec 18, 2026');
+    await toTab(user, 'Activity');
+    expect(screen.queryByRole('region', { name: 'Map key' })).toBeNull();
+    expect(landMap).toHaveBeenCalledOnce();
+  });
+
+  it('asks about a zone from the key or from the table, as rights or as rock', async () => {
+    const user = await open('5', undefined, 'Rights and geology');
+    const menu = await key().findByRole('combobox', { name: 'Zone' });
+    const table = await screen.findByRole('region', { name: 'Zones, from the top down' });
+    await user.click(within(table).getByRole('button', { name: 'Leduc' }));
+    expect(menu).toHaveDisplayValue(/^Leduc/);
+    expect(within(table).getByRole('button', { name: 'Leduc' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await key().findByText('Northfield Demo')).toBeVisible();
+    expect(key().getByText(/^Blank land within 10 km/)).toBeVisible();
+
+    await user.click(key().getByRole('button', { name: 'Geology' }));
+    expect(await key().findByText(/not a measurement on this land/)).toHaveTextContent(
+      '3,040 m here. The survey’s regional map, not a measurement on this land. Dated Nov 2, 2026',
+    );
+    await user.selectOptions(key().getByRole('combobox', { name: 'What to show' }), 'thickness');
+    expect(key().getByText(/not a measurement/)).toHaveTextContent('660 m here.');
+    expect(key().getByRole('option', { name: 'Porosity: not loaded' })).toBeDisabled();
+    // Folded, the map has the room.
+    await user.click(key().getByRole('button', { name: 'Rock under the land' }));
+    expect(key().queryByRole('combobox')).toBeNull();
+  });
+
+  it('says what it does not know: not loaded, not all loaded, or not read', async () => {
+    const [held] = [await answeringAround().landMap({} as never, {} as never)];
+    if (!held) throw new Error('no land');
+    const land = { ...held, truncated: true, notCrown: null };
+    const landMap = vi.fn(() => Promise.resolve<typeof land | null>(land));
+    const layers = () => Promise.resolve(madeUpLayers([0, 0], { cells: 0, zones: [] }));
+    const user = await open('5', answeringAround({ landMap, layers }), 'Rights and geology');
+    const note = await key().findByText(/^Blank land/);
+    expect(note).toHaveTextContent('Some of this land is not loaded, and may be held.');
+    expect(note).toHaveTextContent('Private land is not known here.');
+    await user.click(key().getByRole('button', { name: 'Geology' }));
+    expect(await key().findByText(/^– not known/)).toBeVisible();
   });
 });
