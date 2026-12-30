@@ -1,10 +1,11 @@
 // Follows: docs/design/references/felt/detail-panel-beside-the-map.jpg
+// Follows: docs/design/references/felt/whole-map-screen-with-legend-panel-and-table.jpg
 // Follows: docs/design/references/novi/land-grid-with-well-sticks-and-legend-table.jpg
 
 import { useEffect, useMemo, useState } from 'react';
 
 import type { SaleParcel } from '../api/landSales';
-import { Icon } from '../frame/icons';
+import { Icon, PATHS } from '../frame/icons';
 import { HOME_PATHS } from '../home/icons';
 import { boxOf, outlineOf } from '../home/model';
 import type { Point } from '../home/nearby';
@@ -51,11 +52,14 @@ export function ParcelMap({
   token,
   parcel,
   shown,
+  wide,
   onClear,
 }: {
   token: string | null;
   parcel: SaleParcel;
   shown: Shown | null;
+  /** It lies across the page: it fits its box again when that changes. */
+  wide: boolean;
   onClear: () => void;
 }) {
   const [map, setMap] = useState<MapHandle | null>(null);
@@ -79,12 +83,38 @@ export function ParcelMap({
   useEffect(() => {
     const box = viewOf(parcel, shown);
     if (map && box) map.fit(box, CLOSEST);
-  }, [map, parcel, shown]);
+  }, [map, parcel, shown, wide]);
 
   return (
     <section aria-label="Parcel location">
       <div className="parcel-map">
         <BaseMap token={token} kind="light" embedded onReady={setMap} />
+        {map && (
+          <div className="parcel-zoom">
+            <button
+              type="button"
+              className="ib"
+              aria-label="Zoom in"
+              title="Zoom in"
+              onClick={() => {
+                map.zoomIn();
+              }}
+            >
+              <Icon d={PATHS.zoomIn} />
+            </button>
+            <button
+              type="button"
+              className="ib"
+              aria-label="Zoom out"
+              title="Zoom out"
+              onClick={() => {
+                map.zoomOut();
+              }}
+            >
+              <Icon d={PATHS.zoomOut} />
+            </button>
+          </div>
+        )}
         <div role="status">
           {shown && (
             <div className="parcel-shown">

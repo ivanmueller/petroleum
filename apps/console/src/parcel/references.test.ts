@@ -8,7 +8,9 @@ import { expect, it } from 'vitest';
 
 const ROOT = '../..';
 const LIBRARY = 'docs/design/references/';
-const item = readFileSync(`${ROOT}/docs/items/F-552.md`, 'utf8');
+const item = ['F-552', 'F-553']
+  .map((id) => readFileSync(`${ROOT}/docs/items/${id}.md`, 'utf8'))
+  .join('\n');
 const pieces = readdirSync('src/parcel').filter((f) => f.endsWith('.tsx') && !f.includes('.test.'));
 
 it.each(pieces)('%s names the pictures it follows', (file) => {

@@ -1057,6 +1057,10 @@
   inset: 0;
   overflow: hidden;
 }
+/* Behind another page nothing of it moves. */
+.home-page-behind :is(.home-map-window, .home-changed, .home-rankings) {
+  view-transition-name: none;
+}
 .parcel-crumb {
   display: flex;
   flex-wrap: wrap;
@@ -1077,7 +1081,7 @@
   overflow-x: clip;
 }
 .parcel-columns {
-  --side: 400px;
+  --side: 480px;
   --between: 32px;
   position: relative;
   display: grid;
@@ -1119,6 +1123,11 @@
 }
 .parcel-side {
   gap: 24px;
+}
+.parcel-rest {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
 }
 /* What is picked further down is still seen on the map. */
 @media (min-width: 1241px) {
@@ -1216,10 +1225,171 @@
 }
 .parcel-map {
   position: relative;
-  height: 280px;
+  height: 400px;
   overflow: hidden;
   border-radius: 4px;
   background: var(--ground);
+}
+.parcel-arrows {
+  margin-left: auto;
+}
+.parcel-zoom {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 2;
+  display: grid;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: var(--control-shadow);
+}
+
+/* The map across the page, down to a little past its middle, and what is known under it, which scrolls
+   while the map and the parts' names stay (F-553; Felt, the table under the whole map). */
+.parcel-wide {
+  --bar: 48px;
+  --rest: 272px;
+  --wide: clamp(400px, calc(58vh - 100px), 640px);
+}
+.parcel-wide .parcel-crumb {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex-wrap: nowrap;
+  height: var(--bar);
+  padding-top: 0;
+  background: var(--panel);
+  white-space: nowrap;
+}
+.parcel-wide .parcel-crumb .home-title {
+  color: var(--text);
+}
+/* The map has not left: only the cross is needed. */
+.parcel-wide .source-head > .button {
+  display: none;
+}
+.parcel-wide .parcel-columns {
+  display: block;
+  padding-top: 0;
+  transform: none;
+}
+.parcel-wide .parcel-side {
+  display: contents;
+  visibility: visible;
+}
+.parcel-wide .parcel-place {
+  position: sticky;
+  top: var(--bar);
+  z-index: 4;
+  background: var(--panel);
+}
+.parcel-wide .parcel-map {
+  height: var(--wide);
+}
+/* What the map must say of its shape stays on it. */
+.home .parcel-wide .parcel-under {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 2;
+  max-width: 320px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: var(--control-shadow);
+}
+.parcel-wide .parcel-rest {
+  position: absolute;
+  left: 0;
+  top: calc(var(--wide) + 16px);
+  width: var(--rest);
+  transition: visibility 0.4s;
+}
+.parcel-wide .parcel-main {
+  min-height: 70vh;
+  margin-left: calc(var(--rest) + var(--between));
+  transition: margin 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.parcel-wide .parcel-tabs {
+  position: sticky;
+  top: calc(var(--bar) + var(--wide));
+  z-index: 3;
+  padding-top: 12px;
+  background: var(--panel);
+}
+.parcel-wide .parcel-source {
+  left: auto;
+  right: 0;
+  top: calc(var(--wide) + 12px);
+  width: var(--side);
+  transform: translateX(calc(100% + 32px));
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: parcel-source-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes parcel-source-in {
+  from {
+    transform: translateX(calc(100% + 32px));
+  }
+}
+.parcel-wide .source {
+  top: calc(var(--bar) + var(--wide) + 12px);
+  max-height: calc(100vh - var(--bar) - var(--wide) - 12px);
+  max-height: calc(100dvh - var(--bar) - var(--wide) - 12px);
+}
+.parcel-wide .parcel-aside .parcel-rest {
+  visibility: hidden;
+}
+.parcel-wide .parcel-aside > .parcel-main {
+  margin-right: calc(var(--side) + var(--between));
+  margin-left: 0;
+}
+.parcel-wide .parcel-aside > .parcel-source {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .parcel-wide .parcel-columns > *,
+  .parcel-wide .parcel-rest {
+    transition: none;
+    animation: none;
+  }
+}
+/* The browser moves the three from place to place, as the home page's map. */
+.parcel-map {
+  view-transition-name: parcel-map;
+}
+.parcel-rest {
+  view-transition-name: parcel-rest;
+}
+.parcel-main {
+  view-transition-name: parcel-main;
+}
+::view-transition-group(parcel-map),
+::view-transition-group(parcel-rest),
+::view-transition-group(parcel-main) {
+  overflow: hidden;
+  animation-duration: 0.4s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-group(parcel-map) {
+  z-index: 1;
+  border-radius: 4px;
+  background: var(--ground);
+}
+::view-transition-old(parcel-map),
+::view-transition-new(parcel-map),
+::view-transition-old(parcel-rest),
+::view-transition-new(parcel-rest),
+::view-transition-old(parcel-main),
+::view-transition-new(parcel-main) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+}
+::view-transition-old(parcel-map),
+::view-transition-new(parcel-map) {
+  object-position: center;
 }
 .parcel-key {
   display: flex;
@@ -1803,16 +1973,25 @@
 
 @media (max-width: 1320px) {
   .parcel-columns {
-    --side: 344px;
+    --side: 368px;
     --between: 24px;
   }
 }
-/* Two columns with little room: the names stay readable, the spud is left to a wider screen. */
-@media (min-width: 1241px) and (max-width: 1320px) {
-  .parcel-table [data-column='spud'],
-  .parcel-way [data-column='away'],
-  .parcel-sold [data-column='away'] {
-    display: none;
+/* Two columns with little room: the names stay readable, the spud is left to a wider screen or the map
+   across the page (F-553). */
+@media (min-width: 1241px) {
+  .parcel-main {
+    container-type: inline-size;
+  }
+  @container (max-width: 700px) {
+    .parcel-table [data-column='spud'],
+    .parcel-way [data-column='away'],
+    .parcel-sold [data-column='away'] {
+      display: none;
+    }
+    .parcel-table thead [data-column='rate'] {
+      width: 100px;
+    }
   }
 }
 @media (max-width: 1240px) {
@@ -1823,6 +2002,39 @@
   }
   .parcel-aside > .parcel-main {
     visibility: hidden;
+  }
+  /* The map across the page: one column under it, and a source in that column's place. */
+  .parcel-wide .parcel-rest,
+  .parcel-wide .parcel-source {
+    position: static;
+    width: auto;
+    padding-top: 16px;
+  }
+  .parcel-wide .parcel-main,
+  .parcel-wide .parcel-aside > .parcel-main {
+    margin: 16px 0 0;
+  }
+  .parcel-wide .source {
+    position: static;
+    max-height: none;
+  }
+  .parcel-wide .parcel-aside > .parcel-main,
+  .parcel-wide .parcel-aside .parcel-rest,
+  .parcel-wide .parcel-columns:not(.parcel-aside) > .parcel-source {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  /* Too narrow for the name and the buttons in one row that stays. */
+  .parcel-wide {
+    --bar: 0px;
+    --wide: 50vh;
+  }
+  .parcel-wide .parcel-crumb {
+    position: static;
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 0;
   }
 }
 @media (max-width: 1100px) {

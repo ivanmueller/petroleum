@@ -2,12 +2,14 @@
 // Follows: docs/design/references/macro/document-and-task-side-by-side.jpg
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 import type { AskAround } from '../api/around';
 import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
 import type { ParcelDates } from '../home/DataDates';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
+import { moving } from '../home/moving';
 import {
   albertaDay,
   count,
@@ -188,6 +190,7 @@ export function ParcelPage({
   near,
   ask,
   today,
+  inFront,
   token,
   saved,
   onSave,
@@ -203,6 +206,8 @@ export function ParcelPage({
   near: Surroundings;
   ask: AskAround;
   today: string;
+  /** The page is on show, not the map workspace over it. */
+  inFront: boolean;
   token: string | null;
   /** It is on My list. */
   saved: boolean;
@@ -233,6 +238,43 @@ export function ParcelPage({
   /** The mark a source was opened from, which takes the focus back. */
   const opener = useRef<Element | null>(null);
   const strip = useRef<HTMLDivElement>(null);
+  /** The map lies across the page, and what is known scrolls under it (the owner, 2026-12-30). */
+  const [wide, setWide] = useState(false);
+  const isWide = useRef(false);
+  const page = useRef<HTMLElement>(null);
+  const arrow = useRef<HTMLButtonElement>(null);
+  const widen = useCallback((next: boolean) => {
+    moving(() => {
+      isWide.current = next;
+      flushSync(() => {
+        setWide(next);
+      });
+      const scroller = page.current?.closest('.page');
+      if (scroller) scroller.scrollTop = 0;
+      // The arrows are now in another place.
+      arrow.current?.focus({ preventScroll: true });
+    });
+  }, []);
+  useEffect(() => {
+    if (!wide || !inFront) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) widen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [wide, inFront, widen]);
+  /** Under a map that stays, a part chosen is read from its top. */
+  const toTop = () => {
+    const scroller = page.current?.closest('.page');
+    if (!wide || !scroller || !page.current) return;
+    const start =
+      page.current.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top +
+      scroller.scrollTop;
+    scroller.scrollTop = Math.min(scroller.scrollTop, start);
+  };
   const openSource = (id: SourceId) => {
     if (source === id) {
       closeSource();
@@ -243,11 +285,12 @@ export function ParcelPage({
   };
   // In one column the map is above the tables, out of sight: it comes back to show what was picked.
   useEffect(() => {
-    if (shown) map.current?.scrollIntoView({ block: 'nearest' });
+    if (shown && !isWide.current) map.current?.scrollIntoView({ block: 'nearest' });
   }, [shown]);
   /** Opens a tab from a link that goes with it: its own button takes the focus. */
   const openTab = (next: Part) => {
     setTab(next);
+    toTop();
     tabs.current?.querySelectorAll('button')[TABS.indexOf(next)]?.focus();
   };
 
@@ -357,16 +400,45 @@ export function ParcelPage({
     opener.current = null;
     let current = true;
     // Taken away once it has slid out; at once where nothing moves (the reduced-motion setting).
-    void Promise.allSettled(strip.current?.getAnimations().map((a) => a.finished) ?? []).then(
-      () => {
-        if (current) setLeaving(null);
-      },
-    );
+    const moved = [strip.current, strip.current?.querySelector('.parcel-source')];
+    void Promise.allSettled(
+      moved.flatMap((e) => e?.getAnimations().map((a) => a.finished) ?? []),
+    ).then(() => {
+      if (current) setLeaving(null);
+    });
     return () => {
       current = false;
     };
   }, [leaving, opened]);
   const inView = opened ?? leaving;
+  const title = (
+    <>
+      <h1 className="home-title">Parcel {parcel.contractNo}</h1>
+      <span className={`tag${parcel.status === null || sold ? ' tag-good' : ''}`}>
+        {parcel.status === null
+          ? parcel.saleDate >= today
+            ? 'On offer'
+            : 'No result yet'
+          : sold
+            ? 'Sold'
+            : named(parcel.status)}
+      </span>
+    </>
+  );
+  const arrows = middle && (
+    <button
+      ref={arrow}
+      type="button"
+      className="ib parcel-arrows"
+      aria-label={wide ? 'Make the map smaller' : 'Make the map larger'}
+      title={wide ? 'Smaller' : 'Larger'}
+      onClick={() => {
+        widen(!wide);
+      }}
+    >
+      <Icon d={wide ? HOME_PATHS.shrink : HOME_PATHS.enlarge} />
+    </button>
+  );
   const picking = { shown: shownId, onShow: show };
   const changed = (all: boolean) => (
     <Changed
@@ -386,13 +458,17 @@ export function ParcelPage({
   );
 
   return (
-    <article className="parcel" aria-label={`Parcel ${parcel.contractNo}`}>
+    <article
+      ref={page}
+      className={`parcel${wide ? ' parcel-wide' : ''}`}
+      aria-label={`Parcel ${parcel.contractNo}`}
+    >
       <nav className="parcel-crumb" aria-label="Breadcrumb">
         <a className="link" href="#home">
           {parcel.status === null ? 'Rankings' : 'Results'}
         </a>
         <Icon d="M6 3.5 10.5 8 6 12.5" size={12} />
-        <span aria-current="page">{parcel.contractNo}</span>
+        {wide ? title : <span aria-current="page">{parcel.contractNo}</span>}
         {/* Said here only while the menu, which says it, is not in sight. */}
         <span className="tag tag-review home-review">Under review</span>
         <div className="parcel-actions">
@@ -418,37 +494,35 @@ export function ParcelPage({
             <Icon d={HOME_PATHS.save} size={14} />
             {saved ? 'Saved to My list' : 'Save to My list'}
           </button>
+          {wide && arrows}
         </div>
       </nav>
       <div className="parcel-window">
         <div ref={strip} className={`parcel-columns${opened ? ' parcel-aside' : ''}`}>
           <div className="parcel-side">
-            <div ref={map}>
-              <div className="parcel-name">
-                <h1 className="home-title">Parcel {parcel.contractNo}</h1>
-                <span className={`tag${parcel.status === null || sold ? ' tag-good' : ''}`}>
-                  {parcel.status === null
-                    ? parcel.saleDate >= today
-                      ? 'On offer'
-                      : 'No result yet'
-                    : sold
-                      ? 'Sold'
-                      : named(parcel.status)}
-                </span>
-              </div>
+            <div ref={map} className="parcel-place">
+              {!wide && (
+                <div className="parcel-name">
+                  {title}
+                  {arrows}
+                </div>
+              )}
               {middle && (
                 <ParcelMap
                   token={token}
                   parcel={parcel}
                   shown={shown}
+                  wide={wide}
                   onClear={() => {
                     setShown(null);
                   }}
                 />
               )}
             </div>
-            <Details parcel={parcel} open={opened ? source : null} onSource={openSource} />
-            {wells.length > 0 && <Producers wells={wells} />}
+            <div className="parcel-rest">
+              <Details parcel={parcel} open={opened ? source : null} onSource={openSource} />
+              {wells.length > 0 && <Producers wells={wells} />}
+            </div>
           </div>
           <div className="parcel-main">
             <div className="parcel-tabs">
@@ -460,6 +534,7 @@ export function ParcelPage({
                     aria-pressed={name === tab}
                     onClick={() => {
                       setTab(name);
+                      toTop();
                     }}
                   >
                     {name}
