@@ -162,8 +162,8 @@ export function RateChart({
       </div>
       {figures.length === 0 ? (
         <p className="parcel-note parcel-under">
-          {lines.length === 1 ? 'One well' : `${String(lines.length)} wells`} to draw. The middle
-          shows from {MIDDLE_OF} wells.
+          {lines.length === 1 ? 'One well' : `${String(lines.length)} wells`} to draw. Rates are in{' '}
+          {unit}. The middle shows from {MIDDLE_OF} wells.
         </p>
       ) : (
         <dl className="parcel-figures">

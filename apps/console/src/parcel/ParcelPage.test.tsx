@@ -185,6 +185,23 @@ describe('a parcel’s own page (F-550)', () => {
     expect(screen.queryByRole('slider')).toBeNull();
   });
 
+  it('names the unit of its scale when too few wells are drawn for a middle', async () => {
+    const full = answeringAround();
+    await open(
+      '5',
+      {
+        ...full,
+        production: (uwi, signal) =>
+          uwi.startsWith('00/03') ? Promise.resolve(null) : full.production(uwi, signal),
+      },
+      'Wells',
+    );
+    await screen.findByRole('slider');
+    const chart = box('Production decline');
+    expect(chart.queryByText(/^Peak/)).toBeNull();
+    expect(chart.getByText(/^2 wells to draw/)).toHaveTextContent('Rates are in m³/d.');
+  });
+
   it('says which production did not load, and Try again asks for it again', async () => {
     let failing = true;
     const full = answeringAround();
