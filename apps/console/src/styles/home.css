@@ -1299,7 +1299,9 @@
 }
 .parcel-wide .parcel-columns {
   --side: min(480px, var(--search));
-  display: block;
+  /* The map's row, then what is under it. The map is in both, so it stays all the way down. */
+  grid-template: var(--wide) auto / minmax(0, 1fr);
+  gap: 0;
   padding-top: 0;
   transform: none;
 }
@@ -1308,6 +1310,8 @@
   visibility: visible;
 }
 .parcel-wide .parcel-place {
+  grid-area: 1 / 1 / 3;
+  align-self: start;
   position: sticky;
   top: calc(var(--top) + var(--bar));
   z-index: 4;
@@ -1329,13 +1333,22 @@
   box-shadow: var(--control-shadow);
 }
 .parcel-wide .parcel-rest {
-  position: absolute;
-  left: 0;
-  top: calc(var(--wide) + 16px);
-  width: var(--rest);
+  position: sticky;
+  top: calc(var(--top) + var(--bar) + var(--wide));
+  grid-area: 2 / 1;
+  align-self: start;
+  box-sizing: border-box;
+  width: calc(var(--rest) + 8px);
+  /* Taller than the window, it scrolls by itself; the edges leave room for the focus. */
+  max-height: calc(100vh - var(--top) - var(--bar) - var(--wide));
+  max-height: calc(100dvh - var(--top) - var(--bar) - var(--wide));
+  margin-left: -4px;
+  padding: 16px 4px 4px;
+  overflow-y: auto;
   transition: visibility 0.4s;
 }
 .parcel-wide .parcel-main {
+  grid-area: 2 / 1;
   min-height: 70vh;
   margin-left: calc(var(--rest) + var(--between));
   transition: margin 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -2050,11 +2063,17 @@
     visibility: hidden;
   }
   /* The map across the page: one column under it, and a source in that column's place. */
+  .parcel-wide .parcel-columns {
+    display: block;
+  }
   .parcel-wide .parcel-rest,
   .parcel-wide .parcel-source {
     position: static;
     width: auto;
-    padding-top: 16px;
+    max-height: none;
+    margin: 0;
+    padding: 16px 0 0;
+    overflow: visible;
   }
   .parcel-wide .parcel-main,
   .parcel-wide .parcel-aside > .parcel-main {
