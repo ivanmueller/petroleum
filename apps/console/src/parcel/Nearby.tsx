@@ -182,8 +182,9 @@ export function Wells({
                 <Row key={w.uwi} thing={showWell(w)} title={w.uwi} shown={shown} onShow={onShow}>
                   <td title={w.company ?? undefined}>{w.company ?? '– not given'}</td>
                   <td>
-                    <i className={`parcel-dot parcel-key-${w.type ?? 'other'}`} />
-                    {w.type === null ? 'Other' : TYPE_NAMES[w.type]}
+                    <span className={`tag type-${w.type ?? 'other'}`}>
+                      {w.type === null ? 'Other' : TYPE_NAMES[w.type]}
+                    </span>
                   </td>
                   <td title={w.zone ?? undefined}>{w.zone ?? '– not given'}</td>
                   <td

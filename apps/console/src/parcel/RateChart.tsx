@@ -48,7 +48,7 @@ function pathOf(rates: Line['rates'], months: number, top: number): string {
 
 /**
  * The wells near a parcel by month on production (F-550), after TradingView's chart: each well in
- * grey, the middle of them in blue, the one picked in black, and a line that reads any month.
+ * grey, the middle of them in black, the one picked in blue, and a line that reads any month.
  */
 export function RateChart({
   wells,

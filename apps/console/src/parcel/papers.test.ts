@@ -2,8 +2,10 @@ import { expect, it } from 'vitest';
 
 import type { SaleParcel } from '../api/landSales';
 import type { Surroundings } from '../home/useNearby';
+import { madeUpWell, madeUpWells, madeUpYears } from '../test/around';
 import { madeUpActivity, madeUpParcel } from '../test/landSales';
-import { papersOf, resultsSource, resultsUsed } from './papers';
+import { wellsNear } from './around';
+import { anyFailed, papersOf, recordsOf, resultsSource, resultsUsed } from './papers';
 import type { SoldNear } from './sources';
 
 const DAY = '2027-01-13';
@@ -75,4 +77,25 @@ it('takes a sold parcel’s own result with those near it, sale by sale, the new
     ],
     took: [{ value: 'Its result' }, { value: '1 parcel' }],
   });
+});
+
+it('says so when the production of some of the nearby wells did not load, though a month is known', () => {
+  const answer = madeUpWells({ wells: [madeUpWell(1), madeUpWell(2)] });
+  const loading = { phase: 'loading' } as const;
+  const records = (failed: number) =>
+    recordsOf({
+      ...{ sites: loading, lists: loading, held: loading, land: loading, pipes: loading },
+      ...{ layers: loading, samples: loading, modelled: false, sampled: false },
+      wells: {
+        ...{ phase: 'ready', answer, failed },
+        wells: wellsNear(madeUpWell(0).surface, answer),
+        production: new Map([['00/01-00-000-00W0/0', madeUpYears([10, 5])]]),
+      },
+    });
+  const month = (failed: number) =>
+    records(failed).find((r) => r.name === 'Monthly production')?.upTo ?? '';
+  expect(month(0)).toMatch(/^\w+ \d{4}$/);
+  expect(anyFailed([], records(0))).toBe(false);
+  expect(month(1)).toBe(`${month(0)}, not of every well`);
+  expect(anyFailed([], records(1))).toBe(true);
 });

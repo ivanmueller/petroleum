@@ -85,7 +85,9 @@ export function Conditions({
                   <td>{row.covers}</td>
                   <td>
                     {row.surface === 'closed' ? (
-                      <span className="condition-closed">{row.means}</span>
+                      <span className="tag tag-stop">{row.means}</span>
+                    ) : row.surface === 'limited' ? (
+                      <span className="tag tag-review">{row.means}</span>
                     ) : (
                       row.means
                     )}

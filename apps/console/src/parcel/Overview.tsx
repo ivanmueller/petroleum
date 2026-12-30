@@ -4,13 +4,12 @@
 // Stripe's Payments table, every line with its source and opening its own part; then what no record
 // loaded can say. A line comes with the page that answers it: none stands here empty before that.
 
-import type { ReactNode } from 'react';
-
 import type { SaleParcel } from '../api/landSales';
 import { count } from '../home/model';
 import { companyName } from '../home/names';
 import { median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
+import { leadOf } from './lead';
 import { SourceMark } from './SourceView';
 import {
   pricesOf,
@@ -52,7 +51,7 @@ function siteLine(sites: SitesState): string {
       ? `No producing site within ${String(NEAR_KM)} km in the list loaded`
       : '– the list of sites loaded does not reach all of the land around';
   const { name, gathers } = nearest.site;
-  return `Nearest ${SITE_KINDS[gathers].toLowerCase()} ${nearest.km.toFixed(1)} km away${
+  return `${nearest.km.toFixed(1)} km to the nearest ${SITE_KINDS[gathers].toLowerCase()}${
     name === null ? '' : `, ${companyName(name)}`
   }${whole ? '' : ', in the part loaded'}`;
 }
@@ -63,6 +62,17 @@ const NOT_KNOWN = [
   ['Cost of a pad and pipe', 'No reliable public figure. Add your own under Value'],
   ['Who may use the roads', 'No road records are loaded'],
 ] as const;
+
+/** A line's answer first and strong; no surface access on red, since it can end a bid. */
+function Known({ text }: { text: string }) {
+  const { lead, stops, rest } = leadOf(text);
+  return (
+    <>
+      {lead !== '' && (stops ? <span className="tag tag-stop">{lead}</span> : <b>{lead}</b>)}
+      {rest}
+    </>
+  );
+}
 
 export function Overview({
   parcel,
@@ -103,17 +113,15 @@ export function Overview({
 }) {
   const { rights, depths } = rightsOf(parcel);
   const around = (text: string) => (placed ? text : '– the parcel has no shape to look around');
-  const lines: { name: string; text: ReactNode; source: SourceId; part: Part }[] = [
+  // In the order a bid is decided: what it is worth, what could stop it, then the rest (F-556).
+  const lines: { name: string; text: string; source: SourceId; part: Part }[] = [
+    { name: 'Most to pay', text: value ?? WAITING, source: 'value', part: 'Value' },
+    { name: 'Past price', text: around(soldLine(near, sold)), source: 'price', part: 'Land' },
     {
-      name: 'Rights',
-      text:
-        depths === null
-          ? rights
-          : depths.startsWith('P&NG')
-            ? depths
-            : `${rights}, ${depths.charAt(0).toLowerCase()}${depths.slice(1)}`,
-      source: 'notice',
-      part: 'Rights and geology',
+      name: 'Restrictions',
+      text: conditions ?? WAITING,
+      source: 'restrictions',
+      part: 'Access',
     },
     { name: 'Zones', text: around(zones ?? WAITING), source: 'depth', part: 'Rights and geology' },
     { name: 'Held now', text: around(held ?? WAITING), source: 'held', part: 'Rights and geology' },
@@ -125,15 +133,18 @@ export function Overview({
       source: 'rate',
       part: 'Wells',
     },
-    { name: 'Past price', text: around(soldLine(near, sold)), source: 'price', part: 'Land' },
-    {
-      name: 'Restrictions',
-      text: conditions ?? WAITING,
-      source: 'restrictions',
-      part: 'Access',
-    },
     { name: 'Getting there', text: around(siteLine(sites)), source: 'site', part: 'Access' },
-    { name: 'Most to pay', text: value ?? WAITING, source: 'value', part: 'Value' },
+    {
+      name: 'Rights',
+      text:
+        depths === null
+          ? rights
+          : depths.startsWith('P&NG')
+            ? depths
+            : `${rights}, ${depths.charAt(0).toLowerCase()}${depths.slice(1)}`,
+      source: 'notice',
+      part: 'Rights and geology',
+    },
   ];
   return (
     <>
@@ -171,7 +182,9 @@ export function Overview({
                         {name}
                       </button>
                     </th>
-                    <td className="parcel-known">{text}</td>
+                    <td className="parcel-known">
+                      <Known text={text} />
+                    </td>
                     <td>
                       {kind === null ? (
                         '–'

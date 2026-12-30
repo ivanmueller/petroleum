@@ -99,7 +99,7 @@ export function OnTheWay({
                               />
                             ))}
                           </span>
-                          {STAGES[w.stage]}
+                          <span className={`tag way-${String(w.stage)}`}>{STAGES[w.stage]}</span>
                         </span>
                       </td>
                       <td

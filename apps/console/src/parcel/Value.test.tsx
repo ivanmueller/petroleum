@@ -110,10 +110,10 @@ const field = (name: string) => box('Your figures').getByRole('textbox', { name 
 it('works out what could be paid from figures that each have a source', async () => {
   const user = await open();
   await waitFor(() => {
-    expect(answer()[0]).toEqual(['314 bbl/d', '377 bbl/d', '440 bbl/d']);
+    expect(answer()[2]).toEqual(['314 bbl/d', '377 bbl/d', '440 bbl/d']);
   });
-  expect(answer()[3]).toEqual(['2.0', '2.0', '2.0']);
-  expect(answer()[4]?.every((c) => /^C\$[\d.]+ million$/.test(c))).toBe(true);
+  expect(answer()[5]).toEqual(['2.0', '2.0', '2.0']);
+  expect(answer()[0]?.every((c) => /^C\$[\d.]+ million$/.test(c))).toBe(true);
   expect(field('Oil price')).toHaveValue('80.00');
   expect(field('Fall in the second year')).toHaveValue('50');
   expect(field('Fall each year after')).toHaveValue('25');
@@ -126,7 +126,7 @@ it('works out what could be paid from figures that each have a source', async ()
     'href',
     'https://example.test/slides.pdf',
   );
-  await user.click(screen.getByRole('button', { name: 'Worked out: Most you could pay' }));
+  await user.click(screen.getByRole('button', { name: 'How: Most you could pay' }));
   expect(box('Where this comes from').getByText('512 ha, 256 ha each')).toBeVisible();
   await user.click(screen.getByRole('button', { name: /^Price bulletin, Nov 2026/ }));
   expect(box('Where this comes from').getByText('C$503.18/m³')).toBeVisible();
@@ -136,18 +136,18 @@ it('works out what could be paid from figures that each have a source', async ()
 it('follows a figure typed over, keeps it across the parts, and puts it back', async () => {
   const user = await open();
   await waitFor(() => {
-    expect(answer()[4]?.[1]).toMatch(/million$/);
+    expect(answer()[0]?.[1]).toMatch(/million$/);
   });
-  const before = answer()[4]?.[1];
+  const before = answer()[0]?.[1];
   await user.clear(field('Cost of one well'));
   expect(box('What the parcel could be worth').getByRole('status')).toHaveTextContent(
     'A figure below is empty, so nothing can be worked out yet: cost of one well.',
   );
-  expect(answer()[4]).toEqual(['–', '–', '–']);
+  expect(answer()[0]).toEqual(['–', '–', '–']);
   expect(screen.queryByRole('region', { name: 'Where the money goes' })).toBeNull();
   await user.type(field('Cost of one well'), '90');
-  expect(answer()[4]).toEqual(['Nothing', 'Nothing', 'Nothing']);
-  expect(answer()[2]?.[1]).toBe('Not in 12 years');
+  expect(answer()[0]).toEqual(['Nothing', 'Nothing', 'Nothing']);
+  expect(answer()[4]?.[1]).toBe('Not in 12 years');
   expect(box('Where the money goes').getByText('Short by')).toBeVisible();
   const tabs = within(screen.getByRole('group', { name: 'What to show' }));
   await user.click(tabs.getByRole('button', { name: 'Overview' }));
@@ -156,13 +156,13 @@ it('follows a figure typed over, keeps it across the parts, and puts it back', a
   expect(field('Cost of one well')).toHaveValue('90');
   await user.click(box('Your figures').getByRole('button', { name: 'Put them back' }));
   expect(field('Cost of one well')).toHaveValue('10');
-  expect(answer()[4]?.[1]).toBe(before);
+  expect(answer()[0]?.[1]).toBe(before);
 });
 
 it('draws what moves the answer to the side it goes, also when each barrel is sold at a loss', async () => {
   const user = await open();
   await waitFor(() => {
-    expect(answer()[4]?.[1]).toMatch(/million$/);
+    expect(answer()[0]?.[1]).toMatch(/million$/);
   });
   const oil = () => {
     const row = box('What moves the answer').getByText('First-year oil').parentElement;
@@ -201,8 +201,8 @@ it('starts blank for other zones, and works from what is typed', async () => {
     ['Land for each well', '1024'],
   ] as const)
     await user.type(field(name), value);
-  expect(answer()[4]?.[1]).toMatch(/^C\$/);
-  expect(answer()[4]?.[0]).toBe('–');
+  expect(answer()[0]?.[1]).toMatch(/^C\$/);
+  expect(answer()[0]?.[0]).toBe('–');
   expect(screen.getByText(/^Less than one whole well fits/)).toBeVisible();
   expect(screen.getByText(/^Low and High need 3 nearby wells/)).toBeVisible();
 });

@@ -69,10 +69,16 @@ export const RAW = {
   amberTint: '#FBF1D9',
   amberText: '#6B4B00',
   // The kinds of change on the home page (F-541-2; the canvas's board "7.", Home23).
-  blueTint: '#DCEBFC',
   blueText: '#1C4F94',
+  violetTint: '#EDE7FD',
+  violetText: '#5B34C4',
   goldTint: '#FCEBC5',
   goldText: '#7A4B00',
+  // A well's product as a tag, on a tint of its colour on the map (F-556).
+  oilTint: '#F1EAE6',
+  oilText: '#5C3D2E',
+  gasTint: '#FDEBDD',
+  gasText: '#9A3B06',
   // The Light base map as the map workspace's board draws it.
   mapLand: '#EEF0EA',
   mapGreen: '#DFE8D6',
@@ -213,7 +219,7 @@ export const WELL_STATUS_COLOURS: Record<St37StatusClass, string> = {
 
 /** The kinds of change on the home page: each its own icon on its tint, never the colour alone (F-541-2, F-545). */
 export const CHANGE_TAGS = {
-  licence: { ground: RAW.blueTint, text: RAW.blueText },
+  licence: { ground: RAW.violetTint, text: RAW.violetText },
   rig: { ground: RAW.goldTint, text: RAW.goldText },
   result: { ground: RAW.tagProducingGround, text: RAW.tagProducingText },
 } as const;
@@ -347,7 +353,12 @@ export const FORMATION_ZONE_INK: Record<BaseMapKind, string> = {
 };
 
 /** The parcels on the home page's map (F-541): those in view, and the sale's others. */
-export const PARCEL_COLOURS = { shown: ROLES.link, other: RAW.grey500 } as const;
+export const PARCEL_COLOURS = {
+  shown: ROLES.link,
+  other: RAW.grey500,
+  /** The one a parcel's page is about, on that page's own map (F-556). */
+  own: RAW.grey950,
+} as const;
 
 /**
  * What lies around a parcel, on its own page's map (F-550): the producing wells by what they produce,
@@ -386,13 +397,13 @@ export const SATELLITE_PIPES = {
   other: RAW.grey300,
 } as const;
 export const VIEW_COLOURS = {
-  parcel: PARCEL_COLOURS.shown,
+  parcel: PARCEL_COLOURS.own,
   /** Under a line or a name, so that it reads over anything. */
   casing: RAW.grey0,
   casingSatellite: RAW.grey950,
   /** The names on the land, the parcel's own and the rock's figures. */
   name: ROLES.text,
-  parcelName: RAW.blueText,
+  parcelName: RAW.grey950,
   figure: RAW.blueText,
   /** What is picked. */
   picked: { light: RAW.grey950, satellite: RAW.grey0 },
@@ -408,7 +419,7 @@ export const MENU_THEMES = {
   white: {
     ground: RAW.grey0,
     text: RAW.grey800,
-    active: ROLES.link,
+    active: RAW.grey800,
     quiet: RAW.grey600,
     tint: RAW.grey100,
     edge: RAW.grey200,
@@ -533,6 +544,16 @@ export function cssProperties(): Record<string, string> {
     '--change-rig-text': CHANGE_TAGS.rig.text,
     '--change-result-tint': CHANGE_TAGS.result.ground,
     '--change-result-text': CHANGE_TAGS.result.text,
+    // A parcel's page (F-556): what stops a bid, a well's product, a well drilled and waiting, what is good.
+    '--stop-tint': RAW.tagSuspendedGround,
+    '--stop-text': RAW.tagSuspendedText,
+    '--oil-tint': RAW.oilTint,
+    '--oil-text': RAW.oilText,
+    '--gas-tint': RAW.gasTint,
+    '--gas-text': RAW.gasText,
+    '--waiting-tint': RAW.tagAbandonedGround,
+    '--waiting-text': RAW.tagAbandonedText,
+    '--good': RAW.data3,
     '--marked': ROLES.marked,
     '--preliminary-tint': ROLES.preliminaryTint,
     '--preliminary-text': ROLES.preliminaryText,
