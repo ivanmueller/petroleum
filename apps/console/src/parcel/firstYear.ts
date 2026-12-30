@@ -68,6 +68,8 @@ export function quantile(values: readonly number[], share: number): number | nul
 export interface FirstYear {
   /** The producing wells in the zones offered whose production was read. */
   read: number;
+  /** The nearby wells asked for whose production could not be loaded, of any zone. */
+  failed: number;
   wells: { well: NearWell; years: number[] }[];
   /** Null under MIDDLE_OF wells. In barrels a day. */
   middle: number | null;
@@ -108,6 +110,7 @@ export function firstYearOf(parcel: SaleParcel, state: WellsState): FirstYear | 
   const enough = first.length >= MIDDLE_OF;
   return {
     read: read.length,
+    failed: state.failed,
     wells,
     middle: enough ? median(first) : null,
     low: enough ? quantile(first, 0.25) : null,

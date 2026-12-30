@@ -23,7 +23,8 @@ it('reads the light oil price of each month, the oldest first, as it is written'
   ).toEqual({
     months: [
       { month: '2026-10', price: '471.74', source: url },
-      { month: '2026-11', price: '503.1800', source: url },
+      // Kept from an earlier load: the day it was last read, in Alberta.
+      { month: '2026-11', price: '503.1800', source: url, keptFrom: '2026-11-30' },
     ],
   });
 });
@@ -43,6 +44,8 @@ it('refuses an answer out of shape whole', () => {
     answer(light([['2026-11', '-3', 1]])),
     answer(light([['2026-11', '503.18', 7]])),
     answer(light(['2026-11'])),
+    answer(light([['2026-11', '503.18', 1, null]])),
+    answer(light([['2026-11', '503.18', 1, 'made up']])),
   ])
     expect(parseOilPrices(bad)).toBeNull();
 });

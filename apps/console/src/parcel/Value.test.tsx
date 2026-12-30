@@ -6,7 +6,13 @@ import type { AskAround } from '../api/around';
 import type { SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
 import { Home } from '../home/Home';
-import { answeringAround, madeUpWell, madeUpWells, madeUpYears } from '../test/around';
+import {
+  answeringAround,
+  madeUpPrices,
+  madeUpWell,
+  madeUpWells,
+  madeUpYears,
+} from '../test/around';
 import { ME } from '../test/fakeAuth';
 import {
   answering,
@@ -188,6 +194,49 @@ it('says what could not be loaded, and asks again', async () => {
   await waitFor(() => {
     expect(field('Oil price')).toHaveValue('80.00');
   });
+});
+
+it('says when nearby wells could not be loaded, and asks again', async () => {
+  let down = true;
+  const all = around();
+  const user = await open(
+    {},
+    around({
+      production: (uwi, signal) =>
+        down && uwi.startsWith('00/03') ? Promise.resolve(null) : all.production(uwi, signal),
+    }),
+  );
+  expect(
+    await screen.findByText(/^The production of 1 nearby well could not be loaded/),
+  ).toBeVisible();
+  expect(box('Your figures').getAllByText('– not every well could be loaded')).toHaveLength(3);
+  expect(screen.queryByText('– too few wells nearby')).toBeNull();
+  down = false;
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => {
+    expect(field('First-year oil, middle well')).toHaveValue('377');
+  });
+  expect(screen.queryByText(/could not be loaded/)).toBeNull();
+});
+
+it('shows the day an older price was last read, wherever the price is', async () => {
+  const { months } = madeUpPrices();
+  const kept = months.map((m) => ({ ...m, keptFrom: '2026-12-01' }));
+  const user = await open({}, around({ prices: () => Promise.resolve({ months: kept }) }));
+  expect(
+    await box('Your figures').findByText(
+      /^The oil price of Nov 2026 was last read on Dec\s1, 2026/,
+    ),
+  ).toBeVisible();
+  await user.click(screen.getByRole('button', { name: /^Price bulletin, Nov 2026/ }));
+  expect(box('Where this comes from').getByText(/last read on Dec\s1, 2026/)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
+  expect(document.querySelector('.home-dates')).toHaveTextContent(
+    /Oil priceNov 2026, last read Dec\s1, 2026/,
+  );
+  // A price typed over is the person's own.
+  await user.type(field('Oil price'), '1');
+  expect(box('Your figures').queryByText(/was last read/)).toBeNull();
 });
 
 it('does not wait for ever for a parcel with no shape', async () => {

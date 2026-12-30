@@ -92,16 +92,19 @@ export interface Worked {
   high: ParcelValue | null;
   /** The middle well's oil in each, barrels a day. */
   oil: { low: string | null; middle: string | null; high: string | null };
-  /** How much each figure 20% better adds to the most to pay, C$ million. */
-  moves: { name: string; by: number }[];
+  /** What each figure 20% worse, and 20% better, adds to the most to pay, C$ million. */
+  moves: { name: string; worse: number; better: number }[];
 }
 
+/** Each with what makes it 20% better: a price that rises, a cost that falls. */
 const MOVED = [
-  ['price', 'Oil price'],
-  ['oil', 'First-year oil'],
-  ['well', 'Cost of a well'],
-  ['running', 'Running cost'],
+  ['price', 'Oil price', 1.2],
+  ['oil', 'First-year oil', 1.2],
+  ['well', 'Cost of a well', 0.8],
+  ['running', 'Running cost', 0.8],
 ] as const;
+
+const royaltyText = ({ pct }: { pct: string }) => Number(pct).toFixed(1);
 
 export function workOut(
   parcel: SaleParcel,
@@ -122,7 +125,7 @@ export function workOut(
     typed.royalty === undefined && price && oil && fallSecond && fallAfter && well
       ? royaltyShare({ price, oil, fallSecond, fallAfter, well })
       : null;
-  if (royalty) standing.royalty = Number(royalty.pct).toFixed(1);
+  if (royalty) standing.royalty = royaltyText(royalty);
 
   const shown = {} as Record<FigureKey, string>;
   const wrong = new Set<FigureKey>();
@@ -154,16 +157,22 @@ export function workOut(
 
   const run = (extra: Typed = {}) => parcelValue({ ...used, ...extra, road }, hectares);
   const middle = run();
+  // As when that figure is typed: a royalty not typed follows it.
+  const moved = (key: (typeof MOVED)[number][0], by: number) => {
+    const extra = { [key]: (Number(used[key]) * by).toFixed(6) };
+    const follows = typed.royalty === undefined ? royaltyShare({ ...used, ...extra }) : null;
+    const value = run({ ...extra, ...(follows && { royalty: royaltyText(follows) }) });
+    return Number(value.most) - Number(middle.most);
+  };
   return {
     ...{ ...nothing, used, middle },
     low: low === null ? null : run({ oil: low }),
     high: high === null ? null : run({ oil: high }),
     oil: { low, middle: used.oil, high },
-    moves: MOVED.map(([key, name]) => ({
+    moves: MOVED.map(([key, name, better]) => ({
       name,
-      by: Math.abs(
-        Number(run({ [key]: (Number(used[key]) * 1.2).toFixed(6) }).most) - Number(middle.most),
-      ),
+      worse: moved(key, 2 - better),
+      better: moved(key, better),
     })),
   };
 }

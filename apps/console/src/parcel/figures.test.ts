@@ -17,7 +17,7 @@ import {
 const parcel = madeUpParcel(5, JAN_13, null, '512.0000');
 const duvernay = { ...parcel, zone: 'PETROLEUM AND NATURAL GAS IN THE DUVERNAY FM(D9)' };
 const first: FirstYear = {
-  ...{ read: 4, wells: [], middle: 400, low: 300, high: 500 },
+  ...{ read: 4, failed: 0, wells: [], middle: 400, low: 300, high: 500 },
   second: { pct: 50.2, of: 3 },
   after: { pct: 24.6, of: 3 },
 };
@@ -100,14 +100,33 @@ it('has a middle alone when no nearby well gives a spread', () => {
   expect([worked.low, worked.high]).toEqual([null, null]);
 });
 
-it('says how much each figure moves the answer, as much either way', () => {
-  const worked = workOut(parcel, first, starts, { royalty: '15' });
-  const most = Number(worked.middle?.most);
-  const [price] = worked.moves;
-  const down = Number(workOut(parcel, first, starts, { royalty: '15', price: '64' }).middle?.most);
-  expect(price?.by).toBeCloseTo(most - down, 4);
+it.each<Typed>([{}, { royalty: '15' }])(
+  'says how much a figure moves the answer, as when it is typed (%o)',
+  (own) => {
+    const worked = workOut(parcel, first, starts, own);
+    const by = (typed: Typed) =>
+      Number(workOut(parcel, first, starts, { ...own, ...typed }).middle?.most) -
+      Number(worked.middle?.most);
+    const [price, oil, well, running] = worked.moves;
+    expect(price?.worse).toBeCloseTo(by({ price: '64' }), 4);
+    expect(price?.better).toBeCloseTo(by({ price: '96' }), 4);
+    expect(oil?.worse).toBeCloseTo(by({ oil: '320' }), 4);
+    expect(oil?.better).toBeCloseTo(by({ oil: '480' }), 4);
+    expect(well?.worse).toBeCloseTo(by({ well: '12' }), 4);
+    expect(well?.better).toBeCloseTo(by({ well: '8' }), 4);
+    expect(running?.worse).toBeCloseTo(by({ running: '12' }), 4);
+    expect(running?.better).toBeCloseTo(by({ running: '8' }), 4);
+  },
+);
+
+it('has a typed royalty stay as it is while the figures move', () => {
+  const [price, , well] = workOut(parcel, first, starts, { royalty: '15' }).moves;
+  expect(price?.better).toBeCloseTo(-(price?.worse ?? 0), 4);
   // A well costs 10: 20% of it for each of the two that fit.
-  expect(worked.moves[2]?.by).toBeCloseTo(4, 4);
+  expect(well?.better).toBeCloseTo(4, 4);
+  // Left to follow, the royalty takes part of a better price.
+  const [follows] = workOut(parcel, first, starts, {}).moves;
+  expect(follows?.better).toBeLessThan(-(follows?.worse ?? 0));
 });
 
 it('says money, and nothing for what is not worth paying for', () => {
