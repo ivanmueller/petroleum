@@ -515,10 +515,15 @@ describe('a parcel’s own page (F-550)', () => {
         },
       }),
     );
-    expect(stopped?.aborted).toBe(false);
+    // The page is drawn a moment before it asks.
+    await waitFor(() => {
+      expect(stopped?.aborted).toBe(false);
+    });
     window.location.hash = '#parcel/999';
     expect(await screen.findByText(/^This parcel is not in a coming sale/)).toBeVisible();
-    expect(stopped?.aborted).toBe(true);
+    await waitFor(() => {
+      expect(stopped?.aborted).toBe(true);
+    });
   });
 
   it('stays as it was while the map is in front', async () => {
