@@ -1,7 +1,7 @@
 // Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
 // Follows: docs/design/references/macro/document-and-task-side-by-side.jpg
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { AskAround } from '../api/around';
 import type { SaleParcel } from '../api/landSales';
@@ -26,6 +26,7 @@ import {
   rateSource,
   rightsOf,
   siteSource,
+  type Source,
   type SourceId,
 } from './sources';
 import { SourceMark, SourceView } from './SourceView';
@@ -143,7 +144,9 @@ function Details({
 /**
  * One parcel's own page (F-550; since F-552 in parts, after the board "All the parts"): at the left what
  * it is, its map alone and who is near; at the right one part at a time. The map shows the one thing
- * picked there; a source opened there takes the left's place until it is closed.
+ * picked there. A source slides in from the right edge: the part moves to the left, and the map leaves
+ * by the left edge, until it is closed (the owner, 2026-12-30). The three are one strip that moves, so
+ * the map is never loaded again.
  */
 export function ParcelPage({
   parcel,
@@ -178,25 +181,19 @@ export function ParcelPage({
   const tabs = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
   const [source, setSource] = useState<SourceId | null>(null);
+  /** What is still seen of a source while it slides out. */
+  const [leaving, setLeaving] = useState<Source | null>(null);
   /** The mark a source was opened from, which takes the focus back. */
   const opener = useRef<Element | null>(null);
-  const side = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
   const openSource = (id: SourceId) => {
+    if (source === id) {
+      closeSource();
+      return;
+    }
     if (source === null) opener.current = document.activeElement;
-    setSource(id === source ? null : id);
+    setSource(id);
   };
-  const closeSource = () => {
-    setSource(null);
-    if (opener.current instanceof HTMLElement) opener.current.focus();
-  };
-  // As for the map: in one column the source is above the table it was opened from.
-  useEffect(() => {
-    if (source !== null) side.current?.scrollIntoView({ block: 'nearest' });
-  }, [source]);
-  const show = useCallback((thing: Shown) => {
-    setSource(null);
-    setShown((before) => (before?.id === thing.id ? null : thing));
-  }, []);
   // In one column the map is above the tables, out of sight: it comes back to show what was picked.
   useEffect(() => {
     if (shown) map.current?.scrollIntoView({ block: 'nearest' });
@@ -231,7 +228,6 @@ export function ParcelPage({
 
   const sold = isSold(parcel);
   const shownId = shown?.id ?? null;
-  const picking = { shown: shownId, onShow: show };
   const nothingNear = (
     <p className="home-warning">This parcel has no shape, so nothing near it can be found.</p>
   );
@@ -247,6 +243,33 @@ export function ParcelPage({
     site: siteSource(around.sites),
   };
   const opened = source === null ? null : sources[source];
+  const closeSource = () => {
+    setLeaving(opened);
+    setSource(null);
+  };
+  const show = (thing: Shown) => {
+    // The focus stays on the row picked.
+    opener.current = null;
+    if (source !== null) closeSource();
+    setShown((before) => (before?.id === thing.id ? null : thing));
+  };
+  useEffect(() => {
+    if (leaving === null || opened !== null) return;
+    if (opener.current instanceof HTMLElement) opener.current.focus();
+    opener.current = null;
+    let current = true;
+    // Taken away once it has slid out; at once where nothing moves (the reduced-motion setting).
+    void Promise.allSettled(strip.current?.getAnimations().map((a) => a.finished) ?? []).then(
+      () => {
+        if (current) setLeaving(null);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [leaving, opened]);
+  const inView = opened ?? leaving;
+  const picking = { shown: shownId, onShow: show };
   const changed = (all: boolean) => (
     <Changed
       parcel={parcel}
@@ -299,11 +322,9 @@ export function ParcelPage({
           </button>
         </div>
       </nav>
-      <div className="parcel-columns">
-        <div ref={side} className="parcel-side">
-          {opened && <SourceView source={opened} onClose={closeSource} />}
-          {/* Kept behind a source, so the map is not loaded again. */}
-          <div className="parcel-about" hidden={opened !== null}>
+      <div className="parcel-window">
+        <div ref={strip} className={`parcel-columns${opened ? ' parcel-aside' : ''}`}>
+          <div className="parcel-side">
             <div ref={map}>
               <div className="parcel-name">
                 <h1 className="home-title">Parcel {parcel.contractNo}</h1>
@@ -331,67 +352,72 @@ export function ParcelPage({
             <Details parcel={parcel} open={opened ? source : null} onSource={openSource} />
             {wells.length > 0 && <Producers wells={wells} />}
           </div>
-        </div>
-        <div className="parcel-main">
-          <div className="parcel-tabs">
-            <div ref={tabs} className="line-tabs" role="group" aria-label="What to show">
-              {TABS.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={name === tab}
-                  onClick={() => {
-                    setTab(name);
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
+          <div className="parcel-main">
+            <div className="parcel-tabs">
+              <div ref={tabs} className="line-tabs" role="group" aria-label="What to show">
+                {TABS.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={name === tab}
+                    onClick={() => {
+                      setTab(name);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          {tab === 'Overview' && (
-            <>
-              <Overview
-                parcel={parcel}
-                placed={middle !== null}
-                near={near}
-                sold={soldHere}
-                wells={around.wells}
-                sites={around.sites}
-                open={opened ? source : null}
-                kindOf={(id) => sources[id]?.kind ?? null}
-                onSource={openSource}
-                onPart={openTab}
-              />
-              {changed(false)}
-            </>
-          )}
-          {tab === 'Wells' && (
-            <>
-              {middle ? (
-                <Wells state={around.wells} {...picking} onRetry={around.retry} />
+            {tab === 'Overview' && (
+              <>
+                <Overview
+                  parcel={parcel}
+                  placed={middle !== null}
+                  near={near}
+                  sold={soldHere}
+                  wells={around.wells}
+                  sites={around.sites}
+                  open={opened ? source : null}
+                  kindOf={(id) => sources[id]?.kind ?? null}
+                  onSource={openSource}
+                  onPart={openTab}
+                />
+                {changed(false)}
+              </>
+            )}
+            {tab === 'Wells' && (
+              <>
+                {middle ? (
+                  <Wells state={around.wells} {...picking} onRetry={around.retry} />
+                ) : (
+                  nothingNear
+                )}
+                {ready?.production === null && wells.length > 0 && <RateChartWaiting />}
+                {ready?.production && (
+                  <RateChart wells={wells} production={ready.production} picked={shownId} />
+                )}
+              </>
+            )}
+            {tab === 'Land' &&
+              (middle ? (
+                <Sold sold={soldHere} near={near} {...picking} onRetry={onRetry} />
               ) : (
                 nothingNear
-              )}
-              {ready?.production === null && wells.length > 0 && <RateChartWaiting />}
-              {ready?.production && (
-                <RateChart wells={wells} production={ready.production} picked={shownId} />
-              )}
-            </>
+              ))}
+            {tab === 'Access' &&
+              (middle ? (
+                <Sites state={around.sites} {...picking} onRetry={around.retry} />
+              ) : (
+                nothingNear
+              ))}
+            {tab === 'Activity' && changed(true)}
+          </div>
+          {inView && (
+            <div className="parcel-source">
+              <SourceView source={inView} onClose={closeSource} />
+            </div>
           )}
-          {tab === 'Land' &&
-            (middle ? (
-              <Sold sold={soldHere} near={near} {...picking} onRetry={onRetry} />
-            ) : (
-              nothingNear
-            ))}
-          {tab === 'Access' &&
-            (middle ? (
-              <Sites state={around.sites} {...picking} onRetry={around.retry} />
-            ) : (
-              nothingNear
-            ))}
-          {tab === 'Activity' && changed(true)}
         </div>
       </div>
     </article>

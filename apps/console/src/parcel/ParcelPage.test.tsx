@@ -55,6 +55,9 @@ const rows = (name: string) =>
     .slice(1)
     .map((r) => r.textContent);
 
+// This browser stand-in moves nothing.
+Element.prototype.getAnimations = () => [];
+
 describe('a parcel’s own page (F-550)', () => {
   it('opens at its address, with what the notice says of it at the top', async () => {
     const user = await open('2');
@@ -301,7 +304,7 @@ describe('a parcel’s own page (F-550)', () => {
     expect(rows('At a glance')[4]).toBe('Getting there– no list of sites has been loaded–');
   });
 
-  it('opens a source in the map’s place, beside the table it is for, and gives the focus back', async () => {
+  it('slides a source in at the right, beside the table it is for, and gives the focus back', async () => {
     const user = await open('5');
     const mark = await screen.findByRole('button', { name: 'Worked out: Wells nearby' });
     await user.click(mark);
@@ -314,18 +317,61 @@ describe('a parcel’s own page (F-550)', () => {
     // The well whose last month is older is not among them.
     expect(source.queryByText('04-00-000-00W0')).toBeNull();
     expect(source.getByText(/never counted as zero/)).toBeVisible();
-    // The table stays; the map is behind, not taken away.
+    // The table stays; the map has slid away, not been taken away.
+    const map = document.querySelector('.parcel-map');
+    expect(map).not.toBeNull();
     expect(rows('At a glance')).toHaveLength(5);
-    expect(document.querySelector('.parcel-map')).not.toBeVisible();
+    expect(document.querySelector('.parcel-aside')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Worked out: Past price' }));
     expect(box('Where this comes from').getByText('C$400.00/ha')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Close the source' }));
+    const gone = () => {
+      expect(document.querySelector('.parcel-aside')).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Where this comes from' })).toBeNull();
+      // The same map all along.
+      expect(document.querySelector('.parcel-map')).toBe(map);
+    };
+    await waitFor(gone);
+    // The focus is on the mark it was opened from.
     expect(mark).toHaveFocus();
-    expect(document.querySelector('.parcel-map')).toBeVisible();
-    // A row picked for the map brings the map back.
+    // Escape and the mark itself close it too, and so does a row picked for the map.
     await user.click(mark);
-    await user.click(box('What changed').getAllByRole('button', { pressed: false })[0] as Element);
-    expect(screen.queryByRole('region', { name: 'Where this comes from' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(gone);
+    await user.click(mark);
+    await user.click(mark);
+    await waitFor(gone);
+    await user.click(mark);
+    const row = box('What changed').getAllByRole('button', { pressed: false })[0] ?? null;
+    if (row === null) throw new Error('No row');
+    await user.click(row);
+    await waitFor(gone);
+    expect(row).toHaveFocus();
+  });
+
+  it('keeps a source in sight while it slides out, and lets it come back halfway', async () => {
+    const user = await open('5');
+    let end: () => void = () => undefined;
+    const finished = new Promise<void>((done) => {
+      end = done;
+    });
+    const strip = document.querySelector('.parcel-columns');
+    if (strip === null) throw new Error('No strip');
+    strip.getAnimations = () => [{ finished } as unknown as Animation];
+    const mark = screen.getByRole('button', { name: 'Notice: Rights' });
+    await user.click(mark);
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    expect(strip).not.toHaveClass('parcel-aside');
+    expect(screen.getByRole('region', { name: 'Where this comes from' })).toBeVisible();
+    await user.click(mark);
+    end();
+    await finished;
+    expect(strip).toHaveClass('parcel-aside');
+    expect(screen.getByRole('region', { name: 'Where this comes from' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Map' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Where this comes from' })).toBeNull();
+    });
   });
 
   it('calls one sale’s price its price, never a middle', async () => {

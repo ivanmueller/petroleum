@@ -1069,11 +1069,46 @@
 .parcel-crumb .link {
   line-height: 24px;
 }
+/* The parcel, the part shown and, off the right edge, a source: one strip behind a window as wide as
+   the page. Opening a source moves the strip by the parcel's width, in the home page's time (F-552). */
+.parcel-window {
+  margin: 0 -32px;
+  padding: 0 32px;
+  overflow-x: clip;
+}
 .parcel-columns {
+  --side: 400px;
+  --between: 32px;
+  position: relative;
   display: grid;
-  grid-template-columns: 400px minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  gap: var(--between);
   padding-top: 8px;
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.parcel-aside {
+  transform: translateX(calc(-1 * (var(--side) + var(--between))));
+}
+/* Out of sight, it is out of reach too, once it has slid away; coming back, it is in reach at once,
+   for the focus. */
+.parcel-aside > * {
+  transition: visibility 0.4s;
+}
+.parcel-aside > .parcel-side {
+  visibility: hidden;
+}
+.parcel-source {
+  position: absolute;
+  top: 8px;
+  bottom: 0;
+  left: calc(100% + var(--between));
+  width: var(--side);
+}
+@media (prefers-reduced-motion: reduce) {
+  .parcel-columns,
+  .parcel-aside > * {
+    transition: none;
+  }
 }
 .parcel-main,
 .parcel-side {
@@ -1094,8 +1129,7 @@
   }
 }
 .parcel-main > *,
-.parcel-side > *,
-.parcel-about > * {
+.parcel-side > * {
   min-width: 0;
 }
 .parcel-name {
@@ -1120,13 +1154,6 @@
   display: flex;
   gap: 8px;
   margin-left: auto;
-}
-.parcel-about {
-  display: grid;
-  gap: 24px;
-}
-.parcel-about[hidden] {
-  display: none;
 }
 .parcel-fold > button {
   display: flex;
@@ -1433,7 +1460,7 @@
 }
 
 /* A source (F-552): its mark, an icon and an underlined name (Macro, a link in a document); and what
-   it opens in the left column. */
+   it opens at the right, which stays in view and scrolls by itself when it is long. */
 .source-mark {
   display: inline-flex;
   white-space: nowrap;
@@ -1464,8 +1491,18 @@
   color: var(--change-licence-text);
 }
 .source {
+  position: sticky;
+  top: 8px;
   display: grid;
+  align-content: start;
   gap: 16px;
+  max-height: calc(100vh - 8px);
+  max-height: calc(100dvh - 8px);
+  box-sizing: border-box;
+  margin: 0 -4px;
+  padding: 0 4px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .source > * {
   min-width: 0;
@@ -1567,8 +1604,8 @@
 
 @media (max-width: 1320px) {
   .parcel-columns {
-    grid-template-columns: 344px minmax(0, 1fr);
-    gap: 24px;
+    --side: 344px;
+    --between: 24px;
   }
 }
 /* Two columns with little room: the names stay readable, the spud is left to a wider screen. */
@@ -1578,9 +1615,13 @@
   }
 }
 @media (max-width: 1240px) {
-  /* One column: what the parcel is, then what is near it. */
+  /* One column: what the parcel is, then what is near it. A source takes the page's whole width. */
   .parcel-columns {
+    --side: 100%;
     grid-template-columns: minmax(0, 1fr);
+  }
+  .parcel-aside > .parcel-main {
+    visibility: hidden;
   }
 }
 @media (max-width: 1100px) {
@@ -1662,6 +1703,10 @@
 
   .home-page {
     padding: 12px 16px 48px;
+  }
+  .parcel-window {
+    margin: 0 -16px;
+    padding: 0 16px;
   }
   .home-menu-button {
     display: inline-flex;

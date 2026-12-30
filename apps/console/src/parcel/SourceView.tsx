@@ -1,8 +1,8 @@
 // Follows: docs/design/references/macro/document-and-task-side-by-side.jpg
 // Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
 //
-// A source open at the left of a parcel's page (F-552; the board "A source, open"), beside the table it
-// is for, as Macro has a document beside its task: the table does not move. Its mark in a table is
+// A source open at the right of a parcel's page (F-552; the board "A source, open", moved to the right
+// by the owner, 2026-12-30), beside the table it is for, as Macro has a task beside its document. Its mark in a table is
 // Macro's too, a small icon and an underlined name; a figure worked out has a dotted line.
 
 import { useEffect, useRef } from 'react';
@@ -161,10 +161,17 @@ export function SourceView({ source, onClose }: { source: Source; onClose: () =>
   const title = useRef<HTMLHeadingElement>(null);
   // Read from its top each time another is opened.
   useEffect(() => {
-    title.current?.focus();
+    // It is still sliding in: the page is not scrolled to it.
+    title.current?.focus({ preventScroll: true });
   }, [source.title]);
   return (
-    <section className="source" aria-label="Where this comes from">
+    <section
+      className="source"
+      aria-label="Where this comes from"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
+    >
       <div className="source-head">
         <button type="button" className="button button-small" onClick={onClose}>
           <Icon d="M10 3.5 5.5 8 10 12.5" size={14} />
