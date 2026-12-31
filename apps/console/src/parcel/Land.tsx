@@ -25,10 +25,10 @@ type OnShow = (thing: Shown) => void;
 type Named = Holders['named'] | null;
 
 /** Its colour on the map; while that is not known, no colour rather than a wrong one. */
-const Swatch = ({ named, company }: { named: Named; company: string }) => (
+const Swatch = ({ named, holder }: { named: Named; holder: string | null }) => (
   <i
     className="holder-swatch"
-    style={named ? { background: colourOf(named, company) } : undefined}
+    style={named ? { background: colourOf(named, holder) } : undefined}
   />
 );
 
@@ -63,7 +63,10 @@ function Figures({
           name={
             most.companies.length === 1 ? (
               <span className="holder-most">
-                <Swatch named={named} company={first} />
+                <Swatch
+                  named={named}
+                  holder={holdings.find((h) => h.company === first)?.agreement.holder ?? null}
+                />
                 {first}
               </span>
             ) : (
@@ -186,7 +189,7 @@ export function HeldAround({
                         key={h.agreement.id}
                         thing={showHolding(h.agreement, h.company, awayText(h.km))}
                         title={`${h.company}, agreement ${h.agreement.number}`}
-                        mark={<Swatch named={named} company={h.company} />}
+                        mark={<Swatch named={named} holder={h.agreement.holder} />}
                         under={rightsUnder(h.agreement.zone)}
                         shown={shown}
                         onShow={onShow}
@@ -295,7 +298,7 @@ export function SameLand({
                   key={h.agreement.id}
                   thing={showHolding(h.agreement, h.company, 'On this land')}
                   title={`${h.company}, agreement ${h.agreement.number}`}
-                  mark={<Swatch named={named} company={h.company} />}
+                  mark={<Swatch named={named} holder={h.agreement.holder} />}
                   tag={<span className="tag">Held now</span>}
                   under={rightsUnder(h.agreement.zone)}
                   shown={shown}

@@ -25,14 +25,15 @@ const pixels = (css: string, property: string) =>
  * for the figure read first, 14 for its words, and the board's spaces: 20 in the key, 36 between
  * the lists, 14 in a line of one, 6 by its arrow, and 20 between the figures on a phone. Its pop-ups and
  * boxes (F-558-3) have 6 over a pop-up and in its steps, and corners of 8. Rights and geology (F-558-6, its
- * approved board) has 14 under a line folded open.
+ * approved board) has 14 under a line folded open; under its map (F-558-7), 14 for the legend's
+ * title and its rows, and 6 over the ends of its colours.
  */
 const PARCEL = {
   parts: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [], corners: [] },
   app: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [300], corners: [] },
   home: {
-    ...{ 14: 10, 16: 2, 20: 2, 24: 1, 32: 1, 500: 13 },
-    spaces: [20, 10, 20, 36, 14, 6, 6, 6, 14, 20],
+    ...{ 14: 12, 16: 2, 20: 2, 24: 1, 32: 1, 500: 16 },
+    spaces: [20, 10, 20, 6, 36, 14, 6, 6, 6, 14, 20],
     corners: [8, 8, 8],
   },
 } as const;

@@ -18,7 +18,6 @@ import type { MarkImage } from '../wells/marks';
 import type { LandView } from './landView';
 import type { RockView } from './rockView';
 import type { GroundPicture } from './usePicture';
-import { metres } from './sources';
 
 export interface ViewWell {
   id: string;
@@ -30,6 +29,8 @@ export interface ViewWell {
 export interface View {
   satellite: boolean;
   land?: LandView | null;
+  /** The land in light fills with thin edges, as on the board of one zone (F-558-7). */
+  soft?: boolean;
   /** Land that is not the province's to lease. */
   notCrown?: readonly NotCrown[] | null;
   /** The other parcels on offer, by their edges. */
@@ -57,7 +58,6 @@ export interface PickedThing {
 const id = (name: string) => `parcel-view-${name}`;
 export const VIEW_DIM = id('dim');
 export const VIEW_ROCK = id('rock');
-export const VIEW_LINES = id('rock-lines');
 export const VIEW_HATCH = id('not-crown');
 export const VIEW_LAND = id('land');
 export const VIEW_STRIPES = id('land-stripes');
@@ -80,7 +80,6 @@ export const VIEW_HEADS = id('well-heads');
 export const VIEW_PARCEL = id('parcel');
 export const VIEW_PICKED = id('picked');
 export const VIEW_NAMES = id('names');
-export const VIEW_FIGURES = id('rock-figures');
 export const VIEW_NAME = id('parcel-name');
 const cased = (layer: string) => `${layer}-casing`;
 
@@ -95,6 +94,8 @@ export const VIEW_PRESSED = [
 ] as const;
 
 const FILL = 0.42;
+const SOFT = { fill: 0.22, edge: 0.55, width: 1 };
+const FIRM = { fill: FILL, edge: 1, width: 1.5 };
 const HATCH_IMAGE = id('hatch');
 const CLOSED_IMAGE = id('closed-stripes');
 const PILL_IMAGE = id('pill');
@@ -167,19 +168,19 @@ function features(
 ) {
   const box = boundsOf([parcel]);
   const over = view.satellite || Boolean(view.rock);
+  const look = view.soft ? SOFT : FIRM;
   return {
     [VIEW_ROCK]: (view.rock?.bands ?? []).map((b) =>
       feature('MultiPolygon', b.shape, { colour: b.colour }),
-    ),
-    [VIEW_LINES]: (view.rock?.lines ?? []).map((l) =>
-      feature('LineString', l.path, { text: metres(l.metres) }),
     ),
     [VIEW_HATCH]: (view.notCrown ?? []).map((f) => feature('MultiPolygon', drawableShape(f.shape))),
     [VIEW_LAND]: (view.land?.leases ?? []).map(({ lease, colour, fill }) =>
       feature('MultiPolygon', drawableShape(lease.agreement.shape), {
         id: `held:${lease.agreement.id}`,
         colour,
-        opacity: fill === 'whole' ? FILL : 0,
+        opacity: fill === 'whole' ? look.fill : 0,
+        edge: look.edge,
+        width: look.width,
         stripes: fill === 'stripes',
         image: stripesOf(colour),
       }),
@@ -249,7 +250,6 @@ function addLayers(map: WellsMap) {
     // The pieces of a band meet edge to edge: smoothed edges would show as lines between them.
     paint: { 'fill-color': COLOUR, 'fill-antialias': false },
   });
-  line(VIEW_LINES, VIEW_LINES, { 'line-color': VIEW_COLOURS.figure, 'line-width': 1 });
   add({
     id: VIEW_HATCH,
     type: 'fill',
@@ -269,7 +269,11 @@ function addLayers(map: WellsMap) {
     filter: ['get', 'stripes'],
     paint: { 'fill-pattern': ['get', 'image'] },
   });
-  line(VIEW_LAND_EDGE, VIEW_LAND, { 'line-color': COLOUR, 'line-width': 1.5 });
+  line(VIEW_LAND_EDGE, VIEW_LAND, {
+    'line-color': COLOUR,
+    'line-opacity': ['get', 'edge'],
+    'line-width': ['get', 'width'],
+  });
   add({
     id: VIEW_CLOSED,
     type: 'fill',
@@ -359,13 +363,6 @@ function addLayers(map: WellsMap) {
     'line-width': ['case', ['has', 'well'], 8, 3],
   });
   add({
-    id: VIEW_FIGURES,
-    type: 'symbol',
-    source: VIEW_LINES,
-    layout: { ...TEXT, 'symbol-placement': 'line', 'symbol-spacing': 200, 'text-padding': 8 },
-    paint: halo(VIEW_COLOURS.figure),
-  });
-  add({
     id: VIEW_RESERVE_NAMES,
     type: 'symbol',
     source: VIEW_RESERVE_NAMES,
@@ -453,7 +450,6 @@ export function drawView(
   const of = view && features(view, parcel, picked);
   for (const source of [
     VIEW_ROCK,
-    VIEW_LINES,
     VIEW_HATCH,
     VIEW_LAND,
     VIEW_CLOSED,

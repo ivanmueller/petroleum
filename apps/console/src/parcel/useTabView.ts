@@ -16,7 +16,7 @@ import type { Box } from '../wells/answer';
 import type { NearWell } from './around';
 import type { Rights } from './ground';
 import { widened } from './holders';
-import { holdersOf, landView, MAP_KM, type Holders } from './landView';
+import { holdersOf, landView, MAP_KM, zoneKey, type Holders, type ZoneKey } from './landView';
 import { groundNear, wasRead, type GroundNear } from './onGround';
 import type { Part } from './Overview';
 import { rockView, type RockMeasureKey } from './rockView';
@@ -37,10 +37,10 @@ import { usePicture, type PictureState } from './usePicture';
 import type { View } from './viewLayer';
 import { firstZone, zoneChoices, type ZoneChoice } from './zones';
 
-export type RightsMode = 'held' | 'rock';
-/** What the key over the map says and changes. */
+export type RightsMode = 'held' | RockMeasureKey;
+/** What the key of the map says and changes. */
 export interface TabView {
-  /** Which picture has a key over it; null has none. */
+  /** Which picture the map shows: the key of a zone or the rock is under it, the others' over it. */
   picture: 'zone' | 'rock' | 'wells' | 'land' | 'access' | null;
   view: View | null;
   data: MapData;
@@ -49,8 +49,8 @@ export interface TabView {
   zones: readonly ZoneChoice[];
   zone: number | null;
   setZone: (zone: number) => void;
-  measure: RockMeasureKey;
-  setMeasure: (measure: RockMeasureKey) => void;
+  /** Who holds the zone in view; null while the land is not known. */
+  key: ZoneKey | null;
   /** The pipelines are ticked. */
   piped: boolean;
   setPiped: (piped: boolean) => void;
@@ -89,6 +89,7 @@ export function useTabView({
   around,
   coming,
   closed,
+  seen = null,
 }: {
   tab: Part;
   parcel: SaleParcel;
@@ -99,10 +100,11 @@ export function useTabView({
   around: WellsState;
   coming: readonly SaleParcel[];
   closed: ParcelConditions['closed'];
+  /** The land in view on the map. */
+  seen?: Box | null;
 }): TabView {
   const [mode, setMode] = useState<RightsMode>('held');
   const [chosen, setZone] = useState<number | null>(null);
-  const [measure, setMeasure] = useState<RockMeasureKey>('depth');
   const [piped, setPiped] = useState(false);
   const [ticked, setHeaded] = useState<boolean | null>(null);
   const [closeUp, setCloseUp] = useState(false);
@@ -136,10 +138,30 @@ export function useTabView({
   const zone = zones.some((z) => z.zone === chosen) ? chosen : firstZone(zones);
 
   const land = data.land.phase === 'ready' ? data.land.answer : null;
-  const holders = useMemo(() => (land && box ? holdersOf(box, land) : null), [land, box]);
+  const holders = useMemo(
+    () =>
+      land && box
+        ? holdersOf(box, land, rights && new Set(rights.column.zones.map((z) => z.zone)))
+        : null,
+    [land, box, rights],
+  );
   const inZone = useMemo(
-    () => (picture === 'zone' && holders && middle ? landView(holders, zone, middle) : null),
-    [picture, holders, middle, zone],
+    () =>
+      picture === 'zone' && holders && middle
+        ? {
+            ...landView(
+              ...([holders, zone, middle] as const),
+              new Set(rights?.holdings?.map((h) => h.agreement.id)),
+            ),
+            // The legend names them.
+            names: [],
+          }
+        : null,
+    [picture, holders, middle, zone, rights],
+  );
+  const key = useMemo(
+    () => (inZone && holders && land && seen ? zoneKey(holders, inZone, land, seen) : null),
+    [inZone, holders, land, seen],
   );
   const anyDepth = useMemo(
     () => (picture === 'land' && holders && middle ? landView(holders, null, middle) : null),
@@ -147,8 +169,8 @@ export function useTabView({
   );
   const model = data.rock.phase === 'ready' ? data.rock.answer : null;
   const rock = useMemo(
-    () => (picture === 'rock' && model && zone !== null ? rockView(model, zone, measure) : null),
-    [picture, model, zone, measure],
+    () => (mode !== 'held' && model && zone !== null ? rockView(model, zone, mode) : null),
+    [mode, model, zone],
   );
   const offered = useMemo(() => {
     if (!box) return [];
@@ -206,7 +228,7 @@ export function useTabView({
   const headed = ticked ?? (data.ground.phase !== 'loading' && !wasRead(ground?.around ?? 0));
   const view = useMemo((): View | null => {
     if (picture === 'zone')
-      return { satellite: false, land: inZone, notCrown: land?.notCrown ?? [] };
+      return { satellite: false, land: inZone, soft: true, notCrown: land?.notCrown ?? [] };
     if (picture === 'land')
       return { satellite: false, land: anyDepth, notCrown: land?.notCrown ?? [], offered };
     if (picture === 'rock') return { satellite: false, rock };
@@ -262,7 +284,7 @@ export function useTabView({
     };
   };
   return {
-    ...{ picture, view, data, mode, setMode, zones, zone, setZone, measure, setMeasure },
+    ...{ picture, view, data, mode, setMode, zones, zone, setZone, key },
     ...{ headed, setHeaded, ground, dated, closeUp, setCloseUp },
     ...{ piped, setPiped, heads: heads.length, closed, find, named: holders?.named ?? null },
   };

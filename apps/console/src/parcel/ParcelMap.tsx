@@ -17,6 +17,7 @@ import { PARCEL_COLOURS } from '../styles/tokens';
 import type { LayerEvent } from '../wells/mapLayer';
 import { drawShown } from './mapLayer';
 import type { Shown } from './shown';
+import type { Box } from '../wells/answer';
 import { drawView, VIEW_PRESSED, type View } from './viewLayer';
 
 /** The closest the map goes by itself: a section is still a small square in it. */
@@ -65,6 +66,7 @@ export function ParcelMap({
   mapKey = null,
   beside = 0,
   onPress,
+  onSeen,
   onClear,
 }: {
   token: string | null;
@@ -81,6 +83,8 @@ export function ParcelMap({
   beside?: number;
   /** Something of the view was pressed: its ID, for the caller to say what it is. */
   onPress?: (id: string) => void;
+  /** The land in view, once the map is ready and each time it has moved. */
+  onSeen?: (view: Box) => void;
   onClear: () => void;
 }) {
   const [map, setMap] = useState<MapHandle | null>(null);
@@ -112,6 +116,27 @@ export function ParcelMap({
     const box = viewOf(parcel, aim);
     if (map && box) map.fit(box, CLOSEST, beside);
   }, [map, parcel, aim, wide, beside]);
+  const seen = useRef(onSeen);
+  seen.current = onSeen;
+  useEffect(() => {
+    if (!map) return;
+    const { gl } = map.layers;
+    const tell = () => {
+      const b = gl.getBounds();
+      if (!b) return;
+      seen.current?.({
+        west: b.getWest(),
+        south: b.getSouth(),
+        east: b.getEast(),
+        north: b.getNorth(),
+      });
+    };
+    tell();
+    gl.on('moveend', tell);
+    return () => {
+      gl.off('moveend', tell);
+    };
+  }, [map]);
   const press = useRef(onPress);
   press.current = onPress;
   useEffect(() => {

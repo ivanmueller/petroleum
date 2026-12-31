@@ -236,3 +236,20 @@ it('lays the dated picture under the ground’s roads, sites and reserves, and t
   rerender(map({ ...view, picture: null }));
   expect(host.layers.get(VIEW_PICTURE)).toMatchObject({ layout: { visibility: 'none' } });
 });
+
+it('says what land is in view, when it is ready and each time it has moved (F-558-7)', () => {
+  const onSeen = vi.fn();
+  const parcel = madeUpParcel(5, JAN_13, null, null);
+  const { unmount } = render(
+    <ParcelMap
+      {...{ token: 'pk.made-up', parcel, shown: null, wide: false, onSeen }}
+      onClear={() => undefined}
+    />,
+  );
+  expect(onSeen).toHaveBeenLastCalledWith(host.bounds);
+  host.bounds = { west: -115, south: 54, east: -114, north: 55 };
+  for (const moved of host.moveListeners) moved();
+  expect(onSeen).toHaveBeenLastCalledWith(host.bounds);
+  unmount();
+  expect(host.moveListeners.size).toBe(0);
+});

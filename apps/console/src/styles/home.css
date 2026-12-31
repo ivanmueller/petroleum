@@ -1737,9 +1737,6 @@
   font-size: 12px;
   line-height: 18px;
 }
-.map-key .switcher {
-  align-self: auto;
-}
 .home .map-key h2 {
   font-size: 12px;
   line-height: 18px;
@@ -1756,16 +1753,6 @@
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-}
-.map-key select {
-  width: 100%;
-  min-width: 0;
-  height: 28px;
-  padding: 0 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: var(--panel);
-  text-overflow: ellipsis;
 }
 .map-key ul {
   display: grid;
@@ -1834,17 +1821,6 @@
 .map-key .map-key-pipe {
   height: 4px;
   margin-left: 24px;
-}
-.map-key-ramp {
-  display: flex;
-}
-.map-key-ramp i {
-  flex: 1 1 0;
-  height: 12px;
-}
-.map-key-ends {
-  display: flex;
-  justify-content: space-between;
 }
 .map-key-note {
   color: var(--text-quiet);
@@ -2590,14 +2566,14 @@
 .parcel-facts > div > .fact-under + .fact-under {
   margin-top: 0;
 }
-.parcel :is(.parcel-facts, .over) .home-info > button {
+.parcel :is(.parcel-facts, .over, .under-map) .home-info > button {
   margin: -2px 0 -2px 2px;
 }
 .parcel-facts .home-info {
   vertical-align: middle;
 }
 /* Beside its "i", as on the board. */
-.parcel :is(.parcel-facts, .over) .home-info-text {
+.parcel :is(.parcel-facts, .over, .under-map) .home-info-text {
   top: 50%;
   bottom: auto;
   left: 100%;
@@ -2652,6 +2628,102 @@
 }
 .under-key p {
   color: var(--text-quiet);
+}
+.under-map {
+  padding-top: 4px;
+}
+.under-map .switcher {
+  gap: 0;
+}
+.under-map .switcher button {
+  height: 28px;
+}
+.under-map .switcher button:hover {
+  color: var(--text-strong);
+}
+.under-map .switcher button[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px var(--line-strong);
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.under-map select {
+  width: 100%;
+  height: 32px;
+  margin-top: 12px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--panel);
+}
+.parcel .under-map h2 {
+  margin-top: 16px;
+  color: var(--text-strong);
+  font-size: 14px;
+  line-height: 20px;
+}
+.under-map .home-info {
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.under-map ul {
+  margin-top: 8px;
+  list-style: none;
+}
+.under-map li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  font-size: 14px;
+}
+.under-map li > i {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+.under-map li > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.under-map li > b {
+  margin-left: auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.under-map .map-key-stripes {
+  background: var(--holder-stripes);
+}
+.under-map .map-key-hatch {
+  background: var(--holder-hatch);
+}
+.under-map p {
+  margin-top: 8px;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.under-ramp {
+  display: flex;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.under-ramp i {
+  flex: 1;
+  height: 12px;
+}
+.under-map .under-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.under-ends b {
+  color: var(--text-strong);
+  font-weight: 500;
 }
 .parcel .over-details h2 {
   color: var(--text-strong);
@@ -3649,6 +3721,15 @@
 /* A phone: the menu opens under the first row, and every control is large enough for a thumb. */
 
 @media (max-width: 760px) {
+  /* As wide to high as on a desk, its corner's button large enough for a thumb (the board). */
+  .parcel-overview:not(.parcel-wide) .parcel-map {
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+  .parcel-overview .parcel-zoom .ib {
+    width: 44px;
+    height: 44px;
+  }
   .home {
     display: block;
     overflow-x: clip;
@@ -3726,7 +3807,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
-  .parcel :is(.parcel-facts, .over) .home-info-text {
+  .parcel :is(.parcel-facts, .over, .under-map) .home-info-text {
     position: fixed;
     top: auto;
     right: 16px;

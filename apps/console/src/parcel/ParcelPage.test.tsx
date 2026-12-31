@@ -1008,9 +1008,12 @@ describe('a parcel’s own page (F-550)', () => {
       table.queryAllByRole('button', { pressed: true }).map((b) => b.textContent);
     expect(picked()).toEqual(['Duvernay / Muskwa']);
 
-    // One not offered, chosen on the map, comes into the table.
-    const menu = () => box('Map key').getByRole('combobox', { name: 'Zone' });
-    await user.selectOptions(menu(), screen.getByRole('option', { name: 'Leduc' }));
+    // The table chooses what the map shows; there is no second list of zones.
+    expect(box('Map key').queryByRole('combobox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show the zones not offered' }));
+    await user.click(box('Zones, from the top down').getByRole('button', { name: 'Leduc' }));
+    const shown = () => box('Map key').getByRole('heading').textContent;
+    expect(shown()).toMatch(/^Who holds the Leduc/);
     expect(picked()).toEqual(['Leduc']);
     expect(names()).toHaveLength(10);
     // Kept while another part is read.
@@ -1025,7 +1028,7 @@ describe('a parcel’s own page (F-550)', () => {
     expect(
       box('Zones, from the top down').getByRole('button', { pressed: true }),
     ).toHaveTextContent('Duvernay / Muskwa');
-    expect(menu()).toHaveDisplayValue(/^Duvernay/);
+    expect(shown()).toMatch(/^Who holds the Duvernay/);
     await user.click(screen.getByRole('button', { name: 'Show the zones not offered' }));
     expect(box('Zones, from the top down').getAllByRole('rowheader')).toHaveLength(10);
 
@@ -1596,42 +1599,85 @@ describe('the map of each part (F-554)', () => {
     expect(key().queryByText('No surface access')).toBeNull();
   });
 
-  it('asks about a zone from the key or from the table, as rights or as rock', async () => {
+  it('has under it who holds the zone chosen, its depth and its thickness (F-558-7)', async () => {
     const user = await open('5', undefined, 'Rights and geology');
-    const menu = await key().findByRole('combobox', { name: 'Zone' });
     const table = await screen.findByRole('region', { name: 'Zones, from the top down' });
-    await user.click(within(table).getByRole('button', { name: 'Leduc' }));
-    expect(menu).toHaveDisplayValue(/^Leduc/);
-    expect(within(table).getByRole('button', { name: 'Leduc' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(await key().findByText('Northfield Demo')).toBeVisible();
-    expect(key().getByText(/^Blank land within 10 km/)).toBeVisible();
-
-    await user.click(key().getByRole('button', { name: 'Geology' }));
-    expect(await key().findByText(/not a measurement on this land/)).toHaveTextContent(
-      '3,040 m here. The survey’s regional map, not a measurement on this land. Dated Nov 2, 2026',
-    );
-    await user.selectOptions(key().getByRole('combobox', { name: 'What to show' }), 'thickness');
-    expect(key().getByText(/not a measurement/)).toHaveTextContent('660 m here.');
-    expect(key().getByRole('option', { name: 'Porosity: not loaded' })).toBeDisabled();
-    // Folded, the map has the room.
-    await user.click(key().getByRole('button', { name: 'Rock under the land' }));
+    expect(document.querySelector('.map-key')).toBeNull();
     expect(key().queryByRole('combobox')).toBeNull();
+    const what = within(key().getByRole('group', { name: 'What the map shows' }));
+    expect(what.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Rights held',
+      'Depth',
+      'Thickness',
+    ]);
+    const rows = () =>
+      key()
+        .queryAllByRole('listitem')
+        .map((r) => r.textContent);
+    const about = async () => {
+      await user.hover(key().getByRole('button', { name: 'About this map' }));
+      const text = key().getByRole('tooltip').textContent.replaceAll('\u00a0', ' ');
+      await user.unhover(key().getByRole('button', { name: 'About this map' }));
+      return text;
+    };
+    await waitFor(() => {
+      expect(rows()[0]).toBe('Mock River Resources1');
+    });
+    expect(key().getByRole('heading')).toHaveTextContent('Who holds the Duvernay / Muskwa');
+    expect(await about()).toBe(
+      'Numbers count the leases in view. Blank land has nobody listed in this zone. Leases loaded Dec 10, 2026.',
+    );
+
+    // What lies over the parcel is told apart, with the words of the table.
+    await user.click(within(table).getByRole('button', { name: 'Leduc' }));
+    expect(rows()).toEqual(['Mock River Resources1', 'Northfield Demo (part), on this parcel']);
+
+    await user.click(what.getByRole('button', { name: 'Depth' }));
+    expect(what.getByRole('button', { name: 'Depth' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await key().findByText('3,040 m here')).toBeVisible();
+    expect(key().getByRole('heading')).toHaveTextContent('Depth to the top of the Leduc');
+    expect(await about()).toBe(
+      'The survey’s regional map, not a measurement on this land. Dated Nov 2, 2026.',
+    );
+    await user.click(what.getByRole('button', { name: 'Thickness' }));
+    expect(key().getByText('660 m here')).toBeVisible();
+    expect(key().getByRole('heading')).toHaveTextContent('Thickness of the Leduc');
+    // Kept while another part is read, whose own key is over its map.
+    await toTab(user, 'Land');
+    expect(document.querySelector('.parcel-map .map-key')).not.toBeNull();
+    await toTab(user, 'Rights and geology');
+    expect(key().getByText('660 m here')).toBeVisible();
   });
 
   it('says what it does not know: not loaded, not all loaded, or not read', async () => {
     const [held] = [await answeringAround().landMap({} as never, {} as never)];
     if (!held) throw new Error('no land');
-    const land = { ...held, truncated: true, notCrown: null, notCrownAt: null };
+    const land = { ...held, agreements: [], truncated: true, notCrown: null, notCrownAt: null };
     const landMap = vi.fn(() => Promise.resolve<typeof land | null>(land));
     const layers = () => Promise.resolve(madeUpLayers([0, 0], { cells: 0, zones: [] }));
     const user = await open('5', answeringAround({ landMap, layers }), 'Rights and geology');
-    const note = await key().findByText(/^Blank land/);
-    expect(note).toHaveTextContent('Some of this land is not loaded, and may be held.');
-    expect(note).toHaveTextContent('Private land is not known here.');
-    await user.click(key().getByRole('button', { name: 'Geology' }));
+    expect(
+      await key().findByText('Some of the land in view is not loaded, and may be held.'),
+    ).toBeVisible();
+    expect(key().getByText('Nobody found in what could be read.')).toBeVisible();
+    expect(key().getByText('Private land is not known here.')).toBeVisible();
+    await user.hover(key().getByRole('button', { name: 'About this map' }));
+    expect(key().getByRole('tooltip')).not.toHaveTextContent('nobody listed');
+    // With no model there is no table to choose a zone in.
+    await user.selectOptions(key().getByRole('combobox', { name: 'Zone' }), 'Leduc');
+    expect(key().getByRole('heading')).toHaveTextContent('Who holds the Leduc');
+    await user.click(key().getByRole('button', { name: 'Depth' }));
     expect(await key().findByText(/^– not known/)).toBeVisible();
+  });
+
+  it('offers to ask again for what could not be loaded, and says nobody of nothing', async () => {
+    const landMap = vi.fn(() => Promise.resolve(null));
+    const user = await open('5', answeringAround({ landMap }), 'Rights and geology');
+    expect(await key().findByRole('alert')).toHaveTextContent('This could not be loaded.');
+    expect(key().queryByText(/Nobody/)).toBeNull();
+    await user.click(key().getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(landMap).toHaveBeenCalledTimes(2);
+    });
   });
 });
