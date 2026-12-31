@@ -86,8 +86,6 @@ export const RAW = {
   mapGreen: '#DFE8D6',
   mapWater: '#BFD6E5',
   mapRoad: '#FFFFFF',
-  // Water on the home page's grey map (F-541; the board home-1798522178-89ab).
-  mapQuietWater: '#BCD6E8',
   // The township grid's line on the Light map (the board).
   mapGrid: '#BDC2B6',
   // The Satellite choice's small picture in the map type menu (the board).
@@ -509,13 +507,6 @@ export const WELL_LEG_COLOURS = {
 export const WELL_LABEL_COLOURS = {
   text: RAW.grey800,
   halo: RAW.grey0,
-} as const;
-
-/** The home page's map (F-541): greys, so its parcels are the only strong colour on it. */
-export const BASE_MAP_QUIET = {
-  land: RAW.grey50,
-  green: RAW.grey50,
-  water: RAW.mapQuietWater,
 } as const;
 
 /** The Light base map's own colours, set on Mapbox's Light style (map/baseMap.ts). */
