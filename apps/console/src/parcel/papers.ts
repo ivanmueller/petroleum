@@ -245,11 +245,15 @@ export interface RecordsRead {
 export function recordsOf(read: RecordsRead): Records[] {
   const { wells, sites } = read;
   const wellDays = wells.phase === 'ready' ? [...new Set(wells.answer.dates.values())] : [];
-  const months =
+  // The last month of each well's production: they can differ, and one can be unknown.
+  const ends =
     wells.phase === 'ready' && wells.production
-      ? [...wells.production.values()].flatMap((a) => a.source.lastMonth ?? []).sort()
+      ? [...wells.production.values()].map((a) => a.source.lastMonth)
       : [];
-  const lastMonth = months.at(-1);
+  const months = ends.flatMap((m) => m ?? []).sort();
+  const [firstEnd] = months;
+  const lastEnd = months.at(-1);
+  const allKnown = months.length === ends.length;
   return [
     {
       name: 'Zone model',
@@ -292,14 +296,20 @@ export function recordsOf(read: RecordsRead): Records[] {
             from: 'Regulator',
             on: 'Wells',
             upTo:
-              lastMonth !== undefined
-                ? `${monthName(lastMonth)}${wells.phase === 'ready' && wells.failed > 0 ? ', not of every well' : ''}`
+              firstEnd !== undefined && lastEnd !== undefined
+                ? `${firstEnd === lastEnd ? '' : `${monthName(firstEnd)} to `}${monthName(lastEnd)}${
+                    wells.phase === 'ready' && wells.failed > 0
+                      ? ', not of every well'
+                      : allKnown
+                        ? ''
+                        : ', some undated'
+                  }`
                 : wells.phase === 'loading' || (wells.phase === 'ready' && !wells.production)
                   ? WAITING
                   : wells.phase === 'failed' || wells.failed > 0
                     ? FAILED
                     : NONE,
-            day: lastMonth === undefined ? null : monthEnd(lastMonth),
+            day: firstEnd === undefined || !allKnown ? null : monthEnd(firstEnd),
             // A month read from some of the wells is not all of them.
             partly: wells.phase === 'ready' && wells.failed > 0,
           } as const,
