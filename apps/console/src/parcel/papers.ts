@@ -1,6 +1,6 @@
 // What stands behind a parcel's page (F-552-9; the board "7. Documents"): the documents it reads, each
-// opening the words or figures used, and the lists and models, which have no page to read. Only what
-// backs up this parcel is listed. A date not known says why, and is never made up: when a notice came
+// opening the words or figures used, and the lists and models, which have no page to read, by the part
+// they are used on and with their age (F-557-8). Only what backs up this parcel is listed. A date not known says why, and is never made up: when a notice came
 // out, and the pages of it that were used, are not kept by the load, so the sale's day stands there.
 
 import type { OilPrices } from '../api/prices';
@@ -9,11 +9,12 @@ import type { OnGround } from '../api/onGround';
 import type { NearPipes } from '../api/pipelines';
 import type { GroundLayers, HeldLand, LandMap, RockSamples } from '../api/ground';
 import type { SaleParcel } from '../api/landSales';
-import { albertaDay, count, fullDay, hectares, isSold, named } from '../home/model';
+import { albertaDay, count, daysUntil, fullDay, hectares, isSold, named } from '../home/model';
 import { NEAR_KM, perHectare } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
 import { isDuvernay, newestPrice } from './figures';
 import { monthName } from './months';
+import { seenText } from './onGround';
 import { BESIDE, DUVERNAY_FIGURES } from './slides';
 import type { SoldNear, Source, SourceId } from './sources';
 import type { SitesState, WellsState } from './useAround';
@@ -27,12 +28,13 @@ const UNDATED = '– undated';
 export interface Paper {
   kind: 'notice' | 'results' | 'price' | 'slides';
   name: string;
-  /** The sale's day, the document's own, or the month it is for. */
+  /** This parcel's own notice: what the bid is made on. */
+  own?: true;
+  /** The sale's day, said to be that; the document's own; or the month it is for. */
   date: string;
   from: 'Province' | 'Company';
-  /** Null when they are not kept. */
-  pages: string | null;
-  backs: string;
+  /** What is used of it, with its pages where they are known. */
+  used: string;
   /** What a press opens; null while there is nothing to open. */
   source: SourceId | null;
 }
@@ -43,9 +45,28 @@ export interface Records {
   /** The regulator's own word for it. */
   preliminary?: true;
   from: 'Province' | 'Regulator' | 'Survey' | 'Satellite';
+  /** The part of the page it is used on. */
+  on: (typeof PARTS)[number];
   upTo: string;
-  backs: string;
+  /** The day its age counts from: the oldest, where it has several; null when none is known. */
+  day: string | null;
 }
+/** The parts that records are used on, in the order of the page's tabs. */
+export const PARTS = ['Rights and geology', 'Wells', 'Land', 'Access'] as const;
+
+/** How long ago a day was, as a person would say it. */
+export function ageText(day: string, today: string): string {
+  const days = daysUntil(today, day);
+  if (days <= 0) return 'Today';
+  if (days <= 60) return count(days, 'day');
+  if (days <= 730) return count(Math.floor(days / 30.44), 'month');
+  return count(Math.floor(days / 365.25), 'year');
+}
+/** The last day of '2026-10'. */
+const monthEnd = (month: string) => {
+  const [year = 0, of = 1] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, of, 0)).toISOString().slice(0, 10);
+};
 
 /** The parcels whose results were used, sale by sale, the newest first; this parcel's own among them. */
 export function resultsUsed(parcel: SaleParcel, sold: SoldNear) {
@@ -109,45 +130,34 @@ export function papersOf({
   sold: SoldNear;
   prices: Asked<OilPrices | 'none'>;
 }): Paper[] {
-  const notice = (day: string, backs: string, source: SourceId): Paper => ({
-    ...{ kind: 'notice', name: 'Sale notice', date: fullDay(day), from: 'Province', pages: null },
-    ...{ backs, source },
+  const notice = (day: string, used: string, source: SourceId): Paper => ({
+    ...{ kind: 'notice', name: 'Sale notice', date: `Sale ${fullDay(day)}`, from: 'Province' },
+    ...{ used, source },
   });
   const elsewhere = new Map(
     others.filter((p) => p.saleDate !== parcel.saleDate).map((p) => [p.saleDate, p.id]),
   );
-  const results = (date: string, backs: string, source: SourceId | null): Paper => ({
-    ...{ kind: 'results', name: 'Sale results', date, from: 'Province', pages: null },
-    ...{ backs, source },
+  const results = (date: string, used: string, source: SourceId | null): Paper => ({
+    ...{ kind: 'results', name: 'Sale results', date, from: 'Province', used, source },
   });
-  const nearby = 'Sold nearby, past price';
   const oil = prices.phase === 'ready' && prices.answer !== 'none' ? prices.answer : null;
   const newest = newestPrice(oil);
   const { well, running, land } = DUVERNAY_FIGURES;
   const pages = [...new Set([well, running, land].map((f) => f.slide.page))].sort((a, b) => a - b);
   return [
-    notice(
-      parcel.saleDate,
-      elsewhere.size < others.length ? 'Rights, restrictions, same land' : 'Rights, restrictions',
-      'notice',
+    {
+      ...notice(
+        parcel.saleDate,
+        elsewhere.size < others.length
+          ? 'Its zones, limits, and others on the same land'
+          : 'Its zones, depths and limits',
+        'notice',
+      ),
+      own: true,
+    },
+    ...[...elsewhere].map(([day, id]) =>
+      notice(day, 'Other parcels on the same land', `notice:${id}`),
     ),
-    ...[...elsewhere].map(([day, id]) => notice(day, 'Same land', `notice:${id}`)),
-    ...(near.phase === 'ready'
-      ? resultsUsed(parcel, sold).map(([day, used]) => {
-          const own = used.some((p) => p.id === parcel.id);
-          return results(
-            fullDay(day),
-            !own
-              ? nearby
-              : used.length > 1
-                ? `Its own result, ${nearby.toLowerCase()}`
-                : 'Its own result',
-            `results:${day}`,
-          );
-        })
-      : placed || parcel.status !== null
-        ? [results(near.phase === 'loading' ? WAITING : FAILED, nearby, null)]
-        : []),
     {
       kind: 'price',
       name: 'Oil par price',
@@ -159,8 +169,7 @@ export function papersOf({
           : prices.phase === 'failed'
             ? FAILED
             : NONE,
-      pages: null,
-      backs: 'Oil price, royalty',
+      used: 'The oil price and the royalty',
       source: newest ? 'oilprice' : null,
     },
     ...(isDuvernay(parcel)
@@ -170,8 +179,7 @@ export function papersOf({
             name: 'Teine slides',
             from: 'Company',
             date: deckDay(well.slide.deck),
-            pages: pages.join(', '),
-            backs: 'Costs, wells that fit',
+            used: `Costs and land for each well, pages ${pages.join(' and ')}`,
             source: 'slides',
           },
           {
@@ -179,12 +187,28 @@ export function papersOf({
             name: `${BESIDE.company} slides`,
             from: 'Company',
             date: deckDay(BESIDE.slide.deck),
-            pages: String(BESIDE.slide.page),
-            backs: 'Set beside the value',
+            used: `Set beside the value, page ${String(BESIDE.slide.page)}`,
             source: 'beside',
           },
         ] satisfies Paper[])
       : []),
+    ...(near.phase === 'ready'
+      ? resultsUsed(parcel, sold).map(([day, used]) => {
+          const beside = used.filter((p) => p.id !== parcel.id).length;
+          const nearby = `${count(beside, 'parcel')} sold nearby`;
+          return results(
+            `Sale ${fullDay(day)}`,
+            beside === used.length
+              ? nearby
+              : beside === 0
+                ? 'Its own result'
+                : `Its own result, and ${nearby}`,
+            `results:${day}`,
+          );
+        })
+      : placed || parcel.status !== null
+        ? [results(near.phase === 'loading' ? WAITING : FAILED, 'Past prices nearby', null)]
+        : []),
   ];
 }
 
@@ -193,13 +217,17 @@ function dated<T>(asked: Asked<T>, day: (answer: T) => string): string {
   if (asked.phase === 'ready') return day(asked.answer);
   return asked.phase === 'loading' ? WAITING : FAILED;
 }
+/** The day in an answer, once there is one. */
+const dayIn = <T>(asked: Asked<T>, day: (answer: T) => string | null) =>
+  asked.phase === 'ready' ? day(asked.answer) : null;
+const loadedDay = (at: string | null) => (at === null ? null : albertaDay(at));
 const dayOr = (day: string | null, none = UNDATED) => (day === null ? none : fullDay(day));
 const loaded = (at: string | null) => (at === null ? NONE : `Loaded ${fullDay(albertaDay(at))}`);
 
 export interface RecordsRead {
   ground: Asked<OnGround | 'none'>;
-  /** The days of the pictures the parcel lies in, as the page says them; null when there is none. */
-  seen: string | null;
+  /** The days of the pictures the parcel lies in; null when there is none. */
+  seen: { from: string; to: string } | null;
   wells: WellsState;
   sites: SitesState;
   lists: Asked<DailyLists>;
@@ -224,8 +252,27 @@ export function recordsOf(read: RecordsRead): Records[] {
   const lastMonth = months.at(-1);
   return [
     {
+      name: 'Zone model',
+      from: 'Survey',
+      on: 'Rights and geology',
+      upTo: dated(read.layers, (a) => (read.modelled ? dayOr(a.date) : '– not modelled here')),
+      day: dayIn(read.layers, (a) => (read.modelled ? a.date : null)),
+    },
+    ...(read.samples.phase === 'ready' && !read.sampled
+      ? []
+      : [
+          {
+            name: 'Rock samples',
+            from: 'Survey',
+            on: 'Rights and geology',
+            upTo: dated(read.samples, (a) => dayOr(a.date)),
+            day: dayIn(read.samples, (a) => a.date),
+          } as const,
+        ]),
+    {
       name: 'Well list',
       from: 'Regulator',
+      on: 'Wells',
       upTo:
         wells.phase !== 'ready'
           ? wells.phase === 'loading'
@@ -234,7 +281,7 @@ export function recordsOf(read: RecordsRead): Records[] {
           : wellDays.length === 0
             ? NONE
             : wellDays.map((d) => dayOr(d)).join(', '),
-      backs: 'Wells nearby, wellheads',
+      day: wellDays.includes(null) ? null : ([...wellDays].sort()[0] ?? null),
     },
     // With no producing well near, none was read.
     ...(wells.phase === 'ready' && wells.wells.length === 0
@@ -243,6 +290,7 @@ export function recordsOf(read: RecordsRead): Records[] {
           {
             name: 'Monthly production',
             from: 'Regulator',
+            on: 'Wells',
             upTo:
               lastMonth !== undefined
                 ? `${monthName(lastMonth)}${wells.phase === 'ready' && wells.failed > 0 ? ', not of every well' : ''}`
@@ -251,46 +299,52 @@ export function recordsOf(read: RecordsRead): Records[] {
                   : wells.phase === 'failed' || wells.failed > 0
                     ? FAILED
                     : NONE,
+            day: lastMonth === undefined ? null : monthEnd(lastMonth),
             // A month read from some of the wells is not all of them.
             partly: wells.phase === 'ready' && wells.failed > 0,
-            backs: 'Rates, first-year oil',
           } as const,
         ]),
     {
       name: 'New licences',
       preliminary: true,
       from: 'Regulator',
+      on: 'Wells',
       upTo: dated(read.lists, (a) => dayOr(a.licencesTo, NONE)),
-      backs: 'Wells on the way',
+      day: dayIn(read.lists, (a) => a.licencesTo),
     },
     {
       name: 'Drilling list',
       preliminary: true,
       from: 'Regulator',
+      on: 'Wells',
       upTo: dated(read.lists, (a) => dayOr(a.rigsTo, NONE)),
-      backs: 'Rigs',
+      day: dayIn(read.lists, (a) => a.rigsTo),
     },
     {
       name: 'Crown agreements',
       from: 'Province',
+      on: 'Land',
       upTo: dated(read.held, (a) => loaded(a.loadedAt)),
-      backs: 'Who holds the land',
+      day: dayIn(read.held, (a) => loadedDay(a.loadedAt)),
     },
     {
       name: 'Private land',
       from: 'Province',
+      on: 'Land',
       upTo: dated(read.land, (a) => loaded(a.notCrownAt)),
-      backs: 'The map on Land',
+      day: dayIn(read.land, (a) => loadedDay(a.notCrownAt)),
     },
     {
       name: 'Pipelines',
       from: 'Regulator',
+      on: 'Access',
       upTo: dated(read.pipes, (a) => (a === 'none' ? NONE : dayOr(a.fileDate))),
-      backs: 'Nearest pipelines',
+      day: dayIn(read.pipes, (a) => (a === 'none' ? null : a.fileDate)),
     },
     {
       name: 'Oil and gas sites',
       from: 'Regulator',
+      on: 'Access',
       upTo:
         sites.phase !== 'ready'
           ? sites.phase === 'loading'
@@ -299,41 +353,30 @@ export function recordsOf(read: RecordsRead): Records[] {
           : sites.found === null
             ? NONE
             : dayOr(sites.fileDate),
-      backs: 'Producing sites nearby',
+      day: sites.phase === 'ready' && sites.found !== null ? sites.fileDate : null,
     },
-    {
-      name: 'Zone model',
-      from: 'Survey',
-      upTo: dated(read.layers, (a) => (read.modelled ? dayOr(a.date) : '– not modelled here')),
-      backs: 'Zones and depths',
-    },
-    ...(read.samples.phase === 'ready' && !read.sampled
-      ? []
-      : [
-          {
-            name: 'Rock samples',
-            from: 'Survey',
-            upTo: dated(read.samples, (a) => dayOr(a.date)),
-            backs: 'Duvernay rock',
-          } as const,
-        ]),
     {
       name: 'Picture of the ground',
       from: 'Satellite',
-      upTo: dated(read.ground, (a) => (a === 'none' ? NONE : (read.seen ?? '– none clear here'))),
-      backs: 'Cleared sites, new roads',
+      on: 'Access',
+      upTo: dated(read.ground, (a) =>
+        a === 'none' ? NONE : read.seen ? seenText(read.seen) : '– none clear here',
+      ),
+      day: dayIn(read.ground, (a) => (a === 'none' ? null : (read.seen?.from ?? null))),
     },
     {
       name: 'Alberta’s roads and reserves',
       from: 'Province',
+      on: 'Access',
       upTo: dated(read.ground, (a) => (a === 'none' ? NONE : loaded(a.loadedAt))),
-      backs: 'Roads, First Nations reserves',
+      day: dayIn(read.ground, (a) => (a === 'none' ? null : loadedDay(a.loadedAt))),
     },
     {
       name: 'Close-up picture',
       from: 'Satellite',
+      on: 'Access',
       upTo: '– date not given',
-      backs: 'The map on Access',
+      day: null,
     },
   ];
 }

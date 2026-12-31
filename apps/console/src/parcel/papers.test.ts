@@ -5,7 +5,7 @@ import type { Surroundings } from '../home/useNearby';
 import { madeUpWell, madeUpWells, madeUpYears } from '../test/around';
 import { madeUpActivity, madeUpParcel } from '../test/landSales';
 import { wellsNear } from './around';
-import { anyFailed, papersOf, recordsOf, resultsSource, resultsUsed } from './papers';
+import { ageText, anyFailed, papersOf, recordsOf, resultsSource, resultsUsed } from './papers';
 import type { SoldNear } from './sources';
 
 const DAY = '2027-01-13';
@@ -20,7 +20,7 @@ const papers = (
 ) =>
   papersOf({
     ...{ parcel, sold, near, others: [], placed: true, prices: { phase: 'loading' }, ...extra },
-  }).map((p) => [p.name, p.date.replace(/\s/g, ' '), p.pages, p.source]);
+  }).map((p) => [p.name, p.date.replace(/\s/g, ' '), p.used, p.source]);
 const sale = (id: number, day: string, extra: Partial<SaleParcel> = {}) => ({
   sold: madeUpParcel(id, day, null, '64.0000', {
     status: 'ACCEPTED',
@@ -33,14 +33,14 @@ const sale = (id: number, day: string, extra: Partial<SaleParcel> = {}) => ({
 it('names the pages of the companies’ slides, for Duvernay rights alone', () => {
   const zone = 'PETROLEUM AND NATURAL GAS IN THE DUVERNAY FM';
   expect(papers(madeUpParcel(1, DAY, null, '64.0000', { zone })).slice(-2)).toEqual([
-    ['Teine slides', 'May 25, 2026', '12, 15', 'slides'],
-    ['Whitecap slides', 'Jan 5, 2026', '15', 'beside'],
+    ['Teine slides', 'May 25, 2026', 'Costs and land for each well, pages 12 and 15', 'slides'],
+    ['Whitecap slides', 'Jan 5, 2026', 'Set beside the value, page 15', 'beside'],
   ]);
   const other = madeUpParcel(1, DAY, null, '64.0000', { zone: 'IN THE DEMO FM' });
   expect(papers(other)).toEqual([
-    ['Sale notice', 'Jan 13, 2027', null, 'notice'],
+    ['Sale notice', 'Sale Jan 13, 2027', 'Its zones, depths and limits', 'notice'],
     // Asked for still: nothing to open.
-    ['Oil par price', '…', null, null],
+    ['Oil par price', '…', 'The oil price and the royalty', null],
   ]);
 });
 
@@ -48,8 +48,13 @@ it('lists another sale’s notice once, and never this sale’s twice', () => {
   const parcel = madeUpParcel(1, DAY, null, '64.0000');
   const others = [madeUpParcel(2, DAY, null, null), madeUpParcel(3, '2027-01-27', null, null)];
   expect(papers(parcel, [], { others }).filter(([name]) => name === 'Sale notice')).toEqual([
-    ['Sale notice', 'Jan 13, 2027', null, 'notice'],
-    ['Sale notice', 'Jan 27, 2027', null, 'notice:3'],
+    [
+      'Sale notice',
+      'Sale Jan 13, 2027',
+      'Its zones, limits, and others on the same land',
+      'notice',
+    ],
+    ['Sale notice', 'Sale Jan 27, 2027', 'Other parcels on the same land', 'notice:3'],
   ]);
 });
 
@@ -57,8 +62,10 @@ it('says when the past sales did not load, and never that there are none', () =>
   const parcel = madeUpParcel(1, DAY, null, '64.0000');
   const results = (phase: 'loading' | 'failed') =>
     papers(parcel, [], { near: { phase } }).filter(([name]) => name === 'Sale results');
-  expect(results('failed')).toEqual([['Sale results', '– could not be loaded', null, null]]);
-  expect(results('loading')).toEqual([['Sale results', '…', null, null]]);
+  expect(results('failed')).toEqual([
+    ['Sale results', '– could not be loaded', 'Past prices nearby', null],
+  ]);
+  expect(results('loading')).toEqual([['Sale results', '…', 'Past prices nearby', null]]);
 });
 
 it('takes a sold parcel’s own result with those near it, sale by sale, the newest first', () => {
@@ -69,6 +76,17 @@ it('takes a sold parcel’s own result with those near it, sale by sale, the new
     ['2026-12-30', ['1', '5']],
     ['2024-05-01', ['6']],
   ]);
+  // After all else, with how many were used of each sale.
+  expect(papers(own, sold).slice(-2)).toEqual([
+    [
+      'Sale results',
+      'Sale Dec 30, 2026',
+      'Its own result, and 1 parcel sold nearby',
+      'results:2026-12-30',
+    ],
+    ['Sale results', 'Sale May 1, 2024', '1 parcel sold nearby', 'results:2024-05-01'],
+  ]);
+  expect(papers(own).at(-1)?.[2]).toBe('Its own result');
   const source = resultsSource('2026-12-30', used[0]?.[1] ?? [], own, null);
   expect(source).toMatchObject({
     lines: [
@@ -105,4 +123,20 @@ it('says so when the production of some of the nearby wells did not load, though
   expect(anyFailed([], records(0))).toBe(false);
   expect(month(1)).toBe(`${month(0)}, not of every well`);
   expect(anyFailed([], records(1))).toBe(true);
+});
+
+it('says how old a record is in days, then months, then years', () => {
+  const today = '2027-01-04';
+  const of = (...days: string[]) => days.map((day) => ageText(day, today));
+  expect(of('2027-01-31', today, '2027-01-03', '2026-11-05')).toEqual([
+    'Today',
+    'Today',
+    '1 day',
+    '60 days',
+  ]);
+  expect(of('2026-11-04', '2025-01-04', '2025-01-03')).toEqual([
+    '2 months',
+    '23 months',
+    '2 years',
+  ]);
 });

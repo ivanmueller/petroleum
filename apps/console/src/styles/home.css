@@ -2258,37 +2258,57 @@
 .parcel-two thead [data-column='away'] {
   width: 78px;
 }
-/* Documents (F-552-9; Stripe, invoices): a document's mark before its name; long words take a second line. */
-.parcel-papers :is(td, tbody th) {
-  height: 32px;
-  white-space: normal;
+/* Documents (F-557-8; Stripe, a customer's payment methods and invoices): a mark, the name over what is
+   used of it, the date, the document itself. The notice the bid is made on has the one solid mark; the
+   others are coloured by kind, as in What changed (F-556). */
+.home :is(.parcel-papers, .parcel-records) table {
+  width: 100%;
+  min-width: 0;
 }
-/* In a phone's wide table a name can take two lines. */
-.home .parcel-papers .paper-name {
-  height: auto;
-  min-height: 24px;
-  white-space: normal;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  text-align: left;
+.parcel-papers tbody tr > * {
+  height: 47px;
+  padding: 0 8px;
   vertical-align: middle;
 }
-/* A small colour for each kind of document (F-556), as in What changed. */
-.paper-kind {
-  display: inline-grid;
+.home .parcel-papers tbody th,
+.home :is(.parcel-papers, .parcel-records) tbody .number {
+  white-space: normal;
+}
+.home .parcel-records tbody .number:last-child {
+  white-space: nowrap;
+}
+.parcel-records tbody th > .tag {
+  margin-left: 4px;
+}
+.home .parcel-papers tbody .number,
+.home .parcel-records tbody .number:last-child {
+  color: var(--text);
+}
+.paper-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.paper-row > div {
+  min-width: 0;
+}
+.paper-mark {
+  display: grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 32px;
+  height: 32px;
   border-radius: 4px;
   background: var(--tint);
   color: var(--text-quiet);
 }
-.paper-notice {
-  background: var(--change-rig-tint);
-  color: var(--change-rig-text);
+/* On a row's own grey, the grey ones turn white. */
+.parcel-papers tbody tr:is(:hover, .picked) :is(.paper-price, .tag:not(.tag-good)) {
+  background: var(--panel);
+}
+.paper-own {
+  background: var(--text);
+  color: var(--panel);
 }
 .paper-results {
   background: var(--change-result-tint);
@@ -2298,17 +2318,64 @@
   background: var(--change-licence-tint);
   color: var(--change-licence-text);
 }
-.parcel-papers thead [data-column='from'] {
-  width: 76px;
+.paper-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
 }
-.parcel-papers thead [data-column='upto'] {
-  width: 158px;
+.parcel-papers thead [data-column='date'] {
+  width: 132px;
 }
-.parcel-papers thead [data-column='pages'] {
-  width: 64px;
+.parcel-papers thead [data-column='pdf'] {
+  width: 58px;
 }
-.parcel-papers thead [data-column='backs'] {
-  width: 30%;
+/* The records (Macro, tasks in groups): each group's name is a way to its part. */
+.parcel .parcel-records tbody tr > * {
+  height: 31px;
+  padding: 0 8px;
+  vertical-align: middle;
+}
+.home .parcel-records .records-part > th {
+  background: var(--tint);
+}
+.home .parcel-records .records-part button {
+  color: var(--text-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+.parcel-records thead [data-column='from'] {
+  width: 84px;
+}
+.parcel-records thead [data-column='upto'] {
+  width: 152px;
+}
+.parcel-records thead [data-column='age'] {
+  width: 84px;
+}
+@media (max-width: 600px) {
+  .parcel-papers .paper-row {
+    padding: 8px 0;
+  }
+  .parcel-papers thead [data-column='date'] {
+    width: 88px;
+  }
+  .parcel-records [data-column='from'] {
+    display: none;
+  }
+  .home .parcel-records tbody tr:not(.records-part) > th {
+    padding: 4px 8px;
+    white-space: normal;
+  }
+  .parcel-records tbody th > .tag {
+    margin-left: 0;
+  }
+  .parcel-records thead [data-column='upto'] {
+    width: 152px;
+  }
+  .parcel-records thead [data-column='age'] {
+    width: 80px;
+  }
 }
 .parcel-table .parcel-none {
   cursor: default;
@@ -2794,9 +2861,6 @@
     }
     .parcel-way thead [data-column='company'] {
       width: 118px;
-    }
-    .parcel-records thead [data-column='backs'] {
-      width: 144px;
     }
   }
 }
