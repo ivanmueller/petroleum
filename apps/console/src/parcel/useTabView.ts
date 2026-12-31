@@ -100,8 +100,8 @@ export function useTabView({
   around: WellsState;
   coming: readonly SaleParcel[];
   closed: ParcelConditions['closed'];
-  /** The land in view on the map. */
-  seen?: Box | null;
+  /** The corners of the land in view on the map. */
+  seen?: readonly Point[] | null;
 }): TabView {
   const [mode, setMode] = useState<RightsMode>('held');
   const [chosen, setZone] = useState<number | null>(null);
@@ -160,8 +160,11 @@ export function useTabView({
     [picture, holders, middle, zone, rights],
   );
   const key = useMemo(
-    () => (inZone && holders && land && seen ? zoneKey(holders, inZone, land, seen) : null),
-    [inZone, holders, land, seen],
+    () =>
+      inZone && holders && land && seen && box
+        ? zoneKey(holders, inZone, land, seen, widened(box, MAP_KM))
+        : null,
+    [inZone, holders, land, seen, box],
   );
   const anyDepth = useMemo(
     () => (picture === 'land' && holders && middle ? landView(holders, null, middle) : null),

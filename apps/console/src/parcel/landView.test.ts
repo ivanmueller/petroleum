@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { HeldLand } from '../api/ground';
 import { HOLDER_COLOURS, HOLDER_OTHER, HOLDER_OWN } from '../styles/tokens';
 import { madeUpHeld } from '../test/around';
-import { holdersOf, landView, OTHERS, zoneKey } from './landView';
+import { cornersOf, holdersOf, landView, OTHERS, zoneKey } from './landView';
 
 // Made-up land about a made-up parcel of 0.02 by 0.01 degrees.
 const [X, Y] = [-115, 54];
@@ -95,10 +95,11 @@ it('counts the leases whose rights it cannot read, and never draws them as in a 
 
 describe('what is under the map of one zone (F-558-7)', () => {
   const near = { west: X - 0.03, south: Y - 0.02, east: X + 0.05, north: Y + 0.03 };
+  const wide = { west: X - 1, south: Y - 1, east: X + 1, north: Y + 1 };
   const keyOf = (land: HeldLand, view = near, over: string[] = []) => {
     const holders = holdersOf(box, land);
     const drawn = landView(holders, DUVERNAY, [X, Y], new Set(over));
-    return { drawn, key: zoneKey(holders, drawn, land, view) };
+    return { drawn, key: zoneKey(holders, drawn, land, cornersOf(view), wide) };
   };
   const rows = (key: ReturnType<typeof keyOf>['key']) => key.rows.map((r) => [r.name, r.leases]);
 
@@ -155,6 +156,26 @@ describe('what is under the map of one zone (F-558-7)', () => {
     expect(keyOf({ ...held(), truncated: true }).key.loaded).toBe(false);
     expect(keyOf(held(), { ...near, east: -100 }).key.loaded).toBe(false);
     expect(keyOf({ ...held(), area: null }).key.loaded).toBe(false);
+    // Loaded there, but never asked for.
+    const beyond = { ...near, west: X + 1.1, east: X + 1.2 };
+    expect(held().area).toMatchObject({ east: -109 });
+    expect(keyOf(held(), beyond).key.loaded).toBe(false);
+  });
+
+  it('counts by the screen’s own corners once the map is turned', () => {
+    const land = held(lease('1', 'MOCK A LTD.', 0.036, ALL, 0.004));
+    const holders = holdersOf(box, land);
+    const drawn = landView(holders, DUVERNAY, [X, Y]);
+    const turned: [number, number][] = [
+      [X, Y + 0.03],
+      [X + 0.02, Y],
+      [X + 0.04, Y + 0.03],
+      [X + 0.02, Y + 0.06],
+    ];
+    // In the box about the screen, and beside the screen.
+    expect(zoneKey(holders, drawn, land, turned, wide).rows).toEqual([]);
+    const straight = cornersOf({ west: X, south: Y, east: X + 0.04, north: Y + 0.06 });
+    expect(zoneKey(holders, drawn, land, straight, wide).rows).toHaveLength(1);
   });
 
   it('keeps two companies apart whose names shorten alike', () => {

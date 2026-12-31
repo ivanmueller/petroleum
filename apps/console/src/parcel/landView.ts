@@ -7,11 +7,10 @@ import { readRights, type RightsReach } from '@grain/domain';
 
 import type { HeldAgreement, HeldLand } from '../api/ground';
 import { boundsOf } from '../home/model';
-import { companyName } from '../home/names';
 import type { Point } from '../home/nearby';
 import { HOLDER_COLOURS, HOLDER_OTHER, HOLDER_OWN } from '../styles/tokens';
 import type { Box } from '../wells/answer';
-import { within } from './ground';
+import { shownNames, within } from './ground';
 import { kmBetween, onScale, widened } from './holders';
 
 /** How far around the parcel's edge its map knows the land, the rock and the pipelines. */
@@ -43,19 +42,6 @@ const boxOfShape = (shape: HeldAgreement['shape']) => boundsOf([{ id: '', shape,
 const meet = (a: Box, b: Box) =>
   a.west <= b.east && a.east >= b.west && a.south <= b.north && a.north >= b.south;
 const size = (b: Box) => (b.east - b.west) * (b.north - b.south);
-
-/** Each published name as it is shown: shortened, unless two would then be the same. */
-function shownNames(held: HeldLand): ReadonlyMap<string, string> {
-  const all = new Set(held.agreements.flatMap((a) => (a.holder === null ? [] : [a.holder])));
-  const many = new Map<string, number>();
-  for (const holder of all) many.set(companyName(holder), (many.get(companyName(holder)) ?? 0) + 1);
-  return new Map(
-    [...all].map((holder) => {
-      const short = companyName(holder);
-      return [holder, (many.get(short) ?? 0) > 1 ? holder : short];
-    }),
-  );
-}
 
 /**
  * Every lease loaded around a parcel, and who gets a colour: those with most of the land near it.
@@ -221,26 +207,36 @@ export interface ZoneKey {
   loaded: boolean;
 }
 
-const boxShape = ({ west, south, east, north }: Box): HeldAgreement['shape'] => [
-  [
-    [
-      [west, south],
-      [east, south],
-      [east, north],
-      [west, north],
-      [west, south],
-    ],
-  ],
+/** A box by its corners. */
+export const cornersOf = ({ west, south, east, north }: Box): Point[] => [
+  [west, south],
+  [east, south],
+  [east, north],
+  [west, north],
 ];
 
-/** The leases with some of their land in view, by company. */
+/**
+ * The leases with some of their land in view, by company. `corners` are the screen's, on the ground, as
+ * the map can be turned; `asked` is the land asked for: beyond it nothing is known.
+ */
 export function zoneKey(
   { leases, named }: Holders,
   drawn: LandView,
   held: HeldLand,
-  view: Box,
+  corners: readonly Point[],
+  asked: Box,
 ): ZoneKey {
-  const shape = boxShape(view);
+  const [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)];
+  const view = {
+    ...{ west: Math.min(...xs), east: Math.max(...xs) },
+    ...{ south: Math.min(...ys), north: Math.max(...ys) },
+  };
+  const shape: HeldAgreement['shape'] = [[[...corners, ...corners.slice(0, 1)]]];
+  const reaches = (land: Box) =>
+    view.west >= land.west &&
+    view.east <= land.east &&
+    view.south >= land.south &&
+    view.north <= land.north;
   // Its box first, which is quick; then its land, as a view can lie in a hole or between two tracts.
   const inView = ({ box, agreement }: Lease) =>
     meet(box, view) && kmBetween(shape, agreement.shape) === 0;
@@ -266,12 +262,6 @@ export function zoneKey(
     ].filter((r) => r.leases > 0),
     stripes: seen.some((d) => d.fill === 'stripes'),
     unread: leases.filter((l) => l.reach === null && inView(l)).length,
-    loaded:
-      !held.truncated &&
-      area !== null &&
-      view.west >= area.west &&
-      view.east <= area.east &&
-      view.south >= area.south &&
-      view.north <= area.north,
+    loaded: !held.truncated && area !== null && reaches(area) && reaches(asked),
   };
 }

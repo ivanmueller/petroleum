@@ -33,12 +33,13 @@ const fit = vi.fn();
 const zoomIn = vi.fn();
 const zoomOut = vi.fn();
 const host = new FakeHost();
+let corners: [number, number][] = [[-115, 54]];
 vi.mock('../map/BaseMap', async (original) => ({
   ...(await original<typeof import('../map/BaseMap')>()),
   BaseMap: ({ onReady }: { onReady: (m: MapHandle) => void }) => {
     useEffect(() => {
       const noop = () => undefined;
-      onReady({ zoomIn, zoomOut, zoomTo: noop, fit, layers: host });
+      onReady({ zoomIn, zoomOut, zoomTo: noop, fit, corners: () => corners, layers: host });
     }, [onReady]);
     return null;
   },
@@ -246,10 +247,10 @@ it('says what land is in view, when it is ready and each time it has moved (F-55
       onClear={() => undefined}
     />,
   );
-  expect(onSeen).toHaveBeenLastCalledWith(host.bounds);
-  host.bounds = { west: -115, south: 54, east: -114, north: 55 };
+  expect(onSeen).toHaveBeenLastCalledWith(corners);
+  corners = [[-114, 55]];
   for (const moved of host.moveListeners) moved();
-  expect(onSeen).toHaveBeenLastCalledWith(host.bounds);
+  expect(onSeen).toHaveBeenLastCalledWith(corners);
   unmount();
   expect(host.moveListeners.size).toBe(0);
 });

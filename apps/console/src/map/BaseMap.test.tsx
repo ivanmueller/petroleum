@@ -44,6 +44,8 @@ class FakeMap {
   resize = vi.fn();
   flyTo = vi.fn();
   fitBounds = vi.fn();
+  /** A map turned a little: a corner is not straight over another. */
+  unproject = ([x, y]: [number, number]) => ({ lng: x + y / 10, lat: x / 10 - y });
   zoom = 6;
   getZoom = () => this.zoom;
 }
@@ -283,6 +285,25 @@ describe('the base map', () => {
       padding,
       retainPadding: false,
     });
+  });
+
+  it('says where the four corners of the screen are on the ground, turned or not (F-558-7)', async () => {
+    const onReady = vi.fn();
+    const map = await drawn(onReady);
+    act(() => {
+      map.fire('load');
+    });
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(50);
+    const corners = (onReady.mock.lastCall?.[0] as MapHandle).corners?.();
+    width.mockRestore();
+    height.mockRestore();
+    expect(corners).toEqual([
+      [5, -50],
+      [105, -40],
+      [100, 10],
+      [0, 0],
+    ]);
   });
 
   it('another zoom may be asked for (Show where I am, F-456-13), never further out', async () => {

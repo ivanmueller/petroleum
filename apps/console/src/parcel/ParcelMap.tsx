@@ -17,7 +17,6 @@ import { PARCEL_COLOURS } from '../styles/tokens';
 import type { LayerEvent } from '../wells/mapLayer';
 import { drawShown } from './mapLayer';
 import type { Shown } from './shown';
-import type { Box } from '../wells/answer';
 import { drawView, VIEW_PRESSED, type View } from './viewLayer';
 
 /** The closest the map goes by itself: a section is still a small square in it. */
@@ -83,8 +82,8 @@ export function ParcelMap({
   beside?: number;
   /** Something of the view was pressed: its ID, for the caller to say what it is. */
   onPress?: (id: string) => void;
-  /** The land in view, once the map is ready and each time it has moved. */
-  onSeen?: (view: Box) => void;
+  /** The corners of the land in view, once the map is ready and each time it has moved. */
+  onSeen?: (corners: Point[]) => void;
   onClear: () => void;
 }) {
   const [map, setMap] = useState<MapHandle | null>(null);
@@ -122,14 +121,7 @@ export function ParcelMap({
     if (!map) return;
     const { gl } = map.layers;
     const tell = () => {
-      const b = gl.getBounds();
-      if (!b) return;
-      seen.current?.({
-        west: b.getWest(),
-        south: b.getSouth(),
-        east: b.getEast(),
-        north: b.getNorth(),
-      });
+      if (map.corners) seen.current?.(map.corners());
     };
     tell();
     gl.on('moveend', tell);

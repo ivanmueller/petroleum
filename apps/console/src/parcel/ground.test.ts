@@ -131,6 +131,21 @@ describe('rightsOver', () => {
   it('the short list leaves out only rows that say nothing new', () => {
     expect(tellingRows(over().rows).map((r) => r.zone)).toEqual([6, 28, 39, 45, 68, 69]);
   });
+
+  it('keeps two companies on the parcel apart whose names shorten alike', () => {
+    const names = ['MOCK SAME LTD.', 'MOCK SAME INC.'];
+    const held = madeUpHeld(corner);
+    const land = {
+      ...held,
+      agreements: held.agreements
+        .slice(0, 1)
+        .flatMap((a) => names.map((holder) => ({ ...a, id: holder, holder }))),
+    };
+    const { rows } = over(DEEP, land);
+    const several = rows.map((r) => r.holders?.map((h) => h.name).sort());
+    expect(several).toContainEqual([...names].sort());
+    expect(several.flat()).not.toContain('Mock Same');
+  });
 });
 
 it('shareOver: a hole in an agreement is not held', () => {
