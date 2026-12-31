@@ -3835,8 +3835,24 @@
   .folds summary > span {
     display: none;
   }
+  .zone-table table {
+    table-layout: auto;
+  }
+  .zone-table :is(th, td) {
+    padding-inline: 4px;
+  }
   .zone-table tbody th {
-    padding-block: 4px;
+    position: relative;
+    padding-block: 8px;
+  }
+  /* The whole of its cell takes the press. */
+  .zone-table tbody th button {
+    min-height: 0;
+  }
+  .zone-table tbody th button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
   }
   .zone-table .fact-worked {
     padding: 12px 0 12px 16px;
@@ -3851,11 +3867,9 @@
     font-size: 12px;
     line-height: 18px;
   }
-  .zone-table thead th:first-child {
-    width: 46%;
-  }
-  .zone-table thead th:not(:first-child) {
-    width: 18%;
+  .zone-table thead th,
+  .zone-table thead th:nth-child(n) {
+    width: auto;
   }
   .data-table thead th[data-column] {
     width: auto;

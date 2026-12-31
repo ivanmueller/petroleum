@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { madeUpHeld, madeUpWell, madeUpWells } from '../test/around';
+import { madeUpHeld, madeUpLayers, madeUpSamples, madeUpWell, madeUpWells } from '../test/around';
 import { madeUpParcel } from '../test/landSales';
 import { wellsNear } from './around';
-import type { Holding, Rights, ZoneRow } from './ground';
-import { zoneWellsBox } from './overviewBoxes';
+import { columnOf, rockOf, type Holding, type Rights, type ZoneRow } from './ground';
+import { depthBox, rockBox, zoneWellsBox } from './overviewBoxes';
 import { clausesOf, heldFact, wellsFact, zonesFact } from './rightsFacts';
 import type { WellsState } from './useAround';
 
 const spread = { middle: 1, low: 1, high: 1 };
 const row = (zone: number, extra: Partial<ZoneRow> = {}): ZoneRow => ({
-  ...{ zone, name: `Mock ${String(zone)}`, depth: spread, thickness: spread },
+  ...{ zone, name: `Mock ${String(zone)}`, depth: spread, thickness: spread, points: 1 },
   ...{ offered: 'all', holders: [], wells: 0, counted: true },
   ...extra,
 });
@@ -125,6 +125,60 @@ describe('the figures over Rights and geology', () => {
       ['Viking', '– could not be loaded'],
       ['Viking', '– could not be loaded'],
     ]);
+  });
+
+  it('says which wells are placed by their play, no pool given', () => {
+    const answer = madeUpWells({
+      plays: new Map([['mock', 'Duvernay']]),
+      wells: [
+        madeUpWell(1, { poolName: 'DUVERNAY A' }),
+        madeUpWell(2, { poolName: null, formation: 'mock' }),
+      ],
+    });
+    const state = { ...stateOf([]), answer, wells: wellsNear(at, answer) };
+    const rows = [row(68, { wells: 2 })];
+    const box = zoneWellsBox(state, over(rows), rows, false);
+    expect(box?.list.map((r) => r[2])).toEqual(['Duvernay', 'Duvernay, by its play']);
+    expect(box?.about).toMatch(/where none is given, the play/);
+  });
+
+  it('says of each zone how many of the model’s points have it', () => {
+    const parcel = madeUpParcel(5, '2027-01-13', null, null);
+    const layers = madeUpLayers(at);
+    const whole = columnOf(parcel, layers);
+    // The Leduc at one point alone.
+    let left = 1;
+    const read = new Set(
+      Array.from({ length: layers.columns * layers.rows }, (_, i) => i).filter((i) => {
+        const x = (layers.x0 + (i % layers.columns)) * layers.lonStep;
+        const y = (layers.y0 + Math.floor(i / layers.columns)) * layers.latStep;
+        return x > at[0] && x < at[0] + 0.1 && y > at[1] && y < at[1] + 0.06 && left-- > 0;
+      }),
+    );
+    const zones = layers.zones.map((z) =>
+      z.zone === 69 ? { ...z, tops: z.tops.map((t, i) => (read.has(i) ? t : null)) } : z,
+    );
+    const column = columnOf(parcel, { ...layers, zones });
+    if (!column || !whole) throw new Error('no column');
+    expect(column.points).toBe(whole.points);
+    const list = depthBox({ ...over([]), column }, null).list;
+    expect(list.find((r) => r[0] === 'Leduc')?.[3]).toBe('1');
+    expect(list.find((r) => r[0] === 'Cardium')?.[3]).toBe(String(whole.points));
+  });
+
+  it('says how many samples were taken on the land, never none unread', () => {
+    const parcel = madeUpParcel(5, '2027-01-13', null, null);
+    const samples = madeUpSamples(at);
+    const about = (all: typeof samples) => rockBox(rockOf(parcel, all), null)?.about;
+    const away = samples.samples.map((s) => ({
+      ...s,
+      at: [at[0] - 0.05, s.at[1]] as [number, number],
+    }));
+    expect(about({ ...samples, samples: away })).toMatch(/within 50 km, none on this land/);
+    const one = away.map((s, i) =>
+      i === 1 ? { ...s, at: [at[0] + 0.05, at[1] + 0.03] as [number, number] } : s,
+    );
+    expect(about({ ...samples, samples: one })).toMatch(/within 50 km, 1 on this land/);
   });
 
   it('writes the notice’s clauses whole, over its line breaks', () => {

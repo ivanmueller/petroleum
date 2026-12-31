@@ -28,7 +28,7 @@ import {
 } from './ground';
 import { wordsOf } from './holders';
 import type { RowsOf } from './Overview';
-import type { NoticeWords, RowsBox } from './overviewBoxes';
+import { samplesText, type NoticeWords, type RowsBox } from './overviewBoxes';
 import { clausesOf } from './rightsFacts';
 import { agreementRights, endsText, REACH, rockText, shareText, wholeMetres } from './sources';
 import type { GroundState } from './useGround';
@@ -350,14 +350,17 @@ function Rock({
         ))}
       </dl>
       <p className="fold-note">
-        Samples within {SAMPLES_KM} km, none on this land.
+        Samples {samplesText(measures)}.
         <FromRows {...behind} about="the rock samples" box="rock" />
       </p>
     </More>
   );
 }
 
-function Depths({ column: { points, onParcel }, ...behind }: Behind & { column: Column }) {
+function Depths({ column: { points, onParcel, zones }, ...behind }: Behind & { column: Column }) {
+  const some = zones.some((z) => z.points < points)
+    ? ' A zone found at only some of them is read there.'
+    : '';
   return (
     <More
       title="How depths were found"
@@ -368,7 +371,7 @@ function Depths({ column: { points, onParcel }, ...behind }: Behind & { column: 
           ? 'Top and thickness are from the nearest point of the Alberta Geological Survey’s model: none lies on the parcel.'
           : points === 1
             ? 'Top and thickness are from the one point of the Alberta Geological Survey’s model on the parcel.'
-            : `Top and thickness are the middle of ${String(points)} points of the Alberta Geological Survey’s model over the parcel.`}{' '}
+            : `Top and thickness are the middle of ${String(points)} points of the Alberta Geological Survey’s model over the parcel.${some}`}{' '}
         A model, not a measurement.
         <FromRows {...behind} about="the depths" box="depth" />
       </p>

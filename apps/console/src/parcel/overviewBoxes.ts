@@ -277,6 +277,8 @@ export function zoneWellsBox(
     ...{ well, rate: rates[i] ?? '– not known' },
     zone: zoneOfWell(well, present),
   }));
+  /** With no pool given, a well's zone is the play it was loaded for. */
+  const noPool = new Set(state.answer.wells.filter((w) => w.poolName === null).map((w) => w.uwi));
   const unsettled = placed.filter((p) => p.zone === null).length;
   const list = placed.flatMap(({ well, rate, zone }) => {
     const name = zone === null ? undefined : inside.get(zone);
@@ -286,7 +288,7 @@ export function zoneWellsBox(
           [
             well.uwi,
             well.company ?? '– not given',
-            name,
+            noPool.has(well.uwi) ? `${name}, by its play` : name,
             well.type === null ? '– not given' : TYPE_NAMES[well.type],
             rate,
             `${well.km.toFixed(1)} km`,
@@ -310,7 +312,7 @@ export function zoneWellsBox(
       ? null
       : 'There may be more: not every well nearby is loaded with a zone we can settle',
     of: String(list.length),
-    about: `Producing in the regulator’s list, whatever month it last made something. ${AWAY} Its zone is our reading of the pool it is listed in. Production is read for the closest ${String(WELLS_ASKED)} wells.`,
+    about: `Producing in the regulator’s list, whatever month it last made something. ${AWAY} Its zone is our reading of the pool it is listed in or, where none is given, the play it was loaded for. Production is read for the closest ${String(WELLS_ASKED)} wells.`,
     head: [
       ...[words('Well'), words('Company'), words('Zone'), words('Makes')],
       ...[number('Latest rate'), number('Away')],
@@ -332,10 +334,19 @@ export function depthBox({ column }: Rights, date: string | null): RowsBox {
     ],
     of: String(zones.length),
     about:
-      'A model drawn between wells and read about every kilometre, not a measurement on this land. Depth is the model’s ground less the zone’s top; thickness its top less its base. The rows give the least and the most of the points.',
-    head: [words('Zone'), number('Depth to top'), number('Thickness')],
-    list: zones.map((z) => [z.name, spreadText(z.depth), spreadText(z.thickness)]),
+      'A model drawn between wells and read about every kilometre, not a measurement on this land. Depth is the model’s ground less the zone’s top; thickness its top less its base. The rows give the least and the most of the points that have the zone, and how many do.',
+    head: [words('Zone'), number('Depth to top'), number('Thickness'), number('Points')],
+    list: zones.map((z) => [
+      ...[z.name, spreadText(z.depth), spreadText(z.thickness)],
+      String(z.points),
+    ]),
   };
+}
+
+/** Where the samples lie, said once for every measure. */
+export function samplesText(measures: readonly RockMeasure[]): string {
+  const on = Math.max(0, ...measures.map((m) => m.onLand));
+  return `within ${String(SAMPLES_KM)} km, ${on === 0 ? 'none' : String(on)} on this land`;
 }
 
 export function rockBox(measures: readonly RockMeasure[], date: string | null): RowsBox | null {
@@ -348,7 +359,7 @@ export function rockBox(measures: readonly RockMeasure[], date: string | null): 
       value: rockText(m.here.middle, m.unit),
     })),
     of: count(measures.length, 'measure'),
-    about: `Measured on cores and cuttings in a laboratory, within ${String(SAMPLES_KM)} km and none on this land. A sample whose maturity reading is not reliable is left out of it.`,
+    about: `Measured on cores and cuttings in a laboratory, ${samplesText(measures)}. A sample whose maturity reading is not reliable is left out of it.`,
     head: [words('Measure'), number('Nearby'), number('Middle half of all')],
     list: measures.map((m) => [
       m.name,
