@@ -101,6 +101,7 @@ describe('the loader workflows read the date only through it', () => {
     'load-pipelines',
     'load-formation-layers',
     'load-geology',
+    'load-ground',
   ];
   const read = (name) => readFileSync(`.github/workflows/${name}.yml`, 'utf8');
 
@@ -126,13 +127,13 @@ describe('the loader workflows read the date only through it', () => {
         }
       }
     }
-    // Seven downloads are dated: ST37 and its field codes, facilities, pipelines, the formation
-    // surfaces, and geology's two files; every call of the script is one of them.
-    assert.equal(pairs.length, 7);
+    // Eight downloads are dated: ST37 and its field codes, facilities, pipelines, the formation
+    // surfaces, geology's two files, and the ground's own copy of ST37; every call of the script is one of them.
+    assert.equal(pairs.length, 8);
     const calls = FILES.map((n) => read(n).match(/scripts\/last-modified\.js/g)?.length ?? 0);
     assert.equal(
       calls.reduce((a, b) => a + b, 0),
-      7,
+      8,
     );
     for (const p of pairs) assert.equal(p.read, p.wrote, `${p.name}: reads ${p.read}`);
     // ST37's two downloads keep their two header files apart.
@@ -143,7 +144,9 @@ describe('the loader workflows read the date only through it', () => {
     // Facilities and pipelines assign `day`, which their shape check and FILE_DATE read; the
     // others `date`, which their next lines hand on.
     for (const p of pairs) {
-      const want = p.name === 'load-facilities' || p.name === 'load-pipelines' ? 'day' : 'date';
+      const want = ['load-facilities', 'load-pipelines', 'load-ground'].includes(p.name)
+        ? 'day'
+        : 'date';
       assert.equal(p.into, want, p.name);
       assert.match(read(p.name), new RegExp(`\\$${want}\\b|"\\$${want}"`), p.name);
     }

@@ -209,7 +209,7 @@ The owner's decision of 2026-12-01, made a rule by F-368: the work may run in a 
 ```
 AGENTS.md  CLAUDE.md
 .claude/                    # settings, the merge guard hook, /start, the codex-review skill and runner
-.github/workflows/          # CI, the Merge policy, the policy refresh, the deploy, eleven loaders
+.github/workflows/          # CI, the Merge policy, the policy refresh, the deploy, twelve loaders
 .github/workflows-off/      # the connection setup, switched off
 apps/web/                   # React + Vite app: sign-in, the map page, Team
 apps/api/                   # Cloudflare Worker + Hono: the API, the scheduled job

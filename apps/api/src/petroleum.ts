@@ -1,4 +1,10 @@
-import { GEOLOGY_MAPS, PIPELINE_LEVELS, PLAY_SAMPLE_UNITS, type St37Zone } from '@grain/domain';
+import {
+  GEOLOGY_MAPS,
+  PIPELINE_LEVELS,
+  PLAY_SAMPLE_UNITS,
+  type Bbox,
+  type St37Zone,
+} from '@grain/domain';
 import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
@@ -74,6 +80,14 @@ import {
   pipelineSquareAnswer,
   pipelineSquareBox,
 } from './petro-pipelines';
+import {
+  GROUND_ROADS_MAX,
+  GROUND_SCHEMA_VERSION,
+  groundAnswer,
+  parseGroundBox,
+  reservesReach,
+  squareSpan,
+} from './petro-ground';
 import {
   gridPointAnswer,
   gridSquareAnswer,
@@ -1156,6 +1170,59 @@ export function petroleumRoutes(
       return keptJson(c, pipelineSquareAnswer(square.level, load, rows));
     });
   });
+
+  // /petroleum/ground and /ground/pictures: the roads, cleared sites and First Nations reserves
+  // around a parcel, and the satellite picture they were read from (F-557-5), of the latest "Load
+  // roads and well pads". Membership first, as above. The pictures are this database's own copy:
+  // nothing is fetched from anywhere else.
+  const ground = (
+    c: Context<ApiEnv>,
+    read: (petroleum: PetroleumDatabase, ctx: PetroleumContext, box: Bbox) => Promise<Response>,
+  ) => {
+    c.header('Cache-Control', 'no-store');
+    const box = parseGroundBox(c.req.query('bbox'));
+    if (typeof box === 'string') return apiError(c, 400, 'VALIDATION_FAILED', box);
+    return withDatabase(c, openDatabase, async (db, ctx) => {
+      const membership = membershipOf(c, await db.memberships(ctx.userId));
+      if (membership === null) return apiError(c, 403, 'FORBIDDEN', NOT_A_MEMBER);
+      return withPetroleum(c, openPetroleum, async (petroleum) => {
+        if ((await petroleum.schemaVersion()) < GROUND_SCHEMA_VERSION) {
+          return apiError(
+            c,
+            503,
+            'PETROLEUM_NOT_READY',
+            'The oil and gas database is being updated. Try again in a few minutes.',
+          );
+        }
+        const who: PetroleumContext = {
+          userId: ctx.userId,
+          organizationId: membership.organizationId,
+          role: membership.role,
+          requestId: ctx.requestId,
+        };
+        return read(petroleum, who, box);
+      });
+    });
+  };
+
+  routes.get('/ground', (c) =>
+    ground(c, async (petroleum, ctx, box) => {
+      const rows = await petroleum.ground(
+        ctx,
+        box,
+        squareSpan(box),
+        reservesReach(box),
+        GROUND_ROADS_MAX + 1,
+      );
+      return keptJson(c, groundAnswer(rows));
+    }),
+  );
+
+  routes.get('/ground/pictures', (c) =>
+    ground(c, async (petroleum, ctx, box) =>
+      keptJson(c, { squares: await petroleum.groundPictures(ctx, squareSpan(box)) }),
+    ),
+  );
 
   // /petroleum/land-sales and /land-sales/summary: the parcels of the province's public
   // offerings of petroleum and natural gas rights, with their results (F-242): those whose

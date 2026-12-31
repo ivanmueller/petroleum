@@ -120,6 +120,10 @@ export function fakePetroleum() {
     playSamples: vi.fn<PetroleumDatabase['playSamples']>(() =>
       Promise.resolve({ samples: [], load: null }),
     ),
+    ground: vi.fn<PetroleumDatabase['ground']>(() =>
+      Promise.resolve({ load: null, squares: [], roads: [], sites: [], reserves: [] }),
+    ),
+    groundPictures: vi.fn<PetroleumDatabase['groundPictures']>(() => Promise.resolve([])),
     pipelineSquare: vi.fn<PetroleumDatabase['pipelineSquare']>(() =>
       Promise.resolve({ load: null, rows: [] }),
     ),

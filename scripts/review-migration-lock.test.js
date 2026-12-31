@@ -271,7 +271,7 @@ describe('the migration lock', () => {
     const loaders = readdirSync(dir).filter(
       (name) => /^load-.*\.js$/.test(name) && !name.endsWith('.test.js'),
     );
-    assert.equal(loaders.length, 11);
+    assert.equal(loaders.length, 12);
     for (const name of loaders) {
       const source = readFileSync(join(dir, name), 'utf8');
       const opens = source.split('...beginLoad(),').length - 1;
@@ -298,8 +298,8 @@ describe('the migration lock', () => {
         .filter((file) => /^load-.*\.ya?ml$/.test(file))
         .map((file) => [file, join(folder(name), file)]);
     const files = [...loaders('workflows'), ...loaders('workflows-off')];
-    assert.equal(files.length, 11);
-    assert.equal(new Set(files.map(([file]) => file)).size, 11);
+    assert.equal(files.length, 12);
+    assert.equal(new Set(files.map(([file]) => file)).size, 12);
     for (const [name, path] of files) {
       const text = readFileSync(path, 'utf8');
       const set = `echo "${APPLIED_VARIABLE}=$applied" >> "$GITHUB_ENV"`;

@@ -11,6 +11,7 @@ import { operatorQueries, type OperatorsDatabase } from './petro-operators-db';
 import { fracQueries, type FracDatabase } from './petro-frac-db';
 import { geologyQueries, type GeologyDatabase } from './petro-geology-db';
 import { priceQueries, type PricesDatabase } from './petro-prices-db';
+import { groundQueries, type GroundDatabase } from './petro-ground-db';
 import { pipelineQueries, type PipelinesDatabase } from './petro-pipelines-db';
 import { productionQueries, type ProductionDatabase } from './production-db';
 import { st37Queries, type St37Database } from './st37-db';
@@ -52,6 +53,7 @@ export interface PetroleumDatabase
     FacilitiesDatabase,
     OperatorsDatabase,
     PipelinesDatabase,
+    GroundDatabase,
     PricesDatabase,
     FracDatabase,
     GeologyDatabase {
@@ -221,6 +223,7 @@ export function createPetroleumDatabase(sql: postgres.Sql): PetroleumDatabase {
     ...facilityQueries(sql),
     ...operatorQueries(sql),
     ...pipelineQueries(sql),
+    ...groundQueries(sql),
     ...priceQueries(sql),
     ...fracQueries(sql),
     ...geologyQueries(sql),
