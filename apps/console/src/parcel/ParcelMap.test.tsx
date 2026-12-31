@@ -61,10 +61,14 @@ it('shows the parcel alone, then with the one thing picked, in a new style too',
 
   const { rerender } = render(map(null));
   expect(drawn()).toEqual([1, 0, 0]);
+  // Two buttons only where there is room for them, over the map made larger; else the wheel or keys.
+  expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+  rerender(map(null, true));
   await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
   expect([zoomIn.mock.calls.length, zoomOut.mock.calls.length]).toEqual([1, 0]);
   await userEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
   expect(zoomOut).toHaveBeenCalledOnce();
+  rerender(map(null));
   expect(screen.queryByRole('button', { name: 'Show the parcel only' })).toBeNull();
   // Its box has changed: it fits it again.
   const before = fit.mock.calls.length;

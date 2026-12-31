@@ -1087,19 +1087,58 @@
 }
 /* The parcel, the part shown and, off the right edge, a source: one strip behind a window as wide as
    the page. Opening a source moves the strip by the parcel's width, in the home page's time (F-552). */
+/* The page's head (F-558; docs/design/console/parcel-frame-overview-1798697908-3491.dc.html): the
+   parcel first, its land under it, and its parts across the page. */
+.parcel-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 0 20px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.parcel-head > div:first-child {
+  min-width: 0;
+}
+.parcel-back {
+  margin-bottom: 8px;
+  line-height: 16px;
+}
+.parcel .parcel-back .link {
+  min-height: 16px;
+  line-height: 16px;
+  font-weight: 400;
+}
+.parcel-head p {
+  margin-top: 4px;
+  color: var(--text-quiet);
+  overflow-wrap: anywhere;
+}
+.parcel-head .button {
+  padding: 0 12px;
+  font-weight: 500;
+}
+.parcel-head .button[aria-pressed='true'] {
+  background: var(--tint);
+}
+.parcel-head .tag {
+  padding: 0 8px;
+  line-height: 20px;
+}
 .parcel-window {
   margin: 0 -32px;
   padding: 0 32px;
   overflow-x: clip;
 }
 .parcel-columns {
-  --side: var(--search);
-  --between: 32px;
+  --side: min(464px, var(--search));
+  --between: 48px;
   position: relative;
   display: grid;
   grid-template-columns: var(--side) minmax(0, 1fr);
   gap: var(--between);
-  padding-top: 8px;
+  padding-top: 32px;
   transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .parcel-aside {
@@ -1115,7 +1154,7 @@
 }
 .parcel-source {
   position: absolute;
-  top: 8px;
+  top: 32px;
   bottom: 0;
   left: calc(100% + var(--between));
   width: var(--side);
@@ -1170,13 +1209,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding-bottom: 8px;
+  gap: 4px 10px;
 }
-/* Its line ends where the map begins; more parts than fit are scrolled to. */
+/* More parts than fit are scrolled to. */
 .parcel-tabs {
-  padding: 8px 0 2px;
+  padding-bottom: 2px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1184,7 +1221,19 @@
   width: max-content;
   min-width: 100%;
 }
+.parcel .line-tabs {
+  gap: 24px;
+  border-bottom-color: var(--line);
+}
+.parcel .line-tabs button {
+  height: 40px;
+  font-size: 14px;
+}
+.parcel .line-tabs button:focus-visible {
+  outline-offset: -2px;
+}
 .parcel-actions {
+  flex: none;
   display: flex;
   gap: 8px;
   margin-left: auto;
@@ -1250,8 +1299,12 @@
   line-height: 19.5px;
 }
 .parcel h1.home-title {
-  font-size: 20px;
+  font-size: 24px;
   line-height: 28px;
+  letter-spacing: -0.015em;
+}
+.parcel-wide h1.home-title {
+  font-size: 20px;
 }
 /* Sharper type (F-557; Stripe's record and accounts): figures close together but where they stand in a
    column, the type's own cut for large text, and black for what leads. */
@@ -1290,14 +1343,22 @@
 .parcel-main .home-head h2 .parcel-note {
   margin-left: 4px;
 }
-.parcel .link,
-.parcel .line-tabs button {
+.parcel .link {
   color: var(--text-quiet);
   font-weight: 500;
 }
-.parcel .link:hover,
-.parcel .line-tabs :is(button:hover, [aria-pressed='true'], [aria-selected='true']) {
+.parcel .line-tabs button {
+  color: var(--text-quiet);
+  font-weight: 400;
+}
+.parcel .link:hover {
   color: var(--text);
+}
+.parcel .line-tabs :is(button:hover, [aria-pressed='true'], [aria-selected='true']) {
+  color: var(--text-strong);
+}
+.parcel .line-tabs :is([aria-pressed='true'], [aria-selected='true']) {
+  font-weight: 500;
 }
 .parcel .data-table thead th {
   color: var(--text-quiet);
@@ -1336,9 +1397,6 @@
   overflow: hidden;
   border-radius: 4px;
   background: var(--ground);
-}
-.parcel-arrows {
-  margin-left: auto;
 }
 .parcel-zoom {
   position: absolute;
@@ -3049,6 +3107,16 @@
   .parcel-window {
     margin: 0 -16px;
     padding: 0 16px;
+  }
+  .parcel-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .parcel-head .parcel-actions {
+    margin-left: 0;
+  }
+  .parcel-head .button {
+    min-height: 44px;
   }
   .home-menu-button {
     display: inline-flex;

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskAround } from '../api/around';
 import type { ParcelConditions } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
-import type { Me } from '../api/me';
 import type { Asked } from './useGround';
 import type { OnGround } from '../api/onGround';
 import type { NearPipes } from '../api/pipelines';
@@ -28,6 +27,7 @@ import {
   answeringActivity,
   answeringSites,
   madeUpActivity,
+  madeUpLandSales,
   madeUpParcel,
 } from '../test/landSales';
 import { Conditions, Reach } from './Access';
@@ -44,6 +44,22 @@ afterEach(() => {
   window.location.hash = '';
 });
 
+const ParcelHome = ({
+  sales = answering(),
+  askAround = answeringAround(),
+  activity = madeUpActivity(),
+}) => (
+  <Home
+    me={ME('a')}
+    shown
+    askSales={sales}
+    askActivity={answeringActivity(activity)}
+    askSites={answeringSites()}
+    askAround={askAround}
+    onSignOut={vi.fn()}
+    mapboxToken={null}
+  />
+);
 const open = async (
   id: string,
   askAround: AskAround = answeringAround(),
@@ -51,18 +67,7 @@ const open = async (
   activity = madeUpActivity(),
 ) => {
   window.location.hash = `#parcel/${id}`;
-  render(
-    <Home
-      me={ME('a') as Me}
-      shown
-      askSales={answering()}
-      askActivity={answeringActivity(activity)}
-      askSites={answeringSites()}
-      askAround={askAround}
-      onSignOut={vi.fn()}
-      mapboxToken={null}
-    />,
-  );
+  render(<ParcelHome {...{ askAround, activity }} />);
   await screen.findByRole('article');
   const user = userEvent.setup();
   if (part !== undefined) await toTab(user, part);
@@ -643,6 +648,62 @@ describe('a parcel’s own page (F-550)', () => {
     expect(lines('What could stop a bid')[1]).toBe('Rights held– could not be loaded');
   });
 
+  it('has its head and its parts across the page, over the map (F-558)', async () => {
+    await open('5');
+    const map = document.querySelector('.parcel-map');
+    const parts = screen.getByRole('group', { name: 'What to show' });
+    expect(
+      within(parts)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Overview', 'Rights and geology', 'Wells', 'Land', 'Access', 'Value', 'Documents']);
+    // Out of the strip that slides, so that they stay while a source is read.
+    expect(parts.closest('.parcel-columns')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Rankings' })).toHaveAttribute('href', '#home');
+    await toTab(userEvent.setup(), 'Land');
+    expect(document.querySelector('.parcel-map')).toBe(map);
+  });
+
+  it.each([
+    [{}, 'On offer, 9 days left', true],
+    [{ saleDate: '2027-01-04' }, 'On offer, sale today', true],
+    [{ saleDate: '2026-12-30' }, 'No result yet', false],
+    [{ saleDate: '2026-12-30', status: 'ACCEPTED', dollarsPerHectare: '300.25' }, 'Sold', false],
+    [{ saleDate: '2026-12-30', status: 'NO OFFERS' }, 'No Offers', false],
+  ])(
+    'says beside its name how it stands, green only while on offer: %o',
+    async (is, words, good) => {
+      const answer = madeUpLandSales();
+      // Another parcel of the last sale has its result: that sale can be opened.
+      const held = { saleDate: '2026-12-30', status: 'ACCEPTED' };
+      const parcels = answer.parcels.map((p) =>
+        p.id === '5' ? { ...p, ...is } : p.id === '1' ? { ...p, ...held } : p,
+      );
+      window.location.hash = '#parcel/5';
+      render(<ParcelHome sales={answering({ ...answer, parcels })} />);
+      const tag = (await screen.findByRole('heading', { level: 1 })).nextElementSibling;
+      expect(tag).toHaveTextContent(words);
+      expect(tag).toHaveClass(good ? 'tag-good' : 'tag-stop');
+    },
+  );
+
+  it.each([false, true])(
+    'a part chosen while a source is open shuts the source and keeps the focus, map across: %s',
+    async (across) => {
+      const user = await open('5');
+      if (across) await user.click(screen.getByRole('button', { name: 'Make the map larger' }));
+      await user.click(screen.getByRole('button', { name: 'Notice: Details' }));
+      await toTab(user, 'Wells');
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Where this comes from' })).toBeNull();
+      });
+      expect(document.querySelector('.parcel-aside')).toBeNull();
+      const wells = screen.getByRole('button', { name: 'Wells' });
+      expect(wells).toHaveFocus();
+      expect(wells).toHaveAttribute('aria-pressed', 'true');
+    },
+  );
+
   it('slides a source in at the right, beside the table it is for, and gives the focus back', async () => {
     const user = await open('5');
     const mark = await screen.findByRole('button', { name: 'How: Wells nearby' });
@@ -913,7 +974,7 @@ describe('a parcel’s own page (F-550)', () => {
     await user.click(screen.getByRole('button', { name: 'Save to My list' }));
     expect(screen.getByText('Saved to My list, in this browser.')).toBeVisible();
     expect(localStorage.length).toBe(1);
-    await user.click(screen.getByRole('button', { name: 'Saved to My list' }));
+    await user.click(screen.getByRole('button', { name: 'On My list' }));
     expect(screen.getByRole('button', { name: 'Save to My list' })).toBeVisible();
   });
 

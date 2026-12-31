@@ -20,12 +20,14 @@ const pixels = (css: string, property: string) =>
  * name, and 500 for the name that starts a row, a tag, an answer and a tab;
  * since F-557 the figures over a part are 20 too, those after the first in 500. 16 is also a
  * phone's fields, so that the page does not zoom in when one is touched. Nowhere else.
+ * The page's frame (F-558, its approved board) has 24 for the parcel and 14 for its line and its tabs,
+ * and two spaces of its own: 20 under its head and 10 between its name and its tag.
  */
 const PARCEL = {
-  parts: { 16: 0, 20: 0, 500: 0 },
-  app: { 16: 0, 20: 0, 500: 0 },
-  home: { 16: 2, 20: 2, 500: 3 },
-};
+  parts: { 14: 0, 16: 0, 20: 0, 24: 0, 500: 0, spaces: [] },
+  app: { 14: 0, 16: 0, 20: 0, 24: 0, 500: 0, spaces: [300] },
+  home: { 14: 2, 16: 2, 20: 2, 24: 1, 500: 5, spaces: [20, 10] },
+} as const;
 
 for (const [name, more] of Object.entries(PARCEL))
   describe(`${name}.css keeps to the scale`, () => {
@@ -34,9 +36,9 @@ for (const [name, more] of Object.entries(PARCEL))
     it('text in its sizes', () => {
       const sizes = pixels(css, 'font-size');
       expect(sizes.length).toBeGreaterThan(5);
-      expect(sizes.filter((s) => ![12, 13, 16, 18, 20].includes(s))).toEqual([]);
-      expect(sizes.filter((s) => s === 16)).toHaveLength(more[16]);
-      expect(sizes.filter((s) => s === 20)).toHaveLength(more[20]);
+      expect(sizes.filter((s) => ![12, 13, 14, 16, 18, 20, 24].includes(s))).toEqual([]);
+      for (const size of [14, 16, 20, 24] as const)
+        expect(sizes.filter((s) => s === size)).toHaveLength(more[size]);
     });
 
     it('every space from the scale', () => {
@@ -45,7 +47,7 @@ for (const [name, more] of Object.entries(PARCEL))
       expect(spaces.length).toBeGreaterThan(15);
       // 300: the table and the panels start where the layers column ends; its width, not a space.
       const off = spaces.filter((s) => !scale.includes(s));
-      expect(off).toEqual(name === 'app' ? [300] : []);
+      expect(off).toEqual(more.spaces);
     });
 
     it('its weights', () => {
