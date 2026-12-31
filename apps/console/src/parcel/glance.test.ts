@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Condition } from '../api/conditions';
+import { middleOf } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
 import { madeUpHeld, madeUpLayers, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel, madeUpPast } from '../test/landSales';
-import { soldNear, wellsNear } from './around';
+import { boxAround, soldNear, wellsNear } from './around';
 import {
   bidsFigure,
   heldSaid,
@@ -71,6 +72,25 @@ describe('the past price', () => {
     expect(priceFigure(parcel(), near(), sold('300', '351.25', '400', null))).toEqual({
       answer: 'C$89,920',
       detail: ['C$351.25/ha, the middle of 3 sales in 5 years, 1 more with no price'],
+    });
+  });
+
+  it('rounds the total once, from the exact product, a half going up', () => {
+    const total = (hectares: string, ...prices: string[]) =>
+      priceFigure(parcel({ hectares }), near(), sold(...prices)).answer;
+    // In binary fractions these come to 12,844.999… and to 5.
+    expect(total('100.0000', '128.45')).toBe('C$12,850');
+    expect(total('100.0000', '128.44')).toBe('C$12,840');
+    // The middle of two, half a cent kept: 1,000 times 1.005.
+    expect(total('1000.0000', '1.00', '1.01')).toBe('C$1,010');
+    expect(total('1000', '1.00', '1.00')).toBe('C$1,000');
+  });
+
+  it('a size given is never said not to be, however little the total', () => {
+    const small = priceFigure(parcel({ hectares: '0.0100' }), near(), sold('300'));
+    expect(small).toEqual({
+      answer: 'Under C$10',
+      detail: ['C$300.00/ha, from 1 sale in 5 years'],
     });
   });
 
@@ -256,9 +276,10 @@ describe('the zones, and who holds them', () => {
 
   it('names the zone most wells produce from only when every one of them could be counted', () => {
     const pools = ['DUVERNAY A', 'DUVERNAY B', 'VIKING B'];
+    const area = boxAround(middleOf(deep) ?? [0, 0]);
     const lead = (all: readonly (string | null)[], extra = {}) => {
       const answer = madeUpWells({
-        rectangle: true,
+        ...{ rectangle: true, area },
         wells: all.map((poolName, i) => madeUpWell(i + 1, { poolName })),
         ...extra,
       });
@@ -274,6 +295,14 @@ describe('the zones, and who holds them', () => {
     expect(lead([...pools, 'NOT A ZONE KNOWN'])[0]).toBe(NONE);
     expect(lead(pools, { rectangle: false })[0]).toBe(NONE);
     expect(lead(['DUVERNAY A', 'VIKING B'])[0]).toBe(NONE);
+    // The rectangle loaded lies elsewhere, reaches only some of the land around, or is not known.
+    const { west, east } = area;
+    for (const other of [
+      { ...area, west: west + 9, east: east + 9 },
+      { ...area, east: east - 0.01 },
+      null,
+    ])
+      expect(lead(pools, { area: other })[0]).toBe(NONE);
   });
 
   it('says who holds a zone offered, and nobody only when every zone offered is settled', () => {

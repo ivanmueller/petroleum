@@ -35,6 +35,7 @@ export const madeUpWell = (id: number, extra: Partial<AroundWell> = {}): AroundW
 export const madeUpWells = (extra: Partial<AroundWells> = {}): AroundWells => ({
   plays: new Map([['demo', 'Demo']]),
   rectangle: false,
+  area: null,
   dates: new Map([['demo', '2026-11-04']]),
   truncated: false,
   wells: [
