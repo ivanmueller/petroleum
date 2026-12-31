@@ -338,6 +338,27 @@ describe('the zones, and who holds them', () => {
     expect(said(duvernay, named('SAMPLE ENERGY LTD.', 'SAMPLE ENERGY INC.'))[1]).toBe(
       '2 companies hold other depths on this land',
     );
+    // The same where they reach a zone offered: the Cardium's agreements, both of them.
+    const cardium = only(`${PNG} IN THE CARDIUM FM(D3)`);
+    const [first] = held.agreements;
+    const inIt = (...holders: (string | null)[]) => {
+      const land = named(...holders);
+      const agreements = land.agreements.map((a) => ({ ...a, zone: first?.zone ?? null }));
+      return said(cardium, { ...land, agreements });
+    };
+    const over = '2 agreements over this land';
+    expect(inIt('SAMPLE ENERGY LTD.', 'SAMPLE ENERGY INC.')).toEqual([
+      '2 companies are listed in the zones offered',
+      over,
+    ]);
+    expect(inIt('SAMPLE ENERGY LTD.', null)).toEqual([
+      'Sample Energy is listed in the zones offered',
+      `${over}. 1 agreement has no holder given`,
+    ]);
+    expect(inIt(null, null)).toEqual([
+      'The zones offered are held',
+      `${over}. 2 agreements have no holder given`,
+    ]);
   });
 
   it('without the ground’s model says only what lies over it, and never nobody unread', () => {

@@ -152,7 +152,7 @@ export interface Holding {
  * The companies that hold them, each once by the name published: two that are shown alike stay two. An
  * agreement with no holder given is never a company.
  */
-export function holdersOf(holdings: readonly Holding[]) {
+export function companiesOf(holdings: readonly Holding[]) {
   const known = new Map(
     holdings.flatMap(({ agreement: { holder }, company }) =>
       holder === null ? [] : [[holder, company]],

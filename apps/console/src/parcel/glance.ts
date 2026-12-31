@@ -12,7 +12,7 @@ import { TYPE_NAMES } from './around';
 import { closedQuarters, conditionRows, coverText, type ConditionRow } from './conditions';
 import { mostText, type Worked } from './figures';
 import { DUVERNAY } from './firstYear';
-import { holdersOf, type Holding, type Rights, type ZoneRow } from './ground';
+import { companiesOf, type Holding, type Rights, type ZoneRow } from './ground';
 import { middleRate, missingOf, pricesOf, rateText, type SoldNear } from './sources';
 import type { SitesState, WellsState } from './useAround';
 
@@ -239,7 +239,7 @@ export function heldSaid(
   return placedOr(placed, () => {
     if (phase !== 'ready') return say(phase === 'loading' ? WAITING : FAILED);
     if (holdings === null) return say('– the land held is not loaded whole here');
-    const { names, notGiven } = holdersOf(holdings);
+    const { names, notGiven } = companiesOf(holdings);
     if (holdings.length === 0)
       return say(
         'Nobody is listed as holding this land',
@@ -254,7 +254,10 @@ export function heldSaid(
         over,
         `${heldBy(names, notGiven)}. Whether they reach the zones offered is not settled`,
       );
-    const inOffered = [...new Set(offered.flatMap((h) => h ?? []).map((h) => h.name))];
+    const zones = rights === null ? [] : offeredRows(rights).map((r) => r.zone);
+    const inOffered = holdings.filter(({ reach }) =>
+      zones.some((zone) => (reach?.get(zone) ?? 'none') !== 'none'),
+    );
     if (inOffered.length === 0)
       return say(
         'Nobody is listed as holding the zones offered',
@@ -263,9 +266,12 @@ export function heldSaid(
           : `${who(names)} ${names.length === 1 ? 'holds' : 'hold'} other depths on this land`,
         'good',
       );
+    const there = companiesOf(inOffered);
+    if (there.names.length === 0)
+      return say('The zones offered are held', `${over}. ${heldBy([], there.notGiven)}`, 'bad');
     return say(
-      `${who(inOffered)} ${inOffered.length === 1 ? 'is' : 'are'} listed in the zones offered`,
-      over,
+      `${who(there.names)} ${there.names.length === 1 ? 'is' : 'are'} listed in the zones offered`,
+      there.notGiven === 0 ? over : `${over}. ${heldBy([], there.notGiven)}`,
       'bad',
     );
   });

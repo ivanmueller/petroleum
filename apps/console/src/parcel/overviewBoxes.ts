@@ -13,7 +13,7 @@ import { latestRate, SITE_KINDS, TYPE_NAMES } from './around';
 import { conditionRows, landText } from './conditions';
 import { millions, mostText, type Worked } from './figures';
 import { commonName, zoneNames, type Figure } from './glance';
-import { holdersOf, type Holding, type Rights } from './ground';
+import { companiesOf, type Holding, type Rights } from './ground';
 import { wordsOf } from './holders';
 import { monthName } from './months';
 import {
@@ -189,7 +189,7 @@ export function heldBox(
   const said = `From the province’s list of agreements${
     loadedAt === null ? '' : `, loaded ${fullDay(albertaDay(loadedAt))}`
   }`;
-  const { names, notGiven } = holdersOf(holdings);
+  const { names, notGiven } = companiesOf(holdings);
   return {
     ...{ title: 'Agreements over this land', under: said, how: said, about },
     rounded: null,
