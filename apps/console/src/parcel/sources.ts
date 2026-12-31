@@ -14,7 +14,14 @@ import { latestRate, MIDDLE_OF, PRODUCTS, shortUwi, SITE_KINDS, TYPE_NAMES } fro
 import type { NearWell, soldNear, WellType } from './around';
 import { monthName } from './months';
 import { landText } from './conditions';
-import { SAMPLES_KM, type Holding, type RockMeasure, type Rights, type Spread } from './ground';
+import {
+  companiesOf,
+  SAMPLES_KM,
+  type Holding,
+  type RockMeasure,
+  type Rights,
+  type Spread,
+} from './ground';
 import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
 import { MAP_KM } from './landView';
 import { lineAway, type LinesNear } from './lines';
@@ -256,6 +263,9 @@ export function priceSource(sold: SoldNear): Source | null {
   };
 }
 
+export const SITES_ABOUT =
+  'A straight line from the parcel’s middle to the site, not the way by road. Only sites the regulator lists as active, and no test battery.';
+
 export function siteSource(state: SitesState): Source | null {
   const found = state.phase === 'ready' ? state.found : null;
   const nearest = found?.near[0];
@@ -283,7 +293,7 @@ export function siteSource(state: SitesState): Source | null {
           `${km.toFixed(1)} km`,
         ]),
     },
-    how: `A straight line from the parcel’s middle to the site, not the way by road. Only sites the regulator lists as active, and no test battery. ${
+    how: `${SITES_ABOUT} ${
       state.fileDate === null
         ? 'The regulator’s list came undated.'
         : `From the regulator’s list of ${fullDay(state.fileDate)}.`
@@ -544,6 +554,7 @@ export const endsText = (ends: string | null) =>
           : named(ends);
 
 export function heldSource(holdings: readonly Holding[], loadedAt: string | null): Source {
+  const { names, notGiven } = companiesOf(holdings);
   return {
     kind: 'worked',
     title: 'Rights held now',
@@ -551,8 +562,9 @@ export function heldSource(holdings: readonly Holding[], loadedAt: string | null
       { name: 'Agreements over the parcel', value: String(holdings.length) },
       {
         name: 'Companies',
-        value: String(new Set(holdings.map((h) => h.company)).size),
+        value: String(names.length),
       },
+      ...(notGiven > 0 ? [{ name: 'With no holder given', value: String(notGiven) }] : []),
     ],
     rows:
       holdings.length === 0

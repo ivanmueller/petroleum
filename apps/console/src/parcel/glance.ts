@@ -12,7 +12,7 @@ import { TYPE_NAMES } from './around';
 import { closedQuarters, conditionRows, coverText, type ConditionRow } from './conditions';
 import { mostText, type Worked } from './figures';
 import { DUVERNAY } from './firstYear';
-import type { Holding, Rights, ZoneRow } from './ground';
+import { companiesOf, type Holding, type Rights, type ZoneRow } from './ground';
 import { middleRate, missingOf, pricesOf, rateText, type SoldNear } from './sources';
 import type { SitesState, WellsState } from './useAround';
 
@@ -221,6 +221,14 @@ const placedOr = (placed: boolean, said: () => Said) => (placed ? said() : say(N
 const who = (names: readonly string[]) =>
   names.length === 1 ? (names[0] ?? '') : `${String(names.length)} companies`;
 
+const heldBy = (names: readonly string[], notGiven: number) =>
+  [
+    ...(names.length === 0 ? [] : [`Held by ${who(names)}`]),
+    ...(notGiven === 0
+      ? []
+      : [`${count(notGiven, 'agreement')} ${notGiven === 1 ? 'has' : 'have'} no holder given`]),
+  ].join('. ');
+
 /** Who holds the zones offered; only when every one of them is settled is nobody said. */
 export function heldSaid(
   placed: boolean,
@@ -231,8 +239,8 @@ export function heldSaid(
   return placedOr(placed, () => {
     if (phase !== 'ready') return say(phase === 'loading' ? WAITING : FAILED);
     if (holdings === null) return say('– the land held is not loaded whole here');
-    const names = [...new Set(holdings.map((h) => h.company))];
-    if (names.length === 0)
+    const { names, notGiven } = companiesOf(holdings);
+    if (holdings.length === 0)
       return say(
         'Nobody is listed as holding this land',
         'No agreement in force lies over it, at any depth',
@@ -244,18 +252,30 @@ export function heldSaid(
     if (offered.length === 0 || offered.includes(null))
       return say(
         over,
-        `Held by ${who(names)}. Whether they reach the zones offered is not settled`,
+        `${heldBy(names, notGiven)}. Whether they reach the zones offered is not settled`,
       );
-    const inOffered = [...new Set(offered.flatMap((h) => h ?? []).map((h) => h.name))];
+    const zones = rights === null ? [] : offeredRows(rights).map((r) => r.zone);
+    const inOffered = holdings.filter(({ reach }) =>
+      zones.some((zone) => (reach?.get(zone) ?? 'none') !== 'none'),
+    );
     if (inOffered.length === 0)
       return say(
         'Nobody is listed as holding the zones offered',
-        `${who(names)} ${names.length === 1 ? 'holds' : 'hold'} other depths on this land`,
+        notGiven > 0
+          ? `Other depths on this land are held. ${heldBy(names, notGiven)}`
+          : `${who(names)} ${names.length === 1 ? 'holds' : 'hold'} other depths on this land`,
         'good',
       );
+    const there = companiesOf(inOffered);
+    if (there.names.length === 0)
+      return say(
+        `${count(there.notGiven, 'agreement')} ${there.notGiven === 1 ? 'reaches' : 'reach'} into the zones offered`,
+        'No holder given',
+        'bad',
+      );
     return say(
-      `${who(inOffered)} ${inOffered.length === 1 ? 'is' : 'are'} listed in the zones offered`,
-      over,
+      `${who(there.names)} ${there.names.length === 1 ? 'is' : 'are'} listed in the zones offered`,
+      there.notGiven === 0 ? over : `${over}. ${heldBy([], there.notGiven)}`,
       'bad',
     );
   });

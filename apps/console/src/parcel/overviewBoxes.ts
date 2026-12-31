@@ -6,14 +6,28 @@ import { readRights } from '@grain/domain';
 
 import type { Condition } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
-import { count, fullDay, hectares } from '../home/model';
+import { albertaDay, count, fullDay, hectares } from '../home/model';
+import { companyName } from '../home/names';
 import { median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
+import { latestRate, SITE_KINDS, TYPE_NAMES } from './around';
 import { conditionRows, landText } from './conditions';
 import { millions, mostText, type Worked } from './figures';
 import { commonName, zoneNames, type Figure } from './glance';
-import type { Rights } from './ground';
+import { companiesOf, type Holding, type Rights } from './ground';
 import { wordsOf } from './holders';
-import { pricesOf, type SoldNear } from './sources';
+import { monthName } from './months';
+import {
+  agreementRights,
+  endsText,
+  middleRate,
+  missingOf,
+  pricesOf,
+  rateText,
+  shareText,
+  SITES_ABOUT,
+  type SoldNear,
+} from './sources';
+import { WELLS_ASKED, type SitesState, type WellsState } from './useAround';
 
 export interface Step {
   name: string;
@@ -37,6 +51,9 @@ export interface RowsBox {
   head: { name: string; number: boolean }[];
   list: string[][];
 }
+
+const words = (name: string) => ({ name, number: false });
+const number = (name: string) => ({ name, number: true });
 
 const ROUNDED = 'Rounded here, worked out from exact figures';
 
@@ -69,7 +86,6 @@ export function payBox(
         ]
       : [],
   );
-  const number = (name: string) => ({ name, number: true });
   return {
     title: 'Most you could pay',
     under: 'Change the figures behind it under Value',
@@ -157,9 +173,136 @@ export function priceBox(
   };
 }
 
+const from = (what: string, days: readonly (string | null)[]) =>
+  `From ${what}${
+    days.length === 0
+      ? ''
+      : ` of ${[...new Set(days)].map((d) => (d === null ? 'no given date' : fullDay(d))).join(' and ')}`
+  }`;
+
+/** Every agreement over the parcel. */
+export function heldBox(
+  holdings: readonly Holding[],
+  loadedAt: string | null,
+  about: string,
+): RowsBox {
+  const said = `From the province’s list of agreements${
+    loadedAt === null ? '' : `, loaded ${fullDay(albertaDay(loadedAt))}`
+  }`;
+  const { names, notGiven } = companiesOf(holdings);
+  return {
+    ...{ title: 'Agreements over this land', under: said, how: said, about },
+    rounded: null,
+    steps: [
+      { name: 'Agreements in force over it', value: String(holdings.length) },
+      {
+        name: 'Companies holding them',
+        value: String(names.length),
+      },
+      ...(notGiven > 0 ? [{ name: 'With no holder given', value: String(notGiven) }] : []),
+    ],
+    note: null,
+    of: String(holdings.length),
+    head: [
+      ...[words('Agreement'), words('Company'), words('Rights'), words('Runs out')],
+      number('Of the parcel'),
+    ],
+    list: holdings.map(({ agreement, company, share }) => [
+      agreement.number,
+      company,
+      agreementRights(agreement.zone),
+      endsText(agreement.ends),
+      shareText(share),
+    ]),
+  };
+}
+
+/** Every producing well nearby, the closest first; null while they or their production are asked for. */
+export function wellsBox(state: WellsState): RowsBox | null {
+  if (state.phase !== 'ready' || state.production === null || state.answer.dates.size === 0)
+    return null;
+  const { wells, production, answer } = state;
+  const middle = middleRate(state);
+  const missing = missingOf(state);
+  const of = (type: 'oil' | 'gas' | null) => wells.filter((w) => w.type === type).length;
+  const said = from('the regulator’s list of wells', [...answer.dates.values()]);
+  const rates = wells.map(({ uwi, type }, i) => {
+    const months = production.get(uwi);
+    if (!months) return i < WELLS_ASKED ? '– could not be loaded' : '– not read, further away';
+    const latest = type === null ? null : latestRate(months, type);
+    if (type === null || !latest) return '– not known';
+    return `${rateText(latest.rate, type)}, ${monthName(latest.month)}`;
+  });
+  return {
+    ...{ title: 'Producing wells nearby', under: said },
+    how: `${said}. Volumes from the monthly production records`,
+    rounded: null,
+    steps: [
+      { name: `Producing wells within ${String(NEAR_KM)} km`, value: String(wells.length) },
+      ...(['oil', 'gas', null] as const).flatMap((type) =>
+        of(type) === 0
+          ? []
+          : [
+              {
+                name: type === null ? 'Of another kind' : `${TYPE_NAMES[type]} wells`,
+                value: String(of(type)),
+              },
+            ],
+      ),
+      ...(middle
+        ? [
+            {
+              name: `The middle ${TYPE_NAMES[middle.type].toLowerCase()} well, ${monthName(middle.month)}`,
+              value: rateText(middle.middle, middle.type),
+            },
+          ]
+        : []),
+    ],
+    note: missing === null ? null : missing.charAt(0).toUpperCase() + missing.slice(1),
+    of: String(wells.length),
+    about: `A straight line from the parcel’s middle to where the well starts. A rate is the volume of a month divided by its days, the last month known. Production is read for the closest ${String(WELLS_ASKED)} wells. A well with no figure for the last month loaded is left out of the middle, never counted as zero.`,
+    head: [words('Well'), words('Company'), words('Makes'), number('Away'), number('A day')],
+    list: wells.map((w, i) => [
+      // Whole: two holes at one place are told apart by its first and last parts.
+      w.uwi,
+      w.company ?? '– not given',
+      w.type === null ? '– not given' : TYPE_NAMES[w.type],
+      `${w.km.toFixed(1)} km`,
+      rates[i] ?? '– not known',
+    ]),
+  };
+}
+
+/** Every battery and gas plant nearby, the closest first. */
+export function sitesBox(state: SitesState): RowsBox | null {
+  if (state.phase !== 'ready' || state.found === null) return null;
+  const { near, all, whole } = state.found;
+  const [nearest] = near;
+  const said = from('the regulator’s list of facilities', [state.fileDate]);
+  return {
+    ...{ title: 'Batteries and plants nearby', under: said, how: said, about: SITES_ABOUT },
+    rounded: null,
+    steps: [
+      { name: `Batteries within ${String(NEAR_KM)} km`, value: String(near.length) },
+      { name: 'Gas plants', value: String(all.length - near.length) },
+      ...(nearest ? [{ name: 'The nearest battery', value: `${nearest.km.toFixed(1)} km` }] : []),
+    ],
+    note: whole ? null : 'The list loaded does not reach all of the land around',
+    of: String(all.length),
+    head: [words('Site'), words('Company'), words('What it is'), number('Away')],
+    list: all.map(({ site, km }) => [
+      site.name === null ? '– not given' : companyName(site.name),
+      site.operator === null ? '– not given' : companyName(site.operator),
+      SITE_KINDS[site.gathers],
+      `${km.toFixed(1)} km`,
+    ]),
+  };
+}
+
 export interface NoticeEntry {
   id: string;
-  words: string;
+  /** Null for something the notice does not say: it stands only beside its words. */
+  words: string | null;
   /** What we read there; null for words nothing is read from. */
   took: { name: string; value: string } | null;
 }
@@ -174,7 +317,8 @@ export interface NoticePage {
   entries: NoticeEntry[];
 }
 export interface NoticeWords {
-  paper: { plain: string | null; marked: string }[];
+  /** What was used is marked; nothing is, where the notice says nothing of it. */
+  paper: { plain: string | null; marked: string | null }[];
   /** Wordings past those shown. */
   more: number;
   took: string;
@@ -240,7 +384,12 @@ export function noticePage(
         took: { name: conditionRows(parcel, [c])[0]?.means ?? '– not given', value: landText(c) },
       })) ??
         (parcel.restrictions === null
-          ? []
+          ? [
+              {
+                ...{ id: 'surface', words: null },
+                took: { name: 'Surface conditions', value: 'None listed with this parcel' },
+              },
+            ]
           : [
               {
                 ...{ id: 'surface', words: parcel.restrictions },
@@ -280,7 +429,12 @@ export function surfaceWords(
   parcel: SaleParcel,
   conditions: readonly Condition[] | null,
 ): NoticeWords | null {
-  if (parcel.restrictions === null) return null;
+  if (parcel.restrictions === null)
+    return first(
+      wordsOf(parcel).map((plain) => ({ plain, marked: null })),
+      'No condition stands with these words',
+      'surface',
+    );
   if (!conditions || conditions.length === 0)
     return first(
       [{ plain: null, marked: parcel.restrictions }],
