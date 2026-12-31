@@ -212,6 +212,10 @@ export interface Rights {
   holdings: Holding[] | null;
 }
 
+/** The zone a well produces from, of those under the parcel; null when it is not settled. */
+export const zoneOfWell = ({ zone }: NearWell, present: ReadonlySet<number>) =>
+  zone === null ? null : zoneOfPool(zone, present);
+
 export function rightsOver(
   parcel: SaleParcel,
   column: Column,
@@ -222,9 +226,7 @@ export function rightsOver(
   const words = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
   const { zones: offered, unread } = readRights(words, present);
   const holdings = held && holdingsOf(parcel, held, present);
-  const inZone = (around?.wells ?? []).map((w) =>
-    w.zone === null ? null : zoneOfPool(w.zone, present),
-  );
+  const inZone = (around?.wells ?? []).map((w) => zoneOfWell(w, present));
   // Only a play loaded whole, or a whole rectangle, lets a zone without wells be said to have none.
   const plays = [...(around?.answer.plays.keys() ?? [])]
     .filter((key) => around?.answer.dates.has(key))
@@ -305,7 +307,7 @@ export const SAMPLES_KM = 50;
 export const SAMPLES_LEAST = 3;
 
 export interface RockMeasure {
-  name: string;
+  name: 'Organic carbon' | 'Maturity';
   unit: string;
   here: Spread;
   samples: number;

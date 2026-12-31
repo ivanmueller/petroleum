@@ -929,36 +929,139 @@ describe('a parcel’s own page (F-550)', () => {
   it('sets the zones beside who holds them, says what it could not read, and opens each source', async () => {
     const user = await open('5', undefined, 'Rights and geology');
     const zones = 'Zones, from the top down';
+    // Not settled which are offered: none is left out.
     await waitFor(() => {
-      expect(rows(zones)[1]).toBe('Cardium– not settled1,400300Placeholder Petroleum–');
+      expect(rows(zones)[2]).toBe(
+        'Cardium300 m thick. Placeholder Petroleum– not settled1,400300Placeholder Petroleum– not known',
+      );
     });
-    expect(box(zones).getByText(/could not be set against the zones here/)).toBeVisible();
-    // The list says how many it leaves out, and shows them all.
-    const few = rows(zones).length;
-    await user.click(box(zones).getByRole('button', { name: 'View all' }));
     expect(rows(zones)).toHaveLength(10);
-    expect(few).toBeLessThan(10);
-    await waitFor(() => {
-      expect(rows('Rock')).toEqual([
-        'Organic carbon2.8%In the middle half',
-        'Maturity1.0% RoIn the lowest quarter',
-      ]);
-    });
-    await user.click(screen.getByRole('button', { name: 'What is offered: Offered' }));
-    expect(box('Where this comes from').getByText('No zone read')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: /^Depths, from \d+ points: / }));
-    expect(box('Where this comes from').getByText(/not measured on this land/)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Who holds it: Held by' }));
-    expect(box('Where this comes from').getByText('M0000002')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'How: Rock' }));
-    expect(box('Where this comes from').getByText(/8 samples from 4 places/)).toBeVisible();
+    expect(box(zones).queryByRole('button', { name: /^Show/ })).toBeNull();
+    expect(box(zones).getByText(/could not be set against the zones here/)).toBeVisible();
+    expect(facts()[0]?.slice(1)).toEqual([
+      '– not settled',
+      'The notice’s words could not be set against the zones here',
+    ]);
+    const more = box('More about these rights');
+    await user.click(await more.findByText('Rock samples, Duvernay'));
+    expect(more.getByText('2.8% carbon, 1.0% Ro')).toBeVisible();
+    expect(more.getByText('2.8%, in the middle half of all samples')).toBeVisible();
+    expect(more.getByText('1.0% Ro, in the lowest quarter of all samples')).toBeVisible();
+    await user.click(more.getByText('How depths were found'));
+    const opened = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: `See where this comes from: ${name}` }));
+      const dialog = screen.getByRole('dialog');
+      const text = dialog.textContent;
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+      return text;
+    };
+    expect(await opened('the rock samples')).toMatch(/middle of 8 samples from 4 places/);
+    expect(await opened('the depths')).toMatch(/Leduc3,040/);
+    expect(await opened('who holds those zones')).toMatch(/M0000002/);
+    // Nothing slides in on this page, and its left side is the map alone.
+    expect(document.querySelector('.source-mark, .parcel-source')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
+    expect(document.querySelector('.parcel-main')).not.toHaveTextContent(/\bsources?\b/i);
     await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
     expect(document.querySelector('.home-dates')).toHaveTextContent(
       /Zones, depthsNov\s2, 2026Rights heldLoaded Dec\s10, 2026Rock samplesNov\s30, 2024/,
     );
   });
 
-  it('marks each zone offered or not with a check or a cross, which also say it in words', () => {
+  it('has the zones offered alone at first, each figure with what is behind it (F-558-6)', async () => {
+    const PNG = 'PETROLEUM AND NATURAL GAS';
+    const parcel = madeUpParcel(5, '2027-01-13', 'NORTHERN', '256.0000', {
+      tractRights: [
+        `${PNG} BELOW THE BASE OF THE CARDIUM FM; TO THE BASE OF THE NORDEGG MBR; ${PNG} IN THE DUVERNAY FM`,
+      ],
+    });
+    const wells = madeUpWells({
+      rectangle: true,
+      area: { west: -125, south: 45, east: -100, north: 65 },
+      wells: [1, 2, 3].map((id) =>
+        madeUpWell(id, { poolName: id === 3 ? 'VIKING B' : 'DUVERNAY A' }),
+      ),
+    });
+    window.location.hash = '#parcel/5';
+    render(
+      <ParcelHome
+        sales={answering(madeUpLandSales({ parcels: [parcel] }))}
+        askAround={answeringAround({ wells: () => Promise.resolve(wells) })}
+      />,
+    );
+    await screen.findByRole('article');
+    const user = userEvent.setup();
+    await toTab(user, 'Rights and geology');
+    await waitFor(() => {
+      expect(facts().map((f) => f.slice(1))).toEqual([
+        ['4 of 10', 'The Nikanassin / Fernie only in part'],
+        ['Nobody listed', 'In any of the 4'],
+        ['3 producing', 'Within 10 km. Duvernay 2, Viking 1'],
+      ]);
+    });
+    const table = box('Zones, from the top down');
+    const names = () =>
+      table.getAllByRole('rowheader').map((r) => r.querySelector('button')?.textContent);
+    const few = ['Bow Island / Viking', 'Spirit River', 'Nikanassin / Fernie', 'Duvernay / Muskwa'];
+    expect(names()).toEqual(few);
+    const picked = () =>
+      table.queryAllByRole('button', { pressed: true }).map((b) => b.textContent);
+    expect(picked()).toEqual(['Duvernay / Muskwa']);
+
+    // One not offered, chosen on the map, comes into the table.
+    const menu = () => box('Map key').getByRole('combobox', { name: 'Zone' });
+    await user.selectOptions(menu(), screen.getByRole('option', { name: 'Leduc' }));
+    expect(picked()).toEqual(['Leduc']);
+    expect(names()).toHaveLength(10);
+    // Kept while another part is read.
+    await toTab(user, 'Wells');
+    await toTab(user, 'Rights and geology');
+    expect(box('Zones, from the top down').getByRole('button', { name: 'Leduc' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // Left out again, the map goes back to one that is offered.
+    await user.click(screen.getByRole('button', { name: 'Show only the zones offered' }));
+    expect(
+      box('Zones, from the top down').getByRole('button', { pressed: true }),
+    ).toHaveTextContent('Duvernay / Muskwa');
+    expect(menu()).toHaveDisplayValue(/^Duvernay/);
+    await user.click(screen.getByRole('button', { name: 'Show the zones not offered' }));
+    expect(box('Zones, from the top down').getAllByRole('rowheader')).toHaveLength(10);
+
+    // By keyboard: its steps, Escape, then its rows, and the focus goes back.
+    const count = screen.getByRole('button', {
+      name: '2 in the Duvernay, see how it was worked out',
+    });
+    act(() => {
+      count.focus();
+    });
+    const pop = screen.getByRole('group', { name: 'How it was worked out' });
+    expect(pop).toHaveTextContent('2 wells in this zone');
+    expect(pop).toHaveTextContent('In the Duvernay2');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'How it was worked out' })).toBeNull();
+    await user.keyboard('{Enter}');
+    const dialog = screen.getByRole('dialog', { name: '2 wells in this zone' });
+    expect(within(dialog).getAllByRole('row')).toHaveLength(3);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(count).toHaveFocus();
+
+    await user.click(screen.getByText('Rights as the notice writes them'));
+    expect(screen.getByText('2 clauses')).toBeVisible();
+    expect(
+      screen.getByText(
+        'Petroleum and natural gas below the base of the Cardium Fm to the base of the Nordegg Mbr',
+      ),
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole('button', { name: 'Read this in the sale notice: the zones offered' }),
+    );
+    expect(screen.getByRole('dialog', { name: /^Sale notice/ })).toBeVisible();
+  });
+
+  it('says of each zone whether it is offered, a check beside those that are', () => {
     const zone = 'PETROLEUM AND NATURAL GAS IN THE DUVERNAY FM';
     const parcel = madeUpParcel(5, '2027-01-13', null, null, { zone });
     const column = columnOf(parcel, madeUpLayers(parcel.shape[0]?.[0]?.[0] ?? [0, 0]));
@@ -977,8 +1080,7 @@ describe('a parcel’s own page (F-550)', () => {
       'No',
       'No',
     ]);
-    expect(document.querySelectorAll('.offered-yes')).toHaveLength(1);
-    expect(document.querySelectorAll('.offered-no')).toHaveLength(2);
+    expect(document.querySelectorAll('svg')).toHaveLength(1);
   });
 
   it('where the ground is not modelled it says so, and still lists who holds rights over it', async () => {
@@ -994,15 +1096,21 @@ describe('a parcel’s own page (F-550)', () => {
     expect(samples).not.toHaveBeenCalled();
     await toTab(user, 'Rights and geology');
     expect(
-      await screen.findByText(/model of the ground is not loaded for this land/),
+      await box('Zones, from the top down').findByText(
+        /model of the ground is not loaded for this land/,
+      ),
     ).toBeVisible();
+    expect(facts().map((f) => f[1])).toEqual(['– not known', '– not settled', '– not known']);
     expect(rows('Rights held now').map((r) => r.replace(/\s/g, ' '))).toEqual([
       'Placeholder PetroleumSurface to CardiumAllMay 1, 2029',
       'Northfield DemoP&NG in the Leduc FmAbout 50%No end date',
     ]);
     samples.mockResolvedValue({ date: null, play: 'Duvernay', samples: [] });
-    await user.click(await box('Rock').findByRole('button', { name: 'Try again' }));
-    expect(await box('Rock').findByText(/^Too few samples/)).toBeVisible();
+    const more = box('More about these rights');
+    await user.click(await more.findByText('Rock samples'));
+    await user.click(await more.findByRole('button', { name: 'Try again' }));
+    // Still open, as it was.
+    expect(await more.findByText(/^Too few samples/)).toBeVisible();
   });
 
   it('lists the documents behind it, each opening what was used, and the date of each record (F-552-9)', async () => {
@@ -1085,7 +1193,7 @@ describe('a parcel’s own page (F-550)', () => {
       })),
     );
     const activity = madeUpActivity({ licences: [...licences, ...more] });
-    const user = await open('5', undefined, 'Rights and geology', activity);
+    const user = await open('5', undefined, 'Wells', activity);
     await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(box('Details').queryByText('Region')).toBeNull();
     // No tab of their own (the owner, 2026-12-30).

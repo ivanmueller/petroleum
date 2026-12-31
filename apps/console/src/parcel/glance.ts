@@ -30,20 +30,20 @@ export interface Figure {
 }
 
 export const WAITING = '…';
-const FAILED = '– could not be loaded';
-const NO_SHAPE = '– the parcel has no shape to look around';
+export const FAILED = '– could not be loaded';
+export const NO_SHAPE = '– the parcel has no shape to look around';
 const say = (answer: string, detail = '', mark: Said['mark'] = 'flat'): Said => ({
   ...{ answer, detail, mark },
 });
 /** "a", "a and b", "a, b and c". */
-const listed = (words: readonly string[]) =>
+export const listed = (words: readonly string[]) =>
   words.length < 2
     ? (words[0] ?? '')
     : `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`;
 /** Nothing is known of it, or not yet: said quietly. */
 export const isUnknown = (answer: string) => /^[–…]/.test(answer);
-const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 export function worthFigure({
   worked,
@@ -218,7 +218,7 @@ export function surfaceSaid(
 
 const placedOr = (placed: boolean, said: () => Said) => (placed ? said() : say(NO_SHAPE));
 /** "Sample Energy", or "2 companies". */
-const who = (names: readonly string[]) =>
+export const who = (names: readonly string[]) =>
   names.length === 1 ? (names[0] ?? '') : `${String(names.length)} companies`;
 
 const heldBy = (names: readonly string[], notGiven: number) =>
@@ -281,7 +281,7 @@ export function heldSaid(
   });
 }
 
-const offeredRows = ({ rows }: Rights) =>
+export const offeredRows = ({ rows }: Rights) =>
   rows.filter((r) => r.offered !== null && r.offered !== 'none');
 /** The one of them most wells nearby produce from: only when every well in each of them is counted. */
 function leading(offered: readonly ZoneRow[]): ZoneRow | null {
@@ -294,7 +294,7 @@ function leading(offered: readonly ZoneRow[]): ZoneRow | null {
 export const commonName = (r: ZoneRow) => (r.zone === DUVERNAY ? 'Duvernay' : r.name);
 const calledIn = (r: ZoneRow) => `${r.offered === 'part' ? 'part of ' : ''}the ${commonName(r)}`;
 /** The most zones named before the rest are only counted. */
-const NAMED = 4;
+export const NAMED = 4;
 
 /** "Viking, Spirit River and part of the Nikanassin", and how many more. */
 export function zoneNames(rows: readonly ZoneRow[]): string {

@@ -14,14 +14,7 @@ import { latestRate, MIDDLE_OF, PRODUCTS, shortUwi, SITE_KINDS, TYPE_NAMES } fro
 import type { NearWell, soldNear, WellType } from './around';
 import { monthName } from './months';
 import { landText } from './conditions';
-import {
-  companiesOf,
-  SAMPLES_KM,
-  type Holding,
-  type RockMeasure,
-  type Rights,
-  type Spread,
-} from './ground';
+import { companiesOf, type Holding, type Spread } from './ground';
 import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
 import { MAP_KM } from './landView';
 import { lineAway, type LinesNear } from './lines';
@@ -37,10 +30,7 @@ export type SourceId =
   | 'rate'
   | 'price'
   | 'site'
-  | 'offered'
-  | 'depth'
   | 'held'
-  | 'rock'
   | 'way'
   | 'around'
   | 'took'
@@ -152,7 +142,7 @@ export function noticeSource(
 export const rateText = (rate: number, type: WellType) =>
   `${rate.toLocaleString('en-CA', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${PRODUCTS[type].unit}`;
 
-type ReadyWells = Extract<WellsState, { phase: 'ready' }>;
+export type ReadyWells = Extract<WellsState, { phase: 'ready' }>;
 
 /**
  * The middle rate of the nearby wells of one kind, the kind more of them are: of the closest asked for,
@@ -465,73 +455,6 @@ export const spreadText = ({ low, high }: Spread) =>
 
 export const REACH = { all: 'Yes', part: 'In part', none: 'No' } as const;
 
-/** Our reading of the notice's words against the Survey's zones. */
-export function offeredSource(parcel: SaleParcel, { rows, unread }: Rights): Source {
-  const words = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
-  const zones = (reach: 'all' | 'part') => rows.filter((r) => r.offered === reach).length;
-  return {
-    kind: 'worked',
-    title: 'Which zones the notice offers',
-    steps: [
-      ...words.map((text, i) => ({
-        name:
-          words.length > 1
-            ? `Tract ${String(i + 1)}, as the notice writes it`
-            : 'As the notice writes it',
-        how: text,
-        value: '',
-      })),
-      { name: 'Zones under the parcel', value: String(rows.length) },
-      ...(unread.length > 0
-        ? [{ name: 'Not settled', how: unread.join('; '), value: 'No zone read' }]
-        : [
-            { name: 'Offered whole', value: String(zones('all')) },
-            { name: 'Offered in part', value: String(zones('part')) },
-          ]),
-    ],
-    rows:
-      unread.length > 0
-        ? null
-        : {
-            of: rows.length,
-            head: ['Zone', 'Offered'],
-            list: rows.map((r) => [
-              r.name,
-              r.offered === null ? '– not settled' : REACH[r.offered],
-            ]),
-          },
-    how: 'Our reading, not the publisher’s: each formation the notice names is set against the survey’s zones. In part: the limit falls inside the zone, only oil or only gas is offered, some is excepted, or only some tracts have it.',
-  };
-}
-
-export function depthSource({ column }: Rights, date: string | null): Source {
-  return {
-    kind: 'worked',
-    title: 'Depth and thickness',
-    steps: [
-      {
-        name: 'Points of the model on the parcel',
-        ...(column.onParcel ? {} : { how: 'The nearest one beside it was read' }),
-        value: column.onParcel ? String(column.points) : '0',
-      },
-      {
-        name: 'Depth to a zone’s top',
-        how: 'The model’s ground less the zone’s top, at each point',
-        value: 'Middle point',
-      },
-      { name: 'Thickness', how: 'Its top less its base', value: 'Middle point' },
-    ],
-    rows: {
-      of: column.zones.length,
-      head: ['Zone', 'Depth to top', 'Thickness'],
-      list: column.zones.map((z) => [z.name, spreadText(z.depth), spreadText(z.thickness)]),
-    },
-    how: `The survey’s model of the province, drawn between wells and read about every kilometre: not measured on this land. The rows give the least and the most of the points. ${
-      date === null ? 'It came undated.' : `Its date is ${fullDay(date)}.`
-    }`,
-  };
-}
-
 export const shareText = (share: number) =>
   share >= 0.98
     ? 'All'
@@ -658,28 +581,3 @@ const figure = (n: number) =>
 export const rockText = (n: number, unit: string) =>
   `${figure(n)}${unit.startsWith('%') ? '' : ' '}${unit}`;
 export const rockRange = (low: number, high: number) => `${figure(low)} to ${figure(high)}`;
-
-export function rockSource(measures: readonly RockMeasure[], date: string | null): Source | null {
-  if (measures.length === 0) return null;
-  return {
-    kind: 'worked',
-    title: 'Rock samples nearby',
-    steps: measures.map((m) => ({
-      name: `${m.name}, middle sample`,
-      how: `${count(m.samples, 'sample')} from ${count(m.from, 'place')} within ${String(SAMPLES_KM)} km`,
-      value: rockText(m.here.middle, m.unit),
-    })),
-    rows: {
-      of: measures.length,
-      head: ['Measure', 'Nearby', 'Middle half of all'],
-      list: measures.map((m) => [
-        m.name,
-        `${rockRange(m.here.low, m.here.high)}${m.unit}`,
-        `${rockRange(m.all.quarter, m.all.threeQuarters)}${m.unit}`,
-      ]),
-    },
-    how: `Measured on cores and cuttings in a laboratory, none on this land. A sample whose maturity reading is not reliable is left out of it. ${
-      date === null ? 'The list came undated.' : `The list’s date is ${fullDay(date)}.`
-    }`,
-  };
-}

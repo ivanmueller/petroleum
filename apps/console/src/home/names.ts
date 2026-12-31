@@ -29,14 +29,16 @@ const PLAIN = new Set(
 );
 
 /** "PETROLEUM AND NATURAL GAS BELOW THE BASE OF THE DEMO FM" as "P&NG below the base of the Demo Fm". */
-export function rightsText(published: string): string {
-  return published
-    .replace(/\bPETROLEUM AND NATURAL GAS\b/g, 'P&NG')
-    .replace(/[A-Z][A-Z']+/g, (word, at: number, all: string) => {
-      if (word === 'NG' && all.charAt(at - 1) === '&') return word;
-      const small = word.toLowerCase();
-      return PLAIN.has(small) && at > 0 ? small : word.charAt(0) + small.slice(1);
-    });
+export const rightsText = (published: string): string =>
+  ordinary(published.replace(/\bPETROLEUM AND NATURAL GAS\b/g, 'P&NG'));
+
+/** A notice's capitals in ordinary letters, every word kept. */
+export function ordinary(published: string): string {
+  return published.replace(/[A-Z][A-Z']+/g, (word, at: number, all: string) => {
+    if (word === 'NG' && all.charAt(at - 1) === '&') return word;
+    const small = word.toLowerCase();
+    return PLAIN.has(small) && at > 0 ? small : word.charAt(0) + small.slice(1);
+  });
 }
 
 /** Where a parcel lies, as the industry says it: township, range and meridian, from its land. */
