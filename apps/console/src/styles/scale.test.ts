@@ -23,12 +23,17 @@ const pixels = (css: string, property: string) =>
  * The page's frame (F-558, its approved board) has 24 for the parcel and 14 for its line and its tabs,
  * and two spaces of its own: 20 under its head and 10 between its name and its tag. Its Overview has 32
  * for the figure read first, 14 for its words, and the board's spaces: 20 in the key, 36 between
- * the lists, 14 in a line of one, 6 by its arrow, and 20 between the figures on a phone.
+ * the lists, 14 in a line of one, 6 by its arrow, and 20 between the figures on a phone. Its pop-ups and
+ * boxes (F-558-3) have 6 over a pop-up and in its steps, and corners of 8.
  */
 const PARCEL = {
-  parts: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [] },
-  app: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [300] },
-  home: { 14: 5, 16: 2, 20: 2, 24: 1, 32: 1, 500: 9, spaces: [20, 10, 20, 36, 14, 6, 20] },
+  parts: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [], corners: [] },
+  app: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [300], corners: [] },
+  home: {
+    ...{ 14: 10, 16: 2, 20: 2, 24: 1, 32: 1, 500: 12 },
+    spaces: [20, 10, 20, 36, 14, 6, 6, 6, 20],
+    corners: [8, 8],
+  },
 } as const;
 
 for (const [name, more] of Object.entries(PARCEL))
@@ -58,9 +63,9 @@ for (const [name, more] of Object.entries(PARCEL))
       expect(weights.filter((w) => w === '500')).toHaveLength(more[500]);
     });
 
-    it('corners: 4 on a control, 12 on a floating panel, a drawn mark’s own, a pill or a circle', () => {
+    it('corners: 4 on a control, 12 on a floating panel, 8 on a pop-up and a box, a drawn mark’s own, a pill or a circle', () => {
       const corners = pixels(css, 'border(?:-\\w+)*-radius');
-      expect(corners.filter((c) => ![0, 1, 2, 4, 12, 24, 999].includes(c))).toEqual([]);
+      expect(corners.filter((c) => ![0, 1, 2, 4, 12, 24, 999].includes(c))).toEqual(more.corners);
     });
   });
 

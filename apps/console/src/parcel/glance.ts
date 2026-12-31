@@ -250,10 +250,17 @@ function leading(offered: readonly ZoneRow[]): ZoneRow | null {
   return first && (first.wells ?? 0) > (second?.wells ?? 0) ? first : null;
 }
 /** As everyone calls it: the Survey's zone is the Duvernay with the Muskwa beside it. */
-const calledIn = (r: ZoneRow) =>
-  `${r.offered === 'part' ? 'part of ' : ''}the ${r.zone === DUVERNAY ? 'Duvernay' : r.name}`;
+export const commonName = (r: ZoneRow) => (r.zone === DUVERNAY ? 'Duvernay' : r.name);
+const calledIn = (r: ZoneRow) => `${r.offered === 'part' ? 'part of ' : ''}the ${commonName(r)}`;
 /** The most zones named before the rest are only counted. */
 const NAMED = 4;
+
+/** "Viking, Spirit River and part of the Nikanassin", and how many more. */
+export function zoneNames(rows: readonly ZoneRow[]): string {
+  const names = rows.slice(0, NAMED).map((r) => (r.offered === 'part' ? calledIn(r) : r.name));
+  const more = rows.length - names.length;
+  return upper(listed([...names, ...(more > 0 ? [`${String(more)} more`] : [])]));
+}
 
 export function zonesSaid(
   placed: boolean,
@@ -273,16 +280,13 @@ export function zonesSaid(
     if (offered.length === 0) return say('No zone here is offered');
     const lead = leading(offered);
     const others = offered.filter((r) => r !== lead);
-    const names = others.slice(0, NAMED).map((r) => (r.offered === 'part' ? calledIn(r) : r.name));
-    const more = others.length - names.length;
     return say(
       `${String(offered.length)} of ${String(rights.rows.length)} zones${
         lead === null
           ? ' offered'
           : `, ${calledIn(lead)}${offered.length === 1 ? '' : ' among them'}`
       }`,
-      upper(listed([...names, ...(more > 0 ? [`${String(more)} more`] : [])])) +
-        (lead !== null && others.length > 0 ? ' too' : ''),
+      zoneNames(others) + (lead !== null && others.length > 0 ? ' too' : ''),
     );
   });
 }

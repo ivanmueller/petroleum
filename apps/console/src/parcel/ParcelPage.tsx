@@ -1,6 +1,8 @@
 // Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
 // Follows: docs/design/references/macro/document-and-task-side-by-side.jpg
 
+import { NoticeBox, RowsBox } from './Box';
+import { noticePage, payBox, priceBox, rightsWords, surfaceWords } from './overviewBoxes';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 
@@ -227,6 +229,10 @@ export function ParcelPage({
   const [shown, setShown] = useState<Shown | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
+  /** What is open over the page: the rows of a figure, or the notice at one of its entries. */
+  const [over, setOver] = useState<
+    { kind: 'pay' | 'price' } | { kind: 'notice'; entry: string | null } | null
+  >(null);
   const [source, setSource] = useState<SourceId | 'figures' | null>(null);
   /** What is still seen of a source, or of the figures, while it slides out. */
   const [leaving, setLeaving] = useState<Source | 'figures' | null>(null);
@@ -516,15 +522,16 @@ export function ParcelPage({
   const actions = (
     <div className="parcel-actions">
       {notice !== null && (
-        <a
+        <button
+          type="button"
           className="button"
-          href={notice}
-          target="_blank"
-          rel="noreferrer"
-          title="The sale’s notice, a PDF"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setOver({ kind: 'notice', entry: null });
+          }}
         >
           Sale notice
-        </a>
+        </button>
       )}
       <button
         type="button"
@@ -558,6 +565,24 @@ export function ParcelPage({
     </div>
   );
   const picking = { shown: shownId, onShow: show };
+  const price = middle
+    ? priceFigure(parcel, near, soldHere)
+    : { answer: '– no shape to look around', detail: [] };
+  const rows = {
+    pay: sources.value?.kind === 'worked' ? payBox(worked, sources.value.how) : null,
+    price:
+      near.phase === 'ready' && sources.price?.kind === 'worked'
+        ? priceBox(parcel, soldHere, price, near.cut, sources.price.how)
+        : null,
+  };
+  const shutBox = () => {
+    setOver(null);
+  };
+  const overRows = over !== null && over.kind !== 'notice' ? rows[over.kind] : null;
+  const paper = useMemo(
+    () => noticePage(parcel, notice, meanings?.conditions ?? null, rights),
+    [parcel, notice, meanings, rights],
+  );
   const facts = tab === 'Overview' && (
     <OverviewFacts
       worth={worthFigure({
@@ -566,11 +591,12 @@ export function ParcelPage({
         own: Object.keys(typed).length > 0,
         partly: (firstYear?.failed ?? 0) > 0,
       })}
-      price={
-        middle
-          ? priceFigure(parcel, near, soldHere)
-          : { answer: '– no shape to look around', detail: [] }
-      }
+      price={price}
+      pay={rows.pay}
+      sold={rows.price}
+      onBox={(kind) => {
+        setOver({ kind });
+      }}
       bids={bidsFigure(parcel, today)}
     />
   );
@@ -712,7 +738,16 @@ export function ParcelPage({
                 zones={zonesSaid(middle !== null, ground.layers.phase, rights)}
                 wells={wellsSaid(middle !== null, around.wells)}
                 sites={siteSaid(middle !== null, around.sites)}
+                notice={{
+                  title: paper.title,
+                  contractNo: parcel.contractNo,
+                  surface: surfaceWords(parcel, meanings?.conditions ?? null),
+                  rights: rightsWords(parcel, rights),
+                }}
                 onPart={openTab}
+                onNotice={(entry) => {
+                  setOver({ kind: 'notice', entry });
+                }}
               >
                 <Changed brief {...{ parcel, near, today, onRetry }} {...picking} />
               </Overview>
@@ -988,6 +1023,10 @@ export function ParcelPage({
           )}
         </div>
       </div>
+      {inFront && over?.kind === 'notice' && (
+        <NoticeBox page={paper} start={over.entry} onClose={shutBox} />
+      )}
+      {inFront && overRows && <RowsBox rows={overRows} onClose={shutBox} />}
     </article>
   );
 }

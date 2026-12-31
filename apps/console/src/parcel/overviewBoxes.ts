@@ -1,0 +1,293 @@
+// What the Overview's pop-ups and boxes say (F-558-3), from what the page has already worked out: a
+// figure's last step is the figure on the page, never a sum of its own. What the notice says is in its
+// words as loaded.
+
+import { readRights } from '@grain/domain';
+
+import type { Condition } from '../api/conditions';
+import type { SaleParcel } from '../api/landSales';
+import { count, fullDay, hectares } from '../home/model';
+import { median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
+import { conditionRows, landText } from './conditions';
+import { millions, mostText, type Worked } from './figures';
+import { commonName, zoneNames, type Figure } from './glance';
+import type { Rights } from './ground';
+import { wordsOf } from './holders';
+import { pricesOf, type SoldNear } from './sources';
+
+export interface Step {
+  name: string;
+  value: string;
+}
+/** A figure's sum: in its pop-up, and over every row in its box. */
+export interface RowsBox {
+  title: string;
+  /** Under the title in the pop-up, and in the box. */
+  under: string;
+  how: string;
+  steps: Step[];
+  /** How its figures are rounded; null when they are not. */
+  rounded: string | null;
+  /** What must be known of the rows before they are read. */
+  note: string | null;
+  /** How many rows there are. */
+  of: string;
+  /** What the figure leaves out. */
+  about: string;
+  head: { name: string; number: boolean }[];
+  list: string[][];
+}
+
+const ROUNDED = 'Rounded here, worked out from exact figures';
+
+export function payBox(worked: Worked, about: string): RowsBox | null {
+  const { low, middle, high } = worked;
+  if (!middle) return null;
+  // Without it the steps would not come to the figure.
+  const road = worked.road !== null && Number(worked.road) > 0 ? millions(worked.road) : null;
+  const wells = Number(middle.wells).toFixed(2);
+  const cases = [
+    ['Weak', low],
+    ['Middle', middle],
+    ['Strong', high],
+  ] as const;
+  const list = cases.flatMap(([name, value]) =>
+    value
+      ? [
+          [
+            name,
+            millions(value.oneWell),
+            Number(value.wells).toFixed(2),
+            ...(road === null ? [] : [road]),
+            mostText(value),
+          ],
+        ]
+      : [],
+  );
+  const number = (name: string) => ({ name, number: true });
+  return {
+    title: 'Most you could pay',
+    under: 'Change the figures behind it under Value',
+    how: 'A calculator, not an appraisal. Change its figures under Value',
+    rounded: ROUNDED,
+    steps: [
+      { name: 'One middle well, after its cost', value: millions(middle.oneWell) },
+      { name: 'Wells that fit on this land', value: wells },
+      ...(road === null ? [] : [{ name: 'Less extra costs', value: road }]),
+      { name: 'Most you could pay', value: mostText(middle) },
+    ],
+    note: list.length < 3 ? 'The nearby wells give no weak or strong case' : null,
+    of: count(list.length, 'case'),
+    about,
+    head: [
+      { name: 'If the wells are', number: false },
+      number('One well, after its cost'),
+      number('Wells'),
+      ...(road === null ? [] : [number('Extra costs')]),
+      number('Most you could pay'),
+    ],
+    list,
+  };
+}
+
+export function priceBox(
+  parcel: SaleParcel,
+  sold: SoldNear,
+  /** The page's own figure. */
+  figure: Figure,
+  /** The list of sales loaded was cut short. */
+  cut: boolean,
+  about: string,
+): RowsBox | null {
+  const prices = pricesOf(sold);
+  const middle = median(prices);
+  if (middle === null) return null;
+  const each = perHectare(middle);
+  const priced = sold.filter((s) => s.sold.dollarsPerHectare !== null);
+  const from = 'From the published sale results';
+  // Without a size the figure is the price for each hectare itself.
+  const whole = parcel.hectares !== null && figure.answer !== each;
+  return {
+    title: 'Land sold nearby',
+    under: from,
+    how: `${from}, within ${String(NEAR_KM)} km, last ${String(PAST_YEARS)} years`,
+    rounded: whole ? 'To the nearest C$10' : null,
+    steps: [
+      {
+        name: `Sales within ${String(NEAR_KM)} km, last ${String(PAST_YEARS)} years`,
+        value: String(sold.length),
+      },
+      ...(priced.length < sold.length
+        ? [{ name: 'Of them with a price', value: String(priced.length) }]
+        : []),
+      { name: priced.length === 1 ? 'Its price' : 'The middle one', value: each },
+      ...(!whole || parcel.hectares === null
+        ? []
+        : [
+            {
+              name: `For this parcel, ${hectares(parcel.hectares)} ha`,
+              value: figure.answer,
+            },
+          ]),
+    ],
+    note: cut ? 'The list of sales loaded was cut short: there may be more' : null,
+    of: `${String(priced.length)} of ${String(sold.length)}`,
+    about,
+    head: [
+      { name: 'Parcel', number: false },
+      { name: 'Sold', number: false },
+      { name: 'Size', number: true },
+      { name: 'Price', number: true },
+    ],
+    list: priced.map(({ sold: p }) => [
+      p.contractNo,
+      fullDay(p.saleDate),
+      p.hectares === null ? '– not given' : `${hectares(p.hectares)} ha`,
+      perHectare(Number(p.dollarsPerHectare)),
+    ]),
+  };
+}
+
+export interface NoticeEntry {
+  id: string;
+  words: string;
+  /** What we read there; null for words nothing is read from. */
+  took: { name: string; value: string } | null;
+}
+export interface NoticePage {
+  title: string;
+  /** As a notice prints it. */
+  day: string;
+  contractNo: string;
+  hectares: string | null;
+  /** The notice itself, on the department's site. */
+  href: string | null;
+  entries: NoticeEntry[];
+}
+export interface NoticeWords {
+  paper: { plain: string | null; marked: string }[];
+  /** Wordings past those shown. */
+  more: number;
+  took: string;
+  /** The entry of the notice's box it opens at. */
+  entry: string;
+}
+
+/** What one wording offers of the zones here: each wording by itself, as they are loaded. */
+function readHere(words: string, rights: Rights | null): { name: string; value: string } {
+  const unsettled = { name: 'Rights offered', value: 'Not set against the zones here' };
+  if (rights === null) return unsettled;
+  const { zones, unread } = readRights([words], new Set(rights.rows.map((r) => r.zone)));
+  if (unread.length > 0) return unsettled;
+  const offered = rights.rows.flatMap((r) => {
+    const reach = zones.get(r.zone) ?? 'none';
+    return reach === 'none' ? [] : [{ ...r, offered: reach }];
+  });
+  if (offered.length === 0) return { name: 'Rights offered', value: 'In none of the zones here' };
+  const [only] = offered;
+  if (only && offered.length === 1)
+    return {
+      name: `The ${commonName(only)} offered`,
+      value: only.offered === 'part' ? 'Part of its depths' : 'Every depth in it',
+    };
+  return { name: `${count(offered.length, 'zone')} offered`, value: zoneNames(offered) };
+}
+
+/** "2027 JANUARY 13". */
+function printed(day: string): string {
+  const month = new Date(`${day}T00:00:00Z`).toLocaleDateString('en-CA', {
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  return `${day.slice(0, 4)} ${month.toUpperCase()} ${day.slice(8)}`;
+}
+
+export function noticePage(
+  parcel: SaleParcel,
+  href: string | null,
+  /** What its restrictions mean; null while that is not known. */
+  conditions: readonly Condition[] | null,
+  rights: Rights | null,
+): NoticePage {
+  const plain = (id: string, words: string) => ({ id, words, took: null });
+  const meant = conditions && conditions.length > 0 ? conditions : null;
+  return {
+    title: `Sale notice, ${fullDay(parcel.saleDate)}`,
+    day: printed(parcel.saleDate),
+    contractNo: parcel.contractNo,
+    hectares: parcel.hectares === null ? null : `${hectares(parcel.hectares)} ha`,
+    href,
+    entries: [
+      ...wordsOf(parcel).map((words, i) => ({
+        ...{ id: `rights:${String(i)}`, words },
+        took: readHere(words, rights),
+      })),
+      ...(parcel.reversionZones === null
+        ? []
+        : [plain('reversion', `REVERSION: ${parcel.reversionZones}`)]),
+      ...(meant?.map((c) => ({
+        id: `surface:${c.code}`,
+        words: [c.code, c.says, c.access].filter((w) => w !== null).join(' '),
+        took: { name: conditionRows(parcel, [c])[0]?.means ?? '– not given', value: landText(c) },
+      })) ??
+        (parcel.restrictions === null
+          ? []
+          : [
+              {
+                ...{ id: 'surface', words: parcel.restrictions },
+                took: { name: 'Restrictions', value: 'What these codes mean is not loaded' },
+              },
+            ])),
+    ],
+  };
+}
+
+/** The most wordings a pop-up shows. */
+const SHOWN = 3;
+const first = (all: NoticeWords['paper'], took: string, entry: string): NoticeWords | null =>
+  all.length === 0
+    ? null
+    : { ...{ paper: all.slice(0, SHOWN), more: Math.max(0, all.length - SHOWN) }, took, entry };
+
+export function rightsWords(parcel: SaleParcel, rights: Rights | null): NoticeWords | null {
+  const offered = (rights?.rows ?? []).filter((r) => r.offered !== null && r.offered !== 'none');
+  const parts = offered.filter((r) => r.offered === 'part').length;
+  const some =
+    parts === 0
+      ? ''
+      : parts === offered.length
+        ? ', in part'
+        : `, ${String(parts)} of them in part`;
+  return first(
+    wordsOf(parcel).map((marked) => ({ plain: null, marked })),
+    rights === null || rights.unread.length > 0
+      ? 'Not set against the zones here'
+      : `${count(offered.length, 'zone')}${some}`,
+    'rights:0',
+  );
+}
+
+export function surfaceWords(
+  parcel: SaleParcel,
+  conditions: readonly Condition[] | null,
+): NoticeWords | null {
+  if (parcel.restrictions === null) return null;
+  if (!conditions || conditions.length === 0)
+    return first(
+      [{ plain: null, marked: parcel.restrictions }],
+      'What these codes mean is not loaded',
+      'surface',
+    );
+  // The hardest first, as the page's line has them.
+  const rows = conditionRows(parcel, conditions);
+  const order = rows.flatMap((r) => r.codes);
+  const sorted = [...conditions].sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
+  return first(
+    sorted.map((c) => ({
+      plain: `${c.code}  ${landText(c)}`,
+      marked: c.access ?? c.says ?? '– no words given',
+    })),
+    rows[0]?.means ?? '',
+    `surface:${sorted[0]?.code ?? ''}`,
+  );
+}

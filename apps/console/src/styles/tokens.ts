@@ -608,6 +608,8 @@ export function cssProperties(): Record<string, string> {
     '--glass-rim': `linear-gradient(135deg, ${rgba(ROLES.glass, 1)} 0%, ${rgba(ROLES.glass, 0.15)} 35%, ${rgba(ROLES.glass, 0)} 55%, ${rgba(ROLES.glass, 0.2)} 75%, ${rgba(ROLES.glass, 0.85)} 100%)`,
     '--menu-shadow': `16px 0 32px -16px ${rgba(ROLES.shade, 0.22)}`,
     '--scrim': rgba(ROLES.shade, 0.24),
+    // Behind a box over the page (F-558, the approved board).
+    '--veil': rgba(ROLES.shade, 0.44),
     '--drawer-shadow': `0 16px 48px ${rgba(ROLES.shade, 0.22)}, 0 0 0 1px ${rgba(ROLES.shade, 0.06)}`,
     '--shade-low': shadeRgba('light', SHADE_ALPHA.low),
     '--shade-high': shadeRgba('light', SHADE_ALPHA.high),
