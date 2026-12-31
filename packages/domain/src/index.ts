@@ -21,6 +21,7 @@ export * from './formationZones';
 export * from './formationOutlines';
 export * from './st37';
 export * from './st37Zones';
+export * from './ground';
 export * from './land';
 export * from './landSales';
 export * from './landRights';

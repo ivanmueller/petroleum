@@ -147,6 +147,12 @@ jobs:
         run: node --test scripts/land-sales-loader.db-test.js
         env:
           LAND_SALES_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
+      # The ground loader's SQL run against this database (F-557-5): a load replaces the whole copy and
+      # records itself, and one that fails leaves the last load in place.
+      - name: Ground loader database tests
+        run: node --test scripts/ground-loader.db-test.js
+        env:
+          GROUND_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
       # The API's database roles get logins for this throwaway database only.
       - name: Enable the app_api and petro_api logins (local database only)
         run: >-

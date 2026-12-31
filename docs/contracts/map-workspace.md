@@ -144,6 +144,14 @@ Asked once, when the part that needs it is first opened, for the parcel with 10 
 - **`GET /pipelines/{z}/{x}/{y}`** (Access: its table of the nearest lines, F-552-5, and the map once Pipelines is ticked): the squares of level 10 over the box, whose `level` is `all`; of each line its number, status, substance, diameter, licensee and path. Lines abandoned or removed are left out; one whose status is not given stays. Squares of two loads are not put together: it is asked again.
 - The wells are the answer the tables already hold. Access's picture is the base map's own Satellite style, with its own roads.
 
+### `GET /ground?bbox=` and `GET /ground/pictures?bbox=` (F-557-5)
+
+What is on the ground around a parcel. `bbox` is `west,south,east,north` in degrees, in Alberta, at most 0.8 by 0.5: 400 otherwise; 503 until the database holds them (schema 38). Both are kept with an ETag.
+
+- **`/ground`**: `load` (`loadedAt`, `parcels`, `wellsDate`, the day of the regulator's list the sites were compared with), null while nothing is loaded. `squares`: the land read, each a map square of zoom 13 (`x`, `y`), `seen` (the picture's day; null: no clear picture) and `read`, the share of it that could be read (farmland, cloud and shadow cannot). A square not listed was not read at all. `roads`: `source` `map` (the province's; `kind` `paved`, `gravel` or `trail`, `seen` the day it was drawn or null) or `picture` (on no map; `kind` null, `seen` the picture's day), `path` and `breaks` as a pipeline's; `truncated`. `sites`: `seen`, `at`, `hectares`, `wells` (0: none listed on it). `reserves`: every First Nations reserve whose box is within 50 km of `bbox`: `code`, `name`, `nation`, `shape`.
+- **`/ground/pictures`**: `squares`, each `x`, `y`, `seen` and `jpeg` (base64, 256 pixels a side); one with no picture is not listed.
+- "None" is said only where `squares` cover the land and could be read; otherwise "not read".
+
 ### `GET /grid/{level}/{z}/{x}/{y}` and `GET /grid/at?lon=&lat=`
 
 The township grid's squares at one level, and the legal subdivision under a point; nothing stored, asked of the province by the Worker.

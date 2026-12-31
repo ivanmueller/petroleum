@@ -497,8 +497,8 @@ describe('the Deploy workflow applies migrations only through the lock check', (
     assert.doesNotMatch(step, /^\s*(- )?if:|continue-on-error/m);
     assert.doesNotMatch(script, /\$\{\{/, 'values reach the script through env only');
     // Every workflow here is listed: the four of the process, the seven loaders switched on at
-    // the switch-over (F-329-3), Petrinex (F-331-2), prices (F-332-2), frac (F-333-2) and land sales
-    // (F-334-2), each of which takes the lock
+    // the switch-over (F-329-3), Petrinex (F-331-2), prices (F-332-2), frac (F-333-2), land sales
+    // (F-334-2) and roads and well pads (F-557-5), each of which takes the lock
     // (scripts/review-migration-lock.test.js holds that for every load-*.yml in this folder).
     assert.deepEqual(
       Object.keys(workflows).sort(),
@@ -509,6 +509,7 @@ describe('the Deploy workflow applies migrations only through the lock check', (
         'load-formation-layers.yml',
         'load-frac.yml',
         'load-geology.yml',
+        'load-ground.yml',
         'load-land-sales.yml',
         'load-land.yml',
         'load-licences.yml',
@@ -596,8 +597,8 @@ describe('the loader workflows reach this database only', () => {
   };
   const loaders = [...read('workflows-off'), ...read('workflows')];
 
-  test('there are eleven', () => {
-    assert.equal(loaders.length, 11);
+  test('there are twelve', () => {
+    assert.equal(loaders.length, 12);
   });
 
   test('the only secret is this database, and no repository variable is read', () => {
@@ -614,7 +615,7 @@ describe('the loader workflows reach this database only', () => {
     }
   });
 
-  // F-329-3, F-331-2, F-332-2, F-333-2, F-334-2: all eleven loaders are switched on. What starts each loader is held
+  // F-329-3, F-331-2, F-332-2, F-333-2, F-334-2, F-557-5: all twelve loaders are switched on. What starts each loader is held
   // here: a person, from the Actions tab, and for four of them a schedule; never a push or a pull
   // request. Of the four with a schedule: prices since F-332-6, after their runs 3 and 4 were
   // reconciled (F-332-2-D1-01); frac since F-333-3, after its run 2 was checked and reconciled.
@@ -668,9 +669,9 @@ describe('the loader workflows reach this database only', () => {
   // F-333 and F-334 fix them; Petrinex is on since F-331-2, prices since F-332-2, frac since F-333-2
   // (after F-333 and F-333-4), on a schedule since F-333-3, land sales since F-334-2 (after F-334),
   // by hand only.
-  test('all eleven are in the folder GitHub runs; none is held off', () => {
+  test('all twelve are in the folder GitHub runs; none is held off', () => {
     assert.deepEqual(read('workflows-off'), []);
-    assert.equal(read('workflows').length, 11);
+    assert.equal(read('workflows').length, 12);
     // So the only loaders GitHub starts by itself are the licence lists, Petrinex, prices and frac.
     const scheduled = read('workflows')
       .filter(([, text]) => /^ {2}schedule:/m.test(text))

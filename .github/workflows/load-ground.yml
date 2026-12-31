@@ -1,0 +1,127 @@
+name: Load roads and well pads
+
+# Run by hand from the Actions tab (Actions → Load roads and well pads → Run workflow), after "Load
+# land sales" has a new sale. Loads the ground within 5 km of every parcel coming up for sale into the
+# oil and gas database, replacing the whole copy in one transaction (F-557-5): the province's mapped
+# roads, the First Nations reserves of all of Alberta, and what the latest clear summer picture from
+# the Sentinel-2 satellites shows, with the picture: the cleared sites, compared with every well of
+# the AER's ST37 list, and the roads on no map (scripts/load-ground.js, scripts/ground-picture.js).
+#
+# Everything read is public and needs no key. The files stay on the runner and in that database,
+# never in the repository or the run's logs or artifacts. The load is refused if the database would
+# pass 450 MB. One to two hours for 200 parcels.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-ground
+  cancel-in-progress: false
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment: staging
+    # Every connection to the database verifies its server against Supabase's root certificate,
+    # by name and by chain, so no other server can take the login (F-361). psql and the supabase
+    # command both read these; the database address holds no parameters of its own.
+    env:
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-root-2021.crt
+    steps:
+      - uses: actions/checkout@v7
+      # The trust file is exactly the one pinned, whole: one certificate, Supabase Root 2021 CA,
+      # before anything connects (F-361, F-361-D1-01).
+      - name: Check the database's certificate
+        run: |
+          if [ "$(grep -c -- '-----BEGIN CERTIFICATE-----' "$PGSSLROOTCERT")" != 1 ] ||
+            [ "$(sha256sum < "$PGSSLROOTCERT" | cut -d' ' -f1)" != 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7 ]; then
+            echo "::error::The database's certificate file is not the one pinned; nothing was connected."
+            exit 1
+          fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check the database
+        env:
+          PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
+        run: |
+          # Only ever petroleum-staging, as Deploy staging checks it (F-247-1-R10-02).
+          ref=ubgyatbzjctsgzcsvwgc
+          pooler="^postgres(ql)?://postgres\.${ref}:[^@:/?#]+@aws-1-us-east-2\.pooler\.supabase\.com:5432/postgres$"
+          direct="^postgres(ql)?://postgres:[^@:/?#]+@db\.${ref}\.supabase\.co:5432/postgres$"
+          if ! [[ "$PETROLEUM_STAGING_DB_URL" =~ $pooler || "$PETROLEUM_STAGING_DB_URL" =~ $direct ]]; then
+            echo "::error::PETROLEUM_STAGING_DB_URL is not petroleum-staging's postgres login in the expected form; nothing was loaded."
+            exit 1
+          fi
+          # Every applied migration, as one fingerprint, read before anything is prepared: each write
+          # compares it again inside its own transaction, under the load lock (F-323-2;
+          # scripts/review-migration-lock.js, beginLoad).
+          applied=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select md5(coalesce(string_agg(version, ',' order by version), '')) from supabase_migrations.schema_migrations")
+          if ! [[ "$applied" =~ ^[0-9a-f]{32}$ ]]; then
+            echo "::error::The applied migrations could not be read; nothing was loaded."
+            exit 1
+          fi
+          echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
+          version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
+          if [ "$version" -lt 38 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 38)."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ground"
+          # The box of every parcel whose sale is still to come: places only, no names or numbers.
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -F ',' -v ON_ERROR_STOP=1 -c "select (bounds[1])[0], (bounds[1])[1], (bounds[0])[0], (bounds[0])[1] from petro.land_sale_parcels where sale_date >= current_date and bounds is not null" > "$RUNNER_TEMP/ground/parcels.csv"
+      - name: Install GDAL
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdal-bin
+          gdalwarp --version
+      - name: Plan the land to read
+        run: |
+          node --experimental-strip-types scripts/load-ground.js plan \
+            "$RUNNER_TEMP/ground/parcels.csv" "$RUNNER_TEMP/ground"
+      - name: Fetch the province's roads and the reserves
+        run: node --experimental-strip-types scripts/load-ground.js fetch "$RUNNER_TEMP/ground"
+      - name: Download the AER's ST37 list
+        run: |
+          cd "$RUNNER_TEMP/ground"
+          curl -sSf --retry 3 --max-time 1200 -D headers.txt -o st37.zip \
+            https://static.aer.ca/prd/documents/sts/st37/ST_37_GeoDB.zip
+          # The file's own date, when the AER sends one; "-" when it does not (F-508).
+          day=$(node "$GITHUB_WORKSPACE/scripts/last-modified.js" headers.txt)
+          [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || day=-
+          echo "WELLS_DATE=$day" >> "$GITHUB_ENV"
+          unzip -q st37.zip -x '*/ST_37_Wells.gdb_zip.zip' -d st37
+          rm st37.zip
+          gdb=$(find st37 -maxdepth 2 -type d -name '*.gdb' | head -1)
+          [ -n "$gdb" ] || { echo "::error::No geodatabase in the AER's file."; exit 1; }
+          # Each surface hole's place and licence: longitude, latitude, licence.
+          ogr2ogr -f CSV -t_srs EPSG:4326 -dim XY -lco GEOMETRY=AS_XY -select Well_Licence_Number \
+            wells.csv "$gdb" ST37_Surface_Hole_NAD83_10TM_AEP_Forest
+          rm -rf st37
+          wells=$(( $(wc -l < wells.csv) - 1 ))
+          # The whole province, 541,952 on 2026-12-31: against a shorter list sites would be said to
+          # have no well.
+          if [ "$wells" -lt 500000 ]; then
+            echo "::error::The AER's list holds only $wells surface holes; nothing was loaded."
+            exit 1
+          fi
+          echo "$wells surface holes in the AER's list, dated $day."
+      - name: Read the satellite pictures
+        run: |
+          node --max-old-space-size=8192 --experimental-strip-types scripts/load-ground.js read \
+            "$RUNNER_TEMP/ground" "$RUNNER_TEMP/ground/wells.csv"
+      - name: Load the ground
+        env:
+          PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
+        run: |
+          dir="$RUNNER_TEMP/ground"
+          node --max-old-space-size=8192 --experimental-strip-types scripts/load-ground.js sql \
+            "$dir" "$WELLS_DATE" > "$dir/load.sql"
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$dir/load.sql"
+      - name: Remove the files from the runner
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ground"
