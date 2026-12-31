@@ -40,7 +40,12 @@ export interface RowsBox {
 
 const ROUNDED = 'Rounded here, worked out from exact figures';
 
-export function payBox(worked: Worked, about: string): RowsBox | null {
+export function payBox(
+  worked: Worked,
+  about: string,
+  /** Not every nearby well's production was loaded. */
+  partly = false,
+): RowsBox | null {
   const { low, middle, high } = worked;
   if (!middle) return null;
   // Without it the steps would not come to the figure.
@@ -76,7 +81,11 @@ export function payBox(worked: Worked, about: string): RowsBox | null {
       ...(road === null ? [] : [{ name: 'Less extra costs', value: road }]),
       { name: 'Most you could pay', value: mostText(middle) },
     ],
-    note: list.length < 3 ? 'The nearby wells give no weak or strong case' : null,
+    note:
+      [
+        ...(partly ? ['Not every nearby well loaded'] : []),
+        ...(list.length < 3 ? ['The nearby wells give no weak or strong case'] : []),
+      ].join('. ') || null,
     of: count(list.length, 'case'),
     about,
     head: [
@@ -188,7 +197,7 @@ function readHere(words: string, rights: Rights | null): { name: string; value: 
   if (only && offered.length === 1)
     return {
       name: `The ${commonName(only)} offered`,
-      value: only.offered === 'part' ? 'Part of its depths' : 'Every depth in it',
+      value: only.offered === 'part' ? 'Some of the rights in it' : 'Every depth in it',
     };
   return { name: `${count(offered.length, 'zone')} offered`, value: zoneNames(offered) };
 }

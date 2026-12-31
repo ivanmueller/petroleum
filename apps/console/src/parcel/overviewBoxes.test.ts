@@ -58,6 +58,11 @@ describe('the most to pay, worked out', () => {
       'The nearby wells give no weak or strong case',
     ]);
     expect(payBox({ ...worked, middle: null }, '')).toBeNull();
+    // Beside all three cases, and beside the other warning.
+    expect(payBox(worked, '', true)?.note).toBe('Not every nearby well loaded');
+    expect(payBox({ ...worked, low: null }, '', true)?.note).toBe(
+      'Not every nearby well loaded. The nearby wells give no weak or strong case',
+    );
   });
 });
 
@@ -136,6 +141,14 @@ describe('what the notice says', () => {
       ['CD', '– not given', 'All of the parcel’s land'],
     ]);
     expect(JSON.stringify(page)).not.toMatch(/tract \d/i);
+  });
+
+  it('never says one substance alone is part of the depths', () => {
+    const own = parcel({ tractRights: ['NATURAL GAS IN THE LEDUC FM(D9)'] });
+    expect(noticePage(own, null, null, rightsOf(own)).entries[0]?.took).toEqual({
+      name: 'The Leduc offered',
+      value: 'Some of the rights in it',
+    });
   });
 
   it('shows three wordings in the pop-up and counts the rest', () => {

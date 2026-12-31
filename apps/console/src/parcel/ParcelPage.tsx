@@ -569,7 +569,10 @@ export function ParcelPage({
     ? priceFigure(parcel, near, soldHere)
     : { answer: '– no shape to look around', detail: [] };
   const rows = {
-    pay: sources.value?.kind === 'worked' ? payBox(worked, sources.value.how) : null,
+    pay:
+      sources.value?.kind === 'worked'
+        ? payBox(worked, sources.value.how, (firstYear?.failed ?? 0) > 0)
+        : null,
     price:
       near.phase === 'ready' && sources.price?.kind === 'worked'
         ? priceBox(parcel, soldHere, price, near.cut, sources.price.how)
@@ -579,6 +582,7 @@ export function ParcelPage({
     setOver(null);
   };
   const overRows = over !== null && over.kind !== 'notice' ? rows[over.kind] : null;
+  const surfaceSays = surfaceWords(parcel, meanings?.conditions ?? null);
   const paper = useMemo(
     () => noticePage(parcel, notice, meanings?.conditions ?? null, rights),
     [parcel, notice, meanings, rights],
@@ -741,7 +745,7 @@ export function ParcelPage({
                 notice={{
                   title: paper.title,
                   contractNo: parcel.contractNo,
-                  surface: surfaceWords(parcel, meanings?.conditions ?? null),
+                  surface: surfaceSays,
                   rights: rightsWords(parcel, rights),
                 }}
                 onPart={openTab}
@@ -1024,7 +1028,13 @@ export function ParcelPage({
         </div>
       </div>
       {inFront && over?.kind === 'notice' && (
-        <NoticeBox page={paper} start={over.entry} onClose={shutBox} />
+        <NoticeBox
+          page={paper}
+          start={
+            over.entry?.startsWith('surface') ? (surfaceSays?.entry ?? over.entry) : over.entry
+          }
+          onClose={shutBox}
+        />
       )}
       {inFront && overRows && <RowsBox rows={overRows} onClose={shutBox} />}
     </article>

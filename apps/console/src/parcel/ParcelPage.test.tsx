@@ -1299,6 +1299,49 @@ describe('the Overview’s pop-ups and boxes (F-558-3)', () => {
     expect(chain).toHaveFocus();
   });
 
+  it('keeps the surface marked when what its codes mean comes in with the notice open', async () => {
+    let answer: (said: ParcelConditions) => void = () => undefined;
+    const conditions = () =>
+      new Promise<ParcelConditions>((done) => {
+        answer = done;
+      });
+    const user = await open('2', answeringAround({ conditions }));
+    await user.click(
+      screen.getByRole('button', { name: 'Read this in the sale notice: the surface' }),
+    );
+    const marked = () =>
+      within(screen.getByRole('dialog'))
+        .getAllByRole('button', { pressed: true })
+        .map((b) => b.textContent);
+    expect(marked()[0]).toBe('AB CD');
+    const [says, land] = ['A MADE-UP PLACE', { all: true, land: [], part: [] }];
+    await act(async () => {
+      answer({
+        conditions: [
+          {
+            ...land,
+            says,
+            code: 'AB',
+            access: 'SURFACE ACCESS IS SUBJECT TO SPECIFIC RESTRICTIONS',
+          },
+          { ...land, says, code: 'CD', access: 'SURFACE ACCESS IS NOT PERMITTED' },
+        ],
+        closed: null,
+      });
+      await Promise.resolve();
+    });
+    // The hardest of them, as the page's line has it, in the words and in what was read.
+    await waitFor(() => {
+      expect(marked()).toEqual([
+        'CD A MADE-UP PLACE SURFACE ACCESS IS NOT PERMITTED',
+        'No surface accessAll of the parcel’s land',
+      ]);
+    });
+    // One chosen by the person stays.
+    await user.click(screen.getByRole('button', { name: 'MADE-UP TRACT ONE' }));
+    expect(marked()[0]).toBe('MADE-UP TRACT ONE');
+  });
+
   it('opens the notice from the header on every part, and goes when the map is in front', async () => {
     window.location.hash = '#parcel/2';
     const { rerender } = render(<ParcelHome />);

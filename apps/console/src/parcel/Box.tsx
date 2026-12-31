@@ -166,16 +166,24 @@ export function NoticeBox({
   onClose,
 }: {
   page: NoticePage;
-  /** The entry it opens at. */
+  /** The entry it opens at; another once what the conditions mean is loaded. */
   start: string | null;
   onClose: () => void;
 }) {
-  const [at, setAt] = useState(start ?? entries.find((e) => e.took)?.id ?? null);
+  const [chosen, setAt] = useState<string | null>(null);
+  const read = entries.filter((e): e is NoticeEntry & { took: object } => e.took !== null);
+  const kindOf = (id: string | null) => id?.split(':')[0];
+  // The bare codes give way to a condition each: what was marked stays marked under its new name.
+  const at = (
+    read.find((e) => e.id === chosen) ??
+    read.find((e) => chosen !== null && kindOf(e.id) === kindOf(chosen)) ??
+    read.find((e) => e.id === start) ??
+    read[0]
+  )?.id;
   const paper = useRef<HTMLDivElement>(null);
   useEffect(() => {
     paper.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [at]);
-  const read = entries.filter((e): e is NoticeEntry & { took: object } => e.took !== null);
   return (
     <Box
       wide
