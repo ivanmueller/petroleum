@@ -166,15 +166,19 @@ export function companiesOf(holdings: readonly Holding[]) {
   };
 }
 
-/** Each published name as it is shown: shortened, unless two would then be the same. */
+/** Each published name as it is shown: shortened, unless another is shown or published the same. */
 export function shownNames(held: HeldLand): ReadonlyMap<string, string> {
-  const all = new Set(held.agreements.flatMap((a) => (a.holder === null ? [] : [a.holder])));
+  const all = [...new Set(held.agreements.flatMap((a) => (a.holder === null ? [] : [a.holder])))];
+  const said = (name: string) => name.toLowerCase();
+  // How many holders each name could stand for, as published or shortened.
   const many = new Map<string, number>();
-  for (const holder of all) many.set(companyName(holder), (many.get(companyName(holder)) ?? 0) + 1);
+  for (const holder of all)
+    for (const name of new Set([said(holder), said(companyName(holder))]))
+      many.set(name, (many.get(name) ?? 0) + 1);
   return new Map(
-    [...all].map((holder) => {
+    all.map((holder) => {
       const short = companyName(holder);
-      return [holder, (many.get(short) ?? 0) > 1 ? holder : short];
+      return [holder, many.get(said(short)) === 1 ? short : holder];
     }),
   );
 }
