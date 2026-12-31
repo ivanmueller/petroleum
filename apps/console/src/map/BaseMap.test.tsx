@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BASE_MAP_LIGHT } from '../styles/tokens';
+import { BASE_MAP_LIGHT, BASE_MAP_TERRAIN as T } from '../styles/tokens';
 import { BaseMap, type MapHandle } from './BaseMap';
 
 type Handler = (event?: unknown) => void;
@@ -13,7 +13,7 @@ class FakeMap {
   static last: FakeMap | null = null;
   handlers = new Map<string, Handler[]>();
   removed = false;
-  constructor(readonly options: { cooperativeGestures?: boolean } = {}) {
+  constructor(readonly options: { cooperativeGestures?: boolean; style?: string } = {}) {
     FakeMap.last = this;
   }
   setCooperativeGestures = vi.fn<(on: boolean) => void>();
@@ -29,14 +29,15 @@ class FakeMap {
   fire(event: string) {
     for (const handler of this.handlers.get(event) ?? []) handler({});
   }
-  addControl() {
-    return this;
-  }
+  addControl = vi.fn();
   remove() {
     this.removed = true;
   }
   getLayer = vi.fn((): object | undefined => undefined);
   setPaintProperty = vi.fn();
+  setLayoutProperty = vi.fn();
+  setLayerZoomRange = vi.fn();
+  setFilter = vi.fn();
   zoomIn = vi.fn();
   zoomOut = vi.fn();
   setStyle = vi.fn();
@@ -65,10 +66,11 @@ class FakeResizeObserver {
   }
 }
 
+const credit = vi.hoisted(() => vi.fn());
 vi.mock('mapbox-gl', () => ({
   default: {
     Map: FakeMap,
-    AttributionControl: vi.fn(),
+    AttributionControl: credit,
     ScaleControl: vi.fn(),
   },
 }));
@@ -94,35 +96,108 @@ async function drawn(onReady: (handle: MapHandle | null) => void) {
   return map;
 }
 
-/** The woods in green, and every other kind of land as the land. */
-const WOODS = [
-  'landuse',
-  'fill-color',
-  [
-    ...['match', ['get', 'class'], ['wood', 'scrub', 'park']],
-    ...[BASE_MAP_LIGHT.green, BASE_MAP_LIGHT.land],
-  ],
-];
-
 describe('the base map', () => {
-  it.each([
-    ['the main map', {}, BASE_MAP_LIGHT, []],
-    ['a map in a page', { embedded: true }, BASE_MAP_LIGHT, [WOODS]],
-  ])('%s has its own ground (F-561)', async (_, props, colours, more) => {
-    render(<BaseMap token="pk.made-up" kind="light" onReady={vi.fn()} {...props} />);
+  async function styled(props: { embedded?: boolean; kind?: 'light' | 'satellite' }) {
+    const { kind = 'light', ...more } = props;
+    render(<BaseMap token="pk.made-up" kind={kind} onReady={vi.fn()} {...more} />);
     await vi.waitFor(() => {
       expect(FakeMap.last).not.toBeNull();
     });
-    FakeMap.last?.getLayer.mockReturnValue({});
-    FakeMap.last?.fire('style.load');
-    expect(FakeMap.last?.setPaintProperty.mock.calls).toEqual([
-      ['land', 'background-color', colours.land],
-      ['landcover', 'fill-color', colours.green],
-      ['national-park', 'fill-color', colours.green],
-      ['water', 'fill-color', colours.water],
-      ['waterway', 'line-color', colours.water],
-      ...more,
+    const map = FakeMap.last;
+    if (!map) throw new Error('no map');
+    map.getLayer.mockReturnValue({});
+    map.fire('style.load');
+    return { map };
+  }
+
+  it('the main map: the Light map in the board’s colours, its credit open', async () => {
+    const { map } = await styled({});
+    expect(map.options.style).toBe('mapbox://styles/mapbox/light-v11');
+    expect(map.setPaintProperty.mock.calls).toEqual([
+      ['land', 'background-color', BASE_MAP_LIGHT.land],
+      ['landcover', 'fill-color', BASE_MAP_LIGHT.green],
+      ['national-park', 'fill-color', BASE_MAP_LIGHT.green],
+      ['water', 'fill-color', BASE_MAP_LIGHT.water],
+      ['waterway', 'line-color', BASE_MAP_LIGHT.water],
     ]);
+    expect(map.setLayoutProperty).not.toHaveBeenCalled();
+    expect(credit).toHaveBeenLastCalledWith({ compact: false });
+    expect(map.addControl.mock.calls.map((c) => c[1] as string)).toEqual([
+      'bottom-left',
+      'bottom-left',
+    ]);
+  });
+
+  it('a map in a page: Streets, with its hills, in calmer colours at every zoom (F-562)', async () => {
+    const { map } = await styled({ embedded: true });
+    expect(map.options.style).toBe('mapbox://styles/mapbox/streets-v12');
+    const calls = map.setPaintProperty.mock.calls;
+    const of = (layer: string, property: string) =>
+      calls.filter((c) => c[0] === layer && c[1] === property).map((c) => c[2] as unknown);
+    const kind = ['match', ['get', 'class']];
+    expect(of('land', 'background-color')).toEqual([T.bare]);
+    expect(of('landcover', 'fill-color')).toEqual([
+      [...kind, 'wood', T.wood, 'crop', T.open, 'snow', T.snow, T.grass],
+    ]);
+    expect(of('landcover', 'fill-opacity')).toEqual([1]);
+    expect(of('landuse', 'fill-color')).toEqual([
+      [
+        ...[...kind, 'wood', T.wood, ['scrub', 'grass', 'park', 'cemetery', 'pitch'], T.grass],
+        ...['agriculture', T.open, 'glacier', T.snow, T.bare],
+      ],
+    ]);
+    expect(of('water', 'fill-color')).toEqual([T.water]);
+    expect(of('waterway', 'line-color')).toEqual([T.water]);
+    expect(of('road-motorway-trunk', 'line-color')).toEqual([T.road]);
+    expect(of('road-primary', 'line-color')).toEqual([T.road]);
+    // The hills keep Mapbox's own shading.
+    expect(calls.some((c) => c[0] === 'hillshade')).toBe(false);
+    expect(map.setLayerZoomRange.mock.calls).toEqual([['landcover', 0, 24]]);
+    expect(map.setFilter.mock.calls).toEqual([['landcover', null]]);
+    expect(map.setLayoutProperty.mock.calls).toEqual(
+      ['poi-label', 'transit-label', 'water-depth'].map((l) => [l, 'visibility', 'none']),
+    );
+  });
+
+  it('a map in a page: its credit is the “i” at the bottom right, the scale stays (F-562)', async () => {
+    const { map } = await styled({ embedded: true });
+    expect(credit).toHaveBeenLastCalledWith({ compact: true });
+    expect(map.addControl.mock.calls.map((c) => c[1] as string)).toEqual([
+      'bottom-right',
+      'bottom-left',
+    ]);
+  });
+
+  it('a map in a page goes to Satellite unpainted, and back to its own style, painted', async () => {
+    const props = { token: 'pk.made-up', embedded: true, onReady: vi.fn() };
+    const view = render(<BaseMap {...props} kind="light" />);
+    await vi.waitFor(() => {
+      expect(FakeMap.last).not.toBeNull();
+    });
+    const map = FakeMap.last;
+    if (!map) throw new Error('no map');
+    map.getLayer.mockReturnValue({});
+    map.fire('style.load');
+    const painted = map.setPaintProperty.mock.calls.length;
+    expect(painted).toBeGreaterThan(0);
+    map.setPaintProperty.mockClear();
+
+    view.rerender(<BaseMap {...props} kind="satellite" />);
+    expect(map.setStyle).toHaveBeenLastCalledWith('mapbox://styles/mapbox/satellite-streets-v12', {
+      diff: false,
+    });
+    map.fire('style.load');
+    expect(map.setPaintProperty).not.toHaveBeenCalled();
+
+    view.rerender(<BaseMap {...props} kind="light" />);
+    expect(map.setStyle).toHaveBeenLastCalledWith('mapbox://styles/mapbox/streets-v12', {
+      diff: false,
+    });
+    map.fire('style.load');
+    expect(map.setPaintProperty).toHaveBeenCalledTimes(painted);
+    // The same map throughout.
+    expect(FakeMap.last).toBe(map);
+    expect(map.removed).toBe(false);
   });
 
   it.each([

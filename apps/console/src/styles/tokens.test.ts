@@ -7,6 +7,7 @@ import { contrast, deltaE2000, over, parseHex, simulate, VISIONS, type Srgb } fr
 import {
   AROUND_COLOURS,
   BASE_MAP_LIGHT,
+  BASE_MAP_TERRAIN,
   CHANGE_TAGS,
   DATA_COLOURS,
   DATA_OTHER,
@@ -452,12 +453,22 @@ describe('the home page (F-539, F-541)', () => {
     expect(AROUND_COLOURS.gas).toBe(PIPELINE_KIND_COLOURS.gas);
   });
 
-  it('and on a parcel’s own map, in soft colours: on the land, and by their white edge (F-561)', () => {
+  it('and on a page’s map with hills: parcels on every land, wells by their white edge (F-562)', () => {
+    const { wood, grass, open: fields, bare } = BASE_MAP_TERRAIN;
+    // The home page's parcels have no white edge: each stands on every kind of land by itself.
+    for (const c of Object.values(PARCEL_COLOURS))
+      for (const land of [wood, grass, fields, bare])
+        expect(contrast(hex(c), hex(land))).toBeGreaterThanOrEqual(NON_TEXT);
+    // A parcel's wells do: over woods, fields and water they stand in it.
     for (const c of [PARCEL_COLOURS.own, ...Object.values(AROUND_COLOURS)]) {
-      expect(contrast(hex(c), hex(BASE_MAP_LIGHT.land))).toBeGreaterThanOrEqual(NON_TEXT);
-      // Over woods and water each well and the parcel stand in their white edge.
+      expect(contrast(hex(c), hex(bare))).toBeGreaterThanOrEqual(NON_TEXT);
       expect(contrast(hex(c), hex(VIEW_COLOURS.casing))).toBeGreaterThanOrEqual(NON_TEXT);
     }
+    for (const vision of VISIONS)
+      for (const land of [BASE_MAP_TERRAIN.wood, BASE_MAP_TERRAIN.open, BASE_MAP_TERRAIN.bare])
+        expect(
+          deltaE2000(simulate(hex(BASE_MAP_TERRAIN.water), vision), simulate(hex(land), vision)),
+        ).toBeGreaterThan(APART);
   });
 
   it('its kinds of change: each word on its tint', () => {

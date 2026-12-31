@@ -86,6 +86,15 @@ export const RAW = {
   mapGreen: '#DFE8D6',
   mapWater: '#BFD6E5',
   mapRoad: '#FFFFFF',
+  // A page's map with hills (F-562; the board "Hills, and the i", strength A).
+  terrainWood: '#C6E4C2',
+  terrainGrass: '#D5EACE',
+  terrainOpen: '#E4EED6',
+  terrainBare: '#F1EFED',
+  terrainSnow: '#E8F0F4',
+  terrainWater: '#A2D2F0',
+  terrainWaterEdge: '#9FC4DE',
+  terrainRoad: '#B4B5CC',
   // The township grid's line on the Light map (the board).
   mapGrid: '#BDC2B6',
   // The Satellite choice's small picture in the map type menu (the board).
@@ -515,6 +524,18 @@ export const BASE_MAP_LIGHT = {
   green: RAW.mapGreen,
   water: RAW.mapWater,
   road: RAW.mapRoad,
+} as const;
+
+/** A page's own map, set on Mapbox's Streets style (F-562, map/baseMap.ts): wells and parcels stand in their white edge on it. */
+export const BASE_MAP_TERRAIN = {
+  wood: RAW.terrainWood,
+  grass: RAW.terrainGrass,
+  open: RAW.terrainOpen,
+  bare: RAW.terrainBare,
+  snow: RAW.terrainSnow,
+  water: RAW.terrainWater,
+  waterEdge: RAW.terrainWaterEdge,
+  road: RAW.terrainRoad,
 } as const;
 
 function rgbaOf(hex: string, alpha: number): string {
