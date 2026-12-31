@@ -345,7 +345,7 @@ export function depthBox({ column }: Rights, date: string | null): RowsBox {
 
 /** Where the samples lie, said once for every measure. */
 export function samplesText(measures: readonly RockMeasure[]): string {
-  const on = Math.max(0, ...measures.map((m) => m.onLand));
+  const on = new Set(measures.flatMap((m) => m.onLand)).size;
   return `within ${String(SAMPLES_KM)} km, ${on === 0 ? 'none' : String(on)} on this land`;
 }
 

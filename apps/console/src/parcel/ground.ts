@@ -313,8 +313,8 @@ export interface RockMeasure {
   unit: string;
   here: Spread;
   samples: number;
-  /** Of them, those taken on the parcel. */
-  onLand: number;
+  /** Of them, those taken on the parcel, by ID: one sample can have both measures, or one. */
+  onLand: readonly number[];
   from: number;
   /** All of the play's: its ends, and the quarter and three-quarter marks. */
   all: { low: number; quarter: number; threeQuarters: number; high: number; samples: number };
@@ -347,7 +347,7 @@ export function rockOf(parcel: SaleParcel, { samples }: RockSamples): RockMeasur
       const value = s[key];
       return value === null
         ? []
-        : [{ value, from: s.from, at: s.at, km: kilometres(middle, s.at) }];
+        : [{ value, id: s.id, from: s.from, at: s.at, km: kilometres(middle, s.at) }];
     });
     const near = known.filter((s) => s.km <= SAMPLES_KM);
     const here = spreadOf(near.map((s) => s.value));
@@ -359,7 +359,7 @@ export function rockOf(parcel: SaleParcel, { samples }: RockSamples): RockMeasur
         unit,
         here,
         samples: near.length,
-        onLand: near.filter((s) => within(s.at, parcel.shape)).length,
+        onLand: near.filter((s) => within(s.at, parcel.shape)).map((s) => s.id),
         from: new Set(near.map((s) => s.from)).size,
         all: {
           low: at(all, 0),

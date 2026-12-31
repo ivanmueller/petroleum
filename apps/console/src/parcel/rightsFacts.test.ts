@@ -179,6 +179,16 @@ describe('the figures over Rights and geology', () => {
       i === 1 ? { ...s, at: [at[0] + 0.05, at[1] + 0.03] as [number, number] } : s,
     );
     expect(about({ ...samples, samples: one })).toMatch(/within 50 km, 1 on this land/);
+    // Two there, each with one of the measures.
+    const two = away.map((s, i) =>
+      i === 1 || i === 2
+        ? {
+            ...{ ...s, at: [at[0] + 0.05, at[1] + 0.03] as [number, number] },
+            ...(i === 1 ? { maturity: null } : { carbon: null }),
+          }
+        : s,
+    );
+    expect(about({ ...samples, samples: two })).toMatch(/within 50 km, 2 on this land/);
   });
 
   it('writes the notice’s clauses whole, over its line breaks', () => {
