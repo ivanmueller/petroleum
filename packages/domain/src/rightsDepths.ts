@@ -153,8 +153,11 @@ const most = (reaches: readonly RightsReach[]): RightsReach =>
  */
 function readOne(statement: string, present: ReadonlySet<number>): RightsReading {
   const missing = new Set<string>();
+  // A tract is loaded with its lines joined by "; ", inside a clause too (landSales.ts, `tractRights`):
+  // a line ends nothing, the substance begins each clause.
+  const words = statement.replace(/;(?=\s|$)/g, ' ');
   // `rightsLines` joins what is excepted to its clause with a semicolon.
-  const grants = rightsLines(statement).map((line) =>
+  const grants = rightsLines(words).map((line) =>
     line.split('; ').flatMap((text) => {
       const { clauses, unread } = rightsClauses(text);
       const [clause] = clauses;

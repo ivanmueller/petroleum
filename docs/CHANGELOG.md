@@ -2,6 +2,10 @@
 
 Where the older lines of `docs/HANDOFF.md` and the finished rows of `docs/FEATURES.md` go, word for word, newest first, so that those two stay short. What happened before the copy is in the history that came with it (`git log`), in `docs/FEATURES_OIL_GAS.md` and in the other repository.
 
+## 2026-12-31 — From `docs/items/F-558.md`, moved with F-558-5 (word for word), to keep the item under its size
+
+2. Overview: F-558-1 to -3, live; -4, a chain at every line: "good to have the sources" (the owner, 2026-12-31).
+
 ## 2026-12-09 — From `AGENTS.md`, moved with F-537 (word for word), to keep it under its size
 
 The copy of the other platform's repository was taken at its commit `6a4f371`.

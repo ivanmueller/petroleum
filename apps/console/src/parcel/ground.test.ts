@@ -98,6 +98,14 @@ describe('rightsOver', () => {
     expect(rightsOver(DEEP, column, null, null).rows.every((r) => r.holders === null)).toBe(true);
   });
 
+  it('reads a tract’s rights over the notice’s line breaks', () => {
+    const { rows, unread } = over(
+      parcel(null, { tractRights: [`${PNG} BELOW THE BASE OF THE CARDIUM FM; TO BASEMENT`] }),
+    );
+    expect(unread).toEqual([]);
+    expect([28, 68].map((zone) => named(rows, zone)?.offered)).toEqual(['none', 'all']);
+  });
+
   it('what it cannot read of the notice leaves every zone not settled', () => {
     const { rows, unread } = over(parcel(`${PNG} BELOW THE BASE OF THE SAMPLE FM TO BASEMENT`));
     expect(unread).toEqual(['SAMPLE FM']);
