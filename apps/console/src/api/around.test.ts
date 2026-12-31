@@ -54,6 +54,16 @@ describe('the answers around a parcel (F-550)', () => {
     expect(read?.wells[0]).toMatchObject({ fluid: 'Crude oil', surface: [-115, 53] });
     expect([...(read?.dates ?? [])]).toEqual([['demo', '2026-11-04']]);
     expect(read?.rectangle).toBe(false);
+    expect(read?.area).toBeNull();
+  });
+
+  it('says where the rectangle loaded lies, and nothing of one out of shape', () => {
+    const area = { west: -120, south: 49, east: -110, north: 60 };
+    const areaOf = (said: unknown) => parseAroundWells({ ...wells, source: { area: said } })?.area;
+    expect(areaOf(area)).toEqual(area);
+    expect(areaOf(null)).toBeNull();
+    expect(areaOf({ ...area, west: '-120' })).toBeNull();
+    expect(areaOf({ ...area, east: -121 })).toBeNull();
   });
 
   it('a line that cannot be drawn is none; the well stays', () => {

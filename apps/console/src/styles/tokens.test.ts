@@ -464,6 +464,7 @@ describe('the home page (F-539, F-541)', () => {
       [RAW.oilTint, RAW.oilText],
       [RAW.gasTint, RAW.gasText],
       [RAW.tagSuspendedGround, RAW.tagSuspendedText],
+      [RAW.goodTint, RAW.goodText],
       [RAW.tagAbandonedGround, RAW.tagAbandonedText],
       [RAW.amberTint, RAW.amberText],
     ] as const)

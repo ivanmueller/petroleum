@@ -9,6 +9,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import type { SaleParcel } from '../api/landSales';
 import { Mark } from '../home/Changes';
+import { Info } from '../home/Info';
 import { count, fullDay, hectares, shortDay, type Day } from '../home/model';
 import { companyName } from '../home/names';
 import { changesNear, daysBefore, dollars, NEAR_KM, PAST_YEARS } from '../home/nearby';
@@ -27,6 +28,7 @@ import { WELLS_ASKED, type WellsState } from './useAround';
 export const FEW = 5;
 /** Of the producing wells, as many as the board draws: the wells on their way stay in sight. */
 const WELLS_SHOWN = 6;
+const BRIEF = 2;
 const CHANGED_DAYS = 30;
 export const NEARBY = `within ${String(NEAR_KM)} km`;
 
@@ -350,7 +352,10 @@ export function Sold({
 const oneColumn = () =>
   typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1240px)').matches;
 
-/** Under Details, beside every part (the owner, 2026-12-30). */
+/**
+ * Under Details, beside every part (the owner, 2026-12-30); on the Overview a list of its own at the
+ * right, the newest two first (F-558).
+ */
 export function Changed({
   parcel,
   near,
@@ -358,6 +363,7 @@ export function Changed({
   shown,
   onShow,
   onRetry,
+  brief = false,
 }: {
   parcel: SaleParcel;
   near: Surroundings;
@@ -365,8 +371,10 @@ export function Changed({
   shown: string | null;
   onShow: OnShow;
   onRetry: () => void;
+  brief?: boolean;
 }) {
   const [all, setAll] = useState(false);
+  const few = brief ? BRIEF : FEW;
   const since = daysBefore(today, CHANGED_DAYS);
   const changes = useMemo(
     () =>
@@ -380,6 +388,69 @@ export function Changed({
         : [],
     [parcel, near, since],
   );
+  const list =
+    near.phase !== 'ready' ? (
+      <Waiting phase={near.phase} onRetry={onRetry} />
+    ) : (
+      <>
+        {near.cut && <CutWarning />}
+        {changes.length === 0 && (
+          <p className="home-empty">
+            Nothing {near.cut ? 'in the list ' : ''}
+            {NEARBY}.
+          </p>
+        )}
+        <ul className="home-changes">
+          {(all ? changes : changes.slice(0, few)).map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                className="home-change"
+                title={c.detail}
+                aria-pressed={showChange(c, near.past).id === shown}
+                onClick={() => {
+                  onShow(showChange(c, near.past));
+                }}
+              >
+                <Mark kind={c.kind} />
+                <span className="home-change-text">
+                  <span className="home-strong">{c.name}</span>{' '}
+                  <span className="home-change-what">{c.what}</span>
+                </span>
+                <span className="quiet home-change-day">{shortDay(c.day)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  if (brief)
+    return (
+      <section aria-label="What changed" className="over-section">
+        <div className="over-head">
+          <h2>What changed</h2>
+          <Info label="About this list">
+            From the regulator’s daily lists, which are preliminary, and the sale results. Within{' '}
+            {String(NEAR_KM)} km since {shortDay(since)}.
+          </Info>
+          {changes.length > few && (
+            <button
+              type="button"
+              className="link"
+              aria-expanded={all}
+              onClick={() => {
+                setAll(!all);
+              }}
+            >
+              {all
+                ? 'Show fewer'
+                : `View all ${String(changes.length)}${near.phase === 'ready' && near.cut ? ' listed' : ''}`}
+            </button>
+          )}
+        </div>
+        {list}
+      </section>
+    );
   return (
     <Folding
       title="What changed"
@@ -388,41 +459,7 @@ export function Changed({
       // In one column it stands over the parts: they come first.
       folded={oneColumn()}
     >
-      {near.phase !== 'ready' ? (
-        <Waiting phase={near.phase} onRetry={onRetry} />
-      ) : (
-        <>
-          {near.cut && <CutWarning />}
-          {changes.length === 0 && (
-            <p className="home-empty">
-              Nothing {near.cut ? 'in the list ' : ''}
-              {NEARBY}.
-            </p>
-          )}
-          <ul className="home-changes">
-            {(all ? changes : changes.slice(0, FEW)).map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  className="home-change"
-                  title={c.detail}
-                  aria-pressed={showChange(c, near.past).id === shown}
-                  onClick={() => {
-                    onShow(showChange(c, near.past));
-                  }}
-                >
-                  <Mark kind={c.kind} />
-                  <span className="home-change-text">
-                    <span className="home-strong">{c.name}</span>{' '}
-                    <span className="home-change-what">{c.what}</span>
-                  </span>
-                  <span className="quiet home-change-day">{shortDay(c.day)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {list}
     </Folding>
   );
 }

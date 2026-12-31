@@ -48,6 +48,8 @@ export interface AroundWells {
   plays: ReadonlyMap<string, string>;
   /** Wells of one more rectangle are loaded, whatever their play. */
   rectangle: boolean;
+  /** Where that rectangle lies; null when there is none, or it was not said. */
+  area: Box | null;
   /** Each load's own date, by its play ('' for the rectangle's); null when its file came undated. */
   dates: ReadonlyMap<string, string | null>;
   truncated: boolean;
@@ -105,6 +107,15 @@ const isText = (v: unknown): v is string | null => v === null || typeof v === 's
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isMonth = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}$/.test(v);
 const isMoment = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+/** A box in its four sides, the west and the south below the others. */
+function boxIn(v: unknown): Box | null {
+  if (!isRecord(v)) return null;
+  const { west, south, east, north } = v;
+  const sides = [west, south, east, north];
+  if (!sides.every((side) => typeof side === 'number' && Number.isFinite(side))) return null;
+  const box = { west, south, east, north } as Box;
+  return box.west < box.east && box.south < box.north ? box : null;
+}
 const isPoint = (v: unknown): v is Point => {
   if (!Array.isArray(v) || v.length !== 2) return false;
   const [x, y] = v as unknown[];
@@ -156,7 +167,10 @@ export function parseAroundWells(body: unknown): AroundWells | null {
       formation,
     });
   }
-  return { plays, rectangle: dates.has(''), dates, truncated: body.truncated, wells };
+  return {
+    ...{ plays, dates, wells, rectangle: dates.has(''), truncated: body.truncated },
+    area: isRecord(body.source) ? boxIn(body.source.area) : null,
+  };
 }
 
 const isVolume = (v: unknown): v is number | null =>

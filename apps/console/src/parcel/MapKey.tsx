@@ -416,6 +416,50 @@ export function MapKey({
   );
 }
 
+/** Under the Overview's map (F-558): a row for what is drawn, and what is missing from it said. */
+export function UnderKey({
+  tab,
+  wells,
+  onRetry,
+}: {
+  tab: TabView;
+  wells: WellsState;
+  onRetry: () => void;
+}) {
+  const { closed } = tab;
+  const has = (type: string | null) =>
+    wells.phase === 'ready' && wells.wells.some((w) => w.type === type);
+  const partly = closed !== null && !closed.whole;
+  return (
+    <section className="under-key" aria-label="Map key">
+      <ul>
+        {has('oil') && <KeyRow colour={AROUND_COLOURS.oil} name="Oil well" />}
+        {has('gas') && <KeyRow colour={AROUND_COLOURS.gas} name="Gas well" />}
+        {has(null) && <KeyRow colour={AROUND_COLOURS.other} name="Other well" />}
+        {(closed?.shape.length ?? 0) > 0 && (
+          <KeyRow mark="map-key-closed" name="No surface access" />
+        )}
+      </ul>
+      {wells.phase === 'loading' && <p>The wells are loading…</p>}
+      {wells.phase === 'failed' && (
+        <p role="alert">
+          The wells could not be loaded.{' '}
+          <button type="button" className="link" onClick={onRetry}>
+            Try again
+          </button>
+        </p>
+      )}
+      {wells.phase === 'ready' && wells.answer.truncated && <p>Not every well is drawn.</p>}
+      {partly && (
+        <p>
+          {closed.shape.length > 0 ? 'More' : 'Some'} of the parcel has no surface access: the
+          notice does not outline it.
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** The key's width and the space beside it: what of the map it lies over. */
 export const KEY_WIDE = 208;
 /** On a phone it would cover the map: it starts folded there. */

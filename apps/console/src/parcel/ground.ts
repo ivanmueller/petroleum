@@ -18,7 +18,7 @@ import { boundsOf } from '../home/model';
 import { companyName } from '../home/names';
 import { kilometres, median, middleOf, type Point } from '../home/nearby';
 import type { Box } from '../wells/answer';
-import type { NearWell } from './around';
+import { boxAround, type NearWell } from './around';
 
 /** The parcel's own box; null when it has no shape. */
 export const boxOf = (parcel: SaleParcel): Box | null => boundsOf([parcel]);
@@ -184,6 +184,8 @@ export interface ZoneRow extends ZoneHere {
   holders: { name: string; whole: boolean }[] | null;
   /** Producing wells within 10 km in it; null when its wells are not loaded. */
   wells: number | null;
+  /** Every producing well within 10 km that is in it is counted: it can be set beside another's. */
+  counted: boolean;
 }
 export interface Rights {
   column: Column;
@@ -213,6 +215,17 @@ export function rightsOver(
     .map((key) =>
       Object.hasOwn(FORMATION_PLAY_ZONES, key) ? FORMATION_PLAY_ZONES[key] : undefined,
     );
+  // The rectangle loaded beside the plays says so only where it reaches all of the land looked at.
+  const at = middleOf(parcel);
+  const [near, area] = [at && boxAround(at), around?.answer.area ?? null];
+  const covered =
+    near !== null &&
+    area !== null &&
+    around?.answer.rectangle === true &&
+    area.west <= near.west &&
+    area.east >= near.east &&
+    area.south <= near.south &&
+    area.north >= near.north;
   // A well whose zone is not settled may be in any of them.
   const whole = around !== null && !around.answer.truncated && !inZone.includes(null);
   return {
@@ -221,6 +234,7 @@ export function rightsOver(
     holdings,
     rows: column.zones.map((here) => {
       const wells = inZone.filter((zone) => zone === here.zone).length;
+      const counted = whole && (covered || plays.includes(here.zone));
       const over = new Map<string, boolean>();
       let settled = holdings !== null;
       for (const { company, share, reach } of holdings ?? []) {
@@ -239,10 +253,8 @@ export function rightsOver(
         // One found is said; "nobody" only when every agreement here was read.
         holders:
           settled || over.size > 0 ? [...over].map(([name, whole]) => ({ name, whole })) : null,
-        wells:
-          wells > 0 || (whole && (around.answer.rectangle || plays.includes(here.zone)))
-            ? wells
-            : null,
+        wells: wells > 0 || counted ? wells : null,
+        counted,
       };
     }),
   };

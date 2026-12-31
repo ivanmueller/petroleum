@@ -149,6 +149,52 @@ export function closedCover(parcel: SaleParcel, conditions: readonly Condition[]
   );
 }
 
+/** The quarters some land keys make, when they are whole quarters of the grid and nothing else. */
+function wholeQuarters(keys: readonly string[]): Set<string> | null {
+  const filled = new Map<string, number>();
+  for (const square of new Set(keys.flatMap(squaresOf))) {
+    const [section, x, y] = square.split(':');
+    if (section === undefined || x === undefined || y === undefined) return null;
+    const half = (n: string) => (Number(n) < EIGHTHS / 2 ? '0' : '1');
+    const quarter = `${section}:${half(x)}:${half(y)}`;
+    filled.set(quarter, (filled.get(quarter) ?? 0) + 1);
+  }
+  const whole = [...filled.values()].every((n) => n === (EIGHTHS / 2) ** 2);
+  return whole && filled.size > 0 ? new Set(filled.keys()) : null;
+}
+
+/**
+ * How many of a parcel's quarters have no surface access, for one within a section; null where the
+ * closed land is not whole quarters of it. `limited`: the notice says of all the rest that it can be
+ * reached with limits, and says what every condition means.
+ */
+export function closedQuarters(
+  parcel: SaleParcel,
+  conditions: readonly Condition[],
+): { closed: number; of: number; limited: boolean } | null {
+  const own = wholeQuarters(keysOf(parcel));
+  if (!own || new Set([...own].map(sectionOf)).size > 1) return null;
+  const on = (surface: Surface) => {
+    const saying = conditions.filter((c) => surfaceAccess(c.access) === surface);
+    if (saying.some((c) => c.all)) return own;
+    if (saying.length === 0 || saying.some((c) => c.part.length > 0)) return null;
+    const quarters = wholeQuarters(saying.flatMap((c) => c.land));
+    return quarters && [...quarters].every((q) => own.has(q)) ? quarters : null;
+  };
+  const closed = on('closed');
+  if (!closed) return null;
+  const limits = on('limited');
+  const known = conditions.every((c) => {
+    const surface = surfaceAccess(c.access);
+    return surface !== null && surface !== 'undecided';
+  });
+  return {
+    closed: closed.size,
+    of: own.size,
+    limited: known && limits !== null && [...own].every((q) => closed.has(q) || limits.has(q)),
+  };
+}
+
 /** What a restriction means for the surface was not loaded, or its words are not ones known here. */
 export const accessUnknown = ({ says, access }: Condition) =>
   access === null ? says === null : surfaceAccess(access) === null;

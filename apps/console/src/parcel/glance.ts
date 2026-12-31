@@ -4,25 +4,26 @@
 
 import type { Condition } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
-import { count } from '../home/model';
+import { count, daysUntil, fullDay, isSold, named, type Day } from '../home/model';
 import { companyName } from '../home/names';
-import { median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
+import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
 import { TYPE_NAMES } from './around';
-import { conditionRows, coverText, type ConditionRow } from './conditions';
-import { hectareText, mostText, type Worked } from './figures';
-import type { Holding, Rights } from './ground';
+import { closedQuarters, conditionRows, coverText, type ConditionRow } from './conditions';
+import { mostText, type Worked } from './figures';
+import { DUVERNAY } from './firstYear';
+import type { Holding, Rights, ZoneRow } from './ground';
 import { middleRate, missingOf, pricesOf, rateText, type SoldNear } from './sources';
 import type { SitesState, WellsState } from './useAround';
 
-/** Words, or a tag with its colour's meaning. */
-export type Piece = string | { tag: 'stop' | 'limits' | 'oil' | 'gas'; text: string };
+/** An answer, and under it what explains it; empty for nothing to add. */
 export interface Said {
-  answer: readonly Piece[];
-  /** Under it; empty for nothing to add. */
-  detail: readonly Piece[];
+  answer: string;
+  detail: string;
+  /** Beside what could stop a bid: it can, nothing here does, or neither is known. */
+  mark?: 'bad' | 'good' | 'flat';
 }
-/** A figure, and up to two lines that explain it. */
+/** A figure, and the lines that explain it. */
 export interface Figure {
   answer: string;
   detail: readonly string[];
@@ -31,10 +32,14 @@ export interface Figure {
 export const WAITING = '…';
 const FAILED = '– could not be loaded';
 const NO_SHAPE = '– the parcel has no shape to look around';
-const say = (answer: string, detail = ''): Said => ({
-  answer: [answer],
-  detail: detail === '' ? [] : [detail],
+const say = (answer: string, detail = '', mark: Said['mark'] = 'flat'): Said => ({
+  ...{ answer, detail, mark },
 });
+/** "a", "a and b", "a, b and c". */
+const listed = (words: readonly string[]) =>
+  words.length < 2
+    ? (words[0] ?? '')
+    : `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`;
 /** Nothing is known of it, or not yet: said quietly. */
 export const isUnknown = (answer: string) => /^[–…]/.test(answer);
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -56,18 +61,18 @@ export function worthFigure({
   const { low, middle, high } = worked;
   if (middle === null)
     return { answer: waits ? WAITING : '– needs figures typed under Value', detail: [] };
-  const each = hectareText(middle);
   const notes = [
-    ...(each === '–' ? [] : [`${each}/ha`]),
     ...(own ? ['with your figures'] : []),
     ...(partly ? ['not every nearby well loaded'] : []),
   ].join(', ');
   return {
     answer: mostText(middle),
     detail: [
-      low && high
-        ? `Low ${lowerNothing(mostText(low))}, high ${lowerNothing(mostText(high))}`
-        : 'The middle case',
+      `Calculator estimate. ${
+        low && high
+          ? `Low ${lowerNothing(mostText(low))}, high ${lowerNothing(mostText(high))}`
+          : 'The nearby wells give no low or high'
+      }`,
       ...(notes === '' ? [] : [upper(notes)]),
     ],
   };
@@ -88,14 +93,62 @@ export function priceFigure(parcel: SaleParcel, near: Surroundings, sold: SoldNe
   const among = `${count(prices.length, 'sale')} in ${String(PAST_YEARS)} years${
     without > 0 ? `, ${String(without)} more with no price` : ''
   }${cut}`;
-  const size = Number(parcel.hectares ?? 0);
-  // To the nearest ten dollars, as the most to pay for each hectare is.
-  const whole = Math.round((middle * size) / 10) * 10;
+  const from = prices.length === 1 ? `from ${among}` : `the middle of ${among}`;
+  if (parcel.hectares === null)
+    return { answer: perHectare(middle), detail: [upper(from), 'This parcel’s size is not given'] };
+  const whole = landTotal(
+    sold.flatMap((s) => s.sold.dollarsPerHectare ?? []),
+    parcel.hectares,
+  );
   return {
-    answer: perHectare(middle),
+    answer: whole > 0n ? `C$${whole.toLocaleString('en-CA')}` : 'Under C$10',
+    detail: [`${perHectare(middle)}, ${from}`],
+  };
+}
+
+const PLACES = 6;
+/** Decimal text as a whole number of its millionths: nothing is lost to a binary fraction. */
+function millionths(text: string): bigint {
+  const [whole = '', part = ''] = text.split('.');
+  return BigInt(whole + part.slice(0, PLACES).padEnd(PLACES, '0'));
+}
+/**
+ * The middle price times the hectares, to the nearest ten dollars, half up. Rounded once, from the exact
+ * product: of two middle prices it keeps the sum, not a rounded half.
+ */
+export function landTotal(prices: readonly string[], size: string): bigint {
+  const sorted = prices.map(millionths).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const half = Math.floor(sorted.length / 2);
+  const last = sorted[half] ?? 0n;
+  const twice = sorted.length % 2 ? last * 2n : (sorted[half - 1] ?? 0n) + last;
+  // Twice the product, in the millionths of both.
+  const ten = 20n * 10n ** BigInt(2 * PLACES);
+  return ((twice * millionths(size) + ten / 2n) / ten) * 10n;
+}
+
+/** The day bids close; once it is over, how it ended (the owner, 2026-12-31). */
+export function bidsFigure(parcel: SaleParcel, today: Day): Figure & { name: string } {
+  const day = { answer: fullDay(parcel.saleDate) };
+  const left = daysUntil(parcel.saleDate, today);
+  if (parcel.status === null && left >= 0)
+    return {
+      ...day,
+      name: 'Bids close',
+      detail: [left === 0 ? 'Today' : `In ${count(left, 'day')}`],
+    };
+  // Withdrawn before its day: nothing has closed yet.
+  const name = left > 0 ? 'Sale day' : 'Bids closed';
+  if (parcel.status === null) return { ...day, name, detail: ['No result yet'] };
+  if (!isSold(parcel)) return { ...day, name, detail: [named(parcel.status)] };
+  const { bonus, dollarsPerHectare: each, buyers } = parcel;
+  return {
+    ...day,
+    name,
     detail: [
-      prices.length === 1 ? among : `Middle of ${among}`,
-      ...(whole > 0 ? [`C$${whole.toLocaleString('en-CA')} for this parcel`] : []),
+      `${bonus === null ? 'Sold, total not given' : `Sold for C$${dollars(Number(bonus))}`}, ${
+        each === null ? 'price per hectare not given' : perHectare(Number(each))
+      }`,
+      buyers === null ? 'Buyer not given' : `Buyer: ${companyName(buyers)}`,
     ],
   };
 }
@@ -106,7 +159,7 @@ function surfaceLine(
   conditions: readonly Condition[],
   rows: readonly ConditionRow[],
   surface: 'closed' | 'limited' | 'undecided',
-): Piece[] | null {
+): string | null {
   const of = rows.filter((r) => r.surface === surface);
   const [first] = of;
   if (!first) return null;
@@ -120,10 +173,10 @@ function surfaceLine(
         own.flatMap((c) => c.part),
       );
   const on = ` on ${covers === '– not given' ? 'some of it' : lower(covers)}`;
-  if (surface === 'undecided') return [`${first.means}${on}`];
-  return [{ tag: surface === 'closed' ? 'stop' : 'limits', text: first.means }, on];
+  return `${first.means}${on}`;
 }
 
+const NUMBERS = ['no', 'one', 'two', 'three'];
 /** What the notice's restrictions come to, the hardest first. */
 export function surfaceSaid(
   parcel: SaleParcel,
@@ -131,23 +184,36 @@ export function surfaceSaid(
   conditions: readonly Condition[] | null,
   loading: boolean,
 ): Said {
-  if (parcel.restrictions === null) return say('No condition listed', 'In the sale’s notice');
+  if (parcel.restrictions === null)
+    return say('No surface condition is listed', 'In the sale’s notice', 'good');
   if (loading) return say(WAITING);
   const rows = conditions && conditionRows(parcel, conditions);
   if (!conditions || !rows || rows.length === 0)
     return say(parcel.restrictions, 'The notice’s codes: what they mean is not loaded');
-  const lines = (['closed', 'limited', 'undecided'] as const).flatMap((surface) => {
-    const line = surfaceLine(parcel, conditions, rows, surface);
-    return line ? [line] : [];
-  });
+  const lines = (['closed', 'limited', 'undecided'] as const).flatMap(
+    (surface) => surfaceLine(parcel, conditions, rows, surface) ?? [],
+  );
   const [first, ...rest] = lines;
   const all = `${count(rows.length, 'condition')} in the sale’s notice`;
-  if (!first) return say(rows.length === 1 && rows[0] ? rows[0].means : all);
-  return {
-    answer: first,
-    detail:
-      rest.length === 0 ? [all] : rest.flatMap((line, i) => (i === 0 ? line : [', ', ...line])),
-  };
+  if (first === undefined) return say(rows.length === 1 && rows[0] ? rows[0].means : all);
+  // One whose words are not known may be the hardest of them: it is never passed over.
+  const odd = rows.filter((r) => r.surface === null).length;
+  const also = [
+    ...rest,
+    ...(odd > 0 ? [`${count(odd, 'condition')} whose effect on the surface is not known`] : []),
+  ];
+  const detail = also.length === 0 ? all : upper(also.map(lower).join(', '));
+  if (rows[0]?.surface !== 'closed') return say(first, detail);
+  const quarters = closedQuarters(parcel, conditions);
+  const left = quarters ? quarters.of - quarters.closed : 0;
+  if (!quarters || left === 0) return say(first, detail, 'bad');
+  return say(
+    `No surface access on ${String(quarters.closed)} of ${String(quarters.of)} quarters`,
+    quarters.limited
+      ? `The other ${NUMBERS[left] ?? String(left)} can be used, with limits`
+      : detail,
+    'bad',
+  );
 }
 
 const placedOr = (placed: boolean, said: () => Said) => (placed ? said() : say(NO_SHAPE));
@@ -166,23 +232,47 @@ export function heldSaid(
     if (phase !== 'ready') return say(phase === 'loading' ? WAITING : FAILED);
     if (holdings === null) return say('– the land held is not loaded whole here');
     const names = [...new Set(holdings.map((h) => h.company))];
-    if (names.length === 0) return say('Nobody listed', 'No agreement in force lies over it');
-    const over = `${count(holdings.length, 'agreement')} over it`;
+    if (names.length === 0)
+      return say(
+        'Nobody is listed as holding this land',
+        'No agreement in force lies over it, at any depth',
+        'good',
+      );
+    const over = `${count(holdings.length, 'agreement')} over this land`;
     const offered =
       rights === null || rights.unread.length > 0 ? [] : offeredRows(rights).map((r) => r.holders);
-    if (offered.length === 0 || offered.includes(null)) return say(over, `Held by ${who(names)}`);
+    if (offered.length === 0 || offered.includes(null))
+      return say(
+        over,
+        `Held by ${who(names)}. Whether they reach the zones offered is not settled`,
+      );
     const inOffered = [...new Set(offered.flatMap((h) => h ?? []).map((h) => h.name))];
     if (inOffered.length === 0)
       return say(
-        'Nobody listed in the zones offered',
-        `${who(names)} ${names.length === 1 ? 'holds' : 'hold'} other depths`,
+        'Nobody is listed as holding the zones offered',
+        `${who(names)} ${names.length === 1 ? 'holds' : 'hold'} other depths on this land`,
+        'good',
       );
-    return say(`${who(inOffered)} listed in the zones offered`, over);
+    return say(
+      `${who(inOffered)} ${inOffered.length === 1 ? 'is' : 'are'} listed in the zones offered`,
+      over,
+      'bad',
+    );
   });
 }
 
 const offeredRows = ({ rows }: Rights) =>
   rows.filter((r) => r.offered !== null && r.offered !== 'none');
+/** The one of them most wells nearby produce from: only when every well in each of them is counted. */
+function leading(offered: readonly ZoneRow[]): ZoneRow | null {
+  if (offered.length === 1) return offered[0] ?? null;
+  if (!offered.every((r) => r.counted)) return null;
+  const [first, second] = [...offered].sort((a, b) => (b.wells ?? 0) - (a.wells ?? 0));
+  return first && (first.wells ?? 0) > (second?.wells ?? 0) ? first : null;
+}
+/** As everyone calls it: the Survey's zone is the Duvernay with the Muskwa beside it. */
+const calledIn = (r: ZoneRow) =>
+  `${r.offered === 'part' ? 'part of ' : ''}the ${r.zone === DUVERNAY ? 'Duvernay' : r.name}`;
 /** The most zones named before the rest are only counted. */
 const NAMED = 4;
 
@@ -202,13 +292,18 @@ export function zonesSaid(
       return say('– not settled', 'The notice’s words could not be set against the zones here');
     const offered = offeredRows(rights);
     if (offered.length === 0) return say('No zone here is offered');
-    const names = offered
-      .slice(0, NAMED)
-      .map((r) => (r.offered === 'part' ? `${r.name} in part` : r.name));
-    const more = offered.length - names.length;
+    const lead = leading(offered);
+    const others = offered.filter((r) => r !== lead);
+    const names = others.slice(0, NAMED).map((r) => (r.offered === 'part' ? calledIn(r) : r.name));
+    const more = others.length - names.length;
     return say(
-      `${String(offered.length)} of ${String(rights.rows.length)} zones offered`,
-      `${names.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}`,
+      `${String(offered.length)} of ${String(rights.rows.length)} zones${
+        lead === null
+          ? ' offered'
+          : `, ${calledIn(lead)}${offered.length === 1 ? '' : ' among them'}`
+      }`,
+      upper(listed([...names, ...(more > 0 ? [`${String(more)} more`] : [])])) +
+        (lead !== null && others.length > 0 ? ' too' : ''),
     );
   });
 }
@@ -223,23 +318,23 @@ export function wellsSaid(placed: boolean, state: WellsState): Said {
       return state.answer.dates.size === 0
         ? say('– no wells have been loaded yet')
         : say(`No producing well loaded ${near}`, missing === null ? '' : upper(missing));
-    const kinds = (['oil', 'gas'] as const).flatMap((type): Piece[] => {
+    const kinds = (['oil', 'gas', null] as const).flatMap((type) => {
       const n = wells.filter((w) => w.type === type).length;
-      return n === 0 ? [] : [{ tag: type, text: `${String(n)} ${type}` }];
+      return n === 0 ? [] : [`${String(n)} ${type ?? 'of another kind'}`];
     });
     const middle = middleRate(state);
-    const words = [
-      ...(middle
-        ? [
-            `The middle ${TYPE_NAMES[middle.type].toLowerCase()} well makes ${rateText(middle.middle, middle.type)}`,
-          ]
-        : []),
-      ...(missing === null ? [] : [middle ? missing : upper(missing)]),
-    ].join('; ');
-    return {
-      answer: [`${String(wells.length)} producing ${near}`],
-      detail: words === '' ? kinds : [...kinds, words],
-    };
+    return say(
+      `${count(wells.length, 'producing well')} ${near}`,
+      [
+        listed(kinds),
+        ...(middle
+          ? [
+              `The middle ${TYPE_NAMES[middle.type].toLowerCase()} well makes ${rateText(middle.middle, middle.type)}`,
+            ]
+          : []),
+        ...(missing === null ? [] : [upper(missing)]),
+      ].join('. '),
+    );
   });
 }
 

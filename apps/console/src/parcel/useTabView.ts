@@ -1,6 +1,6 @@
 // Which picture the parcel's map shows for each part of the page (F-554; the owner, 2026-12-30: "the
-// map not displaying the proper view for the tab selected"). Overview, Value and Documents are the parcel
-// alone. Rights and geology is who holds a zone, or the rock; Wells the wells; Land who holds the
+// map not displaying the proper view for the tab selected"). Overview is the wells and the land that
+// cannot be used, with its key under the map (F-558); Value and Documents are the parcel alone. Rights and geology is who holds a zone, or the rock; Wells the wells; Land who holds the
 // land at any depth; Access the Satellite picture with the roads, the cleared sites and the reserves
 // (F-557-6), and the wellheads and the pipelines when they are ticked.
 
@@ -40,7 +40,7 @@ import { firstZone, zoneChoices, type ZoneChoice } from './zones';
 export type RightsMode = 'held' | 'rock';
 /** What the key over the map says and changes. */
 export interface TabView {
-  /** Which picture; null is the parcel alone, which needs no key. */
+  /** Which picture has a key over it; null has none. */
   picture: 'zone' | 'rock' | 'wells' | 'land' | 'access' | null;
   view: View | null;
   data: MapData;
@@ -220,8 +220,11 @@ export function useTabView({
         pipes: piped ? (pipes?.lines ?? []) : [],
         closed: closed?.shape ?? null,
       };
+    if (tab === 'Overview')
+      return { satellite: false, wells: producing, closed: closed?.shape ?? null };
     return null;
   }, [
+    tab,
     picture,
     inZone,
     anyDepth,
