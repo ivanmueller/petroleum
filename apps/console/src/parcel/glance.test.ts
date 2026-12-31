@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { Condition } from '../api/conditions';
 import type { Surroundings } from '../home/useNearby';
 import { madeUpHeld, madeUpLayers, madeUpWell, madeUpWells } from '../test/around';
-import { JAN_13, madeUpParcel } from '../test/landSales';
-import { wellsNear } from './around';
+import { JAN_13, madeUpParcel, madeUpPast } from '../test/landSales';
+import { soldNear, wellsNear } from './around';
 import {
   bidsFigure,
   heldSaid,
@@ -18,7 +18,7 @@ import {
   type Said,
 } from './glance';
 import { columnOf, holdingsOf, rightsOver } from './ground';
-import type { SoldNear } from './sources';
+import { priceSource, type SoldNear } from './sources';
 
 const PNG = 'PETROLEUM AND NATURAL GAS';
 const parcel = (extra = {}) => madeUpParcel(5, JAN_13, null, '256.0000', extra);
@@ -79,6 +79,14 @@ describe('the past price', () => {
       answer: 'C$300.00/ha',
       detail: ['From 1 sale in 5 years, of a list cut short', 'This parcel’s size is not given'],
     });
+  });
+
+  it('worked out from one sale, calls it its price and never a middle', () => {
+    const source = priceSource(soldNear(madeUpParcel(2, JAN_13, null, null), madeUpPast()));
+    const said = JSON.stringify(source);
+    expect(said).toContain('"Its price"');
+    expect(said).toContain('C$900.00/ha');
+    expect(said).not.toContain('Half sold for more');
   });
 
   it('says when nothing was sold, had a price, or was loaded', () => {

@@ -88,9 +88,8 @@ const lines = (name: string) =>
   box(name)
     .getAllByRole('listitem')
     .map((r) => r.textContent);
-/** What opens the notice's words, and how a figure was worked out, on the Overview. */
-const ZONES = 'Read this in the sale notice: the zones';
-const WORKED = /, see how it was worked out$/;
+/** What opens the notice's words, beside every part but the Overview. */
+const NOTICE = 'Notice: Details';
 /** Its three figures. */
 const facts = () =>
   [...document.querySelectorAll('.parcel-facts > div')].map((d) =>
@@ -118,7 +117,8 @@ describe('a parcel’s own page (F-550)', () => {
       'https://content2.energy.alberta.ca/made-up/notice.pdf',
     );
     expect(screen.queryByText('MADE-UP TRACT TWO')).toBeNull();
-    await user.click(screen.getByRole('button', { name: ZONES }));
+    await toTab(user, 'Land');
+    await user.click(screen.getByRole('button', { name: NOTICE }));
     expect(screen.getByText('MADE-UP TRACT TWO')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Map' }));
     expect(box('Parcel location').getByText(/shape is approximate/)).toBeVisible();
@@ -774,9 +774,9 @@ describe('a parcel’s own page (F-550)', () => {
   it.each([false, true])(
     'a part chosen while a source is open shuts the source and keeps the focus, map across: %s',
     async (across) => {
-      const user = await open('5');
+      const user = await open('5', undefined, 'Land');
       if (across) await user.click(screen.getByRole('button', { name: 'Make the map larger' }));
-      await user.click(screen.getByRole('button', { name: ZONES }));
+      await user.click(screen.getByRole('button', { name: NOTICE }));
       await toTab(user, 'Wells');
       await waitFor(() => {
         expect(screen.queryByRole('region', { name: 'Where this comes from' })).toBeNull();
@@ -854,7 +854,7 @@ describe('a parcel’s own page (F-550)', () => {
     await toTab(user, 'Land');
     expect(box('Details').getByText('Sale')).toBeVisible();
     // Escape shuts a source first, then the map goes back.
-    await user.click(screen.getByRole('button', { name: 'Notice: Details' }));
+    await user.click(screen.getByRole('button', { name: NOTICE }));
     await user.keyboard('{Escape}');
     await waitFor(() => {
       expect(screen.queryByRole('region', { name: 'Where this comes from' })).toBeNull();
@@ -870,7 +870,7 @@ describe('a parcel’s own page (F-550)', () => {
   });
 
   it('keeps a source in sight while it slides out, and lets it come back halfway', async () => {
-    const user = await open('5');
+    const user = await open('5', undefined, 'Land');
     let end: () => void = () => undefined;
     const finished = new Promise<void>((done) => {
       end = done;
@@ -878,7 +878,7 @@ describe('a parcel’s own page (F-550)', () => {
     const strip = document.querySelector('.parcel-columns');
     if (strip === null) throw new Error('No strip');
     strip.getAnimations = () => [{ finished } as unknown as Animation];
-    const mark = screen.getByRole('button', { name: ZONES });
+    const mark = screen.getByRole('button', { name: NOTICE });
     await user.click(mark);
     await user.click(screen.getByRole('button', { name: 'Map' }));
     expect(strip).not.toHaveClass('parcel-aside');
@@ -894,32 +894,25 @@ describe('a parcel’s own page (F-550)', () => {
     });
   });
 
-  it('opens how a figure was worked out from the figure itself, and closes it there', async () => {
+  it('has nothing on the Overview that slides a source in (F-558)', async () => {
     const user = await open('5');
-    const figure = await screen.findByRole('button', { name: WORKED });
-    expect(figure).toHaveTextContent('C$3,276,800');
-    await user.click(figure);
-    expect(figure).toHaveAttribute('aria-pressed', 'true');
-    expect(box('Where this comes from').getByText('C$400.00/ha')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Close the source' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('region', { name: 'Where this comes from' })).toBeNull();
-    });
-    expect(figure).toHaveFocus();
-  });
-
-  it('calls one sale’s price its price, never a middle', async () => {
-    const user = await open('2');
-    await user.click(await screen.findByRole('button', { name: WORKED }));
-    const source = box('Where this comes from');
-    expect(source.getByText('Its price').nextSibling).toHaveTextContent('C$900.00/ha');
-    expect(source.queryByText(/Half sold for more/)).toBeNull();
+    await screen.findByText('5 producing wells within 10 km');
+    for (const part of ['What could stop a bid', 'What you would get'])
+      for (const button of box(part).getAllByRole('button')) {
+        const name = button.getAttribute('aria-label') ?? '';
+        expect(name).toMatch(/^(More about .+, under|About this list)/);
+      }
+    expect(document.querySelectorAll('.parcel-facts button')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: /^More about the zones/ }));
+    expect(screen.getByRole('button', { name: 'Rights and geology' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Zones, from the top down' })).toBeVisible();
+    expect(document.querySelector('.parcel-aside, .parcel-source')).toBeNull();
   });
 
   it('shows the notice’s own words, with those used marked and the PDF one press away', async () => {
-    const user = await open('2');
+    const user = await open('2', undefined, 'Access');
     await user.click(
-      screen.getByRole('button', { name: 'Read this in the sale notice: the surface' }),
+      box('What the notice says about the surface').getByRole('button', { name: /^Notice/ }),
     );
     const source = box('Where this comes from');
     expect([...document.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['AB CD']);
@@ -927,7 +920,7 @@ describe('a parcel’s own page (F-550)', () => {
       'href',
       'https://content2.energy.alberta.ca/made-up/notice.pdf',
     );
-    await user.click(screen.getByRole('button', { name: ZONES }));
+    await user.click(screen.getByRole('button', { name: NOTICE }));
     expect([...document.querySelectorAll('mark')].map((m) => m.textContent)).toEqual([
       'MADE-UP TRACT ONE',
       'MADE-UP TRACT TWO',
@@ -1187,8 +1180,8 @@ describe('a parcel’s own page (F-550)', () => {
   });
 
   it('stays as it was while the map is in front', async () => {
-    const user = await open('5');
-    await user.click(screen.getByRole('button', { name: ZONES }));
+    const user = await open('5', undefined, 'Land');
+    await user.click(screen.getByRole('button', { name: NOTICE }));
     window.location.hash = '#map';
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.getByRole('region', { name: 'Where this comes from' })).toBeVisible();

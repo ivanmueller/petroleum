@@ -558,11 +558,6 @@ export function ParcelPage({
     </div>
   );
   const picking = { shown: shownId, onShow: show };
-  const sourcing = {
-    open: openId,
-    has: (id: SourceId) => Boolean(sources[id]),
-    onSource: openSource,
-  };
   const facts = tab === 'Overview' && (
     <OverviewFacts
       worth={worthFigure({
@@ -577,7 +572,6 @@ export function ParcelPage({
           : { answer: '– no shape to look around', detail: [] }
       }
       bids={bidsFigure(parcel, today)}
-      {...sourcing}
     />
   );
   return (
@@ -718,7 +712,6 @@ export function ParcelPage({
                 zones={zonesSaid(middle !== null, ground.layers.phase, rights)}
                 wells={wellsSaid(middle !== null, around.wells)}
                 sites={siteSaid(middle !== null, around.sites)}
-                {...sourcing}
                 onPart={openTab}
               >
                 <Changed brief {...{ parcel, near, today, onRetry }} {...picking} />
