@@ -214,6 +214,13 @@ describe('the rows behind a line that comes from a list', () => {
     );
     expect(wellsBox(state({ production: null }))).toBeNull();
     expect(wellsBox({ phase: 'failed' })).toBeNull();
+    // Two holes at one place are not one well.
+    const twins = ['00/01-00-000-00W0/0', '02/01-00-000-00W0/0'].flatMap((uwi) =>
+      one ? [{ ...one, uwi }] : [],
+    );
+    expect(wellsBox(state({ wells: twins }))?.list.map((r) => r[0])).toEqual(
+      twins.map((w) => w.uwi),
+    );
     // A well past the closest asked for is not one that failed.
     const many = Array.from({ length: 25 }, () => one);
     expect(
@@ -242,6 +249,17 @@ describe('the rows behind a line that comes from a list', () => {
       null,
       [['– not given', '– not given', 'Oil battery', '0.1 km']],
     ]);
+  });
+
+  it('counts the companies by their published names, and a holder not given as none', () => {
+    const [agreement] = madeUpHeld(at).agreements;
+    if (!agreement) throw new Error('none');
+    const all = ['SAMPLE ENERGY LTD.', 'SAMPLE ENERGY INC.', 'SAMPLE ENERGY LTD.', null, null];
+    const holdings = all.map((holder) => ({
+      ...{ agreement: { ...agreement, holder }, share: 1, reach: null },
+      company: holder === null ? '– not given' : 'Sample Energy',
+    }));
+    expect(heldBox(holdings, null, '').steps.map((s) => s.value)).toEqual(['5', '2', '2']);
   });
 
   it('has each agreement with its company, rights, last day and share', () => {

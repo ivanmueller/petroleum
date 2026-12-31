@@ -9,11 +9,11 @@ import type { SaleParcel } from '../api/landSales';
 import { albertaDay, count, fullDay, hectares } from '../home/model';
 import { companyName } from '../home/names';
 import { median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
-import { latestRate, shortUwi, SITE_KINDS, TYPE_NAMES } from './around';
+import { latestRate, SITE_KINDS, TYPE_NAMES } from './around';
 import { conditionRows, landText } from './conditions';
 import { millions, mostText, type Worked } from './figures';
 import { commonName, zoneNames, type Figure } from './glance';
-import type { Holding, Rights } from './ground';
+import { holdersOf, type Holding, type Rights } from './ground';
 import { wordsOf } from './holders';
 import { monthName } from './months';
 import {
@@ -189,6 +189,7 @@ export function heldBox(
   const said = `From the province’s list of agreements${
     loadedAt === null ? '' : `, loaded ${fullDay(albertaDay(loadedAt))}`
   }`;
+  const { names, notGiven } = holdersOf(holdings);
   return {
     ...{ title: 'Agreements over this land', under: said, how: said, about },
     rounded: null,
@@ -196,8 +197,9 @@ export function heldBox(
       { name: 'Agreements in force over it', value: String(holdings.length) },
       {
         name: 'Companies holding them',
-        value: String(new Set(holdings.map((h) => h.company)).size),
+        value: String(names.length),
       },
+      ...(notGiven > 0 ? [{ name: 'With no holder given', value: String(notGiven) }] : []),
     ],
     note: null,
     of: String(holdings.length),
@@ -261,7 +263,8 @@ export function wellsBox(state: WellsState): RowsBox | null {
     about: `A straight line from the parcel’s middle to where the well starts. A rate is the volume of a month divided by its days, the last month known. Production is read for the closest ${String(WELLS_ASKED)} wells. A well with no figure for the last month loaded is left out of the middle, never counted as zero.`,
     head: [words('Well'), words('Company'), words('Makes'), number('Away'), number('A day')],
     list: wells.map((w, i) => [
-      shortUwi(w.uwi),
+      // Whole: two holes at one place are told apart by its first and last parts.
+      w.uwi,
       w.company ?? '– not given',
       w.type === null ? '– not given' : TYPE_NAMES[w.type],
       `${w.km.toFixed(1)} km`,

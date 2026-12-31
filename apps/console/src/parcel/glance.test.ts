@@ -323,6 +323,23 @@ describe('the zones, and who holds them', () => {
     ]);
   });
 
+  it('never counts a holder not given as a company, nor two names shown alike as one', () => {
+    const duvernay = only(`${PNG} IN THE DUVERNAY FM(D9)`);
+    const named = (...holders: (string | null)[]) => ({
+      ...held,
+      agreements: held.agreements.slice(0, 2).map((a, i) => ({ ...a, holder: holders[i] ?? null })),
+    });
+    expect(said(duvernay, named(null, null))[1]).toBe(
+      'Other depths on this land are held. 2 agreements have no holder given',
+    );
+    expect(said(duvernay, named('SAMPLE ENERGY LTD.', null))[1]).toBe(
+      'Other depths on this land are held. Held by Sample Energy. 1 agreement has no holder given',
+    );
+    expect(said(duvernay, named('SAMPLE ENERGY LTD.', 'SAMPLE ENERGY INC.'))[1]).toBe(
+      '2 companies hold other depths on this land',
+    );
+  });
+
   it('without the ground’s model says only what lies over it, and never nobody unread', () => {
     const holdings = holdingsOf(deep, held, new Set());
     expect(text(heldSaid(true, 'ready', holdings, null))[0]).toBe('2 agreements over this land');
