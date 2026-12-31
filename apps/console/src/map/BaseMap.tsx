@@ -3,14 +3,7 @@ import type { Map as MapboxMap } from 'mapbox-gl';
 
 import type { LayerHost, PickMap, WellsMap } from '../wells/mapLayer';
 import type { Padding } from './padding';
-import {
-  LIGHT_PAINT,
-  MAP_STYLES,
-  OPENING_VIEW,
-  paintLight,
-  SOFT_PAINT,
-  type BaseMapKind,
-} from './baseMap';
+import { OPENING_VIEW, paintLight, paintTerrain, styleOf, type BaseMapKind } from './baseMap';
 
 /** What the workspace's controls and layers may do to the map. */
 export interface MapHandle {
@@ -93,20 +86,24 @@ export function BaseMap({
         const m = new mapboxgl.Map({
           container,
           accessToken: token,
-          style: MAP_STYLES[shown.current],
+          style: styleOf(shown.current, embedded),
           center: OPENING_VIEW.center,
           zoom: OPENING_VIEW.zoom,
           attributionControl: false,
           // Mapbox makes what it says over the map only when it starts with this on.
           cooperativeGestures: embedded && touch,
         });
-        m.addControl(new mapboxgl.AttributionControl({ compact: false }), 'bottom-left');
+        // In a page the credit is Mapbox's own "i", which opens it (the owner, F-562); its logo stays.
+        m.addControl(
+          new mapboxgl.AttributionControl({ compact: embedded }),
+          embedded ? 'bottom-right' : 'bottom-left',
+        );
         m.addControl(new mapboxgl.ScaleControl({ unit: 'metric' }), 'bottom-left');
         const onStyled = new Set<() => void>();
         m.on('style.load', () => {
           if (gone) return;
           styled.current = true;
-          if (shown.current === 'light') paintLight(m, embedded ? SOFT_PAINT : LIGHT_PAINT);
+          if (shown.current === 'light') (embedded ? paintTerrain : paintLight)(m);
           for (const listener of onStyled) listener();
         });
         // The controls work only once the map has loaded (F-456-4-R1-03). A failure before the
@@ -198,9 +195,9 @@ export function BaseMap({
       styled.current = false;
       // Mapbox reads `diff` at run time; its types no longer list it (as apps/web does).
       const reload = { diff: false } as Parameters<MapboxMap['setStyle']>[1];
-      map.current.setStyle(MAP_STYLES[kind], reload);
+      map.current.setStyle(styleOf(kind, embedded), reload);
     }
-  }, [kind]);
+  }, [kind, embedded]);
 
   useEffect(() => {
     shared.current = shares;
