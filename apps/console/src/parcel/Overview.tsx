@@ -13,18 +13,20 @@ import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
 import { Info } from '../home/Info';
 import { hectares, named, regionName, regionOf } from '../home/model';
+import { Fact, NoticeChain, RowsChain, Worked } from './Facts';
 import { isUnknown, type Figure, type Said } from './glance';
 import type { NoticeWords, RowsBox } from './overviewBoxes';
-import { NoticePop, Pop, StepsPop } from './Pop';
 
 /** The boxes of rows, by what they are the rows of. */
-export type RowsOf = 'pay' | 'price' | 'held' | 'wells' | 'sites';
+export type RowsOf =
+  | ('pay' | 'price' | 'held' | 'wells' | 'sites')
+  /** Under Rights and geology: the wells in every zone offered, or in one. */
+  | ('offered' | 'depth' | 'rock')
+  | `zone:${number}`;
 
 export type Part =
   'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Value' | 'Documents';
 
-const CHAIN =
-  'M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4L8 4M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l1-1';
 const MARKS = {
   bad: 'M4 4l8 8M12 4l-8 8',
   good: 'M3.5 8.5l3 3 6-7',
@@ -48,55 +50,29 @@ export function OverviewFacts({
   onBox: (box: 'pay' | 'price') => void;
   bids: Figure & { name: string };
 }) {
-  const fact = (name: string, { answer, detail }: Figure, about?: ReactNode, how?: ReactNode) => (
-    <div className={isUnknown(answer) ? 'fact-unknown' : undefined}>
-      <dt>
-        {name}
-        {about}
-      </dt>
-      <dd>{how ?? answer}</dd>
-      {detail.map((line) => (
-        <dd key={line} className="fact-under">
-          {line}
-        </dd>
-      ))}
-    </div>
-  );
-  const worked = (box: 'pay' | 'price', { answer }: Figure, rows: RowsBox | null) => {
-    if (rows === null) return undefined;
-    const open = () => {
-      onBox(box);
-    };
-    return (
-      <Pop
-        label="How it was worked out"
-        button={(at) => (
-          <button
-            ref={at}
-            type="button"
-            className="fact-worked"
-            aria-label={`${answer}, see how it was worked out`}
-            data-opens
-            onClick={open}
-          >
-            {answer}
-          </button>
-        )}
-      >
-        <StepsPop {...rows} onOpen={open} />
-      </Pop>
+  const worked = (box: 'pay' | 'price', { answer }: Figure, rows: RowsBox | null) =>
+    rows && (
+      <Worked
+        answer={answer}
+        rows={rows}
+        onOpen={() => {
+          onBox(box);
+        }}
+      />
     );
-  };
   return (
     <dl className="parcel-facts" aria-label="At a glance">
-      {fact(
-        'Most you could pay',
-        worth,
-        <Info label="About this figure">A calculator, not an appraisal.</Info>,
-        worked('pay', worth, pay),
-      )}
-      {fact('At the price land nearby sold for', price, undefined, worked('price', price, sold))}
-      {fact(bids.name, bids)}
+      <Fact
+        name="Most you could pay"
+        figure={worth}
+        beside={<Info label="About this figure">A calculator, not an appraisal.</Info>}
+      >
+        {worked('pay', worth, pay)}
+      </Fact>
+      <Fact name="At the price land nearby sold for" figure={price}>
+        {worked('price', price, sold)}
+      </Fact>
+      <Fact name={bids.name} figure={bids} />
     </dl>
   );
 }
@@ -158,48 +134,22 @@ export function Overview({
   /** What changed. */
   children: ReactNode;
 }) {
-  const chain = (label: string, open: () => void, inside: ReactNode) => (
-    <Pop
-      label="Where this comes from"
-      button={(at) => (
-        <button
-          ref={at}
-          type="button"
-          className="over-chain"
-          aria-label={label}
-          data-opens
-          onClick={open}
-        >
-          <Icon d={CHAIN} size={14} />
-        </button>
-      )}
-    >
-      {inside}
-    </Pop>
+  const fromNotice = (about: string, words: NoticeWords | null) => (
+    <NoticeChain
+      {...{ about, words, onNotice }}
+      title={notice.title}
+      contractNo={notice.contractNo}
+    />
   );
-  const fromNotice = (about: string, words: NoticeWords | null) => {
-    if (words === null) return null;
-    const open = () => {
-      onNotice(words.entry);
-    };
-    return chain(
-      `Read this in the sale notice: ${about}`,
-      open,
-      <NoticePop {...notice} words={words} onOpen={open} />,
-    );
-  };
-  const fromRows = (about: string, box: 'held' | 'wells' | 'sites') => {
-    const found = rows[box];
-    if (found === null) return null;
-    const open = () => {
-      onBox(box);
-    };
-    return chain(
-      `See where this comes from: ${about}`,
-      open,
-      <StepsPop {...found} onOpen={open} />,
-    );
-  };
+  const fromRows = (about: string, box: 'held' | 'wells' | 'sites') => (
+    <RowsChain
+      about={about}
+      rows={rows[box]}
+      onOpen={() => {
+        onBox(box);
+      }}
+    />
+  );
   const line = (
     about: string,
     { answer, detail, mark = 'flat' }: Said,

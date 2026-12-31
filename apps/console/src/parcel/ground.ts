@@ -53,6 +53,8 @@ export interface ZoneHere {
   /** Metres down from the model's ground to its top, and through it. */
   depth: Spread;
   thickness: Spread;
+  /** How many of the points read have it: the middle is of these. */
+  points: number;
 }
 export interface Column {
   /** How many of the model's points were read. */
@@ -102,7 +104,7 @@ export function columnOf(parcel: SaleParcel, layers: GroundLayers): Column | nul
         const thickness = spreadOf(at.map((a) => a.thickness));
         const name = formationZone(z.zone)?.short;
         return depth && thickness && name !== undefined
-          ? [{ zone: z.zone, name, depth, thickness }]
+          ? [{ zone: z.zone, name, depth, thickness, points: at.length }]
           : [];
       }),
   };
@@ -212,6 +214,10 @@ export interface Rights {
   holdings: Holding[] | null;
 }
 
+/** The zone a well produces from, of those under the parcel; null when it is not settled. */
+export const zoneOfWell = ({ zone }: NearWell, present: ReadonlySet<number>) =>
+  zone === null ? null : zoneOfPool(zone, present);
+
 export function rightsOver(
   parcel: SaleParcel,
   column: Column,
@@ -222,9 +228,7 @@ export function rightsOver(
   const words = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
   const { zones: offered, unread } = readRights(words, present);
   const holdings = held && holdingsOf(parcel, held, present);
-  const inZone = (around?.wells ?? []).map((w) =>
-    w.zone === null ? null : zoneOfPool(w.zone, present),
-  );
+  const inZone = (around?.wells ?? []).map((w) => zoneOfWell(w, present));
   // Only a play loaded whole, or a whole rectangle, lets a zone without wells be said to have none.
   const plays = [...(around?.answer.plays.keys() ?? [])]
     .filter((key) => around?.answer.dates.has(key))
@@ -305,10 +309,12 @@ export const SAMPLES_KM = 50;
 export const SAMPLES_LEAST = 3;
 
 export interface RockMeasure {
-  name: string;
+  name: 'Organic carbon' | 'Maturity';
   unit: string;
   here: Spread;
   samples: number;
+  /** Of them, those taken on the parcel, by ID: one sample can have both measures, or one. */
+  onLand: readonly number[];
   from: number;
   /** All of the play's: its ends, and the quarter and three-quarter marks. */
   all: { low: number; quarter: number; threeQuarters: number; high: number; samples: number };
@@ -339,7 +345,9 @@ export function rockOf(parcel: SaleParcel, { samples }: RockSamples): RockMeasur
   ).flatMap(({ name, unit, key }) => {
     const known = samples.flatMap((s) => {
       const value = s[key];
-      return value === null ? [] : [{ value, from: s.from, km: kilometres(middle, s.at) }];
+      return value === null
+        ? []
+        : [{ value, id: s.id, from: s.from, at: s.at, km: kilometres(middle, s.at) }];
     });
     const near = known.filter((s) => s.km <= SAMPLES_KM);
     const here = spreadOf(near.map((s) => s.value));
@@ -351,6 +359,7 @@ export function rockOf(parcel: SaleParcel, { samples }: RockSamples): RockMeasur
         unit,
         here,
         samples: near.length,
+        onLand: near.filter((s) => within(s.at, parcel.shape)).map((s) => s.id),
         from: new Set(near.map((s) => s.from)).size,
         all: {
           low: at(all, 0),

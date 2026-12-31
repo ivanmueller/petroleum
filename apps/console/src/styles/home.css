@@ -3074,6 +3074,16 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+/* Six columns: a well's number is whole. */
+.box-table thead th:first-child:nth-last-child(6) {
+  width: 188px;
+}
+.box-table thead th:nth-child(4):nth-last-child(3) {
+  width: 64px;
+}
+.box-table thead th:nth-child(6) {
+  width: 72px;
+}
 .box-notice {
   flex: 1;
   display: grid;
@@ -3185,96 +3195,155 @@
   }
 }
 
-/* Rights and geology (F-552-2, F-557-2): rows of 36 (Stripe), a green edge on the zones offered. */
-.parcel-zones table,
-.parcel-held table,
-.parcel-rock table {
+/* Rights and geology (F-558-6; docs/design/console/parcel-frame-rights-1798699731-b763.dc.html). */
+.zone-table {
+  margin-top: 12px;
+}
+.zone-table table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-top: 1px solid var(--line);
+}
+.zone-table :is(th, td) {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-quiet);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.zone-table thead th {
+  width: 12%;
+  height: 32px;
+  font-size: 12px;
+}
+.zone-table thead th:first-child {
+  width: 27%;
+}
+.zone-table thead th:nth-child(2) {
+  width: 13%;
+}
+.zone-table thead th:nth-child(5) {
+  width: 25%;
+}
+.zone-table thead th:last-child {
+  width: 11%;
+}
+.zone-table .number {
+  text-align: right;
+}
+.zone-table tbody th button {
+  min-height: 43px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+}
+.zone-table tbody th button:hover {
+  text-decoration: underline;
+}
+.zone-table [data-offered='none'] th button {
+  color: var(--text-quiet);
+  font-weight: 400;
+}
+.zone-table tbody tr:hover > * {
+  background: var(--hover);
+}
+.zone-table tbody .picked > * {
+  background: var(--tint);
+}
+.zone-yes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--positive);
+}
+.zone-part {
+  color: var(--preliminary-text);
+}
+.zone-table tbody th button,
+:is(.zone-yes, .zone-part),
+.folds summary {
+  font-weight: 500;
+}
+.zone-under {
+  display: none;
+}
+.parcel-held table {
   table-layout: fixed;
 }
 /* Rows of 32, whose words take a second line rather than being cut (F-557-2). */
-.parcel :is(.parcel-held, .parcel-rock) tbody :is(td, th) {
+.parcel .parcel-held tbody :is(td, th) {
   height: 32px;
   vertical-align: middle;
   white-space: normal;
 }
-.parcel-zones tbody tr > * {
-  height: 27px;
-  box-sizing: content-box;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
+.folds {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
 }
-.parcel-zones :is(tbody th, thead [data-column='zone']) {
-  padding-left: 16px;
+.folds > details {
+  border-bottom: 1px solid var(--line);
 }
-.parcel-zones tbody th {
-  position: relative;
+.folds > [open] {
+  padding-bottom: 14px;
 }
-/* The edge runs over the line between two rows; it stops halfway down a zone offered in part. */
-.parcel-zones :is([data-offered='all'], [data-offered='part']) th::before {
+.folds summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+}
+.folds summary::-webkit-details-marker {
+  display: none;
+}
+.folds summary::before {
   content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--positive);
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 -2px 0 4px;
+  border: solid var(--text-quiet);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
 }
-.parcel-zones [data-offered='part'] th::before {
-  bottom: 50%;
+.folds [open] > summary::before {
+  transform: rotate(45deg);
 }
-.parcel .parcel-zones tr[data-offered='none'] th button {
+.folds summary > span {
+  margin-left: auto;
   color: var(--text-quiet);
   font-weight: 400;
 }
-.parcel .parcel-zones :is([data-offered='all'], [data-offered='part']) :is(th button, .zone-held),
-.parcel-rock :is(tbody th, .home-strong) {
-  color: var(--text-strong);
+.folds > details > div {
+  margin-left: 24px;
 }
-.parcel-zones [data-column='zone'] {
-  width: 148px;
+.home .folds dl > div {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  padding: 4px 0;
 }
-.parcel-zones [data-column='offered'],
-.parcel-zones [data-column='thick'] {
-  width: 72px;
+.folds dt {
+  color: var(--text-quiet);
 }
-.parcel-zones [data-column='depth'] {
-  width: 64px;
+.folds p {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
-.parcel-zones [data-column='wells'] {
-  width: 52px;
-}
-.parcel-rock [data-column='here'] {
-  width: 104px;
-}
-.parcel-rock [data-column='against'] {
-  width: 32%;
-}
-.parcel-rock [data-column='stands'] {
-  width: 152px;
-}
-/* Never cut off: a part of the land said to be held must not read as all of it. */
-.parcel-zones .zone-held {
-  white-space: normal;
-}
-.parcel-zones .zone-held .parcel-known {
-  color: inherit;
-}
-/* Offered or not (the owner, 2026-12-30): a check on green, a cross on red; the shape says it too.
-   The cross is pale (F-556): what is offered stands out. */
-.offered-mark {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  color: var(--panel);
-}
-.offered-yes {
-  background: var(--positive);
-}
-.offered-no {
-  background: var(--stop-tint);
-  color: var(--stop-text);
+.folds .fold-note {
+  margin-top: 8px;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
 }
 .parcel-sources {
   display: flex;
@@ -3309,57 +3378,6 @@
 }
 .parcel-held [data-column='ends'] {
   width: 112px;
-}
-/* The notice's own words, plain: they prove what stands above (F-557-2). */
-.home .notice-words {
-  display: grid;
-  gap: 8px;
-  padding: 12px 8px 0;
-  border-top: 1px solid var(--line);
-}
-.notice-words > div {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 8px;
-}
-.notice-words dt {
-  color: var(--text-quiet);
-}
-.notice-words dd {
-  display: grid;
-  gap: 8px;
-}
-/* Where one figure stands among many: a line from the least to the most, its middle half, and a dot. */
-.range {
-  position: relative;
-  display: block;
-  height: 16px;
-}
-.range::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 7px;
-  height: 2px;
-  background: var(--line);
-}
-.range > i {
-  position: absolute;
-  top: 5px;
-  height: 6px;
-  border-radius: 4px;
-  background: var(--mark-quiet);
-}
-.range > b {
-  position: absolute;
-  top: 3px;
-  width: 10px;
-  height: 10px;
-  transform: translateX(-50%);
-  border-radius: 999px;
-  background: var(--text);
-  box-shadow: 0 0 0 2px var(--panel);
 }
 
 /* A source (F-552): its mark, an icon and an underlined name (Macro, a link in a document); and what
@@ -3626,13 +3644,6 @@
   .parcel-table.parcel-wells thead [data-column='away'] {
     width: 64px;
   }
-  /* Rights and geology fits: nothing of it is off the side (F-557-2). */
-  .parcel-zones table {
-    min-width: 540px;
-  }
-  .parcel-rock table {
-    min-width: 0;
-  }
 }
 
 /* A phone: the menu opens under the first row, and every control is large enough for a thumb. */
@@ -3812,21 +3823,53 @@
     table-layout: auto;
   }
   .parcel-table,
-  .parcel-zones,
-  .parcel-held,
-  .parcel-rock {
+  .parcel-held {
     overflow-x: auto;
   }
   .parcel-table table,
   .parcel-held table {
     min-width: 600px;
   }
-  .parcel-zones table {
-    min-width: 540px;
-  }
-  /* The words say where a figure stands: a phone has no room for the picture of it. */
-  .parcel-rock [data-column='against'] {
+  /* Rights and geology: what has no room for a column stands under the zone's name. */
+  .zone-table .zone-wide,
+  .folds summary > span {
     display: none;
+  }
+  .zone-table table {
+    table-layout: auto;
+  }
+  .zone-table :is(th, td) {
+    padding-inline: 4px;
+  }
+  .zone-table tbody th {
+    position: relative;
+    padding-block: 8px;
+  }
+  /* The whole of its cell takes the press. */
+  .zone-table tbody th button {
+    min-height: 0;
+  }
+  .zone-table tbody th button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .zone-table .fact-worked {
+    padding: 12px 0 12px 16px;
+  }
+  .over-head > .link {
+    flex: none;
+    max-width: 120px;
+    text-align: right;
+  }
+  .zone-under {
+    display: block;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .zone-table thead th,
+  .zone-table thead th:nth-child(n) {
+    width: auto;
   }
   .data-table thead th[data-column] {
     width: auto;

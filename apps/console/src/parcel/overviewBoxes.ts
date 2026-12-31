@@ -12,8 +12,16 @@ import { median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
 import { latestRate, SITE_KINDS, TYPE_NAMES } from './around';
 import { conditionRows, landText } from './conditions';
 import { millions, mostText, type Worked } from './figures';
-import { commonName, zoneNames, type Figure } from './glance';
-import { companiesOf, type Holding, type Rights } from './ground';
+import { commonName, NAMED, zoneNames, type Figure } from './glance';
+import {
+  companiesOf,
+  SAMPLES_KM,
+  zoneOfWell,
+  type Holding,
+  type Rights,
+  type RockMeasure,
+  type ZoneRow,
+} from './ground';
 import { wordsOf } from './holders';
 import { monthName } from './months';
 import {
@@ -23,8 +31,12 @@ import {
   missingOf,
   pricesOf,
   rateText,
+  rockRange,
+  rockText,
   shareText,
   SITES_ABOUT,
+  spreadText,
+  type ReadyWells,
   type SoldNear,
 } from './sources';
 import { WELLS_ASKED, type SitesState, type WellsState } from './useAround';
@@ -55,6 +67,7 @@ export interface RowsBox {
 const words = (name: string) => ({ name, number: false });
 const number = (name: string) => ({ name, number: true });
 
+const AWAY = 'Away is a straight line from the parcel’s middle to where the well starts.';
 const ROUNDED = 'Rounded here, worked out from exact figures';
 
 export function payBox(
@@ -217,22 +230,155 @@ export function heldBox(
   };
 }
 
-/** Every producing well nearby, the closest first; null while they or their production are asked for. */
-export function wellsBox(state: WellsState): RowsBox | null {
-  if (state.phase !== 'ready' || state.production === null || state.answer.dates.size === 0)
-    return null;
-  const { wells, production, answer } = state;
-  const middle = middleRate(state);
-  const missing = missingOf(state);
-  const of = (type: 'oil' | 'gas' | null) => wells.filter((w) => w.type === type).length;
-  const said = from('the regulator’s list of wells', [...answer.dates.values()]);
-  const rates = wells.map(({ uwi, type }, i) => {
+/** What each well makes, in their order; only the closest are asked for. */
+const ratesOf = ({ wells, production }: ReadyWells) =>
+  wells.map(({ uwi, type }, i) => {
+    if (i >= WELLS_ASKED) return '– not read, further away';
+    if (production === null) return '– not loaded yet';
     const months = production.get(uwi);
-    if (!months) return i < WELLS_ASKED ? '– could not be loaded' : '– not read, further away';
+    if (!months) return '– could not be loaded';
     const latest = type === null ? null : latestRate(months, type);
     if (type === null || !latest) return '– not known';
     return `${rateText(latest.rate, type)}, ${monthName(latest.month)}`;
   });
+
+/** Its short name where it stands beside a count: the Survey's zone is the Viking with the Bow Island. */
+const shortName = (r: ZoneRow) => (r.zone === VIKING ? 'Viking' : commonName(r));
+const VIKING = 39;
+/** "Duvernay 25, Viking 13": the most first; the rest are only counted. */
+export function byZone(rows: readonly ZoneRow[]): string {
+  const some = rows
+    .filter((r) => (r.wells ?? 0) > 0)
+    .sort((a, b) => (b.wells ?? 0) - (a.wells ?? 0));
+  const [named, rest] = [some.slice(0, NAMED), some.slice(NAMED)];
+  return [
+    ...named.map((r) => `${shortName(r)} ${String(r.wells)}`),
+    ...(rest.length === 0 ? [] : [`${count(rest.length, 'other zone')} ${String(wellsIn(rest))}`]),
+  ].join(', ');
+}
+/** The wells found in some zones: every one of them only when each zone is `counted`. */
+export const wellsIn = (rows: readonly ZoneRow[]) => rows.reduce((n, r) => n + (r.wells ?? 0), 0);
+
+/** The producing wells in some of the zones under the parcel; null when none is found in them. */
+export function zoneWellsBox(
+  state: WellsState,
+  rights: Rights,
+  zones: readonly ZoneRow[],
+  /** All that are offered, not one zone's own. */
+  together: boolean,
+): RowsBox | null {
+  const total = wellsIn(zones);
+  const [only] = zones;
+  if (state.phase !== 'ready' || total === 0 || !only) return null;
+  const present = new Set(rights.rows.map((r) => r.zone));
+  const inside = new Map(zones.map((r) => [r.zone, shortName(r)]));
+  const rates = ratesOf(state);
+  const placed = state.wells.map((well, i) => ({
+    ...{ well, rate: rates[i] ?? '– not known' },
+    zone: zoneOfWell(well, present),
+  }));
+  /** With no pool given, a well's zone is the play it was loaded for. */
+  const noPool = new Set(state.answer.wells.filter((w) => w.poolName === null).map((w) => w.uwi));
+  const unsettled = placed.filter((p) => p.zone === null).length;
+  const list = placed.flatMap(({ well, rate, zone }) => {
+    const name = zone === null ? undefined : inside.get(zone);
+    return name === undefined
+      ? []
+      : [
+          [
+            well.uwi,
+            well.company ?? '– not given',
+            noPool.has(well.uwi) ? `${name}, by its play` : name,
+            well.type === null ? '– not given' : TYPE_NAMES[well.type],
+            rate,
+            `${well.km.toFixed(1)} km`,
+          ],
+        ];
+  });
+  const said = from('the regulator’s list of wells', [...state.answer.dates.values()]);
+  return {
+    title: together ? 'Wells in the zones offered' : `${count(total, 'well')} in this zone`,
+    under: said,
+    how: `${said}. Volumes from the monthly production records`,
+    rounded: null,
+    steps: [
+      { name: `Producing wells within ${String(NEAR_KM)} km`, value: String(state.wells.length) },
+      ...(unsettled === 0
+        ? []
+        : [{ name: 'Their zone not settled, left out', value: String(unsettled) }]),
+      { name: together ? byZone(zones) : `In the ${commonName(only)}`, value: String(total) },
+    ],
+    note: zones.every((r) => r.counted)
+      ? null
+      : 'There may be more: not every well nearby is loaded with a zone we can settle',
+    of: String(list.length),
+    about: `Producing in the regulator’s list, whatever month it last made something. ${AWAY} Its zone is our reading of the pool it is listed in or, where none is given, the play it was loaded for. Production is read for the closest ${String(WELLS_ASKED)} wells.`,
+    head: [
+      ...[words('Well'), words('Company'), words('Zone'), words('Makes')],
+      ...[number('Latest rate'), number('Away')],
+    ],
+    list,
+  };
+}
+
+const MODEL = 'Alberta Geological Survey’s model';
+export function depthBox({ column }: Rights, date: string | null): RowsBox {
+  const { points, onParcel, zones } = column;
+  const said = `From the ${MODEL}, ${date === null ? 'undated' : fullDay(date)}`;
+  return {
+    ...{ title: 'Depth and thickness', under: said, how: said, rounded: null, note: null },
+    steps: [
+      { name: 'Points of the model on the parcel', value: onParcel ? String(points) : '0' },
+      ...(onParcel ? [] : [{ name: 'Read beside it, the nearest', value: '1' }]),
+      { name: 'Zones found there', value: String(zones.length) },
+    ],
+    of: String(zones.length),
+    about:
+      'A model drawn between wells and read about every kilometre, not a measurement on this land. Depth is the model’s ground less the zone’s top; thickness its top less its base. The rows give the least and the most of the points that have the zone, and how many do.',
+    head: [words('Zone'), number('Depth to top'), number('Thickness'), number('Points')],
+    list: zones.map((z) => [
+      ...[z.name, spreadText(z.depth), spreadText(z.thickness)],
+      String(z.points),
+    ]),
+  };
+}
+
+/** Where the samples lie, said once for every measure. */
+export function samplesText(measures: readonly RockMeasure[]): string {
+  const on = new Set(measures.flatMap((m) => m.onLand)).size;
+  return `within ${String(SAMPLES_KM)} km, ${on === 0 ? 'none' : String(on)} on this land`;
+}
+
+export function rockBox(measures: readonly RockMeasure[], date: string | null): RowsBox | null {
+  if (measures.length === 0) return null;
+  const said = `From the list of rock samples, ${date === null ? 'undated' : fullDay(date)}`;
+  return {
+    ...{ title: 'Rock samples nearby', under: said, how: said, rounded: null, note: null },
+    steps: measures.map((m) => ({
+      name: `${m.name}, the middle of ${count(m.samples, 'sample')} from ${count(m.from, 'place')}`,
+      value: rockText(m.here.middle, m.unit),
+    })),
+    of: count(measures.length, 'measure'),
+    about: `Measured on cores and cuttings in a laboratory, ${samplesText(measures)}. A sample whose maturity reading is not reliable is left out of it.`,
+    head: [words('Measure'), number('Nearby'), number('Middle half of all')],
+    list: measures.map((m) => [
+      m.name,
+      `${rockRange(m.here.low, m.here.high)}${m.unit}`,
+      `${rockRange(m.all.quarter, m.all.threeQuarters)}${m.unit}`,
+    ]),
+  };
+}
+
+/** Every producing well nearby, the closest first; null while they or their production are asked for. */
+export function wellsBox(state: WellsState): RowsBox | null {
+  if (state.phase !== 'ready' || state.production === null || state.answer.dates.size === 0)
+    return null;
+  const { wells, answer } = state;
+  const middle = middleRate(state);
+  const missing = missingOf(state);
+  const of = (type: 'oil' | 'gas' | null) => wells.filter((w) => w.type === type).length;
+  const said = from('the regulator’s list of wells', [...answer.dates.values()]);
+  const rates = ratesOf(state);
   return {
     ...{ title: 'Producing wells nearby', under: said },
     how: `${said}. Volumes from the monthly production records`,
@@ -260,7 +406,7 @@ export function wellsBox(state: WellsState): RowsBox | null {
     ],
     note: missing === null ? null : missing.charAt(0).toUpperCase() + missing.slice(1),
     of: String(wells.length),
-    about: `A straight line from the parcel’s middle to where the well starts. A rate is the volume of a month divided by its days, the last month known. Production is read for the closest ${String(WELLS_ASKED)} wells. A well with no figure for the last month loaded is left out of the middle, never counted as zero.`,
+    about: `${AWAY} A rate is the volume of a month divided by its days, the last month known. Production is read for the closest ${String(WELLS_ASKED)} wells. A well with no figure for the last month loaded is left out of the middle, never counted as zero.`,
     head: [words('Well'), words('Company'), words('Makes'), number('Away'), number('A day')],
     list: wells.map((w, i) => [
       // Whole: two holes at one place are told apart by its first and last parts.

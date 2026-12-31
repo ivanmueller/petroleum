@@ -11,6 +11,10 @@ import {
   sitesBox,
   surfaceWords,
   wellsBox,
+  depthBox,
+  rockBox,
+  zoneWellsBox,
+  type RowsBox as BoxOfRows,
 } from './overviewBoxes';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -39,6 +43,7 @@ import { AlreadyThere, Conditions, OnTheGround, Reach, Reserves, Sites } from '.
 import {
   bidsFigure,
   heldSaid,
+  offeredRows,
   priceFigure,
   siteSaid,
   surfaceSaid,
@@ -58,20 +63,18 @@ import { newestPrice, ownOf, startsOf, workOut, type Typed } from './figures';
 import { FiguresForm } from './FiguresForm';
 import { valueSources } from './valueSources';
 import { RateChart, RateChartWaiting } from './RateChart';
-import { RightsGeology } from './RightsGeology';
+import { heldFact, wellsFact, zonesFact } from './rightsFacts';
+import { RightsFacts, RightsGeology } from './RightsGeology';
 import type { Shown } from './shown';
 import {
   aroundSource,
-  depthSource,
   heldSource,
   groundSource,
   linesSource,
   noticeSource,
-  offeredSource,
   priceSource,
   rateSource,
   rightsOf,
-  rockSource,
   siteSource,
   tookSource,
   waySource,
@@ -438,10 +441,7 @@ export function ParcelPage({
     rate: rateSource(around.wells),
     price: priceSource(soldHere),
     site: siteSource(around.sites),
-    offered: rights && offeredSource(parcel, rights),
-    depth: rights && depthSource(rights, layers?.date ?? null),
     held: holdings && heldSource(holdings, land?.loadedAt ?? null),
-    rock: rockSource(measures, samples?.date ?? null),
     way: waySource(way, daily, around.wells),
     around: landNear && aroundSource(landNear, land?.loadedAt ?? null, today),
     took: tookSource(soldHere, took),
@@ -596,13 +596,40 @@ export function ParcelPage({
   const shutBox = () => {
     setOver(null);
   };
-  const overRows = over !== null && over.kind !== 'notice' ? rows[over.kind] : null;
+  const offered = rights && offeredRows(rights);
+  /** The rows behind a figure or a line; null while they are not known. */
+  const rowsOf = (box: RowsOf): BoxOfRows | null => {
+    if (box === 'rock') return rockBox(measures, samples?.date ?? null);
+    if (box === 'depth') return rights && depthBox(rights, layers?.date ?? null);
+    if (box === 'offered')
+      return rights && offered && zoneWellsBox(around.wells, rights, offered, true);
+    if (box.startsWith('zone:')) {
+      const row = rights?.rows.filter((r) => `zone:${String(r.zone)}` === box) ?? [];
+      return rights && zoneWellsBox(around.wells, rights, row, false);
+    }
+    return rows[box as keyof typeof rows];
+  };
+  const overRows = over !== null && over.kind !== 'notice' ? rowsOf(over.kind) : null;
   const surfaceSays = surfaceWords(parcel, meanings?.conditions ?? null);
   const paper = useMemo(
     () => noticePage(parcel, notice, meanings?.conditions ?? null, rights),
     [parcel, notice, meanings, rights],
   );
-  const facts = tab === 'Overview' && (
+  const behind = {
+    notice: {
+      title: paper.title,
+      contractNo: parcel.contractNo,
+      surface: surfaceSays,
+      rights: rightsWords(parcel, rights),
+    },
+    onNotice: (entry: string) => {
+      setOver({ kind: 'notice', entry });
+    },
+    onBox: (kind: RowsOf) => {
+      setOver({ kind });
+    },
+  };
+  const overview = tab === 'Overview' && (
     <OverviewFacts
       worth={worthFigure({
         worked,
@@ -619,10 +646,27 @@ export function ParcelPage({
       bids={bidsFigure(parcel, today)}
     />
   );
+  const facts =
+    tab === 'Rights and geology' ? (
+      <RightsFacts
+        zones={zonesFact(middle !== null, ground.layers.phase, rights)}
+        held={heldFact(
+          middle !== null,
+          { layers: ground.layers.phase, held: ground.held.phase },
+          holdings,
+          rights,
+        )}
+        wells={wellsFact(middle !== null, ground.layers.phase, around.wells, rights)}
+        rowsOf={rowsOf}
+        {...behind}
+      />
+    ) : (
+      overview
+    );
   return (
     <article
       ref={page}
-      className={`parcel${wide ? ' parcel-wide' : ''}${tab === 'Overview' ? ' parcel-overview' : ''}`}
+      className={`parcel${wide ? ' parcel-wide' : ''}${facts ? ' parcel-overview' : ''}`}
       aria-label={`Parcel ${parcel.contractNo}`}
     >
       {wide ? (
@@ -692,7 +736,7 @@ export function ParcelPage({
                   {middle && <UnderKey tab={view} wells={around.wells} onRetry={around.retry} />}
                   <ShortDetails parcel={parcel} />
                 </>
-              ) : (
+              ) : tab === 'Rights and geology' ? null : (
                 <>
                   <Details parcel={parcel} open={openId} onSource={openSource} />
                   <Changed {...{ parcel, near, today, onRetry }} {...picking} />
@@ -757,20 +801,9 @@ export function ParcelPage({
                 zones={zonesSaid(middle !== null, ground.layers.phase, rights)}
                 wells={wellsSaid(middle !== null, around.wells)}
                 sites={siteSaid(middle !== null, around.sites)}
-                notice={{
-                  title: paper.title,
-                  contractNo: parcel.contractNo,
-                  surface: surfaceSays,
-                  rights: rightsWords(parcel, rights),
-                }}
                 rows={rows}
-                onBox={(kind) => {
-                  setOver({ kind });
-                }}
                 onPart={openTab}
-                onNotice={(entry) => {
-                  setOver({ kind: 'notice', entry });
-                }}
+                {...behind}
               >
                 <Changed brief {...{ parcel, near, today, onRetry }} {...picking} />
               </Overview>
@@ -787,9 +820,9 @@ export function ParcelPage({
                   measures={measures}
                   zone={view.zone}
                   onZone={view.setZone}
-                  open={openId}
-                  onSource={openSource}
+                  rowsOf={rowsOf}
                   onRetry={ground.retry}
+                  {...behind}
                 />
               </>
             )}
