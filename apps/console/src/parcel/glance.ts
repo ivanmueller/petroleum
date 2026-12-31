@@ -268,7 +268,11 @@ export function heldSaid(
       );
     const there = companiesOf(inOffered);
     if (there.names.length === 0)
-      return say('The zones offered are held', `${over}. ${heldBy([], there.notGiven)}`, 'bad');
+      return say(
+        `${count(there.notGiven, 'agreement')} ${there.notGiven === 1 ? 'reaches' : 'reach'} into the zones offered`,
+        'No holder given',
+        'bad',
+      );
     return say(
       `${who(there.names)} ${there.names.length === 1 ? 'is' : 'are'} listed in the zones offered`,
       there.notGiven === 0 ? over : `${over}. ${heldBy([], there.notGiven)}`,

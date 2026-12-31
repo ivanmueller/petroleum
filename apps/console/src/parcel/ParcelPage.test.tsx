@@ -1376,6 +1376,10 @@ describe('the Overview’s pop-ups and boxes (F-558-3)', () => {
   });
 
   it('never writes words of its own into the notice where no condition is listed', async () => {
+    const seen: (string | null)[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      seen.push(this.textContent);
+    });
     const user = await open('5');
     await user.click(
       screen.getByRole('button', { name: 'Read this in the sale notice: the surface' }),
@@ -1387,6 +1391,8 @@ describe('the Overview’s pop-ups and boxes (F-558-3)', () => {
     expect(dialog.getByRole('region', { name: 'The notice’s words' })).not.toHaveTextContent(
       /None listed|condition/,
     );
+    // Brought into view beside the words, however long the list.
+    expect(seen).toEqual(['Surface conditionsNone listed with this parcel']);
   });
 
   it('opens the notice from the header on every part, and goes when the map is in front', async () => {

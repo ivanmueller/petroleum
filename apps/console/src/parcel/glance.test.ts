@@ -356,8 +356,13 @@ describe('the zones, and who holds them', () => {
       `${over}. 1 agreement has no holder given`,
     ]);
     expect(inIt(null, null)).toEqual([
-      'The zones offered are held',
-      `${over}. 2 agreements have no holder given`,
+      '2 agreements reach into the zones offered',
+      'No holder given',
+    ]);
+    // Part of one zone of several is never "the zones offered are held".
+    expect(said(deep, named('SAMPLE ENERGY LTD.', null))).toEqual([
+      '1 agreement reaches into the zones offered',
+      'No holder given',
     ]);
   });
 

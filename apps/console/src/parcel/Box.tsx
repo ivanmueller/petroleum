@@ -183,8 +183,11 @@ export function NoticeBox({
     read[0]
   )?.id;
   const paper = useRef<HTMLDivElement>(null);
+  const readings = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    paper.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+    // In both: what the notice does not say stands only beside its words.
+    for (const list of [paper.current, readings.current])
+      list?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [at]);
   return (
     <Box
@@ -251,7 +254,7 @@ export function NoticeBox({
         </div>
         <section className="box-read" aria-label="What we read here">
           <h3>What we read here</h3>
-          <ul>
+          <ul ref={readings}>
             {read.map(({ id, took }) => (
               <li key={id}>
                 <button

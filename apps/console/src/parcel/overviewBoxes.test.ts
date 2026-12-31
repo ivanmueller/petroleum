@@ -18,7 +18,7 @@ import {
   surfaceWords,
   wellsBox,
 } from './overviewBoxes';
-import type { SoldNear } from './sources';
+import { heldSource, type SoldNear } from './sources';
 
 const PNG = 'PETROLEUM AND NATURAL GAS';
 const parcel = (extra = {}) => madeUpParcel(5, JAN_13, null, '256.0000', extra);
@@ -260,6 +260,9 @@ describe('the rows behind a line that comes from a list', () => {
       company: holder === null ? '– not given' : 'Sample Energy',
     }));
     expect(heldBox(holdings, null, '').steps.map((s) => s.value)).toEqual(['5', '2', '2']);
+    // The Land part's own source counts them the same way.
+    const land = heldSource(holdings, null);
+    expect(land.kind === 'worked' && land.steps.map((s) => s.value)).toEqual(['5', '2', '2']);
   });
 
   it('has each agreement with its company, rights, last day and share', () => {
