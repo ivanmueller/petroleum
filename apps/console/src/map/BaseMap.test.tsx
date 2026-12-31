@@ -99,7 +99,7 @@ async function drawn(onReady: (handle: MapHandle | null) => void) {
 describe('the base map', () => {
   async function styled(props: { embedded?: boolean; kind?: 'light' | 'satellite' }) {
     const { kind = 'light', ...more } = props;
-    const view = render(<BaseMap token="pk.made-up" kind={kind} onReady={vi.fn()} {...more} />);
+    render(<BaseMap token="pk.made-up" kind={kind} onReady={vi.fn()} {...more} />);
     await vi.waitFor(() => {
       expect(FakeMap.last).not.toBeNull();
     });
@@ -107,7 +107,7 @@ describe('the base map', () => {
     if (!map) throw new Error('no map');
     map.getLayer.mockReturnValue({});
     map.fire('style.load');
-    return { map, view };
+    return { map };
   }
 
   it('the main map: the Light map in the board’s colours, its credit open', async () => {
@@ -169,24 +169,35 @@ describe('the base map', () => {
   });
 
   it('a map in a page goes to Satellite unpainted, and back to its own style, painted', async () => {
-    const { map, view } = await styled({ embedded: true });
-    const painted = map.setPaintProperty.mock.calls.length;
     const props = { token: 'pk.made-up', embedded: true, onReady: vi.fn() };
-    view.rerender(<BaseMap {...props} kind="satellite" />);
-    const on = FakeMap.last;
-    if (!on) throw new Error('no map');
-    on.getLayer.mockReturnValue({});
-    on.setPaintProperty.mockClear();
-    on.fire('style.load');
-    expect(on.setPaintProperty).not.toHaveBeenCalled();
-    view.rerender(<BaseMap {...props} kind="light" />);
+    const view = render(<BaseMap {...props} kind="light" />);
     await vi.waitFor(() => {
-      expect(FakeMap.last?.removed).toBe(false);
+      expect(FakeMap.last).not.toBeNull();
     });
-    const back = FakeMap.last;
-    back?.getLayer.mockReturnValue({});
-    back?.fire('style.load');
-    expect(back?.setPaintProperty.mock.calls.length).toBe(painted);
+    const map = FakeMap.last;
+    if (!map) throw new Error('no map');
+    map.getLayer.mockReturnValue({});
+    map.fire('style.load');
+    const painted = map.setPaintProperty.mock.calls.length;
+    expect(painted).toBeGreaterThan(0);
+    map.setPaintProperty.mockClear();
+
+    view.rerender(<BaseMap {...props} kind="satellite" />);
+    expect(map.setStyle).toHaveBeenLastCalledWith('mapbox://styles/mapbox/satellite-streets-v12', {
+      diff: false,
+    });
+    map.fire('style.load');
+    expect(map.setPaintProperty).not.toHaveBeenCalled();
+
+    view.rerender(<BaseMap {...props} kind="light" />);
+    expect(map.setStyle).toHaveBeenLastCalledWith('mapbox://styles/mapbox/streets-v12', {
+      diff: false,
+    });
+    map.fire('style.load');
+    expect(map.setPaintProperty).toHaveBeenCalledTimes(painted);
+    // The same map throughout.
+    expect(FakeMap.last).toBe(map);
+    expect(map.removed).toBe(false);
   });
 
   it.each([
