@@ -7,7 +7,7 @@ import { PARCEL_SHAPES } from '../home/parcelLayer';
 import type { MapHandle } from '../map/BaseMap';
 import { FakeHost } from '../pipelines/testHost';
 import { AROUND_COLOURS, PARCEL_COLOURS, SATELLITE_DIM } from '../styles/tokens';
-import { madeUpNearSites, madeUpWell, madeUpWells } from '../test/around';
+import { madeUpGround, madeUpNearSites, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
 import { wellsNear } from './around';
 import { SHOWN_DOTS, SHOWN_LINE } from './mapLayer';
@@ -19,6 +19,12 @@ import {
   VIEW_HEADS,
   VIEW_LAND,
   VIEW_PARCEL,
+  VIEW_PICTURE,
+  VIEW_RESERVE_NAMES,
+  VIEW_ROADS,
+  VIEW_SEEN,
+  VIEW_SITES,
+  VIEW_TRAILS,
   VIEW_WELLS,
   type View,
 } from './viewLayer';
@@ -183,4 +189,46 @@ it('stripes repeat without a seam', () => {
   const on = (x: number, y: number) => data[((y % 16) * width + (x % 16)) * 4 + 3];
   for (let y = 0; y < 16; y += 1) expect(on(16, y)).toBe(on(15, y + 1));
   expect(data.filter((_, i) => i % 4 === 3 && data[i] === 128)).toHaveLength(128);
+});
+
+it('lays the dated picture under the ground’s roads, sites and reserves, and takes it off again', () => {
+  const parcel = madeUpParcel(5, JAN_13, null, null);
+  const ground = madeUpGround();
+  const sites = ground.sites.map((s, i) => ({ ...s, id: `cleared:${String(i)}` }));
+  const view: View = {
+    satellite: true,
+    ground: { ...ground, sites, reserves: ground.reserves.map((r) => ({ ...r, id: 'r' })) },
+    picture: {
+      url: 'blob:made-up',
+      corners: [
+        [-116, 55],
+        [-114, 55],
+        [-114, 54],
+        [-116, 54],
+      ],
+    },
+  };
+  const map = (now: View) => (
+    <ParcelMap
+      token="pk.made-up"
+      parcel={parcel}
+      shown={null}
+      wide={false}
+      view={now}
+      onPress={vi.fn()}
+      onClear={vi.fn()}
+    />
+  );
+  host.restyle();
+  const { rerender } = render(map(view));
+  expect(host.order.indexOf(VIEW_PICTURE)).toBeLessThan(host.order.indexOf(VIEW_DIM));
+  expect(host.order.indexOf(VIEW_DIM)).toBeLessThan(host.order.indexOf(VIEW_ROADS));
+  expect(
+    [VIEW_ROADS, VIEW_TRAILS, VIEW_SEEN, VIEW_SITES].map((s) => host.features(s).length),
+  ).toEqual([1, 0, 1, 2]);
+  expect(host.features(VIEW_RESERVE_NAMES)[0]).toMatchObject({
+    properties: { text: 'Made-up Reserve 1' },
+  });
+  rerender(map({ ...view, picture: null }));
+  expect(host.layers.get(VIEW_PICTURE)).toMatchObject({ layout: { visibility: 'none' } });
 });

@@ -122,6 +122,11 @@ export const RAW = {
   satelliteGas: '#FF8A3D',
   satelliteOil: '#B98A6B',
   satelliteWater: '#58B7FF',
+  // What only the picture shows, a reserve's edge, and the picture behind a mark in the key and the
+  // tables (F-557-6; the board docs/design/console/parcel-access-1798678164-b6e7.dc.html).
+  satelliteSeen: '#FF6FAE',
+  satelliteReserve: '#FFD84D',
+  satelliteGround: '#3F5138',
 } as const;
 
 /**
@@ -412,6 +417,11 @@ export const VIEW_COLOURS = {
   private: RAW.grey400,
   /** Land with no surface access (F-555), over the Satellite picture. */
   closed: ROLES.danger,
+  /** On Alberta's map, or with a well listed; and what only the picture shows (F-557-6). */
+  road: RAW.grey0,
+  seen: RAW.satelliteSeen,
+  /** A First Nations reserve. */
+  reserve: RAW.satelliteReserve,
 } as const;
 /** The Satellite picture is dimmed this much, so that what is drawn over it reads. */
 export const SATELLITE_DIM = 0.18;
@@ -603,6 +613,10 @@ export function cssProperties(): Record<string, string> {
     '--around-pipeline': AROUND_COLOURS.pipeline,
     '--holder-hatch': `repeating-linear-gradient(135deg, ${VIEW_COLOURS.private} 0 1px, ${ROLES.panel} 1px 4px)`,
     '--closed-stripes': `repeating-linear-gradient(135deg, ${VIEW_COLOURS.closed} 0 2px, ${ROLES.panel} 2px 4px)`,
+    '--road-mark': VIEW_COLOURS.road,
+    '--seen-mark': VIEW_COLOURS.seen,
+    '--reserve-mark': VIEW_COLOURS.reserve,
+    '--picture-ground': RAW.satelliteGround,
     '--holder-stripes': `repeating-linear-gradient(135deg, ${HOLDER_COLOURS[2]} 0 3px, ${HOLDER_COLOURS[1]} 3px 6px)`,
     '--mark-quiet': RAW.grey400,
     '--bar': RAW.grey500,

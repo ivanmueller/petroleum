@@ -19,6 +19,7 @@ import {
   type LandMap,
   type RockSamples,
 } from './ground';
+import { parseOnGround, parsePictures, type OnGround, type PictureSquare } from './onGround';
 import { nearPipes, parseSquare, type NearPipes } from './pipelines';
 
 type Point = [number, number];
@@ -84,6 +85,9 @@ export interface AskAround {
   /** What the parcel's map reads (F-554): the land held with what is not the province's, and the pipelines. */
   landMap(box: Box, signal: AbortSignal): Promise<LandMap | null>;
   pipes(box: Box, signal: AbortSignal): Promise<NearPipes | 'none' | null>;
+  /** The roads, cleared sites and reserves on the ground, and the picture they were read from (F-557-6). */
+  onGround(box: Box, signal: AbortSignal): Promise<OnGround | 'none' | null>;
+  pictures(box: Box, signal: AbortSignal): Promise<PictureSquare[] | null>;
   /** What one parcel's restrictions mean, as its sale's notice words them (F-555). */
   conditions(
     parcel: { saleDate: string; contractNo: string },
@@ -223,6 +227,9 @@ const boxQuery = ({ west, south, east, north }: Box) =>
     Object.entries({ west, south, east, north }).map(([k, v]) => [k, v.toFixed(5)]),
   ).toString();
 
+const bboxOf = ({ west, south, east, north }: Box) =>
+  [west, south, east, north].map((v) => v.toFixed(5)).join(',');
+
 /** Close enough for the level with every line. */
 const PIPES_ZOOM = 12;
 
@@ -265,6 +272,8 @@ export function aroundFromWorker(
       const read = answers.filter((a) => a !== null);
       return read.length < answers.length ? null : nearPipes(read, box);
     },
+    onGround: (box, signal) => ask(`ground?bbox=${bboxOf(box)}`, parseOnGround, signal),
+    pictures: (box, signal) => ask(`ground/pictures?bbox=${bboxOf(box)}`, parsePictures, signal),
     conditions: ({ saleDate, contractNo }, signal) =>
       ask(
         `land-sales/conditions?${new URLSearchParams({ sale: saleDate, contract: contractNo }).toString()}`,

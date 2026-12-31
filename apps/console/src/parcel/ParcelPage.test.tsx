@@ -7,12 +7,14 @@ import type { ParcelConditions } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
 import type { Asked } from './useGround';
+import type { OnGround } from '../api/onGround';
 import type { NearPipes } from '../api/pipelines';
 import { HOLDER_COLOURS } from '../styles/tokens';
 import { Home } from '../home/Home';
 import { ME } from '../test/fakeAuth';
 import {
   answeringAround,
+  madeUpGround,
   madeUpLayers,
   madeUpLists,
   madeUpMonths,
@@ -367,8 +369,8 @@ describe('a parcel’s own page (F-550)', () => {
       expect(rows('Plants and batteries nearby').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual(
         [
           'Mock Battery 1Sample EnergyOil batteryKM',
-          'Mock Gas Plant– not givenGas plantKM',
-          'Mock Battery 2– not givenGas batteryKM',
+          'Mock Gas PlantCompany not givenGas plantKM',
+          'Mock Battery 2Company not givenGas batteryKM',
         ],
       );
     });
@@ -396,24 +398,77 @@ describe('a parcel’s own page (F-550)', () => {
   it('lists the nearest pipeline in use of each kind, from the edge, and draws them once one is picked (F-552-5)', async () => {
     const user = await open('5', undefined, 'Access');
     await waitFor(() => {
-      expect(rows('What is already there').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual([
-        'Gas lineSour natural gas, 219 mmNorthfield DemoOn it',
-        'Oil lineNone in use here–',
-        'Oil-well lineNone in use here–',
-        'Water lineSalt water, size not given– not givenOn it',
+      expect(rows('Nearest pipelines').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual([
+        'Gas lineSour natural gas, 219 mm, Northfield DemoOn it',
+        'Oil lineNone',
+        'Oil-well lineNone',
+        'Water lineSalt water, size not given, company not givenOn it',
       ]);
     });
-    expect(box('What is already there').getByText(/^Pipelines of Dec 18, 2026/)).toBeVisible();
-    await user.click(box('What is already there').getByRole('button', { name: 'Gas line' }));
+    expect(box('Nearest pipelines').getByText(/^Pipelines of Dec 18, 2026/)).toBeVisible();
+    await user.click(box('Nearest pipelines').getByRole('button', { name: 'Gas line' }));
     expect(box('Parcel location').getByRole('status')).toHaveTextContent(
       'Gas line sour natural gas, 219 mm, on the parcel',
     );
     expect(box('Map key').getByRole('checkbox', { name: 'Pipelines' })).toBeChecked();
-    await user.click(box('What is already there').getByRole('button', { name: /^Worked out/ }));
+    await user.click(box('Nearest pipelines').getByRole('button', { name: /^How they are found/ }));
     const source = within(screen.getByRole('region', { name: 'Where this comes from' }));
     expect(source.getByText('X0001-1')).toBeVisible();
     expect(source.getByText(/regulator’s file of Dec 18, 2026/)).toBeVisible();
   });
+
+  it('leads with what is closed, the nearest road and gas line, then the ground and the reserves (F-557-6)', async () => {
+    const user = await open('5', undefined, 'Access');
+    await waitFor(() => {
+      expect(rows('Roads and cleared sites').map((r) => r.replace(/\d+\.\d km$/, 'KM'))).toEqual([
+        'Road on Alberta’s mapAll-weather road, or a trail where it is dashedNoneKM',
+        expect.stringMatching(
+          /^Road, picture onlyNot on Alberta’s map, so it may be newer\d\.\d kmOn it$/,
+        ),
+        'Cleared site, no well listedA new site, a camp or storage: the picture cannot say1 site, 1.8 haOn it',
+        'Cleared site with wells1 site within 5 km, with 3 wellsNoneKM',
+      ]);
+    });
+    expect(box('Roads and cleared sites').getByText('seen on Aug 16, 2026')).toBeVisible();
+    const figure = (name: string) => screen.getByText(name, { selector: 'dt' }).parentElement;
+    expect(figure('Nearest road')).toHaveTextContent('Nearest roadOn it picture only');
+    expect(figure('Nearest gas line')).toHaveTextContent('Nearest gas lineOn it');
+    expect(rows('First Nations reserves').map((r) => r.replace(/\d+\.\d km$/, 'KM'))).toEqual([
+      'Made-up Reserve 1Made-up First NationKM',
+    ]);
+    await user.click(box('First Nations reserves').getByRole('button', { name: /Reserve 1/ }));
+    expect(box('Parcel location').getByRole('status')).toHaveTextContent('First Nations reserve,');
+    await user.click(
+      box('Roads and cleared sites').getByRole('button', { name: /^How they are found/ }),
+    );
+    expect(box('Where this comes from').getByText(/not a survey/)).toBeVisible();
+  });
+
+  it.each([
+    ['none', /have not been loaded yet/, '– not known'],
+    [null, /could not be loaded/, '–'],
+    [madeUpGround({ squares: [], roads: [], sites: [] }), /others may be here/, '– not known'],
+    [
+      madeUpGround({
+        squares: madeUpGround().squares.map((s) => ({ ...s, read: 0 })),
+        roads: [],
+        sites: [],
+      }),
+      /mostly farmland, or lay under cloud/,
+      'None seen',
+    ],
+  ] satisfies [OnGround | 'none' | null, RegExp, string][])(
+    'never says the ground is empty where it was not read (%#)',
+    async (answer, words, road) => {
+      await open('5', answeringAround({ onGround: () => Promise.resolve(answer) }), 'Access');
+      const ground = box('Roads and cleared sites');
+      expect(await ground.findByText(words)).toBeVisible();
+      const seen = ground.queryAllByRole('row').slice(2);
+      for (const row of seen) expect(row).not.toHaveTextContent('None');
+      expect(box('Map key').queryByText(/^Cleared site/)).toBeNull();
+      expect(screen.getByText('Nearest road').parentElement).toHaveTextContent(road);
+    },
+  );
 
   it.each([
     [null, 'This could not be loaded.'],
@@ -427,9 +482,9 @@ describe('a parcel’s own page (F-550)', () => {
     'never says no pipeline is there where that is not known (%#)',
     async (answer, words) => {
       await open('5', answeringAround({ pipes: () => Promise.resolve(answer) }), 'Access');
-      const there = box('What is already there');
+      const there = box('Nearest pipelines');
       expect(await there.findByText(words, { exact: false })).toBeVisible();
-      expect(there.queryByText('None in use here')).toBeNull();
+      expect(there.queryByText('None')).toBeNull();
     },
   );
 
@@ -468,8 +523,8 @@ describe('a parcel’s own page (F-550)', () => {
         .slice(1)
         .map((r) => r.textContent),
     ).toEqual([
-      'Made-up park1 of 2 sectionsNo surface access',
-      'Made-up habitat areaAll of itAccess with limits',
+      'Made-up park No surface access1 of 2 sections',
+      'Made-up habitat area Access with limitsAll of it',
     ]);
     // Not loaded yet, or not read: the codes stand, and it says which.
     rerender(page({ phase: 'ready', answer: { conditions: null, closed: null } }));
@@ -543,6 +598,8 @@ describe('a parcel’s own page (F-550)', () => {
       held: () => Promise.resolve(null),
       landMap: () => Promise.resolve(null),
       pipes: () => Promise.resolve(null),
+      onGround: () => Promise.resolve(null),
+      pictures: () => Promise.resolve(null),
       samples: () => Promise.resolve(null),
       conditions: () => Promise.resolve(null),
       lists: () => Promise.resolve(null),
@@ -779,7 +836,7 @@ describe('a parcel’s own page (F-550)', () => {
     expect(records).toContain('Well listRegulatorNov 4, 2026Wells nearby, wellheads');
     expect(records).toContain('Monthly productionRegulatorOct 2026Rates, first-year oil');
     expect(records).toContain('Crown agreementsProvinceLoaded Dec 10, 2026Who holds the land');
-    expect(records).toContain('PipelinesRegulatorDec 18, 2026What is already there');
+    expect(records).toContain('PipelinesRegulatorDec 18, 2026Nearest pipelines');
     expect(records.filter((r) => r.includes('Preliminary'))).toHaveLength(2);
     const mark = box('Documents behind this page').getByRole('button', { name: /Dec\s30, 2026$/ });
     await user.click(mark);
@@ -810,7 +867,7 @@ describe('a parcel’s own page (F-550)', () => {
     });
     expect(pipes).toHaveBeenCalledTimes(1);
     expect(plainRows('Records behind this page')).toContain(
-      'PipelinesRegulator– none loadedWhat is already there',
+      'PipelinesRegulator– none loadedNearest pipelines',
     );
   });
 

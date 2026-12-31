@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 
 import { boundsOf } from '../home/model';
@@ -36,6 +36,15 @@ it('names every wellhead Access draws, whatever state its well is in', async () 
   });
   await waitFor(() => {
     expect(result.current.heads).toBe(2);
+  });
+  // The ground was read, so its pads show where the wells are: they are drawn once ticked.
+  await waitFor(() => {
+    expect(result.current.ground).not.toBeNull();
+  });
+  expect(result.current.view?.wells).toEqual([]);
+  expect(result.current.find('cleared:0')?.what).toBe('1.8 ha, on the parcel');
+  act(() => {
+    result.current.setHeaded(true);
   });
   const drawn = result.current.view?.wells ?? [];
   const said = drawn.map((w) => result.current.find(w.id)?.what);

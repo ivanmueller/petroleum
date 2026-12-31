@@ -1276,7 +1276,8 @@
 .parcel :is(.parcel-wells, .parcel-way) tbody th button,
 .parcel-wells .parcel-rate > .home-strong,
 .parcel .parcel-two tbody th button:not(.source-mark),
-.parcel .parcel-two tbody td.home-strong {
+.parcel .parcel-two tbody td.home-strong,
+.condition-name {
   color: var(--text-strong);
 }
 /* What is read first (F-556; Stripe, a customer's record): the parcel, a part's name, the one figure a
@@ -1306,7 +1307,8 @@
 .parcel .data-table tbody :is(th, th button),
 .parcel :is(.tag, .glance-answer, .parcel-chart-tag),
 .parcel .parcel-wells .parcel-rate > .home-strong,
-.parcel .parcel-two tbody td.home-strong {
+.parcel .parcel-two tbody td.home-strong,
+.condition-name {
   font-weight: 500;
 }
 .parcel .data-table tbody :is(b, .home-strong) {
@@ -1692,6 +1694,9 @@
   border: 1px solid var(--danger);
   background: var(--closed-stripes);
 }
+.map-key li.map-key-ticks {
+  justify-content: space-between;
+}
 .map-key .map-key-offered {
   border: 1px dashed var(--text);
 }
@@ -2016,6 +2021,65 @@
   height: 12px;
   border-radius: 2px;
 }
+/* What is on the ground, as the map draws it over the picture (F-557-6): a road, a cleared site, a
+   reserve; pink where only the picture shows it. */
+.ground-mark {
+  --mark: var(--road-mark);
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--picture-ground);
+}
+.ground-mark::before {
+  content: '';
+  box-sizing: border-box;
+  width: 16px;
+  height: 2px;
+  background: var(--mark);
+}
+.ground-seen {
+  --mark: var(--seen-mark);
+}
+.ground-seen::before {
+  height: 3px;
+}
+.ground-reserve {
+  --mark: var(--reserve-mark);
+}
+.ground-mark:is(.ground-site, .ground-reserve)::before {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--mark);
+  background: none;
+}
+.map-key li > i.ground-mark {
+  width: 16px;
+  height: 16px;
+}
+.parcel-two :is(.ground-mark, .condition-closed) {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+}
+.condition-closed {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--danger);
+  background: var(--closed-stripes);
+}
+/* A pipeline, in what it carries. */
+.row-line {
+  position: absolute;
+  left: 8px;
+  top: 14px;
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+}
 .holder-offered {
   border: 1px dashed var(--text);
 }
@@ -2035,9 +2099,6 @@
 .parcel-two thead [data-column='ends'],
 .parcel-two thead [data-column='until'] {
   width: 172px;
-}
-.parcel-around thead [data-column='away'] {
-  width: 78px;
 }
 .parcel-sold thead [data-column='day'] {
   width: 108px;
@@ -2113,12 +2174,33 @@
 }
 /* A name or its rights take a second line and are never cut off (F-556); a date and a figure stay whole. */
 .parcel
-  :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites, .parcel-way)
+  :is(
+    .parcel-around,
+    .parcel-same,
+    .parcel-sold,
+    .parcel-sites,
+    .parcel-way,
+    .parcel-ground,
+    .parcel-reserves,
+    .parcel-lines
+  )
   tbody
   :is(th, td, th button) {
   white-space: normal;
 }
-.parcel :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites) tbody th button {
+.parcel
+  :is(
+    .parcel-around,
+    .parcel-same,
+    .parcel-sold,
+    .parcel-sites,
+    .parcel-ground,
+    .parcel-reserves,
+    .parcel-lines
+  )
+  tbody
+  th
+  button {
   height: auto;
   min-height: 24px;
   text-align: left;
@@ -2135,42 +2217,39 @@
   margin: 0;
   padding-top: 8px;
 }
-.parcel-table thead [data-column='line'] {
-  width: 104px;
-}
-.parcel-lines thead [data-column='holder'] {
-  width: 34%;
-}
-.parcel-sites thead [data-column='holder'] {
-  width: 30%;
-}
-.parcel-sites thead [data-column='gathers'] {
+.parcel .parcel-sites thead [data-column='gathers'] {
   width: 124px;
 }
-.parcel-conditions tbody tr {
-  height: auto;
-}
-.parcel-conditions td {
-  padding-top: 4px;
-  padding-bottom: 4px;
+.parcel .parcel-conditions tbody tr > * {
+  height: 26px;
   vertical-align: top;
+  line-height: 24px;
+}
+.parcel .parcel-conditions tbody th {
   white-space: normal;
 }
-.parcel-conditions thead [data-column='covers'] {
-  width: 24%;
-}
-.parcel-conditions thead [data-column='means'] {
-  width: 144px;
-}
-.parcel-conditions .home-strong {
-  color: var(--text);
-}
-.condition-more {
-  display: block;
-  color: var(--text-quiet);
-  font-size: 12px;
-  line-height: 18px;
+.parcel-conditions .row-under {
+  padding-bottom: 4px;
   overflow-wrap: anywhere;
+}
+.parcel-two thead [data-column='covers'] {
+  width: 156px;
+}
+.parcel :is(.parcel-ground, .parcel-reserves) thead [data-column='away'] {
+  width: 88px;
+}
+/* A tag that falls to a line of its own starts where the name does. */
+.parcel .parcel-conditions tbody th > .tag {
+  margin-left: 0;
+}
+.parcel-conditions .condition-name {
+  margin-right: 8px;
+}
+.parcel-two thead [data-column='on'] {
+  width: 116px;
+}
+.parcel-two thead [data-column='away'] {
+  width: 78px;
 }
 /* Documents (F-552-9; Stripe, invoices): a document's mark before its name; long words take a second line. */
 .parcel-papers :is(td, tbody th) {
@@ -2700,7 +2779,7 @@
     .parcel-table thead [data-column='company'] {
       width: 122px;
     }
-    .parcel-table:not(.parcel-around) thead [data-column='away'] {
+    .parcel-table:not(.parcel-around, .parcel-ground, .parcel-reserves) thead [data-column='away'] {
       width: 60px;
     }
     .parcel-way thead [data-column='licence'] {
@@ -2981,7 +3060,6 @@
     width: auto;
   }
   /* What a condition means, and Land (F-557-4), are never off the side. */
-  .parcel-conditions table,
   .parcel-two table {
     min-width: 0;
   }
@@ -2991,9 +3069,6 @@
   .parcel .parcel-around thead [data-column='ends'] {
     width: 98px;
   }
-  .parcel .parcel-around thead [data-column='away'] {
-    width: 70px;
-  }
   .parcel-sold [data-column='away'] {
     display: none;
   }
@@ -3001,11 +3076,20 @@
     display: block;
     line-height: 16px;
   }
-  .home .parcel-conditions table {
-    table-layout: fixed;
+  .parcel .parcel-two thead [data-column='covers'] {
+    width: 84px;
   }
-  .parcel-conditions thead [data-column='means'] {
-    width: 32%;
+  .parcel .parcel-conditions tbody tr > td {
+    white-space: normal;
+  }
+  .parcel .parcel-ground thead [data-column='on'] {
+    width: 96px;
+  }
+  .parcel .parcel-two thead [data-column='away'] {
+    width: 70px;
+  }
+  .parcel .parcel-sites thead [data-column='gathers'] {
+    width: 104px;
   }
 
   .home-top > .ib,

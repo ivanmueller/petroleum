@@ -5,6 +5,8 @@
 
 import type { Condition } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
+import type { OnGround } from '../api/onGround';
+import { GROUND_KM } from '@grain/domain';
 import { albertaDay, count, fullDay, hectares, named, shortDay } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
 import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
@@ -16,6 +18,7 @@ import { SAMPLES_KM, type Holding, type RockMeasure, type Rights, type Spread } 
 import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
 import { MAP_KM } from './landView';
 import { lineAway, type LinesNear } from './lines';
+import { seenText, type GroundNear } from './onGround';
 import type { SitesState, WellsState } from './useAround';
 import type { DailyLists } from '../api/lists';
 import { STAGES, type WayWell } from './way';
@@ -35,6 +38,7 @@ export type SourceId =
   | 'around'
   | 'took'
   | 'lines'
+  | 'ground'
   /** What the value is worked out from (valueSources.ts). */
   | 'value'
   | 'first'
@@ -310,6 +314,50 @@ export function linesSource(lines: LinesNear): Source {
         ? 'The regulator’s file came undated.'
         : `From the regulator’s file of ${fullDay(lines.fileDate)}.`
     }`,
+  };
+}
+
+export function groundSource(near: GroundNear, { loadedAt, wellsDate }: OnGround): Source {
+  const { sites, seen, here, around, whole } = near;
+  const every = [...sites.unlisted, ...sites.listed].sort((a, b) => a.km - b.km);
+  const share = (of: number) => `${String(Math.round(of * 100))}%`;
+  return {
+    kind: 'worked',
+    title: 'Roads and cleared sites',
+    steps: [
+      {
+        name: 'The picture',
+        how: 'The latest clear day of the summer, from a satellite that sees 10 m of ground a dot',
+        value: seen === null ? 'None clear' : seenText(seen),
+      },
+      { name: 'Read on this land', how: 'Of the squares the parcel lies in', value: share(here) },
+      {
+        name: 'Read around it',
+        how: `Within ${String(GROUND_KM)} km of the parcel`,
+        value: `${share(around)}${whole ? '' : ', not all loaded'}`,
+      },
+      {
+        name: 'Cleared sites with wells',
+        how: `Wells of the regulator’s list${wellsDate === null ? '' : ` of ${fullDay(wellsDate)}`}`,
+        value: String(sites.listed.length),
+      },
+      {
+        name: 'Cleared sites with none',
+        how: 'No well of that list within about 120 m of the site’s middle, or more on a large one',
+        value: String(sites.unlisted.length),
+      },
+    ],
+    rows:
+      every.length === 0
+        ? null
+        : {
+            of: every.length,
+            head: ['Cleared site', 'Wells', 'Away'],
+            list: every
+              .slice(0, ROWS)
+              .map((s) => [`${s.hectares.toFixed(1)} ha`, String(s.wells), lineAway(s.km)]),
+          },
+    how: `Our reading of the picture, not a survey. A cleared site is bare ground with neat edges in forest, reached by a road; a road is a thin bare line that leads to such a site. One is called “picture only” when no road of Alberta’s map lies along it. Farmland is not read, since a ploughed field is bare ground too, nor is land under cloud or its shadow. Alberta’s roads were loaded ${fullDay(albertaDay(loadedAt))}.`,
   };
 }
 

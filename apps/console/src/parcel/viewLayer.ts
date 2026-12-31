@@ -5,6 +5,7 @@
 
 import type { Carried } from '../api/pipelines';
 import type { NotCrown } from '../api/ground';
+import type { GroundRoad, GroundSite, Reserve } from '../api/onGround';
 import type { Outline } from '../home/model';
 import { boundsOf } from '../home/model';
 import type { Point } from '../home/nearby';
@@ -16,6 +17,7 @@ import type { WellsMap } from '../wells/mapLayer';
 import type { MarkImage } from '../wells/marks';
 import type { LandView } from './landView';
 import type { RockView } from './rockView';
+import type { GroundPicture } from './usePicture';
 import { metres } from './sources';
 
 export interface ViewWell {
@@ -36,7 +38,16 @@ export interface View {
   closed?: Outline['shape'] | null;
   rock?: RockView | null;
   wells?: readonly ViewWell[];
+  ground?: GroundDrawn | null;
+  /** The dated picture, over the map's own. */
+  picture?: GroundPicture | null;
   pipes?: readonly { id: number; carries: Carried; parts: readonly Point[][] }[];
+}
+/** What is on the ground, over the Satellite picture (F-557-6). */
+export interface GroundDrawn {
+  roads: readonly GroundRoad[];
+  sites: readonly (GroundSite & { id: string })[];
+  reserves: readonly (Reserve & { id: string })[];
 }
 export interface PickedThing {
   land: Outline | null;
@@ -55,6 +66,14 @@ export const VIEW_CLOSED = id('closed');
 export const VIEW_CLOSED_EDGE = id('closed-edge');
 export const VIEW_OFFERED = id('offered');
 export const VIEW_OFFERED_EDGE = id('offered-edge');
+export const VIEW_PICTURE = id('picture');
+export const VIEW_RESERVES = id('reserves');
+export const VIEW_RESERVE_NAMES = id('reserve-names');
+export const VIEW_ROADS = id('roads');
+export const VIEW_TRAILS = id('trails');
+export const VIEW_SEEN = id('roads-seen');
+export const VIEW_SITES = id('sites');
+const SITE_EDGE = id('site-edges');
 export const VIEW_PIPES = id('pipes');
 export const VIEW_WELLS = id('wells');
 export const VIEW_HEADS = id('well-heads');
@@ -66,7 +85,14 @@ export const VIEW_NAME = id('parcel-name');
 const cased = (layer: string) => `${layer}-casing`;
 
 /** What a press on the map finds, the topmost first. */
-export const VIEW_PRESSED = [VIEW_HEADS, VIEW_WELLS, VIEW_OFFERED, VIEW_LAND] as const;
+export const VIEW_PRESSED = [
+  VIEW_HEADS,
+  VIEW_WELLS,
+  VIEW_SITES,
+  VIEW_OFFERED,
+  VIEW_LAND,
+  VIEW_RESERVES,
+] as const;
 
 const FILL = 0.42;
 const HATCH_IMAGE = id('hatch');
@@ -90,6 +116,49 @@ const feature = (type: string, coordinates: unknown, properties: object = {}) =>
   geometry: { type, coordinates },
   properties,
 });
+
+const KM_A_DEGREE = 111.2;
+/** A square around a cleared site, a little wider than the ground it covers: only its size is known. */
+export function siteSquare({ at: [lon, lat], hectares }: GroundSite): Point[] {
+  const up = Math.max(0.05, Math.sqrt(hectares / 100) * 0.7) / KM_A_DEGREE;
+  const across = up / Math.cos((lat * Math.PI) / 180);
+  return [
+    [lon - across, lat + up],
+    [lon + across, lat + up],
+    [lon + across, lat - up],
+    [lon - across, lat - up],
+    [lon - across, lat + up],
+  ];
+}
+
+function groundFeatures(ground: GroundDrawn | null | undefined) {
+  const roads = (test: (road: GroundRoad) => boolean) =>
+    (ground?.roads ?? []).filter(test).map((r) => feature('MultiLineString', r.parts));
+  return {
+    [VIEW_RESERVES]: (ground?.reserves ?? []).map((r) =>
+      feature('MultiPolygon', drawableShape(r.shape), { id: r.id }),
+    ),
+    [VIEW_RESERVE_NAMES]: (ground?.reserves ?? []).flatMap((r) => {
+      const box = boundsOf([{ id: r.id, shape: r.shape, centre: null }]);
+      return box
+        ? [
+            feature('Point', [(box.west + box.east) / 2, (box.south + box.north) / 2], {
+              text: r.name,
+            }),
+          ]
+        : [];
+    }),
+    [VIEW_ROADS]: roads((r) => r.source === 'map' && r.kind !== 'trail'),
+    [VIEW_TRAILS]: roads((r) => r.source === 'map' && r.kind === 'trail'),
+    [VIEW_SEEN]: roads((r) => r.source === 'picture'),
+    [VIEW_SITES]: (ground?.sites ?? []).map((s) =>
+      feature('Polygon', [siteSquare(s)], {
+        id: s.id,
+        colour: s.wells > 0 ? VIEW_COLOURS.road : VIEW_COLOURS.seen,
+      }),
+    ),
+  };
+}
 
 function features(
   view: View,
@@ -119,6 +188,7 @@ function features(
     [VIEW_OFFERED]: (view.offered ?? []).map((p) =>
       feature('MultiPolygon', drawableShape(p.shape), { id: `offered:${p.id}` }),
     ),
+    ...groundFeatures(view.ground),
     [VIEW_PIPES]: (view.pipes ?? []).map((l) =>
       feature('MultiLineString', l.parts, { colour: SATELLITE_PIPES[l.carries] }),
     ),
@@ -220,6 +290,37 @@ function addLayers(map: WellsMap) {
     { 'line-color': VIEW_COLOURS.parcel, 'line-width': 2, 'line-dasharray': [2.5, 2] },
     { 'line-join': 'round' },
   );
+  add({
+    id: VIEW_RESERVES,
+    type: 'fill',
+    source: VIEW_RESERVES,
+    paint: { 'fill-color': VIEW_COLOURS.reserve, 'fill-opacity': 0.16 },
+  });
+  const dark = { 'line-color': VIEW_COLOURS.casingSatellite, 'line-opacity': 0.5 };
+  line(cased(VIEW_RESERVES), VIEW_RESERVES, { ...dark, 'line-width': 4 });
+  line(id('reserve-edges'), VIEW_RESERVES, {
+    'line-color': VIEW_COLOURS.reserve,
+    'line-width': 2,
+  });
+  line(cased(VIEW_ROADS), VIEW_ROADS, { ...dark, 'line-width': 4 });
+  line(VIEW_ROADS, VIEW_ROADS, { 'line-color': VIEW_COLOURS.road, 'line-width': 1.75 });
+  line(
+    VIEW_TRAILS,
+    VIEW_TRAILS,
+    { 'line-color': VIEW_COLOURS.road, 'line-width': 1.25, 'line-dasharray': [3.5, 2.5] },
+    { 'line-join': 'round' },
+  );
+  line(cased(VIEW_SEEN), VIEW_SEEN, { ...dark, 'line-width': 5 });
+  line(VIEW_SEEN, VIEW_SEEN, { 'line-color': VIEW_COLOURS.seen, 'line-width': 2.5 });
+  // Unseen, so that a press inside the edge finds the site.
+  add({
+    id: VIEW_SITES,
+    type: 'fill',
+    source: VIEW_SITES,
+    paint: { 'fill-color': VIEW_COLOURS.road, 'fill-opacity': 0 },
+  });
+  line(cased(SITE_EDGE), VIEW_SITES, { ...dark, 'line-width': 4 });
+  line(SITE_EDGE, VIEW_SITES, { 'line-color': COLOUR, 'line-width': 2 });
   line(cased(VIEW_PIPES), VIEW_PIPES, {
     'line-color': VIEW_COLOURS.casingSatellite,
     'line-opacity': 0.55,
@@ -264,6 +365,16 @@ function addLayers(map: WellsMap) {
     layout: { ...TEXT, 'symbol-placement': 'line', 'symbol-spacing': 200, 'text-padding': 8 },
     paint: halo(VIEW_COLOURS.figure),
   });
+  add({
+    id: VIEW_RESERVE_NAMES,
+    type: 'symbol',
+    source: VIEW_RESERVE_NAMES,
+    layout: { ...TEXT, 'text-max-width': 8, 'text-padding': 4 },
+    paint: {
+      ...halo(VIEW_COLOURS.reserve),
+      'text-halo-color': VIEW_COLOURS.casingSatellite,
+    },
+  });
   // Added over the names on the land, so it is placed first and they give way to it.
   add({
     id: VIEW_NAMES,
@@ -286,6 +397,39 @@ function addLayers(map: WellsMap) {
     },
     paint: halo(VIEW_COLOURS.parcelName),
   });
+}
+
+/** Mapbox's source of one picture laid between four corners. */
+interface TakesPicture {
+  addSource(
+    id: string,
+    source: { type: 'image'; url: string; coordinates: GroundPicture['corners'] },
+  ): void;
+}
+/** The dated picture lies under the dimming and all that is drawn. */
+function drawPicture(map: WellsMap, picture: GroundPicture | null) {
+  const before = map.getSource(VIEW_PICTURE) as
+    | { updateImage(image: { url: string; coordinates: GroundPicture['corners'] }): void }
+    | undefined;
+  if (picture && before) before.updateImage({ url: picture.url, coordinates: picture.corners });
+  else if (picture) {
+    (map as unknown as TakesPicture).addSource(VIEW_PICTURE, {
+      type: 'image',
+      url: picture.url,
+      coordinates: picture.corners,
+    });
+    map.addLayer(
+      {
+        id: VIEW_PICTURE,
+        type: 'raster',
+        source: VIEW_PICTURE,
+        paint: { 'raster-fade-duration': 0 },
+      },
+      VIEW_DIM,
+    );
+  }
+  if (map.getLayer(VIEW_PICTURE))
+    map.setLayoutProperty(VIEW_PICTURE, 'visibility', picture ? 'visible' : 'none');
 }
 
 /** A part's picture, or nothing of it (`view` null: the parcel alone, as drawParcels draws it). */
@@ -314,6 +458,12 @@ export function drawView(
     VIEW_LAND,
     VIEW_CLOSED,
     VIEW_OFFERED,
+    VIEW_RESERVES,
+    VIEW_RESERVE_NAMES,
+    VIEW_ROADS,
+    VIEW_TRAILS,
+    VIEW_SEEN,
+    VIEW_SITES,
     VIEW_PIPES,
     VIEW_WELLS,
     VIEW_HEADS,
@@ -328,6 +478,7 @@ export function drawView(
     else map.addSource(source, { type: 'geojson', data });
   }
   if (!made) addLayers(map);
+  drawPicture(map, view?.picture ?? null);
   const satellite = view?.satellite ?? false;
   map.setPaintProperty(VIEW_DIM, 'background-opacity', satellite ? SATELLITE_DIM : 0);
   const [ink, casing] = satellite
