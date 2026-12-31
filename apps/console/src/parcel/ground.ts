@@ -148,6 +148,22 @@ export interface Holding {
   /** For each zone, how much of it the agreement reaches; null when its rights could not be read. */
   reach: ReadonlyMap<number, RightsReach> | null;
 }
+/**
+ * The companies that hold them, each once by the name published: two that are shown alike stay two. An
+ * agreement with no holder given is never a company.
+ */
+export function companiesOf(holdings: readonly Holding[]) {
+  const known = new Map(
+    holdings.flatMap(({ agreement: { holder }, company }) =>
+      holder === null ? [] : [[holder, company]],
+    ),
+  );
+  return {
+    names: [...known.values()],
+    notGiven: holdings.filter((h) => h.agreement.holder === null).length,
+  };
+}
+
 /** The agreements in force over the parcel; null when the land loaded does not settle it. */
 export function holdingsOf(
   parcel: SaleParcel,

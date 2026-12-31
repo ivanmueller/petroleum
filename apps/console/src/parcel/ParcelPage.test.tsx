@@ -899,7 +899,7 @@ describe('a parcel’s own page (F-550)', () => {
       for (const button of box(part).getAllByRole('button')) {
         const name = button.getAttribute('aria-label') ?? '';
         expect(name).toMatch(
-          /^(More about .+, under|About this list|Read this in the sale notice)/,
+          /^(More about .+, under|About this list|Read this in the sale notice|See where this comes from)/,
         );
       }
     await user.click(screen.getByRole('button', { name: /^More about the zones/ }));
@@ -1340,6 +1340,59 @@ describe('the Overview’s pop-ups and boxes (F-558-3)', () => {
     // One chosen by the person stays.
     await user.click(screen.getByRole('button', { name: 'MADE-UP TRACT ONE' }));
     expect(marked()[0]).toBe('MADE-UP TRACT ONE');
+  });
+
+  it('has every row behind who holds it, the wells and the sites at their chains', async () => {
+    const user = await open('5');
+    await screen.findByText('5 producing wells within 10 km');
+    const chainOf = (about: string) =>
+      screen.findByRole('button', { name: `See where this comes from: ${about}` });
+    for (const [about, title, day, rows] of [
+      ['who holds it', 'Agreements over this land', 'loaded Dec 10, 2026', 2],
+      ['the wells nearby', 'Producing wells nearby', 'list of wells of Nov 4, 2026', 5],
+      ['getting there', 'Batteries and plants nearby', 'list of facilities of Dec 20, 2026', 3],
+    ] as const) {
+      const chain = await chainOf(about);
+      act(() => {
+        chain.focus();
+      });
+      const pop = screen.getByRole('group', { name: 'Where this comes from' });
+      expect(pop.textContent.replaceAll('\u00a0', ' ')).toContain(day);
+      await user.click(chain);
+      const dialog = within(screen.getByRole('dialog', { name: title }));
+      expect(dialog.getAllByRole('row')).toHaveLength(rows + 1);
+      await user.keyboard('{Escape}');
+      expect(chain).toHaveFocus();
+    }
+  });
+
+  it('has no chain at a line that is not known', async () => {
+    const failed = () => Promise.resolve(null);
+    await open('5', answeringAround({ wells: failed, sites: failed, held: failed }));
+    await waitFor(() => {
+      expect(screen.getAllByText('– could not be loaded').length).toBeGreaterThan(2);
+    });
+    expect(screen.queryByRole('button', { name: /^See where this comes from/ })).toBeNull();
+  });
+
+  it('never writes words of its own into the notice where no condition is listed', async () => {
+    const seen: (string | null)[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      seen.push(this.textContent);
+    });
+    const user = await open('5');
+    await user.click(
+      screen.getByRole('button', { name: 'Read this in the sale notice: the surface' }),
+    );
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getAllByRole('button', { pressed: true }).map((b) => b.textContent)).toEqual([
+      'Surface conditionsNone listed with this parcel',
+    ]);
+    expect(dialog.getByRole('region', { name: 'The notice’s words' })).not.toHaveTextContent(
+      /None listed|condition/,
+    );
+    // Brought into view beside the words, however long the list.
+    expect(seen).toEqual(['Surface conditionsNone listed with this parcel']);
   });
 
   it('opens the notice from the header on every part, and goes when the map is in front', async () => {

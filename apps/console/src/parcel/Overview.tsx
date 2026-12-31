@@ -17,6 +17,9 @@ import { isUnknown, type Figure, type Said } from './glance';
 import type { NoticeWords, RowsBox } from './overviewBoxes';
 import { NoticePop, Pop, StepsPop } from './Pop';
 
+/** The boxes of rows, by what they are the rows of. */
+export type RowsOf = 'pay' | 'price' | 'held' | 'wells' | 'sites';
+
 export type Part =
   'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Value' | 'Documents';
 
@@ -128,8 +131,10 @@ export function Overview({
   wells,
   sites,
   notice,
+  rows,
   onPart,
   onNotice,
+  onBox,
   children,
 }: {
   surface: Said;
@@ -144,42 +149,63 @@ export function Overview({
     surface: NoticeWords | null;
     rights: NoticeWords | null;
   };
+  /** The rows behind the lines that come from a list; null while it is not known. */
+  rows: Record<'held' | 'wells' | 'sites', RowsBox | null>;
   onPart: (part: Part) => void;
+  onBox: (box: RowsOf) => void;
   /** Opens the notice at one of its entries. */
   onNotice: (entry: string) => void;
   /** What changed. */
   children: ReactNode;
 }) {
-  const chain = (about: string, words: NoticeWords | null) => {
+  const chain = (label: string, open: () => void, inside: ReactNode) => (
+    <Pop
+      label="Where this comes from"
+      button={(at) => (
+        <button
+          ref={at}
+          type="button"
+          className="over-chain"
+          aria-label={label}
+          data-opens
+          onClick={open}
+        >
+          <Icon d={CHAIN} size={14} />
+        </button>
+      )}
+    >
+      {inside}
+    </Pop>
+  );
+  const fromNotice = (about: string, words: NoticeWords | null) => {
     if (words === null) return null;
     const open = () => {
       onNotice(words.entry);
     };
-    return (
-      <Pop
-        label="Where this comes from"
-        button={(at) => (
-          <button
-            ref={at}
-            type="button"
-            className="over-chain"
-            aria-label={`Read this in the sale notice: ${about}`}
-            data-opens
-            onClick={open}
-          >
-            <Icon d={CHAIN} size={14} />
-          </button>
-        )}
-      >
-        <NoticePop {...notice} words={words} onOpen={open} />
-      </Pop>
+    return chain(
+      `Read this in the sale notice: ${about}`,
+      open,
+      <NoticePop {...notice} words={words} onOpen={open} />,
+    );
+  };
+  const fromRows = (about: string, box: 'held' | 'wells' | 'sites') => {
+    const found = rows[box];
+    if (found === null) return null;
+    const open = () => {
+      onBox(box);
+    };
+    return chain(
+      `See where this comes from: ${about}`,
+      open,
+      <StepsPop {...found} onOpen={open} />,
     );
   };
   const line = (
     about: string,
     { answer, detail, mark = 'flat' }: Said,
     part: Part,
-    { marked = false, words = null }: { marked?: boolean; words?: NoticeWords | null } = {},
+    from: ReactNode,
+    marked = false,
   ) => (
     <li className={isUnknown(answer) ? 'over-unknown' : undefined}>
       {marked && (
@@ -190,7 +216,7 @@ export function Overview({
       <div>
         <div className="over-answer">
           {answer}
-          {chain(about, words)}
+          {from}
         </div>
         {detail !== '' && <p>{detail}</p>}
       </div>
@@ -214,8 +240,8 @@ export function Overview({
           <h2>What could stop a bid</h2>
         </div>
         <ul className="over-lines">
-          {line('the surface', surface, 'Access', { marked: true, words: notice.surface })}
-          {line('who holds it', held, 'Land', { marked: true })}
+          {line('the surface', surface, 'Access', fromNotice('the surface', notice.surface), true)}
+          {line('who holds it', held, 'Land', fromRows('who holds it', 'held'), true)}
         </ul>
       </section>
       <section aria-label="What you would get" className="over-section">
@@ -226,9 +252,9 @@ export function Overview({
           </Info>
         </div>
         <ul className="over-lines">
-          {line('the zones', zones, 'Rights and geology', { words: notice.rights })}
-          {line('the wells nearby', wells, 'Wells')}
-          {line('getting there', sites, 'Access')}
+          {line('the zones', zones, 'Rights and geology', fromNotice('the zones', notice.rights))}
+          {line('the wells nearby', wells, 'Wells', fromRows('the wells nearby', 'wells'))}
+          {line('getting there', sites, 'Access', fromRows('getting there', 'sites'))}
         </ul>
       </section>
       {children}

@@ -126,34 +126,36 @@ export function RowsBox({ rows, onClose }: { rows: Rows; onClose: () => void }) 
           <Info label="About these figures">{about}</Info>
         </div>
         {note !== null && <p className="home-warning">{note}</p>}
-        <div className="data-table box-table" role="region" aria-label="The rows" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                {head.map(({ name, number }) => (
-                  <th key={name} scope="col" className={number ? 'number' : undefined}>
-                    {name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {list.map(([first, ...rest], at) => (
-                <tr key={`${String(at)}:${first ?? ''}`}>
-                  <th scope="row">{first}</th>
-                  {rest.map((cell, i) => (
-                    <td
-                      key={head[i + 1]?.name}
-                      className={head[i + 1]?.number ? 'number' : undefined}
-                    >
-                      {cell}
-                    </td>
+        {list.length > 0 && (
+          <div className="data-table box-table" role="region" aria-label="The rows" tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  {head.map(({ name, number }) => (
+                    <th key={name} scope="col" className={number ? 'number' : undefined}>
+                      {name}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {list.map(([first, ...rest], at) => (
+                  <tr key={`${String(at)}:${first ?? ''}`}>
+                    <th scope="row">{first}</th>
+                    {rest.map((cell, i) => (
+                      <td
+                        key={head[i + 1]?.name}
+                        className={head[i + 1]?.number ? 'number' : undefined}
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Box>
   );
@@ -181,8 +183,11 @@ export function NoticeBox({
     read[0]
   )?.id;
   const paper = useRef<HTMLDivElement>(null);
+  const readings = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    paper.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+    // In both: what the notice does not say stands only beside its words.
+    for (const list of [paper.current, readings.current])
+      list?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [at]);
   return (
     <Box
@@ -228,7 +233,7 @@ export function NoticeBox({
               </p>
               <div>
                 {entries.map(({ id, words, took }) =>
-                  took ? (
+                  words === null ? null : took ? (
                     <button
                       key={id}
                       type="button"
@@ -249,7 +254,7 @@ export function NoticeBox({
         </div>
         <section className="box-read" aria-label="What we read here">
           <h3>What we read here</h3>
-          <ul>
+          <ul ref={readings}>
             {read.map(({ id, took }) => (
               <li key={id}>
                 <button
