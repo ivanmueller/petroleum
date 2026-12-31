@@ -94,15 +94,36 @@ export function priceFigure(parcel: SaleParcel, near: Surroundings, sold: SoldNe
     without > 0 ? `, ${String(without)} more with no price` : ''
   }${cut}`;
   const from = prices.length === 1 ? `from ${among}` : `the middle of ${among}`;
-  const size = Number(parcel.hectares ?? 0);
-  // To the nearest ten dollars, as the most to pay for each hectare is.
-  const whole = Math.round((middle * size) / 10) * 10;
-  return whole > 0
-    ? {
-        answer: `C$${whole.toLocaleString('en-CA')}`,
-        detail: [`${perHectare(middle)}, ${from}`],
-      }
-    : { answer: perHectare(middle), detail: [upper(from), 'This parcel’s size is not given'] };
+  if (parcel.hectares === null)
+    return { answer: perHectare(middle), detail: [upper(from), 'This parcel’s size is not given'] };
+  const whole = landTotal(
+    sold.flatMap((s) => s.sold.dollarsPerHectare ?? []),
+    parcel.hectares,
+  );
+  return {
+    answer: whole > 0n ? `C$${whole.toLocaleString('en-CA')}` : 'Under C$10',
+    detail: [`${perHectare(middle)}, ${from}`],
+  };
+}
+
+const PLACES = 6;
+/** Decimal text as a whole number of its millionths: nothing is lost to a binary fraction. */
+function millionths(text: string): bigint {
+  const [whole = '', part = ''] = text.split('.');
+  return BigInt(whole + part.slice(0, PLACES).padEnd(PLACES, '0'));
+}
+/**
+ * The middle price times the hectares, to the nearest ten dollars, half up. Rounded once, from the exact
+ * product: of two middle prices it keeps the sum, not a rounded half.
+ */
+export function landTotal(prices: readonly string[], size: string): bigint {
+  const sorted = prices.map(millionths).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const half = Math.floor(sorted.length / 2);
+  const last = sorted[half] ?? 0n;
+  const twice = sorted.length % 2 ? last * 2n : (sorted[half - 1] ?? 0n) + last;
+  // Twice the product, in the millionths of both.
+  const ten = 20n * 10n ** BigInt(2 * PLACES);
+  return ((twice * millionths(size) + ten / 2n) / ten) * 10n;
 }
 
 /** The day bids close; once it is over, how it ended (the owner, 2026-12-31). */
