@@ -68,6 +68,67 @@ describe('readRights', () => {
     expect(reach([all, all]).part).toEqual([]);
   });
 
+  it('reads a tract’s lines, joined by a semicolon inside a clause too, as the same clauses', () => {
+    const same = (lines: string) => {
+      const read = reach(lines);
+      expect(read).toEqual(reach(lines.replaceAll('; ', ' ')));
+      expect(read.unread).toEqual([]);
+      return read;
+    };
+    expect(same(`${PNG} FROM SURFACE; TO BASEMENT`).all).toEqual([
+      16, 28, 39, 45, 50, 53, 64, 68, 69,
+    ]);
+    expect(
+      same(`${PNG} BELOW THE BASE OF THE CARDIUM FM(D3); TO THE BASE OF THE VIKING FM(D6)`),
+    ).toMatchObject({ all: [39], part: [] });
+    // Two clauses of one tract, the first on one line.
+    expect(
+      same(`${PNG} IN THE VIKING FM; ${PNG} BELOW THE BASE OF THE DUVERNAY FM; TO BASEMENT`).all,
+    ).toEqual([39, 69]);
+    // What is excepted stays with its own clause.
+    const excepted = same(
+      `${PNG} FROM SURFACE; TO THE BASE OF THE VIKING FM; EXCEPTING NATURAL GAS IN THE CARDIUM FM; EXCEPTING ${PNG} IN THE BELLY RIVER GRP`,
+    );
+    expect(excepted).toMatchObject({ all: [39], part: [28] });
+    expect(
+      same(
+        `${PNG} FROM SURFACE; TO BASEMENT; EXCEPTING ${PNG} IN THE VIKING FM; ${PNG} IN THE VIKING FM`,
+      ).all,
+    ).toContain(39);
+    // Several tracts, each wrapped.
+    expect(
+      reach([
+        `${PNG} FROM SURFACE; TO BASEMENT`,
+        `${PNG} FROM SURFACE; TO THE BASE OF THE VIKING FM`,
+      ]),
+    ).toEqual({ all: [16, 28, 39], part: [45, 50, 53, 64, 68, 69], unread: [] });
+    // Still no guess.
+    expect(reach(`${PNG} IN THE SAMPLE FM; ${PNG} FROM SURFACE; TO BASEMENT`).unread).toEqual([
+      'SAMPLE FM',
+    ]);
+    expect(reach('TO BASEMENT').unread).toEqual(['TO BASEMENT']);
+    expect(reach(`${PNG} FROM SURFACE`).unread).toHaveLength(1);
+  });
+
+  it('a zone’s offered part, all of it excepted, is not offered; another part of the zone stays', () => {
+    const but = (upTo: string, excepted: string) =>
+      reach(`${PNG} FROM SURFACE; TO THE BASE OF THE ${upTo}; EXCEPTING ${excepted}`).part;
+    // The Bluesky, the Gething and the Cadomin lie inside zone 50, their order there not on the scale.
+    expect(but('BLUESKY FM', `${PNG} IN THE BLUESKY FM`)).toEqual([]);
+    expect(but('BLUESKY FM', `${PNG} IN THE MANNVILLE GRP`)).toEqual([]);
+    expect(but('GETHING FM', `${PNG} IN THE BLUESKY FM`)).toEqual([50]);
+    expect(but('GETHING FM', `${PNG} IN THE GETHING FM`)).toEqual([50]);
+    expect(but('BLUESKY FM', 'NATURAL GAS IN THE BLUESKY FM')).toEqual([50]);
+    expect(reach(`${PNG} IN THE ROCK CREEK MBR; EXCEPTING ${PNG} IN THE ROCK CREEK MBR`)).toEqual({
+      all: [],
+      part: [],
+      unread: [],
+    });
+    expect(reach(`${PNG} IN THE ROCK CREEK MBR; EXCEPTING ${PNG} IN THE NORDEGG MBR`).part).toEqual(
+      [53],
+    );
+  });
+
   it('says what it could not read, and then reads nothing: no guess', () => {
     const unknown = `${PNG} BELOW THE BASE OF THE SAMPLE FM(D1) TO BASEMENT`;
     expect(reach(unknown)).toEqual({ all: [], part: [], unread: ['SAMPLE FM'] });

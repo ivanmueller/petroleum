@@ -59,6 +59,9 @@ it('counts only wells in a zone offered, and the Duvernay’s alone where it is 
   expect(firstYearOf(all, mixed)?.read).toBe(2);
   const viking = { ...parcel, zone: `${PNG}IN THE VIKING FM(D5)` };
   expect(firstYearOf(viking, mixed)?.read).toBe(1);
+  // A tract's lines, as loaded.
+  const lines = { ...parcel, tractRights: [`${PNG}FROM SURFACE; TO THE BASE OF THE VIKING FM`] };
+  expect(firstYearOf(lines, mixed)?.read).toBe(1);
   // Words not settled: nothing is taken for offered.
   expect(zonesOffered({ ...parcel, zone: 'MADE-UP RIGHTS' })).toBeNull();
   expect(firstYearOf({ ...parcel, zone: 'MADE-UP RIGHTS' }, mixed)).toBeNull();
