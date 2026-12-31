@@ -460,6 +460,14 @@ describe('the home page (F-539, F-541)', () => {
     }
   });
 
+  it('and on a parcel’s own map, in soft colours: on the land, and by their white edge (F-561)', () => {
+    for (const c of [PARCEL_COLOURS.own, ...Object.values(AROUND_COLOURS)]) {
+      expect(contrast(hex(c), hex(BASE_MAP_LIGHT.land))).toBeGreaterThanOrEqual(NON_TEXT);
+      // Over woods and water each well and the parcel stand in their white edge.
+      expect(contrast(hex(c), hex(VIEW_COLOURS.casing))).toBeGreaterThanOrEqual(NON_TEXT);
+    }
+  });
+
   it('its kinds of change: each word on its tint', () => {
     for (const { ground, text } of Object.values(CHANGE_TAGS))
       expect(contrast(hex(text), hex(ground))).toBeGreaterThanOrEqual(TEXT);
