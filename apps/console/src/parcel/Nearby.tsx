@@ -1,3 +1,4 @@
+// Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
 // Follows: docs/design/references/stripe/invoices-table-with-status-tabs-and-row-menu.jpg
 // Follows: docs/design/references/linear/one-issue-page-with-activity-and-assistant-panel.jpg
 //
@@ -8,7 +9,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import type { SaleParcel } from '../api/landSales';
 import { Mark } from '../home/Changes';
-import { count, fullDay, hectares, shortDay } from '../home/model';
+import { count, fullDay, hectares, shortDay, type Day } from '../home/model';
 import { companyName } from '../home/names';
 import { changesNear, daysBefore, dollars, NEAR_KM, PAST_YEARS } from '../home/nearby';
 import { CutWarning, Head, Waiting } from '../home/sections';
@@ -16,6 +17,8 @@ import type { Surroundings } from '../home/useNearby';
 import { Folding } from './Folding';
 import { latestRate, PRODUCTS, TYPE_NAMES, type NearWell } from './around';
 import { monthName } from './months';
+import { PriceChart } from './PriceChart';
+import { pricesNear } from './prices';
 import { showChange, showSold, showWell, type Shown } from './shown';
 import { tookText, type SoldNear, type Took } from './sources';
 import { WELLS_ASKED, type WellsState } from './useAround';
@@ -29,16 +32,26 @@ export const NEARBY = `within ${String(NEAR_KM)} km`;
 
 type OnShow = (thing: Shown) => void;
 
-/** A row whose thing the map shows; its name is the button, and a press anywhere on it does the same. */
+/**
+ * A row whose thing the map shows; its name is the button, and a press anywhere on it does the same.
+ * It can start with a mark, have a tag beside its name and a quiet line under it (F-557-4; Stripe, a
+ * customer's payment methods).
+ */
 export function Row({
   thing,
   title,
+  mark,
+  tag,
+  under,
   shown,
   onShow,
   children,
 }: {
   thing: Shown;
   title?: string | undefined;
+  mark?: ReactNode;
+  tag?: ReactNode;
+  under?: { text: string; title: string | null };
   shown: string | null;
   onShow: OnShow;
   children: ReactNode;
@@ -52,10 +65,17 @@ export function Row({
       }}
     >
       <th scope="row">
+        {mark}
         {/* Its press goes up to the row. */}
         <button type="button" title={title} aria-pressed={on}>
           {thing.name}
         </button>
+        {tag}
+        {under && (
+          <span className="row-under" title={under.title ?? undefined}>
+            {under.text}
+          </span>
+        )}
       </th>
       {children}
     </tr>
@@ -214,12 +234,13 @@ function TookIn({ took }: { took: Took }) {
   return took === 'all' || took === 'part' ? (
     <span className={`tag${took === 'all' ? ' tag-good' : ''}`}>{tookText(took)}</span>
   ) : (
-    <>{tookText(took)}</>
+    <span className="row-said">{tookText(took)}</span>
   );
 }
 
 export function Sold({
   sold,
+  today,
   near,
   took,
   source,
@@ -228,6 +249,7 @@ export function Sold({
   onRetry,
 }: {
   sold: SoldNear;
+  today: Day;
   near: Surroundings;
   /** For each of them, whether it took in the zones offered here. */
   took: readonly Took[];
@@ -238,6 +260,7 @@ export function Sold({
   onRetry: () => void;
 }) {
   const [all, setAll] = useState(false);
+  const prices = useMemo(() => pricesNear(sold, took), [sold, took]);
   return (
     <section aria-label="Sold nearby">
       <div className="home-head">
@@ -254,28 +277,22 @@ export function Sold({
       ) : (
         <>
           {near.cut && <CutWarning />}
+          {prices && <PriceChart prices={prices} today={today} shown={shown} onShow={onShow} />}
           {sold.length === 0 ? (
             <p className="home-empty">No parcel sold {NEARBY} in the sales loaded.</p>
           ) : (
-            <div className="data-table parcel-table parcel-sold">
+            <div className="data-table parcel-table parcel-two parcel-sold">
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Parcel</th>
+                    <th scope="col" data-column="holder">
+                      Parcel, zones and buyer
+                    </th>
                     <th scope="col" data-column="day">
                       Sold
                     </th>
-                    <th scope="col" data-column="buyer">
-                      Buyer
-                    </th>
-                    <th scope="col" className="number">
-                      Hectares
-                    </th>
-                    <th scope="col" className="number">
+                    <th scope="col" className="number" data-column="paid">
                       C$/ha
-                    </th>
-                    <th scope="col" data-column="took">
-                      Same zones
                     </th>
                     <th scope="col" className="number" data-column="away">
                       Away
@@ -284,21 +301,28 @@ export function Sold({
                 </thead>
                 <tbody>
                   {(all ? sold : sold.slice(0, FEW)).map(({ sold: p, km }, i) => (
-                    <Row key={p.id} thing={showSold(p, km)} shown={shown} onShow={onShow}>
+                    <Row
+                      key={p.id}
+                      thing={showSold(p, km)}
+                      // As on the chart, which has none for a sale without a price.
+                      mark={
+                        p.dollarsPerHectare !== null && (
+                          <i className={`row-dot${took[i] === 'all' ? ' price-same' : ''}`} />
+                        )
+                      }
+                      tag={<TookIn took={took[i] ?? null} />}
+                      under={{
+                        text: `${p.buyers === null ? 'Buyer not given' : companyName(p.buyers)}, ${p.hectares === null ? 'size not given' : `${hectares(p.hectares)} ha`}`,
+                        title: p.buyers,
+                      }}
+                      shown={shown}
+                      onShow={onShow}
+                    >
                       <td>{fullDay(p.saleDate)}</td>
-                      <td title={p.buyers ?? undefined}>
-                        {p.buyers === null ? '– not given' : companyName(p.buyers)}
-                      </td>
-                      <td className="number">
-                        {p.hectares === null ? '– not given' : hectares(p.hectares)}
-                      </td>
                       <td className="number home-strong">
                         {p.dollarsPerHectare === null
                           ? '– not given'
                           : dollars(Number(p.dollarsPerHectare))}
-                      </td>
-                      <td>
-                        <TookIn took={took[i] ?? null} />
                       </td>
                       <td className="number" data-column="away">
                         {km.toFixed(1)} km
@@ -310,11 +334,12 @@ export function Sold({
             </div>
           )}
           {sold.length > 0 && (
-            <p className="parcel-sources">
-              <span>
-                A price covers every depth sold in the parcel. Which zones it took in: {source}
-              </span>
-            </p>
+            <>
+              <p className="parcel-sources">A price covers every depth sold in the parcel.</p>
+              <p className="parcel-sources">
+                <span>{source}</span>
+              </p>
+            </>
           )}
         </>
       )}

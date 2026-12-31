@@ -8,6 +8,7 @@ import type { SaleParcel } from '../api/landSales';
 import type { Me } from '../api/me';
 import type { Asked } from './useGround';
 import type { NearPipes } from '../api/pipelines';
+import { HOLDER_COLOURS } from '../styles/tokens';
 import { Home } from '../home/Home';
 import { ME } from '../test/fakeAuth';
 import {
@@ -271,7 +272,7 @@ describe('a parcel’s own page (F-550)', () => {
       expect(rows('Sold nearby')).toHaveLength(2);
     });
     expect(rows('Sold nearby')[0]).toMatch(
-      /^Y0101Dec\s30, 2026– not given256600\.00– not settled\d\.\d km$/,
+      /^Y0101– not settledBuyer not given, 256 haDec\s30, 2026600\.00\d\.\d km$/,
     );
   });
 
@@ -293,11 +294,61 @@ describe('a parcel’s own page (F-550)', () => {
       'Mock River Resources touching, agreement M0000003',
     );
     await user.click(
-      box('Who holds the land around it').getByRole('button', { name: /Worked out/ }),
+      box('Who holds the land around it').getByRole('button', { name: /^How they are found/ }),
     );
     expect(
       await screen.findByRole('heading', { name: 'Who holds the land around it', level: 2 }),
     ).toBeVisible();
+  });
+
+  it('says first who holds the most and what was paid, then lists them (F-557-4)', async () => {
+    const user = await open('5', undefined, 'Land');
+    const figures = (name: string) =>
+      [...screen.getByRole('region', { name }).querySelectorAll('.parcel-figures > div')].map((d) =>
+        d.textContent.replace(/\s/g, ' '),
+      );
+    await waitFor(() => {
+      expect(figures('Who holds the land around it')).toEqual([
+        'Mock River Resources1 of 1 lease',
+        'Run out within a year1 lease',
+        'Touching the parcel1 lease',
+      ]);
+    });
+    // Its zones are not settled: no price is said to be of the same.
+    expect(figures('Sold nearby')).toEqual([
+      'Middle price, 2 sales400.00 C$/ha',
+      'With your zones, none known– C$/ha',
+      'Latest, Dec 30, 2026600.00 C$/ha',
+    ]);
+    // A company stands behind the colour the map gives it.
+    await waitFor(() => {
+      expect(document.querySelector('.parcel-around tbody .holder-swatch')).toHaveStyle({
+        background: HOLDER_COLOURS[0],
+      });
+    });
+    const follows = (a: string, b: string) =>
+      screen
+        .getByRole('region', { name: a })
+        .compareDocumentPosition(screen.getByRole('region', { name: b }));
+    expect(follows('Who holds the land around it', 'Sold nearby')).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(follows('Sold nearby', 'Same land, other depths')).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    // A dot does what its row does, and the arrows go between them.
+    const chart = within(box('Sold nearby').getByRole('group', { name: /^Prices by the day/ }));
+    const newest = chart.getByRole('button', { name: /^Y0101, .*C\$600\.00\/ha/ });
+    await user.click(newest);
+    expect(newest).toHaveAttribute('aria-pressed', 'true');
+    expect(box('Sold nearby').getByRole('button', { name: 'Y0101' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.keyboard('{ArrowLeft}');
+    expect(chart.getByRole('button', { name: /^Y0102/ })).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(chart.getByRole('button', { name: /^Y0102/ })).toHaveFocus();
   });
 
   it('says when who holds the land is not known, and asks again', async () => {
@@ -545,7 +596,9 @@ describe('a parcel’s own page (F-550)', () => {
     await user.click(mark);
     await waitFor(gone);
     await toTab(user, 'Land');
-    await user.click(await box('Sold nearby').findByRole('button', { name: /^Our reading/ }));
+    await user.click(
+      await box('Sold nearby').findByRole('button', { name: /^How the zones are read/ }),
+    );
     const row = box('Sold nearby').getByRole('button', { name: 'Y0101' });
     await user.click(row);
     await waitFor(gone);

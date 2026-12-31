@@ -1274,7 +1274,9 @@
 .parcel :is(h1.home-title, .home-head h2, .glance-answer, .glance-figure:first-child > b),
 .parcel-figures > :first-child dd,
 .parcel :is(.parcel-wells, .parcel-way) tbody th button,
-.parcel-wells .parcel-rate > .home-strong {
+.parcel-wells .parcel-rate > .home-strong,
+.parcel .parcel-two tbody th button:not(.source-mark),
+.parcel .parcel-two tbody td.home-strong {
   color: var(--text-strong);
 }
 /* What is read first (F-556; Stripe, a customer's record): the parcel, a part's name, the one figure a
@@ -1303,7 +1305,8 @@
 }
 .parcel .data-table tbody :is(th, th button),
 .parcel :is(.tag, .glance-answer, .parcel-chart-tag),
-.parcel .parcel-wells .parcel-rate > .home-strong {
+.parcel .parcel-wells .parcel-rate > .home-strong,
+.parcel .parcel-two tbody td.home-strong {
   font-weight: 500;
 }
 .parcel .data-table tbody :is(b, .home-strong) {
@@ -1948,9 +1951,6 @@
   font-size: 12px;
   text-align: left;
 }
-.parcel-table thead [data-column='buyer'] {
-  width: 28%;
-}
 .parcel-table thead [data-column='gathers'] {
   width: 20%;
 }
@@ -1980,15 +1980,136 @@
 .parcel-way td:has(.way-stage) {
   text-overflow: clip;
 }
-/* Land (F-552-4; Stripe, invoices): a date with the time left on its tint beside it. */
-.parcel-table thead [data-column='holder'] {
-  width: 27%;
+/* Land (F-557-4; Stripe, a customer's payment methods): rows of 48, a mark, a name with its tag, and a
+   quiet line under it. */
+.parcel .parcel-two tbody tr > * {
+  height: 41px;
+  padding-top: 4px;
+  padding-bottom: 2px;
+  box-sizing: content-box;
+  vertical-align: middle;
 }
-.parcel-table thead [data-column='ends'] {
-  width: 194px;
+.parcel .parcel-two tbody th {
+  position: relative;
+  padding-left: 32px;
+}
+.parcel .parcel-two tbody th > .tag,
+.row-said,
+.parcel .parcel-two tbody .source-mark {
+  margin-left: 8px;
+}
+.parcel .parcel-two tbody .source-mark,
+.row-said,
+.row-under {
+  color: var(--text-quiet);
+  font-size: 12px;
+  font-weight: 400;
+}
+.row-under {
+  display: block;
+  line-height: 18px;
+}
+.holder-swatch {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+.holder-offered {
+  border: 1px dashed var(--text);
+}
+.parcel-two .holder-swatch,
+.row-dot {
+  position: absolute;
+  left: 8px;
+  top: 10px;
+}
+.holder-most {
+  display: flex;
+  gap: 8px;
+}
+.holder-most > .holder-swatch {
+  margin-top: 2px;
+}
+.parcel-two thead [data-column='ends'],
+.parcel-two thead [data-column='until'] {
+  width: 172px;
 }
 .parcel-around thead [data-column='away'] {
-  width: 76px;
+  width: 78px;
+}
+.parcel-sold thead [data-column='day'] {
+  width: 108px;
+}
+.parcel-sold thead [data-column='paid'] {
+  width: 84px;
+}
+.parcel-figures + .parcel-two table {
+  border-top: 0;
+}
+/* Every sale by its day and its price (F-557-4; TradingView, a price's line and its tag on the scale). */
+.parcel-prices {
+  --series-tag: var(--text-strong);
+  height: 176px;
+  cursor: default;
+}
+.price-dot {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+.price-dot > i,
+.price-key i,
+.row-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--mark-quiet);
+}
+.price-dot > i {
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.price-same > i,
+.price-key .price-same,
+.row-dot.price-same {
+  background: var(--positive);
+}
+.price-dot[aria-pressed='true'] > i {
+  background: var(--selected);
+}
+.price-over > i,
+.price-key .price-over {
+  width: 10px;
+  height: 8px;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.parcel-chart > .price-middle {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.parcel-chart > .price-middle,
+.price-key .price-middle {
+  height: 0;
+  border-top: 1px dashed var(--text-quiet);
+}
+.price-key .price-middle {
+  width: 12px;
+  border-radius: 0;
+  background: none;
+}
+.price-key {
+  padding-bottom: 16px;
 }
 /* A name or its rights take a second line and are never cut off (F-556); a date and a figure stay whole. */
 .parcel
@@ -2003,24 +2124,8 @@
   text-align: left;
 }
 .parcel :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites, .parcel-way) tbody .number,
-.parcel
-  :is(.parcel-around td:nth-child(3), .parcel-sold td:nth-child(2), .parcel-same td:nth-child(4)) {
+.parcel .parcel-two tbody tr > td {
   white-space: nowrap;
-}
-.parcel-table thead [data-column='what'] {
-  width: 108px;
-}
-.parcel-table thead [data-column='until'] {
-  width: 108px;
-}
-.parcel-table thead [data-column='source'] {
-  width: 108px;
-}
-.parcel-table thead [data-column='took'] {
-  width: 104px;
-}
-.parcel-sold thead [data-column='buyer'] {
-  width: 24%;
 }
 /* Access (F-552-5): the notice's codes on their tint, and the pipelines, whose short names stay whole. */
 .parcel-codes {
@@ -2604,15 +2709,6 @@
     .parcel-way thead [data-column='company'] {
       width: 118px;
     }
-    .parcel-around thead [data-column='holder'] {
-      width: 132px;
-    }
-    .parcel-same thead [data-column='holder'] {
-      width: 128px;
-    }
-    .parcel-same thead [data-column='what'] {
-      width: 84px;
-    }
     .parcel-records thead [data-column='backs'] {
       width: 144px;
     }
@@ -2685,7 +2781,7 @@
     min-width: 860px;
   }
   /* Wells fits (F-557-3): the spud is left to a wider screen. */
-  .parcel :is(.parcel-wells, .parcel-way) table {
+  .parcel :is(.parcel-wells, .parcel-way, .parcel-two) table {
     min-width: 0;
   }
   .parcel-wells [data-column='spud'],
@@ -2884,9 +2980,26 @@
   .data-table thead th[data-column] {
     width: auto;
   }
-  /* What a condition means is never off the side. */
-  .parcel-conditions table {
+  /* What a condition means, and Land (F-557-4), are never off the side. */
+  .parcel-conditions table,
+  .parcel-two table {
     min-width: 0;
+  }
+  .parcel .parcel-around tbody tr > td:nth-child(2) {
+    white-space: normal;
+  }
+  .parcel .parcel-around thead [data-column='ends'] {
+    width: 98px;
+  }
+  .parcel .parcel-around thead [data-column='away'] {
+    width: 70px;
+  }
+  .parcel-sold [data-column='away'] {
+    display: none;
+  }
+  .parcel-figures dd > span {
+    display: block;
+    line-height: 16px;
   }
   .home .parcel-conditions table {
     table-layout: fixed;

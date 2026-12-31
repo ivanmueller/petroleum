@@ -7,6 +7,7 @@ import {
   kmBetween,
   kmToLine,
   landAround,
+  mostHeld,
   offeredHere,
   onScale,
   runsOut,
@@ -234,4 +235,21 @@ it('tookSource counts what each price took in, and says what is not settled', ()
     { name: 'Not settled', value: '1' },
   ]);
   expect(tookSource([], [])).toBeNull();
+});
+
+describe('mostHeld', () => {
+  const held = (...holders: (string | null)[]) =>
+    mostHeld(
+      around(holders.map((holder, i) => agreement(`M${String(i)}`, EAST, { holder })))?.holdings ??
+        [],
+    );
+  it('is who holds the most, and everyone who holds as many', () => {
+    const [a, b] = ['MOCK ALPHA LTD.', 'MOCK BETA LTD.'];
+    expect(held(a, b, b)).toMatchObject({ leases: 2, companies: [expect.stringMatching(/beta/i)] });
+    expect(held(b, a)?.companies.map((c) => c.toUpperCase().slice(5, 9))).toEqual(['ALPH', 'BETA']);
+  });
+  it('never counts agreements with no holder given as one company’s', () => {
+    expect(held(null, null, 'MOCK ALPHA LTD.')).toMatchObject({ leases: 1 });
+    expect(held(null, null)).toBeNull();
+  });
 });

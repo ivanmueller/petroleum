@@ -15,7 +15,7 @@ import type { Box } from '../wells/answer';
 import type { NearWell } from './around';
 import type { Rights } from './ground';
 import { widened } from './holders';
-import { holdersOf, landView, MAP_KM } from './landView';
+import { holdersOf, landView, MAP_KM, type Holders } from './landView';
 import type { Part } from './Overview';
 import { rockView, type RockMeasureKey } from './rockView';
 import { showHolding, showIdle, showOffered, showWell, wellId, type Shown } from './shown';
@@ -48,6 +48,8 @@ export interface TabView {
   closed: ParcelConditions['closed'];
   /** What a press on the map finds, by its ID. */
   find: (id: string) => Shown | null;
+  /** The companies the map gives a colour of their own; null while it is not known. */
+  named: Holders['named'] | null;
 }
 
 const PICTURES: Partial<Record<Part, TabView['picture']>> = {
@@ -196,7 +198,7 @@ export function useTabView({
   };
   return {
     ...{ picture, view, data, mode, setMode, zones, zone, setZone, measure, setMeasure },
-    ...{ piped, setPiped, heads: heads.length, closed, find },
+    ...{ piped, setPiped, heads: heads.length, closed, find, named: holders?.named ?? null },
   };
 }
 

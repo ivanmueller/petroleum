@@ -741,6 +741,7 @@ export function ParcelPage({
                   <HeldAround
                     phase={ground.held.phase}
                     around={landNear}
+                    named={view.named}
                     today={today}
                     source={
                       <SourceMark
@@ -749,24 +750,15 @@ export function ParcelPage({
                         open={opened ? source : null}
                         onOpen={openSource}
                         about="Who holds the land around it"
+                        name="How they are found"
                       />
                     }
                     {...picking}
                     onRetry={ground.retry}
                   />
-                  <SameLand
-                    parcel={parcel}
-                    others={others}
-                    phase={ground.held.phase}
-                    holdings={holdings}
-                    today={today}
-                    open={opened ? source : null}
-                    onSource={openSource}
-                    {...picking}
-                    onRetry={ground.retry}
-                  />
                   <Sold
                     sold={soldHere}
+                    today={today}
                     near={near}
                     took={took}
                     source={
@@ -776,11 +768,23 @@ export function ParcelPage({
                         open={opened ? source : null}
                         onOpen={openSource}
                         about="Same zones"
-                        name="Our reading"
+                        name="How the zones are read"
                       />
                     }
                     {...picking}
                     onRetry={onRetry}
+                  />
+                  <SameLand
+                    parcel={parcel}
+                    others={others}
+                    named={view.named}
+                    phase={ground.held.phase}
+                    holdings={holdings}
+                    today={today}
+                    open={opened ? source : null}
+                    onSource={openSource}
+                    {...picking}
+                    onRetry={ground.retry}
                   />
                 </>
               ) : (
