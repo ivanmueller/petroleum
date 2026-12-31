@@ -21,9 +21,13 @@ export interface GroundRoad {
   /** Alberta's map, or only the picture. */
   source: 'map' | 'picture';
   kind: 'paved' | 'gravel' | 'trail' | null;
+  /** The day of its picture, or the day the province drew it; null when not given. */
+  seen: string | null;
   parts: Point[][];
 }
 export interface GroundSite {
+  /** The day of its own picture: the land around a parcel can lie in pictures of several days. */
+  seen: string;
   at: Point;
   hectares: number;
   /** The regulator's wells listed on it. */
@@ -88,13 +92,20 @@ export function parseOnGround(body: unknown): OnGround | 'none' | null {
   for (const r of roads as unknown[]) {
     if (!isRecord(r) || (r.source !== 'map' && r.source !== 'picture')) return null;
     const kind = KINDS.find((k) => k === r.kind);
+    if (!(r.seen === null || isDay(r.seen))) return null;
     if (kind === undefined || !isWholes(r.path) || !isWholes(r.breaks)) return null;
-    answer.roads.push({ source: r.source, kind, parts: decodeParts(r.path, r.breaks) });
+    answer.roads.push({
+      source: r.source,
+      kind,
+      seen: r.seen,
+      parts: decodeParts(r.path, r.breaks),
+    });
   }
   for (const s of sites as unknown[]) {
-    if (!isRecord(s) || !isPoint(s.at) || !isWhole(s.wells) || s.wells < 0) return null;
+    if (!isRecord(s) || !isPoint(s.at) || !isDay(s.seen) || !isWhole(s.wells) || s.wells < 0)
+      return null;
     if (typeof s.hectares !== 'number' || !(s.hectares > 0)) return null;
-    answer.sites.push({ at: s.at, hectares: s.hectares, wells: s.wells });
+    answer.sites.push({ seen: s.seen, at: s.at, hectares: s.hectares, wells: s.wells });
   }
   for (const r of reserves as unknown[]) {
     if (!isRecord(r) || typeof r.name !== 'string' || typeof r.nation !== 'string') return null;

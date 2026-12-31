@@ -146,10 +146,10 @@ export const showLine = (name: string, { pipe, km, at }: NearLine): Shown => ({
 const awayOr = (km: number) => (km === 0 ? 'on the parcel' : distance(Math.max(km, 0.1)));
 
 /** The nearest road of Alberta's map or of the picture, by its place nearest the parcel. */
-export const showRoad = (of: 'map' | 'picture', { km, at }: FoundRoad): Shown => ({
+export const showRoad = (of: 'map' | 'picture', { km, at, seen }: FoundRoad): Shown => ({
   id: `road:${of}`,
   name: of === 'map' ? 'Road on Alberta’s map' : 'Road, picture only',
-  what: awayOr(km),
+  what: `${awayOr(km)}${of === 'picture' && seen !== null ? `, seen ${fullDay(seen)}` : ''}`,
   places: [at],
   path: null,
   land: null,
@@ -157,10 +157,10 @@ export const showRoad = (of: 'map' | 'picture', { km, at }: FoundRoad): Shown =>
   colour: of === 'map' ? VIEW_COLOURS.road : VIEW_COLOURS.seen,
 });
 
-export const showCleared = ({ id, wells, hectares, km, at }: FoundSite): Shown => ({
+export const showCleared = ({ id, wells, hectares, km, at, seen }: FoundSite): Shown => ({
   id,
   name: wells > 0 ? 'Cleared site with wells' : 'Cleared site, no well listed',
-  what: `${wells > 0 ? `${String(wells)} ${wells === 1 ? 'well' : 'wells'}, ` : ''}${hectares.toFixed(1)} ha, ${awayOr(km)}`,
+  what: `${wells > 0 ? `${String(wells)} ${wells === 1 ? 'well' : 'wells'}, ` : ''}${hectares.toFixed(1)} ha, ${awayOr(km)}, seen ${fullDay(seen)}`,
   places: [at],
   path: null,
   land: null,

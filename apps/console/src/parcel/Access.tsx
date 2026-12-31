@@ -20,7 +20,7 @@ import { NEAR_KM } from '../home/nearby';
 import { Waiting } from '../home/sections';
 import { SATELLITE_PIPES } from '../styles/tokens';
 import { SITE_KINDS } from './around';
-import { closedCover, conditionRows } from './conditions';
+import { accessUnknown, closedCover, conditionRows } from './conditions';
 import { MAP_KM } from './landView';
 import { lineAway, lineSays, type LinesNear } from './lines';
 import { All, FEW, NEARBY, Row } from './Nearby';
@@ -72,9 +72,13 @@ export function Reach({
     if (conditions.phase !== 'ready') return waits(conditions.phase);
     if (conditions.answer.conditions === null) return { answer: NOT_KNOWN, detail: '' };
     const cover = closedCover(parcel, conditions.answer.conditions);
-    if (cover === null) return { answer: 'None', detail: 'listed' };
+    // A restriction not explained may close the surface too: none, or no more, is not said beside it.
+    const unknown = conditions.answer.conditions.some(accessUnknown);
+    if (cover === null)
+      return unknown ? { answer: NOT_KNOWN, detail: '' } : { answer: 'None', detail: 'listed' };
     const [, first, rest] = /^(.*\d) (sections)$/.exec(cover) ?? [];
-    return { answer: first ?? cover, detail: rest ?? '' };
+    const more = unknown && cover !== 'All of it' ? 'or more' : '';
+    return { answer: first ?? cover, detail: [rest, more].filter(Boolean).join(' ') };
   };
   const road = () => {
     if (ground.phase !== 'ready') return waits(ground.phase);
@@ -84,7 +88,7 @@ export function Reach({
     if (unmapped && (!mapped || unmapped.km < mapped.km))
       return { answer: lineAway(unmapped.km), detail: 'picture only' };
     if (mapped) return { answer: lineAway(mapped.km), detail: '' };
-    return near.whole && !near.truncated
+    return near.whole && !near.truncated && wasRead(near.around)
       ? {
           answer: noneSeen(near.around) === 'None' ? 'None' : 'None seen',
           detail: `within ${String(GROUND_KM)} km`,
@@ -355,7 +359,7 @@ export function OnTheGround({
             </p>
           ) : !wasRead(near.here) ? (
             <p className="home-warning">
-              {near.seen === null
+              {!near.clear
                 ? 'No clear picture of this land was found: cleared sites and new roads are not known.'
                 : 'This land could not be read from the picture. It is mostly farmland, or lay under cloud: cleared sites and new roads are not known.'}
             </p>

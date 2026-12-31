@@ -38,9 +38,10 @@ it.each([
   { ...body, sites: null },
   { ...body, load: { ...body.load, wellsDate: 'soon' } },
   { ...body, squares: [{ x: 1, y: 2, seen: '2026-08-16', read: 1.2 }] },
-  { ...body, roads: [{ source: 'guess', kind: null, path, breaks }] },
-  { ...body, roads: [{ source: 'map', kind: 'river', path, breaks }] },
-  { ...body, sites: [{ at: [-115, 54], hectares: 1, wells: null }] },
+  { ...body, roads: [{ source: 'guess', kind: null, seen: null, path, breaks }] },
+  { ...body, roads: [{ source: 'map', kind: 'river', seen: null, path, breaks }] },
+  { ...body, sites: [{ at: [-115, 54], hectares: 1, wells: 0 }] },
+  { ...body, sites: [{ seen: '2026-08-16', at: [-115, 54], hectares: 1, wells: null }] },
   { ...body, reserves: [{ name: 'A', nation: 'B', shape: [] }] },
 ])('refuses an answer out of shape whole (%#)', (wrong) => {
   expect(parseOnGround(wrong)).toBeNull();
