@@ -43,6 +43,17 @@ it('knows what was not loaded from what was not read', () => {
   expect([1, 0.5, 0].map(noneSeen)).toEqual(['None', 'None seen', 'Not read']);
 });
 
+it('dates each thing by its own picture, and the whole by every picture around the parcel', () => {
+  const { squares } = madeUpGround();
+  const { seen, sites, unmapped, clear } = near({
+    squares: squares.map((s, i) => ({ ...s, seen: i === 78 ? '2026-08-16' : '2026-07-15' })),
+  });
+  expect(seen).toEqual({ from: '2026-07-15', to: '2026-08-16' });
+  expect(clear).toBe(true);
+  expect(sites.listed[0]?.seen).toBe('2026-07-15');
+  expect(unmapped?.seen).toBe('2026-08-16');
+});
+
 it('measures the part of a line inside a shape', () => {
   const box: [number, number][] = [
     [0, 0],

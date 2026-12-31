@@ -149,6 +149,10 @@ export function closedCover(parcel: SaleParcel, conditions: readonly Condition[]
   );
 }
 
+/** What a restriction means for the surface was not loaded, or its words are not ones known here. */
+export const accessUnknown = ({ says, access }: Condition) =>
+  access === null ? says === null : surfaceAccess(access) === null;
+
 /** The land one restriction covers, in the words the page uses for land. */
 export function landText({ all, land, part }: Condition): string {
   const said = (key: string) => landKeyText(key) ?? key;

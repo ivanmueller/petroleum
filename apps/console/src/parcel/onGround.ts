@@ -30,6 +30,8 @@ export const placeOf = ([x, y]: Point): Point => [
 ];
 
 export interface FoundRoad {
+  /** The day of its picture or of its drawing; null when not given. */
+  seen: string | null;
   /** From the parcel's edge, straight; 0 on the parcel. */
   km: number;
   at: Point;
@@ -51,7 +53,9 @@ export interface GroundNear {
   /** The share of the ground read, of the squares the parcel lies in, and of all within GROUND_KM. */
   here: number;
   around: number;
-  /** The first and the last day of the pictures the parcel lies in; null when there is none. */
+  /** A clear picture was found of some of the parcel. */
+  clear: boolean;
+  /** The first and the last day of the pictures within GROUND_KM; null when there is none. */
   seen: { from: string; to: string } | null;
   mapped: FoundRoad | null;
   /** On no map: only the picture shows it. */
@@ -111,7 +115,7 @@ export function groundNear(parcel: SaleParcel, ground: OnGround): GroundNear | n
   ];
   const share = (keys: readonly string[]) =>
     keys.reduce((sum, key) => sum + (squares.get(key)?.read ?? 0), 0) / keys.length;
-  const days = here.flatMap((key) => squares.get(key)?.seen ?? []).sort();
+  const days = [...here, ...around].flatMap((key) => squares.get(key)?.seen ?? []).sort();
   const [from, to] = [days[0], days.at(-1)];
   const nearest = (source: 'map' | 'picture'): FoundRoad | null => {
     let best: Omit<FoundRoad, 'inside'> | null = null;
@@ -120,7 +124,7 @@ export function groundNear(parcel: SaleParcel, ground: OnGround): GroundNear | n
       if (road.source !== source || road.parts.length === 0 || !touches(road.parts, wide)) continue;
       const way = kmToLine(parcel.shape, road.parts);
       if (way === null || way.km > GROUND_KM) continue;
-      if (best === null || way.km < best.km) best = way;
+      if (best === null || way.km < best.km) best = { ...way, seen: road.seen };
       if (way.km === 0) inside += kmInside(parcel.shape, road.parts);
     }
     return best && { ...best, inside };
@@ -151,6 +155,7 @@ export function groundNear(parcel: SaleParcel, ground: OnGround): GroundNear | n
     truncated: ground.truncated,
     here: share(here),
     around: share(around),
+    clear: here.some((key) => typeof squares.get(key)?.seen === 'string'),
     seen: from !== undefined && to !== undefined ? { from, to } : null,
     mapped: nearest('map'),
     unmapped: nearest('picture'),

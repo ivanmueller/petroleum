@@ -42,7 +42,9 @@ it('names every wellhead Access draws, whatever state its well is in', async () 
     expect(result.current.ground).not.toBeNull();
   });
   expect(result.current.view?.wells).toEqual([]);
-  expect(result.current.find('cleared:0')?.what).toBe('1.8 ha, on the parcel');
+  expect(result.current.find('cleared:0')?.what).toMatch(
+    /^1\.8 ha, on the parcel, seen Aug\s16,\s2026$/,
+  );
   act(() => {
     result.current.setHeaded(true);
   });

@@ -272,13 +272,13 @@ export const madeUpGround = (extra: Partial<OnGround> = {}): OnGround => {
       ...{ seen: '2026-08-16', read: 1 },
     })),
     roads: [
-      { source: 'map', kind: 'gravel', parts: line(-0.01) },
-      { source: 'picture', kind: null, parts: line(0.005) },
+      { source: 'map', kind: 'gravel', seen: '2020-05-01', parts: line(-0.01) },
+      { source: 'picture', kind: null, seen: '2026-08-16', parts: line(0.005) },
     ],
     truncated: false,
     sites: [
-      { at: [X + 0.004, Y + 0.004], hectares: 1.8, wells: 0 },
-      { at: [X - 0.02, Y], hectares: 2.4, wells: 3 },
+      { seen: '2026-08-16', at: [X + 0.004, Y + 0.004], hectares: 1.8, wells: 0 },
+      { seen: '2026-07-15', at: [X - 0.02, Y], hectares: 2.4, wells: 3 },
     ],
     reserves: [
       {

@@ -30,7 +30,7 @@ import {
   madeUpActivity,
   madeUpParcel,
 } from '../test/landSales';
-import { Conditions } from './Access';
+import { Conditions, Reach } from './Access';
 import { columnOf, rightsOver } from './ground';
 import { Offered } from './RightsGeology';
 
@@ -455,7 +455,7 @@ describe('a parcel’s own page (F-550)', () => {
         sites: [],
       }),
       /mostly farmland, or lay under cloud/,
-      'None seen',
+      '– not known',
     ],
   ] satisfies [OnGround | 'none' | null, RegExp, string][])(
     'never says the ground is empty where it was not read (%#)',
@@ -469,6 +469,34 @@ describe('a parcel’s own page (F-550)', () => {
       expect(screen.getByText('Nearest road').parentElement).toHaveTextContent(road);
     },
   );
+
+  it('says “none” of the surface only when every restriction is explained (F-557-6a)', () => {
+    const parcel = {
+      ...madeUpParcel(5, '2027-01-13', null, null),
+      land: '51806001 51806002',
+      restrictions: 'A B',
+    };
+    const on = { all: false, land: ['51806001'], part: [] };
+    const known = { code: 'A', says: 'A MADE-UP PLACE', access: null, ...on };
+    const lost = { code: 'B', says: null, access: null, ...on };
+    const shut = { ...known, code: 'C', access: 'SURFACE ACCESS IS NOT PERMITTED' };
+    const said = (conditions: ParcelConditions['conditions']) => {
+      cleanup();
+      const none = { phase: 'loading', near: null } as const;
+      const answer = { conditions, closed: null };
+      render(
+        <Reach
+          {...{ parcel, ground: none, lines: none }}
+          conditions={{ phase: 'ready', answer }}
+        />,
+      );
+      return screen.getByText('No surface access').parentElement?.textContent;
+    };
+    expect(said([known])).toBe('No surface accessNone listed');
+    expect(said([known, lost])).toMatch(/– not known/);
+    expect(said([shut, lost])).toMatch(/1 of 2 sections or more$/);
+    expect(said([shut])).toMatch(/1 of 2 sections$/);
+  });
 
   it.each([
     [null, 'This could not be loaded.'],

@@ -352,10 +352,15 @@ export function groundSource(near: GroundNear, { loadedAt, wellsDate }: OnGround
         ? null
         : {
             of: every.length,
-            head: ['Cleared site', 'Wells', 'Away'],
+            head: ['Cleared site', 'Seen', 'Wells', 'Away'],
             list: every
               .slice(0, ROWS)
-              .map((s) => [`${s.hectares.toFixed(1)} ha`, String(s.wells), lineAway(s.km)]),
+              .map((s) => [
+                `${s.hectares.toFixed(1)} ha`,
+                fullDay(s.seen),
+                String(s.wells),
+                lineAway(s.km),
+              ]),
           },
     how: `Our reading of the picture, not a survey. A cleared site is bare ground with neat edges in forest, reached by a road; a road is a thin bare line that leads to such a site. One is called “picture only” when no road of Alberta’s map lies along it. Farmland is not read, since a ploughed field is bare ground too, nor is land under cloud or its shadow. Alberta’s roads were loaded ${fullDay(albertaDay(loadedAt))}.`,
   };
