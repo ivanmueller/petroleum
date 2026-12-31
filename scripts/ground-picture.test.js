@@ -89,6 +89,12 @@ describe('a satellite picture', () => {
     assert.equal(read[200 * W + 203], 0);
     assert.equal(read[20 * W + 20], 1);
   });
+  test('a speck of cloud is not read, however small, and hides no site', () => {
+    const { sites, read } = seen([PAD, ROAD, [150, 150, 3, 3, CLOUD]]);
+    assert.equal(sites.length, 1);
+    assert.equal(read[151 * W + 151], 0);
+    assert.equal(read[151 * W + 160], 1);
+  });
   test('a bare bank of a lake is no site unless a well is listed on it', () => {
     const boxes = [PAD, [100, 100, 95, 200, LAKE]];
     assert.deepEqual(seen(boxes).sites, []);

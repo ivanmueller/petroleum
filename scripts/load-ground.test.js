@@ -16,6 +16,7 @@ import {
   clearness,
   daysOf,
   everyShape,
+  clipped,
   haze,
   isClear,
   parcelBoxes,
@@ -176,6 +177,109 @@ describe('roads and reserves', () => {
     for (const over of [{ IRES_CODE: null }, { IRES_NAME: '' }, { NTN_NAME: undefined }])
       assert.equal(piece(over), null);
     assert.equal(piece({}, null), null);
+  });
+});
+
+describe('a road cut at an edge', () => {
+  const box = [10, 10, 20, 20];
+  test('one that crosses with neither end inside is kept, cut at both edges', () => {
+    assert.deepEqual(
+      clipped(
+        [
+          [0, 15],
+          [30, 15],
+        ],
+        box,
+      ),
+      [
+        [
+          [10, 15],
+          [20, 15],
+        ],
+      ],
+    );
+    assert.deepEqual(
+      clipped(
+        [
+          [6, 0],
+          [36, 30],
+        ],
+        box,
+      ),
+      [
+        [
+          [16, 10],
+          [20, 14],
+        ],
+      ],
+    );
+  });
+  test('one that leaves and comes back is two; its own points inside are kept', () => {
+    const line = [
+      [12, 12],
+      [14, 12],
+      [14, 30],
+      [18, 30],
+      [18, 12],
+    ];
+    assert.deepEqual(clipped(line, box), [
+      [
+        [12, 12],
+        [14, 12],
+        [14, 20],
+      ],
+      [
+        [18, 20],
+        [18, 12],
+      ],
+    ]);
+    assert.deepEqual(
+      clipped(
+        [
+          [12, 12],
+          [14, 12],
+        ],
+        box,
+      ),
+      [
+        [
+          [12, 12],
+          [14, 12],
+        ],
+      ],
+    );
+  });
+  test('one outside, or that only touches a corner, is nothing', () => {
+    assert.deepEqual(
+      clipped(
+        [
+          [0, 5],
+          [30, 5],
+        ],
+        box,
+      ),
+      [],
+    );
+    assert.deepEqual(
+      clipped(
+        [
+          [0, 20],
+          [20, 40],
+        ],
+        box,
+      ),
+      [],
+    );
+    assert.deepEqual(
+      clipped(
+        [
+          [5, 15],
+          [15, 25],
+        ],
+        box,
+      ),
+      [],
+    );
   });
 });
 
