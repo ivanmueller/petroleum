@@ -140,3 +140,30 @@ it('says how old a record is in days, then months, then years', () => {
     '2 years',
   ]);
 });
+
+it('counts the age of production from the well whose months end first, and from none when one is unknown', () => {
+  const answer = madeUpWells({ wells: [madeUpWell(1), madeUpWell(2)] });
+  const loading = { phase: 'loading' } as const;
+  const production = (...ends: (string | null)[]) => {
+    const months = madeUpYears([10, 5]);
+    const found = recordsOf({
+      ...{ sites: loading, lists: loading, held: loading, land: loading, pipes: loading },
+      ...{ ground: loading, seen: null, layers: loading, samples: loading },
+      ...{ modelled: false, sampled: false },
+      wells: {
+        ...{ phase: 'ready', answer, failed: 0 },
+        wells: wellsNear(madeUpWell(0).surface, answer),
+        production: new Map(
+          ends.map((lastMonth, i) => [
+            String(i),
+            { ...months, source: { ...months.source, lastMonth } },
+          ]),
+        ),
+      },
+    }).find((r) => r.name === 'Monthly production');
+    return [found?.upTo, found?.day];
+  };
+  expect(production('2026-12', '2026-10')).toEqual(['Oct 2026 to Dec 2026', '2026-10-31']);
+  expect(production('2026-10', '2026-10')).toEqual(['Oct 2026', '2026-10-31']);
+  expect(production('2026-10', null)).toEqual(['Oct 2026, some undated', null]);
+});
