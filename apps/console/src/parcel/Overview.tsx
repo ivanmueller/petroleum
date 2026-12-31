@@ -4,7 +4,8 @@
 // docs/design/console/parcel-frame-overview-1798697908-3491.dc.html
 // Page 1 of a parcel's page (F-558, its approved board): three figures across the page, then what could
 // stop a bid, what it would get and what changed. Each line's arrow goes to the part it comes
-// from; no source slides in here (the owner, 2026-12-31).
+// from; no source slides in here (the owner, 2026-12-31). A figure and a chain icon say how they were
+// come by while the pointer is on them, and a press opens the whole of it over the page (F-558-3).
 
 import type { ReactNode } from 'react';
 
@@ -13,10 +14,14 @@ import { Icon } from '../frame/icons';
 import { Info } from '../home/Info';
 import { hectares, named, regionName, regionOf } from '../home/model';
 import { isUnknown, type Figure, type Said } from './glance';
+import type { NoticeWords, RowsBox } from './overviewBoxes';
+import { NoticePop, Pop, StepsPop } from './Pop';
 
 export type Part =
   'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Value' | 'Documents';
 
+const CHAIN =
+  'M6.8 9.2a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4L8 4M9.2 6.8a2.8 2.8 0 0 0-4 0L3 9a2.8 2.8 0 0 0 4 4l1-1';
 const MARKS = {
   bad: 'M4 4l8 8M12 4l-8 8',
   good: 'M3.5 8.5l3 3 6-7',
@@ -28,18 +33,25 @@ export function OverviewFacts({
   worth,
   price,
   bids,
+  pay,
+  sold,
+  onBox,
 }: {
   worth: Figure;
   price: Figure;
+  /** How each was worked out; null when it is not known. */
+  pay: RowsBox | null;
+  sold: RowsBox | null;
+  onBox: (box: 'pay' | 'price') => void;
   bids: Figure & { name: string };
 }) {
-  const fact = (name: string, { answer, detail }: Figure, about?: ReactNode) => (
+  const fact = (name: string, { answer, detail }: Figure, about?: ReactNode, how?: ReactNode) => (
     <div className={isUnknown(answer) ? 'fact-unknown' : undefined}>
       <dt>
         {name}
         {about}
       </dt>
-      <dd>{answer}</dd>
+      <dd>{how ?? answer}</dd>
       {detail.map((line) => (
         <dd key={line} className="fact-under">
           {line}
@@ -47,14 +59,40 @@ export function OverviewFacts({
       ))}
     </div>
   );
+  const worked = (box: 'pay' | 'price', { answer }: Figure, rows: RowsBox | null) => {
+    if (rows === null) return undefined;
+    const open = () => {
+      onBox(box);
+    };
+    return (
+      <Pop
+        label="How it was worked out"
+        button={(at) => (
+          <button
+            ref={at}
+            type="button"
+            className="fact-worked"
+            aria-label={`${answer}, see how it was worked out`}
+            data-opens
+            onClick={open}
+          >
+            {answer}
+          </button>
+        )}
+      >
+        <StepsPop {...rows} onOpen={open} />
+      </Pop>
+    );
+  };
   return (
     <dl className="parcel-facts" aria-label="At a glance">
       {fact(
         'Most you could pay',
         worth,
         <Info label="About this figure">A calculator, not an appraisal.</Info>,
+        worked('pay', worth, pay),
       )}
-      {fact('At the price land nearby sold for', price)}
+      {fact('At the price land nearby sold for', price, undefined, worked('price', price, sold))}
       {fact(bids.name, bids)}
     </dl>
   );
@@ -89,7 +127,9 @@ export function Overview({
   zones,
   wells,
   sites,
+  notice,
   onPart,
+  onNotice,
   children,
 }: {
   surface: Said;
@@ -97,15 +137,49 @@ export function Overview({
   zones: Said;
   wells: Said;
   sites: Said;
+  /** The notice's own words behind the lines that come from it. */
+  notice: {
+    title: string;
+    contractNo: string;
+    surface: NoticeWords | null;
+    rights: NoticeWords | null;
+  };
   onPart: (part: Part) => void;
+  /** Opens the notice at one of its entries. */
+  onNotice: (entry: string) => void;
   /** What changed. */
   children: ReactNode;
 }) {
+  const chain = (about: string, words: NoticeWords | null) => {
+    if (words === null) return null;
+    const open = () => {
+      onNotice(words.entry);
+    };
+    return (
+      <Pop
+        label="Where this comes from"
+        button={(at) => (
+          <button
+            ref={at}
+            type="button"
+            className="over-chain"
+            aria-label={`Read this in the sale notice: ${about}`}
+            data-opens
+            onClick={open}
+          >
+            <Icon d={CHAIN} size={14} />
+          </button>
+        )}
+      >
+        <NoticePop {...notice} words={words} onOpen={open} />
+      </Pop>
+    );
+  };
   const line = (
     about: string,
     { answer, detail, mark = 'flat' }: Said,
     part: Part,
-    marked = false,
+    { marked = false, words = null }: { marked?: boolean; words?: NoticeWords | null } = {},
   ) => (
     <li className={isUnknown(answer) ? 'over-unknown' : undefined}>
       {marked && (
@@ -114,7 +188,10 @@ export function Overview({
         </span>
       )}
       <div>
-        <p className="over-answer">{answer}</p>
+        <div className="over-answer">
+          {answer}
+          {chain(about, words)}
+        </div>
         {detail !== '' && <p>{detail}</p>}
       </div>
       <button
@@ -137,8 +214,8 @@ export function Overview({
           <h2>What could stop a bid</h2>
         </div>
         <ul className="over-lines">
-          {line('the surface', surface, 'Access', true)}
-          {line('who holds it', held, 'Land', true)}
+          {line('the surface', surface, 'Access', { marked: true, words: notice.surface })}
+          {line('who holds it', held, 'Land', { marked: true })}
         </ul>
       </section>
       <section aria-label="What you would get" className="over-section">
@@ -149,7 +226,7 @@ export function Overview({
           </Info>
         </div>
         <ul className="over-lines">
-          {line('the zones', zones, 'Rights and geology')}
+          {line('the zones', zones, 'Rights and geology', { words: notice.rights })}
           {line('the wells nearby', wells, 'Wells')}
           {line('getting there', sites, 'Access')}
         </ul>

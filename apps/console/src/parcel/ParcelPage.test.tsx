@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -48,10 +48,11 @@ const ParcelHome = ({
   sales = answering(),
   askAround = answeringAround(),
   activity = madeUpActivity(),
+  shown = true,
 }) => (
   <Home
     me={ME('a')}
-    shown
+    shown={shown}
     askSales={sales}
     askActivity={answeringActivity(activity)}
     askSites={answeringSites()}
@@ -112,10 +113,7 @@ describe('a parcel’s own page (F-550)', () => {
       expect(lines('What could stop a bid')[0]).toMatch(/^AB CDThe notice’s codes/);
     });
     expect(box('Details').queryByText('Restrictions')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Sale notice' })).toHaveAttribute(
-      'href',
-      'https://content2.energy.alberta.ca/made-up/notice.pdf',
-    );
+    expect(screen.getByRole('button', { name: 'Sale notice' })).toBeVisible();
     expect(screen.queryByText('MADE-UP TRACT TWO')).toBeNull();
     await toTab(user, 'Land');
     await user.click(screen.getByRole('button', { name: NOTICE }));
@@ -900,9 +898,10 @@ describe('a parcel’s own page (F-550)', () => {
     for (const part of ['What could stop a bid', 'What you would get'])
       for (const button of box(part).getAllByRole('button')) {
         const name = button.getAttribute('aria-label') ?? '';
-        expect(name).toMatch(/^(More about .+, under|About this list)/);
+        expect(name).toMatch(
+          /^(More about .+, under|About this list|Read this in the sale notice)/,
+        );
       }
-    expect(document.querySelectorAll('.parcel-facts button')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: /^More about the zones/ }));
     expect(screen.getByRole('button', { name: 'Rights and geology' })).toHaveFocus();
     expect(screen.getByRole('region', { name: 'Zones, from the top down' })).toBeVisible();
@@ -1185,6 +1184,174 @@ describe('a parcel’s own page (F-550)', () => {
     window.location.hash = '#map';
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.getByRole('region', { name: 'Where this comes from' })).toBeVisible();
+  });
+});
+
+describe('the Overview’s pop-ups and boxes (F-558-3)', () => {
+  const WORKED = 'C$3,276,800, see how it was worked out';
+  const ZONES = 'Read this in the sale notice: the zones';
+  const popup = (name: string) => screen.queryByRole('group', { name });
+  const HOW = 'How it was worked out';
+
+  it('says how a figure was worked out while the pointer is on it', async () => {
+    const user = await open('5');
+    const figure = await screen.findByRole('button', { name: WORKED });
+    await user.hover(figure);
+    // Passing over does not open it.
+    expect(popup(HOW)).toBeNull();
+    const pop = within(await screen.findByRole('group', { name: HOW }));
+    expect(pop.getAllByRole('definition').at(-1)).toHaveTextContent('C$3,276,800');
+    // The pointer goes onto it, and off it.
+    fireEvent.pointerOut(figure, {
+      pointerType: 'mouse',
+      relatedTarget: pop.getByRole('button', { name: 'See every row' }),
+    });
+    expect(popup(HOW)).not.toBeNull();
+    await user.hover(screen.getByRole('heading', { level: 1 }));
+    expect(popup(HOW)).toBeNull();
+  });
+
+  it('opens it by keyboard, and Escape shuts only it', async () => {
+    const user = await open('5');
+    await user.click(screen.getByRole('button', { name: 'Make the map larger' }));
+    const figure = await screen.findByRole('button', { name: WORKED });
+    act(() => {
+      figure.focus();
+    });
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'See every row' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(popup(HOW)).toBeNull();
+    expect(figure).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Make the map smaller' })).toBeVisible();
+  });
+
+  it('opens every row over the page, the export not ready, and gives the focus back', async () => {
+    const user = await open('5');
+    await user.click(screen.getByRole('button', { name: 'Make the map larger' }));
+    const figure = await screen.findByRole('button', { name: WORKED });
+    await user.click(figure);
+    const dialog = screen.getByRole('dialog', { name: 'Land sold nearby' });
+    const inside = within(dialog);
+    expect(inside.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(inside.getAllByRole('definition').at(-1)).toHaveTextContent('C$3,276,800');
+    expect(inside.getAllByRole('row').length).toBeGreaterThan(1);
+    const excel = inside.getByRole('button', { name: 'Export to Excel' });
+    expect(excel).toHaveAttribute('aria-disabled', 'true');
+    expect(excel).toHaveAccessibleDescription('Not ready yet');
+    await user.click(excel);
+    expect(dialog).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(figure).toHaveFocus();
+    expect(popup(HOW)).toBeNull();
+    // The map across the page is left as it was.
+    expect(screen.getByRole('button', { name: 'Make the map smaller' })).toBeVisible();
+    expect(document.querySelector('.parcel-aside, .parcel-source')).toBeNull();
+  });
+
+  it('opens from the pop-up too, and a press beside the box shuts it', async () => {
+    const user = await open('5');
+    const figure = await screen.findByRole('button', { name: WORKED });
+    act(() => {
+      figure.focus();
+    });
+    await user.click(screen.getByRole('button', { name: 'See every row' }));
+    expect(popup(HOW)).toBeNull();
+    await user.click(screen.getByRole('dialog'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(figure).toHaveFocus();
+  });
+
+  it('shows the notice’s words at the chain, on a page said not to be the real one', async () => {
+    const user = await open('2');
+    const chain = await screen.findByRole('button', { name: ZONES });
+    act(() => {
+      chain.focus();
+    });
+    const pop = within(screen.getByRole('group', { name: 'Where this comes from' }));
+    expect([...document.querySelectorAll('.pop mark')].map((m) => m.textContent)).toEqual([
+      'MADE-UP TRACT ONE',
+      'MADE-UP TRACT TWO',
+    ]);
+    expect(pop.getByText(/Page 00, parcel X0002/)).toBeVisible();
+    expect(pop.getByRole('button', { name: 'Not the real page' })).toHaveAccessibleDescription(
+      'Stand-in: the real page number is not loaded yet',
+    );
+    await user.click(pop.getByRole('button', { name: 'Open page 00' }));
+    const dialog = within(screen.getByRole('dialog', { name: /^Sale notice, Jan.13,.2027$/ }));
+    expect(dialog.getByRole('link', { name: 'Download PDF' })).toHaveAttribute(
+      'href',
+      'https://content2.energy.alberta.ca/made-up/notice.pdf',
+    );
+    expect(dialog.getByRole('button', { name: 'MADE-UP TRACT ONE' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // What was read marks its words.
+    const read = within(dialog.getByRole('region', { name: 'What we read here' }));
+    await user.click(read.getAllByRole('button')[1] ?? document.body);
+    expect(dialog.getByRole('button', { name: 'MADE-UP TRACT TWO' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(dialog.getByRole('button', { name: 'Close' }));
+    expect(chain).toHaveFocus();
+  });
+
+  it('keeps the surface marked when what its codes mean comes in with the notice open', async () => {
+    let answer: (said: ParcelConditions) => void = () => undefined;
+    const conditions = () =>
+      new Promise<ParcelConditions>((done) => {
+        answer = done;
+      });
+    const user = await open('2', answeringAround({ conditions }));
+    await user.click(
+      screen.getByRole('button', { name: 'Read this in the sale notice: the surface' }),
+    );
+    const marked = () =>
+      within(screen.getByRole('dialog'))
+        .getAllByRole('button', { pressed: true })
+        .map((b) => b.textContent);
+    expect(marked()[0]).toBe('AB CD');
+    const [says, land] = ['A MADE-UP PLACE', { all: true, land: [], part: [] }];
+    await act(async () => {
+      answer({
+        conditions: [
+          {
+            ...land,
+            says,
+            code: 'AB',
+            access: 'SURFACE ACCESS IS SUBJECT TO SPECIFIC RESTRICTIONS',
+          },
+          { ...land, says, code: 'CD', access: 'SURFACE ACCESS IS NOT PERMITTED' },
+        ],
+        closed: null,
+      });
+      await Promise.resolve();
+    });
+    // The hardest of them, as the page's line has it, in the words and in what was read.
+    await waitFor(() => {
+      expect(marked()).toEqual([
+        'CD A MADE-UP PLACE SURFACE ACCESS IS NOT PERMITTED',
+        'No surface accessAll of the parcel’s land',
+      ]);
+    });
+    // One chosen by the person stays.
+    await user.click(screen.getByRole('button', { name: 'MADE-UP TRACT ONE' }));
+    expect(marked()[0]).toBe('MADE-UP TRACT ONE');
+  });
+
+  it('opens the notice from the header on every part, and goes when the map is in front', async () => {
+    window.location.hash = '#parcel/2';
+    const { rerender } = render(<ParcelHome />);
+    const user = userEvent.setup();
+    await screen.findByRole('article');
+    await toTab(user, 'Wells');
+    await user.click(screen.getByRole('button', { name: 'Sale notice' }));
+    expect(screen.getByRole('dialog')).toBeVisible();
+    rerender(<ParcelHome shown={false} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
