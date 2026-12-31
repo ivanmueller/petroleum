@@ -2547,7 +2547,7 @@
   vertical-align: middle;
 }
 /* Beside its "i", as on the board. */
-.parcel :is(.parcel-facts, .over, .under-key) .home-info-text {
+.parcel :is(.parcel-facts, .over) .home-info-text {
   top: 50%;
   bottom: auto;
   left: 100%;
@@ -3247,7 +3247,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
-  .parcel :is(.parcel-facts, .over, .under-key) .home-info-text {
+  .parcel :is(.parcel-facts, .over) .home-info-text {
     position: fixed;
     top: auto;
     right: 16px;

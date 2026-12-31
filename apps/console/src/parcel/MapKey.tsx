@@ -8,7 +8,6 @@
 import { GROUND_KM } from '@grain/domain';
 import { useState, type ReactNode } from 'react';
 
-import { Info } from '../home/Info';
 import { albertaDay, fullDay } from '../home/model';
 import { Fold } from '../home/SavedViews';
 import { Waiting } from '../home/sections';
@@ -439,14 +438,6 @@ export function UnderKey({
         {has(null) && <KeyRow colour={AROUND_COLOURS.other} name="Other well" />}
         {(closed?.shape.length ?? 0) > 0 && (
           <KeyRow mark="map-key-closed" name="No surface access" />
-        )}
-        {wells.phase === 'ready' && wells.wells.length > 0 && (
-          <li>
-            <Info label="About this map">
-              Producing wells within 10 km, as of {datesOf(wells)}. The dot is the wellhead, the
-              line is where it runs.
-            </Info>
-          </li>
         )}
       </ul>
       {wells.phase === 'loading' && <p>The wells are loading…</p>}

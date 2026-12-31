@@ -1199,8 +1199,7 @@ describe('the map of each part (F-554)', () => {
     expect(key().getByText('Gas well')).toBeVisible();
     expect(key().queryByText('No surface access')).toBeNull();
     expect(document.querySelector('.parcel-map .under-key, .map-key')).toBeNull();
-    await user.click(key().getByRole('button', { name: 'About this map' }));
-    expect(key().getByRole('tooltip')).toHaveTextContent('as of Nov 4, 2026');
+    expect(key().queryByRole('button')).toBeNull();
     // Nothing of a map's own is asked for before it is on show.
     expect(landMap).not.toHaveBeenCalled();
 
