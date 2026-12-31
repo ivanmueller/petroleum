@@ -149,12 +149,27 @@ it('works out what could be paid from standard figures, each with a source and n
   expect(box('Does it look right?').getByText('1.5')).toBeVisible();
 });
 
-it('changes nothing until it is saved, keeps it across the parts, and puts it back', async () => {
+/** The page with its answer worked out, and what it then says could be paid. */
+const worked = async () => {
   const user = await open();
   await waitFor(() => {
     expect(answer()[3]?.[1]).toMatch(/^[\d.]+$/);
   });
-  const before = answer()[3];
+  return { user, before: answer()[3] };
+};
+/** A cost so high that nothing could be paid, saved. */
+const saveCost = async (user: ReturnType<typeof userEvent.setup>) => {
+  await edit(user);
+  await type(user, 'Cost of one well', '90');
+  await user.click(box(PANEL).getByRole('button', { name: 'Save' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('region', { name: PANEL })).toBeNull();
+  });
+};
+
+// Three short tests, not one: a slow computer ran out of time on the one (F-557-8b).
+it('changes nothing until it is saved, and keeps what was typed while a source is read', async () => {
+  const { user, before } = await worked();
   await edit(user);
   expect(field('Cost of one well')).toHaveValue('10');
   await type(user, 'Cost of one well', '90');
@@ -169,11 +184,11 @@ it('changes nothing until it is saved, keeps it across the parts, and puts it ba
   expect(answer()[3]).toEqual(before);
   await edit(user);
   expect(field('Cost of one well')).toHaveValue('10');
-  await type(user, 'Cost of one well', '90');
-  await user.click(box(PANEL).getByRole('button', { name: 'Save' }));
-  await waitFor(() => {
-    expect(screen.queryByRole('region', { name: PANEL })).toBeNull();
-  });
+});
+
+it('works from a figure once it is saved, and says it is the person’s own', async () => {
+  const { user } = await worked();
+  await saveCost(user);
   expect(box('Your figures').getByRole('button', { name: 'Edit' })).toHaveFocus();
   expect(answer()[3]).toEqual(['Nothing', 'Nothing', 'Nothing']);
   expect(answer()[1]?.[1]).toBe('Over 12');
@@ -182,6 +197,11 @@ it('changes nothing until it is saved, keeps it across the parts, and puts it ba
   expect(box('What moves the answer').getByText(/^Nothing could be paid, even/)).toBeVisible();
   const left = box('Where the money goes').getByRole('row', { name: /^Left over/ });
   expect(left).toHaveTextContent(/–\d+%–[\d.]+$/);
+});
+
+it('keeps a saved figure across the parts, and puts it back', async () => {
+  const { user, before } = await worked();
+  await saveCost(user);
   const tabs = within(screen.getByRole('group', { name: 'What to show' }));
   await user.click(tabs.getByRole('button', { name: 'Overview' }));
   expect(box('What it could be worth').getByText('With your figures')).toBeVisible();
