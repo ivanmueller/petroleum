@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BASE_MAP_LIGHT, BASE_MAP_QUIET } from '../styles/tokens';
+import { BASE_MAP_LIGHT } from '../styles/tokens';
 import { BaseMap, type MapHandle } from './BaseMap';
 
 type Handler = (event?: unknown) => void;
@@ -107,8 +107,7 @@ const WOODS = [
 describe('the base map', () => {
   it.each([
     ['the main map', {}, BASE_MAP_LIGHT, []],
-    ['a map in a page', { embedded: true }, BASE_MAP_QUIET, []],
-    ['a parcel’s own map', { embedded: true, soft: true }, BASE_MAP_LIGHT, [WOODS]],
+    ['a map in a page', { embedded: true }, BASE_MAP_LIGHT, [WOODS]],
   ])('%s has its own ground (F-561)', async (_, props, colours, more) => {
     render(<BaseMap token="pk.made-up" kind="light" onReady={vi.fn()} {...props} />);
     await vi.waitFor(() => {

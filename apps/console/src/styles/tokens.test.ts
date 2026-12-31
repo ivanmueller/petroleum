@@ -7,7 +7,6 @@ import { contrast, deltaE2000, over, parseHex, simulate, VISIONS, type Srgb } fr
 import {
   AROUND_COLOURS,
   BASE_MAP_LIGHT,
-  BASE_MAP_QUIET,
   CHANGE_TAGS,
   DATA_COLOURS,
   DATA_OTHER,
@@ -448,11 +447,9 @@ describe('the home page (F-539, F-541)', () => {
     expect(contrast(hex(ROLES.danger), hex(ROLES.panel))).toBeGreaterThanOrEqual(TEXT);
   });
 
-  it('oil and gas wells have their pipelines’ colours, and all stand on its small map (F-551)', () => {
+  it('oil and gas wells have their pipelines’ colours (F-551)', () => {
     expect(AROUND_COLOURS.oil).toBe(PIPELINE_KIND_COLOURS.crude);
     expect(AROUND_COLOURS.gas).toBe(PIPELINE_KIND_COLOURS.gas);
-    for (const c of Object.values(AROUND_COLOURS))
-      expect(contrast(hex(c), hex(BASE_MAP_QUIET.land))).toBeGreaterThanOrEqual(NON_TEXT);
   });
 
   it('and on a parcel’s own map, in soft colours: on the land, and by their white edge (F-561)', () => {
@@ -483,8 +480,8 @@ describe('the home page (F-539, F-541)', () => {
 
   it('its map: a parcel in view and one that is not stand at 3:1 on the land and apart', () => {
     for (const c of Object.values(PARCEL_COLOURS))
-      expect(contrast(hex(c), hex(BASE_MAP_QUIET.land))).toBeGreaterThanOrEqual(NON_TEXT);
+      expect(contrast(hex(c), hex(BASE_MAP_LIGHT.land))).toBeGreaterThanOrEqual(NON_TEXT);
     expect(deltaE2000(hex(PARCEL_COLOURS.shown), hex(PARCEL_COLOURS.other))).toBeGreaterThan(APART);
-    expect(deltaE2000(hex(BASE_MAP_QUIET.water), hex(BASE_MAP_QUIET.land))).toBeGreaterThan(APART);
+    expect(deltaE2000(hex(BASE_MAP_LIGHT.water), hex(BASE_MAP_LIGHT.land))).toBeGreaterThan(APART);
   });
 });

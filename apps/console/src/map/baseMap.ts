@@ -4,7 +4,7 @@
 
 import type { ExpressionSpecification } from 'mapbox-gl';
 
-import { BASE_MAP_LIGHT, BASE_MAP_QUIET } from '../styles/tokens';
+import { BASE_MAP_LIGHT } from '../styles/tokens';
 
 export type BaseMapKind = 'light' | 'satellite';
 
@@ -40,7 +40,7 @@ const paintOf = (colours: { land: string; green: string; water: string }): reado
 /** The paint changes that give Mapbox's Light map the board's colours, by the style's layer IDs. */
 export const LIGHT_PAINT = paintOf(BASE_MAP_LIGHT);
 /**
- * A parcel's own map (F-561): the same colours, and the woods told apart from open land. The Light
+ * The home page's map and a parcel's own (F-561): the same colours, and the woods told apart from open land. The Light
  * style draws both in one grey layer, `landuse`, which the paint above does not reach.
  */
 export const SOFT_PAINT: readonly Paint[] = [
@@ -56,8 +56,6 @@ export const SOFT_PAINT: readonly Paint[] = [
     ],
   },
 ];
-/** The same map in greys, for the home page (F-541). */
-export const QUIET_PAINT = paintOf(BASE_MAP_QUIET);
 
 interface PaintableMap {
   getLayer(id: string): unknown;
