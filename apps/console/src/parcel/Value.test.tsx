@@ -105,19 +105,33 @@ const answer = () =>
         .getAllByRole('cell')
         .map((c) => c.textContent),
     );
-const field = (name: string) => box('Your figures').getByRole('textbox', { name });
+/** What the page shows of a figure: its value with its unit. */
+const figure = (name: string) =>
+  box('Your figures').getByText(name).nextElementSibling?.textContent.trim();
+const PANEL = 'Change your figures';
+const edit = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(box('Your figures').getByRole('button', { name: 'Edit' }));
+  return box(PANEL);
+};
+const field = (name: string) => box(PANEL).getByRole('textbox', { name });
+const type = async (user: ReturnType<typeof userEvent.setup>, name: string, value: string) => {
+  await user.clear(field(name));
+  await user.type(field(name), value);
+};
 
-it('works out what could be paid from figures that each have a source', async () => {
+it('works out what could be paid from standard figures, each with a source and none to fill in', async () => {
   const user = await open();
   await waitFor(() => {
-    expect(answer()[2]).toEqual(['314 bbl/d', '377 bbl/d', '440 bbl/d']);
+    expect(answer()[0]).toEqual(['314', '377', '440']);
   });
-  expect(answer()[5]).toEqual(['2.0', '2.0', '2.0']);
-  expect(answer()[0]?.every((c) => /^C\$[\d.]+ million$/.test(c))).toBe(true);
-  expect(field('Oil price')).toHaveValue('80.00');
-  expect(field('Fall in the second year')).toHaveValue('50');
-  expect(field('Fall each year after')).toHaveValue('25');
-  expect(field('Extra road, pad and pipe')).toHaveValue('');
+  expect(answer()[3]?.every((c) => /^[\d.]+$/.test(c))).toBe(true);
+  expect(box('What the parcel could be worth').getByText('2.00')).toBeVisible();
+  expect(screen.queryByText('Needs land beside it')).toBeNull();
+  expect(box('Your figures').queryByRole('textbox')).toBeNull();
+  expect(figure('Oil price')).toBe('80.00 C$/bbl');
+  expect(figure('Fall in year two')).toBe('50 %');
+  expect(figure('Fall each year after')).toBe('25 % a year');
+  expect(figure('Extra costs')).toBe('–');
   await user.click(
     box('Your figures').getByRole('button', { name: 'Company slides, p. 4: Cost of one well' }),
   );
@@ -126,85 +140,134 @@ it('works out what could be paid from figures that each have a source', async ()
     'href',
     'https://example.test/slides.pdf',
   );
-  await user.click(screen.getByRole('button', { name: 'How: Most you could pay' }));
+  await user.click(
+    screen.getByRole('button', { name: 'How it is worked out: Most you could pay' }),
+  );
   expect(box('Where this comes from').getByText('512 ha, 256 ha each')).toBeVisible();
   await user.click(screen.getByRole('button', { name: /^Price bulletin, Nov 2026/ }));
   expect(box('Where this comes from').getByText('C$503.18/m³')).toBeVisible();
-  expect(box('Does it look right?').getByText('1.5 years')).toBeVisible();
+  expect(box('Does it look right?').getByText('1.5')).toBeVisible();
 });
 
-it('follows a figure typed over, keeps it across the parts, and puts it back', async () => {
+it('changes nothing until it is saved, keeps it across the parts, and puts it back', async () => {
   const user = await open();
   await waitFor(() => {
-    expect(answer()[0]?.[1]).toMatch(/million$/);
+    expect(answer()[3]?.[1]).toMatch(/^[\d.]+$/);
   });
-  const before = answer()[0]?.[1];
-  await user.clear(field('Cost of one well'));
-  expect(box('What the parcel could be worth').getByRole('status')).toHaveTextContent(
-    'A figure below is empty, so nothing can be worked out yet: cost of one well.',
-  );
-  expect(answer()[0]).toEqual(['–', '–', '–']);
-  expect(screen.queryByRole('region', { name: 'Where the money goes' })).toBeNull();
-  await user.type(field('Cost of one well'), '90');
-  expect(answer()[0]).toEqual(['Nothing', 'Nothing', 'Nothing']);
-  expect(answer()[4]?.[1]).toBe('Not in 12 years');
-  expect(box('Where the money goes').getByText('Short by')).toBeVisible();
+  const before = answer()[3];
+  await edit(user);
+  expect(field('Cost of one well')).toHaveValue('10');
+  await type(user, 'Cost of one well', '90');
+  expect(box(PANEL).getByRole('status')).toHaveTextContent(/million Nothing$/);
+  expect(answer()[3]).toEqual(before);
+  // Read a source and come back: what was typed is still there.
+  await user.click(screen.getByRole('button', { name: /^Price bulletin, Nov 2026/ }));
+  expect(screen.queryByRole('region', { name: PANEL })).toBeNull();
+  await edit(user);
+  expect(field('Cost of one well')).toHaveValue('90');
+  await user.click(box(PANEL).getByRole('button', { name: 'Cancel' }));
+  expect(answer()[3]).toEqual(before);
+  await edit(user);
+  expect(field('Cost of one well')).toHaveValue('10');
+  await type(user, 'Cost of one well', '90');
+  await user.click(box(PANEL).getByRole('button', { name: 'Save' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('region', { name: PANEL })).toBeNull();
+  });
+  expect(box('Your figures').getByRole('button', { name: 'Edit' })).toHaveFocus();
+  expect(answer()[3]).toEqual(['Nothing', 'Nothing', 'Nothing']);
+  expect(answer()[1]?.[1]).toBe('Over 12');
+  expect(figure('Cost of one well')).toBe('90 C$ million');
+  expect(box('Your figures').getByText('Your own figure')).toBeVisible();
+  expect(box('What moves the answer').getByText(/^Nothing could be paid, even/)).toBeVisible();
+  const left = box('Where the money goes').getByRole('row', { name: /^Left over/ });
+  expect(left).toHaveTextContent(/–\d+%–[\d.]+$/);
   const tabs = within(screen.getByRole('group', { name: 'What to show' }));
   await user.click(tabs.getByRole('button', { name: 'Overview' }));
   expect(box('What it could be worth').getByText('With your figures')).toBeVisible();
   await user.click(tabs.getByRole('button', { name: 'Value' }));
-  expect(field('Cost of one well')).toHaveValue('90');
+  expect(figure('Cost of one well')).toBe('90 C$ million');
   await user.click(box('Your figures').getByRole('button', { name: 'Put them back' }));
-  expect(field('Cost of one well')).toHaveValue('10');
-  expect(answer()[0]?.[1]).toBe(before);
+  expect(figure('Cost of one well')).toBe('10 C$ million');
+  expect(answer()[3]).toEqual(before);
+});
+
+it('saves no figure that is not a number, and an emptied one goes back to the standard', async () => {
+  const user = await open();
+  await waitFor(() => {
+    expect(answer()[3]?.[1]).toMatch(/^[\d.]+$/);
+  });
+  const before = answer()[3];
+  await edit(user);
+  await type(user, 'Oil price', '6o');
+  await user.click(box(PANEL).getByRole('button', { name: 'Save' }));
+  expect(field('Oil price')).toHaveFocus();
+  expect(field('Oil price')).toBeInvalid();
+  expect(box(PANEL).getByText('Not a number it can be')).toBeVisible();
+  await type(user, 'Oil price', '60');
+  await user.click(box(PANEL).getByRole('button', { name: 'Put oil price back to 80.00' }));
+  expect(field('Oil price')).toHaveValue('80.00');
+  await user.clear(field('Oil price'));
+  expect(field('Oil price')).toHaveAttribute('placeholder', '80.00');
+  await user.click(box(PANEL).getByRole('button', { name: 'Save' }));
+  expect(figure('Oil price')).toBe('80.00 C$/bbl');
+  expect(answer()[3]).toEqual(before);
+  expect(box('Your figures').queryByRole('button', { name: 'Put them back' })).toBeNull();
 });
 
 it('draws what moves the answer to the side it goes, also when each barrel is sold at a loss', async () => {
   const user = await open();
   await waitFor(() => {
-    expect(answer()[0]?.[1]).toMatch(/million$/);
+    expect(answer()[3]?.[1]).toMatch(/^[\d.]+$/);
   });
   const oil = () => {
     const row = box('What moves the answer').getByText('First-year oil').parentElement;
-    return ['.value-bad', '.value-good'].map((q) => {
+    const [worse, better] = ['.value-worse', '.value-better'].map((q) => {
       const { left = '', width = '' } = row?.querySelector<HTMLElement>(q)?.style ?? {};
-      return { left: parseFloat(left), width: parseFloat(width) };
+      return { from: parseFloat(left), to: parseFloat(left) + parseFloat(width) };
     });
+    const now = document.querySelector<HTMLElement>('.value-now u')?.style.left ?? '';
+    return { worse, better, now: parseFloat(now) };
   };
-  const [bad, good] = oil();
-  expect((bad?.left ?? 0) + (bad?.width ?? 0)).toBeCloseTo(50);
-  expect(good?.left).toBe(50);
-  await user.clear(field('Running cost'));
-  await user.type(field('Running cost'), '100');
+  const gain = oil();
+  expect(gain.worse?.to).toBeCloseTo(gain.now);
+  expect(gain.better?.from).toBeCloseTo(gain.now);
+  expect(gain.better?.to).toBeGreaterThan(gain.now + 1);
+  await edit(user);
+  await type(user, 'Running cost', '75');
+  await type(user, 'Cost of one well', '0.1');
+  await user.click(box(PANEL).getByRole('button', { name: 'Save' }));
   // A stronger well then loses more.
-  const [weaker, stronger] = oil();
-  expect(weaker?.left).toBe(50);
-  expect(weaker?.width).toBeGreaterThan(1);
-  expect(stronger?.width).toBeGreaterThan(1);
-  expect((stronger?.left ?? 0) + (stronger?.width ?? 0)).toBeCloseTo(50);
+  const loss = oil();
+  expect(loss.worse?.from).toBeCloseTo(loss.now);
+  expect(loss.better?.to).toBeCloseTo(loss.now);
+  expect(loss.better?.from).toBeLessThan(loss.now - 1);
 });
 
-it('starts blank for other zones, and works from what is typed', async () => {
+it('has no standard figures for other zones, and works from the person’s own', async () => {
   const user = await open({ zone: 'PETROLEUM AND NATURAL GAS IN THE VIKING FM(D5)' });
   await waitFor(() => {
     expect(box('What the parcel could be worth').getByRole('status')).toHaveTextContent(
-      'first-year oil, middle well, fall in the second year, fall each year after, cost of one well, running cost, land for each well.',
+      'first-year oil, fall in year two, fall each year after, cost of one well, running cost, land each well needs.',
     );
   });
   expect(screen.queryByRole('region', { name: 'Does it look right?' })).toBeNull();
+  await edit(user);
+  expect(box(PANEL).getAllByText('No standard figure here')).toHaveLength(6);
   for (const [name, value] of [
-    ['First-year oil, middle well', '400'],
-    ['Fall in the second year', '50'],
+    ['First-year oil', '400'],
+    ['Fall in year two', '50'],
     ['Fall each year after', '25'],
     ['Cost of one well', '4'],
     ['Running cost', '20'],
-    ['Land for each well', '1024'],
+    ['Land each well needs', '1024'],
   ] as const)
     await user.type(field(name), value);
-  expect(answer()[0]?.[1]).toMatch(/^C\$/);
-  expect(answer()[0]?.[0]).toBe('–');
-  expect(screen.getByText(/^Less than one whole well fits/)).toBeVisible();
-  expect(screen.getByText(/^Low and High need 3 nearby wells/)).toBeVisible();
+  await user.click(box(PANEL).getByRole('button', { name: 'Save' }));
+  expect(answer()[3]?.[1]).toMatch(/^[\d.]+$/);
+  expect(answer()[3]?.[0]).toBe('–');
+  expect(screen.getByText('Needs land beside it')).toBeVisible();
+  expect(screen.getByText(/^Weak and Strong need 3 nearby wells/)).toBeVisible();
 });
 
 it('says what could not be loaded, and asks again', async () => {
@@ -214,10 +277,10 @@ it('says what could not be loaded, and asks again', async () => {
   expect(
     await screen.findByText(/^Some of what this starts from could not be loaded/),
   ).toBeVisible();
-  expect(field('Oil price')).toHaveValue('');
+  expect(figure('Oil price')).toBe('–');
   await user.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => {
-    expect(field('Oil price')).toHaveValue('80.00');
+    expect(figure('Oil price')).toBe('80.00 C$/bbl');
   });
 });
 
@@ -239,7 +302,7 @@ it('says when nearby wells could not be loaded, and asks again', async () => {
   down = false;
   await user.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => {
-    expect(field('First-year oil, middle well')).toHaveValue('377');
+    expect(figure('First-year oil')).toBe('377 bbl/d');
   });
   expect(screen.queryByText(/could not be loaded/)).toBeNull();
 });
@@ -259,8 +322,10 @@ it('shows the day an older price was last read, wherever the price is', async ()
   expect(document.querySelector('.home-dates')).toHaveTextContent(
     /Oil priceNov 2026, last read Dec\s1, 2026/,
   );
-  // A price typed over is the person's own.
+  // A price saved over it is the person's own.
+  await edit(user);
   await user.type(field('Oil price'), '1');
+  await user.click(box(PANEL).getByRole('button', { name: 'Save' }));
   expect(box('Your figures').queryByText(/was last read/)).toBeNull();
 });
 
@@ -268,7 +333,7 @@ it('does not wait for ever for a parcel with no shape', async () => {
   await open({ shape: [] });
   await waitFor(() => {
     expect(box('What the parcel could be worth').getByRole('status')).toHaveTextContent(
-      /^A figure below is empty/,
+      /^Nothing can be worked out yet/,
     );
   });
   expect(screen.getAllByText('– no shape to look around')).toHaveLength(3);

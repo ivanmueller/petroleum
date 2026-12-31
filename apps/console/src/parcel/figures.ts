@@ -10,14 +10,14 @@ import { DUVERNAY_FIGURES } from './slides';
 
 export const FIGURES = [
   { key: 'price', name: 'Oil price', unit: 'C$/bbl' },
-  { key: 'oil', name: 'First-year oil, middle well', unit: 'bbl/d' },
-  { key: 'fallSecond', name: 'Fall in the second year', unit: '%' },
+  { key: 'oil', name: 'First-year oil', unit: 'bbl/d' },
+  { key: 'fallSecond', name: 'Fall in year two', unit: '%' },
   { key: 'fallAfter', name: 'Fall each year after', unit: '% a year' },
   { key: 'well', name: 'Cost of one well', unit: 'C$ million' },
   { key: 'running', name: 'Running cost', unit: 'C$/bbl' },
   { key: 'royalty', name: 'Royalty', unit: '% of sales' },
-  { key: 'landPerWell', name: 'Land for each well', unit: 'ha' },
-  { key: 'road', name: 'Extra road, pad and pipe', unit: 'C$ million' },
+  { key: 'landPerWell', name: 'Land each well needs', unit: 'ha' },
+  { key: 'road', name: 'Extra costs', unit: 'C$ million' },
 ] as const;
 export type FigureKey = (typeof FIGURES)[number]['key'];
 /** What stands in each field, as text; one not there is empty. */
@@ -74,6 +74,24 @@ export function startsOf(
   };
 }
 
+const same = (a: string | null, b: string | null) =>
+  a !== null && b !== null && Number(a) === Number(b);
+
+/** The figures typed, less one of them. */
+export const without = (typed: Typed, key: FigureKey) =>
+  Object.fromEntries(Object.entries(typed).filter(([k]) => k !== key)) as Typed;
+
+/** What of a draft is the person's own: a field left empty, or at its standard figure, is not. */
+export function ownOf(draft: Typed, starts: Typed): Typed {
+  const own: Typed = {};
+  for (const { key } of FIGURES) {
+    const text = draft[key]?.trim() ?? '';
+    if (text !== '' && !same(readFigure(key, text), readFigure(key, starts[key] ?? '')))
+      own[key] = text;
+  }
+  return own;
+}
+
 export interface Worked {
   /** What stands in each field. */
   shown: Record<FigureKey, string>;
@@ -100,7 +118,7 @@ export interface Worked {
 const MOVED = [
   ['price', 'Oil price', 1.2],
   ['oil', 'First-year oil', 1.2],
-  ['well', 'Cost of a well', 0.8],
+  ['well', 'Cost of one well', 0.8],
   ['running', 'Running cost', 0.8],
 ] as const;
 
@@ -189,10 +207,18 @@ export function millions(text: string): string {
 /** What could be paid: nothing when it is not above zero, once rounded as it is shown. */
 export const mostText = ({ most }: ParcelValue) =>
   Number(most) < 0.05 ? 'Nothing' : millions(most);
+/** "12.1", "–0.4": C$ million where the unit is said beside it. */
+export function tenths(n: number): string {
+  const size = Math.abs(n).toLocaleString('en-CA', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  return `${n < 0 && size !== '0.0' ? '–' : ''}${size}`;
+}
+/** What could be paid, the same way: nothing when it is not above zero, once rounded. */
+export const mostTenths = (n: number) => (n < 0.05 ? 'Nothing' : tenths(n));
 /** To the nearest ten dollars. */
 export const hectareText = (value: ParcelValue) =>
   mostText(value) === 'Nothing'
     ? '–'
     : `C$${(Math.round(Number(value.mostPerHectare) / 10) * 10).toLocaleString('en-CA')}`;
-export const paidText = ({ paidIn }: ParcelValue, years: number) =>
-  paidIn === null ? `Not in ${String(years)} years` : `${Number(paidIn).toFixed(1)} years`;

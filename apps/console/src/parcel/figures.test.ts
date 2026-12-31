@@ -7,7 +7,9 @@ import {
   hectareText,
   millions,
   mostText,
-  paidText,
+  mostTenths,
+  ownOf,
+  tenths,
   readFigure,
   startsOf,
   workOut,
@@ -88,9 +90,7 @@ it('works nothing out with a figure missing or wrong, and names it', () => {
   expect(workOut(parcel, first, starts, { royalty: '' }).missing).toEqual(['Royalty']);
   // No road is no cost given; a road that is not a number holds the answer.
   expect(workOut(parcel, first, starts, { road: '' }).middle).not.toBeNull();
-  expect(workOut(parcel, first, starts, { road: 'x' }).missing).toEqual([
-    'Extra road, pad and pipe',
-  ]);
+  expect(workOut(parcel, first, starts, { road: 'x' }).missing).toEqual(['Extra costs']);
   expect(workOut({ ...parcel, hectares: null }, first, starts, {}).middle).toBeNull();
 });
 
@@ -137,5 +137,18 @@ it('says money, and nothing for what is not worth paying for', () => {
   if (!worked) throw new Error('worked out');
   expect(mostText(worked)).toBe('Nothing');
   expect(hectareText(worked)).toBe('–');
-  expect(paidText(worked, 12)).toBe('Not in 12 years');
+  expect([tenths(1234.56), tenths(-0.44), tenths(-0.01)]).toEqual(['1,234.6', '–0.4', '0.0']);
+  expect([mostTenths(-3), mostTenths(0.04), mostTenths(0.05)]).toEqual([
+    'Nothing',
+    'Nothing',
+    '0.1',
+  ]);
+});
+
+it('counts a figure as the person’s own only when it differs from the standard one (F-557-7)', () => {
+  const standard = { price: '80.00', well: '11.5' };
+  expect(ownOf({ price: '80', well: ' ', road: '' }, standard)).toEqual({});
+  expect(ownOf({ price: '60 ', royalty: '10' }, standard)).toEqual({ price: '60', royalty: '10' });
+  // What is not a number stays, to be put right.
+  expect(ownOf({ price: 'x' }, standard)).toEqual({ price: 'x' });
 });

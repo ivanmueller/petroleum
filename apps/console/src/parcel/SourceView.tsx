@@ -5,7 +5,7 @@
 // by the owner, 2026-12-30), beside the table it is for, as Macro has a task beside its document. Its mark in a table is
 // Macro's too, a small icon and an underlined name; a figure worked out has a dotted line.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { Icon } from '../frame/icons';
 import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
@@ -168,17 +168,31 @@ function Worked({ source }: { source: Extract<Source, { kind: 'worked' }> }) {
   );
 }
 
-export function SourceView({ source, onClose }: { source: Source; onClose: () => void }) {
+/** What slides in at the right: a source, or the value's figures to change. */
+export function SidePanel({
+  name,
+  title: words,
+  closing,
+  onClose,
+  children,
+}: {
+  name: string;
+  title: string;
+  /** What its cross does, in words. */
+  closing: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const title = useRef<HTMLHeadingElement>(null);
   // Read from its top each time another is opened.
   useEffect(() => {
     // It is still sliding in: the page is not scrolled to it.
     title.current?.focus({ preventScroll: true });
-  }, [source.title]);
+  }, [words]);
   return (
     <section
       className="source"
-      aria-label="Where this comes from"
+      aria-label={name}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         // Said to be dealt with: the page's own Escape makes the map smaller.
@@ -191,20 +205,33 @@ export function SourceView({ source, onClose }: { source: Source; onClose: () =>
           <Icon d="M10 3.5 5.5 8 10 12.5" size={14} />
           Map
         </button>
-        <h2 ref={title} tabIndex={-1} title={source.title}>
-          {source.title}
+        <h2 ref={title} tabIndex={-1} title={words}>
+          {words}
         </h2>
         <button
           type="button"
           className="ib ib-small"
-          aria-label="Close the source"
-          title="Close the source"
+          aria-label={closing}
+          title={closing}
           onClick={onClose}
         >
           <Icon d={HOME_PATHS.close} size={14} />
         </button>
       </div>
-      {source.kind === 'notice' ? <Notice source={source} /> : <Worked source={source} />}
+      {children}
     </section>
+  );
+}
+
+export function SourceView({ source, onClose }: { source: Source; onClose: () => void }) {
+  return (
+    <SidePanel
+      name="Where this comes from"
+      title={source.title}
+      closing="Close the source"
+      onClose={onClose}
+    >
+      {source.kind === 'notice' ? <Notice source={source} /> : <Worked source={source} />}
+    </SidePanel>
   );
 }
