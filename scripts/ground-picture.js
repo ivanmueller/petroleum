@@ -471,6 +471,8 @@ export function readPicture({ bands, scl, w, h, metres, wells, roads }) {
       };
     }),
     roads: newRoads,
-    read,
+    // A speck the scene calls cloud is too small to widen, and often a bright pad: a site is still
+    // looked for there, but the ground does not count as read.
+    read: read.map((v, i) => (blank[i] ? 0 : v)),
   };
 }

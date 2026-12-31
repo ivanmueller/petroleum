@@ -342,19 +342,37 @@ async function picturesOf(block, year) {
   return daysOf(answer.features);
 }
 
-const cut = (line, inside) => {
+/** The parts of a line inside a box, cut where it crosses the edge: a straight road is only its two ends. */
+export function clipped(line, [x0, y0, x1, y1]) {
   const out = [];
   let part = [];
-  for (const p of line) {
-    if (inside(p)) part.push(p);
-    else {
-      if (part.length > 0) out.push([...part, p]);
-      part = [];
+  const end = () => {
+    if (part.length > 1) out.push(part);
+    part = [];
+  };
+  line.slice(1).forEach(([x, y], i) => {
+    const [u, v] = line[i];
+    const [dx, dy] = [x - u, y - v];
+    let [from, to] = [0, 1];
+    for (const [d, room] of [
+      [-dx, u - x0],
+      [dx, x1 - u],
+      [-dy, v - y0],
+      [dy, y1 - v],
+    ]) {
+      if (d === 0 && room < 0) to = -1;
+      else if (d < 0) from = Math.max(from, room / d);
+      else if (d > 0) to = Math.min(to, room / d);
     }
-  }
-  if (part.length > 1) out.push(part);
+    if (from >= to) return end();
+    if (from > 0) end();
+    if (part.length === 0) part.push(from > 0 ? [u + from * dx, v + from * dy] : [u, v]);
+    part.push(to < 1 ? [u + to * dx, v + to * dy] : [x, y]);
+    if (to < 1) end();
+  });
+  end();
   return out;
-};
+}
 
 async function readBlock(key, { dir, squares, near, wells, roads, years }) {
   const block = pair(key);
@@ -461,9 +479,9 @@ async function readBlock(key, { dir, squares, near, wells, roads, years }) {
         box: [...toPlace([x0, y1]), ...toPlace([x1, y0])],
       })),
     roads: seen.roads
-      .flatMap((line) => cut(line, core))
+      .flatMap((line) => clipped(line, [MARGIN, MARGIN, WIDE - MARGIN, WIDE - MARGIN]))
       .map((line) => line.map(toPlace))
-      .filter((line) => line.some(close)),
+      .filter((line) => near.some((b) => clipped(line, b).length > 0)),
   };
 }
 
