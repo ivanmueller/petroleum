@@ -8,7 +8,7 @@ import type { AskAround } from '../api/around';
 import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
 import type { ParcelDates } from '../home/DataDates';
-import { CHANGE_KINDS, HOME_PATHS } from '../home/icons';
+import { HOME_PATHS } from '../home/icons';
 import { moving } from '../home/moving';
 import type { MonthPrice } from '../api/prices';
 import {
@@ -292,9 +292,16 @@ export function ParcelPage({
   useEffect(() => {
     if (shown && !isWide.current) map.current?.scrollIntoView({ block: 'nearest' });
   }, [shown]);
-  /** Another part, another map: what was picked in the one before goes. */
+  /**
+   * Another part, another map: what was picked in the one before goes. A source goes too, with the
+   * focus left where it is: on a narrow screen it lies over the part, which would stay hidden.
+   */
   const toPart = (next: Part) => {
     if (next !== tab) setShown(null);
+    if (source !== null) {
+      opener.current = null;
+      closeSource();
+    }
     setTab(next);
   };
   /** Opens a tab from a link that goes with it: its own button takes the focus. */
@@ -480,20 +487,23 @@ export function ParcelPage({
     };
   }, [leaving, opened]);
   const inView = opened ?? leaving;
+  const onOffer = parcel.status === null && parcel.saleDate >= today;
   const title = (
     <>
       <h1 className="home-title">Parcel {parcel.contractNo}</h1>
-      <span className={`tag${parcel.status === null || sold ? ' tag-good' : ''}`}>
-        {parcel.status === null
-          ? parcel.saleDate >= today
-            ? `On offer, ${daysLeft === 0 ? 'sale today' : `${count(daysLeft, 'day')} left`}`
-            : 'No result yet'
-          : sold
-            ? 'Sold'
-            : named(parcel.status)}
+      <span className={`tag ${onOffer ? 'tag-good' : 'tag-stop'}`}>
+        {onOffer
+          ? `On offer, ${daysLeft === 0 ? 'sale today' : `${count(daysLeft, 'day')} left`}`
+          : parcel.status === null
+            ? 'No result yet'
+            : sold
+              ? 'Sold'
+              : named(parcel.status)}
       </span>
     </>
   );
+  /** Said here only while the menu, which says it, is not in sight. */
+  const review = <span className="tag tag-review home-review">Under review</span>;
   const arrows = middle && (
     <button
       ref={arrow}
@@ -508,6 +518,55 @@ export function ParcelPage({
       <Icon d={wide ? HOME_PATHS.shrink : HOME_PATHS.enlarge} />
     </button>
   );
+  const back = (
+    <a className="link" href="#home">
+      {parcel.status === null ? 'Rankings' : 'Results'}
+    </a>
+  );
+  const actions = (
+    <div className="parcel-actions">
+      {notice !== null && (
+        <a
+          className="button"
+          href={notice}
+          target="_blank"
+          rel="noreferrer"
+          title="The sale’s notice, a PDF"
+        >
+          Sale notice
+        </a>
+      )}
+      <button
+        type="button"
+        className="button"
+        aria-pressed={saved}
+        title={saved ? 'Take it off My list' : 'Kept in this browser'}
+        onClick={onSave}
+      >
+        {saved ? 'On My list' : 'Save to My list'}
+      </button>
+      {wide && arrows}
+    </div>
+  );
+  const parts = (
+    <div className="parcel-tabs">
+      <div ref={tabs} className="line-tabs" role="group" aria-label="What to show">
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={name === tab}
+            onClick={() => {
+              toPart(name);
+              toTop();
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   const picking = { shown: shownId, onShow: show };
   return (
     <article
@@ -515,56 +574,43 @@ export function ParcelPage({
       className={`parcel${wide ? ' parcel-wide' : ''}`}
       aria-label={`Parcel ${parcel.contractNo}`}
     >
-      <nav className="parcel-crumb" aria-label="Breadcrumb">
-        <a className="link" href="#home">
-          {parcel.status === null ? 'Rankings' : 'Results'}
-        </a>
-        <Icon d="M6 3.5 10.5 8 6 12.5" size={12} />
-        {wide ? title : <span aria-current="page">{parcel.contractNo}</span>}
-        {/* Said here only while the menu, which says it, is not in sight. */}
-        <span className="tag tag-review home-review">Under review</span>
-        <div className="parcel-actions">
-          {notice !== null && (
-            <a
-              className="button"
-              href={notice}
-              target="_blank"
-              rel="noreferrer"
-              title="The sale’s notice, a PDF"
-            >
-              <Icon d={CHANGE_KINDS[1].icon} size={14} />
-              Sale notice
-            </a>
-          )}
-          <button
-            type="button"
-            className={`button ${saved ? 'button-saved' : 'button-main'}`}
-            aria-pressed={saved}
-            title={saved ? 'Take it off My list' : 'Kept in this browser'}
-            onClick={onSave}
-          >
-            <Icon d={HOME_PATHS.save} size={14} />
-            {saved ? 'Saved to My list' : 'Save to My list'}
-          </button>
-          {wide && arrows}
-        </div>
-      </nav>
+      {wide ? (
+        <nav className="parcel-crumb" aria-label="Breadcrumb">
+          {back}
+          <Icon d="M6 3.5 10.5 8 6 12.5" size={12} />
+          {title}
+          {review}
+          {actions}
+        </nav>
+      ) : (
+        <>
+          <header className="parcel-head">
+            <div>
+              <nav className="parcel-back" aria-label="Breadcrumb">
+                {back}
+              </nav>
+              <div className="parcel-name">
+                {title}
+                {review}
+              </div>
+              <p>{areaText(parcel.land) ?? parcel.land}</p>
+            </div>
+            {actions}
+          </header>
+          {parts}
+        </>
+      )}
       <div className="parcel-window">
         <div ref={strip} className={`parcel-columns${opened ? ' parcel-aside' : ''}`}>
           <div className="parcel-side">
             <div ref={map} className="parcel-place">
-              {!wide && (
-                <div className="parcel-name">
-                  {title}
-                  {arrows}
-                </div>
-              )}
               {middle && (
                 <ParcelMap
                   token={token}
                   parcel={parcel}
                   shown={shown}
                   wide={wide}
+                  arrows={wide ? null : arrows}
                   view={view.view}
                   beside={view.picture !== null && keyOpen ? KEY_WIDE : 0}
                   mapKey={
@@ -594,23 +640,7 @@ export function ParcelPage({
             </div>
           </div>
           <div className="parcel-main">
-            <div className="parcel-tabs">
-              <div ref={tabs} className="line-tabs" role="group" aria-label="What to show">
-                {TABS.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-pressed={name === tab}
-                    onClick={() => {
-                      toPart(name);
-                      toTop();
-                    }}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {wide && parts}
             {tab === 'Documents' && (
               <Documents
                 papers={papersOf({

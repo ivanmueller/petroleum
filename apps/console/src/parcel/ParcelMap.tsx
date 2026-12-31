@@ -60,6 +60,7 @@ export function ParcelMap({
   parcel,
   shown,
   wide,
+  arrows = null,
   view = null,
   mapKey = null,
   beside = 0,
@@ -71,6 +72,8 @@ export function ParcelMap({
   shown: Shown | null;
   /** It lies across the page: it fits its box again when that changes. */
   wide: boolean;
+  /** What makes it larger, over its corner; when it is large they are over the page. */
+  arrows?: ReactNode;
   /** Null is the parcel alone. */
   view?: View | null;
   /** The key that lies over it, and how much of its left that covers. */
@@ -154,7 +157,8 @@ export function ParcelMap({
           onReady={setMap}
         />
         {mapKey}
-        {map && (
+        {arrows && <div className="parcel-zoom">{arrows}</div>}
+        {map && wide && (
           <div className="parcel-zoom">
             <button
               type="button"
