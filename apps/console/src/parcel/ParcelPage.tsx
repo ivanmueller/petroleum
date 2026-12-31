@@ -53,7 +53,8 @@ import { firstYearOf } from './firstYear';
 import { ParcelMap } from './ParcelMap';
 import { Value } from './Value';
 import { papersOf, recordsOf, resultsSource, resultsUsed } from './papers';
-import { newestPrice, startsOf, workOut, type Typed } from './figures';
+import { newestPrice, ownOf, startsOf, workOut, type Typed } from './figures';
+import { FiguresForm } from './FiguresForm';
 import { valueSources } from './valueSources';
 import { RateChart, RateChartWaiting } from './RateChart';
 import { RightsGeology } from './RightsGeology';
@@ -229,14 +230,16 @@ export function ParcelPage({
   const askPrices = useCallback((signal: AbortSignal) => ask.prices(signal), [ask]);
   const prices = useAsked(askPrices, pricesTry);
   const oilPrices = prices.phase === 'ready' && prices.answer !== 'none' ? prices.answer : null;
-  /** What was typed over the value's figures: kept while this parcel's page is open, nowhere else. */
+  /** The person's own figures for the value, once saved: kept while this parcel's page is open, nowhere else. */
   const [typed, setTyped] = useState<Typed>({});
+  /** What stands in the fields while they are open, saved or not; kept while a source is read. */
+  const [draft, setDraft] = useState<Typed | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const tabs = useRef<HTMLDivElement>(null);
   const map = useRef<HTMLDivElement>(null);
-  const [source, setSource] = useState<SourceId | null>(null);
-  /** What is still seen of a source while it slides out. */
-  const [leaving, setLeaving] = useState<Source | null>(null);
+  const [source, setSource] = useState<SourceId | 'figures' | null>(null);
+  /** What is still seen of a source, or of the figures, while it slides out. */
+  const [leaving, setLeaving] = useState<Source | 'figures' | null>(null);
   /** The mark a source was opened from, which takes the focus back. */
   const opener = useRef<Element | null>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -278,7 +281,7 @@ export function ParcelPage({
     const under = main.getBoundingClientRect().top - place.getBoundingClientRect().bottom;
     scroller.scrollTop = Math.min(scroller.scrollTop, scroller.scrollTop + under);
   };
-  const openSource = (id: SourceId) => {
+  const openSource = (id: SourceId | 'figures') => {
     if (source === id) {
       closeSource();
       return;
@@ -346,9 +349,13 @@ export function ParcelPage({
     [middle, ready, daily, today],
   );
   const firstYear = useMemo(() => firstYearOf(parcel, around.wells), [parcel, around.wells]);
+  const starts = useMemo(
+    () => startsOf(parcel, firstYear, oilPrices),
+    [parcel, firstYear, oilPrices],
+  );
   const worked = useMemo(
-    () => workOut(parcel, firstYear, startsOf(parcel, firstYear, oilPrices), typed),
-    [parcel, firstYear, oilPrices, typed],
+    () => workOut(parcel, firstYear, starts, typed),
+    [parcel, firstYear, starts, typed],
   );
   const measures = useMemo(() => (samples ? rockOf(parcel, samples) : []), [parcel, samples]);
   useEffect(() => {
@@ -445,7 +452,8 @@ export function ParcelPage({
     prices.phase === 'loading' ||
     (middle !== null &&
       (around.wells.phase === 'loading' || (ready !== null && ready.production === null)));
-  const opened = source === null ? null : (sources[source] ?? null);
+  const opened = source === null || source === 'figures' ? source : (sources[source] ?? null);
+  const openId = opened !== null && source !== 'figures' ? source : null;
   const closeSource = () => {
     setLeaving(opened);
     setSource(null);
@@ -582,7 +590,7 @@ export function ParcelPage({
               )}
             </div>
             <div className="parcel-rest">
-              <Details parcel={parcel} open={opened ? source : null} onSource={openSource} />
+              <Details parcel={parcel} open={openId} onSource={openSource} />
               <Changed {...{ parcel, near, today, onRetry }} {...picking} />
             </div>
           </div>
@@ -629,7 +637,7 @@ export function ParcelPage({
                   })
                 }
                 cut={near.phase === 'ready' && near.cut}
-                open={opened ? source : null}
+                open={openId}
                 onSource={openSource}
                 onRetry={() => {
                   const failed = (...all: readonly { phase: string }[]) =>
@@ -667,7 +675,7 @@ export function ParcelPage({
                   zones={zonesSaid(middle !== null, ground.layers.phase, rights)}
                   wells={wellsSaid(middle !== null, around.wells)}
                   sites={siteSaid(middle !== null, around.sites)}
-                  open={opened ? source : null}
+                  open={openId}
                   kindOf={(id) => sources[id]?.kind ?? null}
                   onSource={openSource}
                   onPart={openTab}
@@ -686,7 +694,7 @@ export function ParcelPage({
                   measures={measures}
                   zone={view.zone}
                   onZone={view.setZone}
-                  open={opened ? source : null}
+                  open={openId}
                   onSource={openSource}
                   onRetry={ground.retry}
                 />
@@ -707,7 +715,7 @@ export function ParcelPage({
                           <SourceMark
                             id="rate"
                             kind="worked"
-                            open={opened ? source : null}
+                            open={openId}
                             onOpen={openSource}
                             about="Wells nearby"
                             name="How the rate is worked out"
@@ -725,7 +733,7 @@ export function ParcelPage({
                         <SourceMark
                           id="way"
                           kind="worked"
-                          open={opened ? source : null}
+                          open={openId}
                           onOpen={openSource}
                           about="Wells on the way"
                           name="Where they come from"
@@ -755,7 +763,7 @@ export function ParcelPage({
                       <SourceMark
                         id="around"
                         kind="worked"
-                        open={opened ? source : null}
+                        open={openId}
                         onOpen={openSource}
                         about="Who holds the land around it"
                         name="How they are found"
@@ -773,7 +781,7 @@ export function ParcelPage({
                       <SourceMark
                         id="took"
                         kind="worked"
-                        open={opened ? source : null}
+                        open={openId}
                         onOpen={openSource}
                         about="Same zones"
                         name="How the zones are read"
@@ -789,7 +797,7 @@ export function ParcelPage({
                     phase={ground.held.phase}
                     holdings={holdings}
                     today={today}
-                    open={opened ? source : null}
+                    open={openId}
                     onSource={openSource}
                     {...picking}
                     onRetry={ground.retry}
@@ -816,7 +824,7 @@ export function ParcelPage({
                     <SourceMark
                       id="restrictions"
                       kind="notice"
-                      open={opened ? source : null}
+                      open={openId}
                       onOpen={openSource}
                       about="What the notice says about the surface"
                     />
@@ -832,7 +840,7 @@ export function ParcelPage({
                         <SourceMark
                           id="ground"
                           kind="worked"
-                          open={opened ? source : null}
+                          open={openId}
                           onOpen={openSource}
                           about="Roads and cleared sites"
                           name="How they are found"
@@ -855,7 +863,7 @@ export function ParcelPage({
                         <SourceMark
                           id="lines"
                           kind="worked"
-                          open={opened ? source : null}
+                          open={openId}
                           onOpen={openSource}
                           about="Nearest pipelines"
                           name="How they are found"
@@ -875,7 +883,7 @@ export function ParcelPage({
                         <SourceMark
                           id="site"
                           kind="worked"
-                          open={opened ? source : null}
+                          open={openId}
                           onOpen={openSource}
                           about="Plants and batteries nearby"
                           name="How it was counted"
@@ -897,13 +905,21 @@ export function ParcelPage({
                 waiting={valueWaits}
                 worked={worked}
                 typed={typed}
-                onTyped={setTyped}
+                editing={source === 'figures'}
+                onEdit={() => {
+                  if (source !== 'figures') setDraft((before) => before ?? typed);
+                  openSource('figures');
+                }}
+                onPutBack={() => {
+                  setTyped({});
+                  setDraft((before) => before && {});
+                }}
                 wells={around.wells}
                 first={firstYear}
                 prices={prices}
                 sold={soldHere}
                 took={took}
-                open={opened ? source : null}
+                open={openId}
                 sources={sources}
                 onSource={openSource}
                 onRetry={() => {
@@ -915,7 +931,24 @@ export function ParcelPage({
           </div>
           {inView && (
             <div className="parcel-source">
-              <SourceView source={inView} onClose={closeSource} />
+              {inView === 'figures' ? (
+                <FiguresForm
+                  {...{ parcel, first: firstYear, starts, worked }}
+                  draft={draft ?? typed}
+                  onDraft={setDraft}
+                  onSave={() => {
+                    setTyped(ownOf(draft ?? typed, starts));
+                    setDraft(null);
+                    closeSource();
+                  }}
+                  onClose={() => {
+                    setDraft(null);
+                    closeSource();
+                  }}
+                />
+              ) : (
+                <SourceView source={inView} onClose={closeSource} />
+              )}
             </div>
           )}
         </div>

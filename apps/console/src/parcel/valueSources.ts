@@ -55,10 +55,10 @@ function slidesSource(): Source {
     })),
     took: [
       { name: 'Cost of one well', value: `C$${well.value} million` },
-      { name: 'Land for each well', value: `${land.value} ha` },
+      { name: 'Land each well needs', value: `${land.value} ha` },
       { name: 'Running cost', value: `C$${running.value} a barrel` },
     ],
-    note: 'The company’s own figures, for its own land. The value starts from them until you type your own.',
+    note: 'The company’s own figures, for its own land. The value starts from them until you save your own.',
   };
 }
 
@@ -96,11 +96,11 @@ function firstSource(first: FirstYear): Source {
       ...(low === null || high === null
         ? []
         : [
-            { name: 'Low', how: 'A quarter of the wells made less', value: barrels(low) },
-            { name: 'High', how: 'A quarter of the wells made more', value: barrels(high) },
+            { name: 'Weak', how: 'A quarter of the wells made less', value: barrels(low) },
+            { name: 'Strong', how: 'A quarter of the wells made more', value: barrels(high) },
           ]),
       {
-        name: 'Fall in the second year',
+        name: 'Fall in year two',
         ...(second && { how: `The middle of ${String(second.of)} wells` }),
         value: second ? pct(second.pct) : few,
       },
@@ -193,7 +193,7 @@ function royaltySource({ royalty, used }: Worked): Source | null {
       },
     ],
     rows: null,
-    how: 'Alberta’s rules for wells drilled since 2017, for oil alone. The province works out where the 5% ends from a well’s depth, length and sand; for a well not drilled yet, its cost stands in for that. It follows your other figures until you type your own.',
+    how: 'Alberta’s rules for wells drilled since 2017, for oil alone. The province works out where the 5% ends from a well’s depth, length and sand; for a well not drilled yet, its cost stands in for that. It follows your other figures until you save your own.',
   };
 }
 
@@ -201,7 +201,7 @@ function landSource(): Source {
   const { sections, wells, value, slide } = DUVERNAY_FIGURES.land;
   return {
     kind: 'worked',
-    title: 'Land for each well',
+    title: 'Land each well needs',
     href: slide.href,
     steps: [
       {
@@ -249,10 +249,11 @@ function valueSource(worked: Worked, parcel: SaleParcel): Source | null {
       {
         name: 'Wells that fit',
         how: `${hectares(parcel.hectares)} ha, ${used.landPerWell} ha each`,
-        value: Number(middle.wells).toFixed(1),
+        value: Number(middle.wells).toFixed(2),
       },
       {
-        name: 'Extra road, pad and pipe',
+        name: 'Extra costs',
+        how: 'Road, pad and pipe',
         value: road === null ? '– none given' : millions(road),
       },
       { name: 'Most you could pay', value: mostText(middle) },

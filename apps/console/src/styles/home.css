@@ -1308,6 +1308,13 @@
 .parcel :is(.tag, .glance-answer, .parcel-chart-tag),
 .parcel .parcel-wells .parcel-rate > .home-strong,
 .parcel .parcel-two tbody td.home-strong,
+.parcel .value-cases td:nth-child(3),
+.parcel .value-beside td:nth-child(2),
+.value-figures dd,
+.value-form label,
+.value-field > input,
+.value-moves dt,
+.value-now em,
 .condition-name {
   font-weight: 500;
 }
@@ -3002,7 +3009,8 @@
   }
   /* The phone's own rule: a field in smaller text makes it zoom in when it is touched. */
   .home-search input,
-  .home-name-field {
+  .home-name-field,
+  .value-field > input {
     font-size: 16px;
   }
   .home-map-window {
@@ -3105,152 +3113,329 @@
   }
 }
 
-/* What the parcel could be worth (F-552-6; the board "6. Value"). */
-.home .value-answer thead th:first-child {
-  width: 38%;
+/* What the parcel could be worth (F-557-7; the board "6. Value"): the answer beside what the same land
+   sold for; the middle case leads its table; the figures are read here, and changed in the panel. */
+.value-lead dd > span {
+  display: block;
+  line-height: 18px;
 }
-.home .value-answer thead th:nth-child(3) {
-  width: 22%;
-}
-.home .value-answer td,
-.home .value-answer tbody th {
-  height: 32px;
-}
-.home .value-answer tbody th,
-.home .value-figures tbody th,
-.home .value-beside tbody th {
-  color: var(--text-quiet);
-  font-weight: 400;
-}
-/* The answer first (F-556): the middle case leads, and its figure is the largest on the page. */
-.home .value-answer .value-top > *,
-.home .value-answer td:nth-child(3) {
-  color: var(--text);
-  font-weight: 600;
-}
-.home .value-answer .value-top > * {
-  height: 40px;
-}
-.home .value-answer .value-top > td:nth-child(3) {
-  font-size: 16px;
-}
-.parcel .value-answer tbody th .source-mark {
-  margin-left: 0;
-  font-weight: 400;
-}
-.home .value-figures thead [data-column='figure'] {
-  width: 104px;
-}
-.home .value-figures thead [data-column='unit'] {
-  width: 96px;
-}
-.home .value-figures thead [data-column='from'] {
-  width: 32%;
-}
-.home .value-beside thead [data-column='from'] {
-  width: 28%;
-}
-.home .value-figures td {
-  height: 32px;
-}
-.value-input {
-  width: 88px;
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--text);
-  text-align: right;
-}
-.value-input[aria-invalid='true'] {
-  box-shadow: inset 0 0 0 1px var(--danger);
-  color: var(--danger);
-}
-.home .value-note,
+.home .value-says,
 .home .value-missing {
-  padding-top: 8px;
+  padding: 12px 8px 16px;
+  color: var(--text-quiet);
 }
-.value-missing {
+.home .value-missing {
   color: var(--preliminary-text);
 }
-.value-under {
-  padding-bottom: 8px;
+.home .value-table tbody > tr > * {
+  height: 27px;
 }
-.value-two {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: 32px;
+.home .value-table tbody > tr > th {
+  padding-left: 8px;
 }
-.value-bars {
-  margin: 0;
+.home .value-table thead th:first-child {
+  width: auto;
 }
-.value-bar,
-.value-bar > dd {
-  display: grid;
+.home .value-cases thead th {
+  width: 17%;
+}
+.home .value-parts thead th {
+  width: 24%;
+}
+.home .value-beside thead th {
+  width: 20%;
+}
+.home .value-table td {
+  color: var(--text-quiet);
+}
+.home .value-cases td:nth-child(3),
+.home .value-beside td:nth-child(2),
+.home .value-parts td.home-strong {
+  color: var(--text-strong);
+}
+.home .value-cases .value-sum td:nth-child(3),
+.home .value-parts td.home-strong {
+  font-weight: 600;
+}
+.home .value-sum > * {
+  border-top: 1px solid var(--line-strong);
+}
+.home .value-parts tbody th > .holder-swatch {
+  position: static;
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: -1px;
+}
+.home .value-none {
+  border-top: 1px solid var(--line-strong);
+}
+.value-acts {
+  display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
-.value-bar {
-  grid-template-columns: 88px minmax(0, 1fr);
-  height: 24px;
+.home .value-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 24px;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--line-strong);
 }
-.value-bar > dd {
-  grid-template-columns: minmax(0, 1fr) 48px;
-  height: 100%;
-  margin: 0;
+.value-figures dt {
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
 }
-.value-moves .value-bar > dd {
-  grid-template-columns: minmax(0, 1fr) 88px;
+.value-figures dd,
+.value-form label {
+  color: var(--text-strong);
 }
-.value-track {
+.value-figures dd > span:not(.source-mark),
+.value-figures .value-from,
+.value-form :is(label > span, small, .value-field > span) {
+  color: var(--text-quiet);
+  font-size: 12px;
+  font-weight: 400;
+}
+.value-from .source-mark {
+  margin-left: -4px;
+}
+
+/* What moves the answer, and where the money goes (Novi). */
+.value-moves {
   position: relative;
-  height: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-strong);
+}
+.value-moves dl > div,
+.value-now {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  height: 36px;
+}
+.value-moves dt {
+  padding-left: 8px;
+  color: var(--text-strong);
+}
+.value-moves .value-track {
+  position: relative;
+  display: block;
+  height: 16px;
+  margin: 0 48px;
 }
 .value-track > i {
   position: absolute;
   top: 0;
   bottom: 0;
+}
+.value-track > b {
+  position: absolute;
+  top: -2px;
+  padding: 0 8px;
+  color: var(--text-quiet);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.value-now {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  pointer-events: none;
+}
+.value-now > .value-track {
+  grid-column: 2;
+  height: 100%;
+}
+.value-now u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--text-strong);
+}
+.value-now em {
+  position: absolute;
+  top: 100%;
+  transform: translateX(-50%);
+  padding: 0 4px;
   border-radius: 2px;
+  background: var(--text-strong);
+  color: var(--panel);
+  font-size: 12px;
+  line-height: 18px;
+  font-style: normal;
+}
+.value-moves + *,
+.value-moves {
+  margin-bottom: 16px;
+}
+.value-stack {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 24px;
+  margin: 8px 8px 16px;
+}
+.value-stack > i {
+  flex: 0 1 0;
+  border-radius: 2px;
+}
+.value-stack > u {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--text-strong);
+}
+.value-royalty {
+  background: var(--bar);
+}
+.value-running,
+.value-worse {
   background: var(--mark-quiet);
 }
-.value-track > .value-bad {
-  background: var(--bar);
+.value-well {
+  background: var(--line-strong);
 }
-.value-track > .value-good {
+.value-left,
+.value-better {
   background: var(--good);
 }
-.value-track > u {
-  position: absolute;
-  top: -8px;
-  bottom: -8px;
-  left: 50%;
-  width: 1px;
-  background: var(--bar);
+
+/* The figures, to be changed (Stripe's form): the name over the field, the unit in it. */
+.value-form,
+.value-form fieldset > div {
+  display: grid;
+  gap: 24px;
 }
-.value-amount {
+.value-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.value-form legend {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--text-strong);
   font-weight: 600;
-  text-align: right;
+}
+.value-form fieldset > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+.value-form fieldset > div > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+.value-form label > span {
+  margin-left: 8px;
+}
+.value-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.value-field > span {
   white-space: nowrap;
+}
+.value-field > input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-strong);
+}
+.value-own {
+  box-shadow: inset 0 0 0 1px var(--text-strong);
+}
+.value-field:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.value-field:has([aria-invalid='true']) {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.value-form small {
+  min-height: 24px;
+  line-height: 24px;
+}
+.value-form small > .link {
+  min-height: 24px;
+  font-size: 12px;
+}
+.value-form .value-wrong {
+  color: var(--danger);
+}
+.value-foot {
+  position: sticky;
+  bottom: -16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-strong);
+  background: var(--panel);
+}
+.value-foot > p {
+  flex: 1;
+  min-width: 0;
+}
+.value-foot > p > span {
+  display: block;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.value-foot b {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.value-foot s {
+  color: var(--text-quiet);
 }
 .source .source-note {
   padding-top: 8px;
   color: var(--text-quiet);
 }
-/* The three answers side by side on a phone too: the figure's name gives the room. */
 @media (max-width: 600px) {
-  .home .value-answer table {
+  .value-lead {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: row;
+  }
+  .value-lead > div:first-child {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid var(--line);
+  }
+  .value-lead > div:nth-child(2) {
+    padding-left: 8px;
+    border-left: 0;
+  }
+  .home .value-table table {
     min-width: 0;
     width: 100%;
   }
-  .home .value-answer thead th:first-child {
-    width: 28%;
-  }
-  .home .value-answer :is(th, td),
-  .home .value-answer .value-top > td:nth-child(3) {
-    padding: 4px 2px;
-    font-size: 12px;
+  .home .value-table tbody th {
     white-space: normal;
+  }
+  .home .value-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .value-moves dl > div,
+  .value-now {
+    grid-template-columns: 104px minmax(0, 1fr);
   }
 }
