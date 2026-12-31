@@ -265,6 +265,11 @@ export function clearness(scl, blue) {
     .sort((a, b) => a - b);
   return { hidden, blue: (seen[Math.floor(seen.length / 10)] ?? 10_000) / 10_000 };
 }
+/** What haze adds to a colour: the value the darkest hundredth of the ground seen stays under. */
+export function haze(values, scl) {
+  const seen = values.filter((v, i) => v > 0 && ![0, 3, 8, 9, 10].includes(scl[i]));
+  return seen.sort()[Math.floor(seen.length / 100)] ?? 0;
+}
 export const isClear = (c, limit = CLEAR) => c.hidden <= limit.hidden && c.blue <= limit.blue;
 
 const edges = ([x, y], margin) => {
@@ -412,17 +417,19 @@ async function readBlock(key, { dir, squares, near, wells, roads, years }) {
   const close = ([lon, lat]) =>
     near.some((b) => touches({ west: lon, east: lon, south: lat, north: lat }, b));
 
-  // The picture, with the same light everywhere so that its squares meet without a seam.
-  const tone = (v) => Math.round(255 * Math.min(1, Math.max(0, (v - 100) / 1700)) ** 0.62);
+  // The picture. Haze lifts the darkest ground, blue the most: each colour is set back to the same
+  // dark, so that blocks of different days meet without a seam. The reading above is of the raw values.
+  const lift = Object.fromEntries(['red', 'green', 'blue'].map((k) => [k, haze(raw[k], raw.scl)]));
+  const tone = (v) => Math.round(255 * Math.min(1, Math.max(0, (v - 20) / 1700)) ** 0.62);
   const pixels = Buffer.alloc(3 * (SIDE * PER_BLOCK) ** 2);
   const whole = SIDE * PER_BLOCK;
   for (let y = 0; y < whole; y += 1)
     for (let x = 0; x < whole; x += 1) {
       const i = (y + MARGIN) * WIDE + x + MARGIN;
       const o = 3 * (y * whole + x);
-      pixels[o] = tone(raw.red[i]);
-      pixels[o + 1] = tone(raw.green[i]);
-      pixels[o + 2] = tone(raw.blue[i]);
+      pixels[o] = tone(raw.red[i] - lift.red);
+      pixels[o + 1] = tone(raw.green[i] - lift.green);
+      pixels[o + 2] = tone(raw.blue[i] - lift.blue);
     }
   const ppm = file('rgb').replace(/bin$/, 'ppm');
   writeFileSync(

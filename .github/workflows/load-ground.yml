@@ -9,7 +9,7 @@ name: Load roads and well pads
 #
 # Everything read is public and needs no key. The files stay on the runner and in that database,
 # never in the repository or the run's logs or artifacts. The load is refused if the database would
-# pass 450 MB. About an hour for 200 parcels.
+# pass 450 MB. One to two hours for 200 parcels.
 on:
   workflow_dispatch:
 

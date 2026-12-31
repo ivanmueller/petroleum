@@ -16,6 +16,7 @@ import {
   clearness,
   daysOf,
   everyShape,
+  haze,
   isClear,
   parcelBoxes,
   planOf,
@@ -226,6 +227,15 @@ describe('the pictures', () => {
       false,
     );
     assert.equal(isClear(clearness(new Uint16Array(100), dark)), false, 'no picture at all');
+  });
+  test('the haze over a picture is its darkest ground, cloud and its shadow left out', () => {
+    const ground = Uint16Array.from({ length: 400 }, (_, i) => 300 + i);
+    const scl = new Uint16Array(400).fill(4);
+    assert.equal(haze(ground, scl), 304);
+    ground[9] = 1;
+    scl[9] = 3;
+    assert.equal(haze(ground, scl), 303);
+    assert.equal(haze(new Uint16Array(4), scl), 0);
   });
   test('the latest clear day is taken, else the clearest that can be used, else none', async () => {
     const days = ['c', 'b', 'a'].map((day) => ({ day, scenes: [] }));
