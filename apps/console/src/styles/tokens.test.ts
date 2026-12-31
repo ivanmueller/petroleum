@@ -33,6 +33,7 @@ import {
   WELL_STATUS_COLOURS,
   WELL_STATUS_TAGS,
   cssProperties,
+  VIEW_COLOURS,
 } from './tokens';
 import { ST37_STATUS_CLASSES } from '@grain/domain';
 
@@ -452,6 +453,14 @@ describe('the home page (F-539, F-541)', () => {
     expect(AROUND_COLOURS.gas).toBe(PIPELINE_KIND_COLOURS.gas);
     for (const c of Object.values(AROUND_COLOURS))
       expect(contrast(hex(c), hex(BASE_MAP_QUIET.land))).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+
+  it('and on a parcel’s own map, in soft colours: on the land, and by their white edge (F-561)', () => {
+    for (const c of [PARCEL_COLOURS.own, ...Object.values(AROUND_COLOURS)]) {
+      expect(contrast(hex(c), hex(BASE_MAP_LIGHT.land))).toBeGreaterThanOrEqual(NON_TEXT);
+      // Over woods and water each well and the parcel stand in their white edge.
+      expect(contrast(hex(c), hex(VIEW_COLOURS.casing))).toBeGreaterThanOrEqual(NON_TEXT);
+    }
   });
 
   it('its kinds of change: each word on its tint', () => {

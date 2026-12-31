@@ -9,6 +9,7 @@ import {
   OPENING_VIEW,
   paintLight,
   QUIET_PAINT,
+  SOFT_PAINT,
   type BaseMapKind,
 } from './baseMap';
 
@@ -50,6 +51,7 @@ export function BaseMap({
   token,
   kind,
   embedded = false,
+  soft = false,
   free = false,
   onReady,
   onFailed,
@@ -61,6 +63,8 @@ export function BaseMap({
    * touch screen one finger moves the page and two the map, as Mapbox then says over it.
    */
   embedded?: boolean;
+  /** An embedded map in soft colours, not in greys: a parcel's own (F-561). */
+  soft?: boolean;
   /** An embedded map whose page does not scroll for now: one finger moves it too (F-544). */
   free?: boolean;
   onReady: (handle: MapHandle | null) => void;
@@ -106,7 +110,8 @@ export function BaseMap({
         m.on('style.load', () => {
           if (gone) return;
           styled.current = true;
-          if (shown.current === 'light') paintLight(m, embedded ? QUIET_PAINT : LIGHT_PAINT);
+          if (shown.current === 'light')
+            paintLight(m, embedded ? (soft ? SOFT_PAINT : QUIET_PAINT) : LIGHT_PAINT);
           for (const listener of onStyled) listener();
         });
         // The controls work only once the map has loaded (F-456-4-R1-03). A failure before the
@@ -186,7 +191,7 @@ export function BaseMap({
       map.current?.remove();
       map.current = null;
     };
-  }, [token, embedded, touch, onReady, onFailed]);
+  }, [token, embedded, soft, touch, onReady, onFailed]);
 
   useEffect(() => {
     const changed = shown.current !== kind;
