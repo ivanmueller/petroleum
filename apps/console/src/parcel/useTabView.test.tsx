@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { boundsOf } from '../home/model';
 import { middleOf } from '../home/nearby';
@@ -54,6 +54,30 @@ it('names every wellhead Access draws, whatever state its well is in', async () 
     expect.stringMatching(/^Oil well, .+ away$/),
     expect.stringMatching(/^Suspended, .+ away$/),
   ]);
+});
+
+it('draws the producing wells and the closed land on Overview, and asks for nothing more (F-558)', async () => {
+  const wells = [madeUpWell(1), madeUpWell(2, { statusClass: 'suspended' })];
+  const more = { landMap: vi.fn(), pipes: vi.fn(), onGround: vi.fn() };
+  const ask = answeringAround({ wells: () => Promise.resolve(madeUpWells({ wells })), ...more });
+  const closed = { shape: parcel.shape, whole: true };
+  const [box, middle] = [boundsOf([parcel]), middleOf(parcel)];
+  const { result } = renderHook(() => {
+    const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
+    const tab: Part = 'Overview';
+    return useTabView({
+      ...{ tab, parcel, box, middle, ask, around, closed },
+      ...{ rights: null, coming: [] },
+    });
+  });
+  await waitFor(() => {
+    expect(result.current.view?.wells).toHaveLength(1);
+  });
+  expect(result.current.view).toMatchObject({ satellite: false, closed: parcel.shape });
+  expect(result.current.picture).toBeNull();
+  const [well] = result.current.view?.wells ?? [];
+  expect(well && result.current.find(well.id)?.what).toMatch(/^Oil well, .+ away$/);
+  for (const asked of Object.values(more)) expect(asked).not.toHaveBeenCalled();
 });
 
 it('lists the zones on offer though the model is not loaded there, and opens on one', () => {

@@ -184,6 +184,8 @@ export interface ZoneRow extends ZoneHere {
   holders: { name: string; whole: boolean }[] | null;
   /** Producing wells within 10 km in it; null when its wells are not loaded. */
   wells: number | null;
+  /** Every producing well within 10 km that is in it is counted: it can be set beside another's. */
+  counted: boolean;
 }
 export interface Rights {
   column: Column;
@@ -221,6 +223,7 @@ export function rightsOver(
     holdings,
     rows: column.zones.map((here) => {
       const wells = inZone.filter((zone) => zone === here.zone).length;
+      const counted = whole && (around.answer.rectangle || plays.includes(here.zone));
       const over = new Map<string, boolean>();
       let settled = holdings !== null;
       for (const { company, share, reach } of holdings ?? []) {
@@ -239,10 +242,8 @@ export function rightsOver(
         // One found is said; "nobody" only when every agreement here was read.
         holders:
           settled || over.size > 0 ? [...over].map(([name, whole]) => ({ name, whole })) : null,
-        wells:
-          wells > 0 || (whole && (around.answer.rectangle || plays.includes(here.zone)))
-            ? wells
-            : null,
+        wells: wells > 0 || counted ? wells : null,
+        counted,
       };
     }),
   };

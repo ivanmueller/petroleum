@@ -59,6 +59,8 @@ export const RAW = {
   tagInactiveText: '#6B4B00',
   tagSuspendedGround: '#FBE4E2',
   tagSuspendedText: '#9A1D14',
+  goodTint: '#CBF4C9',
+  goodText: '#0E6245',
   tagAbandonedGround: '#EEEFF1',
   tagAbandonedText: '#3A3F47',
   tagLicensedGround: '#F4F4F4',
@@ -223,6 +225,12 @@ export const WELL_STATUS_COLOURS: Record<St37StatusClass, string> = {
   abandoned: RAW.wellAbandoned,
   licensed: RAW.wellLicensed,
 };
+
+/** How a parcel stands, and what could stop a bid for it (F-556; F-558, its approved board). */
+export const STANDING_TAGS = {
+  good: { ground: RAW.goodTint, text: RAW.goodText },
+  stop: { ground: RAW.tagSuspendedGround, text: RAW.tagSuspendedText },
+} as const;
 
 /** The kinds of change on the home page: each its own icon on its tint, never the colour alone (F-541-2, F-545). */
 export const CHANGE_TAGS = {
@@ -558,8 +566,10 @@ export function cssProperties(): Record<string, string> {
     '--change-result-tint': CHANGE_TAGS.result.ground,
     '--change-result-text': CHANGE_TAGS.result.text,
     // A parcel's page (F-556): what stops a bid, a well's product, a well drilled and waiting, what is good.
-    '--stop-tint': RAW.tagSuspendedGround,
-    '--stop-text': RAW.tagSuspendedText,
+    '--stop-tint': STANDING_TAGS.stop.ground,
+    '--stop-text': STANDING_TAGS.stop.text,
+    '--good-tint': STANDING_TAGS.good.ground,
+    '--good-text': STANDING_TAGS.good.text,
     '--oil-tint': RAW.oilTint,
     '--oil-text': RAW.oilText,
     '--gas-tint': RAW.gasTint,

@@ -11,17 +11,7 @@ import type { ParcelDates } from '../home/DataDates';
 import { HOME_PATHS } from '../home/icons';
 import { moving } from '../home/moving';
 import type { MonthPrice } from '../api/prices';
-import {
-  albertaDay,
-  count,
-  daysUntil,
-  fullDay,
-  hectares,
-  isSold,
-  named,
-  regionName,
-  regionOf,
-} from '../home/model';
+import { albertaDay, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
 import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
@@ -30,12 +20,13 @@ import { Documents } from './Documents';
 import { Folding } from './Folding';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { HeldAround, SameLand } from './Land';
-import { KEY_WIDE, MapKey, useKeyOpen } from './MapKey';
+import { KEY_WIDE, MapKey, UnderKey, useKeyOpen } from './MapKey';
 import { MAP_KM } from './landView';
 import { landAround, offeredHere, onScale, takesIn, widened, wordsOf } from './holders';
 import { monthName } from './months';
 import { AlreadyThere, Conditions, OnTheGround, Reach, Reserves, Sites } from './Access';
 import {
+  bidsFigure,
   heldSaid,
   priceFigure,
   siteSaid,
@@ -47,7 +38,7 @@ import {
 import { linesNear } from './lines';
 import { Changed, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
-import { Overview, type Part } from './Overview';
+import { Overview, OverviewFacts, ShortDetails, type Part } from './Overview';
 import { firstYearOf } from './firstYear';
 import { ParcelMap } from './ParcelMap';
 import { Value } from './Value';
@@ -397,7 +388,6 @@ export function ParcelPage({
   );
 
   const sold = isSold(parcel);
-  const daysLeft = daysUntil(parcel.saleDate, today);
   const shownId = shown?.id ?? null;
   const nothingNear = (
     <p className="home-warning">This parcel has no shape, so nothing near it can be found.</p>
@@ -493,7 +483,7 @@ export function ParcelPage({
       <h1 className="home-title">Parcel {parcel.contractNo}</h1>
       <span className={`tag ${onOffer ? 'tag-good' : 'tag-stop'}`}>
         {onOffer
-          ? `On offer, ${daysLeft === 0 ? 'sale today' : `${count(daysLeft, 'day')} left`}`
+          ? 'On offer'
           : parcel.status === null
             ? 'No result yet'
             : sold
@@ -568,10 +558,32 @@ export function ParcelPage({
     </div>
   );
   const picking = { shown: shownId, onShow: show };
+  const sourcing = {
+    open: openId,
+    has: (id: SourceId) => Boolean(sources[id]),
+    onSource: openSource,
+  };
+  const facts = tab === 'Overview' && (
+    <OverviewFacts
+      worth={worthFigure({
+        worked,
+        waits: valueWaits,
+        own: Object.keys(typed).length > 0,
+        partly: (firstYear?.failed ?? 0) > 0,
+      })}
+      price={
+        middle
+          ? priceFigure(parcel, near, soldHere)
+          : { answer: '– no shape to look around', detail: [] }
+      }
+      bids={bidsFigure(parcel, today)}
+      {...sourcing}
+    />
+  );
   return (
     <article
       ref={page}
-      className={`parcel${wide ? ' parcel-wide' : ''}`}
+      className={`parcel${wide ? ' parcel-wide' : ''}${tab === 'Overview' ? ' parcel-overview' : ''}`}
       aria-label={`Parcel ${parcel.contractNo}`}
     >
       {wide ? (
@@ -598,6 +610,7 @@ export function ParcelPage({
             {actions}
           </header>
           {parts}
+          {facts}
         </>
       )}
       <div className="parcel-window">
@@ -635,12 +648,22 @@ export function ParcelPage({
               )}
             </div>
             <div className="parcel-rest">
-              <Details parcel={parcel} open={openId} onSource={openSource} />
-              <Changed {...{ parcel, near, today, onRetry }} {...picking} />
+              {tab === 'Overview' ? (
+                <>
+                  {middle && <UnderKey tab={view} wells={around.wells} onRetry={around.retry} />}
+                  <ShortDetails parcel={parcel} />
+                </>
+              ) : (
+                <>
+                  <Details parcel={parcel} open={openId} onSource={openSource} />
+                  <Changed {...{ parcel, near, today, onRetry }} {...picking} />
+                </>
+              )}
             </div>
           </div>
           <div className="parcel-main">
             {wide && parts}
+            {wide && facts}
             {tab === 'Documents' && (
               <Documents
                 papers={papersOf({
@@ -685,34 +708,21 @@ export function ParcelPage({
               />
             )}
             {tab === 'Overview' && (
-              <>
-                <Overview
-                  surface={surfaceSaid(
-                    parcel,
-                    meanings?.conditions ?? null,
-                    restricted && conditions.phase === 'loading',
-                  )}
-                  worth={worthFigure({
-                    worked,
-                    waits: valueWaits,
-                    own: Object.keys(typed).length > 0,
-                    partly: (firstYear?.failed ?? 0) > 0,
-                  })}
-                  price={
-                    middle
-                      ? priceFigure(parcel, near, soldHere)
-                      : { answer: '– no shape to look around', detail: [] }
-                  }
-                  held={heldSaid(middle !== null, ground.held.phase, holdings, rights)}
-                  zones={zonesSaid(middle !== null, ground.layers.phase, rights)}
-                  wells={wellsSaid(middle !== null, around.wells)}
-                  sites={siteSaid(middle !== null, around.sites)}
-                  open={openId}
-                  kindOf={(id) => sources[id]?.kind ?? null}
-                  onSource={openSource}
-                  onPart={openTab}
-                />
-              </>
+              <Overview
+                surface={surfaceSaid(
+                  parcel,
+                  meanings?.conditions ?? null,
+                  restricted && conditions.phase === 'loading',
+                )}
+                held={heldSaid(middle !== null, ground.held.phase, holdings, rights)}
+                zones={zonesSaid(middle !== null, ground.layers.phase, rights)}
+                wells={wellsSaid(middle !== null, around.wells)}
+                sites={siteSaid(middle !== null, around.sites)}
+                {...sourcing}
+                onPart={openTab}
+              >
+                <Changed brief {...{ parcel, near, today, onRetry }} {...picking} />
+              </Overview>
             )}
             {tab === 'Rights and geology' && (
               <>

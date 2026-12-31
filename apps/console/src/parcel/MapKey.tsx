@@ -8,6 +8,7 @@
 import { GROUND_KM } from '@grain/domain';
 import { useState, type ReactNode } from 'react';
 
+import { Info } from '../home/Info';
 import { albertaDay, fullDay } from '../home/model';
 import { Fold } from '../home/SavedViews';
 import { Waiting } from '../home/sections';
@@ -412,6 +413,58 @@ export function MapKey({
         </button>
       </h2>
       {open && inside[picture]()}
+    </section>
+  );
+}
+
+/** Under the Overview's map (F-558): a row for what is drawn, and what is missing from it said. */
+export function UnderKey({
+  tab,
+  wells,
+  onRetry,
+}: {
+  tab: TabView;
+  wells: WellsState;
+  onRetry: () => void;
+}) {
+  const { closed } = tab;
+  const has = (type: string | null) =>
+    wells.phase === 'ready' && wells.wells.some((w) => w.type === type);
+  const partly = closed !== null && !closed.whole;
+  return (
+    <section className="under-key" aria-label="Map key">
+      <ul>
+        {has('oil') && <KeyRow colour={AROUND_COLOURS.oil} name="Oil well" />}
+        {has('gas') && <KeyRow colour={AROUND_COLOURS.gas} name="Gas well" />}
+        {has(null) && <KeyRow colour={AROUND_COLOURS.other} name="Other well" />}
+        {(closed?.shape.length ?? 0) > 0 && (
+          <KeyRow mark="map-key-closed" name="No surface access" />
+        )}
+        {wells.phase === 'ready' && wells.wells.length > 0 && (
+          <li>
+            <Info label="About this map">
+              Producing wells within 10 km, as of {datesOf(wells)}. The dot is the wellhead, the
+              line is where it runs.
+            </Info>
+          </li>
+        )}
+      </ul>
+      {wells.phase === 'loading' && <p>The wells are loading…</p>}
+      {wells.phase === 'failed' && (
+        <p role="alert">
+          The wells could not be loaded.{' '}
+          <button type="button" className="link" onClick={onRetry}>
+            Try again
+          </button>
+        </p>
+      )}
+      {wells.phase === 'ready' && wells.answer.truncated && <p>Not every well is drawn.</p>}
+      {partly && (
+        <p>
+          {closed.shape.length > 0 ? 'More' : 'Some'} of the parcel has no surface access: the
+          notice does not outline it.
+        </p>
+      )}
     </section>
   );
 }

@@ -21,12 +21,14 @@ const pixels = (css: string, property: string) =>
  * since F-557 the figures over a part are 20 too, those after the first in 500. 16 is also a
  * phone's fields, so that the page does not zoom in when one is touched. Nowhere else.
  * The page's frame (F-558, its approved board) has 24 for the parcel and 14 for its line and its tabs,
- * and two spaces of its own: 20 under its head and 10 between its name and its tag.
+ * and two spaces of its own: 20 under its head and 10 between its name and its tag. Its Overview has 32
+ * for the figure read first, 14 for its words, and the board's spaces: 20 in the key, 36 between
+ * the lists, 14 in a line of one, 6 by its arrow, and 20 between the figures on a phone.
  */
 const PARCEL = {
-  parts: { 14: 0, 16: 0, 20: 0, 24: 0, 500: 0, spaces: [] },
-  app: { 14: 0, 16: 0, 20: 0, 24: 0, 500: 0, spaces: [300] },
-  home: { 14: 2, 16: 2, 20: 2, 24: 1, 500: 5, spaces: [20, 10] },
+  parts: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [] },
+  app: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [300] },
+  home: { 14: 5, 16: 2, 20: 2, 24: 1, 32: 1, 500: 9, spaces: [20, 10, 20, 36, 14, 6, 20] },
 } as const;
 
 for (const [name, more] of Object.entries(PARCEL))
@@ -36,8 +38,8 @@ for (const [name, more] of Object.entries(PARCEL))
     it('text in its sizes', () => {
       const sizes = pixels(css, 'font-size');
       expect(sizes.length).toBeGreaterThan(5);
-      expect(sizes.filter((s) => ![12, 13, 14, 16, 18, 20, 24].includes(s))).toEqual([]);
-      for (const size of [14, 16, 20, 24] as const)
+      expect(sizes.filter((s) => ![12, 13, 14, 16, 18, 20, 24, 32].includes(s))).toEqual([]);
+      for (const size of [14, 16, 20, 24, 32] as const)
         expect(sizes.filter((s) => s === size)).toHaveLength(more[size]);
     });
 

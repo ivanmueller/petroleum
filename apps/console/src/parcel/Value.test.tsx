@@ -204,7 +204,7 @@ it('keeps a saved figure across the parts, and puts it back', async () => {
   await saveCost(user);
   const tabs = within(screen.getByRole('group', { name: 'What to show' }));
   await user.click(tabs.getByRole('button', { name: 'Overview' }));
-  expect(box('What it could be worth').getByText('With your figures')).toBeVisible();
+  expect(screen.getByText('With your figures')).toBeVisible();
   await user.click(tabs.getByRole('button', { name: 'Value' }));
   expect(figure('Cost of one well')).toBe('90 C$ million');
   await user.click(box('Your figures').getByRole('button', { name: 'Put them back' }));

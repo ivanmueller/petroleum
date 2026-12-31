@@ -1318,13 +1318,13 @@
 .parcel :is(.number, input) {
   font-variant-numeric: tabular-nums;
 }
-.parcel :is(h1.home-title, .glance-figure > b, .parcel-figures dd) {
+.parcel :is(h1.home-title, .parcel-facts dd, .parcel-figures dd) {
   font-variation-settings: 'opsz' 28;
 }
 .parcel .home-head h2 {
   font-variation-settings: 'opsz' 24;
 }
-.parcel :is(h1.home-title, .home-head h2, .glance-answer, .glance-figure:first-child > b),
+.parcel :is(h1.home-title, .home-head h2),
 .parcel-figures > :first-child dd,
 .parcel :is(.parcel-wells, .parcel-way) tbody th button,
 .parcel-wells .parcel-rate > .home-strong,
@@ -1366,7 +1366,7 @@
   font-weight: 400;
 }
 .parcel .data-table tbody :is(th, th button),
-.parcel :is(.tag, .glance-answer, .parcel-chart-tag),
+.parcel :is(.tag, .parcel-chart-tag),
 .parcel .parcel-wells .parcel-rate > .home-strong,
 .parcel .parcel-two tbody td.home-strong,
 .parcel .value-cases td:nth-child(3),
@@ -1521,6 +1521,16 @@
   min-height: 70vh;
   margin-left: calc(var(--rest) + var(--between));
   transition: margin 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.parcel-wide .parcel-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 48px;
+}
+.home .parcel-wide .parcel-facts {
+  padding: 0;
+}
+.parcel-wide .parcel-facts > :first-child {
+  grid-column: 1 / -1;
 }
 .parcel-wide .parcel-tabs {
   position: sticky;
@@ -1820,7 +1830,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The Overview's figures again (F-557-3; Stripe, the home page): the first is the one to read. */
+/* A part's figures (F-557-3; Stripe, the home page): the first is the one to read. */
 .parcel-figures {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -1838,6 +1848,15 @@
   color: var(--text-quiet);
   font-size: 12px;
   line-height: 18px;
+}
+.parcel-figures dd {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.parcel-figures > div + div dd {
+  color: var(--text-quiet);
+  font-weight: 500;
 }
 .parcel-figures dd > span {
   color: var(--text-quiet);
@@ -2474,102 +2493,264 @@
   background: var(--gas-tint);
   color: var(--gas-text);
 }
-/* the Overview (Stripe, a customer's payments): rows of 32, the answer in the text's own colour. */
-/* The Overview (F-557; Stripe, a customer's page and the home page's figures): two figures, then lines of
-   an answer over what explains it. The name is quiet: the answer is the one dark thing in a line. */
-.glance-figures {
+/* The Overview (F-558; docs/design/console/parcel-frame-overview-1798697908-3491.dc.html): three
+   figures across the page, the first the one to read; then lines of an answer over what explains it. */
+.parcel :is(.parcel-facts, .over, .over-details) {
+  font-size: 14px;
+  line-height: 20px;
+}
+.parcel-facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-block: 1px solid var(--line);
+  grid-template-columns: minmax(0, min(464px, var(--search))) minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
 }
-.glance-figure {
-  display: grid;
-  align-content: start;
-  min-width: 0;
-  padding: 12px 16px 12px 8px;
-  cursor: pointer;
+.home .parcel-facts {
+  padding: 32px 0 4px;
 }
-.glance-figure + .glance-figure {
-  padding-left: 16px;
-  border-left: 1px solid var(--line);
-}
-.glance-figure:hover,
-.glance > li:hover {
-  background: var(--hover);
-}
-.glance-figure > b,
-.parcel-figures dd {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
-}
-.glance-figure + .glance-figure > b,
-.parcel-figures > div + div dd {
+.parcel-facts dt {
   color: var(--text-quiet);
+}
+.parcel-facts dd {
+  margin-top: 4px;
+  font-size: 18px;
+  line-height: 38px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.parcel-facts > :first-child dt {
+  color: var(--text);
   font-weight: 500;
 }
-.home .glance-figure.glance-unknown > b,
-.glance-unknown .glance-answer {
+.parcel-facts > :first-child dd:not(.fact-under) {
+  color: var(--text-strong);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+.parcel-facts dd.fact-under,
+.parcel-facts > .fact-unknown dd:not(.fact-under) {
   color: var(--text-quiet);
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 400;
+  letter-spacing: 0;
 }
-.glance-name {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+.parcel-facts dd.fact-under + .fact-under {
+  margin-top: 0;
 }
-.glance-name > button:not(.source-mark) {
-  min-height: 24px;
-  margin: -2px 0;
+.parcel :is(.parcel-facts, .over) .home-info > button {
+  margin: -2px 0 -2px 2px;
+}
+.parcel-facts .home-info {
+  vertical-align: middle;
+}
+/* Beside its "i", as on the board. */
+.parcel :is(.parcel-facts, .over, .under-key) .home-info-text {
+  top: 50%;
+  bottom: auto;
+  left: 100%;
+  width: max-content;
+  max-width: 280px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  color: var(--text);
+  font-weight: 400;
+  transform: translateY(-50%);
+}
+.home .fact-worked {
   padding: 0;
   border: 0;
-  background: transparent;
-  color: var(--text-quiet);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
   text-align: left;
+  text-decoration: underline dotted var(--mark-quiet) 1px;
+  text-underline-offset: 5px;
   cursor: pointer;
 }
-.home .glance {
+.home .fact-worked:hover {
+  text-decoration-color: var(--text-strong);
+}
+.parcel-overview:not(.parcel-wide) .parcel-map {
+  height: 348px;
+}
+/* The map's key, then the parcel's details. */
+.parcel-overview .parcel-side {
+  gap: 12px;
+}
+/* Short, it does not scroll by itself: what an "i" says is not cut off. */
+.home .parcel-overview .parcel-side,
+.home .parcel-overview .parcel-rest {
+  z-index: 1;
+  max-height: none;
+  overflow: visible;
+}
+.under-key {
+  font-size: 12px;
+  line-height: 18px;
+}
+.under-key ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  list-style: none;
+}
+.under-key li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+.under-key li > i {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+.under-key .map-key-closed {
+  border: 1px solid var(--danger);
+  background: var(--closed-stripes);
+}
+.under-key p {
+  color: var(--text-quiet);
+}
+.parcel .over-details h2 {
+  color: var(--text-strong);
+  font-size: 14px;
+  line-height: 20px;
+}
+.over-details dl {
+  margin-top: 8px;
+}
+.over-details dl > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  padding: 4px 0;
+}
+.over-details dt {
+  color: var(--text-quiet);
+}
+.over {
+  display: grid;
+  gap: 36px;
+}
+.over-section {
+  min-width: 0;
+}
+.over-head {
+  display: flex;
+  align-items: center;
+}
+.parcel .over-head h2 {
+  color: var(--text-strong);
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  font-variation-settings: 'opsz' 24;
+}
+.parcel .over-head > .link {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+}
+.home .over-lines {
+  margin-top: 12px;
   border-top: 1px solid var(--line);
   list-style: none;
 }
-.glance > li {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto 12px;
-  gap: 4px 8px;
-  padding: 12px 8px;
+.over-lines > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
-  cursor: pointer;
 }
-.glance > li > svg {
-  align-self: center;
-  color: var(--mark-quiet);
-}
-.glance-said {
-  display: grid;
-  gap: 4px;
+.over-lines > li > div {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.glance-said .tag {
-  margin-right: 8px;
+.over-lines p {
+  margin-top: 2px;
+  color: var(--text-quiet);
 }
-.parcel .glance-answer:has(.tag) {
-  color: var(--text);
+.over-lines .over-answer {
+  margin-top: 0;
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.over-unknown .over-answer {
+  color: var(--text-quiet);
   font-weight: 400;
 }
-.glance-source {
-  margin-top: -2px;
-}
-.home .glance-missing {
-  padding-left: 16px;
-}
-.glance-missing > div {
+.over-mark {
+  flex: none;
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
-  gap: 8px;
-  padding: 4px 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.over-mark > svg {
+  stroke-width: 2;
+}
+.over-bad {
+  background: var(--stop-tint);
+  color: var(--stop-text);
+}
+/* What is good, on the board's own green. */
+.parcel .tag-good,
+.over-good {
+  background: var(--good-tint);
+  color: var(--good-text);
+}
+.over-flat {
+  background: var(--tint);
   color: var(--text-quiet);
+}
+.over-last {
+  white-space: nowrap;
+}
+.over-chain {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0 -2px 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-quiet);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.over-chain:is(:hover, [aria-pressed='true']) {
+  background: var(--tint);
+  color: var(--text-strong);
+}
+.over .over-go {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 6px 0;
+}
+.over .home-changes {
+  margin-top: 8px;
+}
+.over .home-changes li::after {
+  display: none;
+}
+.over .home-change {
+  gap: 12px;
+  padding: 0;
+}
+.over .home-change .home-strong {
+  font-weight: 500;
 }
 
 /* Rights and geology (F-552-2, F-557-2): rows of 36 (Stripe), a green edge on the zones offered. */
@@ -2889,6 +3070,9 @@
   .parcel-columns {
     --between: 24px;
   }
+  .parcel-facts {
+    column-gap: 24px;
+  }
 }
 /* Two columns with little room: the names stay readable, the spud is left to a wider screen or the map
    across the page (F-553). */
@@ -2923,6 +3107,14 @@
   }
 }
 @media (max-width: 1240px) {
+  /* The figure to read first has a line of its own. */
+  .parcel-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 24px;
+  }
+  .parcel-facts > :first-child {
+    grid-column: 1 / -1;
+  }
   /* One column: what the parcel is, then what is near it. A source takes the page's whole width. */
   .parcel-columns {
     --side: 100%;
@@ -3087,19 +3279,30 @@
   .parcel .data-table tbody th button {
     text-align: left;
   }
-  .glance-figures {
-    grid-template-columns: 1fr;
+  .parcel .parcel-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
   }
-  .glance-figure + .glance-figure {
-    padding-left: 8px;
-    border-top: 1px solid var(--line);
-    border-left: 0;
+  .parcel :is(.parcel-facts, .over, .under-key) .home-info-text {
+    position: fixed;
+    top: auto;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    z-index: 40;
+    width: auto;
+    max-width: none;
+    transform: none;
   }
-  .glance > li {
-    grid-template-columns: minmax(0, 1fr) auto 12px;
+  .parcel :is(.over-go, .over-chain) {
+    min-width: 44px;
+    min-height: 44px;
   }
-  .glance > li > .glance-name {
-    grid-column: 1 / -1;
+  .parcel .over-chain {
+    margin: -12px 0;
+  }
+  .over .over-go {
+    margin: 0;
   }
   .parcel-conditions .tag {
     white-space: normal;
