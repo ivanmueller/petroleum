@@ -851,20 +851,20 @@ describe('a parcel’s own page (F-550)', () => {
     const user = await open('5', undefined, 'Documents');
     await waitFor(() => {
       expect(plainRows('Documents behind this page')).toEqual([
-        'Sale notice, Jan 13, 2027Province–Rights, restrictions',
-        'Sale results, Dec 30, 2026Province–Sold nearby, past price',
-        'Sale results, May 1, 2024Province–Sold nearby, past price',
-        'Oil par price, Nov 2026Province–Oil price, royalty',
+        'Sale notice, Sale Jan 13, 2027This parcelIts zones, depths and limitsSale Jan 13, 2027PDF: Sale notice, Sale Jan 13, 2027',
+        'Oil par price, Nov 2026The oil price and the royaltyNov 2026',
+        'Sale results, Sale Dec 30, 20261 parcel sold nearbySale Dec 30, 2026PDF: Sale results, Sale Dec 30, 2026',
+        'Sale results, Sale May 1, 20241 parcel sold nearbySale May 1, 2024',
       ]);
     });
     await waitFor(() => {
       expect(plainRows('Records behind this page').join()).not.toContain('…');
     });
     const records = plainRows('Records behind this page');
-    expect(records).toContain('Well listRegulatorNov 4, 2026Wells nearby, wellheads');
-    expect(records).toContain('Monthly productionRegulatorOct 2026Rates, first-year oil');
-    expect(records).toContain('Crown agreementsProvinceLoaded Dec 10, 2026Who holds the land');
-    expect(records).toContain('PipelinesRegulatorDec 18, 2026Nearest pipelines');
+    expect(records).toContain('Well listRegulatorNov 4, 20262 months');
+    expect(records).toContain('Monthly productionRegulatorOct 20262 months');
+    expect(records).toContain('Crown agreementsProvinceLoaded Dec 10, 202625 days');
+    expect(records).toContain('PipelinesRegulatorDec 18, 202617 days');
     expect(records.filter((r) => r.includes('Preliminary'))).toHaveLength(2);
     const mark = box('Documents behind this page').getByRole('button', { name: /Dec\s30, 2026$/ });
     await user.click(mark);
@@ -879,6 +879,17 @@ describe('a parcel’s own page (F-550)', () => {
     expect(mark).toHaveAttribute('aria-pressed', 'true');
     await user.click(mark);
     expect(mark).toHaveFocus();
+    // The document itself opens without what was used of it.
+    const pdf = box('Documents behind this page').getByRole('link', { name: /Dec\s30, 2026$/ });
+    pdf.addEventListener('click', (e) => {
+      e.preventDefault();
+    });
+    await user.click(pdf);
+    expect(mark).toHaveAttribute('aria-pressed', 'false');
+    // A group's name goes to its part.
+    await user.click(box('Records behind this page').getByRole('button', { name: 'Land' }));
+    expect(screen.getByRole('button', { name: 'Land' })).toHaveFocus();
+    expect(screen.queryByRole('region', { name: 'Records behind this page' })).toBeNull();
   });
 
   it('says which records could not be loaded, and asks for those again (F-552-9)', async () => {
@@ -890,13 +901,11 @@ describe('a parcel’s own page (F-550)', () => {
     await waitFor(() => {
       expect(held).toHaveBeenCalledTimes(2);
       expect(plainRows('Records behind this page')).toContain(
-        'Crown agreementsProvince– could not be loadedWho holds the land',
+        'Crown agreementsProvince– could not be loaded–',
       );
     });
     expect(pipes).toHaveBeenCalledTimes(1);
-    expect(plainRows('Records behind this page')).toContain(
-      'PipelinesRegulator– none loadedNearest pipelines',
-    );
+    expect(plainRows('Records behind this page')).toContain('PipelinesRegulator– none loaded–');
   });
 
   it('is saved to My list in this browser, and taken off again', async () => {

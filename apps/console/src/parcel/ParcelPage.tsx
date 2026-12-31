@@ -46,7 +46,6 @@ import {
 } from './glance';
 import { linesNear } from './lines';
 import { Changed, Sold, Wells } from './Nearby';
-import { seenText } from './onGround';
 import { OnTheWay } from './OnTheWay';
 import { Overview, type Part } from './Overview';
 import { firstYearOf } from './firstYear';
@@ -629,14 +628,17 @@ export function ParcelPage({
                     land: view.data.land,
                     pipes: view.data.pipes,
                     ground: asked,
-                    seen: view.ground?.seen ? seenText(view.ground.seen) : null,
+                    seen: view.ground?.seen ?? null,
                     layers: ground.layers,
                     modelled: column !== null,
                     samples: ground.samples,
                     sampled: measures.length > 0,
                   })
                 }
+                today={today}
                 cut={near.phase === 'ready' && near.cut}
+                pdfOf={(id) => sources[id]?.href ?? null}
+                onPart={openTab}
                 open={openId}
                 onSource={openSource}
                 onRetry={() => {
