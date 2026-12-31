@@ -116,6 +116,10 @@ function inside({ agreement: { shape }, box }: Lease): Point {
   return middle;
 }
 
+/** A company's colour, on the map and beside its name. */
+export const colourOf = (named: Holders['named'], company: string): string =>
+  HOLDER_COLOURS[named.indexOf(company)] ?? HOLDER_OTHER;
+
 /** The leases at any depth (`zone` null), or those known to reach one zone. */
 export function landView({ leases, named }: Holders, zone: number | null, from: Point): LandView {
   const known = leases.filter((l) => zone === null || l.reach !== null);
@@ -123,14 +127,13 @@ export function landView({ leases, named }: Holders, zone: number | null, from: 
     .filter((l) => zone === null || (l.reach?.get(zone) ?? 'none') !== 'none')
     // The largest first, so a small one lies over it and not under.
     .sort((a, b) => size(b.box) - size(a.box) || a.agreement.id.localeCompare(b.agreement.id));
-  const colourOf = (company: string) => HOLDER_COLOURS[named.indexOf(company)] ?? HOLDER_OTHER;
   const whole: Lease[] = [];
   const out = drawn.map((lease): DrawnLease => {
     const under = whole.filter((l) => meet(l.box, lease.box) && overlap(lease, l) >= OVER);
     const own = under.some((l) => l.company === lease.company);
     const fill: Fill = own ? 'none' : under.length > 0 ? 'stripes' : 'whole';
     if (fill === 'whole') whole.push(lease);
-    return { lease, colour: colourOf(lease.company), fill };
+    return { lease, colour: colourOf(named, lease.company), fill };
   });
   const across = Math.cos((from[1] * Math.PI) / 180);
   const km = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * across, a[1] - b[1]) * 111.2;
@@ -143,9 +146,9 @@ export function landView({ leases, named }: Holders, zone: number | null, from: 
   const count = (name: (company: string) => boolean) =>
     out.filter((d) => name(d.lease.company)).length;
   const key = [
-    ...named.map((name, i) => ({
+    ...named.map((name) => ({
       name,
-      colour: HOLDER_COLOURS[i] ?? HOLDER_OTHER,
+      colour: colourOf(named, name),
       leases: count((c) => c === name),
     })),
     { name: OTHERS, colour: HOLDER_OTHER, leases: count((c) => !named.includes(c)) },

@@ -205,6 +205,19 @@ export function landAround(parcel: SaleParcel, held: HeldLand): LandAround | nul
   };
 }
 
+/** Who holds the most of them, all who hold as many, by name; null when no holder is given. */
+export function mostHeld(
+  holdings: readonly AroundHolding[],
+): { companies: string[]; leases: number } | null {
+  const held = new Map<string, number>();
+  for (const { agreement, company } of holdings)
+    if (agreement.holder !== null) held.set(company, (held.get(company) ?? 0) + 1);
+  const leases = Math.max(0, ...held.values());
+  if (leases === 0) return null;
+  const companies = [...held].filter(([, n]) => n === leases).map(([name]) => name);
+  return { companies: companies.sort((a, b) => a.localeCompare(b)), leases };
+}
+
 /** The other parcels on offer that lie over the same land, the soonest sale first. */
 export function offeredHere(parcel: SaleParcel, coming: readonly SaleParcel[]): SaleParcel[] {
   const box = boxOf(parcel);

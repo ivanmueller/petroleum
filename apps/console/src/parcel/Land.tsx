@@ -1,8 +1,11 @@
-// Follows: docs/design/references/stripe/invoices-table-with-status-tabs-and-row-menu.jpg
+// Follows: docs/design/references/stripe/customer-record-page-in-sections.jpg
+// Follows: docs/design/references/stripe/home-with-today-figures-and-overview-cards.jpg
+// Follows: docs/design/references/novi/well-sticks-by-operator-with-decline-and-total-charts.jpg
 //
-// Who holds the land around a parcel and what else is on the same land (F-552-4; the board "4. Land"),
-// after Stripe's list of invoices: thin rows, a short status on its tint beside the date it is about,
-// the name first in the text's own black. A row picked is outlined on the page's map.
+// Who holds the land around a parcel and what else is on the same land (F-552-4), drawn again in
+// F-557-4 (the board "4. Land"): figures first, then rows of two lines, each company behind the colour it
+// has on the page's map, a short status on its tint beside the date or the name it is about. A row
+// picked is outlined on that map.
 
 import { useState, type ReactNode } from 'react';
 
@@ -10,13 +13,72 @@ import type { SaleParcel } from '../api/landSales';
 import { shortDay, type Day } from '../home/model';
 import { Head, Waiting } from '../home/sections';
 import type { Holding } from './ground';
-import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
+import { LAND_KM, mostHeld, runsOut, TOUCHING_KM, type LandAround } from './holders';
+import { colourOf, type Holders } from './landView';
 import { All, FEW, Row } from './Nearby';
 import { showHolding, showOffered, type Shown } from './shown';
 import { agreementRights, endsText, type SourceId } from './sources';
 import { SourceMark } from './SourceView';
 
 type OnShow = (thing: Shown) => void;
+/** The companies with a colour of their own on the map; null while it is not known. */
+type Named = Holders['named'] | null;
+
+/** Its colour on the map; while that is not known, no colour rather than a wrong one. */
+const Swatch = ({ named, company }: { named: Named; company: string }) => (
+  <i
+    className="holder-swatch"
+    style={named ? { background: colourOf(named, company) } : undefined}
+  />
+);
+
+const Figure = ({ name, many, of }: { name: ReactNode; many: number; of: string }) => (
+  <div>
+    <dt>{name}</dt>
+    <dd>
+      {many} <span>{of}</span>
+    </dd>
+  </div>
+);
+
+/** Who holds the most, what comes open soon, and what lies against the parcel. */
+function Figures({
+  holdings,
+  today,
+  named,
+}: {
+  holdings: LandAround['holdings'];
+  today: Day;
+  named: Named;
+}) {
+  const most = mostHeld(holdings);
+  const first = most?.companies[0];
+  const lease = (many: number) => (many === 1 ? 'lease' : 'leases');
+  const soon = holdings.filter((h) => runsOut(h.agreement.ends, today)?.soon).length;
+  const touching = holdings.filter((h) => h.km <= TOUCHING_KM).length;
+  return (
+    <dl className="parcel-figures">
+      {most && first !== undefined && (
+        <Figure
+          name={
+            most.companies.length === 1 ? (
+              <span className="holder-most">
+                <Swatch named={named} company={first} />
+                {first}
+              </span>
+            ) : (
+              `Most, by ${String(most.companies.length)} companies`
+            )
+          }
+          many={most.leases}
+          of={`of ${String(holdings.length)} ${lease(holdings.length)}${most.companies.length > 1 ? ' each' : ''}`}
+        />
+      )}
+      <Figure name="Run out within a year" many={soon} of={lease(soon)} />
+      <Figure name="Touching the parcel" many={touching} of={lease(touching)} />
+    </dl>
+  );
+}
 
 function Ends({ ends, today }: { ends: string | null; today: Day }) {
   const runs = runsOut(ends, today);
@@ -38,12 +100,15 @@ function Ends({ ends, today }: { ends: string | null; today: Day }) {
   );
 }
 
+const rightsUnder = (zone: string | null) => ({ text: agreementRights(zone), title: zone });
+
 export const awayText = (km: number) =>
   km <= TOUCHING_KM ? 'Touching' : `${Math.max(km, 0.1).toFixed(1)} km`;
 
 export function HeldAround({
   phase,
   around,
+  named,
   today,
   source,
   shown,
@@ -53,6 +118,7 @@ export function HeldAround({
   phase: 'loading' | 'failed' | 'ready';
   /** Null when no land is loaded here. */
   around: LandAround | null;
+  named: Named;
   today: Day;
   /** The mark that opens how it is worked out. */
   source: ReactNode;
@@ -74,7 +140,6 @@ export function HeldAround({
             </span>
           )}
         </h2>
-        {around && source}
         {holdings.length > FEW && <All all={all} onAll={setAll} />}
       </div>
       {phase !== 'ready' ? (
@@ -98,50 +163,52 @@ export function HeldAround({
               No Crown agreement in the zones offered is in force {reach}.
             </p>
           ) : (
-            <div className="data-table parcel-table parcel-around">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col" data-column="holder">
-                      Company
-                    </th>
-                    <th scope="col">Rights they hold</th>
-                    <th scope="col" data-column="ends">
-                      Runs out
-                    </th>
-                    <th scope="col" className="number" data-column="away">
-                      Away
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(all ? holdings : holdings.slice(0, FEW)).map((h) => (
-                    <Row
-                      key={h.agreement.id}
-                      thing={showHolding(h.agreement, h.company, awayText(h.km))}
-                      title={`${h.company}, agreement ${h.agreement.number}`}
-                      shown={shown}
-                      onShow={onShow}
-                    >
-                      <td title={h.agreement.zone ?? undefined}>
-                        {agreementRights(h.agreement.zone)}
-                      </td>
-                      <td>
-                        <Ends ends={h.agreement.ends} today={today} />
-                      </td>
-                      <td className="number">{awayText(h.km)}</td>
-                    </Row>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <Figures holdings={holdings} today={today} named={named} />
+              <div className="data-table parcel-table parcel-two parcel-around">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col" data-column="holder">
+                        Company and its rights
+                      </th>
+                      <th scope="col" data-column="ends">
+                        Runs out
+                      </th>
+                      <th scope="col" className="number" data-column="away">
+                        Away
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(all ? holdings : holdings.slice(0, FEW)).map((h) => (
+                      <Row
+                        key={h.agreement.id}
+                        thing={showHolding(h.agreement, h.company, awayText(h.km))}
+                        title={`${h.company}, agreement ${h.agreement.number}`}
+                        mark={<Swatch named={named} company={h.company} />}
+                        under={rightsUnder(h.agreement.zone)}
+                        shown={shown}
+                        onShow={onShow}
+                      >
+                        <td>
+                          <Ends ends={h.agreement.ends} today={today} />
+                        </td>
+                        <td className="number">{awayText(h.km)}</td>
+                      </Row>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="parcel-sources">
+                Land agents sometimes hold rights for another company, so the holder may not be the
+                final owner.
+              </p>
+            </>
           )}
-          {holdings.length > 0 && (
-            <p className="parcel-sources">
-              Land agents sometimes hold rights for another company, so the holder may not be the
-              final owner.
-            </p>
-          )}
+          <p className="parcel-sources">
+            <span>{source}</span>
+          </p>
         </>
       )}
     </section>
@@ -151,6 +218,7 @@ export function HeldAround({
 export function SameLand({
   parcel,
   others,
+  named,
   phase,
   holdings,
   today,
@@ -163,6 +231,7 @@ export function SameLand({
   parcel: SaleParcel;
   /** The other parcels on offer over the same land. */
   others: readonly SaleParcel[];
+  named: Named;
   phase: 'loading' | 'failed' | 'ready';
   /** The agreements over the parcel; null when that is not settled. */
   holdings: readonly Holding[] | null;
@@ -178,22 +247,15 @@ export function SameLand({
     <section aria-label="Same land, other depths">
       <Head title="Same land, other depths" />
       {rows > 0 && (
-        <div className="data-table parcel-table parcel-same">
+        <div className="data-table parcel-table parcel-two parcel-same">
           <table>
             <thead>
               <tr>
                 <th scope="col" data-column="holder">
-                  Who
+                  Who, and the rights
                 </th>
-                <th scope="col" data-column="what">
-                  What
-                </th>
-                <th scope="col">Rights</th>
                 <th scope="col" data-column="until">
                   Runs out
-                </th>
-                <th scope="col" className="number" data-column="source">
-                  Source
                 </th>
               </tr>
             </thead>
@@ -203,25 +265,29 @@ export function SameLand({
                   key={p.id}
                   thing={showOffered(p)}
                   title={`Parcel ${p.contractNo}`}
+                  // As the map's key draws a parcel also on offer.
+                  mark={<i className="holder-swatch holder-offered" />}
+                  tag={
+                    <>
+                      <span className="tag tag-good">
+                        {p.saleDate === parcel.saleDate
+                          ? 'In this sale'
+                          : `On offer ${shortDay(p.saleDate)}`}
+                      </span>
+                      <SourceMark
+                        id={`notice:${p.id}`}
+                        kind="notice"
+                        open={open}
+                        onOpen={onSource}
+                        about={`Parcel ${p.contractNo}`}
+                      />
+                    </>
+                  }
+                  under={rightsUnder(p.zone)}
                   shown={shown}
                   onShow={onShow}
                 >
-                  <td>
-                    {p.saleDate === parcel.saleDate
-                      ? 'In this sale'
-                      : `On offer ${shortDay(p.saleDate)}`}
-                  </td>
-                  <td title={p.zone ?? undefined}>{agreementRights(p.zone)}</td>
                   <td>–</td>
-                  <td className="number">
-                    <SourceMark
-                      id={`notice:${p.id}`}
-                      kind="notice"
-                      open={open}
-                      onOpen={onSource}
-                      about={`Parcel ${p.contractNo}`}
-                    />
-                  </td>
                 </Row>
               ))}
               {holdings?.map((h) => (
@@ -229,28 +295,34 @@ export function SameLand({
                   key={h.agreement.id}
                   thing={showHolding(h.agreement, h.company, 'On this land')}
                   title={`${h.company}, agreement ${h.agreement.number}`}
+                  mark={<Swatch named={named} company={h.company} />}
+                  tag={<span className="tag">Held now</span>}
+                  under={rightsUnder(h.agreement.zone)}
                   shown={shown}
                   onShow={onShow}
                 >
-                  <td>Held now</td>
-                  <td title={h.agreement.zone ?? undefined}>{agreementRights(h.agreement.zone)}</td>
                   <td>
                     <Ends ends={h.agreement.ends} today={today} />
-                  </td>
-                  <td className="number">
-                    <SourceMark
-                      id="held"
-                      kind="worked"
-                      open={open}
-                      onOpen={onSource}
-                      about={`Agreement ${h.agreement.number}`}
-                    />
                   </td>
                 </Row>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {(holdings?.length ?? 0) > 0 && (
+        <p className="parcel-sources">
+          <span>
+            <SourceMark
+              id="held"
+              kind="worked"
+              open={open}
+              onOpen={onSource}
+              about="Rights held now"
+              name="How the rights held are found"
+            />
+          </span>
+        </p>
       )}
       {phase !== 'ready' ? (
         <Waiting phase={phase} onRetry={onRetry} />
