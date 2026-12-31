@@ -1,7 +1,8 @@
 // Which picture the parcel's map shows for each part of the page (F-554; the owner, 2026-12-30: "the
 // map not displaying the proper view for the tab selected"). Overview, Value and Documents are the parcel
 // alone. Rights and geology is who holds a zone, or the rock; Wells the wells; Land who holds the
-// land at any depth; Access the Satellite picture with the wellheads and the pipelines.
+// land at any depth; Access the Satellite picture with the roads, the cleared sites and the reserves
+// (F-557-6), and the wellheads and the pipelines when they are ticked.
 
 import { useMemo, useState } from 'react';
 
@@ -16,12 +17,23 @@ import type { NearWell } from './around';
 import type { Rights } from './ground';
 import { widened } from './holders';
 import { holdersOf, landView, MAP_KM, type Holders } from './landView';
+import { groundNear, wasRead, type GroundNear } from './onGround';
 import type { Part } from './Overview';
 import { rockView, type RockMeasureKey } from './rockView';
-import { showHolding, showIdle, showOffered, showWell, wellId, type Shown } from './shown';
+import {
+  showCleared,
+  showHolding,
+  showIdle,
+  showOffered,
+  showReserve,
+  showWell,
+  wellId,
+  type Shown,
+} from './shown';
 import { agreementRights, endsText } from './sources';
 import type { WellsState } from './useAround';
 import { useMapData, type MapData } from './useMapData';
+import { usePicture, type PictureState } from './usePicture';
 import type { View } from './viewLayer';
 import { firstZone, zoneChoices, type ZoneChoice } from './zones';
 
@@ -42,6 +54,15 @@ export interface TabView {
   /** The pipelines are ticked. */
   piped: boolean;
   setPiped: (piped: boolean) => void;
+  /** The wells are ticked: at first only where the ground was not read, and no pad shows them. */
+  headed: boolean;
+  setHeaded: (headed: boolean) => void;
+  /** What is on the ground near the parcel; null while it is not known (F-557-6). */
+  ground: GroundNear | null;
+  /** The dated picture, and whether the map's own, closer one is asked for in its place. */
+  dated: PictureState;
+  closeUp: boolean;
+  setCloseUp: (closeUp: boolean) => void;
   /** The wells' heads on the Satellite picture, whatever their state. */
   heads: number;
   /** The land with no surface access: null when none is known. */
@@ -83,6 +104,8 @@ export function useTabView({
   const [chosen, setZone] = useState<number | null>(null);
   const [measure, setMeasure] = useState<RockMeasureKey>('depth');
   const [piped, setPiped] = useState(false);
+  const [ticked, setHeaded] = useState<boolean | null>(null);
+  const [closeUp, setCloseUp] = useState(false);
   const picture =
     tab === 'Rights and geology' ? (mode === 'held' ? 'zone' : 'rock') : (PICTURES[tab] ?? null);
   const data = useMapData(ask, box, {
@@ -91,6 +114,8 @@ export function useTabView({
     rock: picture === 'rock',
     // The page lists the nearest of them whether the map draws them or not (F-552-5).
     pipes: picture === 'access' || tab === 'Documents',
+    ground: picture === 'access' || tab === 'Documents',
+    picture: picture === 'access',
   });
 
   const zones = useMemo(() => {
@@ -163,6 +188,22 @@ export function useTabView({
   );
   const pipes =
     data.pipes.phase === 'ready' && data.pipes.answer !== 'none' ? data.pipes.answer : null;
+  const onGround =
+    data.ground.phase === 'ready' && data.ground.answer !== 'none' ? data.ground.answer : null;
+  const ground = useMemo(() => onGround && groundNear(parcel, onGround), [parcel, onGround]);
+  const drawnGround = useMemo(
+    () =>
+      onGround &&
+      ground && {
+        roads: onGround.roads,
+        sites: [...ground.sites.listed, ...ground.sites.unlisted],
+        reserves: ground.reserves,
+      },
+    [onGround, ground],
+  );
+  const dated = usePicture(data.picture.phase === 'ready' ? data.picture.answer : null);
+  const under = !closeUp && typeof dated === 'object' ? dated : null;
+  const headed = ticked ?? (data.ground.phase !== 'loading' && !wasRead(ground?.around ?? 0));
   const view = useMemo((): View | null => {
     if (picture === 'zone')
       return { satellite: false, land: inZone, notCrown: land?.notCrown ?? [] };
@@ -173,18 +214,39 @@ export function useTabView({
     if (picture === 'access')
       return {
         satellite: true,
-        wells: heads,
+        wells: headed ? heads : [],
+        ground: drawnGround,
+        picture: under,
         pipes: piped ? (pipes?.lines ?? []) : [],
         closed: closed?.shape ?? null,
       };
     return null;
-  }, [picture, inZone, anyDepth, land, offered, rock, producing, heads, piped, pipes, closed]);
+  }, [
+    picture,
+    inZone,
+    anyDepth,
+    land,
+    offered,
+    rock,
+    producing,
+    heads,
+    headed,
+    drawnGround,
+    under,
+    piped,
+    pipes,
+    closed,
+  ]);
 
   const find = (id: string): Shown | null => {
     const well = wells?.wells.find((w) => showWell(w).id === id);
     if (well) return showWell(well);
     const idle = wells?.answer.wells.find((w) => wellId(w.uwi) === id);
     if (idle && middle) return showIdle(idle, kilometres(middle, idle.surface));
+    const site = drawnGround?.sites.find((s) => s.id === id);
+    if (site) return showCleared(site);
+    const reserve = drawnGround?.reserves.find((r) => r.id === id);
+    if (reserve) return showReserve(reserve);
     const parcelThere = offered.find((p) => `offered:${p.id}` === id);
     if (parcelThere) return showOffered(parcelThere);
     const lease = holders?.leases.find((l) => `held:${l.agreement.id}` === id);
@@ -198,6 +260,7 @@ export function useTabView({
   };
   return {
     ...{ picture, view, data, mode, setMode, zones, zone, setZone, measure, setMeasure },
+    ...{ headed, setHeaded, ground, dated, closeUp, setCloseUp },
     ...{ piped, setPiped, heads: heads.length, closed, find, named: holders?.named ?? null },
   };
 }

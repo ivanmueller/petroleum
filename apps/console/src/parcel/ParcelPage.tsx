@@ -34,7 +34,7 @@ import { KEY_WIDE, MapKey, useKeyOpen } from './MapKey';
 import { MAP_KM } from './landView';
 import { landAround, offeredHere, onScale, takesIn, widened, wordsOf } from './holders';
 import { monthName } from './months';
-import { AlreadyThere, Conditions, Sites } from './Access';
+import { AlreadyThere, Conditions, OnTheGround, Reach, Reserves, Sites } from './Access';
 import {
   heldSaid,
   priceFigure,
@@ -46,6 +46,7 @@ import {
 } from './glance';
 import { linesNear } from './lines';
 import { Changed, Sold, Wells } from './Nearby';
+import { seenText } from './onGround';
 import { OnTheWay } from './OnTheWay';
 import { Overview, type Part } from './Overview';
 import { firstYearOf } from './firstYear';
@@ -61,6 +62,7 @@ import {
   aroundSource,
   depthSource,
   heldSource,
+  groundSource,
   linesSource,
   noticeSource,
   offeredSource,
@@ -409,6 +411,9 @@ export function ParcelPage({
       piped.phase === 'ready' && piped.answer !== 'none' ? linesNear(parcel, piped.answer) : null,
     [parcel, piped],
   );
+  const asked = view.data.ground;
+  const landed = asked.phase === 'ready' && asked.answer !== 'none' ? asked.answer : null;
+  const groundDay = landed && fullDay(albertaDay(landed.loadedAt));
   const sources: Partial<Record<SourceId, Source | null>> = {
     notice: noticeSource(parcel, notice, 'Rights'),
     restrictions: noticeSource(parcel, notice, 'Restrictions', meanings?.conditions ?? null),
@@ -423,6 +428,7 @@ export function ParcelPage({
     around: landNear && aroundSource(landNear, land?.loadedAt ?? null, today),
     took: tookSource(soldHere, took),
     lines: lines && linesSource(lines),
+    ground: view.ground && landed && groundSource(view.ground, landed),
     ...valueSources(parcel, firstYear, oilPrices, worked),
     ...Object.fromEntries(
       others.map((p) => [`notice:${p.id}`, noticeSource(p, noticeOf(p), 'Rights')]),
@@ -614,6 +620,8 @@ export function ParcelPage({
                     held: ground.held,
                     land: view.data.land,
                     pipes: view.data.pipes,
+                    ground: asked,
+                    seen: view.ground?.seen ? seenText(view.ground.seen) : null,
                     layers: ground.layers,
                     modelled: column !== null,
                     samples: ground.samples,
@@ -632,7 +640,7 @@ export function ParcelPage({
                   if (failed(around.wells, around.sites) || (ready !== null && ready.failed > 0))
                     around.retry();
                   if (failed(ground.held, ground.layers, ground.samples)) ground.retry();
-                  if (failed(view.data.land, view.data.pipes)) view.data.retry();
+                  if (failed(view.data.land, view.data.pipes, view.data.ground)) view.data.retry();
                 }}
               />
             )}
@@ -792,6 +800,12 @@ export function ParcelPage({
               ))}
             {tab === 'Access' && (
               <>
+                <Reach
+                  parcel={parcel}
+                  conditions={conditions}
+                  ground={{ phase: middle ? asked.phase : 'ready', near: view.ground }}
+                  lines={{ phase: middle ? piped.phase : 'ready', near: lines }}
+                />
                 <Conditions
                   parcel={parcel}
                   state={conditions}
@@ -810,6 +824,30 @@ export function ParcelPage({
                 />
                 {middle ? (
                   <>
+                    <OnTheGround
+                      phase={asked.phase}
+                      near={view.ground}
+                      loaded={groundDay}
+                      source={
+                        <SourceMark
+                          id="ground"
+                          kind="worked"
+                          open={opened ? source : null}
+                          onOpen={openSource}
+                          about="Roads and cleared sites"
+                          name="How they are found"
+                        />
+                      }
+                      {...picking}
+                      onRetry={view.data.retry}
+                    />
+                    <Reserves
+                      phase={asked.phase}
+                      near={view.ground}
+                      loaded={groundDay}
+                      {...picking}
+                      onRetry={view.data.retry}
+                    />
                     <AlreadyThere
                       phase={piped.phase}
                       lines={lines}
@@ -819,7 +857,8 @@ export function ParcelPage({
                           kind="worked"
                           open={opened ? source : null}
                           onOpen={openSource}
-                          about="What is already there"
+                          about="Nearest pipelines"
+                          name="How they are found"
                         />
                       }
                       shown={shownId}

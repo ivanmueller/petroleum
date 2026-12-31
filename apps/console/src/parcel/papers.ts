@@ -5,6 +5,7 @@
 
 import type { OilPrices } from '../api/prices';
 import type { DailyLists } from '../api/lists';
+import type { OnGround } from '../api/onGround';
 import type { NearPipes } from '../api/pipelines';
 import type { GroundLayers, HeldLand, LandMap, RockSamples } from '../api/ground';
 import type { SaleParcel } from '../api/landSales';
@@ -196,6 +197,9 @@ const dayOr = (day: string | null, none = UNDATED) => (day === null ? none : ful
 const loaded = (at: string | null) => (at === null ? NONE : `Loaded ${fullDay(albertaDay(at))}`);
 
 export interface RecordsRead {
+  ground: Asked<OnGround | 'none'>;
+  /** The days of the pictures the parcel lies in, as the page says them; null when there is none. */
+  seen: string | null;
   wells: WellsState;
   sites: SitesState;
   lists: Asked<DailyLists>;
@@ -282,7 +286,7 @@ export function recordsOf(read: RecordsRead): Records[] {
       name: 'Pipelines',
       from: 'Regulator',
       upTo: dated(read.pipes, (a) => (a === 'none' ? NONE : dayOr(a.fileDate))),
-      backs: 'What is already there',
+      backs: 'Nearest pipelines',
     },
     {
       name: 'Oil and gas sites',
@@ -314,7 +318,19 @@ export function recordsOf(read: RecordsRead): Records[] {
           } as const,
         ]),
     {
-      name: 'Satellite picture',
+      name: 'Picture of the ground',
+      from: 'Satellite',
+      upTo: dated(read.ground, (a) => (a === 'none' ? NONE : (read.seen ?? '– none clear here'))),
+      backs: 'Cleared sites, new roads',
+    },
+    {
+      name: 'Alberta’s roads and reserves',
+      from: 'Province',
+      upTo: dated(read.ground, (a) => (a === 'none' ? NONE : loaded(a.loadedAt))),
+      backs: 'Roads, First Nations reserves',
+    },
+    {
+      name: 'Close-up picture',
       from: 'Satellite',
       upTo: '– date not given',
       backs: 'The map on Access',

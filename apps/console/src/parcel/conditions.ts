@@ -137,6 +137,18 @@ export function conditionRows(
     .sort((a, b) => ORDER.indexOf(a.surface) - ORDER.indexOf(b.surface));
 }
 
+/** How much of the parcel is land with no surface access, whatever says so; null when none is. */
+export function closedCover(parcel: SaleParcel, conditions: readonly Condition[]): string | null {
+  const closed = conditions.filter((c) => surfaceAccess(c.access) === 'closed');
+  if (closed.length === 0) return null;
+  if (closed.some((c) => c.all)) return 'All of it';
+  return coverText(
+    parcel,
+    closed.flatMap((c) => c.land),
+    closed.flatMap((c) => c.part),
+  );
+}
+
 /** The land one restriction covers, in the words the page uses for land. */
 export function landText({ all, land, part }: Condition): string {
   const said = (key: string) => landKeyText(key) ?? key;

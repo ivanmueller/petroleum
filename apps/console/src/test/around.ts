@@ -1,6 +1,7 @@
 import type { AroundWell, AroundWells, AskAround, NearSites } from '../api/around';
 import { addMonths, type ProductionAnswer } from '../wells/production';
 import type { GroundLayers, HeldLand, RockSamples } from '../api/ground';
+import type { OnGround } from '../api/onGround';
 import type { NearPipes } from '../api/pipelines';
 import type { DailyLists } from '../api/lists';
 import type { OilPrices } from '../api/prices';
@@ -252,6 +253,44 @@ export const madeUpPipes = (): NearPipes => ({
   })),
 });
 
+/** Around X0005: every square read, a mapped road beside it, one on no map across it, two sites, a reserve. */
+export const madeUpGround = (extra: Partial<OnGround> = {}): OnGround => {
+  const n = 2 ** 13;
+  const x = Math.floor(((X + 180) / 360) * n);
+  const y = Math.floor(((1 - Math.asinh(Math.tan((Y * Math.PI) / 180)) / Math.PI) / 2) * n);
+  const line = (dy: number): [number, number][][] => [
+    [
+      [X - 0.05, Y + dy],
+      [X + 0.15, Y + dy],
+    ],
+  ];
+  return {
+    loadedAt: '2026-12-31T16:00:00.000Z',
+    wellsDate: '2026-12-03',
+    squares: Array.from({ length: 144 }, (_, i) => ({
+      ...{ x: x - 6 + (i % 12), y: y - 6 + Math.floor(i / 12) },
+      ...{ seen: '2026-08-16', read: 1 },
+    })),
+    roads: [
+      { source: 'map', kind: 'gravel', parts: line(-0.01) },
+      { source: 'picture', kind: null, parts: line(0.005) },
+    ],
+    truncated: false,
+    sites: [
+      { at: [X + 0.004, Y + 0.004], hectares: 1.8, wells: 0 },
+      { at: [X - 0.02, Y], hectares: 2.4, wells: 3 },
+    ],
+    reserves: [
+      {
+        name: 'Made-up Reserve 1',
+        nation: 'Made-up First Nation',
+        shape: square(X + 0.3, Y, 0.05, 0.05),
+      },
+    ],
+    ...extra,
+  };
+};
+
 /** Whole years of a made-up well from January 2023, each year at its own rate a day, in m3. */
 export const madeUpYears = (rates: readonly number[], extra: Partial<ProductionAnswer> = {}) =>
   madeUpMonths(
@@ -295,6 +334,8 @@ export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
       notCrownAt: '2026-12-11T10:00:00.000Z',
     }),
   pipes: () => Promise.resolve(madeUpPipes()),
+  onGround: () => Promise.resolve(madeUpGround()),
+  pictures: () => Promise.resolve([]),
   conditions: () => Promise.resolve({ conditions: [], closed: null }),
   samples: () => Promise.resolve(madeUpSamples([X, Y])),
   lists: () => Promise.resolve(madeUpLists()),

@@ -6,10 +6,11 @@ import { ST37_STATUS_LABELS } from '@grain/domain';
 import type { SaleParcel } from '../api/landSales';
 import type { AroundWell, NearSite } from '../api/around';
 import type { HeldAgreement } from '../api/ground';
+import type { FoundReserve, FoundRoad, FoundSite } from './onGround';
 import { fullDay, type Outline } from '../home/model';
 import { companyName } from '../home/names';
 import { away, middleOf, type Change, type Point } from '../home/nearby';
-import { AROUND_COLOURS, SATELLITE_PIPES } from '../styles/tokens';
+import { AROUND_COLOURS, SATELLITE_PIPES, VIEW_COLOURS } from '../styles/tokens';
 import type { WayWell } from './way';
 import { STAGES } from './way';
 import { shortUwi, SITE_KINDS, TYPE_NAMES, type NearWell } from './around';
@@ -140,6 +141,42 @@ export const showLine = (name: string, { pipe, km, at }: NearLine): Shown => ({
   land: null,
   mark: 'site',
   colour: SATELLITE_PIPES[pipe.carries],
+});
+
+const awayOr = (km: number) => (km === 0 ? 'on the parcel' : distance(Math.max(km, 0.1)));
+
+/** The nearest road of Alberta's map or of the picture, by its place nearest the parcel. */
+export const showRoad = (of: 'map' | 'picture', { km, at }: FoundRoad): Shown => ({
+  id: `road:${of}`,
+  name: of === 'map' ? 'Road on Alberta’s map' : 'Road, picture only',
+  what: awayOr(km),
+  places: [at],
+  path: null,
+  land: null,
+  mark: 'site',
+  colour: of === 'map' ? VIEW_COLOURS.road : VIEW_COLOURS.seen,
+});
+
+export const showCleared = ({ id, wells, hectares, km, at }: FoundSite): Shown => ({
+  id,
+  name: wells > 0 ? 'Cleared site with wells' : 'Cleared site, no well listed',
+  what: `${wells > 0 ? `${String(wells)} ${wells === 1 ? 'well' : 'wells'}, ` : ''}${hectares.toFixed(1)} ha, ${awayOr(km)}`,
+  places: [at],
+  path: null,
+  land: null,
+  mark: 'site',
+  colour: wells > 0 ? VIEW_COLOURS.road : VIEW_COLOURS.seen,
+});
+
+export const showReserve = ({ id, name, shape, km }: FoundReserve): Shown => ({
+  id,
+  name,
+  what: `First Nations reserve, ${awayOr(km)}`,
+  places: [],
+  path: null,
+  land: { id, shape, centre: null },
+  mark: 'licence',
+  colour: AROUND_COLOURS.other,
 });
 
 /** A line of What changed: the parcel it says was sold, or the places of its licences or rigs. */

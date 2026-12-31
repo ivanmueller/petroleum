@@ -5,6 +5,7 @@
 // at the map's top left that says what is drawn, each row a colour, a name and how many, as Novi's
 // table of operators. It folds, and holds the map's own choices: rights or rock, the zone, the measure.
 
+import { GROUND_KM } from '@grain/domain';
 import { useState, type ReactNode } from 'react';
 
 import { albertaDay, fullDay } from '../home/model';
@@ -14,6 +15,8 @@ import { AROUND_COLOURS, SATELLITE_PIPES } from '../styles/tokens';
 import type { ZoneRow } from './ground';
 import { MAP_KM, type LandView } from './landView';
 import type { RockMeasureKey } from './rockView';
+import { monthName } from './months';
+import { seenText, wasRead } from './onGround';
 import { NOT_MODELLED } from './RightsGeology';
 import { metres } from './sources';
 import type { WellsState } from './useAround';
@@ -200,6 +203,46 @@ function WellsKey({ wells, onRetry }: { wells: WellsState; onRetry: () => void }
   );
 }
 
+/** The picture's day over the parcel, or the closer picture, which the map gives without its date. */
+function PictureSwitch({ tab, seen }: { tab: TabView; seen: { to: string } }) {
+  return (
+    <div className="switcher" role="group" aria-label="Picture">
+      {(
+        [
+          [false, monthName(seen.to.slice(0, 7))],
+          [true, 'Close-up'],
+        ] as const
+      ).map(([close, name]) => (
+        <button
+          key={name}
+          type="button"
+          aria-pressed={tab.closeUp === close}
+          onClick={() => {
+            tab.setCloseUp(close);
+          }}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Tick({ name, on, onTick }: { name: string; on: boolean; onTick: (on: boolean) => void }) {
+  return (
+    <label>
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          onTick(e.target.checked);
+        }}
+      />
+      {name}
+    </label>
+  );
+}
+
 function AccessKey({
   tab,
   wells,
@@ -209,30 +252,48 @@ function AccessKey({
   wells: WellsState;
   onRetry: () => void;
 }) {
-  const { pipes } = tab.data;
-  const { closed } = tab;
+  const { pipes, ground: asked, picture } = tab.data;
+  const { closed, ground, dated } = tab;
   const near = pipes.phase === 'ready' && pipes.answer !== 'none' ? pipes.answer : null;
+  const shows = typeof dated === 'object' && !tab.closeUp;
+  const lost = asked.phase === 'failed' || picture.phase === 'failed' || dated === 'failed';
+  const reserved = ground?.reserves.some((r) => r.km <= MAP_KM);
   return (
     <>
+      {typeof dated === 'object' && ground?.seen && <PictureSwitch tab={tab} seen={ground.seen} />}
       <ul>
-        {wells.phase === 'ready' && (
-          <KeyRow mark="map-key-head" name="Wellhead" count={tab.heads} />
+        {ground && (
+          <>
+            <KeyRow mark="ground-mark" name="Road on Alberta’s map" />
+            {/* Where the land was not read, no count is said: it is not none. */}
+            {wasRead(ground.around) && (
+              <>
+                <KeyRow mark="ground-mark ground-seen" name="Road, picture only" />
+                <KeyRow
+                  mark="ground-mark ground-site"
+                  name="Cleared site, wells"
+                  count={ground.sites.listed.length}
+                />
+                <KeyRow
+                  mark="ground-mark ground-site ground-seen"
+                  name="Cleared site, no wells"
+                  count={ground.sites.unlisted.length}
+                />
+              </>
+            )}
+            {reserved && <KeyRow mark="ground-mark ground-reserve" name="First Nations reserve" />}
+          </>
         )}
         {(closed?.shape.length ?? 0) > 0 && (
           <KeyRow mark="map-key-closed" name="No surface access" />
         )}
-        <li>
-          <label>
-            <input
-              type="checkbox"
-              checked={tab.piped}
-              onChange={(e) => {
-                tab.setPiped(e.target.checked);
-              }}
-            />
-            Pipelines
-          </label>
+        <li className="map-key-ticks">
+          <Tick name="Wells" on={tab.headed} onTick={tab.setHeaded} />
+          <Tick name="Pipelines" on={tab.piped} onTick={tab.setPiped} />
         </li>
+        {tab.headed && wells.phase === 'ready' && (
+          <KeyRow mark="map-key-head" name="Wellhead" count={tab.heads} />
+        )}
         {tab.piped &&
           PIPES.map(([carries, name]) => {
             const count = near?.lines.filter((l) => l.carries === carries).length ?? 0;
@@ -249,16 +310,34 @@ function AccessKey({
             );
           })}
       </ul>
-      {wells.phase !== 'ready' && <Waiting phase={wells.phase} onRetry={onRetry} />}
-      {tab.piped && pipes.phase !== 'ready' && (
-        <Waiting phase={pipes.phase} onRetry={tab.data.retry} />
+      {tab.headed && wells.phase !== 'ready' && <Waiting phase={wells.phase} onRetry={onRetry} />}
+      {(lost || (tab.piped && pipes.phase === 'failed')) && (
+        <Waiting phase="failed" onRetry={tab.data.retry} />
       )}
+      {!lost &&
+        (asked.phase === 'loading' ||
+          picture.phase === 'loading' ||
+          dated === 'loading' ||
+          (tab.piped && pipes.phase === 'loading')) && (
+          <Waiting phase="loading" onRetry={tab.data.retry} />
+        )}
       <p className="map-key-note">
-        A road or clearing you can see is not a right to use it.
+        {shows && ground?.seen
+          ? `Picture of ${seenText(ground.seen)}. `
+          : dated !== 'loading' && 'This picture’s date is not given. '}
+        {ground && wasRead(ground.around) && `Cleared sites within ${String(GROUND_KM)} km. `}A road
+        you can see is not a right to use it.
+        {ground && asked.phase === 'ready' && asked.answer !== 'none' && (
+          <>
+            {' '}
+            Alberta’s roads{reserved && ' and reserves'} loaded{' '}
+            {fullDay(albertaDay(asked.answer.loadedAt))}.
+          </>
+        )}
         {closed &&
           !closed.whole &&
           ` ${closed.shape.length > 0 ? 'More' : 'Some'} of the parcel has no surface access: the notice does not outline it.`}
-        {wells.phase === 'ready' && ` Wells as of ${datesOf(wells)}.`}
+        {tab.headed && wells.phase === 'ready' && ` Wells as of ${datesOf(wells)}.`}
         {tab.piped &&
           pipes.phase === 'ready' &&
           (near

@@ -85,7 +85,14 @@ it('says so when the production of some of the nearby wells did not load, though
   const records = (failed: number) =>
     recordsOf({
       ...{ sites: loading, lists: loading, held: loading, land: loading, pipes: loading },
-      ...{ layers: loading, samples: loading, modelled: false, sampled: false },
+      ...{
+        ground: loading,
+        seen: null,
+        layers: loading,
+        samples: loading,
+        modelled: false,
+        sampled: false,
+      },
       wells: {
         ...{ phase: 'ready', answer, failed },
         wells: wellsNear(madeUpWell(0).surface, answer),
