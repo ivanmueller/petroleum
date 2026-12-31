@@ -154,6 +154,7 @@ export function ParcelMap({
           token={token}
           kind={view?.satellite ? 'satellite' : 'light'}
           embedded
+          soft
           onReady={setMap}
         />
         {mapKey}

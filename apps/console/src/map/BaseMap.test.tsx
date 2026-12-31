@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BASE_MAP_LIGHT, BASE_MAP_QUIET } from '../styles/tokens';
 import { BaseMap, type MapHandle } from './BaseMap';
 
 type Handler = (event?: unknown) => void;
@@ -34,7 +35,7 @@ class FakeMap {
   remove() {
     this.removed = true;
   }
-  getLayer = vi.fn(() => undefined);
+  getLayer = vi.fn((): object | undefined => undefined);
   setPaintProperty = vi.fn();
   zoomIn = vi.fn();
   zoomOut = vi.fn();
@@ -93,7 +94,38 @@ async function drawn(onReady: (handle: MapHandle | null) => void) {
   return map;
 }
 
+/** The woods in green, and every other kind of land as the land. */
+const WOODS = [
+  'landuse',
+  'fill-color',
+  [
+    ...['match', ['get', 'class'], ['wood', 'scrub', 'park']],
+    ...[BASE_MAP_LIGHT.green, BASE_MAP_LIGHT.land],
+  ],
+];
+
 describe('the base map', () => {
+  it.each([
+    ['the main map', {}, BASE_MAP_LIGHT, []],
+    ['a map in a page', { embedded: true }, BASE_MAP_QUIET, []],
+    ['a parcel’s own map', { embedded: true, soft: true }, BASE_MAP_LIGHT, [WOODS]],
+  ])('%s has its own ground (F-561)', async (_, props, colours, more) => {
+    render(<BaseMap token="pk.made-up" kind="light" onReady={vi.fn()} {...props} />);
+    await vi.waitFor(() => {
+      expect(FakeMap.last).not.toBeNull();
+    });
+    FakeMap.last?.getLayer.mockReturnValue({});
+    FakeMap.last?.fire('style.load');
+    expect(FakeMap.last?.setPaintProperty.mock.calls).toEqual([
+      ['land', 'background-color', colours.land],
+      ['landcover', 'fill-color', colours.green],
+      ['national-park', 'fill-color', colours.green],
+      ['water', 'fill-color', colours.water],
+      ['waterway', 'line-color', colours.water],
+      ...more,
+    ]);
+  });
+
   it.each([
     ['a mouse', false],
     ['a finger', true],

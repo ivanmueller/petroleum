@@ -2,6 +2,8 @@
 // token (the contract, section 3). The Light map takes the board's land and water colours; its
 // roads, borders and labels stay Mapbox's own. Mapbox's credit is always shown (AGENTS.md, rule 4).
 
+import type { ExpressionSpecification } from 'mapbox-gl';
+
 import { BASE_MAP_LIGHT, BASE_MAP_QUIET } from '../styles/tokens';
 
 export type BaseMapKind = 'light' | 'satellite';
@@ -23,7 +25,8 @@ export function mapToken(value: string | undefined): string | null {
 interface Paint {
   layer: string;
   property: string;
-  value: string;
+  /** A colour, or Mapbox's expression that chooses one. */
+  value: string | ExpressionSpecification;
 }
 
 const paintOf = (colours: { land: string; green: string; water: string }): readonly Paint[] => [
@@ -36,12 +39,29 @@ const paintOf = (colours: { land: string; green: string; water: string }): reado
 
 /** The paint changes that give Mapbox's Light map the board's colours, by the style's layer IDs. */
 export const LIGHT_PAINT = paintOf(BASE_MAP_LIGHT);
+/**
+ * A parcel's own map (F-561): the same colours, and the woods told apart from open land. The Light
+ * style draws both in one grey layer, `landuse`, which the paint above does not reach.
+ */
+export const SOFT_PAINT: readonly Paint[] = [
+  ...LIGHT_PAINT,
+  {
+    layer: 'landuse',
+    property: 'fill-color',
+    // prettier-ignore
+    value: [
+      'match', ['get', 'class'],
+      ['wood', 'scrub', 'park'], BASE_MAP_LIGHT.green,
+      BASE_MAP_LIGHT.land,
+    ],
+  },
+];
 /** The same map in greys, for the home page (F-541). */
 export const QUIET_PAINT = paintOf(BASE_MAP_QUIET);
 
 interface PaintableMap {
   getLayer(id: string): unknown;
-  setPaintProperty(layer: string, property: string, value: string): void;
+  setPaintProperty(layer: string, property: string, value: Paint['value']): void;
 }
 
 /** Sets the board's colours on the Light map; a layer the style lacks is passed over. */
