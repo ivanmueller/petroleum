@@ -2,11 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import type { Condition } from '../api/conditions';
 import type { Worked } from './figures';
-import { madeUpLayers } from '../test/around';
+import { madeUpHeld, madeUpLayers, madeUpMonths, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
 import { priceFigure, worthFigure } from './glance';
 import { columnOf, rightsOver } from './ground';
-import { noticePage, payBox, priceBox, rightsWords, surfaceWords } from './overviewBoxes';
+import { wellsNear } from './around';
+import type { WellsState } from './useAround';
+import {
+  heldBox,
+  noticePage,
+  payBox,
+  priceBox,
+  rightsWords,
+  sitesBox,
+  surfaceWords,
+  wellsBox,
+} from './overviewBoxes';
 import type { SoldNear } from './sources';
 
 const PNG = 'PETROLEUM AND NATURAL GAS';
@@ -167,6 +178,80 @@ describe('what the notice says', () => {
     const bare = surfaceWords(own, null);
     expect(bare?.paper).toEqual([{ plain: null, marked: 'CD AB' }]);
     expect(noticePage(own, null, null, null).entries.map((e) => e.id)).toContain(bare?.entry);
-    expect(surfaceWords(parcel(), null)).toBeNull();
+    // None listed: the parcel's words, none of them marked.
+    const none = surfaceWords(parcel({ tractRights: ['A'] }), null);
+    expect(none?.paper).toEqual([{ plain: 'A', marked: null }]);
+    expect(none?.took).toBe('No condition stands with these words');
+  });
+});
+
+describe('the rows behind a line that comes from a list', () => {
+  const at = [0, 0] as [number, number];
+  const answer = madeUpWells({
+    dates: new Map([
+      ['demo', null],
+      ['b', '2026-11-04'],
+    ]),
+  });
+  const wells = wellsNear(madeUpWell(0).surface, answer);
+  const state = (extra = {}): WellsState => ({
+    ...{ phase: 'ready', answer, wells, production: new Map(), failed: 0 },
+    ...extra,
+  });
+
+  it('says of each well whether its rate was read, and waits for all of them', () => {
+    const [one] = wells;
+    const production = new Map([[one?.uwi ?? '', madeUpMonths('2026-10', [310])]]);
+    const box = wellsBox(state({ production, failed: 4 }));
+    expect(box?.list).toHaveLength(wells.length);
+    expect(box?.list.map((r) => r.at(-1))).toEqual([
+      '10.0 m³/d, Oct 2026',
+      ...wells.slice(1).map(() => '– could not be loaded'),
+    ]);
+    expect(box?.note).toBe('The production of 4 wells could not be loaded');
+    expect(box?.under.replaceAll('\u00a0', ' ')).toBe(
+      'From the regulator’s list of wells of no given date and Nov 4, 2026',
+    );
+    expect(wellsBox(state({ production: null }))).toBeNull();
+    expect(wellsBox({ phase: 'failed' })).toBeNull();
+    // A well past the closest asked for is not one that failed.
+    const many = Array.from({ length: 25 }, () => one);
+    expect(
+      wellsBox(state({ wells: many }))
+        ?.list.at(-1)
+        ?.at(-1),
+    ).toBe('– not read, further away');
+  });
+
+  it('says when the list of sites does not reach all of the land around', () => {
+    const found = { whole: false, near: [], all: [] };
+    const box = sitesBox({ phase: 'ready', fileDate: null, found });
+    expect([box?.note, box?.list]).toEqual([
+      'The list loaded does not reach all of the land around',
+      [],
+    ]);
+    expect(sitesBox({ phase: 'ready', fileDate: null, found: null })).toBeNull();
+    const site = { id: 'M', name: null, operator: null, gathers: 'oil' as const, at };
+    const near = [{ site, km: 0.14 }];
+    const one = sitesBox({
+      phase: 'ready',
+      fileDate: null,
+      found: { whole: true, near, all: near },
+    });
+    expect([one?.note, one?.list]).toEqual([
+      null,
+      [['– not given', '– not given', 'Oil battery', '0.1 km']],
+    ]);
+  });
+
+  it('has each agreement with its company, rights, last day and share', () => {
+    const [agreement] = madeUpHeld(at).agreements;
+    if (!agreement) throw new Error('none');
+    const box = heldBox([{ agreement, company: 'Mock', share: 0.5, reach: null }], null, 'ABOUT');
+    expect(box.under).toBe('From the province’s list of agreements');
+    expect(box.list[0]?.map((c) => c.replaceAll('\u00a0', ' '))).toEqual([
+      ...['M0000001', 'Mock', expect.any(String) as string],
+      ...['May 1, 2029', 'About 50%'],
+    ]);
   });
 });

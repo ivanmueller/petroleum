@@ -256,6 +256,9 @@ export function priceSource(sold: SoldNear): Source | null {
   };
 }
 
+export const SITES_ABOUT =
+  'A straight line from the parcel’s middle to the site, not the way by road. Only sites the regulator lists as active, and no test battery.';
+
 export function siteSource(state: SitesState): Source | null {
   const found = state.phase === 'ready' ? state.found : null;
   const nearest = found?.near[0];
@@ -283,7 +286,7 @@ export function siteSource(state: SitesState): Source | null {
           `${km.toFixed(1)} km`,
         ]),
     },
-    how: `A straight line from the parcel’s middle to the site, not the way by road. Only sites the regulator lists as active, and no test battery. ${
+    how: `${SITES_ABOUT} ${
       state.fileDate === null
         ? 'The regulator’s list came undated.'
         : `From the regulator’s list of ${fullDay(state.fileDate)}.`

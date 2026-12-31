@@ -159,6 +159,7 @@ export function StepsPop({
   steps,
   rounded,
   note,
+  list,
   onOpen,
 }: {
   title: string;
@@ -166,6 +167,7 @@ export function StepsPop({
   steps: readonly Step[];
   rounded: string | null;
   note: string | null;
+  list: readonly unknown[];
   onOpen: () => void;
 }) {
   return (
@@ -184,7 +186,7 @@ export function StepsPop({
       <div className="pop-foot">
         <span>{rounded}</span>
         <button type="button" className="button button-small" data-opens onClick={onOpen}>
-          See every row
+          {list.length === 0 ? 'Open' : 'See every row'}
         </button>
       </div>
     </>
@@ -211,9 +213,9 @@ export function NoticePop({
       </p>
       <div className="pop-paper">
         {paper.map(({ plain, marked }, i) => (
-          <p key={`${String(i)}:${marked}`}>
+          <p key={`${String(i)}:${marked ?? ''}`}>
             {plain !== null && <span>{plain}</span>}
-            <mark>{marked}</mark>
+            {marked !== null && <mark>{marked}</mark>}
           </p>
         ))}
         {more > 0 && <p>{`${String(more)} more in the notice`}</p>}

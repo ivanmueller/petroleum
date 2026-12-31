@@ -2,7 +2,16 @@
 // Follows: docs/design/references/macro/document-and-task-side-by-side.jpg
 
 import { NoticeBox, RowsBox } from './Box';
-import { noticePage, payBox, priceBox, rightsWords, surfaceWords } from './overviewBoxes';
+import {
+  heldBox,
+  noticePage,
+  payBox,
+  priceBox,
+  rightsWords,
+  sitesBox,
+  surfaceWords,
+  wellsBox,
+} from './overviewBoxes';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 
@@ -40,7 +49,7 @@ import {
 import { linesNear } from './lines';
 import { Changed, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
-import { Overview, OverviewFacts, ShortDetails, type Part } from './Overview';
+import { Overview, OverviewFacts, ShortDetails, type Part, type RowsOf } from './Overview';
 import { firstYearOf } from './firstYear';
 import { ParcelMap } from './ParcelMap';
 import { Value } from './Value';
@@ -231,7 +240,7 @@ export function ParcelPage({
   const map = useRef<HTMLDivElement>(null);
   /** What is open over the page: the rows of a figure, or the notice at one of its entries. */
   const [over, setOver] = useState<
-    { kind: 'pay' | 'price' } | { kind: 'notice'; entry: string | null } | null
+    { kind: RowsOf } | { kind: 'notice'; entry: string | null } | null
   >(null);
   const [source, setSource] = useState<SourceId | 'figures' | null>(null);
   /** What is still seen of a source, or of the figures, while it slides out. */
@@ -577,6 +586,12 @@ export function ParcelPage({
       near.phase === 'ready' && sources.price?.kind === 'worked'
         ? priceBox(parcel, soldHere, price, near.cut, sources.price.how)
         : null,
+    held:
+      holdings && sources.held?.kind === 'worked'
+        ? heldBox(holdings, land?.loadedAt ?? null, sources.held.how)
+        : null,
+    wells: middle && wellsBox(around.wells),
+    sites: middle && sitesBox(around.sites),
   };
   const shutBox = () => {
     setOver(null);
@@ -747,6 +762,10 @@ export function ParcelPage({
                   contractNo: parcel.contractNo,
                   surface: surfaceSays,
                   rights: rightsWords(parcel, rights),
+                }}
+                rows={rows}
+                onBox={(kind) => {
+                  setOver({ kind });
                 }}
                 onPart={openTab}
                 onNotice={(entry) => {
