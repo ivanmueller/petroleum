@@ -101,7 +101,9 @@ export function priceQueries(sql: postgres.Sql): PricesDatabase {
         >`
           select id::text as id, loaded_at, prices, to_char(first_month, 'YYYY-MM') as first_month,
                  to_char(last_month, 'YYYY-MM') as last_month, cardinality(unread) as unread
-          from petro.price_loads order by id desc limit 1`;
+          from petro.price_loads l
+          -- The table's number, not the text it is given out as (F-568): 10 is later than 9.
+          order by l.id desc limit 1`;
         const rows = await tx<(Omit<PriceDbRow, 'kept_from'> & { kept_from: Date | null })[]>`
           select c.series, to_char(c.month, 'YYYY-MM') as month, c.price::text as price, c.unit,
                  c.source_url, c.kept_from,
@@ -116,9 +118,10 @@ export function priceQueries(sql: postgres.Sql): PricesDatabase {
         const unread = await tx<UnreadDbRow[]>`
           select load_id::text as load_id, url, kind, to_char(first_month, 'YYYY-MM') as first_month,
                  to_char(last_month, 'YYYY-MM') as last_month, reason
-          from petro.price_load_unread
-          where first_month is not null
-          order by load_id desc, url, first_month`;
+          from petro.price_load_unread u
+          where u.first_month is not null
+          -- As above (F-568).
+          order by u.load_id desc, u.url, u.first_month`;
         const withdrawn = await tx<WithdrawnDbRow[]>`
           select r.series, to_char(r.month, 'YYYY-MM') as month, r.source_url
           from (

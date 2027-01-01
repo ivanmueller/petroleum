@@ -170,4 +170,60 @@ describe('land held today as petro_api', () => {
       await db.close();
     }
   });
+
+  it('orders by the number of each record, not by its text, and keeps the lowest at a limit (F-568)', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    // Two numbers below a power of ten and one at it, far above any given out; as text the last
+    // comes first. Written highest first, so the order they lie in is not the order asked for.
+    const ids = ['10000000000', '9999999999', '9999999998'] as const;
+    const inOrder = [...ids].reverse();
+    const view = { west: -119.75, south: 59.9, east: -119.65, north: 60.05 };
+    const at = square(-119.7, 59.95);
+    const clean = async () => {
+      await admin`delete from petro.land_agreements where agreement_type = 'ZZ8'`;
+      await admin`delete from petro.land_offsets where offset_number like 'ZZORDER%'`;
+      await admin`delete from petro.land_freehold where land_key between -9013 and -9011`;
+    };
+    try {
+      await clean();
+      for (const [i, id] of ids.entries()) {
+        await admin`
+          insert into petro.land_agreements
+            (id, rights, agreement_type, agreement_number, bounds, path)
+          overriding system value
+          values (${id}, 'png', 'ZZ8', ${String(i + 1)}, ${at.bounds}::box, ${packed(at.shape).path})`;
+        await admin`
+          insert into petro.land_offsets (id, offset_number, bounds, path)
+          overriding system value
+          values (${id}, ${`ZZORDER${String(i + 1)}`}, ${at.bounds}::box, ${packed(at.shape).path})`;
+        await admin`
+          insert into petro.land_freehold (id, land_key, substances, bounds, path)
+          overriding system value
+          values (${id}, ${-9011 - i}, 'ALL MINERALS', ${at.bounds}::box, ${packed(at.shape).path})`;
+      }
+
+      const all = await db.land(member(), view, ALL);
+      expect(all.agreements.map((a) => a.id)).toEqual(inOrder);
+      expect(all.offsets.map((o) => o.id)).toEqual(inOrder);
+      expect(all.freehold.map((f) => f.id)).toEqual(inOrder);
+
+      // The limit and one more: the two lowest numbers, never the one that is lowest as text.
+      const some = await db.land(member(), view, { agreements: 1, offsets: 1, freehold: 1 });
+      expect(some.agreements.map((a) => a.id)).toEqual(inOrder.slice(0, 2));
+      expect(some.offsets.map((o) => o.id)).toEqual(inOrder.slice(0, 2));
+      expect(some.freehold.map((f) => f.id)).toEqual(inOrder.slice(0, 2));
+
+      // The dots are of the whole table, whatever else it holds (F-568-D2-01): a limit above it
+      // all, and this test's own picked out.
+      const dots = await db.landAgreementDots(member(), 1_000_000);
+      expect(dots.agreements.filter((a) => a.agreementType === 'ZZ8').map((a) => a.id)).toEqual(
+        inOrder,
+      );
+    } finally {
+      await clean();
+      await admin.end();
+      await db.close();
+    }
+  });
 });
