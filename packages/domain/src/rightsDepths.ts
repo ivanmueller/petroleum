@@ -120,7 +120,8 @@ function placeOf(limit: string, present: ReadonlySet<number>): number | null {
   if (limit === 'SURFACE') return 0;
   if (limit === 'BASEMENT') return ALL_ZONES - 1;
   const name = limit.slice(2);
-  const inside = present.has(UNDIVIDED) ? IN_UNDIVIDED[name] : undefined;
+  const inside =
+    present.has(UNDIVIDED) && Object.hasOwn(IN_UNDIVIDED, name) ? IN_UNDIVIDED[name] : undefined;
   const span = inside ?? spanOf(name);
   if (span === null || !isThere(span, present)) return null;
   const at = limit.startsWith('T:') ? span[0] : span[1];
@@ -164,6 +165,19 @@ const reachOf = (n: number, { upper, lower }: Interval): RightsReach =>
 const covers = (n: number, over: Interval, it: Interval): boolean =>
   (over.upper <= n - 1 || over.upper < it.upper || over.names[0] === it.names[0]) &&
   (over.lower >= n || over.lower > it.lower || over.names[1] === it.names[1]);
+/** The intervals, and each two that meet at one named limit as one: they have all of its zone. */
+function joined(intervals: readonly Interval[]): Interval[] {
+  const all = [...intervals];
+  // What is added is met in its turn.
+  for (const a of all)
+    for (const b of all) {
+      const names = [a.names[0], b.names[1]] as const;
+      if (a.names[1] !== b.names[0]) continue;
+      if (all.some((o) => o.names[0] === names[0] && o.names[1] === names[1])) continue;
+      all.push({ upper: a.upper, lower: b.lower, names });
+    }
+  return all;
+}
 const most = (reaches: readonly RightsReach[]): RightsReach =>
   reaches.reduce((a, b) => (ORDER[b] > ORDER[a] ? b : a), 'none');
 
@@ -204,19 +218,26 @@ function readOne(statement: string, present: ReadonlySet<number>): RightsReading
   if (missing.size > 0) return { zones: new Map(), unread: [...missing] };
   const zones = new Map<number, RightsReach>();
   for (const n of present) {
-    const [petroleum, gas] = SUBSTANCES.map((substance) =>
-      most(
-        grants.map((clauses) => {
-          const here = clauses.filter(
-            (c) => c.substances.includes(substance) && reachOf(n, c) !== 'none',
-          );
-          const taken = here.filter((c) => c.excepting);
-          const left = here.filter((c) => !c.excepting && !taken.some((t) => covers(n, t, c)));
-          const given = most(left.map((c) => reachOf(n, c)));
-          return taken.length > 0 && given === 'all' ? 'part' : given;
-        }),
-      ),
-    );
+    const [petroleum, gas] = SUBSTANCES.map((substance) => {
+      // What is given with nothing of it excepted here is taken together; the rest clause by clause.
+      const whole: Interval[] = [];
+      const less = grants.map((clauses) => {
+        const here = clauses.filter(
+          (c) => c.substances.includes(substance) && reachOf(n, c) !== 'none',
+        );
+        const taken = joined(here.filter((c) => c.excepting));
+        const given = here.filter((c) => !c.excepting);
+        if (taken.length === 0) {
+          whole.push(...given);
+          return 'none';
+        }
+        const left = most(
+          given.filter((c) => !taken.some((t) => covers(n, t, c))).map((c) => reachOf(n, c)),
+        );
+        return left === 'all' ? 'part' : left;
+      });
+      return most([...less, ...joined(whole).map((c) => reachOf(n, c))]);
+    });
     zones.set(n, petroleum === gas ? (petroleum ?? 'none') : 'part');
   }
   return { zones, unread: [] };

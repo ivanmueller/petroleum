@@ -175,6 +175,24 @@ describe('readRights', () => {
         `${PNG} FROM SURFACE TO BASEMENT; EXCEPTING ${PNG} FROM SURFACE TO THE BASE OF ${belly}`,
       ),
     ).toEqual({ all: [21, 28], part: [] });
+    // Two clauses that meet at one edge inside the zone have all of it, given or excepted.
+    const [above, below] = [
+      `FROM SURFACE TO THE BASE OF ${edmonton}`,
+      `BELOW THE BASE OF ${edmonton} TO BASEMENT`,
+    ];
+    const cardium = `EXCEPTING ${PNG} IN THE CARDIUM FM`;
+    expect(settled(`${PNG} ${above}; ${PNG} ${below}; ${cardium}`)).toEqual({
+      all: [5, 6, 8, 21],
+      part: [],
+    });
+    expect(settled(`${PNG} ${above}; ${PNG} ${below}; EXCEPTING ${PNG} IN ${belly}`).part).toEqual([
+      8,
+    ]);
+    expect(
+      settled(
+        `${PNG} FROM SURFACE TO BASEMENT; EXCEPTING ${PNG} IN ${edmonton}; EXCEPTING ${PNG} ${below}`,
+      ),
+    ).toEqual({ all: [], part: [] });
     // The model's own Belly River zones under the undivided one.
     expect(settled(`${PNG} IN ${belly}`, new Set([...west, 16, 17, 18]))).toEqual({
       all: [16, 17, 18],
@@ -185,6 +203,7 @@ describe('readRights', () => {
     expect(reach(`${PNG} IN ${edmonton}`, both).unread).toEqual(['EDMONTON GRP']);
     expect(reach(`${PNG} IN ${belly}`, both).unread).toEqual(['BELLY RIVER GRP']);
     expect(settled(`${PNG} BELOW THE BASE OF ${belly} TO BASEMENT`, both).all).toEqual([21, 28]);
+    expect(reach(`${PNG} IN THE constructor`, west).unread).toHaveLength(1);
   });
 });
 
