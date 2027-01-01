@@ -67,15 +67,21 @@ export function depthsOf(rows: readonly ZoneRow[]): { top: number; base: number 
   };
 }
 
-/** The zones fill their depths: each is offered whole and starts where the one above it ends. */
-export const unbroken = (rows: readonly ZoneRow[]): boolean =>
-  rows.every((r, i) => {
+/**
+ * What is offered of a parcel's zones, all of them given, fills its depths: each is offered whole, with
+ * none not offered between, and starts where the one above it ends.
+ */
+export function unbroken(all: readonly ZoneRow[]): boolean {
+  const first = all.findIndex(isOffered);
+  const rows = first < 0 ? [] : all.slice(first, all.map(isOffered).lastIndexOf(true) + 1);
+  return rows.every((r, i) => {
     const over = rows[i - 1];
     return (
       r.offered === 'all' &&
-      (!over || Math.abs(over.depth.middle + over.thickness.middle - r.depth.middle) < 1)
+      (!over || Math.abs(over.depth.middle + over.thickness.middle - r.depth.middle) < 0.01)
     );
   });
+}
 
 /** How thick some zones are together. */
 export const thickOf = (rows: readonly ZoneRow[]) =>
@@ -94,10 +100,12 @@ export function namedLine(offered: readonly ZoneRow[], opening: number | null): 
   const most = mostWells(offered);
   const apart = opening !== null && !most.some((r) => r.zone === opening);
   const map = 'the one the map opens on';
+  // Not every well counted: another zone could have more.
+  const found = offered.every((r) => r.counted) ? '' : ' found so far';
   const wells =
     most.length === 1
-      ? 'The zone with wells nearby'
-      : `The ${String(most.length)} zones with the most wells`;
+      ? `The zone with wells nearby${found}`
+      : `The ${String(most.length)} zones with the most wells${found}`;
   if (most.length === 0) return `Of those offered, only ${map} is listed by name.`;
   return `${wells}${apart ? `, and ${map},` : ''} ${most.length === 1 && !apart ? 'is' : 'are'} listed by name.`;
 }
@@ -121,7 +129,7 @@ export function depthsNamed(words: readonly string[]): string | null {
   const text = zoneText(only);
   if (!/^(?:All depths|Below |Surface to )/.test(text) || text.includes('exceptions')) return null;
   // To the basement, in the notice's words: nothing under it is left out.
-  const below = only.endsWith("TO BASEMENT") ? /^Below (.+?)( top)?$/.exec(text) : null;
+  const below = only.endsWith('TO BASEMENT') ? /^Below (.+?)( top)?$/.exec(text) : null;
   return below
     ? `Everything below the ${below[2] === undefined ? '' : 'top of the '}${below[1] ?? ''}`
     : text;

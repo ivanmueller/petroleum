@@ -111,10 +111,14 @@ export function heldFact(
   );
 }
 
-/** Each zone's wells; of many zones, only the one with the most: the rest are behind the figure. */
+/** Each zone's wells; of many zones, all counted, only the one with the most: the rest are behind the figure. */
 function inBrief(offered: readonly ZoneRow[]): string {
   const [most, second] = mostWells(offered).sort((a, b) => (b.wells ?? 0) - (a.wells ?? 0));
-  return offered.length > FEW && most && (most.wells ?? 0) > (second?.wells ?? 0)
+  // Not every well counted: none is told as the one with the most.
+  return offered.length > FEW &&
+    offered.every((r) => r.counted) &&
+    most &&
+    (most.wells ?? 0) > (second?.wells ?? 0)
     ? `${String(most.wells)} in the ${commonName(most)}`
     : byZone(offered);
 }

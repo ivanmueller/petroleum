@@ -250,7 +250,7 @@ function Zones({
       </div>
       {depths && (
         <p className="zone-sum">
-          {unbroken(offered) ? (
+          {unbroken(rights.rows) ? (
             <>
               <b>{range(depths)}</b> on offer.
             </>

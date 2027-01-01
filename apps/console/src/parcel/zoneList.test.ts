@@ -51,6 +51,8 @@ describe('the short list of zones (F-566)', () => {
     expect(told(rows, 4)).toEqual(['1', '2', '3', '4', '5-6-7', '8', '9', '10-11-12']);
     expect(told(rows, 11)).toEqual(['1', '2', '3', '4', '5-6-7', '8', '9', '10', '11', '12']);
     expect(namedLine(rows, 4)).toBe('The 4 zones with the most wells are listed by name.');
+    const short = rows.map((r) => (r.zone === 12 ? { ...r, wells: null, counted: false } : r));
+    expect(namedLine(short, 4)).toMatch(/^The 4 zones with the most wells found so far are/);
     expect(namedLine(rows, 11)).toMatch(/most wells, and the one the map opens on, are/);
   });
 
@@ -84,6 +86,15 @@ describe('the short list of zones (F-566)', () => {
     expect(unbroken(rows)).toBe(false);
     expect(unbroken([row(1), row(2)])).toBe(true);
     expect(unbroken([row(1), row(3)])).toBe(false);
+    expect(unbroken([row(1), row(2, { offered: 'none' })])).toBe(true);
+    // Less than a metre not offered between them is still not offered.
+    const thin = [
+      row(1, { thickness: at(0.4) }),
+      row(2, { depth: at(100.4), thickness: at(0.8), offered: 'none' }),
+      row(3, { depth: at(101.2) }),
+    ];
+    expect(unbroken(thin)).toBe(false);
+    expect(unbroken(thin.filter((r) => r.offered !== 'none'))).toBe(false);
     expect(unbroken([row(1), row(2, { offered: 'part' })])).toBe(false);
   });
 
@@ -155,6 +166,11 @@ describe('the words beside it', () => {
     expect(wellsFact(true, 'ready', state, over(many)).detail).toEqual([
       'Within 10 km. 5 in the Mock 3',
     ]);
+    const short = many.map((r) => ({ ...r, counted: false }));
+    expect(wellsFact(true, 'ready', state, over(short))).toEqual({
+      answer: 'At least 7 producing',
+      detail: ['Within 10 km. Mock 3 5, Mock 2 1, Mock 4 1'],
+    });
     expect(wellsFact(true, 'ready', state, over(rowsOf(8), ['X']))).toEqual({
       answer: '–',
       detail: ['Not known until the zones are'],
