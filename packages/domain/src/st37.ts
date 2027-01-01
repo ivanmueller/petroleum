@@ -57,6 +57,115 @@ const MODE_CLASS: Record<string, St37StatusClass> = {
   '17': 'awaiting',
 };
 
+/**
+ * The AER's "Well Status Code" tables, code and description, from the layout document of its ST37
+ * list (St37-Listofwellslayout.pdf, October 2022, appendices 1 and 2; read 2027-01-01, F-526).
+ * The older editions gave a string's mode as the code and its fluid as the description; the
+ * edition of 2026-12-03 gives them the other way round.
+ */
+const AER_MODES: readonly (readonly [number, string])[] = [
+  [0, 'Not Applicable'],
+  [1, 'SUSPENDED'],
+  [2, 'ABANDONED'],
+  [3, 'ABANDONED ZONE'],
+  [4, 'ABANDONED & RE-ENTERED'],
+  [5, 'CAPPED'],
+  [6, 'POTENTIAL'],
+  [7, 'DRILLED AND CASED'],
+  [8, 'JUNKED & ABANDONED'],
+  [9, 'CLOSED'],
+  [10, 'FLOWING'],
+  [11, 'PUMPING'],
+  [12, 'GAS LIFT'],
+  [13, 'TESTING'],
+  [14, 'ABANDONED & WHIPSTOCKED'],
+  [15, 'DRILLING AND COMPLETING'],
+  [16, 'TEST COMPLETED'],
+  [17, 'PRESET'],
+];
+const AER_FLUIDS: readonly (readonly [number, string])[] = [
+  [0, 'Not Applicable'],
+  [1, 'CRUDE OIL'],
+  [2, 'GAS'],
+  [3, 'OIL'],
+  [4, 'GAS-WATER'],
+  [5, 'UNDESIGNATED'],
+  [6, 'WATER'],
+  [7, 'BRINE'],
+  [8, 'WASTE'],
+  [9, 'SOLVENT'],
+  [10, 'STEAM'],
+  [11, 'AIR'],
+  [12, 'SYNTHETIC CRUDE'],
+  [13, 'CARBON DIOXIDE'],
+  [14, 'POLYMER'],
+  [15, 'NITROGEN'],
+  [16, 'LIQUID PETROLEUM GAS'],
+  [17, 'CRUDE BITUMEN'],
+  [18, 'CONDENSATE'],
+  [19, 'OXYGEN'],
+  [20, 'ACID GAS'],
+  [22, 'COALBED METHANE-COALS&OTH LITH'],
+  [23, 'COALBED METHANE-COALS ONLY'],
+  [24, 'SHALE GAS&OTHER SOURCES'],
+  [25, 'SHALE GAS ONLY'],
+  [26, 'CBM&SHALE&OTHER SOURCES'],
+  [31, 'HELIUM'],
+  [50, 'ANHYDROUS AMMONIA'],
+  [51, 'CRUDE OIL/BIT'],
+  [52, 'NAPHTHA'],
+  [53, 'PROPANE'],
+  [54, 'BUTANES'],
+  [55, 'ETHANE'],
+  [56, 'ETHANE PLUS'],
+  [57, 'PENTANES PLUS'],
+  [58, 'DIESEL OIL'],
+  [59, 'ALKALINE WATER'],
+  [60, 'MICELLAR'],
+  [61, 'SKIM OIL'],
+  [62, 'SKIM EMULSION'],
+  [63, 'AMMONIUM NITRATE'],
+  [64, 'SOURCE WATER'],
+  [65, 'SAND'],
+  [66, 'ENTRAINED GAS'],
+  [98, 'MISCELLANEOUS'],
+];
+
+/** A table's entries by code and by description, in capitals. */
+function statusTable(table: readonly (readonly [number, string])[]) {
+  const entries = table.map(([code, description]) => ({ code, description }));
+  return {
+    byCode: new Map(entries.map((e) => [e.code, e])),
+    byDescription: new Map(entries.map((e) => [e.description.toUpperCase(), e])),
+  };
+}
+const MODES = statusTable(AER_MODES);
+const FLUIDS = statusTable(AER_FLUIDS);
+
+/** The table's entry a value names, by its code or its whole description; null for any other. */
+function statusEntry(value: unknown, table: ReturnType<typeof statusTable>) {
+  if (typeof value !== 'string') return null;
+  const t = value.trim().replace(/\s+/g, ' ');
+  const entry = /^[0-9]{1,2}$/.test(t)
+    ? table.byCode.get(Number(t))
+    : table.byDescription.get(t.toUpperCase());
+  return entry ?? null;
+}
+
+/** A status mode in either of the AER's forms, as its two digits; null for anything else. */
+export function st37Mode(value: unknown): string | null {
+  const entry = statusEntry(value, MODES);
+  return entry && String(entry.code).padStart(2, '0');
+}
+
+/**
+ * A status fluid in either of the AER's forms, as its description (CRUDE OIL, or Not Applicable
+ * for none); null for anything else.
+ */
+export function st37Fluid(value: unknown): string | null {
+  return statusEntry(value, FLUIDS)?.description ?? null;
+}
+
 /** Licence statuses that mean the well is gone: abandoned, or its site reclaimed. */
 const ENDED_LICENCES = new Set(['abandoned', 'reccertified', 'recexempt', 'cancelled']);
 
@@ -479,7 +588,8 @@ function licenceOf(value: unknown): string | null {
 /** The layer a refused ST37 record is in (F-365-2). */
 export type St37Layer = 'bottom' | 'surface' | 'path' | 'string';
 /** Why an ST37 record is not read (F-365-2). */
-export type St37Refusal = 'uwi' | 'licence' | 'point' | 'repeated' | 'differs' | 'line';
+export type St37Refusal =
+  'uwi' | 'licence' | 'point' | 'repeated' | 'differs' | 'line' | 'mode' | 'fluid';
 export interface St37Refused {
   layer: St37Layer;
   /** The record's position in its layer's file, from 1. */
@@ -569,12 +679,15 @@ export function buildSt37Wells(
   for (const [i, f] of layers.strings.entries()) {
     const p = f.properties ?? {};
     const uwi = st37Uwi(p.Prod_String_UWI);
-    if (!uwi) {
-      refused.push({ layer: 'string', record: i + 1, reason: 'uwi' });
+    // A mode or a fluid in neither form, a blank too (the AER writes Not Applicable for none),
+    // is not read as "no status": a changed or renamed column would pass unseen (F-526).
+    const mode = st37Mode(p.Status_Mode);
+    const fluid = st37Fluid(p.Status_Fluid);
+    if (uwi === null || mode === null || fluid === null) {
+      const reason = uwi === null ? 'uwi' : mode === null ? 'mode' : 'fluid';
+      refused.push({ layer: 'string', record: i + 1, reason });
       continue;
     }
-    const rawMode = typeof p.Status_Mode === 'string' ? p.Status_Mode.trim() : '';
-    const mode = /^\d{1,2}$/.test(rawMode) ? rawMode.padStart(2, '0') : null;
     const pool =
       typeof p.Pool_Code === 'number' && Number.isInteger(p.Pool_Code) ? p.Pool_Code : null;
     const field =
@@ -585,7 +698,7 @@ export function buildSt37Wells(
     list.push({
       mode,
       type: words(p.Status_Type, 60),
-      fluid: words(p.Status_Fluid, 60),
+      fluid: words(fluid, 60),
       pool,
       field,
     });
