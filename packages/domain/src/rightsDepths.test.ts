@@ -135,13 +135,56 @@ describe('readRights', () => {
     expect(reach([`${PNG} IN THE VIKING FM`, unknown]).unread).toEqual(['SAMPLE FM']);
     // Known, but not under this place.
     expect(reach(`${PNG} IN THE MONTNEY FM`).unread).toEqual(['MONTNEY FM']);
-    // Inside the undivided Wapiti and Brazeau.
-    const west = new Set([8, 28]);
-    expect(reach(`${PNG} BELOW THE BASE OF THE BELLY RIVER GRP TO BASEMENT`, west).unread).toEqual([
-      'BELLY RIVER GRP',
-    ]);
     expect(reach('WORDS OF ANOTHER KIND').unread).toEqual(['WORDS OF ANOTHER KIND']);
     expect(readRights([], HERE).unread).toEqual(['no rights given']);
+  });
+
+  it('reads the Edmonton and the Belly River where the Wapiti and the Brazeau are one zone (F-565)', () => {
+    // Scollard, Battle, Wapiti / Brazeau, Lea Park, Cardium, Precambrian.
+    const west = new Set([5, 6, 8, 21, 28, 90]);
+    const settled = (words: string, here = west) => {
+      const { all, part, unread } = reach(words, here);
+      expect(unread).toEqual([]);
+      return { all, part };
+    };
+    const [edmonton, belly] = ['THE EDMONTON GRP', 'THE BELLY RIVER GRP'];
+    expect(settled(`${PNG} BELOW THE BASE OF ${edmonton} TO THE BASE OF ${belly}`)).toEqual({
+      all: [],
+      part: [8],
+    });
+    expect(settled(`${PNG} BELOW THE BASE OF ${belly} TO BASEMENT`)).toEqual({
+      all: [21, 28],
+      part: [],
+    });
+    expect(settled(`${PNG} BELOW THE BASE OF ${edmonton} TO BASEMENT`)).toEqual({
+      all: [21, 28],
+      part: [8],
+    });
+    expect(settled(`${PNG} FROM SURFACE TO THE BASE OF ${belly}`)).toEqual({
+      all: [5, 6, 8],
+      part: [],
+    });
+    expect(settled(`${PNG} IN ${edmonton}`)).toEqual({ all: [5, 6], part: [8] });
+    expect(settled(`${PNG} IN ${belly}`)).toEqual({ all: [], part: [8] });
+    expect(settled(`${PNG} FROM SURFACE TO BASEMENT; EXCEPTING ${PNG} IN ${belly}`)).toEqual({
+      all: [5, 6, 21, 28],
+      part: [8],
+    });
+    expect(
+      settled(
+        `${PNG} FROM SURFACE TO BASEMENT; EXCEPTING ${PNG} FROM SURFACE TO THE BASE OF ${belly}`,
+      ),
+    ).toEqual({ all: [21, 28], part: [] });
+    // The model's own Belly River zones under the undivided one.
+    expect(settled(`${PNG} IN ${belly}`, new Set([...west, 16, 17, 18]))).toEqual({
+      all: [16, 17, 18],
+      part: [8],
+    });
+    // Divided at one point of the land and not at another: the edge is at neither's.
+    const both = new Set([...west, 9]);
+    expect(reach(`${PNG} IN ${edmonton}`, both).unread).toEqual(['EDMONTON GRP']);
+    expect(reach(`${PNG} IN ${belly}`, both).unread).toEqual(['BELLY RIVER GRP']);
+    expect(settled(`${PNG} BELOW THE BASE OF ${belly} TO BASEMENT`, both).all).toEqual([21, 28]);
   });
 });
 

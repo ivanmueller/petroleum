@@ -78,9 +78,19 @@ const FORMATIONS: Readonly<Record<string, Span>> = {
   'KEG RIVER FM': [79, 80],
 };
 
-/** Where the model keeps the Wapiti and the Brazeau whole, these two lie inside it, undivided. */
+/**
+ * Where the model keeps the Wapiti and the Brazeau whole, the Edmonton ends and the Belly River begins
+ * inside it (F-565). The Belly River ends where it does, on the Lea Park: the Survey's Table of
+ * Formations (2019), West-Central Plains, and its Map 600, whose lower Wapiti is the "Belly River Group
+ * equivalent".
+ */
 const UNDIVIDED = 8;
-const INSIDE_UNDIVIDED = new Set(['EDMONTON GRP', 'BELLY RIVER GRP']);
+const IN_UNDIVIDED: Readonly<Record<string, Span>> = {
+  'EDMONTON GRP': [4, UNDIVIDED - 0.5],
+  'BELLY RIVER GRP': [UNDIVIDED - 0.5, 18],
+};
+/** What the model has in the undivided zone's place elsewhere: with both, the edge is at neither. */
+const DIVIDED = [7, 9, 10, 11, 12, 13, 14];
 
 const ALL_ZONES = 90;
 
@@ -110,10 +120,11 @@ function placeOf(limit: string, present: ReadonlySet<number>): number | null {
   if (limit === 'SURFACE') return 0;
   if (limit === 'BASEMENT') return ALL_ZONES - 1;
   const name = limit.slice(2);
-  const span = spanOf(name);
+  const inside = present.has(UNDIVIDED) ? IN_UNDIVIDED[name] : undefined;
+  const span = inside ?? spanOf(name);
   if (span === null || !isThere(span, present)) return null;
-  if (INSIDE_UNDIVIDED.has(name) && present.has(UNDIVIDED)) return null;
-  return limit.startsWith('T:') ? span[0] : span[1];
+  const at = limit.startsWith('T:') ? span[0] : span[1];
+  return inside && at === UNDIVIDED - 0.5 && DIVIDED.some((n) => present.has(n)) ? null : at;
 }
 
 export type RightsReach = 'all' | 'part' | 'none';
