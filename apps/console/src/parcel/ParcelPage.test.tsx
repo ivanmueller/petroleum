@@ -133,7 +133,8 @@ describe('a parcel’s own page (F-550)', () => {
         '03-00-000-00W0Sample EnergyOilDemo AJan 202430.0 m³/dKM',
         // Its last month is not the last loaded.
         '04-00-000-00W0Northfield DemoOilDemo AJun 2015– last Feb 2022KM',
-        '05-00-000-00W0Sample EnergyGasDemoJan 2024100.0 e³m³/dKM',
+        // Its pool is not named: its zone is not the play it was loaded for (F-558-8).
+        '05-00-000-00W0Sample EnergyGas– not givenJan 2024100.0 e³m³/dKM',
       ]);
     });
     expect(box('Wells nearby').getByText('5 within 10 km')).toBeVisible();
@@ -688,6 +689,8 @@ describe('a parcel’s own page (F-550)', () => {
     await open('5', {
       wells: () => Promise.resolve(null),
       production: () => Promise.resolve(null),
+      productions: () => Promise.resolve(null),
+      playMonths: () => Promise.resolve(null),
       sites: () => Promise.resolve('none'),
       layers: () => Promise.resolve(null),
       held: () => Promise.resolve(null),

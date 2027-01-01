@@ -24,6 +24,8 @@ const AUTH = { Authorization: `Bearer ${VALID_TOKEN}` };
 const UWI = '00/11-23-030-27W4/2';
 const WELL = `/api/v1/petroleum/production/well?uwi=${encodeURIComponent(UWI)}`;
 const FORMATION = '/api/v1/petroleum/production/formation?formation=duvernay';
+const WELLS = `/api/v1/petroleum/production/wells?uwi=${encodeURIComponent(UWI)}`;
+const BY_MONTH = '/api/v1/petroleum/production/by-month?formation=duvernay';
 const NOT_READ = '/api/v1/petroleum/production/not-read';
 const LOAD = {
   loadedAt: '2026-11-20T22:00:00.000Z',
@@ -112,7 +114,7 @@ describe('GET /api/v1/petroleum/production', () => {
   };
 
   it('refuses a non-member without opening the oil and gas database', async () => {
-    for (const path of [WELL, FORMATION, NOT_READ]) {
+    for (const path of [WELL, FORMATION, NOT_READ, WELLS, BY_MONTH]) {
       grain.memberships.mockResolvedValueOnce([]);
       const res = await app.request(path, { headers: AUTH }, env);
       expect(res.status).toBe(403);
@@ -142,7 +144,7 @@ describe('GET /api/v1/petroleum/production', () => {
   });
 
   it('refuses the production routes without sign-in, before any database', async () => {
-    for (const path of [WELL, FORMATION, NOT_READ]) {
+    for (const path of [WELL, FORMATION, NOT_READ, WELLS, BY_MONTH]) {
       const res = await app.request(path, {}, env);
       expect(res.status).toBe(401);
     }
@@ -151,12 +153,106 @@ describe('GET /api/v1/petroleum/production', () => {
 
   it("refuses another organization's production", async () => {
     viewer();
-    for (const path of [WELL, FORMATION, NOT_READ]) {
+    for (const path of [WELL, FORMATION, NOT_READ, WELLS, BY_MONTH]) {
       const join = path.includes('?') ? '&' : '?';
       const res = await app.request(`${path}${join}organization_id=org-b`, { headers: AUTH }, env);
       expect(res.status).toBe(403);
     }
     expect(openPetroleum).not.toHaveBeenCalled();
+  });
+
+  // F-558-8: many wells in one answer, and a play by month on production.
+  it('gives each well asked for its own answer, in the order asked', async () => {
+    viewer();
+    const other = '00/12-23-030-27W4/0';
+    const months = [
+      { month: '2026-08', oil: 310.5, gas: null, water: null, condensate: null, hours: 744 },
+    ];
+    petroleum.wellsProduction.mockResolvedValue({
+      revision: '7',
+      wells: [
+        { uwi: other, load: LOAD, months, notRead: ['2026-07'] },
+        { uwi: UWI, load: null, months: [], notRead: [] },
+      ],
+    });
+    const query = [other, UWI].map((u) => `uwi=${encodeURIComponent(u)}`).join('&');
+    const res = await app.request(
+      `/api/v1/petroleum/production/wells?${query}`,
+      { headers: AUTH },
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-cache');
+    const body = await res.json<{
+      revision: string;
+      wells: { uwi: string; months: unknown[] }[];
+    }>();
+    expect(body.revision).toBe('7');
+    expect(body.wells.map((w) => [w.uwi, w.months.length])).toEqual([
+      [other, 1],
+      [UWI, 0],
+    ]);
+    expect(body.wells[0]).toMatchObject({
+      uwi: other,
+      ...productionAnswer(LOAD, months, ['2026-07']),
+    });
+    expect(petroleum.wellsProduction).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org-a', role: 'viewer' }),
+      [other, UWI],
+    );
+  });
+
+  it('refuses no well, too many, one twice, one malformed and a hostile address, before any database', async () => {
+    const well = (n: number) =>
+      `uwi=${encodeURIComponent(`00/${String(n).padStart(2, '0')}-23-030-27W4/0`)}`;
+    const many = (n: number) => Array.from({ length: n }, (_, i) => well(i)).join('&');
+    for (const query of [
+      '',
+      many(51),
+      `${well(1)}&${well(1)}`,
+      `${well(1)}&uwi=nope`,
+      `${well(1)}&x=${'a'.repeat(5000)}`,
+    ]) {
+      const res = await app.request(
+        `/api/v1/petroleum/production/wells?${query}`,
+        { headers: AUTH },
+        env,
+      );
+      expect(res.status).toBe(400);
+    }
+    expect(openPetroleum).not.toHaveBeenCalled();
+    viewer();
+    const most = `/api/v1/petroleum/production/wells?${many(50)}&organization_id=org-a`;
+    expect((await app.request(most, { headers: AUTH }, env)).status).toBe(200);
+  });
+
+  it('gives a play by month on production, naming no well, and refuses what is not a play', async () => {
+    viewer();
+    const line = { wells: 4, left: 7, months: [{ wells: 4, middle: 10 }] };
+    petroleum.playMonths.mockResolvedValue({
+      load: { loadedAt: LOAD.loadedAt, revision: '7' },
+      oil: line,
+      gas: { wells: 0, left: 0, months: [] },
+    });
+    const res = await app.request(BY_MONTH, { headers: AUTH }, env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      source: { revision: '7' },
+      formation: 'duvernay',
+      units: { oil: 'm3/d', gas: 'e3m3/d' },
+      oil: line,
+    });
+    // More than the limit is an error, never a middle of part of them.
+    petroleum.playMonths.mockResolvedValue('too-many');
+    expect((await app.request(BY_MONTH, { headers: AUTH }, env)).status).toBe(503);
+    for (const play of ['', 'montney', 'constructor', '__proto__']) {
+      const no = await app.request(
+        `/api/v1/petroleum/production/by-month?formation=${play}`,
+        { headers: AUTH },
+        env,
+      );
+      expect(no.status).toBe(400);
+    }
   });
 
   // F-338: the map's list of the well-months not read.

@@ -1,4 +1,11 @@
-import type { ProductionLoad, ProductionNotRead } from './production-db';
+import { ST37_FORMATIONS, type St37Formation } from '@grain/domain';
+
+import type {
+  PlayMonths,
+  ProductionDatabase,
+  ProductionLoad,
+  ProductionNotRead,
+} from './production-db';
 
 /**
  * Monthly production by well on the oil and gas map (F-252 step 3; docs/FEATURES_OIL_GAS.md).
@@ -26,6 +33,33 @@ const UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/
 export function parseUwi(raw: string | undefined): { uwi: string } | string {
   const uwi = raw?.trim() ?? '';
   return UWI.test(uwi) ? { uwi } : 'uwi must be a well identifier such as 00/11-23-030-27W4/2.';
+}
+
+/** The most wells one request may ask for (F-558-8). */
+export const WELLS_MAX = 50;
+/** Longer than WELLS_MAX encoded identifiers, each under its `uwi=`, and the organization's. */
+const WELLS_QUERY_MAX = 2_500;
+
+/** The wells asked for, each once, or a sentence saying what is wrong; `query` is the address's own. */
+export function parseUwis(
+  query: string,
+  raw: readonly string[] | undefined,
+): { uwis: string[] } | string {
+  const refusal = `uwi must be given 1 to ${String(WELLS_MAX)} times, each a well identifier such as 00/11-23-030-27W4/2, and no well twice.`;
+  if (query.length > WELLS_QUERY_MAX || !raw || raw.length === 0 || raw.length > WELLS_MAX)
+    return refusal;
+  const uwis = raw.flatMap((one) => {
+    const asked = parseUwi(one);
+    return typeof asked === 'string' ? [] : [asked.uwi];
+  });
+  return uwis.length === raw.length && new Set(uwis).size === uwis.length ? { uwis } : refusal;
+}
+
+/** A play loaded whole, by its key, or a sentence saying what is wrong. */
+export function parsePlay(raw: string | undefined): { play: St37Formation } | string {
+  const key = raw?.trim() ?? '';
+  const play = Object.hasOwn(ST37_FORMATIONS, key) ? ST37_FORMATIONS[key] : undefined;
+  return play ? { play } : `formation must be one of ${Object.keys(ST37_FORMATIONS).join(', ')}.`;
 }
 
 /** The play asked for ("duvernay"), or a sentence saying what is wrong. */
@@ -71,5 +105,34 @@ export function productionNotReadAnswer(found: ProductionNotRead) {
     latestLoadNotRead: found.load?.notRead ?? null,
     total: found.total,
     items: found.items,
+  };
+}
+
+/** Each well's own answer, as /production/well gives it, in the order asked (F-558-8). */
+export function wellsProductionAnswer({
+  revision,
+  wells,
+}: Awaited<ReturnType<ProductionDatabase['wellsProduction']>>) {
+  return {
+    revision,
+    wells: wells.map(({ uwi, load, months, notRead }) => ({
+      uwi,
+      ...productionAnswer(load, months, notRead),
+    })),
+  };
+}
+
+/** A play's middle well by month on production: a calendar day's rate, month one first (F-558-8). */
+export function playMonthsAnswer(play: St37Formation, { load, oil, gas }: PlayMonths) {
+  return {
+    source: {
+      name: PRODUCTION_SOURCE_NAME,
+      loadedAt: load?.loadedAt ?? null,
+      revision: load?.revision ?? null,
+    },
+    formation: play.key,
+    units: { oil: 'm3/d', gas: 'e3m3/d' },
+    oil,
+    gas,
   };
 }

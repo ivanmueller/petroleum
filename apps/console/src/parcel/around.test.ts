@@ -38,9 +38,20 @@ describe('the wells around a parcel (F-550)', () => {
   it('keeps the producing wells within 10 km, the closest first', () => {
     expect(wells.map((w) => w.uwi.slice(3, 5))).toEqual(['01', '02', '03', '04', '05']);
     expect(wells.map((w) => w.type)).toEqual(['oil', 'oil', 'oil', 'oil', 'gas']);
-    // A pool's own name, or the play's where none is given.
-    expect(wells.map((w) => w.zone)).toEqual(['Demo A', 'Demo A', 'Demo A', 'Demo A', 'Demo']);
+    // A pool's own name; never the play's it was loaded for (F-558-8).
+    expect(wells.map((w) => w.zone)).toEqual(['Demo A', 'Demo A', 'Demo A', 'Demo A', null]);
     expect(one.company).toBe('Sample Energy');
+  });
+
+  it('leaves out a service well in use, and names a play by its pool’s code (F-558-8)', () => {
+    const answer = madeUpWells({
+      wells: [
+        madeUpWell(1, { statusType: 'Injection', fluid: 'Gas' }),
+        madeUpWell(2, { poolCode: 728001, poolName: 'DUVERNY A' }),
+      ],
+    });
+    const near = wellsNear(madeUpWell(0).surface, answer);
+    expect(near.map((w) => [w.uwi.slice(3, 5), w.zone])).toEqual([['02', 'Duvernay']]);
   });
 
   it('calls only crude oil oil and only gas gas; anything else is neither', () => {

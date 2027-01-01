@@ -3,6 +3,8 @@
 // (`/petroleum/production/well`) and the producing sites in the box (`/facilities/producing/near`). Read with the signed-in person's own
 // token, never cached, and checked: an answer out of shape is refused whole, never used in part.
 
+import { MIDDLE_OF } from '@grain/domain';
+
 import { parseConditions, type ParcelConditions } from './conditions';
 import { parseOilPrices, type OilPrices } from './prices';
 import type { Box } from '../wells/answer';
@@ -39,7 +41,11 @@ export interface AroundWell {
   surface: Point;
   /** Its drilled line, or null when there is none to draw. */
   path: Point[] | null;
+  /** The regulator's pool, its code and its name; null when not given. */
+  poolCode: number | null;
   poolName: string | null;
+  /** What a service well is for (`Injection`); null for a producer. */
+  statusType: string | null;
   formation: string | null;
 }
 
@@ -74,10 +80,34 @@ export interface NearSites {
   plants: NearSite[];
 }
 
+/** A play's middle well by month on production, of its wells making oil or of those making gas (F-558-8). */
+export interface PlayLine {
+  /** The wells in it, and the play's other producing wells of the kind: when they started is not known. */
+  wells: number;
+  left: number;
+  /** Its first month on production, its second, and so on: a calendar day's rate, and of how many wells. */
+  months: { wells: number; middle: number }[];
+}
+export interface PlayMonths {
+  revision: string | null;
+  /** In m3 a day, and in e3m3 a day. */
+  oil: PlayLine;
+  gas: PlayLine;
+}
+
+/** The most wells asked for in one request (the contract, 3a). */
+export const WELLS_TOGETHER = 50;
+
 /** Null when it could not be read. */
 export interface AskAround {
   wells(box: Box, signal: AbortSignal): Promise<AroundWells | null>;
   production(uwi: string, signal: AbortSignal): Promise<ProductionAnswer | null>;
+  /** The production of up to WELLS_TOGETHER wells, each by its identifier. */
+  productions(
+    uwis: readonly string[],
+    signal: AbortSignal,
+  ): Promise<ReadonlyMap<string, ProductionAnswer> | null>;
+  playMonths(play: string, signal: AbortSignal): Promise<PlayMonths | null>;
   /** `none` when no list of sites has been loaded. */
   sites(box: Box, signal: AbortSignal): Promise<NearSites | 'none' | null>;
   /** The ground's layers in a box, the land held in it, and a play's rock samples (F-552-2). */
@@ -104,6 +134,7 @@ export interface AskAround {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string | null => v === null || typeof v === 'string';
+const isCode = (v: unknown): v is number | null => v === null || Number.isInteger(v);
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isMonth = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}$/.test(v);
 const isMoment = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
@@ -145,6 +176,8 @@ export function parseAroundWells(body: unknown): AroundWells | null {
     const { licensee, statusFluid = null, spudDate, surface, path, poolName, formation = null } = w;
     const { licenceNumber, licenceDate = null, plannedFormation = null } = w;
     if (typeof licenceNumber !== 'string' || !isText(plannedFormation)) return null;
+    const { poolCode, statusType } = w;
+    if (!isCode(poolCode) || !isText(statusType)) return null;
     if (licenceDate !== null && !isDay(licenceDate)) return null;
     if (!isText(licensee) || !isText(statusFluid) || !isText(poolName) || !isText(formation))
       return null;
@@ -163,7 +196,9 @@ export function parseAroundWells(body: unknown): AroundWells | null {
         Array.isArray(path) && path.length >= 2 && path.length <= PATH_MAX && path.every(isPoint)
           ? path
           : null,
+      poolCode,
       poolName,
+      statusType,
       formation,
     });
   }
@@ -208,6 +243,48 @@ export function parseProduction(body: unknown): ProductionAnswer | null {
     months,
     notRead: body.notRead,
   };
+}
+
+/** The wells asked for, every one and in that order, all read from the same loads; else null. */
+export function parseProductions(
+  body: unknown,
+  asked: readonly string[],
+): ReadonlyMap<string, ProductionAnswer> | null {
+  if (!isRecord(body) || !isText(body.revision) || !Array.isArray(body.wells)) return null;
+  const rows = body.wells as unknown[];
+  if (rows.length !== asked.length) return null;
+  const found = new Map<string, ProductionAnswer>();
+  for (const [i, uwi] of asked.entries()) {
+    const row = rows[i];
+    const answer = isRecord(row) && row.uwi === uwi ? parseProduction(row) : null;
+    if (!answer) return null;
+    if (answer.source.revision !== body.revision) return null;
+    found.set(uwi, answer);
+  }
+  return found;
+}
+
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+function lineIn(v: unknown): PlayLine | null {
+  if (!isRecord(v) || !isCount(v.wells) || !isCount(v.left) || !Array.isArray(v.months))
+    return null;
+  const months: PlayLine['months'] = [];
+  for (const m of v.months as unknown[]) {
+    if (!isRecord(m) || !isCount(m.wells) || m.wells < MIDDLE_OF || m.wells > v.wells) return null;
+    if (typeof m.middle !== 'number' || !Number.isFinite(m.middle)) return null;
+    months.push({ wells: m.wells, middle: m.middle });
+  }
+  return { wells: v.wells, left: v.left, months };
+}
+
+export function parsePlayMonths(body: unknown, play: string): PlayMonths | null {
+  if (!isRecord(body) || !isRecord(body.source) || !isRecord(body.units)) return null;
+  const { revision } = body.source;
+  // The page says these units, so it takes no other.
+  if (body.units.oil !== 'm3/d' || body.units.gas !== 'e3m3/d') return null;
+  if (body.formation !== play || !isText(revision)) return null;
+  const [oil, gas] = [lineIn(body.oil), lineIn(body.gas)];
+  return oil && gas ? { revision, oil, gas } : null;
 }
 
 const GATHERED = ['oil', 'bitumen', 'gas'] as const;
@@ -269,6 +346,18 @@ export function aroundFromWorker(
     wells: (box, signal) => ask(`st37/wells?${boxQuery(box)}`, parseAroundWells, signal),
     production: (uwi, signal) =>
       ask(`production/well?${new URLSearchParams({ uwi }).toString()}`, parseProduction, signal),
+    productions: (uwis, signal) =>
+      ask(
+        `production/wells?${new URLSearchParams(uwis.map((uwi) => ['uwi', uwi])).toString()}`,
+        (body) => parseProductions(body, uwis),
+        signal,
+      ),
+    playMonths: (play, signal) =>
+      ask(
+        `production/by-month?${new URLSearchParams({ formation: play }).toString()}`,
+        (body) => parsePlayMonths(body, play),
+        signal,
+      ),
     sites: (box, signal) =>
       ask(`facilities/producing/near?${boxQuery(box)}`, parseNearSites, signal),
     layers: (box, signal) => ask(`formation-layers?${boxQuery(box)}`, parseLayers, signal),
