@@ -3,7 +3,7 @@
 //
 // The key over a parcel's map (F-554; the board "Map for each tab"): after Felt's legend, a white card
 // at the map's top left that says what is drawn, each row a colour, a name and how many, as Novi's
-// table of operators. It folds, and holds the map's own choices: rights or rock, the zone, the measure.
+// table of operators. It folds. Rights and geology has its own under the map (UnderMap.tsx).
 
 import { GROUND_KM } from '@grain/domain';
 import { useState, type ReactNode } from 'react';
@@ -12,30 +12,17 @@ import { albertaDay, fullDay } from '../home/model';
 import { Fold } from '../home/SavedViews';
 import { Waiting } from '../home/sections';
 import { AROUND_COLOURS, SATELLITE_PIPES } from '../styles/tokens';
-import type { ZoneRow } from './ground';
 import { MAP_KM, type LandView } from './landView';
-import type { RockMeasureKey } from './rockView';
 import { monthName } from './months';
 import { seenText, wasRead } from './onGround';
-import { NOT_MODELLED } from './RightsGeology';
-import { metres } from './sources';
 import type { WellsState } from './useAround';
-import type { RightsMode, TabView } from './useTabView';
-import type { ZoneChoice } from './zones';
+import type { TabView } from './useTabView';
 
 const TITLES = {
-  zone: 'Who holds this zone',
-  rock: 'Rock under the land',
   wells: 'Wells nearby',
   land: 'Who holds the land',
   access: 'Getting there',
 } as const;
-const MODES: readonly [RightsMode, string][] = [
-  ['held', 'Rights held'],
-  ['rock', 'Geology'],
-];
-/** What the rock could show besides, were it loaded. */
-const NOT_LOADED = ['Porosity', 'Pressure', 'Organic carbon', 'Condensate'];
 const PIPES = [
   ['gas', 'Gas'],
   ['oil', 'Oil'],
@@ -43,7 +30,7 @@ const PIPES = [
   ['other', 'Other'],
 ] as const;
 
-function KeyRow({
+export function KeyRow({
   colour,
   mark = '',
   name,
@@ -63,30 +50,8 @@ function KeyRow({
   );
 }
 
-function ZoneMenu({ tab }: { tab: TabView }) {
-  const option = (z: ZoneChoice) => (
-    <option key={z.zone} value={z.zone}>
-      {z.name}
-      {z.offered ? ', offered' : ''}
-    </option>
-  );
-  const others = tab.zones.filter((z) => z.other);
-  return (
-    <select
-      aria-label="Zone"
-      value={tab.zone ?? ''}
-      onChange={(e) => {
-        tab.setZone(Number(e.target.value));
-      }}
-    >
-      {tab.zones.filter((z) => !z.other).map(option)}
-      {others.length > 0 && <optgroup label="Others offered">{others.map(option)}</optgroup>}
-    </select>
-  );
-}
-
 function LandKey({ tab, whole }: { tab: TabView; whole: boolean }) {
-  const { data, picture, view } = tab;
+  const { data, view } = tab;
   if (data.land.phase !== 'ready') return <Waiting phase={data.land.phase} onRetry={data.retry} />;
   const { loadedAt, notCrown, notCrownAt } = data.land.answer;
   if (loadedAt === null || !view?.land)
@@ -99,12 +64,7 @@ function LandKey({ tab, whole }: { tab: TabView; whole: boolean }) {
         {land.key.map((k) => (
           <KeyRow key={k.name} colour={k.colour} name={k.name} count={k.leases} />
         ))}
-        {land.stripes && (
-          <KeyRow
-            mark="map-key-stripes"
-            name={picture === 'land' ? 'Two holders, by depth' : 'Two holders'}
-          />
-        )}
+        {land.stripes && <KeyRow mark="map-key-stripes" name="Two holders, by depth" />}
         {(view.offered ?? []).length > 0 && <KeyRow mark="map-key-offered" name="Also on offer" />}
         {some && (
           <KeyRow
@@ -114,64 +74,12 @@ function LandKey({ tab, whole }: { tab: TabView; whole: boolean }) {
         )}
       </ul>
       <p className="map-key-note">
-        {picture === 'land'
-          ? `Any depth, within ${String(MAP_KM)} km. Numbers count leases.`
-          : `Blank land within ${String(MAP_KM)} km: nobody listed in this zone.`}
-        {land.unread > 0 &&
-          ` Not drawn: ${String(land.unread)} ${land.unread === 1 ? 'lease' : 'leases'} whose zones could not be read.`}
+        Any depth, within {MAP_KM} km. Numbers count leases.
         {!whole && ' Some of this land is not loaded, and may be held.'}
         {notCrown === null && ' Private land is not known here.'} Leases loaded{' '}
         {fullDay(albertaDay(loadedAt))}
         {some && notCrownAt !== null && `, private land ${fullDay(albertaDay(notCrownAt))}`}
       </p>
-    </>
-  );
-}
-
-function RockKey({ tab, row }: { tab: TabView; row: ZoneRow | undefined }) {
-  const { data, view, measure } = tab;
-  const rock = view?.rock;
-  if (data.rock.phase !== 'ready') return <Waiting phase={data.rock.phase} onRetry={data.retry} />;
-  const here = row && (measure === 'depth' ? row.depth : row.thickness).middle;
-  const [first, last] = [rock?.bands[0], rock?.bands.at(-1)];
-  return (
-    <>
-      <select
-        aria-label="What to show"
-        value={measure}
-        onChange={(e) => {
-          tab.setMeasure(e.target.value as RockMeasureKey);
-        }}
-      >
-        <option value="depth">Depth to top</option>
-        <option value="thickness">Thickness</option>
-        {NOT_LOADED.map((name) => (
-          <option key={name} disabled>
-            {name}: not loaded
-          </option>
-        ))}
-      </select>
-      <ZoneMenu tab={tab} />
-      {!rock || !first || !last ? (
-        <p className="map-key-note">– not known: {NOT_MODELLED}.</p>
-      ) : (
-        <>
-          <div className="map-key-ramp" aria-hidden="true">
-            {rock.bands.map((b) => (
-              <i key={b.from} style={{ background: b.colour }} />
-            ))}
-          </div>
-          <p className="map-key-ends">
-            <span>{metres(first.from)}</span>
-            <span>{metres(last.to)}</span>
-          </p>
-          <p className="map-key-note">
-            {here !== undefined && <span className="home-strong">{metres(here)} here. </span>}
-            The survey’s regional map, not a measurement on this land.{' '}
-            {data.rock.answer.date === null ? 'Undated' : `Dated ${fullDay(data.rock.answer.date)}`}
-          </p>
-        </>
-      )}
     </>
   );
 }
@@ -350,7 +258,6 @@ function AccessKey({
 
 export function MapKey({
   tab,
-  row,
   whole,
   wells,
   open,
@@ -358,8 +265,6 @@ export function MapKey({
   onRetry,
 }: {
   tab: TabView;
-  /** The chosen zone under the parcel, as the table has it. */
-  row: ZoneRow | undefined;
   /** The land loaded reaches all that is drawn. */
   whole: boolean;
   wells: WellsState;
@@ -368,37 +273,14 @@ export function MapKey({
   onRetry: () => void;
 }) {
   const { picture } = tab;
-  if (picture === null) return null;
+  if (picture === null || picture === 'zone' || picture === 'rock') return null;
   const inside: Record<typeof picture, () => ReactNode> = {
-    zone: () => (
-      <>
-        <ZoneMenu tab={tab} />
-        <LandKey tab={tab} whole={whole} />
-      </>
-    ),
-    rock: () => <RockKey tab={tab} row={row} />,
     wells: () => <WellsKey wells={wells} onRetry={onRetry} />,
     land: () => <LandKey tab={tab} whole={whole} />,
     access: () => <AccessKey tab={tab} wells={wells} onRetry={onRetry} />,
   };
   return (
     <section className="map-key" aria-label="Map key">
-      {(picture === 'zone' || picture === 'rock') && (
-        <div className="switcher" role="group" aria-label="What the map shows">
-          {MODES.map(([mode, name]) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={tab.mode === mode}
-              onClick={() => {
-                tab.setMode(mode);
-              }}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
       <h2>
         <button
           type="button"

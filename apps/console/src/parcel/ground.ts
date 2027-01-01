@@ -166,6 +166,23 @@ export function companiesOf(holdings: readonly Holding[]) {
   };
 }
 
+/** Each published name as it is shown: shortened, unless another is shown or published the same. */
+export function shownNames(held: HeldLand): ReadonlyMap<string, string> {
+  const all = [...new Set(held.agreements.flatMap((a) => (a.holder === null ? [] : [a.holder])))];
+  const said = (name: string) => name.toLowerCase();
+  // How many holders each name could stand for, as published or shortened.
+  const many = new Map<string, number>();
+  for (const holder of all)
+    for (const name of new Set([said(holder), said(companyName(holder))]))
+      many.set(name, (many.get(name) ?? 0) + 1);
+  return new Map(
+    all.map((holder) => {
+      const short = companyName(holder);
+      return [holder, many.get(said(short)) === 1 ? short : holder];
+    }),
+  );
+}
+
 /** The agreements in force over the parcel; null when the land loaded does not settle it. */
 export function holdingsOf(
   parcel: SaleParcel,
@@ -177,6 +194,7 @@ export function holdingsOf(
   if (!box || !area || held.truncated) return null;
   if (box.west < area.west || box.east > area.east) return null;
   if (box.south < area.south || box.north > area.north) return null;
+  const names = shownNames(held);
   const holdings: Holding[] = [];
   for (const agreement of held.agreements) {
     const share = shareOver(parcel, agreement.shape);
@@ -185,7 +203,7 @@ export function holdingsOf(
     const { zones, unread } = readRights(agreement.zone === null ? [] : [agreement.zone], present);
     holdings.push({
       agreement,
-      company: agreement.holder === null ? '– not given' : companyName(agreement.holder),
+      company: agreement.holder === null ? '– not given' : (names.get(agreement.holder) ?? ''),
       share,
       reach: unread.length > 0 ? null : zones,
     });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { companyName } from '../home/names';
 import { madeUpHeld, madeUpLayers, madeUpSamples, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
 import { wellsNear } from './around';
@@ -130,6 +131,22 @@ describe('rightsOver', () => {
 
   it('the short list leaves out only rows that say nothing new', () => {
     expect(tellingRows(over().rows).map((r) => r.zone)).toEqual([6, 28, 39, 45, 68, 69]);
+  });
+
+  it('keeps two companies on the parcel apart whose names shorten alike', () => {
+    // The third's shortened name is the second's as published.
+    const names = ['MOCK SAME LTD', 'MOCK SAME LP', 'MOCK SAME LP LTD'];
+    const held = madeUpHeld(corner);
+    const land = {
+      ...held,
+      agreements: held.agreements
+        .slice(0, 1)
+        .flatMap((a) => names.map((holder) => ({ ...a, id: holder, holder }))),
+    };
+    const { rows } = over(DEEP, land);
+    const several = rows.map((r) => r.holders?.map((h) => h.name).sort());
+    expect(several).toContainEqual([...names].sort());
+    expect(companyName('MOCK SAME LP LTD').toUpperCase()).toBe('MOCK SAME LP');
   });
 });
 

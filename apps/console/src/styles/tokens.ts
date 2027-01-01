@@ -119,14 +119,14 @@ export const RAW = {
   pipeWater: '#1C7ED6',
   pipeOther: '#868E96',
   pipeNotStated: '#C4C9CF',
-  // The rock's depth or thickness, light to dark, and the figures on it (F-554; the board
-  // docs/design/console/parcel-map-tabs-1798611534-d7e3.dc.html).
-  rock1: '#E6EFFB',
-  rock2: '#C9DCF6',
-  rock3: '#A3C2EE',
-  rock4: '#7AA5E3',
-  rock5: '#4F85D4',
-  rock6: '#2F64B5',
+  // The rock's depth or thickness, light to dark (F-558-7; the board
+  // docs/design/console/parcel-frame-rights-1798699731-b763.dc.html).
+  rock1: '#F4EEE4',
+  rock2: '#E6D9C3',
+  rock3: '#D4BF9D',
+  rock4: '#BC9F75',
+  rock5: '#9C7B52',
+  rock6: '#775A39',
   // Pipelines over the Satellite picture, lighter than on the Light map (the same board).
   satelliteGas: '#FF8A3D',
   satelliteOil: '#B98A6B',
@@ -400,9 +400,11 @@ export const AROUND_COLOURS = {
  * the parcel in this order and grey for the others: the data colours but the second, which is the
  * parcel's own blue. The map and its key read these values.
  */
-export const HOLDER_COLOURS = [RAW.data1, RAW.data3, RAW.data4, RAW.data5] as const;
+export const HOLDER_COLOURS = [RAW.data5, RAW.data1, RAW.data3, RAW.data4] as const;
 export const HOLDER_OTHER = RAW.dataOther;
-/** One blue, the darker the deeper or the thicker. */
+/** What is held on the parcel itself, on the map of one zone (F-558-7). */
+export const HOLDER_OWN = RAW.grey300;
+/** Sand to brown, the darker the deeper or the thicker. */
 export const ROCK_BANDS = [
   RAW.rock1,
   RAW.rock2,
@@ -423,10 +425,9 @@ export const VIEW_COLOURS = {
   /** Under a line or a name, so that it reads over anything. */
   casing: RAW.grey0,
   casingSatellite: RAW.grey950,
-  /** The names on the land, the parcel's own and the rock's figures. */
+  /** The names on the land, and the parcel's own. */
   name: ROLES.text,
   parcelName: RAW.grey950,
-  figure: RAW.blueText,
   /** What is picked. */
   picked: { light: RAW.grey950, satellite: RAW.grey0 },
   private: RAW.grey400,

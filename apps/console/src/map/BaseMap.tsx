@@ -22,6 +22,8 @@ export interface MapHandle {
     maxZoom: number,
     left?: number,
   ): void;
+  /** Where the four corners of the screen are on the ground: not a box once the map is turned (F-558-7). */
+  corners?(): [number, number][];
   layers: LayerHost;
 }
 
@@ -136,6 +138,20 @@ export function BaseMap({
                 ],
                 { padding: { top: 40, right: 40, bottom: 40, left: 40 + left }, maxZoom },
               );
+            },
+            corners: () => {
+              const { clientWidth: w, clientHeight: h } = container;
+              return (
+                [
+                  [0, h],
+                  [w, h],
+                  [w, 0],
+                  [0, 0],
+                ] as const
+              ).map(([x, y]) => {
+                const { lng, lat } = m.unproject([x, y]);
+                return [lng, lat];
+              });
             },
             layers: {
               gl: m as unknown as WellsMap,

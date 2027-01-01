@@ -33,12 +33,13 @@ const fit = vi.fn();
 const zoomIn = vi.fn();
 const zoomOut = vi.fn();
 const host = new FakeHost();
+let corners: [number, number][] = [[-115, 54]];
 vi.mock('../map/BaseMap', async (original) => ({
   ...(await original<typeof import('../map/BaseMap')>()),
   BaseMap: ({ onReady }: { onReady: (m: MapHandle) => void }) => {
     useEffect(() => {
       const noop = () => undefined;
-      onReady({ zoomIn, zoomOut, zoomTo: noop, fit, layers: host });
+      onReady({ zoomIn, zoomOut, zoomTo: noop, fit, corners: () => corners, layers: host });
     }, [onReady]);
     return null;
   },
@@ -235,4 +236,21 @@ it('lays the dated picture under the ground’s roads, sites and reserves, and t
   });
   rerender(map({ ...view, picture: null }));
   expect(host.layers.get(VIEW_PICTURE)).toMatchObject({ layout: { visibility: 'none' } });
+});
+
+it('says what land is in view, when it is ready and each time it has moved (F-558-7)', () => {
+  const onSeen = vi.fn();
+  const parcel = madeUpParcel(5, JAN_13, null, null);
+  const { unmount } = render(
+    <ParcelMap
+      {...{ token: 'pk.made-up', parcel, shown: null, wide: false, onSeen }}
+      onClear={() => undefined}
+    />,
+  );
+  expect(onSeen).toHaveBeenLastCalledWith(corners);
+  corners = [[-114, 55]];
+  for (const moved of host.moveListeners) moved();
+  expect(onSeen).toHaveBeenLastCalledWith(corners);
+  unmount();
+  expect(host.moveListeners.size).toBe(0);
 });

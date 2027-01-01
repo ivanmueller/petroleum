@@ -28,7 +28,7 @@ import { moving } from '../home/moving';
 import type { MonthPrice } from '../api/prices';
 import { albertaDay, fullDay, hectares, isSold, named, regionName, regionOf } from '../home/model';
 import { areaText, companyName } from '../home/names';
-import { dollars, middleOf, perHectare } from '../home/nearby';
+import { dollars, middleOf, perHectare, type Point } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
 import { soldNear, type NearWell } from './around';
 import { Documents } from './Documents';
@@ -36,7 +36,7 @@ import { Folding } from './Folding';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
 import { HeldAround, SameLand } from './Land';
 import { KEY_WIDE, MapKey, UnderKey, useKeyOpen } from './MapKey';
-import { MAP_KM } from './landView';
+import { cornersOf, MAP_KM } from './landView';
 import { landAround, offeredHere, onScale, takesIn, widened, wordsOf } from './holders';
 import { monthName } from './months';
 import { AlreadyThere, Conditions, OnTheGround, Reach, Reserves, Sites } from './Access';
@@ -56,7 +56,8 @@ import { Changed, Sold, Wells } from './Nearby';
 import { OnTheWay } from './OnTheWay';
 import { Overview, OverviewFacts, ShortDetails, type Part, type RowsOf } from './Overview';
 import { firstYearOf } from './firstYear';
-import { ParcelMap } from './ParcelMap';
+import { ParcelMap, viewOf } from './ParcelMap';
+import { UnderMap } from './UnderMap';
 import { Value } from './Value';
 import { papersOf, recordsOf, resultsSource, resultsUsed } from './papers';
 import { newestPrice, ownOf, startsOf, workOut, type Typed } from './figures';
@@ -336,6 +337,12 @@ export function ParcelPage({
     [parcel, land, column],
   );
   const [keyOpen, setKeyOpen] = useKeyOpen();
+  const [seen, setSeen] = useState<Point[] | null>(null);
+  /** What the map opens on, where it cannot say what is in view. */
+  const opens = useMemo(() => {
+    const around = viewOf(parcel, null);
+    return around && cornersOf(around);
+  }, [parcel]);
   const view = useTabView({
     tab,
     parcel,
@@ -346,7 +353,10 @@ export function ParcelPage({
     coming,
     around: around.wells,
     closed: meanings?.closed ?? null,
+    seen: seen ?? opens,
   });
+  // Rights and geology has its key under the map.
+  const keyOver = view.picture !== null && tab !== 'Rights and geology';
   const mapped = view.data.land.phase === 'ready' ? view.data.land.answer : null;
   const mapWhole = useMemo(() => {
     if (!box || !mapped?.area || mapped.truncated) return false;
@@ -708,11 +718,11 @@ export function ParcelPage({
                   wide={wide}
                   arrows={wide ? null : arrows}
                   view={view.view}
-                  beside={view.picture !== null && keyOpen ? KEY_WIDE : 0}
+                  beside={keyOver && keyOpen ? KEY_WIDE : 0}
+                  onSeen={setSeen}
                   mapKey={
                     <MapKey
                       tab={view}
-                      row={rights?.rows.find((r) => r.zone === view.zone)}
                       whole={mapWhole}
                       wells={around.wells}
                       open={keyOpen}
@@ -736,7 +746,15 @@ export function ParcelPage({
                   {middle && <UnderKey tab={view} wells={around.wells} onRetry={around.retry} />}
                   <ShortDetails parcel={parcel} />
                 </>
-              ) : tab === 'Rights and geology' ? null : (
+              ) : tab === 'Rights and geology' ? (
+                middle && (
+                  <UnderMap
+                    tab={view}
+                    row={rights?.rows.find((r) => r.zone === view.zone)}
+                    tabled={rights !== null}
+                  />
+                )
+              ) : (
                 <>
                   <Details parcel={parcel} open={openId} onSource={openSource} />
                   <Changed {...{ parcel, near, today, onRetry }} {...picking} />
