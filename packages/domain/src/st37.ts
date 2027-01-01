@@ -57,6 +57,115 @@ const MODE_CLASS: Record<string, St37StatusClass> = {
   '17': 'awaiting',
 };
 
+/**
+ * The AER's "Well Status Code" tables, code and description, from the layout document of its ST37
+ * list (St37-Listofwellslayout.pdf, October 2022, appendices 1 and 2; read 2027-01-01, F-526).
+ * The older editions gave a string's mode as the code and its fluid as the description; the
+ * edition of 2026-12-03 gives them the other way round.
+ */
+const AER_MODES: readonly (readonly [number, string])[] = [
+  [0, 'Not Applicable'],
+  [1, 'SUSPENDED'],
+  [2, 'ABANDONED'],
+  [3, 'ABANDONED ZONE'],
+  [4, 'ABANDONED & RE-ENTERED'],
+  [5, 'CAPPED'],
+  [6, 'POTENTIAL'],
+  [7, 'DRILLED AND CASED'],
+  [8, 'JUNKED & ABANDONED'],
+  [9, 'CLOSED'],
+  [10, 'FLOWING'],
+  [11, 'PUMPING'],
+  [12, 'GAS LIFT'],
+  [13, 'TESTING'],
+  [14, 'ABANDONED & WHIPSTOCKED'],
+  [15, 'DRILLING AND COMPLETING'],
+  [16, 'TEST COMPLETED'],
+  [17, 'PRESET'],
+];
+const AER_FLUIDS: readonly (readonly [number, string])[] = [
+  [0, 'Not Applicable'],
+  [1, 'CRUDE OIL'],
+  [2, 'GAS'],
+  [3, 'OIL'],
+  [4, 'GAS-WATER'],
+  [5, 'UNDESIGNATED'],
+  [6, 'WATER'],
+  [7, 'BRINE'],
+  [8, 'WASTE'],
+  [9, 'SOLVENT'],
+  [10, 'STEAM'],
+  [11, 'AIR'],
+  [12, 'SYNTHETIC CRUDE'],
+  [13, 'CARBON DIOXIDE'],
+  [14, 'POLYMER'],
+  [15, 'NITROGEN'],
+  [16, 'LIQUID PETROLEUM GAS'],
+  [17, 'CRUDE BITUMEN'],
+  [18, 'CONDENSATE'],
+  [19, 'OXYGEN'],
+  [20, 'ACID GAS'],
+  [22, 'COALBED METHANE-COALS&OTH LITH'],
+  [23, 'COALBED METHANE-COALS ONLY'],
+  [24, 'SHALE GAS&OTHER SOURCES'],
+  [25, 'SHALE GAS ONLY'],
+  [26, 'CBM&SHALE&OTHER SOURCES'],
+  [31, 'HELIUM'],
+  [50, 'ANHYDROUS AMMONIA'],
+  [51, 'CRUDE OIL/BIT'],
+  [52, 'NAPHTHA'],
+  [53, 'PROPANE'],
+  [54, 'BUTANES'],
+  [55, 'ETHANE'],
+  [56, 'ETHANE PLUS'],
+  [57, 'PENTANES PLUS'],
+  [58, 'DIESEL OIL'],
+  [59, 'ALKALINE WATER'],
+  [60, 'MICELLAR'],
+  [61, 'SKIM OIL'],
+  [62, 'SKIM EMULSION'],
+  [63, 'AMMONIUM NITRATE'],
+  [64, 'SOURCE WATER'],
+  [65, 'SAND'],
+  [66, 'ENTRAINED GAS'],
+  [98, 'MISCELLANEOUS'],
+];
+
+/** A table's entries by code and by description, in capitals. */
+function statusTable(table: readonly (readonly [number, string])[]) {
+  const entries = table.map(([code, description]) => ({ code, description }));
+  return {
+    byCode: new Map(entries.map((e) => [e.code, e])),
+    byDescription: new Map(entries.map((e) => [e.description.toUpperCase(), e])),
+  };
+}
+const MODES = statusTable(AER_MODES);
+const FLUIDS = statusTable(AER_FLUIDS);
+
+/** The table's entry a value names, by its code or its whole description; null for any other. */
+function statusEntry(value: unknown, table: ReturnType<typeof statusTable>) {
+  if (typeof value !== 'string') return null;
+  const t = value.trim().replace(/\s+/g, ' ');
+  const entry = /^[0-9]{1,2}$/.test(t)
+    ? table.byCode.get(Number(t))
+    : table.byDescription.get(t.toUpperCase());
+  return entry ?? null;
+}
+
+/** A status mode in either of the AER's forms, as its two digits; null for anything else. */
+export function st37Mode(value: unknown): string | null {
+  const entry = statusEntry(value, MODES);
+  return entry && String(entry.code).padStart(2, '0');
+}
+
+/**
+ * A status fluid in either of the AER's forms, as its description (CRUDE OIL, or Not Applicable
+ * for none); null for anything else.
+ */
+export function st37Fluid(value: unknown): string | null {
+  return statusEntry(value, FLUIDS)?.description ?? null;
+}
+
 /** Licence statuses that mean the well is gone: abandoned, or its site reclaimed. */
 const ENDED_LICENCES = new Set(['abandoned', 'reccertified', 'recexempt', 'cancelled']);
 
@@ -162,6 +271,12 @@ export interface St37Well {
 }
 
 export const ST37_UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/;
+/**
+ * The same UWI without punctuation, as the AER's file of 2026-12-03 writes `Prod_String_UWI`
+ * (F-526): township (3), meridian (1), range (2), section (2), legal subdivision (2), location
+ * exception (2), event (1).
+ */
+const ST37_BARE_UWI = /^([0-9]{3})([4-6])([0-9]{2})([0-9]{2})([0-9]{2})([0-9A-Z]{2})([0-9A-Z])$/;
 /** A path shorter than this sideways is drawn as a dot (a vertical well). */
 export const ST37_MIN_REACH_M = 20;
 
@@ -171,6 +286,30 @@ function text(value: unknown, max: number): string | null {
   if (trimmed === '' || trimmed.toLowerCase() === 'not applicable') return null;
   // Longer than its column: unknown, never cut (F-365-2).
   return trimmed.length <= max ? trimmed : null;
+}
+
+/**
+ * A UWI in either of the AER's forms, as 00/06-12-053-13W4/0; null for anything else, never
+ * guessed (F-526). The bare form shows no order of its own: it is read only in the order of
+ * `ST37_BARE_UWI`, and only when that names a real legal subdivision.
+ */
+export function st37Uwi(value: unknown): string | null {
+  const t = text(value, 30);
+  if (t === null) return null;
+  if (ST37_UWI.test(t)) return t;
+  const m = ST37_BARE_UWI.exec(t);
+  if (!m) return null;
+  const [township, meridian, range, section, lsd, exception, event] = m.slice(1) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const uwi = `${exception}/${lsd}-${section}-${township}-${range}W${meridian}/${event}`;
+  return st37UwiLsd(uwi) === null ? null : uwi;
 }
 
 /** CRUDE OIL → Crude oil; words the AER writes in capitals, in sentence case. */
@@ -449,7 +588,8 @@ function licenceOf(value: unknown): string | null {
 /** The layer a refused ST37 record is in (F-365-2). */
 export type St37Layer = 'bottom' | 'surface' | 'path' | 'string';
 /** Why an ST37 record is not read (F-365-2). */
-export type St37Refusal = 'uwi' | 'licence' | 'point' | 'repeated' | 'differs' | 'line';
+export type St37Refusal =
+  'uwi' | 'licence' | 'point' | 'repeated' | 'differs' | 'line' | 'mode' | 'fluid';
 export interface St37Refused {
   layer: St37Layer;
   /** The record's position in its layer's file, from 1. */
@@ -460,8 +600,8 @@ export interface St37Refused {
 /**
  * One row per well whose surface or bottom hole lies in the area. A well is the bottom-hole
  * record of a UWI; its surface location comes from its licence's surface hole, its status from
- * its production string (the most active when it has several), its path from the drilled path
- * of the same UWI. A record that cannot be read is listed in `refused`, by layer, position and
+ * its production string (the most active when it has several, then the one with its own UWI),
+ * its path from the drilled path of the same UWI. A record that cannot be read is listed in `refused`, by layer, position and
  * reason, never guessed; any refusal refuses the load (F-365-2, the rule of 2026-12-01). Every
  * record given counts, inside the area or not: the layers come already cut to what the load
  * asked for.
@@ -507,9 +647,8 @@ export function buildSt37Wells(
   const deepByUwi = new Map<string, Deep>();
   const pathSeen = new Set<string>();
   for (const [i, f] of layers.paths.entries()) {
-    const label = text(f.properties?.UWI_Label, 30);
-    // The UWI joins the path to its well: in the AER's form, or the record is not read.
-    const uwi = label && ST37_UWI.test(label) ? label : null;
+    // The UWI joins the path to its well: in one of the AER's forms, or the record is not read.
+    const uwi = st37Uwi(f.properties?.UWI_Label);
     if (!uwi || !pathReadable(f) || pathSeen.has(uwi)) {
       const reason = !uwi ? 'uwi' : pathSeen.has(uwi) ? 'repeated' : 'line';
       refused.push({ layer: 'path', record: i + 1, reason });
@@ -530,6 +669,8 @@ export function buildSt37Wells(
   }
 
   interface Strung {
+    /** Whether the string's own UWI is its well's. */
+    own: boolean;
     mode: string | null;
     type: string | null;
     fluid: string | null;
@@ -539,14 +680,19 @@ export function buildSt37Wells(
   const stringsByUwi = new Map<string, Strung[]>();
   for (const [i, f] of layers.strings.entries()) {
     const p = f.properties ?? {};
-    const label = text(p.Prod_String_UWI, 30);
-    const uwi = label && ST37_UWI.test(label) ? label : null;
-    if (!uwi) {
-      refused.push({ layer: 'string', record: i + 1, reason: 'uwi' });
+    const own = st37Uwi(p.Prod_String_UWI);
+    // A well's strings differ in the event of their own UWI; `Well_UWI` names the well they share.
+    // A file that gives none is joined by the string's own UWI (F-526-R1-01).
+    const uwi = own && (p.Well_UWI == null ? own : st37Uwi(p.Well_UWI));
+    // A mode or a fluid in neither form, a blank too (the AER writes Not Applicable for none),
+    // is not read as "no status": a changed or renamed column would pass unseen (F-526).
+    const mode = st37Mode(p.Status_Mode);
+    const fluid = st37Fluid(p.Status_Fluid);
+    if (uwi === null || mode === null || fluid === null) {
+      const reason = uwi === null ? 'uwi' : mode === null ? 'mode' : 'fluid';
+      refused.push({ layer: 'string', record: i + 1, reason });
       continue;
     }
-    const rawMode = typeof p.Status_Mode === 'string' ? p.Status_Mode.trim() : '';
-    const mode = /^\d{1,2}$/.test(rawMode) ? rawMode.padStart(2, '0') : null;
     const pool =
       typeof p.Pool_Code === 'number' && Number.isInteger(p.Pool_Code) ? p.Pool_Code : null;
     const field =
@@ -555,9 +701,10 @@ export function buildSt37Wells(
         : null;
     const list = stringsByUwi.get(uwi) ?? [];
     list.push({
+      own: own === uwi,
       mode,
       type: words(p.Status_Type, 60),
-      fluid: words(p.Status_Fluid, 60),
+      fluid: words(fluid, 60),
       pool,
       field,
     });
@@ -568,19 +715,18 @@ export function buildSt37Wells(
   const seen = new Set<string>();
   for (const [i, f] of layers.bottom.entries()) {
     const p = f.properties ?? {};
-    const uwi = text(p.Well_UWI, 30);
+    const uwi = st37Uwi(p.Well_UWI);
     const licence = licenceOf(p.Well_Licence_Number);
     const bottom = point(p.BH_Longitude, p.BH_Latitude) ?? pointOf(f);
-    const reason: St37Refusal | null =
-      !uwi || !ST37_UWI.test(uwi)
-        ? 'uwi'
-        : seen.has(uwi)
-          ? 'repeated'
-          : !licence
-            ? 'licence'
-            : !bottom
-              ? 'point'
-              : null;
+    const reason: St37Refusal | null = !uwi
+      ? 'uwi'
+      : seen.has(uwi)
+        ? 'repeated'
+        : !licence
+          ? 'licence'
+          : !bottom
+            ? 'point'
+            : null;
     if (uwi) seen.add(uwi);
     if (reason !== null || !uwi || !licence || !bottom) {
       refused.push({ layer: 'bottom', record: i + 1, reason: reason ?? 'uwi' });
@@ -605,7 +751,9 @@ export function buildSt37Wells(
     let statusClass = classify(null);
     for (const s of stringsByUwi.get(uwi) ?? []) {
       const c = classify(s);
-      if (chosen === null || CLASS_RANK[c] < CLASS_RANK[statusClass]) {
+      const by = CLASS_RANK[c] - CLASS_RANK[statusClass];
+      // Among equals the string with the well's own UWI, so the file's order does not decide.
+      if (chosen === null || by < 0 || (by === 0 && s.own && !chosen.own)) {
         chosen = s;
         statusClass = c;
       }

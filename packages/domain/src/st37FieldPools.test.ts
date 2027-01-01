@@ -125,6 +125,7 @@ describe("a well's field code", () => {
         properties: {
           Prod_String_UWI: '00/11-23-030-27W4/2',
           Status_Mode: '11',
+          Status_Fluid: 'CRUDE OIL',
           Pool_Code: 728001,
           Field_Code: fieldCode,
         },
