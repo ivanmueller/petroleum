@@ -9,6 +9,7 @@ import type { WellsState } from './useAround';
 import {
   declineAbout,
   declineOf,
+  highestOf,
   loadedText,
   middleFigures,
   monthsOf,
@@ -232,6 +233,15 @@ describe('the middle well, by month on production', () => {
     expect(gap[1]).toEqual({ wells: 2, middle: null, high: 3, low: 2 });
     expect(monthsOf([])).toEqual([]);
     expect(monthsOf(lines([5]))[0]).toEqual({ wells: 1, middle: null, high: 5, low: 5 });
+  });
+
+  it('finds the highest rate of more well-months than a call takes as arguments', () => {
+    const many = Array.from({ length: 1500 }, (_, w) =>
+      Array.from({ length: 100 }, (_, m) => (m === 3 ? null : w + m)),
+    );
+    expect(highestOf(many)).toBe(1598);
+    expect(highestOf([[null]])).toBe(0);
+    expect(highestOf([])).toBe(0);
   });
 
   it('gives P10 as the high case from ten wells on, and the best and the weakest under that', () => {

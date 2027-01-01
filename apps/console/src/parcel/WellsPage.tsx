@@ -22,6 +22,7 @@ import { KeyRow } from './MapKey';
 import type { Compared } from './useZoneWells';
 import {
   declineAbout,
+  highestOf,
   middleFigures,
   rate,
   SPREAD_OF,
@@ -298,7 +299,7 @@ function Chart({ zone, decline }: { zone: string; decline: Decline }) {
   const { unit } = PRODUCTS[type];
   const months = Math.max(2, here.length);
   const dashed = (play?.months ?? []).slice(0, marks?.last ?? months).map((m) => m.middle);
-  const highest = Math.max(...lines.flatMap((l) => l.rates.map((r) => r ?? 0)), ...dashed);
+  const highest = highestOf([...lines.map((l) => l.rates), dashed]);
   const { step, steps, top } = scaleOf(highest > 0 ? highest : 1);
   const across = (month: number) => `${String((100 * (month - 1)) / (months - 1))}%`;
   const down = (value: number) => `${String(100 - (100 * value) / top)}%`;

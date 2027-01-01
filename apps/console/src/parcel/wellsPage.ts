@@ -234,7 +234,7 @@ export interface MonthHere {
 
 /** Each month by itself and in its place: one with too few wells is a gap, never an end (F-558-9-D1-01). */
 export function monthsOf(lines: readonly Line[]): MonthHere[] {
-  const last = Math.max(0, ...lines.map((l) => l.rates.length));
+  const last = lines.reduce((most, l) => Math.max(most, l.rates.length), 0);
   return Array.from({ length: last }, (_, i) => {
     const known = lines.flatMap((l) => l.rates[i] ?? []);
     const [top, foot] = known.length >= SPREAD_OF ? [0.9, 0.1] : [1, 0];
@@ -246,6 +246,10 @@ export function monthsOf(lines: readonly Line[]): MonthHere[] {
     };
   });
 }
+
+/** The highest rate drawn; 0 with none. One at a time: there may be more than a call takes as arguments. */
+export const highestOf = (all: readonly (readonly (number | null)[])[]) =>
+  all.reduce((most, rates) => rates.reduce<number>((m, r) => Math.max(m, r ?? 0), most), 0);
 
 export interface Decline {
   type: WellType;
