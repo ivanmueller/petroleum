@@ -1043,3 +1043,61 @@ describe("buildSt37Wells: a string's mode and fluid (F-526)", () => {
     ]);
   });
 });
+
+// F-526-R1-01: each production string has its own UWI, which differs from its well's in the
+// event; the well is named by the string's Well_UWI.
+describe("buildSt37Wells: a well's several production strings (F-526)", () => {
+  const WELL = '00/06-12-053-13W4/0';
+  const OWN = '0534131206000';
+  const SECOND = '0534131206002';
+  const of = (
+    uwi: string,
+    well: unknown,
+    { mode = 'PUMPING', fluid = '1', pool = 336005 } = {},
+  ): St37Feature => {
+    const s = string(uwi, mode, fluid);
+    return { ...s, properties: { ...s.properties, Well_UWI: well, Pool_Code: pool } };
+  };
+  const build = (strings: St37Feature[]) =>
+    buildSt37Wells(
+      { surface: [], bottom: [bottom(WELL, '0900001', -113.5, 53.51)], strings, paths: [] },
+      AREA,
+    );
+  const bothWays = (strings: St37Feature[]) =>
+    [strings, [...strings].reverse()].map((list) => {
+      const { wells, refused } = build(list);
+      expect(refused).toEqual([]);
+      const w = wells[0];
+      return [w?.statusClass, w?.statusFluid, w?.poolCode];
+    });
+
+  it('gives no pool to a well whose strings name different pools, in either order', () => {
+    const strings = [of(OWN, OWN), of(SECOND, OWN, { pool: 336006 })];
+    for (const well of bothWays(strings)) expect(well).toEqual(['producing', 'Crude oil', null]);
+  });
+
+  it("takes the well's own string among equals, in either order", () => {
+    const strings = [of(SECOND, OWN, { fluid: '2' }), of(OWN, OWN)];
+    for (const well of bothWays(strings)) expect(well).toEqual(['producing', 'Crude oil', 336005]);
+  });
+
+  it('takes the most active string, the own one or not, in either order', () => {
+    const strings = [of(OWN, OWN, { mode: 'SUSPENDED' }), of(SECOND, OWN, { fluid: '2' })];
+    for (const well of bothWays(strings)) expect(well).toEqual(['producing', 'Gas', 336005]);
+  });
+
+  it('reads Well_UWI in both forms, and a string without one by its own UWI', () => {
+    expect(build([of(SECOND, WELL)]).wells[0]?.statusClass).toBe('producing');
+    for (const none of [null, undefined]) {
+      expect(build([of(OWN, none)]).wells[0]?.statusClass).toBe('producing');
+    }
+  });
+
+  it('refuses a Well_UWI that cannot be read', () => {
+    for (const bad of ['', '0534131217000', 534131206000]) {
+      expect(build([of(OWN, bad)]).refused).toEqual([
+        { layer: 'string', record: 1, reason: 'uwi' },
+      ]);
+    }
+  });
+});

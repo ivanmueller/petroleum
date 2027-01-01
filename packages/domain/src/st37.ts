@@ -600,8 +600,8 @@ export interface St37Refused {
 /**
  * One row per well whose surface or bottom hole lies in the area. A well is the bottom-hole
  * record of a UWI; its surface location comes from its licence's surface hole, its status from
- * its production string (the most active when it has several), its path from the drilled path
- * of the same UWI. A record that cannot be read is listed in `refused`, by layer, position and
+ * its production string (the most active when it has several, then the one with its own UWI),
+ * its path from the drilled path of the same UWI. A record that cannot be read is listed in `refused`, by layer, position and
  * reason, never guessed; any refusal refuses the load (F-365-2, the rule of 2026-12-01). Every
  * record given counts, inside the area or not: the layers come already cut to what the load
  * asked for.
@@ -669,6 +669,8 @@ export function buildSt37Wells(
   }
 
   interface Strung {
+    /** Whether the string's own UWI is its well's. */
+    own: boolean;
     mode: string | null;
     type: string | null;
     fluid: string | null;
@@ -678,7 +680,10 @@ export function buildSt37Wells(
   const stringsByUwi = new Map<string, Strung[]>();
   for (const [i, f] of layers.strings.entries()) {
     const p = f.properties ?? {};
-    const uwi = st37Uwi(p.Prod_String_UWI);
+    const own = st37Uwi(p.Prod_String_UWI);
+    // A well's strings differ in the event of their own UWI; `Well_UWI` names the well they share.
+    // A file that gives none is joined by the string's own UWI (F-526-R1-01).
+    const uwi = own && (p.Well_UWI == null ? own : st37Uwi(p.Well_UWI));
     // A mode or a fluid in neither form, a blank too (the AER writes Not Applicable for none),
     // is not read as "no status": a changed or renamed column would pass unseen (F-526).
     const mode = st37Mode(p.Status_Mode);
@@ -696,6 +701,7 @@ export function buildSt37Wells(
         : null;
     const list = stringsByUwi.get(uwi) ?? [];
     list.push({
+      own: own === uwi,
       mode,
       type: words(p.Status_Type, 60),
       fluid: words(fluid, 60),
@@ -745,7 +751,9 @@ export function buildSt37Wells(
     let statusClass = classify(null);
     for (const s of stringsByUwi.get(uwi) ?? []) {
       const c = classify(s);
-      if (chosen === null || CLASS_RANK[c] < CLASS_RANK[statusClass]) {
+      const by = CLASS_RANK[c] - CLASS_RANK[statusClass];
+      // Among equals the string with the well's own UWI, so the file's order does not decide.
+      if (chosen === null || by < 0 || (by === 0 && s.own && !chosen.own)) {
         chosen = s;
         statusClass = c;
       }
