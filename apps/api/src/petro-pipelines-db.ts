@@ -112,12 +112,13 @@ export function pipelineQueries(sql: postgres.Sql): PipelinesDatabase {
                  substances[1] as substance, diameter_mm::float8 as diameter_mm,
                  -- As JSON: the connection reads no array types (connectionOptions), JSON it does.
                  to_jsonb(path) as path, to_jsonb(breaks) as breaks
-          from petro.pipelines
+          from petro.pipelines p
           where bounds && box(point(${box.west}, ${box.south}), point(${box.east}, ${box.north}))
             and ((${minDiameterMm}::numeric = 0 and ${minLengthKm}::numeric = 0)
                  or (${minDiameterMm}::numeric > 0 and diameter_mm >= ${minDiameterMm}::numeric)
                  or (${minLengthKm}::numeric > 0 and length_km >= ${minLengthKm}::numeric))
-          order by diameter_mm desc nulls last, id
+          -- The table's columns, not the text the number is given out as (F-568): 10 comes after 9.
+          order by p.diameter_mm desc nulls last, p.id
           limit ${limit}`;
         return {
           load: load

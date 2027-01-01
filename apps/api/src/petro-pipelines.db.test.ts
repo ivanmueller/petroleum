@@ -120,4 +120,36 @@ describe('pipelines as petro_api', () => {
       await db.close();
     }
   });
+
+  it('orders lines of one diameter by their number, not by its text (F-568)', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const clean = () => admin`delete from petro.pipelines where licence_number = 'ZZORDER'`;
+    // Two numbers below a power of ten and one at it, far above any given out; as text the last
+    // comes first. Written highest first.
+    const ids = ['10000000000', '9999999999', '9999999998'];
+    const inOrder = [...ids].reverse();
+    const view = { west: -119.75, south: 59.9, east: -119.65, north: 60 };
+    try {
+      await clean();
+      for (const id of ids) {
+        await admin`
+          insert into petro.pipelines
+            (id, segment_id, licence_number, status, substances, diameter_mm, bounds, path, breaks)
+          overriding system value
+          values (${id}, ${id}, 'ZZORDER', 'Operating', '{}', 88.9,
+                  box(point(-119.71, 59.95), point(-119.7, 59.96)),
+                  '{-11971000,5995000,-11970000,5996000}', '{}')`;
+      }
+      const every = { minDiameterMm: 0, minLengthKm: 0 };
+      const read = async (limit: number) =>
+        (await db.pipelineSquare(member(), view, every, limit)).rows.map((r) => r.id);
+      expect(await read(100)).toEqual(inOrder);
+      expect(await read(2)).toEqual(inOrder.slice(0, 2));
+    } finally {
+      await clean();
+      await admin.end();
+      await db.close();
+    }
+  });
 });
