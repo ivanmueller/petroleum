@@ -617,6 +617,13 @@ export function ParcelPage({
       const row = rights?.rows.filter((r) => `zone:${String(r.zone)}` === box) ?? [];
       return rights && zoneWellsBox(around.wells, rights, row, false);
     }
+    const fold = /^zones:(\d+)-(\d+)$/.exec(box);
+    if (fold) {
+      const inside = rights?.rows.filter(
+        (r) => r.zone >= Number(fold[1]) && r.zone <= Number(fold[2]),
+      );
+      return rights && zoneWellsBox(around.wells, rights, inside ?? [], false);
+    }
     return rows[box as keyof typeof rows];
   };
   const overRows = over !== null && over.kind !== 'notice' ? rowsOf(over.kind) : null;
@@ -659,7 +666,7 @@ export function ParcelPage({
   const facts =
     tab === 'Rights and geology' ? (
       <RightsFacts
-        zones={zonesFact(middle !== null, ground.layers.phase, rights)}
+        zones={zonesFact(middle !== null, ground.layers.phase, rights, wordsOf(parcel))}
         held={heldFact(
           middle !== null,
           { layers: ground.layers.phase, held: ground.held.phase },
@@ -816,7 +823,7 @@ export function ParcelPage({
                   restricted && conditions.phase === 'loading',
                 )}
                 held={heldSaid(middle !== null, ground.held.phase, holdings, rights)}
-                zones={zonesSaid(middle !== null, ground.layers.phase, rights)}
+                zones={zonesSaid(middle !== null, ground.layers.phase, rights, wordsOf(parcel))}
                 wells={wellsSaid(middle !== null, around.wells)}
                 sites={siteSaid(middle !== null, around.sites)}
                 rows={rows}

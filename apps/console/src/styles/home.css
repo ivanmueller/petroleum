@@ -3341,11 +3341,73 @@
 }
 .zone-table tbody th button,
 :is(.zone-yes, .zone-part),
+.zone-sum b,
+.zone-unread > :is(p:first-child, .button),
 .folds summary {
   font-weight: 500;
 }
 .zone-under {
   display: none;
+}
+/* A parcel that offers many (F-566): the rest folded, quieter than the zones named. */
+.home .zone-sum {
+  margin-top: 4px;
+  color: var(--text-quiet);
+}
+.zone-sum b {
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.zone-table .zone-fold th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-quiet);
+}
+.zone-table .zone-fold th button:hover {
+  color: var(--text-strong);
+}
+.zone-fold th button::before {
+  content: '';
+  order: 1;
+  width: 6px;
+  height: 6px;
+  border: solid var(--text-quiet);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.zone-fold th [aria-expanded='true']::before {
+  transform: translateY(1px) rotate(-135deg);
+}
+.zone-fold :is(.zone-yes, .zone-part) {
+  color: var(--text-quiet);
+}
+.zone-table .zone-fold :is(th button, .zone-yes, .zone-part),
+.zone-table [data-inside] th button {
+  font-weight: 400;
+}
+.zone-table [data-inside] th {
+  padding-left: 24px;
+}
+/* One message in the place of a list that says nothing. */
+.zone-unread {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 4px;
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.zone-unread > p:first-child {
+  color: var(--text-strong);
+}
+.zone-unread > p + p {
+  margin-top: 2px;
+  color: var(--text-quiet);
+  overflow-wrap: anywhere;
+}
+.zone-unread > .button {
+  margin-top: 16px;
+  padding: 0 12px;
 }
 .parcel-held table {
   table-layout: fixed;

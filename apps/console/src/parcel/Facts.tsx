@@ -30,7 +30,7 @@ export function Fact({
   children?: ReactNode;
 }) {
   return (
-    <div className={isUnknown(answer) ? 'fact-unknown' : undefined}>
+    <div className={isUnknown(answer) && answer !== '–' ? 'fact-unknown' : undefined}>
       <dt>
         {name}
         {beside}

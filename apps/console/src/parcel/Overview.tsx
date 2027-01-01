@@ -22,7 +22,9 @@ export type RowsOf =
   | ('pay' | 'price' | 'held' | 'wells' | 'sites')
   /** Under Rights and geology: the wells in every zone offered, or in one. */
   | ('offered' | 'depth' | 'rock')
-  | `zone:${number}`;
+  | `zone:${number}`
+  /** In the zones of a fold, from its first to its last. */
+  | `zones:${number}-${number}`;
 
 export type Part =
   'Overview' | 'Rights and geology' | 'Wells' | 'Land' | 'Access' | 'Value' | 'Documents';

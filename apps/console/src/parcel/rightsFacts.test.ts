@@ -62,7 +62,7 @@ describe('the figures over Rights and geology', () => {
     const failed = '– could not be loaded';
     expect(answers(true, 'failed', null)).toEqual([failed, failed, '– not settled']);
     const unread = over([row(39, { offered: null })], ['SAMPLE FM']);
-    expect(answers(true, 'ready', unread)).toEqual(Array(3).fill('– not settled'));
+    expect(answers(true, 'ready', unread)).toEqual(['–', '–', '–']);
     expect(wellsFact(true, 'ready', { phase: 'failed' }, over([row(39)])).answer).toBe(failed);
     expect(heldFact(true, { ...ready, held: 'failed' }, null, null).answer).toBe(failed);
     expect(heldFact(true, ready, null, over([row(39)])).answer).toBe('– not known');
