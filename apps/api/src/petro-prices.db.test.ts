@@ -118,4 +118,41 @@ describe('prices as petro_api', () => {
       await db.close();
     }
   });
+
+  it('takes the latest load by its number, not by its text: 10 is later than 9 (F-568)', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    try {
+      // Loads are never deleted, so none is given a number of its own choosing: empty loads are
+      // added until the newest is not the greatest as text (the tenth, in a fresh database).
+      let newest: string | undefined;
+      let greatestAsText: string | undefined;
+      do {
+        await admin`insert into petro.price_loads (prices) values (0)`;
+        const [row] = await admin<{ newest: string; text: string }[]>`
+          select max(id)::text as newest, max(id::text collate "C") as text
+          from petro.price_loads`;
+        newest = row?.newest;
+        greatestAsText = row?.text;
+      } while (newest === greatestAsText);
+
+      const scan = `https://open.alberta.ca/${SERIES}-order.pdf`;
+      for (const id of [greatestAsText ?? null, newest ?? null]) {
+        await admin`
+          insert into petro.price_load_unread (load_id, url, kind, first_month, last_month, reason)
+          values (${id}, ${scan}, 'sheet', '1994-05-01', '1994-05-01', 'scanned')`;
+      }
+
+      const { load, unread } = await db.prices(member());
+      expect(load?.id).toBe(newest);
+      // Newest load first.
+      expect(unread.filter((u) => u.url === scan).map((u) => u.load_id)).toEqual([
+        newest,
+        greatestAsText,
+      ]);
+    } finally {
+      await admin.end();
+      await db.close();
+    }
+  });
 });

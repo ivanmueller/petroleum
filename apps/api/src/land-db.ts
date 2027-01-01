@@ -170,8 +170,9 @@ export function landQueries(sql: postgres.Sql): LandDatabase {
                  continuation_date::text as continuation_date, expiry_text,
                  round(((center(bounds))[0])::numeric, 5)::float8 as x,
                  round(((center(bounds))[1])::numeric, 5)::float8 as y
-          from petro.land_agreements
-          order by id
+          from petro.land_agreements a
+          -- The table's number, not the text it is given out as (F-568): 10 comes after 9.
+          order by a.id
           limit ${limit + 1}`;
         return {
           loads: loads.map(loadOf),
@@ -256,11 +257,12 @@ export function landQueries(sql: postgres.Sql): LandDatabase {
                        continuation_date::text as continuation_date, expiry_text,
                        -- As JSON: without fetch_types (the Worker's connection) an array comes as text.
                        to_jsonb(path) as path, to_jsonb(rings) as rings
-                from petro.land_agreements
+                from petro.land_agreements a
                 where bounds && ${view}
                   and (${zones === null}::boolean
                        or md5(zone) in (select jsonb_array_elements_text((${JSON.stringify(zones ?? [])}::text)::jsonb)))
-                order by id
+                -- The table's number, not the text it is given out as (F-568): 10 comes after 9.
+                order by a.id
                 limit ${limits.agreements + 1}`
             : [];
         const offsets =
@@ -282,9 +284,10 @@ export function landQueries(sql: postgres.Sql): LandDatabase {
                        expiry_date::text as expiry_date, zone,
                        -- As JSON: without fetch_types (the Worker's connection) an array comes as text.
                        to_jsonb(path) as path, to_jsonb(rings) as rings
-                from petro.land_offsets
+                from petro.land_offsets o
                 where bounds && ${view}
-                order by id
+                -- As above (F-568).
+                order by o.id
                 limit ${limits.offsets + 1}`
             : [];
         const freehold =
@@ -303,9 +306,10 @@ export function landQueries(sql: postgres.Sql): LandDatabase {
                 select id::text as id, substances, national_park, reserve_number, reserve_name,
                        -- As JSON: without fetch_types (the Worker's connection) an array comes as text.
                        to_jsonb(path) as path, to_jsonb(rings) as rings
-                from petro.land_freehold
+                from petro.land_freehold f
                 where bounds && ${view}
-                order by id
+                -- As above (F-568).
+                order by f.id
                 limit ${limits.freehold + 1}`
             : [];
         return {
