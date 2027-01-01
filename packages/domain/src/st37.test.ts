@@ -198,6 +198,17 @@ describe('buildSt37Wells', () => {
     expect(at(2).statusClass).toBe('abandoned');
   });
 
+  // F-558-8: production is counted by well, so a well with strings in two pools is in neither.
+  it('gives no pool to a well whose strings name different pools, in either order', () => {
+    const other = { ...string(H1, '2'), properties: { ...string(H1, '2').properties } };
+    other.properties.Pool_Code = 728001;
+    const poolOf = (strings: St37Feature[]) =>
+      buildSt37Wells({ ...layers, strings }, AREA).wells[0]?.poolCode;
+    expect(poolOf([string(H1, '11'), other])).toBeNull();
+    expect(poolOf([other, string(H1, '11')])).toBeNull();
+    expect(poolOf([string(H1, '11'), string(H1, '2')])).toBe(336005);
+  });
+
   it('keeps a path that runs sideways, without repeated points, and none for a vertical well', () => {
     expect(at(0).path).toEqual([
       [-113.6, 53.3],

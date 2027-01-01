@@ -25,7 +25,9 @@ export const madeUpWell = (id: number, extra: Partial<AroundWell> = {}): AroundW
     spudDate: '2024-01-15',
     surface,
     path: [surface, [surface[0] + 0.02, surface[1] + 0.01]],
+    poolCode: 1,
     poolName: 'DEMO A',
+    statusType: null,
     formation: 'demo',
     ...extra,
   };
@@ -325,6 +327,16 @@ export const madeUpPrices = (): OilPrices => ({
 export const answeringAround = (extra: Partial<AskAround> = {}): AskAround => ({
   wells: () => Promise.resolve(madeUpWells()),
   production: (uwi) => Promise.resolve(PRODUCTION[uwi] ?? null),
+  productions: (uwis) =>
+    Promise.resolve(
+      new Map(uwis.flatMap((uwi) => (PRODUCTION[uwi] ? [[uwi, PRODUCTION[uwi]] as const] : []))),
+    ),
+  playMonths: () =>
+    Promise.resolve({
+      revision: '5',
+      oil: { wells: 0, left: 0, months: [] },
+      gas: { wells: 0, left: 0, months: [] },
+    }),
   sites: () => Promise.resolve(madeUpNearSites()),
   layers: () => Promise.resolve(madeUpLayers([X, Y])),
   held: () => Promise.resolve(madeUpHeld([X, Y])),

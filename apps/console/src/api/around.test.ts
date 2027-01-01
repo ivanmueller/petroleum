@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { aroundFromWorker, parseAroundWells, parseNearSites, parseProduction } from './around';
+import {
+  aroundFromWorker,
+  parseAroundWells,
+  parseNearSites,
+  parsePlayMonths,
+  parseProduction,
+  parseProductions,
+} from './around';
 
 const well = {
   uwi: '00/01-00-000-00W0/0',
@@ -16,7 +23,9 @@ const well = {
     [-115, 53],
     [-115.1, 53.1],
   ],
+  poolCode: 1,
   poolName: null,
+  statusType: null,
   formation: 'demo',
 };
 const wells = {
@@ -74,6 +83,8 @@ describe('the answers around a parcel (F-550)', () => {
   it.each([
     ['a well with no place', { ...wells, wells: [{ ...well, surface: null }] }],
     ['a well with a date out of shape', { ...wells, wells: [{ ...well, spudDate: 'May 1' }] }],
+    ['a pool code that is no whole number', { ...wells, wells: [{ ...well, poolCode: '1' }] }],
+    ['no word of what it serves', { ...wells, wells: [{ ...well, statusType: undefined }] }],
     ['no word of a cut answer', { ...wells, truncated: undefined }],
     ['no loads', { ...wells, loads: undefined }],
   ])('refuses the wells whole: %s', (_, body) => {
@@ -86,6 +97,48 @@ describe('the answers around a parcel (F-550)', () => {
     expect(parseProduction({ ...production, units })).toBeNull();
     const months = [{ ...production.months[0], oil: '1' }];
     expect(parseProduction({ ...production, months })).toBeNull();
+  });
+
+  // F-558-8: many wells in one answer, and a play by month on production.
+  it('reads the wells asked for, each its own; one missing, out of order or of another load refuses all', () => {
+    const [a, b] = ['00/01-00-000-00W0/0', '00/02-00-000-00W0/0'];
+    const rows = [a, b].map((uwi) => ({ uwi, ...production }));
+    const body = { revision: '5', wells: rows };
+    const read = parseProductions(body, [a, b]);
+    expect([...(read?.keys() ?? [])]).toEqual([a, b]);
+    expect(read?.get(b)?.months).toHaveLength(1);
+    expect(parseProductions(body, [b, a])).toBeNull();
+    expect(parseProductions({ ...body, wells: rows.slice(1) }, [a, b])).toBeNull();
+    expect(parseProductions({ ...body, revision: '6' }, [a, b])).toBeNull();
+    expect(parseProductions({ ...body, wells: [rows[0], { uwi: b }] }, [a, b])).toBeNull();
+  });
+
+  it('reads a play by month on production, and refuses another play, unit or a middle of too few', () => {
+    const line = { wells: 4, left: 2, months: [{ wells: 4, middle: 10.5 }] };
+    const body = {
+      source: { name: 'Made-up', loadedAt: null, revision: '5' },
+      formation: 'demo',
+      units: { oil: 'm3/d', gas: 'e3m3/d' },
+      oil: line,
+      gas: { wells: 0, left: 1, months: [] },
+    };
+    expect(parsePlayMonths(body, 'demo')).toMatchObject({ revision: '5', oil: line });
+    expect(parsePlayMonths(body, 'other')).toBeNull();
+    expect(parsePlayMonths({ ...body, units: { ...body.units, oil: 'bbl/d' } }, 'demo')).toBeNull();
+    for (const months of [[{ wells: 2, middle: 1 }], [{ wells: 5, middle: 1 }], [{ wells: 4 }]])
+      expect(parsePlayMonths({ ...body, oil: { ...line, months } }, 'demo')).toBeNull();
+    expect(parsePlayMonths({ ...body, gas: { ...body.gas, left: -1 } }, 'demo')).toBeNull();
+  });
+
+  it('asks for many wells in one request', async () => {
+    const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({})));
+    const ask = aroundFromWorker(() => Promise.resolve('made-up-token'), fetcher);
+    await ask.productions(['A', 'B'], signal);
+    await ask.playMonths('demo', signal);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/petroleum/production/wells?uwi=A&uwi=B',
+      '/api/v1/petroleum/production/by-month?formation=demo',
+    ]);
   });
 
   it('reads the producing sites, says when none is loaded, and refuses one out of shape', () => {
