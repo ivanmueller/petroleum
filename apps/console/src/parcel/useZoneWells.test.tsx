@@ -30,10 +30,11 @@ const answers = (revisionOf: (uwi: string) => string = () => '5') =>
   vi.fn<AskAround['productions']>((uwis) =>
     Promise.resolve(new Map(uwis.map((uwi) => [uwi, months(revisionOf(uwi))]))),
   );
-const hook = (ask: AskAround, zone: ZoneWells | null, opened = true) =>
+const ALONE: Parameters<typeof useZoneWells>[4] = { production: null, retry: () => undefined };
+const hook = (ask: AskAround, zone: ZoneWells | null, opened = true, beside = ALONE) =>
   renderHook(
     (p: { zone: ZoneWells | null; opened: boolean; list: typeof list }) =>
-      useZoneWells(ask, p.opened, p.list, p.zone),
+      useZoneWells(ask, p.opened, p.list, p.zone, beside),
     { initialProps: { zone, opened, list } },
   );
 
@@ -142,6 +143,29 @@ describe('the production the Wells page compares (F-558-9)', () => {
         production: { phase: 'ready' },
         play: { phase: 'ready' },
       });
+    });
+  });
+
+  it('production of another load than the table’s is not shown beside it', async () => {
+    const retry = vi.fn();
+    const productions = answers(() => '6');
+    const ask = answeringAround({ productions });
+    const zone = zoneOf(68, 2);
+    const older = { production: new Map([['a well', months('5')]]), retry };
+    const { result } = hook(ask, zone, true, older);
+    await waitFor(() => {
+      expect(result.current.production).toEqual({ phase: 'failed' });
+    });
+    // Both are asked for again, by the page's own wells: not the chart's alone.
+    act(() => {
+      result.current.retry();
+    });
+    expect(retry).toHaveBeenCalledOnce();
+    expect(productions).toHaveBeenCalledOnce();
+    const same = { production: new Map([['a well', months('6')]]), retry };
+    const two = hook(ask, zone, true, same);
+    await waitFor(() => {
+      expect(two.result.current.production?.phase).toBe('ready');
     });
   });
 

@@ -521,6 +521,8 @@ export function DeclineChart({
                 Middle of all {zone.name}
               </span>
             )}
+            {/* With a middle, the figures over the page give the unit. */}
+            {!decline.marks && <span>Rates are in {PRODUCTS[type].unit}</span>}
           </p>
           <Chart key={`${String(zone.zone)}:${type}`} zone={zone.name} decline={decline} />
           {play?.phase === 'failed' && (

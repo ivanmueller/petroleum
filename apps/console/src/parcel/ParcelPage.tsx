@@ -367,7 +367,10 @@ export function ParcelPage({
   );
   const zones = comparing.kind === 'zones' ? comparing.zones : [];
   const zone = zones.find((z) => z.zone === zoneChosen) ?? zones[0] ?? null;
-  const compared = useZoneWells(ask, wellsOpened, ready?.answer ?? null, zone);
+  const compared = useZoneWells(ask, wellsOpened, ready?.answer ?? null, zone, {
+    production: ready?.production ?? null,
+    retry: around.retry,
+  });
   const type = zone && typeOf(zone, typeChosen);
   const zoneMonths = compared.production?.phase === 'ready' ? compared.production.answer : null;
   const playMonths = compared.play?.phase === 'ready' ? compared.play.answer : null;

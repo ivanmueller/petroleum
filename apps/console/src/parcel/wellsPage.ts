@@ -350,10 +350,16 @@ export function middleFigures(zone: string, decline: Decline): MiddleFigure[] {
       ? []
       : [
           year === null
-            ? few('After a year', `Fewer than ${String(MIDDLE_OF)} wells are known that long`)
+            ? few(
+                'After a year',
+                `Fewer than ${String(MIDDLE_OF)} wells are known in month ${String(YEAR)}`,
+              )
             : part('After a year', year),
         ]),
-    ...(end === null || [marks.peak, YEAR, YEAR + 1].includes(marks.last)
+    // Month 13 says nothing more than a year that is known.
+    ...(end === null ||
+    [marks.peak, YEAR].includes(marks.last) ||
+    (marks.last === YEAR + 1 && year !== null)
       ? []
       : [
           part(

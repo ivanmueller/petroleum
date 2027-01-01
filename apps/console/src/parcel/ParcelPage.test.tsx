@@ -1818,6 +1818,14 @@ describe('a parcel’s Wells page (F-558-9)', () => {
     });
     await user.keyboard('{ArrowRight}');
     expect(chart().getByText('Too few wells for a middle')).toBeVisible();
+    expect(chart().getByText('Rates are in e³m³/d')).toBeVisible();
+  });
+
+  it('names the unit of its scale with one well drawn, and no play beside it', async () => {
+    await wellsTab(asking(wellsOf(['VIKING', 1])));
+    await screen.findByRole('slider');
+    expect(chart().getByText('Rates are in m³/d')).toBeVisible();
+    expect(chart().queryByText(/^Middle/)).toBeNull();
   });
 
   it('gives P10 and P90 from ten wells on', async () => {

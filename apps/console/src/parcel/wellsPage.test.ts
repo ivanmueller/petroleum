@@ -295,11 +295,20 @@ describe('the middle well, by month on production', () => {
     expect(names(2)).toEqual(['Peak', 'After a year']);
     expect(said(decline(falling(8)))).toEqual([
       PEAK,
-      'After a year | Not known | Fewer than 3 wells are known that long',
+      'After a year | Not known | Fewer than 3 wells are known in month 12',
       'After 8 months | 94.0 | About nine tenths of its peak',
     ]);
     // The play's month is not there: nothing is said of it.
     expect(said(decline(falling(8), { play: play(1) }))[0]).toBe(PEAK);
+  });
+
+  it('a month 12 with too few wells does not hide the month after it', () => {
+    const rates = Array.from({ length: 13 }, (_, i) => (i === 1 ? 100 : 50));
+    const without = rates.map((r, i) => (i === 11 ? null : r));
+    expect(said(decline(lines(rates, rates, without))).slice(1)).toEqual([
+      'After a year | Not known | Fewer than 3 wells are known in month 12',
+      'After 13 months | 50.0 | About half its peak',
+    ]);
   });
 
   it('a late peak is named by its month, and not said twice', () => {

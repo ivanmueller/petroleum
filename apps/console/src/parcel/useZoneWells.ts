@@ -106,6 +106,8 @@ export function useZoneWells(
   /** The one answer the zone's wells are of. */
   list: AroundWells | null,
   zone: ZoneWells | null,
+  /** The closest wells' production, in the table beside it, and what asks for the page's wells again. */
+  beside: { production: Production | null; retry: () => void },
 ): Compared {
   const [attempt, setAttempt] = useState(0);
   const uwis = opened && list && zone ? zone.wells.filter((w) => w.type).map((w) => w.uwi) : [];
@@ -119,14 +121,20 @@ export function useZoneWells(
   );
   const production = useKept(uwis.length === 0 ? null : JSON.stringify(uwis), load, list, attempt);
   const play = useKept(uwis.length === 0 ? null : (zone?.play ?? null), loadPlay, list, attempt);
-  const retry = useCallback(() => {
-    setAttempt((n) => n + 1);
-  }, []);
-  // A load that ended between the two: a line of one is not drawn over the lines of the other.
+  // A load that ended between them: months of two loads are not set side by side, be it the play's line
+  // over the wells' or the chart beside the table.
   const [first] = production?.phase === 'ready' ? [...production.answer.values()] : [undefined];
+  const revision = first?.source.revision;
+  const [closest] = beside.production?.values() ?? [];
+  const older =
+    first !== undefined && closest !== undefined && closest.source.revision !== revision;
   const mixed =
-    first !== undefined &&
-    play?.phase === 'ready' &&
-    play.answer.revision !== first.source.revision;
+    older || (first !== undefined && play?.phase === 'ready' && play.answer.revision !== revision);
+  const { retry: again } = beside;
+  const retry = useCallback(() => {
+    // The table's are of another load: the page's wells are asked for again, and so all of it.
+    if (older) again();
+    else setAttempt((n) => n + 1);
+  }, [older, again]);
   return mixed ? { production: FAILED, play: FAILED, retry } : { production, play, retry };
 }
