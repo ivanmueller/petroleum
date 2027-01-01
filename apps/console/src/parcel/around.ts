@@ -2,15 +2,27 @@
 // makes now, when it started, and their volumes set side by side by month on production. No record of
 // its own. A month not known is null everywhere, never zero.
 
+import {
+  dayRates,
+  isProducer,
+  middleByMonth,
+  MIDDLE_OF,
+  playOfPool,
+  ratesByMonth,
+  wellStart,
+  wellTypeOf,
+  type WellType,
+} from '@grain/domain';
+
 import type { AroundWell, AroundWells, NearSites } from '../api/around';
 import type { SaleParcel } from '../api/landSales';
 import type { Box } from '../wells/answer';
-import { addMonths, type ProductionAnswer } from '../wells/production';
+import type { ProductionAnswer } from '../wells/production';
 import { isSold } from '../home/model';
 import { companyName, zoneName } from '../home/names';
-import { kilometres, median, middleOf, NEAR_KM, type Point } from '../home/nearby';
+import { kilometres, middleOf, NEAR_KM, type Point } from '../home/nearby';
 
-export type WellType = 'oil' | 'gas';
+export { MIDDLE_OF, type WellType };
 export const TYPE_NAMES = { oil: 'Oil', gas: 'Gas' } as const;
 
 export interface NearWell {
@@ -18,8 +30,11 @@ export interface NearWell {
   company: string | null;
   /** From the regulator's word for what it produces; null for any other. */
   type: WellType | null;
-  /** The pool it produces from, or the play it was loaded for. */
+  /** The play or the pool it produces from, in words; null when its pool is not given. */
   zone: string | null;
+  /** The regulator's pool, which settles its zone (`zoneOfWellPool`). */
+  poolCode: number | null;
+  poolName: string | null;
   spudDate: string | null;
   at: Point;
   path: Point[] | null;
@@ -60,25 +75,19 @@ const closest = (at: Point, sites: NearSites['sites']) =>
     .filter(({ km }) => km <= NEAR_KM)
     .sort((a, b) => a.km - b.km || a.site.id.localeCompare(b.site.id));
 
-/** "Crude oil" is oil; "Gas", "Shale gas only" and the other gases are gas. */
-function typeOf(fluid: string | null): WellType | null {
-  if (fluid === 'Crude oil') return 'oil';
-  return fluid !== null && /\bgas\b|\bmethane\b/i.test(fluid) ? 'gas' : null;
-}
-
 /** The producing wells whose surface hole is within NEAR_KM of a point, the closest first. */
 export function wellsNear(at: Point, answer: AroundWells): NearWell[] {
-  const zoneOf = (w: AroundWell) => {
-    if (w.poolName !== null) return zoneName(w.poolName);
-    return w.formation === null ? null : (answer.plays.get(w.formation) ?? null);
-  };
+  const nameOf = ({ poolCode, poolName }: AroundWell) =>
+    playOfPool(poolCode)?.name ?? (poolName === null ? null : zoneName(poolName));
   return answer.wells
-    .filter((w) => w.statusClass === 'producing')
+    .filter((w) => isProducer(w))
     .map((w) => ({
       uwi: w.uwi,
       company: w.licensee === null ? null : companyName(w.licensee),
-      type: typeOf(w.fluid),
-      zone: zoneOf(w),
+      type: wellTypeOf(w.fluid),
+      zone: nameOf(w),
+      poolCode: w.poolCode,
+      poolName: w.poolName,
       spudDate: w.spudDate,
       at: w.surface,
       path: w.path,
@@ -98,56 +107,18 @@ export const PRODUCTS = {
   condensate: { name: 'Condensate', unit: 'm³/d', of: 'gas' },
 } as const satisfies Record<Product, { name: string; unit: string; of: WellType }>;
 
-const daysIn = (month: string) => {
-  const [y = 0, m = 1] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
-};
-
-/** Each month's volume of a product a calendar day; only the months it is known for. */
-function ratesOf(answer: ProductionAnswer, product: Product): Map<string, number> {
-  const unread = new Set(answer.notRead);
-  return new Map(
-    answer.months.flatMap((m) => {
-      const volume = m[product];
-      return volume === null || unread.has(m.month) ? [] : [[m.month, volume / daysIn(m.month)]];
-    }),
-  );
-}
-
 /** The newest month a well's own product is known for, a calendar day; null when there is none. */
 export function latestRate(answer: ProductionAnswer, type: WellType) {
-  const rates = [...ratesOf(answer, type)].sort(([a], [b]) => b.localeCompare(a));
+  const rates = [...dayRates(answer, type)].sort(([a], [b]) => b.localeCompare(a));
   const [newest] = rates;
   if (!newest) return null;
   const [month, rate] = newest;
   return { month, rate, current: month === answer.source.lastMonth };
 }
 
-const HYDROCARBONS = ['oil', 'gas', 'condensate'] as const;
-
-/**
- * The first month a well is known to have produced. It is its `first` only when the well was spudded
- * after the months loaded begin, with every month before it read and known for each product it is known
- * to have made: else it may have started sooner. A product it never made is null all along.
- */
-export function startOf(well: NearWell, answer: ProductionAnswer) {
-  const month = answer.months
-    .filter((m) => (m.oil ?? 0) > 0 || (m.gas ?? 0) > 0 || (m.condensate ?? 0) > 0)
-    .reduce<string | null>((a, m) => (a !== null && a < m.month ? a : m.month), null);
-  if (month === null) return null;
-  const { firstMonth } = answer.source;
-  const first =
-    firstMonth !== null &&
-    well.spudDate !== null &&
-    well.spudDate >= `${firstMonth}-01` &&
-    !answer.notRead.some((m) => m < month) &&
-    !HYDROCARBONS.some(
-      (p) =>
-        answer.months.some((m) => (m[p] ?? 0) > 0) &&
-        answer.months.some((m) => m.month < month && m[p] === null),
-    );
-  return { month, first };
-}
+/** The first month a well is known to have produced (`wellStart`). */
+export const startOf = (well: NearWell, answer: ProductionAnswer) =>
+  wellStart(well.spudDate, answer);
 
 export interface Line {
   uwi: string;
@@ -164,34 +135,14 @@ export function linesOf(
   return wells.flatMap((well) => {
     const answer = production.get(well.uwi);
     if (!answer || well.type !== PRODUCTS[product].of) return [];
-    const start = startOf(well, answer);
-    if (!start?.first) return [];
-    const known = ratesOf(answer, product);
-    if (![...known.values()].some((r) => r > 0)) return [];
-    const last = [...known.keys()].reduce((a, b) => (a > b ? a : b));
-    const rates: (number | null)[] = [];
-    for (let month = start.month; month <= last; month = addMonths(month, 1))
-      rates.push(known.get(month) ?? null);
-    return [{ uwi: well.uwi, rates }];
+    const rates = ratesByMonth(well.spudDate, answer, product);
+    return rates ? [{ uwi: well.uwi, rates }] : [];
   });
 }
 
-/** Fewer wells than this have no middle worth a line. */
-export const MIDDLE_OF = 3;
-
 /** The middle rate in each month on production, for as long as MIDDLE_OF wells are known in it. */
-export function middleOfLines(lines: readonly Line[]): number[] {
-  const middle: number[] = [];
-  for (let i = 0; ; i += 1) {
-    const known = lines.flatMap(({ rates }) => {
-      const rate = rates[i] ?? null;
-      return rate === null ? [] : [rate];
-    });
-    const value = known.length < MIDDLE_OF ? null : median(known);
-    if (value === null) return middle;
-    middle.push(value);
-  }
-}
+export const middleOfLines = (lines: readonly Line[]): number[] =>
+  middleByMonth(lines.map(({ rates }) => rates)).map(({ middle }) => middle);
 
 /**
  * What is read first of the middle rate: its highest month (a first month is often only part of one),

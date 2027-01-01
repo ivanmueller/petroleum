@@ -127,19 +127,20 @@ describe('the figures over Rights and geology', () => {
     ]);
   });
 
-  it('says which wells are placed by their play, no pool given', () => {
+  it('never places a well by the play it was loaded for (F-558-8)', () => {
     const answer = madeUpWells({
       plays: new Map([['mock', 'Duvernay']]),
       wells: [
         madeUpWell(1, { poolName: 'DUVERNAY A' }),
         madeUpWell(2, { poolName: null, formation: 'mock' }),
+        madeUpWell(3, { poolCode: 728001, poolName: null }),
       ],
     });
     const state = { ...stateOf([]), answer, wells: wellsNear(at, answer) };
     const rows = [row(68, { wells: 2 })];
     const box = zoneWellsBox(state, over(rows), rows, false);
-    expect(box?.list.map((r) => r[2])).toEqual(['Duvernay', 'Duvernay, by its play']);
-    expect(box?.about).toMatch(/where none is given, the play/);
+    expect(box?.list.map((r) => r[2])).toEqual(['Duvernay', 'Duvernay']);
+    expect(box?.steps).toContainEqual({ name: 'Their zone not settled, left out', value: '1' });
   });
 
   it('says of each zone how many of the model’s points have it', () => {
