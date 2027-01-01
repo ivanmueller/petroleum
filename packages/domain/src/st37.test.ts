@@ -12,6 +12,7 @@ import {
   st37Simplify,
   st37Simplify3d,
   st37StatusClass,
+  st37Uwi,
   st37UwiLsd,
   type St37Feature,
   type St37StatusInput,
@@ -721,5 +722,131 @@ describe('buildSt37Wells: an elevation of 0 is not given (F-378)', () => {
   it('keeps a point of the drilled path at sea level', () => {
     const w = well({ paths: [pathOf(820.1, 0)] });
     expect(w.path3d?.some((p) => p[2] === 0)).toBe(true);
+  });
+});
+
+// F-526: the AER's file of 2026-12-03 writes a production string's UWI without punctuation;
+// made-up identifiers.
+describe('st37Uwi: both forms of a UWI (F-526)', () => {
+  it('reads the bare form in its own order, every part different', () => {
+    expect(st37Uwi('0534131206027')).toBe('02/06-12-053-13W4/7');
+    expect(st37Uwi('0715092811A03')).toBe('A0/11-28-071-09W5/3');
+    expect(st37Uwi('1126013616AAB')).toBe('AA/16-36-112-01W6/B');
+  });
+
+  it('reads the punctuated form as it stands', () => {
+    for (const uwi of ['02/06-12-053-13W4/7', 'A0/11-28-071-09W5/3', 'AA/16-36-112-01W6/B']) {
+      expect(st37Uwi(uwi)).toBe(uwi);
+    }
+  });
+
+  it('reads padding around either form, and nothing else added', () => {
+    expect(st37Uwi(' 0534131206027  ')).toBe('02/06-12-053-13W4/7');
+    expect(st37Uwi(' 02/06-12-053-13W4/7  ')).toBe('02/06-12-053-13W4/7');
+  });
+
+  it('reads the first and last of every range', () => {
+    expect(st37Uwi('0014010101000')).toBe('00/01-01-001-01W4/0');
+    expect(st37Uwi('1266343616000')).toBe('00/16-36-126-34W6/0');
+  });
+
+  it.each([
+    ['12 characters', '053413120602'],
+    ['14 characters', '05341312060270'],
+    ['lower case', '0534131206a20'],
+    ['a space inside', '053413 206027'],
+    ['two parts with a space between', '0534131206 027'],
+    ['a letter in the township', 'A534131206027'],
+    ['a letter in the subdivision', '05341312A6027'],
+    ['meridian 3', '0533131206027'],
+    ['meridian 7', '0537131206027'],
+    ['township 000', '0004131206027'],
+    ['township 127', '1274131206027'],
+    ['range 00', '0534001206027'],
+    ['range 35', '0534351206027'],
+    ['section 00', '0534130006027'],
+    ['section 37', '0534133706027'],
+    ['subdivision 00', '0534131200027'],
+    ['subdivision 17', '0534131217027'],
+    ["the punctuated form's order without its punctuation", '0006120531340'],
+    ['part of the punctuation', '02/06120531347'],
+    ['a W for the meridian', '0005312W40600'],
+    ['nothing', ''],
+    ['null', null],
+    ['a number', 1266343616000],
+  ])('refuses %s', (_, value) => {
+    expect(st37Uwi(value)).toBeNull();
+  });
+
+  it('gives the same UWI from either form, for every section and subdivision', () => {
+    const two = (n: number) => String(n).padStart(2, '0');
+    for (let section = 1; section <= 36; section += 1) {
+      for (let lsd = 1; lsd <= 16; lsd += 1) {
+        const bare = `0875${two((section % 34) + 1)}${two(section)}${two(lsd)}C02`;
+        const uwi = `C0/${two(lsd)}-${two(section)}-087-${two((section % 34) + 1)}W5/2`;
+        expect(st37Uwi(bare)).toBe(uwi);
+        expect(st37Uwi(uwi)).toBe(uwi);
+      }
+    }
+  });
+});
+
+describe('buildSt37Wells: the layers join whichever form each is in (F-526)', () => {
+  const A = '00/06-12-053-13W4/0';
+  const A_BARE = '0534131206000';
+  const B = 'A2/07-12-053-13W4/2';
+  const B_BARE = '0534131207A22';
+  const line = [
+    [-113.5, 53.5],
+    [-113.5, 53.51],
+  ];
+  const build = (a: string, b: string, where: { bottom?: string; path?: string } = {}) =>
+    buildSt37Wells(
+      {
+        surface: [surface('0900001', -113.5, 53.5), surface('0900002', -113.4, 53.5)],
+        bottom: [
+          bottom(where.bottom ?? A, '0900001', -113.5, 53.51),
+          bottom(B, '0900002', -113.4, 53.51),
+        ],
+        strings: [string(a, '11'), string(b, '01', 'GAS')],
+        paths: [path(where.path ?? A, line)],
+      },
+      AREA,
+    );
+
+  it('gives the same wells from bare strings as from punctuated ones', () => {
+    const { wells, refused } = build(A_BARE, B_BARE);
+    expect(refused).toEqual([]);
+    expect(wells.map((w) => [w.uwi, w.statusClass, w.statusFluid, w.poolCode])).toEqual([
+      [A, 'producing', 'Crude oil', 336005],
+      [B, 'suspended', 'Gas', 336005],
+    ]);
+    expect(wells).toEqual(build(A, B).wells);
+  });
+
+  it('joins a bare bottom hole and a bare path too, and keeps the punctuated UWI', () => {
+    expect(build(A, B, { bottom: A_BARE, path: A_BARE })).toEqual(build(A, B));
+  });
+
+  it('refuses a malformed bare string by its position', () => {
+    expect(build(A_BARE, '0534131217A22').refused).toEqual([
+      { layer: 'string', record: 2, reason: 'uwi' },
+    ]);
+  });
+
+  it('refuses one well given in both forms as repeated', () => {
+    const { refused } = buildSt37Wells(
+      {
+        surface: [],
+        bottom: [bottom(A, '0900001', -113.5, 53.51), bottom(A_BARE, '0900001', -113.5, 53.51)],
+        strings: [],
+        paths: [path(A_BARE, line), path(A, line)],
+      },
+      AREA,
+    );
+    expect(refused).toEqual([
+      { layer: 'path', record: 2, reason: 'repeated' },
+      { layer: 'bottom', record: 2, reason: 'repeated' },
+    ]);
   });
 });

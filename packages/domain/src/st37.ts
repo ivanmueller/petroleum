@@ -162,6 +162,12 @@ export interface St37Well {
 }
 
 export const ST37_UWI = /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z]$/;
+/**
+ * The same UWI without punctuation, as the AER's file of 2026-12-03 writes `Prod_String_UWI`
+ * (F-526): township (3), meridian (1), range (2), section (2), legal subdivision (2), location
+ * exception (2), event (1).
+ */
+const ST37_BARE_UWI = /^([0-9]{3})([4-6])([0-9]{2})([0-9]{2})([0-9]{2})([0-9A-Z]{2})([0-9A-Z])$/;
 /** A path shorter than this sideways is drawn as a dot (a vertical well). */
 export const ST37_MIN_REACH_M = 20;
 
@@ -171,6 +177,30 @@ function text(value: unknown, max: number): string | null {
   if (trimmed === '' || trimmed.toLowerCase() === 'not applicable') return null;
   // Longer than its column: unknown, never cut (F-365-2).
   return trimmed.length <= max ? trimmed : null;
+}
+
+/**
+ * A UWI in either of the AER's forms, as 00/06-12-053-13W4/0; null for anything else, never
+ * guessed (F-526). The bare form shows no order of its own: it is read only in the order of
+ * `ST37_BARE_UWI`, and only when that names a real legal subdivision.
+ */
+export function st37Uwi(value: unknown): string | null {
+  const t = text(value, 30);
+  if (t === null) return null;
+  if (ST37_UWI.test(t)) return t;
+  const m = ST37_BARE_UWI.exec(t);
+  if (!m) return null;
+  const [township, meridian, range, section, lsd, exception, event] = m.slice(1) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const uwi = `${exception}/${lsd}-${section}-${township}-${range}W${meridian}/${event}`;
+  return st37UwiLsd(uwi) === null ? null : uwi;
 }
 
 /** CRUDE OIL → Crude oil; words the AER writes in capitals, in sentence case. */
@@ -507,9 +537,8 @@ export function buildSt37Wells(
   const deepByUwi = new Map<string, Deep>();
   const pathSeen = new Set<string>();
   for (const [i, f] of layers.paths.entries()) {
-    const label = text(f.properties?.UWI_Label, 30);
-    // The UWI joins the path to its well: in the AER's form, or the record is not read.
-    const uwi = label && ST37_UWI.test(label) ? label : null;
+    // The UWI joins the path to its well: in one of the AER's forms, or the record is not read.
+    const uwi = st37Uwi(f.properties?.UWI_Label);
     if (!uwi || !pathReadable(f) || pathSeen.has(uwi)) {
       const reason = !uwi ? 'uwi' : pathSeen.has(uwi) ? 'repeated' : 'line';
       refused.push({ layer: 'path', record: i + 1, reason });
@@ -539,8 +568,7 @@ export function buildSt37Wells(
   const stringsByUwi = new Map<string, Strung[]>();
   for (const [i, f] of layers.strings.entries()) {
     const p = f.properties ?? {};
-    const label = text(p.Prod_String_UWI, 30);
-    const uwi = label && ST37_UWI.test(label) ? label : null;
+    const uwi = st37Uwi(p.Prod_String_UWI);
     if (!uwi) {
       refused.push({ layer: 'string', record: i + 1, reason: 'uwi' });
       continue;
@@ -568,19 +596,18 @@ export function buildSt37Wells(
   const seen = new Set<string>();
   for (const [i, f] of layers.bottom.entries()) {
     const p = f.properties ?? {};
-    const uwi = text(p.Well_UWI, 30);
+    const uwi = st37Uwi(p.Well_UWI);
     const licence = licenceOf(p.Well_Licence_Number);
     const bottom = point(p.BH_Longitude, p.BH_Latitude) ?? pointOf(f);
-    const reason: St37Refusal | null =
-      !uwi || !ST37_UWI.test(uwi)
-        ? 'uwi'
-        : seen.has(uwi)
-          ? 'repeated'
-          : !licence
-            ? 'licence'
-            : !bottom
-              ? 'point'
-              : null;
+    const reason: St37Refusal | null = !uwi
+      ? 'uwi'
+      : seen.has(uwi)
+        ? 'repeated'
+        : !licence
+          ? 'licence'
+          : !bottom
+            ? 'point'
+            : null;
     if (uwi) seen.add(uwi);
     if (reason !== null || !uwi || !licence || !bottom) {
       refused.push({ layer: 'bottom', record: i + 1, reason: reason ?? 'uwi' });
