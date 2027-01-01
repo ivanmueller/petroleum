@@ -277,8 +277,6 @@ export function zoneWellsBox(
     ...{ well, rate: rates[i] ?? '– not known' },
     zone: zoneOfWell(well, present),
   }));
-  /** With no pool given, a well's zone is the play it was loaded for. */
-  const noPool = new Set(state.answer.wells.filter((w) => w.poolName === null).map((w) => w.uwi));
   const unsettled = placed.filter((p) => p.zone === null).length;
   const list = placed.flatMap(({ well, rate, zone }) => {
     const name = zone === null ? undefined : inside.get(zone);
@@ -288,7 +286,7 @@ export function zoneWellsBox(
           [
             well.uwi,
             well.company ?? '– not given',
-            noPool.has(well.uwi) ? `${name}, by its play` : name,
+            name,
             well.type === null ? '– not given' : TYPE_NAMES[well.type],
             rate,
             `${well.km.toFixed(1)} km`,
@@ -319,7 +317,7 @@ export function zoneWellsBox(
       ? null
       : 'There may be more: not every well nearby is loaded with a zone we can settle',
     of: String(list.length),
-    about: `Producing in the regulator’s list, whatever month it last made something. ${AWAY} Its zone is our reading of the pool it is listed in or, where none is given, the play it was loaded for. Production is read for the closest ${String(WELLS_ASKED)} wells.`,
+    about: `Producing in the regulator’s list, whatever month it last made something. ${AWAY} Its zone is our reading of the pool it is listed in. Production is read for the closest ${String(WELLS_ASKED)} wells.`,
     head: [
       ...[words('Well'), words('Company'), words('Zone'), words('Makes')],
       ...[number('Latest rate'), number('Away')],

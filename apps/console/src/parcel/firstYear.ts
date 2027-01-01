@@ -2,7 +2,7 @@
 // the parcel's value starts from. Only wells in a zone offered, and only years with every month known:
 // a month not known leaves the year out, never counted as zero.
 
-import { BBL_PER_M3, zoneOfPool, RIGHTS_SCALE } from '@grain/domain';
+import { BBL_PER_M3, RIGHTS_SCALE, zoneOfWellPool } from '@grain/domain';
 
 import type { SaleParcel } from '../api/landSales';
 import { median } from '../home/nearby';
@@ -95,7 +95,7 @@ export function firstYearOf(parcel: SaleParcel, state: WellsState): FirstYear | 
   if (!offered) return null;
   const { production } = state;
   const read = state.wells.slice(0, WELLS_ASKED).flatMap((well) => {
-    const zone = well.zone === null ? null : zoneOfPool(well.zone, RIGHTS_SCALE);
+    const zone = zoneOfWellPool(well, RIGHTS_SCALE);
     const answer = production.get(well.uwi);
     if (zone === null || !answer || !offered.has(zone)) return [];
     // The companies' costs are of Duvernay wells: where it is offered, so are the wells counted.

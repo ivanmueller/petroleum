@@ -7,7 +7,7 @@ import {
   FORMATION_PLAY_ZONES,
   formationZone,
   readRights,
-  zoneOfPool,
+  zoneOfWellPool,
   type RightsReach,
 } from '@grain/domain';
 
@@ -233,8 +233,8 @@ export interface Rights {
 }
 
 /** The zone a well produces from, of those under the parcel; null when it is not settled. */
-export const zoneOfWell = ({ zone }: NearWell, present: ReadonlySet<number>) =>
-  zone === null ? null : zoneOfPool(zone, present);
+export const zoneOfWell = (well: NearWell, present: ReadonlySet<number>) =>
+  zoneOfWellPool(well, present);
 
 export function rightsOver(
   parcel: SaleParcel,

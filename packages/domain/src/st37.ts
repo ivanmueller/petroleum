@@ -610,6 +610,8 @@ export function buildSt37Wells(
         statusClass = c;
       }
     }
+    // Strings in different pools: its production is counted by well, so none of them is its pool.
+    const onePool = new Set((stringsByUwi.get(uwi) ?? []).map((s) => s.pool)).size <= 1;
 
     wells.push({
       uwi,
@@ -621,7 +623,7 @@ export function buildSt37Wells(
       statusFluid: chosen?.fluid ?? null,
       statusMode: chosen?.mode ?? null,
       statusType: chosen?.type ?? null,
-      poolCode: chosen?.pool ?? null,
+      poolCode: onePool ? (chosen?.pool ?? null) : null,
       fieldCode: chosen?.field ?? null,
       spudDate,
       finalDrillDate,

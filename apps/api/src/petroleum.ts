@@ -43,10 +43,14 @@ import type { LandSaleFilter } from './land-sales-db';
 import { PLAY_OUTLINES } from './play-outlines';
 import {
   parseFormation,
+  parsePlay,
   parseUwi,
+  parseUwis,
+  playMonthsAnswer,
   PRODUCTION_SCHEMA_VERSION,
   productionAnswer,
   productionNotReadAnswer,
+  wellsProductionAnswer,
 } from './production';
 import {
   parseSt37Box,
@@ -1382,6 +1386,28 @@ export function petroleumRoutes(
     return production(c, async (petroleum, ctx) => {
       const { load, months, notRead } = await petroleum.wellProduction(ctx, asked.uwi);
       return productionAnswer(load, months, notRead);
+    });
+  });
+
+  // Many wells' production in one answer, for the wells around a parcel (F-558-8).
+  routes.get('/production/wells', (c) => {
+    c.header('Cache-Control', 'no-store');
+    const asked = parseUwis(new URL(c.req.url).search, c.req.queries('uwi'));
+    if (typeof asked === 'string') return apiError(c, 400, 'VALIDATION_FAILED', asked);
+    return production(c, async (petroleum, ctx) =>
+      wellsProductionAnswer(await petroleum.wellsProduction(ctx, asked.uwis)),
+    );
+  });
+
+  // A play's middle well by month on production (F-558-8); no well is named in it.
+  routes.get('/production/by-month', (c) => {
+    c.header('Cache-Control', 'no-store');
+    const asked = parsePlay(c.req.query('formation'));
+    if (typeof asked === 'string') return apiError(c, 400, 'VALIDATION_FAILED', asked);
+    return production(c, async (petroleum, ctx) => {
+      const found = await petroleum.playMonths(ctx, asked.play);
+      if (found === 'too-many') throw new Error('More well-months than PLAY_MONTHS_MAX.');
+      return playMonthsAnswer(asked.play, found);
     });
   });
 

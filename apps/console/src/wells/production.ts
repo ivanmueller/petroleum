@@ -3,6 +3,8 @@
 // answers the well's panel reads until its switch to the route (F-456-8), and how the panel
 // classes each month of its window. Nothing here is kept or sent anywhere.
 
+import { monthPlus } from '@grain/domain';
+
 import { MADE_UP_OIL_MONTH, MADE_UP_WELLS } from './madeUp';
 
 export interface ProductionMonth {
@@ -42,13 +44,7 @@ export interface ProductionSource {
   wellProduction(uwi: string, signal: AbortSignal): Promise<ProductionAnswer>;
 }
 
-/** `YYYY-MM` plus `n` months (n may be negative). */
-export function addMonths(month: string, n: number): string {
-  const m = /^(\d{4})-(\d{2})$/.exec(month);
-  if (!m) return month;
-  const index = Number(m[1]) * 12 + Number(m[2]) - 1 + n;
-  return `${String(Math.floor(index / 12))}-${String((index % 12) + 1).padStart(2, '0')}`;
-}
+export { monthPlus as addMonths };
 
 /** How the panel holds each month of its window (the contract's rules). */
 export type MonthKind =
@@ -86,7 +82,7 @@ export function oilWindow(answer: ProductionAnswer): WindowMonth[] {
   const preliminary = new Set(answer.preliminary ?? []);
   const out: WindowMonth[] = [];
   for (let i = WINDOW - 1; i >= 0; i -= 1) {
-    const month = addMonths(end, -i);
+    const month = monthPlus(end, -i);
     const row = rows.get(month);
     let value: MonthKind;
     if (unread.has(month)) value = { kind: 'not-read' };
@@ -159,8 +155,8 @@ export const SHOWCASE = { notRead: 1, notReported: 2, oilUnknown: 3 } as const;
 function generate(): Map<string, ProductionAnswer> {
   const next = seeded(4568);
   const last = MADE_UP_OIL_MONTH.month;
-  const first = addMonths(last, -(WINDOW - 1));
-  const preliminary = [addMonths(last, -1), last];
+  const first = monthPlus(last, -(WINDOW - 1));
+  const preliminary = [monthPlus(last, -1), last];
   const out = new Map<string, ProductionAnswer>();
   let producing = 0;
   for (const w of MADE_UP_WELLS) {
@@ -171,7 +167,7 @@ function generate(): Map<string, ProductionAnswer> {
     const months: ProductionMonth[] = [];
     const notRead: string[] = [];
     for (let i = 0; i < WINDOW; i += 1) {
-      const month = addMonths(first, i);
+      const month = monthPlus(first, i);
       if (!isProducing) {
         // Every well not producing reports 0, as the table writes its month (F-456-8-D1-01).
         months.push({ month, oil: 0, gas: 0, water: 0, condensate: 0, hours: 0 });

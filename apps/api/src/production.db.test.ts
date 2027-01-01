@@ -1,3 +1,4 @@
+import { ST37_FORMATIONS } from '@grain/domain';
 import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 
@@ -37,7 +38,8 @@ const [ONE, TWO, THREE, FOUR, FIVE, SIX] = [
   `${TAG}/07-01-126-01W6/0`,
 ];
 const UWIS = [ONE, TWO, THREE, FOUR, FIVE, SIX];
-const PLAY = 'example_play';
+// Its own name: the ST37 test counts the wells of `example_play` at the same time.
+const PLAY = 'example_play_production';
 const SOURCE = 'https://www.petrinex.gov.ab.ca/publicdata/API/Files/AB/Vol/';
 
 describe('monthly production as petro_api', () => {
@@ -301,6 +303,152 @@ describe('monthly production as petro_api', () => {
       ]);
     } finally {
       await admin`delete from petro.st37_wells where uwi in ${admin([C, D])}`;
+      await admin.end();
+      await db.close();
+    }
+  });
+
+  // F-558-8: many wells in one answer, each the same as its own; and a play by month on production.
+  it('gives each well of a list its own answer, in the order asked', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const [A, B, NONE] = ['21', '22', '23'].map((n) => `${TAG}/${n}-01-126-01W6/0`) as [
+      string,
+      string,
+      string,
+    ];
+    try {
+      // B was first looked for by the second load; A's February could not be read by it, and B's
+      // March left the file.
+      const load = async (first: string, last: string) => {
+        const [row] = await admin<{ id: string }[]>`
+          insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
+          values (${SOURCE}, 'example_play_list', ${first}, ${last}, 2, 2, 2) returning id`;
+        return row?.id ?? null;
+      };
+      const one = await load('1993-01-01', '1993-03-01');
+      const two = await load('1993-02-01', '1993-04-01');
+      await admin`insert into petro.production_load_wells (load_id, uwi)
+        values (${one}, ${A}), (${two}, ${A}), (${two}, ${B})`;
+      await admin`
+        insert into petro.well_production (uwi, month, oil_m3, hours, load_id, state)
+        values (${A}, '1993-01-01', 10.5, 700, ${one}, 'read'),
+               (${A}, '1993-02-01', 11, 700, ${one}, 'read'),
+               (${A}, '1993-02-01', null, null, ${two}, 'not_read'),
+               (${A}, '1993-04-01', 13, null, ${two}, 'read'),
+               (${B}, '1993-03-01', 21, 700, ${one}, 'read'),
+               (${B}, '1993-03-01', null, null, ${two}, 'left_file'),
+               (${B}, '1993-04-01', 22, 700, ${two}, 'read')`;
+      const asked = [B, NONE, A];
+      const { revision, wells } = await db.wellsProduction(member(), asked);
+      expect(wells.map((w) => w.uwi)).toEqual(asked);
+      expect(revision).toBe(two);
+      for (const { uwi, ...rest } of wells)
+        expect(rest).toEqual(await db.wellProduction(member(), uwi));
+      expect(wells[0]?.load).toMatchObject({ firstMonth: '1993-02', lastMonth: '1993-04' });
+      expect(wells[0]?.months.map((m) => m.month)).toEqual(['1993-04']);
+      expect(wells[1]).toMatchObject({ months: [], load: { firstMonth: null } });
+      expect(wells[2]?.months.map((m) => m.month)).toEqual(['1993-01', '1993-04']);
+      expect(wells[2]?.notRead).toEqual(['1993-02']);
+
+      // Without a member no row is read.
+      const nobody = { ...member(), role: 'stranger' };
+      const refused = await db.wellsProduction(nobody, asked);
+      expect(refused.wells.flatMap((w) => [...w.months, ...w.notRead])).toEqual([]);
+    } finally {
+      await admin.end();
+      await db.close();
+    }
+  });
+
+  it('works out a play’s middle well by month on production, and counts every well left out', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const play = ST37_FORMATIONS.duvernay;
+    if (!play) throw new Error('no such play');
+    const uwi = (n: number) => `${TAG}/${String(n)}-02-126-01W6/0`;
+    const FIELD = 990_558;
+    const all = Array.from({ length: 12 }, (_, i) => uwi(31 + i));
+    try {
+      await admin`delete from petro.st37_wells where uwi in ${admin(all)}`;
+      // The wells loaded already, if any, stay as they are: the test reads what it adds.
+      const before = await db.playMonths(member(), play);
+      if (before === 'too-many') throw new Error('too many');
+      expect(before.oil.wells).toBe(0);
+      await admin`insert into petro.fields (field_code, name) values (${FIELD}, 'EXAMPLE 558')
+        on conflict do nothing`;
+      await admin`insert into petro.pools (field_code, pool_code, name)
+        values (${FIELD}, 558001, 'DUVERNAY EXAMPLE'), (${FIELD}, 999660, 'COMMINGLED POOL 001')
+        on conflict do nothing`;
+      const well = (
+        n: number,
+        extra: { spud?: string | null; pool?: number; fluid?: string; type?: string; cls?: string },
+      ) => admin`
+        insert into petro.st37_wells (uwi, licence_number, status_class, status_fluid, status_type,
+          formation, field_code, pool_code, spud_date,
+          surface_longitude, surface_latitude, bottom_longitude, bottom_latitude)
+        values (${uwi(n)}, ${`0999${String(n)}`}, ${extra.cls ?? 'producing'},
+          ${extra.fluid ?? 'Crude oil'}, ${extra.type ?? null}, 'duvernay', ${FIELD},
+          ${extra.pool ?? 728001}, ${extra.spud === undefined ? '1994-01-15' : extra.spud},
+          -119.9, 59.95, -119.91, 59.95)`;
+      await well(31, {});
+      await well(32, {});
+      // By its pool's name, its code outside the play's own.
+      await well(33, { pool: 558001 });
+      // Left out, and counted: spudded before any month loaded, on no day given, one month not read
+      // before its start, no production, and a gas well.
+      await well(34, { spud: '1950-01-01' });
+      await well(35, { spud: null });
+      await well(36, {});
+      await well(37, {});
+      await well(38, { spud: '1950-01-01', fluid: 'Gas' });
+      // Not the play's producing wells: a commingled pool, a service well, one shut in.
+      await well(39, { pool: 999660 });
+      await well(40, { type: 'Injection' });
+      await well(41, { cls: 'suspended' });
+      const [load] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
+        values (${SOURCE}, 'duvernay', '1994-01-01', '1994-05-01', 5, 11, 11) returning id`;
+      const id = load?.id ?? null;
+      await admin`insert into petro.production_load_wells (load_id, uwi)
+        select ${id}, u from unnest(string_to_array(${all.join(',')}, ',')) as u`;
+      const made = (n: number, month: string, volume: number | null, state = 'read') => admin`
+        insert into petro.well_production (uwi, month, oil_m3, load_id, state)
+        values (${uwi(n)}, ${month}, ${volume}, ${id}, ${state})`;
+      // March has 31 days, April 30, May 31: 10, 20 and 30 a day, then 8, 16 and 24, then two wells.
+      await made(31, '1994-03-01', 310);
+      await made(31, '1994-04-01', 240);
+      await made(31, '1994-05-01', 31);
+      await made(32, '1994-03-01', 620);
+      await made(32, '1994-04-01', 480);
+      await made(32, '1994-05-01', 31);
+      // Starts a month later than the others: its first month is its own.
+      await made(33, '1994-04-01', 900);
+      await made(33, '1994-05-01', 744);
+      await made(34, '1994-03-01', 99_999);
+      await made(36, '1994-02-01', null, 'not_read');
+      await made(36, '1994-03-01', 99_999);
+      await made(40, '1994-03-01', 99_999);
+
+      const found = await db.playMonths(member(), play);
+      if (found === 'too-many') throw new Error('too many');
+      expect(found.load?.revision).toBe(id);
+      expect(found.oil).toEqual({
+        wells: 3,
+        left: before.oil.left + 4,
+        months: [
+          { wells: 3, middle: 20 },
+          { wells: 3, middle: 16 },
+        ],
+      });
+      expect(found.gas).toEqual({ wells: 0, left: before.gas.left + 1, months: [] });
+
+      // Without a member no well is counted.
+      const nobody = await db.playMonths({ ...member(), role: 'stranger' }, play);
+      expect(nobody).toMatchObject({ oil: { wells: 0, left: 0 }, gas: { wells: 0, left: 0 } });
+    } finally {
+      await admin`delete from petro.st37_wells where uwi in ${admin(all)}`;
+      await admin`delete from petro.fields where field_code = ${FIELD}`;
       await admin.end();
       await db.close();
     }
