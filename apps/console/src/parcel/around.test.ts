@@ -5,10 +5,8 @@ import { madeUpMonths, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel, madeUpPast } from '../test/landSales';
 import {
   boxAround,
-  figuresOf,
   latestRate,
   linesOf,
-  middleOfLines,
   scaleOf,
   shortUwi,
   soldNear,
@@ -104,8 +102,6 @@ describe('rates (F-550)', () => {
 });
 
 describe('the wells by month on production (F-550)', () => {
-  const line = (uwi: string, rates: (number | null)[]) => ({ uwi, rates });
-
   it('sets each well’s first month at one, leaves a gap where a month is missing', () => {
     const answer = madeUpMonths('2026-05', [0, 300, null, 310, 310]);
     answer.months.splice(4, 1);
@@ -118,12 +114,6 @@ describe('the wells by month on production (F-550)', () => {
     expect(linesOf([{ ...one, spudDate: '2010-01-01' }], production, 'oil')).toEqual([]);
     expect(linesOf([one], production, 'gas')).toEqual([]);
   });
-
-  it('the middle goes on only while three wells are known', () => {
-    const three = [line('a', [10, 9, 8]), line('b', [30, 20]), line('c', [20, 40, null, 5])];
-    expect(middleOfLines(three)).toEqual([20, 20]);
-    expect(middleOfLines(three.slice(0, 2))).toEqual([]);
-  });
 });
 
 it('the parcels sold nearby, the newest first; never itself, nor one not sold', () => {
@@ -135,21 +125,7 @@ it('the parcels sold nearby, the newest first; never itself, nor one not sold', 
   expect(soldNear(first, past).map(({ sold }) => sold.contractNo)).toEqual(['Y0102']);
 });
 
-describe('what the production chart says first', () => {
-  it('leads with the highest month, not the first, then the twelfth and the last', () => {
-    const middle = [68, 106, 92, 83, 80, 74, 69, 64, 60, 57, 55, 51, 50];
-    expect(figuresOf(middle)).toEqual([
-      { name: 'Peak, month 2', month: 2, rate: 106 },
-      { name: 'Month 12', month: 12, rate: 51 },
-      { name: 'Month 13', month: 13, rate: 50 },
-    ]);
-    expect(figuresOf([20, 18])).toEqual([
-      { name: 'Peak, month 1', month: 1, rate: 20 },
-      { name: 'Month 2', month: 2, rate: 18 },
-    ]);
-    expect(figuresOf([])).toEqual([]);
-  });
-
+describe('the production chart', () => {
   it('ends its scale at the first line over the highest well', () => {
     expect(scaleOf(145)).toEqual({ step: 50, steps: 3, top: 150 });
     expect(scaleOf(200)).toEqual({ step: 50, steps: 4, top: 200 });

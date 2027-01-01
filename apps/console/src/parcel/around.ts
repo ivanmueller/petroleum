@@ -5,7 +5,6 @@
 import {
   dayRates,
   isProducer,
-  middleByMonth,
   MIDDLE_OF,
   playOfPool,
   ratesByMonth,
@@ -138,29 +137,6 @@ export function linesOf(
     const rates = ratesByMonth(well.spudDate, answer, product);
     return rates ? [{ uwi: well.uwi, rates }] : [];
   });
-}
-
-/** The middle rate in each month on production, for as long as MIDDLE_OF wells are known in it. */
-export const middleOfLines = (lines: readonly Line[]): number[] =>
-  middleByMonth(lines.map(({ rates }) => rates)).map(({ middle }) => middle);
-
-/**
- * What is read first of the middle rate: its highest month (a first month is often only part of one),
- * the twelfth, and the last that enough wells are known in.
- */
-export function figuresOf(
-  middle: readonly number[],
-): { name: string; month: number; rate: number }[] {
-  const peak = middle.indexOf(Math.max(...middle)) + 1;
-  return [...new Set([peak, 12, middle.length])]
-    .sort((a, b) => a - b)
-    .flatMap((n) => {
-      const rate = middle[n - 1];
-      const month = `month ${String(n)}`;
-      return rate === undefined
-        ? []
-        : [{ name: n === peak ? `Peak, ${month}` : month.replace('m', 'M'), month: n, rate }];
-    });
 }
 
 /** The first round line at or over the highest rate, in a step that makes four lines of it at most. */

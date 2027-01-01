@@ -3,7 +3,8 @@
 //
 // The key over a parcel's map (F-554; the board "Map for each tab"): after Felt's legend, a white card
 // at the map's top left that says what is drawn, each row a colour, a name and how many, as Novi's
-// table of operators. It folds. Rights and geology has its own under the map (UnderMap.tsx).
+// table of operators. It folds. Rights and geology (UnderMap.tsx)
+// and Wells (WellsPage.tsx) have their own under the map.
 
 import { GROUND_KM } from '@grain/domain';
 import { useState, type ReactNode } from 'react';
@@ -19,7 +20,6 @@ import type { WellsState } from './useAround';
 import type { TabView } from './useTabView';
 
 const TITLES = {
-  wells: 'Wells nearby',
   land: 'Who holds the land',
   access: 'Getting there',
 } as const;
@@ -37,13 +37,16 @@ export function KeyRow({
   count,
 }: {
   colour?: string;
-  mark?: string;
+  /** Null for a row that is no mark on the map. */
+  mark?: string | null;
   name: string;
-  count?: number;
+  count?: number | string;
 }) {
   return (
     <li>
-      <i className={mark} style={colour === undefined ? undefined : { background: colour }} />
+      {mark !== null && (
+        <i className={mark} style={colour === undefined ? undefined : { background: colour }} />
+      )}
       <span title={name}>{name}</span>
       {count !== undefined && <b>{count.toLocaleString('en-CA')}</b>}
     </li>
@@ -90,26 +93,6 @@ const datesOf = (wells: WellsState) =>
         .map((d) => (d === null ? 'undated' : fullDay(d)))
         .join(' and ')
     : '';
-
-function WellsKey({ wells, onRetry }: { wells: WellsState; onRetry: () => void }) {
-  if (wells.phase !== 'ready') return <Waiting phase={wells.phase} onRetry={onRetry} />;
-  const count = (type: string | null) => wells.wells.filter((w) => w.type === type).length;
-  return (
-    <>
-      <ul>
-        <KeyRow colour={AROUND_COLOURS.oil} name="Oil well" count={count('oil')} />
-        <KeyRow colour={AROUND_COLOURS.gas} name="Gas well" count={count('gas')} />
-        {count(null) > 0 && (
-          <KeyRow colour={AROUND_COLOURS.other} name="Other well" count={count(null)} />
-        )}
-      </ul>
-      <p className="map-key-note">
-        Producing, within 10 km. The dot is the wellhead, the line is where it runs. As of{' '}
-        {datesOf(wells)}
-      </p>
-    </>
-  );
-}
 
 /** The picture's day over the parcel, or the closer picture, which the map gives without its date. */
 function PictureSwitch({ tab, seen }: { tab: TabView; seen: { to: string } }) {
@@ -273,9 +256,8 @@ export function MapKey({
   onRetry: () => void;
 }) {
   const { picture } = tab;
-  if (picture === null || picture === 'zone' || picture === 'rock') return null;
+  if (picture !== 'land' && picture !== 'access') return null;
   const inside: Record<typeof picture, () => ReactNode> = {
-    wells: () => <WellsKey wells={wells} onRetry={onRetry} />,
     land: () => <LandKey tab={tab} whole={whole} />,
     access: () => <AccessKey tab={tab} wells={wells} onRetry={onRetry} />,
   };

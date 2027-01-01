@@ -243,7 +243,7 @@ const ratesOf = ({ wells, production }: ReadyWells) =>
   });
 
 /** Its short name where it stands beside a count: the Survey's zone is the Viking with the Bow Island. */
-const shortName = (r: ZoneRow) => (r.zone === VIKING ? 'Viking' : commonName(r));
+export const shortName = (r: ZoneRow) => (r.zone === VIKING ? 'Viking' : commonName(r));
 const VIKING = 39;
 /** "Duvernay 25, Viking 13": the most first; the rest are only counted. */
 export function byZone(rows: readonly ZoneRow[]): string {
