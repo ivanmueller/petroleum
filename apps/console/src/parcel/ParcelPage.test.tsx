@@ -154,43 +154,6 @@ describe('a parcel’s own page (F-550)', () => {
     });
   });
 
-  it('draws the wells by month on production, reads a month, and says which are not drawn', async () => {
-    const user = await open('5');
-    await toTab(user, 'Wells');
-    // Its frame stands there empty until the production is read.
-    await screen.findByRole('slider');
-    const chart = box('Production decline');
-    expect(chart.getByText('Peak, month 1').parentElement).toHaveTextContent('20.0 m³/d');
-    expect(chart.getByText('the middle of 3 oil wells within 10 km')).toBeVisible();
-    expect(chart.getByText(/^1 more well is not drawn/)).toBeVisible();
-    // The middle line ends in its last figure, over how many wells each month is read from.
-    expect(document.querySelector('.parcel-chart-tag')).toHaveTextContent(/^\d+\.\d$/);
-    expect(document.querySelector('.parcel-chart')).toHaveClass('parcel-series-oil');
-    expect(chart.getByText('Wells counted in the month, 3 at most')).toBeVisible();
-    // What a well here makes stands before the wells it is read from.
-    expect(
-      screen
-        .getByRole('region', { name: 'Production decline' })
-        .compareDocumentPosition(screen.getByRole('region', { name: 'Wells nearby' })),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    const months = chart.getByRole('slider');
-    act(() => {
-      months.focus();
-    });
-    expect(months).toHaveAttribute('aria-valuetext', 'Month 1, Middle 20.0 m³/d, Wells 3');
-    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
-    expect(chart.getByText('Middle: – under 3 wells this old')).toBeVisible();
-    // A well picked in the table is read too.
-    await user.click(box('Wells nearby').getByRole('button', { name: '03-00-000-00W0' }));
-    act(() => {
-      months.focus();
-    });
-    expect(chart.getByText('03-00-000-00W0: 30.0 m³/d')).toBeVisible();
-    await user.click(chart.getByRole('button', { name: 'Gas' }));
-    expect(chart.getByText(/^One well to draw/)).toBeVisible();
-    expect(screen.queryByText(/^Middle of/)).toBeNull();
-  });
-
   it('no producing well loaded is never said to be none there, and no chart is drawn', async () => {
     await open(
       '5',
@@ -201,23 +164,6 @@ describe('a parcel’s own page (F-550)', () => {
       await box('Wells nearby').findByText('No producing well is loaded within 10 km.'),
     ).toBeVisible();
     expect(screen.queryByRole('slider')).toBeNull();
-  });
-
-  it('names the unit of its scale when too few wells are drawn for a middle', async () => {
-    const full = answeringAround();
-    await open(
-      '5',
-      {
-        ...full,
-        production: (uwi, signal) =>
-          uwi.startsWith('00/03') ? Promise.resolve(null) : full.production(uwi, signal),
-      },
-      'Wells',
-    );
-    await screen.findByRole('slider');
-    const chart = box('Production decline');
-    expect(chart.queryByText(/^Peak/)).toBeNull();
-    expect(chart.getByText(/^2 wells to draw/)).toHaveTextContent('Rates are in m³/d.');
   });
 
   it('says which production did not load, and Try again asks for it again', async () => {
@@ -260,7 +206,6 @@ describe('a parcel’s own page (F-550)', () => {
     });
     await user.click(box('Wells nearby').getByRole('button', { name: 'View all' }));
     expect(rows('Wells nearby')).toHaveLength(24);
-    expect(await screen.findByRole('slider')).toBeVisible();
   });
 
   it('shows no months of two loads side by side', async () => {
@@ -680,7 +625,7 @@ describe('a parcel’s own page (F-550)', () => {
         (d) => d.textContent,
       );
     expect(named()).toEqual(['Type', 'Size', 'Region']);
-    await toTab(user, 'Wells');
+    await toTab(user, 'Land');
     expect(named()).toEqual(expect.arrayContaining(['Sale', 'Land', 'Rights', 'Source']));
     expect(document.querySelector('.parcel-facts')).toBeNull();
   });
@@ -1270,7 +1215,7 @@ describe('a parcel’s own page (F-550)', () => {
       })),
     );
     const activity = madeUpActivity({ licences: [...licences, ...more] });
-    const user = await open('5', undefined, 'Wells', activity);
+    const user = await open('5', undefined, 'Land', activity);
     await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(box('Details').queryByText('Region')).toBeNull();
     // No tab of their own (the owner, 2026-12-30).
@@ -1596,7 +1541,7 @@ describe('the Overview’s pop-ups and boxes (F-558-3)', () => {
 describe('the map of each part (F-554)', () => {
   const key = () => box('Map key');
 
-  it('has its key under it on Overview, and over it on the others (F-558)', async () => {
+  it('has its key under it on Overview and Wells, and over it on the others (F-558)', async () => {
     const landMap = vi.fn<AskAround['landMap']>((...of) => answeringAround().landMap(...of));
     const pipes = vi.fn<AskAround['pipes']>((...of) => answeringAround().pipes(...of));
     const user = await open('5', answeringAround({ landMap, pipes }));
@@ -1616,8 +1561,12 @@ describe('the map of each part (F-554)', () => {
     );
 
     await toTab(user, 'Wells');
-    expect((await key().findByText('Oil well')).closest('li')).toHaveTextContent('Oil well4');
-    expect(key().getByText(/^Producing, within 10 km/)).toHaveTextContent('Nov 4, 2026');
+    // The notice's words are not placed: no zone is compared, and every well is grey.
+    expect(
+      (await key().findByText('Well whose zone is not settled')).closest('li'),
+    ).toHaveTextContent(/settled5$/);
+    expect(key().getByRole('heading')).toHaveTextContent('Producing wells within 10 km');
+    expect(document.querySelector('.map-key')).toBeNull();
 
     await toTab(user, 'Access');
     expect(key().getByText(/not a right to use it/)).toBeVisible();
@@ -1754,5 +1703,240 @@ describe('the map of each part (F-554)', () => {
     await waitFor(() => {
       expect(landMap).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+describe('a parcel’s Wells page (F-558-9)', () => {
+  const OFFERED = 'BELOW THE TOP OF THE CARDIUM FM; TO BASEMENT';
+  const near = { surface: madeUpWell(0).surface };
+  const GAS = { fluid: 'Shale gas only' };
+  const pool = (zone: string) => ({
+    ...near,
+    ...(zone === 'DUVERNAY' ? { poolCode: 728000, poolName: null } : { poolName: `${zone} A` }),
+  });
+  const wellsOf = (...of: [zone: string, n: number, extra?: object][]) =>
+    of.flatMap(([zone, n, extra], z) =>
+      Array.from({ length: n }, (_, i) => madeUpWell(z * 20 + i + 1, { ...pool(zone), ...extra })),
+    );
+  const DAYS = (month: number) => new Date(Date.UTC(2024, month + 2, 0)).getUTCDate();
+  /** Each well from Feb 2024: 50 in its first month, 100 in its second, then five less each month. */
+  const months = (gas: boolean) =>
+    madeUpMonths(
+      '2024-02',
+      Array.from({ length: 20 }, (_, i) => (i === 0 ? 50 : 105 - 5 * i) * DAYS(i)),
+      gas ? 'gas' : 'oil',
+    );
+  const line = (middle: number) => ({
+    ...{ wells: 900, left: 1200 },
+    months: Array.from({ length: 30 }, () => ({ wells: 900, middle })),
+  });
+  const asking = (wells: ReturnType<typeof madeUpWell>[], extra: Partial<AskAround> = {}) => {
+    const gas = new Set(wells.filter((w) => w.fluid === GAS.fluid).map((w) => w.uwi));
+    return answeringAround({
+      wells: () =>
+        Promise.resolve(
+          madeUpWells({
+            wells,
+            plays: new Map([['duvernay', 'Duvernay']]),
+            dates: new Map([['duvernay', '2026-11-04']]),
+          }),
+        ),
+      productions: (uwis) =>
+        Promise.resolve(new Map(uwis.map((uwi) => [uwi, months(gas.has(uwi))]))),
+      playMonths: () => Promise.resolve({ revision: '5', oil: line(42), gas: line(43) }),
+      ...extra,
+    });
+  };
+  /** Opens the part for a parcel that offers some zones. */
+  const wellsTab = async (askAround: AskAround, rights = OFFERED) => {
+    window.location.hash = '#parcel/5';
+    const sales = madeUpLandSales();
+    const at = sales.parcels.findIndex((p) => p.id === '5');
+    const parcel = sales.parcels[at];
+    if (!parcel) throw new Error('no parcel');
+    sales.parcels[at] = {
+      ...parcel,
+      tractRights: [`PETROLEUM AND NATURAL GAS ${rights}`],
+    };
+    render(<ParcelHome sales={answering(sales)} askAround={askAround} />);
+    await screen.findByRole('article');
+    const user = userEvent.setup();
+    await toTab(user, 'Wells');
+    return user;
+  };
+  const key = () =>
+    box('Map key')
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+  const chart = () => box('How a well declines');
+
+  it('says what a middle well of the zone makes, and reads each month of the chart', async () => {
+    const user = await wellsTab(asking(wellsOf(['DUVERNAY', 3], ['DUVERNAY', 2, GAS])));
+    await screen.findByRole('slider');
+    await waitFor(() => {
+      expect(facts()).toEqual([
+        [
+          expect.stringMatching(/^What a middle Duvernay oil well makes at its peak/),
+          '100.0 m³/d',
+          'In its second month. Across all the Duvernay, 42.0',
+        ],
+        ['After a year', '50.0 m³/d', 'About half its peak'],
+        ['After 20 months', '10.0 m³/d', 'About an eighth of its peak'],
+      ]);
+    });
+    expect(key()).toEqual(['Oil well3', 'Gas well2', 'Wells in other zonesNot known']);
+    // Nothing of the frame's other parts stands beside them.
+    expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Zone to compare' })).toBeNull();
+    expect(chart().getByText('Middle of all Duvernay')).toBeVisible();
+
+    const slider = chart().getByRole('slider');
+    act(() => {
+      slider.focus();
+    });
+    expect(document.querySelector('.decline-box')).toBeNull();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      'Month 2, 3 wells: Best 100.0 m³/d, P50 100.0 m³/d, Weakest 100.0 m³/d, All Duvernay 42.0 m³/d. Too few wells for P10 and P90',
+    );
+    expect(document.querySelector('.decline-box')).toHaveTextContent('Month 2 3 wells');
+    await user.keyboard('{Escape}');
+    expect(document.querySelector('.decline-box')).toBeNull();
+
+    // Two gas wells: no middle, and the page says why.
+    await user.click(chart().getByRole('button', { name: 'Gas' }));
+    expect(facts()).toEqual([
+      [
+        expect.stringMatching(/^What a middle Duvernay gas well/),
+        'Not known',
+        'Fewer than 3 such wells are known from their start',
+      ],
+    ]);
+    act(() => {
+      chart().getByRole('slider').focus();
+    });
+    await user.keyboard('{ArrowRight}');
+    expect(chart().getByText('Too few wells for a middle')).toBeVisible();
+    expect(chart().getByText('Rates are in e³m³/d')).toBeVisible();
+  });
+
+  it('names the unit of its scale with one well drawn, and no play beside it', async () => {
+    await wellsTab(asking(wellsOf(['VIKING', 1])));
+    await screen.findByRole('slider');
+    expect(chart().getByText('Rates are in m³/d')).toBeVisible();
+    expect(chart().queryByText(/^Middle/)).toBeNull();
+  });
+
+  it('gives P10 and P90 from ten wells on', async () => {
+    const user = await wellsTab(asking(wellsOf(['DUVERNAY', 10])));
+    const slider = await screen.findByRole('slider');
+    act(() => {
+      slider.focus();
+    });
+    await user.keyboard('{ArrowRight}');
+    expect(slider.getAttribute('aria-valuetext')).toMatch(
+      /^Month 1, 10 wells: P10 50\.0 m³\/d, P50 50\.0 m³\/d, P90 50\.0 m³\/d/,
+    );
+    expect(chart().queryByRole('group', { name: 'Oil or gas' })).toBeNull();
+  });
+
+  it('switches between the zones, and has the ones past two in a menu', async () => {
+    const productions = vi.fn<AskAround['productions']>((uwis) =>
+      Promise.resolve(new Map(uwis.map((uwi) => [uwi, months(false)]))),
+    );
+    const playMonths = vi.fn<AskAround['playMonths']>(() => Promise.resolve(null));
+    const wells = wellsOf(['DUVERNAY', 6], ['VIKING', 5], ['CARDIUM', 4], ['LEDUC', 3]);
+    const user = await wellsTab(asking(wells, { productions, playMonths }));
+    const zones = within(await screen.findByRole('group', { name: 'Zone to compare' }));
+    expect(zones.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      ...['Duvernay', 'Viking', '2 more'],
+    ]);
+    expect(zones.getByRole('button', { name: 'Duvernay' })).toHaveAttribute('aria-pressed', 'true');
+    await screen.findByRole('slider');
+    expect(playMonths).toHaveBeenCalledOnce();
+
+    await user.click(zones.getByRole('button', { name: 'Viking' }));
+    await waitFor(() => {
+      expect(facts()[0]?.[0]).toMatch(/^What a middle Viking oil well/);
+    });
+    expect(key()[0]).toMatch(/^Oil well/);
+    expect(box('Map key').getByRole('heading')).toHaveTextContent(
+      'Producing Viking wells within 10 km',
+    );
+    // It is no play loaded whole: there is no line of it, and none is asked for.
+    await screen.findByRole('slider');
+    expect(chart().queryByText(/^Middle of all/)).toBeNull();
+    expect(playMonths).toHaveBeenCalledOnce();
+
+    await user.click(zones.getByRole('button', { name: '2 more' }));
+    await user.keyboard('{Escape}');
+    expect(zones.queryByText('Producing wells within 10 km')).toBeNull();
+    await user.click(zones.getByRole('button', { name: '2 more' }));
+    await user.click(zones.getByRole('button', { name: /^Leduc/ }));
+    const more = zones.getAllByRole('button')[2];
+    expect(more).toHaveTextContent('Leduc');
+    expect(more).toHaveAttribute('aria-pressed', 'true');
+    expect(more).toHaveFocus();
+    await screen.findByRole('slider');
+    // Kept: nothing is asked for again.
+    const asked = productions.mock.calls.length;
+    expect(asked).toBe(3);
+    await user.click(zones.getByRole('button', { name: 'Duvernay' }));
+    expect(screen.getByRole('slider')).toBeVisible();
+    expect(productions).toHaveBeenCalledTimes(asked);
+  });
+
+  it('with only another zone’s wells loaded, has no chart and says so', async () => {
+    await wellsTab(asking(wellsOf(['DUVERNAY', 4])), 'IN THE VIKING FM');
+    await waitFor(() => {
+      expect(facts()).toEqual([
+        [
+          expect.stringMatching(/^What a middle Viking well makes here/),
+          'Not known',
+          'No Viking wells are loaded yet',
+        ],
+        ['Producing within 10 km', 'At least 4', 'All in the Duvernay, which is not offered here'],
+      ]);
+    });
+    expect(key()).toEqual(['Duvernay well, not offered here4', 'Wells in other zonesNot known']);
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('a production that could not be loaded is said, and Try again asks for it', async () => {
+    let failing = true;
+    const wells = wellsOf(['DUVERNAY', 3]);
+    const full = asking(wells);
+    const user = await wellsTab({
+      ...full,
+      productions: (uwis, signal) =>
+        failing ? Promise.resolve(null) : full.productions(uwis, signal),
+    });
+    await screen.findByRole('region', { name: 'How a well declines' });
+    const alert = await chart().findByRole('alert');
+    expect(facts()[0]?.[1]).toBe('– could not be loaded');
+    failing = false;
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('slider')).toBeVisible();
+    expect(facts()[0]?.[1]).toBe('100.0 m³/d');
+  });
+
+  it('the middle of the play failing leaves the wells here, and says so', async () => {
+    await wellsTab(asking(wellsOf(['DUVERNAY', 3]), { playMonths: () => Promise.resolve(null) }));
+    await screen.findByRole('region', { name: 'How a well declines' });
+    expect(await chart().findByRole('alert')).toHaveTextContent(
+      'The middle of all Duvernay could not be loaded.',
+    );
+    expect(chart().getByRole('slider')).toBeVisible();
+    expect(facts()[0]?.[2]).toBe('In its second month');
+  });
+
+  it('dates the production by the wells compared, whatever the closest say', async () => {
+    const user = await wellsTab(
+      asking(wellsOf(['DUVERNAY', 3]), { production: () => Promise.resolve(null) }),
+    );
+    await screen.findByRole('slider');
+    await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
+    expect(document.querySelector('.home-dates')).toHaveTextContent('ProductionTo Oct 2026');
   });
 });

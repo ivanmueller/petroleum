@@ -236,6 +236,15 @@ export interface Rights {
 export const zoneOfWell = (well: NearWell, present: ReadonlySet<number>) =>
   zoneOfWellPool(well, present);
 
+/** The plays loaded whole that are a zone of their own: the zone, and the play's key. */
+export const playZones = (answer: AroundWells): ReadonlyMap<number, string> =>
+  new Map(
+    [...answer.plays.keys()].flatMap((key) => {
+      const zone = Object.hasOwn(FORMATION_PLAY_ZONES, key) ? FORMATION_PLAY_ZONES[key] : undefined;
+      return zone === undefined || !answer.dates.has(key) ? [] : [[zone, key] as const];
+    }),
+  );
+
 export function rightsOver(
   parcel: SaleParcel,
   column: Column,
@@ -248,11 +257,7 @@ export function rightsOver(
   const holdings = held && holdingsOf(parcel, held, present);
   const inZone = (around?.wells ?? []).map((w) => zoneOfWell(w, present));
   // Only a play loaded whole, or a whole rectangle, lets a zone without wells be said to have none.
-  const plays = [...(around?.answer.plays.keys() ?? [])]
-    .filter((key) => around?.answer.dates.has(key))
-    .map((key) =>
-      Object.hasOwn(FORMATION_PLAY_ZONES, key) ? FORMATION_PLAY_ZONES[key] : undefined,
-    );
+  const plays = around ? playZones(around.answer) : new Map<number, string>();
   // The rectangle loaded beside the plays says so only where it reaches all of the land looked at.
   const at = middleOf(parcel);
   const [near, area] = [at && boxAround(at), around?.answer.area ?? null];
@@ -272,7 +277,7 @@ export function rightsOver(
     holdings,
     rows: column.zones.map((here) => {
       const wells = inZone.filter((zone) => zone === here.zone).length;
-      const counted = whole && (covered || plays.includes(here.zone));
+      const counted = whole && (covered || plays.has(here.zone));
       const over = new Map<string, boolean>();
       let settled = holdings !== null;
       for (const { company, share, reach } of holdings ?? []) {

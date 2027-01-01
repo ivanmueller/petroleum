@@ -20,6 +20,8 @@ export const RAW = {
   grey200: '#E5E5E5',
   grey300: '#D2D2D2',
   grey400: '#A6A6A6',
+  /** The line at the month read on a chart (F-558-9; its board). */
+  grey450: '#8A8A8A',
   grey500: '#7A7A7A',
   grey600: '#5E5E5E',
   grey800: '#2A2A2A',
@@ -119,6 +121,8 @@ export const RAW = {
   pipeWater: '#1C7ED6',
   pipeOther: '#868E96',
   pipeNotStated: '#C4C9CF',
+  // A well left out of the comparison, on a parcel's map and in its key (F-558-9; its board).
+  wellLeft: '#C4C7C0',
   // The rock's depth or thickness, light to dark (F-558-7; the board
   // docs/design/console/parcel-frame-rights-1798699731-b763.dc.html).
   rock1: '#F4EEE4',
@@ -395,6 +399,9 @@ export const AROUND_COLOURS = {
   pipeline: RAW.grey500,
 } as const;
 
+/** A well of a zone not compared, on the map of Wells and in its key (F-558-9). */
+export const WELL_LEFT = RAW.wellLeft;
+
 /**
  * The map of each part of a parcel's page (F-554). The holders of land, the four with most of it near
  * the parcel in this order and grey for the others: the data colours but the second, which is the
@@ -645,8 +652,10 @@ export function cssProperties(): Record<string, string> {
     '--holder-stripes': `repeating-linear-gradient(135deg, ${HOLDER_COLOURS[2]} 0 3px, ${HOLDER_COLOURS[1]} 3px 6px)`,
     '--mark-quiet': RAW.grey400,
     '--bar': RAW.grey500,
+    '--now-line': RAW.grey450,
     '--control-shadow': `0 0 0 1px ${ROLES.line}, 0 1px 1.5px ${rgba(ROLES.shade, 0.16)}`,
     '--list-shadow': `0 0 0 1px ${ROLES.line}, 0 8px 24px ${rgba(ROLES.shade, 0.14)}`,
+    '--box-shadow': `0 8px 24px ${rgba(ROLES.shade, 0.12)}`,
     '--grid-edge': GRID_SWATCH_EDGE,
     '--land-sale-fill': rgba(LAND_SALE_COLOUR, LAND_SALE_FILL_OPACITY),
     '--map-land': BASE_MAP_LIGHT.land,

@@ -1692,22 +1692,6 @@
   width: 8px;
   height: 8px;
 }
-.parcel-key-middle {
-  background: var(--series);
-}
-.parcel-chart-key .parcel-key-count {
-  width: 4px;
-  height: 10px;
-  border-radius: 1px;
-  background: var(--series);
-  opacity: 0.4;
-}
-.parcel-key-each {
-  background: var(--mark-quiet);
-}
-.parcel-key-own {
-  background: var(--selected);
-}
 .parcel-key-oil {
   background: var(--around-oil);
 }
@@ -1942,23 +1926,11 @@
   stroke: var(--series);
   stroke-width: 2;
 }
-.parcel-chart .parcel-chart-own {
-  stroke: var(--selected);
-  stroke-width: 2;
-}
-.parcel-chart-count,
 .parcel-chart-dot,
 .parcel-chart-tag {
   position: absolute;
   background: var(--series);
   pointer-events: none;
-}
-.parcel-chart-count {
-  bottom: 0;
-  width: 4px;
-  border-radius: 1px 1px 0 0;
-  opacity: 0.28;
-  transform: translateX(-50%);
 }
 .parcel-chart-dot {
   width: 9px;
@@ -2000,33 +1972,6 @@
 }
 .parcel-chart-month-first {
   transform: none;
-}
-/* As high as the figures, the drawing and its key: nothing below moves when they come. */
-.parcel-chart-waiting {
-  height: 336px;
-  border: 0;
-  cursor: default;
-}
-.parcel-chart-line {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--bar);
-  pointer-events: none;
-}
-.parcel-chart-tip {
-  position: absolute;
-  top: 8px;
-  z-index: 3;
-  padding: 8px 12px;
-  border-radius: 4px;
-  background: var(--panel);
-  box-shadow: var(--list-shadow);
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-  pointer-events: none;
 }
 .parcel-table tbody tr,
 .parcel-goes {
@@ -2566,14 +2511,14 @@
 .parcel-facts > div > .fact-under + .fact-under {
   margin-top: 0;
 }
-.parcel :is(.parcel-facts, .over, .under-map) .home-info > button {
+.parcel :is(.parcel-facts, .over, .under-map, .decline) .home-info > button {
   margin: -2px 0 -2px 2px;
 }
 .parcel-facts .home-info {
   vertical-align: middle;
 }
 /* Beside its "i", as on the board. */
-.parcel :is(.parcel-facts, .over, .under-map) .home-info-text {
+.parcel :is(.parcel-facts, .over, .under-map, .decline) .home-info-text {
   top: 50%;
   bottom: auto;
   left: 100%;
@@ -2632,16 +2577,16 @@
 .under-map {
   padding-top: 4px;
 }
-.under-map .switcher {
+:is(.under-map, .decline-head) .switcher {
   gap: 0;
 }
-.under-map .switcher button {
+:is(.under-map, .decline-head) .switcher button {
   height: 28px;
 }
-.under-map .switcher button:hover {
+:is(.under-map, .decline-head) .switcher button:hover {
   color: var(--text-strong);
 }
-.under-map .switcher button[aria-pressed='true'] {
+:is(.under-map, .decline-head) .switcher button[aria-pressed='true'] {
   box-shadow: 0 0 0 1px var(--line-strong);
   color: var(--text-strong);
   font-weight: 500;
@@ -2660,6 +2605,9 @@
   color: var(--text-strong);
   font-size: 14px;
   line-height: 20px;
+}
+.parcel .under-map h2:first-child {
+  margin-top: 0;
 }
 .under-map .home-info {
   margin-left: 4px;
@@ -2724,6 +2672,252 @@
 .under-ends b {
   color: var(--text-strong);
   font-weight: 500;
+}
+/* How a well declines, and the switches beside and under it (F-558-9; the board parcel-frame-wells). */
+.parcel .fact-unit {
+  color: var(--text-quiet);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.parcel-facts > div:first-child .fact-unit {
+  font-size: 18px;
+}
+.decline {
+  padding-bottom: 28px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.decline-head {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+}
+.parcel .decline-head h2 {
+  color: var(--text-strong);
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  font-variation-settings: 'opsz' 24;
+}
+.decline-head .home-info {
+  margin-left: 4px;
+}
+.decline-head .switcher {
+  width: 112px;
+  box-sizing: border-box;
+  margin-left: auto;
+}
+.home .decline-key {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.decline-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.decline-key i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.decline-key .decline-key-middle {
+  background: var(--series);
+}
+.decline-key .decline-key-play {
+  width: 16px;
+  height: 0;
+  border-top: 1.5px dashed var(--text-quiet);
+  border-radius: 0;
+  background: none;
+}
+.decline-waiting {
+  height: 300px;
+}
+.decline .decline-chart {
+  height: 248px;
+  margin: 12px 44px 0 0;
+}
+.decline-chart > svg {
+  overflow: visible;
+}
+.decline-chart .parcel-chart-fade-top {
+  stop-opacity: 0.2;
+}
+.decline-chart .parcel-chart-each {
+  stroke: var(--line-strong);
+  opacity: 0.8;
+}
+.decline-chart .decline-play {
+  stroke: var(--text-quiet);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  stroke-linecap: butt;
+}
+.decline-chart > .parcel-chart-dot {
+  width: 10px;
+  height: 10px;
+}
+.decline-chart > .parcel-chart-tag {
+  margin-left: 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+.decline-chart > .parcel-chart-rate {
+  padding-left: 12px;
+}
+.decline-chart > .parcel-chart-month {
+  padding-top: 6px;
+}
+.decline-now,
+.decline-dot {
+  position: absolute;
+  pointer-events: none;
+}
+.decline-now {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--now-line);
+}
+.decline-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--panel);
+  box-shadow: 0 0 0 1.5px var(--text-strong);
+  transform: translate(-50%, -50%);
+}
+.decline-dot-middle {
+  background: var(--series);
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 3px var(--text-strong);
+}
+.decline-box {
+  position: absolute;
+  top: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  width: 204px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: var(--box-shadow);
+  color: var(--text-strong);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.decline-box :is(p:first-child, dl > div) {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.decline-box b {
+  font-weight: 600;
+}
+.decline-box p {
+  color: var(--text-strong);
+}
+.decline-box :is(p > span, dt > span, p:last-child) {
+  color: var(--text-quiet);
+  font-weight: 400;
+}
+.decline-box dl {
+  margin-top: 6px;
+}
+.decline-box dl > div {
+  padding: 2px 0;
+}
+.decline-box dt > span {
+  margin-left: 6px;
+}
+.decline-box dd {
+  white-space: nowrap;
+}
+.decline-box .decline-middle {
+  font-weight: 600;
+}
+.decline-box .decline-all {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.decline-box p:last-child {
+  margin-top: 4px;
+}
+.home .decline-note {
+  margin-top: 32px;
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+/* The zones past the first two, under a button of their own. */
+.zone-more {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.zone-more > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.zone-more > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zone-menu {
+  position: absolute;
+  top: 34px;
+  right: -2px;
+  z-index: 3;
+  box-sizing: border-box;
+  width: 264px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: var(--box-shadow);
+}
+.under-map .zone-menu p {
+  margin: 0;
+  padding: 4px 8px;
+}
+.under-map .zone-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 36px;
+  color: var(--text-strong);
+  font-size: 14px;
+  text-align: left;
+}
+.zone-menu b {
+  color: var(--text-quiet);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.zone-menu button:hover {
+  background: var(--hover);
+}
+.under-map .zone-menu button[aria-pressed='true'] {
+  background: var(--tint);
+  box-shadow: none;
+  font-weight: 400;
 }
 .parcel .over-details h2 {
   color: var(--text-strong);
@@ -3707,6 +3901,9 @@
   .parcel-aside > .parcel-main {
     visibility: hidden;
   }
+  .decline {
+    padding-top: 8px;
+  }
   /* The map across the page: one column under it, and a source in that column's place. */
   .parcel-wide .parcel-columns {
     display: block;
@@ -3869,7 +4066,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
-  .parcel :is(.parcel-facts, .over, .under-map) .home-info-text {
+  .parcel :is(.parcel-facts, .over, .under-map, .decline) .home-info-text {
     position: fixed;
     top: auto;
     right: 16px;

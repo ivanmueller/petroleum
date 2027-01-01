@@ -18,7 +18,7 @@ const said = (answer: string, ...detail: string[]): Figure => ({ answer, detail 
 const waits = (phase: 'loading' | 'failed') => said(phase === 'loading' ? WAITING : FAILED);
 
 /** Why the zones offered are not known, for each of the three figures; null when they are. */
-function unknown(
+export function unknown(
   placed: boolean,
   layers: Phase,
   rights: Rights | null,

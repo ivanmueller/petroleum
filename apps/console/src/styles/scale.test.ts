@@ -26,15 +26,17 @@ const pixels = (css: string, property: string) =>
  * the lists, 14 in a line of one, 6 by its arrow, and 20 between the figures on a phone. Its pop-ups and
  * boxes (F-558-3) have 6 over a pop-up and in its steps, and corners of 8. Rights and geology (F-558-6, its
  * approved board) has 14 under a line folded open; under its map (F-558-7), 14 for the legend's
- * title and its rows, and 6 over the ends of its colours.
+ * title and its rows, and 6 over the ends of its colours. Wells (F-558-9, its approved board) has 14 for
+ * a figure's unit, its chart's words and its menu, 28 under the chart, 44 for its scale, 10 and 6 in the
+ * box at the pointer, 6 by a mark, and corners of 6 on that box and the menu.
  */
 const PARCEL = {
   parts: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [], corners: [] },
   app: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [300], corners: [] },
   home: {
-    ...{ 14: 12, 16: 2, 20: 2, 24: 1, 32: 1, 500: 16 },
-    spaces: [20, 10, 20, 6, 36, 14, 6, 6, 6, 14, 20],
-    corners: [8, 8, 8],
+    ...{ 14: 15, 16: 2, 20: 2, 24: 1, 32: 1, 500: 17 },
+    spaces: [20, 10, 20, 6, 28, 6, 44, 6, 10, 6, 6, 6, 6, 36, 14, 6, 6, 6, 14, 20],
+    corners: [8, 6, 6, 8, 8],
   },
 } as const;
 

@@ -11,7 +11,7 @@ import type { ParcelConditions } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
 import { boundsOf } from '../home/model';
 import { kilometres, NEAR_KM, type Point } from '../home/nearby';
-import { AROUND_COLOURS, VIEW_COLOURS } from '../styles/tokens';
+import { AROUND_COLOURS, VIEW_COLOURS, WELL_LEFT } from '../styles/tokens';
 import type { Box } from '../wells/answer';
 import type { NearWell } from './around';
 import type { Rights } from './ground';
@@ -40,7 +40,7 @@ import { firstZone, zoneChoices, type ZoneChoice } from './zones';
 export type RightsMode = 'held' | RockMeasureKey;
 /** What the key of the map says and changes. */
 export interface TabView {
-  /** Which picture the map shows: the key of a zone or the rock is under it, the others' over it. */
+  /** Which picture the map shows: the key of a zone, the rock or the wells is under it, the others' over it. */
   picture: 'zone' | 'rock' | 'wells' | 'land' | 'access' | null;
   view: View | null;
   data: MapData;
@@ -90,6 +90,7 @@ export function useTabView({
   coming,
   closed,
   seen = null,
+  compared = null,
 }: {
   tab: Part;
   parcel: SaleParcel;
@@ -102,6 +103,8 @@ export function useTabView({
   closed: ParcelConditions['closed'];
   /** The corners of the land in view on the map. */
   seen?: readonly Point[] | null;
+  /** On Wells, the wells of the zone compared: every other is grey (F-558-9). */
+  compared?: ReadonlySet<string> | null;
 }): TabView {
   const [mode, setMode] = useState<RightsMode>('held');
   const [chosen, setZone] = useState<number | null>(null);
@@ -194,6 +197,18 @@ export function useTabView({
     () => (wells?.wells ?? []).map((w) => ({ ...drawnAs(w), id: showWell(w).id })),
     [wells],
   );
+  const ofZone = useMemo(
+    () =>
+      (wells?.wells ?? [])
+        .map((w) => ({
+          ...drawnAs(w),
+          id: showWell(w).id,
+          ...(compared?.has(w.uwi) ? {} : { colour: WELL_LEFT }),
+        }))
+        // The grey ones lie under the others.
+        .sort((a, b) => Number(a.colour !== WELL_LEFT) - Number(b.colour !== WELL_LEFT)),
+    [wells, compared],
+  );
   const heads = useMemo(
     () =>
       (wells?.answer.wells ?? []).flatMap((w) =>
@@ -235,7 +250,7 @@ export function useTabView({
     if (picture === 'land')
       return { satellite: false, land: anyDepth, notCrown: land?.notCrown ?? [], offered };
     if (picture === 'rock') return { satellite: false, rock };
-    if (picture === 'wells') return { satellite: false, wells: producing };
+    if (picture === 'wells') return { satellite: false, wells: ofZone };
     if (picture === 'access')
       return {
         satellite: true,
@@ -257,6 +272,7 @@ export function useTabView({
     offered,
     rock,
     producing,
+    ofZone,
     heads,
     headed,
     drawnGround,
