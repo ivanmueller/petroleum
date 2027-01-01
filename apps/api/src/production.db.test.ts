@@ -378,7 +378,8 @@ describe('monthly production as petro_api', () => {
       await admin`insert into petro.fields (field_code, name) values (${FIELD}, 'EXAMPLE 558')
         on conflict do nothing`;
       await admin`insert into petro.pools (field_code, pool_code, name)
-        values (${FIELD}, 558001, 'DUVERNAY EXAMPLE'), (${FIELD}, 999660, 'COMMINGLED POOL 001')
+        values (${FIELD}, 558001, 'DUVERNAY EXAMPLE'), (${FIELD}, 999660, 'COMMINGLED POOL 001'),
+               (${FIELD}, 558002, 'DUVERNAY-MAJEAU LAKE FM EXAMPLE')
         on conflict do nothing`;
       const well = (
         n: number,
@@ -405,6 +406,8 @@ describe('monthly production as petro_api', () => {
       // Not the play's producing wells: a commingled pool, a service well, one shut in.
       await well(39, { pool: 999660 });
       await well(40, { type: 'Injection' });
+      // A pool whose name spans the Duvernay and the zones under it (F-558-8-R1-02).
+      await well(42, { pool: 558002 });
       await well(41, { cls: 'suspended' });
       const [load] = await admin<{ id: string }[]>`
         insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
@@ -442,6 +445,16 @@ describe('monthly production as petro_api', () => {
         ],
       });
       expect(found.gas).toEqual({ wells: 0, left: before.gas.left + 1, months: [] });
+
+      // The limit counts a well's month once, whatever its versions (F-558-8-R1-03): 10 months of
+      // the play's wells spudded in time, one of them revised by a second load.
+      const [again] = await admin<{ id: string }[]>`
+        insert into petro.production_loads (source_url, formation, first_month, last_month, files, wells, well_months)
+        values (${SOURCE}, 'duvernay', '1994-01-01', '1994-05-01', 5, 11, 1) returning id`;
+      await admin`insert into petro.well_production (uwi, month, oil_m3, load_id)
+        values (${uwi(31)}, '1994-03-01', 310, ${again?.id ?? null})`;
+      expect(await db.playMonths(member(), play, 9)).toBe('too-many');
+      expect(await db.playMonths(member(), play, 10)).not.toBe('too-many');
 
       // Without a member no well is counted.
       const nobody = await db.playMonths({ ...member(), role: 'stranger' }, play);

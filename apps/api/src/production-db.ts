@@ -7,6 +7,7 @@ import {
   wellTypeOf,
   zoneOfWellPool,
   FORMATION_PLAY_ZONES,
+  RIGHTS_SCALE,
   type PlayWell,
   type St37Formation,
 } from '@grain/domain';
@@ -104,8 +105,13 @@ export interface ProductionDatabase {
     ctx: PetroleumContext,
     uwis: readonly string[],
   ): Promise<{ revision: string | null; wells: ({ uwi: string } & WellProduction)[] }>;
-  /** Members: a play's middle well by month on production; `too-many` over PLAY_MONTHS_MAX. */
-  playMonths(ctx: PetroleumContext, play: St37Formation): Promise<PlayMonths | 'too-many'>;
+  /** Members: a play's middle well by month on production; `too-many` over the limit, in
+   * months of a well, its older versions not counted (PLAY_MONTHS_MAX unless a test says). */
+  playMonths(
+    ctx: PetroleumContext,
+    play: St37Formation,
+    limit?: number,
+  ): Promise<PlayMonths | 'too-many'>;
   /** Members: the latest load and one well's months, oldest first. */
   wellProduction(
     ctx: PetroleumContext,
@@ -310,13 +316,12 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
         return { revision: all.at(-1)?.id ?? null, wells: [...found.values()] };
       });
     },
-    playMonths(ctx, play) {
+    playMonths(ctx, play, limit = PLAY_MONTHS_MAX) {
       return sql.begin(SNAPSHOT, async (tx) => {
         await asMember(tx, ctx);
         const all = await allLoads(tx);
         const newest = all.at(-1);
         const zone = FORMATION_PLAY_ZONES[play.key];
-        const here = new Set(zone === undefined ? [] : [zone]);
         // Every well that could be the play's, whatever its spud date: one left out of the middle is
         // counted, never dropped (F-558-8-D1-01). The rules for which count are the domain's.
         const listed = await tx<
@@ -342,7 +347,9 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
           const counts =
             type !== null &&
             isProducer({ statusClass: w.status_class, statusType: w.status_type }) &&
-            zoneOfWellPool({ poolCode: w.pool_code, poolName: w.pool_name }, here) !== null;
+            zone !== undefined &&
+            // Of every zone there is: a pool name that spans several settles none of them.
+            zoneOfWellPool({ poolCode: w.pool_code, poolName: w.pool_name }, RIGHTS_SCALE) === zone;
           return counts ? [{ uwi: w.uwi, type, spudDate: w.spud_date }] : [];
         });
         // No well spudded before the first month any load read can have a known start.
@@ -355,9 +362,9 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
         );
         const wanted = tx`jsonb_array_elements_text(${tx.json(asked.map((w) => w.uwi))}::jsonb) as a(uwi)`;
         const [size] = await tx<{ total: number }[]>`
-          select count(*)::int as total
+          select count(distinct (m.uwi, m.month))::int as total
           from ${wanted} join petro.well_production m on m.uwi = a.uwi`;
-        if ((size?.total ?? 0) > PLAY_MONTHS_MAX) return 'too-many';
+        if ((size?.total ?? 0) > limit) return 'too-many';
         const rows = await tx<PlayMonthsRow[]>`
           select a.uwi,
             coalesce((select string_agg(p.load_id::text, ',' order by p.load_id)
