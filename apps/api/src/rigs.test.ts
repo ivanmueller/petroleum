@@ -609,6 +609,10 @@ function yearZip(months: { name: string; files: { name: string; body: string }[]
 }
 
 describe('the licence archives (F-283)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('are this year’s months before this one, newest first, then each year back to 2017', () => {
     const urls = licenceArchiveUrls(new Date('2026-03-10T18:00:00Z'));
     expect(urls.slice(0, 3)).toEqual([
@@ -755,39 +759,47 @@ describe('the licence archives (F-283)', () => {
     expect(result).toMatchObject({ found: [], whole: false, failed: 2025 - 2017 + 1 });
   });
 
-  it('runs in the job only for licences with no target, marking the rest only after every archive', async () => {
-    const env = {
-      ...ENV,
-      PETROLEUM_DATABASE_URL: 'postgresql://petro_api:x@db.example.test/postgres',
-    };
-    const petroleum = fakePetroleum();
-    petroleum.schemaVersion.mockResolvedValue(RIG_TARGETS_SCHEMA_VERSION);
-    petroleum.aerTargetsToFind.mockResolvedValue(['0500002']);
-    for (const level of ['log', 'warn', 'error'] as const) {
-      vi.spyOn(console, level).mockImplementation(() => undefined);
-    }
-    const year = new Date().getUTCFullYear();
-    const fetchImpl = vi.fn<typeof fetch>((input) =>
-      Promise.resolve(
-        urlOf(input).endsWith(`/dwll${String(year - 1)}.zip`)
-          ? new Response(
-              yearZip([
-                {
-                  name: 'dwll-06.zip',
-                  files: [
-                    { name: 'WELLS0603.TXT', body: st1('3 June 2025', '0500002', 'VIKING FM') },
-                  ],
-                },
-              ]),
-              { status: 200 },
-            )
-          : new Response('missing', { status: 404 }),
-      ),
-    );
-    await refreshAerLists(env, () => petroleum, fetchImpl);
-    expect(petroleum.aerStoreTargets).toHaveBeenCalledWith(
-      [{ licenceNumber: '0500002', terminatingZone: 'VIKING FM', listDate: '2025-06-03' }],
-      [],
-    );
-  });
+  // Last year's file by Alberta's day, not by UTC's, which is a year ahead for the last hours of 31
+  // December there (F-564).
+  it.each([
+    ['2027-01-01T00:30:00Z', 2025],
+    ['2027-01-01T12:00:00Z', 2026],
+  ])(
+    'runs in the job only for licences with no target, marking the rest only after every archive, at %s',
+    async (now, archiveYear) => {
+      vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] });
+      const env = {
+        ...ENV,
+        PETROLEUM_DATABASE_URL: 'postgresql://petro_api:x@db.example.test/postgres',
+      };
+      const petroleum = fakePetroleum();
+      petroleum.schemaVersion.mockResolvedValue(RIG_TARGETS_SCHEMA_VERSION);
+      petroleum.aerTargetsToFind.mockResolvedValue(['0500002']);
+      for (const level of ['log', 'warn', 'error'] as const) {
+        vi.spyOn(console, level).mockImplementation(() => undefined);
+      }
+      const fetchImpl = vi.fn<typeof fetch>((input) =>
+        Promise.resolve(
+          urlOf(input).endsWith(`/dwll${String(archiveYear)}.zip`)
+            ? new Response(
+                yearZip([
+                  {
+                    name: 'dwll-06.zip',
+                    files: [
+                      { name: 'WELLS0603.TXT', body: st1('3 June 2025', '0500002', 'VIKING FM') },
+                    ],
+                  },
+                ]),
+                { status: 200 },
+              )
+            : new Response('missing', { status: 404 }),
+        ),
+      );
+      await refreshAerLists(env, () => petroleum, fetchImpl);
+      expect(petroleum.aerStoreTargets).toHaveBeenCalledWith(
+        [{ licenceNumber: '0500002', terminatingZone: 'VIKING FM', listDate: '2025-06-03' }],
+        [],
+      );
+    },
+  );
 });
