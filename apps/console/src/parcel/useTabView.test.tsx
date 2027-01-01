@@ -5,6 +5,7 @@ import { boundsOf } from '../home/model';
 import { middleOf } from '../home/nearby';
 import { answeringAround, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
+import { AROUND_COLOURS, WELL_LEFT } from '../styles/tokens';
 import type { Part } from './Overview';
 import { MAIN_ZONES } from './ground';
 import { useAround } from './useAround';
@@ -94,4 +95,34 @@ it('lists the zones on offer though the model is not loaded there, and opens on 
   expect(new Set(choices.map((c) => c.name)).size).toBe(choices.length);
   expect(choices.find((c) => c.zone === firstZone(choices))?.offered).toBe(true);
   expect(choices.map((c) => c.zone)).toEqual([...choices.map((c) => c.zone)].sort((a, b) => a - b));
+});
+
+it('draws the wells of the zone compared in their colours, over every other in grey (F-558-9)', async () => {
+  const ask = answeringAround({
+    wells: () =>
+      Promise.resolve(
+        madeUpWells({
+          wells: [madeUpWell(1), madeUpWell(2), madeUpWell(3, { fluid: 'Shale gas only' })],
+        }),
+      ),
+  });
+  const [box, middle] = [boundsOf([parcel]), middleOf(parcel)];
+  const shown = (compared: ReadonlySet<string> | null) => {
+    const { result } = renderHook(() => {
+      const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
+      const tab: Part = 'Wells';
+      return useTabView({
+        ...{ tab, parcel, box, middle, ask, around, compared },
+        ...{ rights: null, coming: [], closed: null },
+      });
+    });
+    return result;
+  };
+  const zone = new Set([madeUpWell(1).uwi, madeUpWell(3).uwi]);
+  const [some, none] = [shown(zone), shown(null)];
+  const colours = (of: typeof some) => of.current.view?.wells?.map((w) => w.colour);
+  await waitFor(() => {
+    expect(colours(some)).toEqual([WELL_LEFT, AROUND_COLOURS.oil, AROUND_COLOURS.gas]);
+    expect(colours(none)).toEqual([WELL_LEFT, WELL_LEFT, WELL_LEFT]);
+  });
 });

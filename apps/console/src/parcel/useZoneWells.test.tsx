@@ -1,0 +1,184 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { AskAround, PlayMonths } from '../api/around';
+import { answeringAround, madeUpMonths, madeUpWell, madeUpWells } from '../test/around';
+import { madeUpParcel } from '../test/landSales';
+import { wellsNear } from './around';
+import { useZoneWells } from './useZoneWells';
+import type { ZoneWells } from './wellsPage';
+
+const at = madeUpParcel(5, '2027-01-13', null, null).shape[0]?.[0]?.[0] ?? [0, 0];
+const { surface } = madeUpWell(0);
+const list = madeUpWells();
+const zoneOf = (zone: number, n: number, play: string | null = null): ZoneWells => {
+  const wells = Array.from({ length: n }, (_, i) =>
+    madeUpWell(i, { uwi: `00/${String(zone)}-${String(i).padStart(3, '0')}W0/0`, surface }),
+  );
+  return {
+    ...{ zone, name: `Mock ${String(zone)}`, count: String(n), whole: true, play },
+    wells: wellsNear(at, { ...list, wells }),
+  };
+};
+const months = (revision = '5') => {
+  const answer = madeUpMonths('2026-08', [310, 300, 310]);
+  return { ...answer, source: { ...answer.source, revision } };
+};
+const LINE = { wells: 0, left: 0, months: [] };
+const playOf = (revision = '5'): PlayMonths => ({ revision, oil: LINE, gas: LINE });
+const answers = (revisionOf: (uwi: string) => string = () => '5') =>
+  vi.fn<AskAround['productions']>((uwis) =>
+    Promise.resolve(new Map(uwis.map((uwi) => [uwi, months(revisionOf(uwi))]))),
+  );
+const hook = (ask: AskAround, zone: ZoneWells | null, opened = true) =>
+  renderHook(
+    (p: { zone: ZoneWells | null; opened: boolean; list: typeof list }) =>
+      useZoneWells(ask, p.opened, p.list, p.zone),
+    { initialProps: { zone, opened, list } },
+  );
+
+describe('the production the Wells page compares (F-558-9)', () => {
+  it('asks for all the zone’s wells, fifty at a time and two requests at once, shown together', async () => {
+    const waiting: (() => void)[] = [];
+    const productions = vi.fn<AskAround['productions']>(
+      (uwis) =>
+        new Promise((done) => {
+          waiting.push(() => {
+            done(new Map(uwis.map((uwi) => [uwi, months()])));
+          });
+        }),
+    );
+    const zone = zoneOf(68, 120);
+    const { result } = hook(answeringAround({ productions }), zone);
+    expect(productions.mock.calls.map(([uwis]) => uwis.length)).toEqual([50, 50]);
+    expect(productions.mock.calls[0]?.[0][0]).toBe(zone.wells[0]?.uwi);
+    await act(async () => {
+      waiting[0]?.();
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(productions.mock.calls.map(([uwis]) => uwis.length)).toEqual([50, 50, 20]);
+    });
+    expect(result.current.production).toEqual({ phase: 'loading' });
+    act(() => {
+      waiting.slice(1).forEach((done) => {
+        done();
+      });
+    });
+    await waitFor(() => {
+      expect(result.current.production?.phase).toBe('ready');
+    });
+    const { production } = result.current;
+    expect(production?.phase === 'ready' && production.answer.size).toBe(120);
+  });
+
+  it('asks for nothing before the part is opened, nor without a well that makes oil or gas', () => {
+    const [productions, playMonths] = [answers(), vi.fn()];
+    const ask = answeringAround({ productions, playMonths });
+    hook(ask, zoneOf(68, 2, 'duvernay'), false);
+    hook(ask, null);
+    const other = zoneOf(68, 1, 'duvernay');
+    const { result } = hook(ask, {
+      ...other,
+      wells: other.wells.map((w) => ({ ...w, type: null })),
+    });
+    expect(result.current).toMatchObject({ production: null, play: null });
+    expect(productions).not.toHaveBeenCalled();
+    expect(playMonths).not.toHaveBeenCalled();
+  });
+
+  it('one request refused, or two loads, is failed until Try again', async () => {
+    let refusing = true;
+    const full = answers();
+    const productions = vi.fn<AskAround['productions']>((uwis, signal) =>
+      refusing && uwis.length < 50 ? Promise.resolve(null) : full(uwis, signal),
+    );
+    const { result } = hook(answeringAround({ productions }), zoneOf(68, 60));
+    await waitFor(() => {
+      expect(result.current.production).toEqual({ phase: 'failed' });
+    });
+    expect(productions).toHaveBeenCalledTimes(2);
+    refusing = false;
+    act(() => {
+      result.current.retry();
+    });
+    expect(result.current.production).toEqual({ phase: 'loading' });
+    await waitFor(() => {
+      expect(result.current.production?.phase).toBe('ready');
+    });
+    const mixed = answers((uwi) => (uwi.includes('-059') ? '6' : '5'));
+    const two = hook(answeringAround({ productions: mixed }), zoneOf(68, 60));
+    await waitFor(() => {
+      expect(two.result.current.production).toEqual({ phase: 'failed' });
+    });
+  });
+
+  it('the play’s own middle failing leaves the rest; of another load, neither is shown', async () => {
+    const zone = zoneOf(68, 2, 'duvernay');
+    const playMonths = vi.fn<AskAround['playMonths']>(() => Promise.resolve(null));
+    const ask = answeringAround({ productions: answers(), playMonths });
+    const { result } = hook(ask, zone);
+    await waitFor(() => {
+      expect(result.current.production?.phase).toBe('ready');
+      expect(result.current.play).toEqual({ phase: 'failed' });
+    });
+    expect(playMonths).toHaveBeenCalledWith('duvernay', expect.anything());
+    playMonths.mockResolvedValue(playOf('6'));
+    act(() => {
+      result.current.retry();
+    });
+    await waitFor(() => {
+      expect(result.current).toMatchObject({
+        production: { phase: 'failed' },
+        play: { phase: 'failed' },
+      });
+    });
+    playMonths.mockResolvedValue(playOf());
+    act(() => {
+      result.current.retry();
+    });
+    await waitFor(() => {
+      expect(result.current).toMatchObject({
+        production: { phase: 'ready' },
+        play: { phase: 'ready' },
+      });
+    });
+  });
+
+  it('keeps a zone read, stops one left, and drops all of it when the list of wells is a new one', async () => {
+    const signals: AbortSignal[] = [];
+    const slow = zoneOf(39, 1);
+    const full = answers();
+    let held = true;
+    const productions = vi.fn<AskAround['productions']>((uwis, signal) => {
+      signals.push(signal);
+      return held && uwis[0]?.startsWith('00/39')
+        ? new Promise(() => undefined)
+        : full(uwis, signal);
+    });
+    const ask = answeringAround({ productions });
+    const first = zoneOf(68, 1);
+    const { result, rerender } = hook(ask, slow);
+    rerender({ zone: first, opened: true, list });
+    expect(signals[0]?.aborted).toBe(true);
+    await waitFor(() => {
+      expect(result.current.production?.phase).toBe('ready');
+    });
+    held = false;
+    rerender({ zone: slow, opened: true, list });
+    expect(result.current.production).toEqual({ phase: 'loading' });
+    await waitFor(() => {
+      expect(result.current.production?.phase).toBe('ready');
+    });
+    rerender({ zone: first, opened: true, list });
+    expect(result.current.production?.phase).toBe('ready');
+    expect(productions).toHaveBeenCalledTimes(3);
+    // The list was asked for again, from wherever on the page.
+    rerender({ zone: first, opened: true, list: madeUpWells() });
+    expect(result.current.production).toEqual({ phase: 'loading' });
+    await waitFor(() => {
+      expect(result.current.production?.phase).toBe('ready');
+    });
+    expect(productions).toHaveBeenCalledTimes(4);
+  });
+});

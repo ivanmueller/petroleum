@@ -30,7 +30,7 @@ import { albertaDay, fullDay, hectares, isSold, named, regionName, regionOf } fr
 import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare, type Point } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
-import { soldNear, type NearWell } from './around';
+import { soldNear } from './around';
 import { Documents } from './Documents';
 import { Folding } from './Folding';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
@@ -59,11 +59,11 @@ import { firstYearOf } from './firstYear';
 import { ParcelMap, viewOf } from './ParcelMap';
 import { UnderMap } from './UnderMap';
 import { Value } from './Value';
+import { Waiting } from '../home/sections';
 import { papersOf, recordsOf, resultsSource, resultsUsed } from './papers';
 import { newestPrice, ownOf, startsOf, workOut, type Typed } from './figures';
 import { FiguresForm } from './FiguresForm';
 import { valueSources } from './valueSources';
-import { RateChart, RateChartWaiting } from './RateChart';
 import { heldFact, wellsFact, zonesFact } from './rightsFacts';
 import { RightsFacts, RightsGeology } from './RightsGeology';
 import type { Shown } from './shown';
@@ -83,15 +83,18 @@ import {
   type SourceId,
 } from './sources';
 import { SourceMark, SourceView } from './SourceView';
+import type { WellType } from '@grain/domain';
 import { useAround } from './useAround';
 import { useAsked, useGround } from './useGround';
+import { useZoneWells } from './useZoneWells';
 import { useTabView } from './useTabView';
 import { wellsOnTheWay } from './way';
+import { declineOf, lastMonth, loadedText, wellsPage, type ZoneWells } from './wellsPage';
+import { DeclineChart, WellsFacts, WellsKey } from './WellsPage';
 
 const monthOf = (price: MonthPrice | null) =>
   price &&
   `${monthName(price.month)}${price.keptFrom ? `, last read ${fullDay(price.keptFrom)}` : ''}`;
-const NO_WELLS: readonly NearWell[] = [];
 /** The parts built so far, in the board's order (F-552). */
 const TABS: readonly Part[] = [
   'Overview',
@@ -102,6 +105,13 @@ const TABS: readonly Part[] = [
   'Value',
   'Documents',
 ];
+
+/** The product chosen where the zone has wells of it, else the one with the most; null with neither. */
+function typeOf({ wells }: ZoneWells, chosen: WellType | null): WellType | null {
+  const of = (type: WellType) => wells.filter((w) => w.type === type).length;
+  if (chosen && of(chosen) > 0) return chosen;
+  return of('oil') + of('gas') === 0 ? null : of('gas') > of('oil') ? 'gas' : 'oil';
+}
 
 function Property({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -322,7 +332,6 @@ export function ParcelPage({
   };
 
   const ready = around.wells.phase === 'ready' ? around.wells : null;
-  const wells = ready?.wells ?? NO_WELLS;
   const list = around.sites;
   const layers = ground.layers.phase === 'ready' ? ground.layers.answer : null;
   const land = ground.held.phase === 'ready' ? ground.held.answer : null;
@@ -343,6 +352,34 @@ export function ParcelPage({
     const around = viewOf(parcel, null);
     return around && cornersOf(around);
   }, [parcel]);
+  // Wells sets one zone's wells side by side (F-558-9): the one chosen, else the first.
+  const [zoneChosen, setZoneChosen] = useState<number | null>(null);
+  const [typeChosen, setTypeChosen] = useState<WellType | null>(null);
+  const [wellsOpened, setWellsOpened] = useState(false);
+  if (tab === 'Wells' && !wellsOpened) setWellsOpened(true);
+  const comparing = useMemo(
+    () =>
+      wellsPage({
+        ...{ placed: middle !== null, layers: ground.layers.phase, rights },
+        ...{ state: around.wells, words: wordsOf(parcel) },
+      }),
+    [middle, ground.layers.phase, rights, around.wells, parcel],
+  );
+  const zones = comparing.kind === 'zones' ? comparing.zones : [];
+  const zone = zones.find((z) => z.zone === zoneChosen) ?? zones[0] ?? null;
+  const compared = useZoneWells(ask, wellsOpened, ready?.answer ?? null, zone);
+  const type = zone && typeOf(zone, typeChosen);
+  const zoneMonths = compared.production?.phase === 'ready' ? compared.production.answer : null;
+  const playMonths = compared.play?.phase === 'ready' ? compared.play.answer : null;
+  const decline = useMemo(
+    () =>
+      zone && type && zoneMonths
+        ? declineOf(zone.wells, zoneMonths, type, playMonths?.[type] ?? null)
+        : null,
+    [zone, type, zoneMonths, playMonths],
+  );
+  const ofZone = useMemo(() => zone && new Set(zone.wells.map((w) => w.uwi)), [zone]);
+  const loaded = loadedText(ready?.answer ?? null);
   const view = useTabView({
     tab,
     parcel,
@@ -354,9 +391,10 @@ export function ParcelPage({
     around: around.wells,
     closed: meanings?.closed ?? null,
     seen: seen ?? opens,
+    compared: ofZone,
   });
-  // Rights and geology has its key under the map.
-  const keyOver = view.picture !== null && tab !== 'Rights and geology';
+  // Rights and geology and Wells have their key under the map.
+  const keyOver = view.picture === 'land' || view.picture === 'access';
   const mapped = view.data.land.phase === 'ready' ? view.data.land.answer : null;
   const mapWhole = useMemo(() => {
     if (!box || !mapped?.area || mapped.truncated) return false;
@@ -385,13 +423,11 @@ export function ParcelPage({
   const measures = useMemo(() => (samples ? rockOf(parcel, samples) : []), [parcel, samples]);
   useEffect(() => {
     const days = ready ? [...new Set(ready.answer.dates.values())] : [];
-    const last = [...(ready?.production?.values() ?? [])]
-      .flatMap((a) => a.source.lastMonth ?? [])
-      .sort()
-      .at(-1);
+    // Of the closest wells, and of those compared.
+    const last = lastMonth(new Map([...(ready?.production ?? []), ...(zoneMonths ?? [])]));
     onDates({
       wells: days.map((d) => (d === null ? 'undated' : fullDay(d))),
-      production: last === undefined ? null : monthName(last),
+      production: last === null ? null : monthName(last),
       sites: list.phase === 'ready' && list.found ? { fileDate: list.fileDate } : null,
       zones: column && layers ? layers.date : null,
       held: land?.loadedAt ? albertaDay(land.loadedAt) : null,
@@ -407,7 +443,7 @@ export function ParcelPage({
       },
       price: monthOf(newestPrice(oilPrices)),
     });
-  }, [ready, list, column, layers, land, samples, daily, oilPrices, onDates]);
+  }, [ready, zoneMonths, list, column, layers, land, samples, daily, oilPrices, onDates]);
   useEffect(
     () => () => {
       onDates(null);
@@ -677,6 +713,11 @@ export function ParcelPage({
         rowsOf={rowsOf}
         {...behind}
       />
+    ) : tab === 'Wells' ? (
+      <WellsFacts
+        {...{ page: comparing, zone, decline, type, loaded }}
+        waits={compared.production?.phase === 'loading'}
+      />
     ) : (
       overview
     );
@@ -761,6 +802,15 @@ export function ParcelPage({
                     tabled={rights !== null}
                   />
                 )
+              ) : tab === 'Wells' ? (
+                <WellsKey
+                  {...{ page: comparing, zone, loaded }}
+                  cut={ready?.answer.truncated ?? false}
+                  onZone={(next) => {
+                    setZoneChosen(next);
+                    setTypeChosen(null);
+                  }}
+                />
               ) : (
                 <>
                   <Details parcel={parcel} open={openId} onSource={openSource} />
@@ -853,9 +903,17 @@ export function ParcelPage({
             )}
             {tab === 'Wells' && (
               <>
-                {ready?.production === null && wells.length > 0 && <RateChartWaiting />}
-                {ready?.production && (
-                  <RateChart wells={wells} production={ready.production} picked={shownId} />
+                {comparing.kind === 'none' && comparing.failed && (
+                  <Waiting
+                    phase="failed"
+                    onRetry={() => {
+                      if (around.wells.phase === 'failed') around.retry();
+                      if (ground.layers.phase === 'failed') ground.retry();
+                    }}
+                  />
+                )}
+                {zone && type && (
+                  <DeclineChart {...{ zone, type, compared, decline }} onType={setTypeChosen} />
                 )}
                 {middle ? (
                   <>
