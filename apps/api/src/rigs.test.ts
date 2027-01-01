@@ -796,6 +796,11 @@ describe('the licence archives (F-283)', () => {
         ),
       );
       await refreshAerLists(env, () => petroleum, fetchImpl);
+      // The year asked for first: a later one answered 404 would go unseen.
+      const years = fetchImpl.mock.calls.flatMap(([input]) =>
+        [...urlOf(input).matchAll(/\/dwll(\d{4})\.zip$/g)].map((m) => Number(m[1])),
+      );
+      expect(years[0]).toBe(archiveYear);
       expect(petroleum.aerStoreTargets).toHaveBeenCalledWith(
         [{ licenceNumber: '0500002', terminatingZone: 'VIKING FM', listDate: '2025-06-03' }],
         [],
