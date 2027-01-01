@@ -297,7 +297,11 @@ export function zoneWellsBox(
   });
   const said = from('the regulator’s list of wells', [...state.answer.dates.values()]);
   return {
-    title: together ? 'Wells in the zones offered' : `${count(total, 'well')} in this zone`,
+    title: together
+      ? 'Wells in the zones offered'
+      : zones.length === 1
+        ? `${count(total, 'well')} in this zone`
+        : `${zones.every((r) => r.counted) ? '' : 'At least '}${count(total, 'well')} in these ${String(zones.length)} zones`,
     under: said,
     how: `${said}. Volumes from the monthly production records`,
     rounded: null,
@@ -306,7 +310,10 @@ export function zoneWellsBox(
       ...(unsettled === 0
         ? []
         : [{ name: 'Their zone not settled, left out', value: String(unsettled) }]),
-      { name: together ? byZone(zones) : `In the ${commonName(only)}`, value: String(total) },
+      {
+        name: together || zones.length > 1 ? byZone(zones) : `In the ${commonName(only)}`,
+        value: String(total),
+      },
     ],
     note: zones.every((r) => r.counted)
       ? null

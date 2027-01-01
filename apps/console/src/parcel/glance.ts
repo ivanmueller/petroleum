@@ -15,6 +15,7 @@ import { DUVERNAY } from './firstYear';
 import { companiesOf, type Holding, type Rights, type ZoneRow } from './ground';
 import { middleRate, missingOf, pricesOf, rateText, type SoldNear } from './sources';
 import type { SitesState, WellsState } from './useAround';
+import { depthsNamed, FEW } from './zoneList';
 
 /** An answer, and under it what explains it; empty for nothing to add. */
 export interface Said {
@@ -307,6 +308,8 @@ export function zonesSaid(
   placed: boolean,
   phase: 'loading' | 'failed' | 'ready',
   rights: Rights | null,
+  /** The notice's own, one statement a tract. */
+  words: readonly string[] = [],
 ): Said {
   return placedOr(placed, () => {
     if (rights === null)
@@ -320,6 +323,9 @@ export function zonesSaid(
     const offered = offeredRows(rights);
     if (offered.length === 0) return say('No zone here is offered');
     const lead = leading(offered);
+    // Of many, the depths the notice names say more than a list of names (F-566).
+    const depths =
+      offered.length > FEW && offered.every((r) => r.offered === 'all') ? depthsNamed(words) : null;
     const others = offered.filter((r) => r !== lead);
     return say(
       `${String(offered.length)} of ${String(rights.rows.length)} zones${
@@ -327,7 +333,7 @@ export function zonesSaid(
           ? ' offered'
           : `, ${calledIn(lead)}${offered.length === 1 ? '' : ' among them'}`
       }`,
-      zoneNames(others) + (lead !== null && others.length > 0 ? ' too' : ''),
+      depths ?? zoneNames(others) + (lead !== null && others.length > 0 ? ' too' : ''),
     );
   });
 }

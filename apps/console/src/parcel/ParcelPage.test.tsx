@@ -929,18 +929,24 @@ describe('a parcel’s own page (F-550)', () => {
   it('sets the zones beside who holds them, says what it could not read, and opens each source', async () => {
     const user = await open('5', undefined, 'Rights and geology');
     const zones = 'Zones, from the top down';
-    // Not settled which are offered: none is left out.
+    // Not settled which are offered: one message, and every zone a press away (F-566).
+    expect(await box(zones).findByText('We can’t tell which zones are on offer')).toBeVisible();
+    expect(box(zones).getByText(/which we can’t place among the 10 zones here\.$/)).toBeVisible();
+    expect(box(zones).queryByRole('table')).toBeNull();
+    await user.click(box(zones).getByRole('button', { name: 'Open the notice' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    await user.click(box(zones).getByRole('button', { name: 'Show all 10 zones' }));
     await waitFor(() => {
       expect(rows(zones)[2]).toBe(
         'Cardium300 m thick. Placeholder Petroleum– not settled1,400300Placeholder Petroleum– not known',
       );
     });
     expect(rows(zones)).toHaveLength(10);
-    expect(box(zones).queryByRole('button', { name: /^Show/ })).toBeNull();
-    expect(box(zones).getByText(/could not be set against the zones here/)).toBeVisible();
-    expect(facts()[0]?.slice(1)).toEqual([
-      '– not settled',
-      'The notice’s words could not be set against the zones here',
+    expect(box(zones).getByRole('button', { name: 'Hide the zones' })).toBeVisible();
+    expect(facts().map((f) => f.slice(1))).toEqual([
+      ['–', 'The notice names a layer we can’t place'],
+      ['–', 'Not known until the zones are'],
+      ['–', 'At least 5 wells produce within 10 km'],
     ]);
     const more = box('More about these rights');
     await user.click(await more.findByText('Rock samples, Duvernay'));
@@ -1062,6 +1068,71 @@ describe('a parcel’s own page (F-550)', () => {
       screen.getByRole('button', { name: 'Read this in the sale notice: the zones offered' }),
     );
     expect(screen.getByRole('dialog', { name: /^Sale notice/ })).toBeVisible();
+  });
+
+  it('keeps a long list short: folds opened, chosen from and shut again (F-566)', async () => {
+    const parcel = madeUpParcel(5, '2027-01-13', 'NORTHERN', '256.0000', {
+      tractRights: ['PETROLEUM AND NATURAL GAS BELOW THE TOP OF THE CARDIUM FM; TO BASEMENT'],
+    });
+    const pools = ['DUVERNAY A', 'DUVERNAY A', 'VIKING B', 'VIKING B', 'LEDUC C', 'LEDUC C'];
+    const wells = madeUpWells({
+      rectangle: true,
+      area: { west: -125, south: 45, east: -100, north: 65 },
+      // A fifth zone with wells is in a fold, which says so.
+      wells: [...pools, 'CARDIUM D', 'CARDIUM D', 'SPIRIT RIVER E'].map((poolName, i) =>
+        madeUpWell(i + 1, { poolName }),
+      ),
+    });
+    window.location.hash = '#parcel/5';
+    render(
+      <ParcelHome
+        sales={answering(madeUpLandSales({ parcels: [parcel] }))}
+        askAround={answeringAround({ wells: () => Promise.resolve(wells) })}
+      />,
+    );
+    await screen.findByRole('article');
+    const user = userEvent.setup();
+    await toTab(user, 'Rights and geology');
+    const table = box('Zones, from the top down');
+    const names = () =>
+      table.getAllByRole('rowheader').map((r) => r.querySelector('button')?.textContent);
+    const short = [
+      ...['Cardium', 'Bow Island / Viking', '3 more zones', 'Duvernay / Muskwa', 'Leduc'],
+    ];
+    await waitFor(() => {
+      expect(names()).toEqual(short);
+    });
+    expect(table.getByText(/on offer/i, { selector: '.zone-sum' })).toHaveTextContent(
+      /^(?:On offer within )?[\d,]+ to [\d,]+ m(?: on offer)?\. Wells nearby produce from 5 of the 7 zones\.$/,
+    );
+    expect(facts()[0]?.slice(1)).toEqual(['7 of 10', 'Everything below the top of the Cardium']);
+    expect(facts()[2]?.[1]).toBe('9 producing');
+    const fold = table.getByRole('button', { name: '3 more zones' });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await user.click(table.getByRole('button', { name: /^1 in 3 zones, see how/ }));
+    expect(screen.getByRole('dialog', { name: '1 well in these 3 zones' })).toBeVisible();
+    await user.keyboard('{Escape}');
+
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(names()).toHaveLength(8);
+    await user.click(table.getByRole('button', { name: 'Spirit River' }));
+    expect(table.getByRole('button', { pressed: true })).toHaveTextContent('Spirit River');
+    // Shut over the zone chosen, the map goes back to the one it opened on.
+    await user.click(fold);
+    expect(names()).toEqual(short);
+    expect(table.getByRole('button', { pressed: true })).toHaveTextContent('Duvernay / Muskwa');
+    expect(fold).toHaveFocus();
+    // One chosen in a fold is still in view when the page is come back to.
+    await user.click(fold);
+    await user.click(table.getByRole('button', { name: 'Spirit River' }));
+    await toTab(user, 'Wells');
+    await toTab(user, 'Rights and geology');
+    expect(
+      box('Zones, from the top down').getByRole('button', { name: 'Spirit River' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Show the zones not offered' }));
+    expect(box('Zones, from the top down').getAllByRole('rowheader')).toHaveLength(11);
   });
 
   it('says of each zone whether it is offered, a check beside those that are', () => {
@@ -1629,6 +1700,7 @@ describe('the map of each part (F-554)', () => {
     );
 
     // What lies over the parcel is told apart, with the words of the table.
+    await user.click(within(table).getByRole('button', { name: 'Show all 10 zones' }));
     await user.click(within(table).getByRole('button', { name: 'Leduc' }));
     expect(rows()).toEqual(['Mock River Resources1', 'Northfield Demo (part), on this parcel']);
 

@@ -2,6 +2,8 @@
 // Follows: docs/design/references/novi/land-grid-with-well-sticks-and-legend-table.jpg
 //
 // docs/design/console/parcel-frame-rights-1798699731-b763.dc.html
+// docs/design/console/parcel-frame-rights-short-1798797513-18e2.dc.html
+// docs/design/console/parcel-frame-rights-unread-1798797513-18e2.dc.html
 // Page 2 of a parcel's page (F-558-6, its approved board): three figures across the page; the zones
 // under it from the top down, those offered first shown alone; and, folded, the rock's samples, how the
 // depths were found and the notice's own words. Nothing slides in here (the owner, 2026-12-31): a
@@ -13,7 +15,6 @@ import type { SaleParcel } from '../api/landSales';
 import { Icon } from '../frame/icons';
 import { Info } from '../home/Info';
 import { count } from '../home/model';
-import { zoneText } from '../home/names';
 import { Waiting } from '../home/sections';
 import { Fact, NoticeChain, RowsChain, Worked } from './Facts';
 import { commonName, lower, offeredRows, type Figure } from './glance';
@@ -28,10 +29,22 @@ import {
 } from './ground';
 import { wordsOf } from './holders';
 import type { RowsOf } from './Overview';
-import { samplesText, type NoticeWords, type RowsBox } from './overviewBoxes';
+import { samplesText, wellsIn, type NoticeWords, type RowsBox } from './overviewBoxes';
 import { clausesOf } from './rightsFacts';
 import { agreementRights, endsText, REACH, rockText, shareText, wholeMetres } from './sources';
 import type { GroundState } from './useGround';
+import {
+  depthsOf,
+  FEW,
+  isFold,
+  namedLine,
+  thickOf,
+  unbroken,
+  unreadLine,
+  wellsLine,
+  zoneList,
+  type Fold,
+} from './zoneList';
 import { firstZone } from './zones';
 
 export const NOT_MODELLED = 'the survey’s model of the ground is not loaded for this land';
@@ -102,7 +115,12 @@ export function RightsFacts({
 }
 
 export function Offered({ row: { offered } }: { row: Pick<ZoneRow, 'offered'> }) {
-  if (offered === null) return <>– not settled</>;
+  if (offered === null)
+    return (
+      <>
+        –<span className="home-hidden"> not settled</span>
+      </>
+    );
   if (offered === 'part') return <span className="zone-part">{REACH.part}</span>;
   if (offered === 'none') return <>{REACH.none}</>;
   return (
@@ -120,20 +138,29 @@ const heldText = (holders: ZoneRow['holders']) =>
       ? 'Nobody listed'
       : holders.map((h) => `${h.name}${h.whole ? '' : ' (part)'}`).join(', ');
 
-function WellsIn({ row, ...behind }: Behind & { row: ZoneRow }) {
-  if (row.wells === null)
+/** The producing wells in some neighbouring zones, one or a fold's. */
+function WellsIn({ zones, ...behind }: Behind & { zones: readonly ZoneRow[] }) {
+  const [first, last] = [zones[0], zones.at(-1)];
+  const total = wellsIn(zones);
+  const all = zones.every((r) => r.counted);
+  if (!first || !last || (total === 0 && zones.some((r) => r.wells === null)))
     return (
       <span title="Not known">
         –<span className="home-hidden"> not known</span>
       </span>
     );
-  const box = `zone:${String(row.zone)}` as RowsOf;
+  const box =
+    zones.length === 1
+      ? (`zone:${String(first.zone)}` as RowsOf)
+      : (`zones:${String(first.zone)}-${String(last.zone)}` as RowsOf);
   const rows = behind.rowsOf(box);
   if (rows === null) return <>None</>;
   return (
     <Worked
-      answer={String(row.wells)}
-      about={`in the ${commonName(row)}`}
+      answer={`${zones.length === 1 || all ? '' : 'At least '}${String(total)}`}
+      about={
+        zones.length === 1 ? `in the ${commonName(first)}` : `in ${count(zones.length, 'zone')}`
+      }
       rows={rows}
       onOpen={() => {
         behind.onBox(box);
@@ -142,100 +169,195 @@ function WellsIn({ row, ...behind }: Behind & { row: ZoneRow }) {
   );
 }
 
+const range = ({ top, base }: { top: number; base: number }) =>
+  `${wholeMetres(top)} to ${wholeMetres(base)} m`;
+
 function Zones({
   rights,
+  words,
   zone,
   onZone,
   ...behind
-}: Behind & { rights: Rights; zone: number | null; onZone: (zone: number) => void }) {
+}: Behind & {
+  rights: Rights;
+  /** The notice's own, one statement a tract. */
+  words: readonly string[];
+  zone: number | null;
+  onZone: (zone: number) => void;
+}) {
   const [all, setAll] = useState(false);
+  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const offered = offeredRows(rights);
-  // With none offered, or none settled, there is nothing to leave out.
-  const some = rights.unread.length === 0 && offered.length > 0;
-  // The map's own list can choose any zone, here or before this part was opened: it is never one the
-  // table leaves out.
+  const unread = rights.unread.length > 0;
+  // With none offered there is nothing to leave out.
+  const some = !unread && offered.length > 0;
+  // What the map opens on, and goes back to when the zone it shows is left out again.
+  const opening = firstZone(offered.map((r) => ({ zone: r.zone, name: r.name, offered: true })));
+  const list = some ? zoneList(rights.rows, opening) : [...rights.rows];
+  const isOpen = (fold: Fold) => fold.rows.every((r) => opened.has(r.zone));
+  // The map's own list, or another part, can choose any zone: it is never one the table leaves out.
   if (some && !all && zone !== null && !offered.some((r) => r.zone === zone)) setAll(true);
-  const rows = some && !all ? offered : rights.rows;
+  const around = list.find((e) => isFold(e) && e.rows.some((r) => r.zone === zone));
+  if (around && isFold(around) && !isOpen(around))
+    setOpened(new Set([...opened, ...around.rows.map((r) => r.zone)]));
   const turn = () => {
-    const first = firstZone(offered.map((r) => ({ zone: r.zone, name: r.name, offered: true })));
-    if (all && first !== null && !offered.some((r) => r.zone === zone)) onZone(first);
+    if (all && some && opening !== null && !offered.some((r) => r.zone === zone)) onZone(opening);
     setAll(!all);
   };
+  const turnFold = (fold: Fold) => {
+    const zones = fold.rows.map((r) => r.zone);
+    if (!isOpen(fold)) {
+      setOpened(new Set([...opened, ...zones]));
+      return;
+    }
+    if (zone !== null && zones.includes(zone) && opening !== null) onZone(opening);
+    setOpened(new Set([...opened].filter((z) => !zones.includes(z))));
+  };
+  const long = some && offered.length > FEW;
+  const depths = long ? depthsOf(offered) : null;
+  const wells = long ? wellsLine(offered) : null;
+  const shownRows = list.flatMap((e): { entry: ZoneRow | Fold; inside: boolean }[] =>
+    isFold(e)
+      ? [
+          { entry: e, inside: false },
+          ...(isOpen(e) ? e.rows.map((r) => ({ entry: r, inside: true })) : []),
+        ]
+      : some && !all && e.offered === 'none'
+        ? []
+        : [{ entry: e, inside: false }],
+  );
+  const { rights: paper } = behind.notice;
   return (
     <section aria-label="Zones, from the top down">
       <div className="over-head">
         <h2>Zones, from the top down</h2>
         <Info label="About this table">
           Choose a zone to show it on the map. Wells are those producing within 10 km.
+          {long && ` ${namedLine(offered, opening)}`}
         </Info>
         <FromNotice {...behind} about="the zones offered" />
-        {some && (
+        {(some || unread) && (
           <button type="button" className="link" aria-expanded={all} onClick={turn}>
-            {all ? 'Show only the zones offered' : 'Show the zones not offered'}
+            {unread
+              ? all
+                ? 'Hide the zones'
+                : `Show all ${count(rights.rows.length, 'zone')}`
+              : all
+                ? 'Show only the zones offered'
+                : 'Show the zones not offered'}
           </button>
         )}
       </div>
-      {rights.unread.length > 0 && (
-        <p className="home-warning">
-          Which zones are offered is not settled: {rights.unread.map(zoneText).join(', ')} could not
-          be set against the zones here.
+      {depths && (
+        <p className="zone-sum">
+          {unbroken(rights.rows) ? (
+            <>
+              <b>{range(depths)}</b> on offer.
+            </>
+          ) : (
+            <>
+              On offer within <b>{range(depths)}</b>.
+            </>
+          )}
+          {wells !== null && ` ${wells}`}
         </p>
       )}
-      <div className="zone-table">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Zone</th>
-              <th scope="col">Offered</th>
-              <th scope="col" className="number">
-                Top (m)
-              </th>
-              <th scope="col" className="number zone-wide">
-                Thick (m)
-              </th>
-              <th scope="col" className="zone-wide">
-                Held by
-              </th>
-              <th scope="col" className="number">
-                Wells
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.zone}
-                data-offered={row.offered ?? 'unknown'}
-                className={row.zone === zone ? 'picked' : undefined}
-              >
-                <th scope="row">
-                  <button
-                    type="button"
-                    aria-pressed={row.zone === zone}
-                    onClick={() => {
-                      onZone(row.zone);
-                    }}
-                  >
-                    {row.name}
-                  </button>
-                  <span className="zone-under">
-                    {wholeMetres(row.thickness.middle)} m thick. {heldText(row.holders)}
-                  </span>
+      {unread && (
+        <div className="zone-unread">
+          <p>We can’t tell which zones are on offer</p>
+          <p>{unreadLine(words, rights.unread, rights.rows.length)}</p>
+          {paper && (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                behind.onNotice(paper.entry);
+              }}
+            >
+              Open the notice
+            </button>
+          )}
+        </div>
+      )}
+      {(!unread || all) && (
+        <div className="zone-table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Zone</th>
+                <th scope="col">Offered</th>
+                <th scope="col" className="number">
+                  Top (m)
                 </th>
-                <td>
-                  <Offered row={row} />
-                </td>
-                <td className="number">{wholeMetres(row.depth.middle)}</td>
-                <td className="number zone-wide">{wholeMetres(row.thickness.middle)}</td>
-                <td className="zone-wide">{heldText(row.holders)}</td>
-                <td className="number">
-                  <WellsIn {...behind} row={row} />
-                </td>
+                <th scope="col" className="number zone-wide">
+                  Thick (m)
+                </th>
+                <th scope="col" className="zone-wide">
+                  Held by
+                </th>
+                <th scope="col" className="number">
+                  Wells
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {shownRows.map(({ entry, inside }) => {
+                const fold = isFold(entry) ? entry : null;
+                const zones = isFold(entry) ? entry.rows : [entry];
+                const row = zones[0];
+                const at = depthsOf(zones);
+                if (!row || !at) return null;
+                const chosen = fold === null && row.zone === zone;
+                const held = heldText(row.holders);
+                return (
+                  <tr
+                    key={`${fold ? 'fold' : 'zone'}:${String(row.zone)}`}
+                    data-offered={row.offered ?? 'unknown'}
+                    className={chosen ? 'picked' : fold ? 'zone-fold' : undefined}
+                    data-inside={inside || undefined}
+                  >
+                    <th scope="row">
+                      {fold ? (
+                        <button
+                          type="button"
+                          aria-expanded={isOpen(fold)}
+                          onClick={() => {
+                            turnFold(fold);
+                          }}
+                        >
+                          {zones.length} more zones
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-pressed={chosen}
+                          onClick={() => {
+                            onZone(row.zone);
+                          }}
+                        >
+                          {row.name}
+                        </button>
+                      )}
+                      <span className="zone-under">
+                        {fold ? range(at) : `${wholeMetres(row.thickness.middle)} m thick`}. {held}
+                      </span>
+                    </th>
+                    <td>
+                      <Offered row={row} />
+                    </td>
+                    <td className="number">{wholeMetres(at.top)}</td>
+                    <td className="number zone-wide">{wholeMetres(thickOf(zones))}</td>
+                    <td className="zone-wide">{held}</td>
+                    <td className="number">
+                      <WellsIn {...behind} zones={zones} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
@@ -417,7 +539,7 @@ export function RightsGeology({
               </button>
             </p>
           )}
-          <Zones {...{ rights, zone, onZone }} {...behind} />
+          <Zones {...{ rights, zone, onZone }} words={wordsOf(parcel)} {...behind} />
         </>
       ) : (
         <>
