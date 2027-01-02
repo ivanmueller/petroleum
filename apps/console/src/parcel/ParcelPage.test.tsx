@@ -1835,6 +1835,27 @@ describe('a parcel’s Wells page (F-558-9)', () => {
     expect(chart().getByText('Rates are in e³m³/d')).toBeVisible();
   });
 
+  it('says at once that wells too old to compare cannot be drawn (F-569-5b-R1-01)', async () => {
+    const wells = wellsOf(['DUVERNAY', 3, { spudDate: '2015-01-01' }]);
+    const answer = madeUpWells({
+      ...{ wells, near: [], plays: new Map([['duvernay', 'Duvernay']]) },
+      dates: new Map([['duvernay', '2026-11-04']]),
+    });
+    await wellsTab(asking(wells, { wells: () => Promise.resolve(answer) }));
+    expect(await chart().findByText(/^None of the 3 oil wells here can be drawn/)).toBeVisible();
+    await waitFor(() => {
+      expect(facts()).toEqual([
+        [
+          expect.stringMatching(/^What a middle Duvernay oil well makes at its peak/),
+          'Not known',
+          'Fewer than 3 such wells are known from their start',
+        ],
+      ]);
+    });
+    expect(nearest()[0]).toMatch(/– not readKM$/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('names the unit of its scale with one well drawn, and no play beside it', async () => {
     await wellsTab(asking(wellsOf(['VIKING', 1])));
     await screen.findByRole('slider');

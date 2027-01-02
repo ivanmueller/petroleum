@@ -31,6 +31,7 @@ const viewAll = (n: number, whole: boolean) =>
 export function NearestWells({
   nearest: { name, wells, whole, note },
   production,
+  asked,
   shown,
   onShow,
   onAll,
@@ -39,6 +40,8 @@ export function NearestWells({
   nearest: Nearest;
   /** Every well's of the zone, as the chart above has it; null where none makes oil or gas. */
   production: Asked<Production> | null;
+  /** The wells it is asked for. */
+  asked: ReadonlySet<string> | null;
   shown: string | null;
   onShow: (thing: Shown) => void;
   onAll: () => void;
@@ -82,7 +85,7 @@ export function NearestWells({
           </thead>
           <tbody>
             {wells.slice(0, NEAREST).map((w) => {
-              const { known, text } = latestOf(w, production, last);
+              const { known, text } = latestOf(w, production, last, asked);
               const company = w.company ?? '– not given';
               return (
                 <Row

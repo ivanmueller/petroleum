@@ -88,6 +88,23 @@ describe('the production the Wells page compares (F-558-9)', () => {
     expect(playMonths).not.toHaveBeenCalled();
   });
 
+  it('a zone with no well to compare is read at once, with nothing asked (F-569-5b-R1-01)', () => {
+    const productions = answers();
+    for (const spudDate of ['2015-01-01', null]) {
+      const zone = zoneOf(68, 2, 'duvernay');
+      const wells = zone.wells.map((w) => ({ ...w, spudDate }));
+      const loaded = { ...list, near: [], productionFrom: '2022-01' };
+      const { result } = renderHook(() =>
+        useZoneWells(answeringAround({ productions }), true, loaded, { ...zone, wells }, ALONE),
+      );
+      expect(result.current).toMatchObject({
+        ...{ production: { phase: 'ready', answer: new Map() }, play: null },
+        asked: new Set(),
+      });
+    }
+    expect(productions).not.toHaveBeenCalled();
+  });
+
   it('one request refused, or two loads, is failed until Try again', async () => {
     let refusing = true;
     const full = answers();

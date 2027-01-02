@@ -4,7 +4,7 @@ import type { AroundWell, AroundWells } from '../api/around';
 import { madeUpMonths, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
 import { allLoaded, wellsNear } from './around';
-import { askedFor, closestRead, firstYearRead, sideBySide } from './chosen';
+import { askedFor, closestRead, drawnFrom, firstYearRead, sideBySide } from './chosen';
 import type { Column } from './ground';
 import { rightsOver } from './ground';
 import { wellsBox, zoneWellsBox } from './overviewBoxes';
@@ -63,6 +63,8 @@ describe('the wells whose production is asked for', () => {
       ...range(37, 5),
     ]);
     const viking = near.filter((w) => w.poolName === 'VIKING A');
+    // The chart answers for those too old, or with no date, and not for the six further away.
+    expect(numbers(drawnFrom(viking, answer))).toEqual([5, 6, ...range(7, 24)]);
     expect(numbers(sideBySide(viking, answer))).toEqual(range(7, 24));
     // With no production loaded, no start is asked of them.
     expect(numbers(sideBySide(viking, { ...answer, productionFrom: null })).slice(0, 3)).toEqual([

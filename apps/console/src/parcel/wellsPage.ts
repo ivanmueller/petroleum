@@ -8,6 +8,7 @@ import type { AroundWells, PlayLine } from '../api/around';
 import { count } from '../home/model';
 import { kilometres, NEAR_KM, type Point } from '../home/nearby';
 import { latestRate, linesOf, newestMonth, TYPE_NAMES, type Line, type NearWell } from './around';
+import { WELLS_ASKED } from './chosen';
 import { quantile } from './firstYear';
 import type { ProductionAnswer } from '../wells/production';
 import { FAILED, listed, offeredRows, WAITING, type Figure } from './glance';
@@ -326,6 +327,8 @@ export interface Decline {
   play: PlayLine | null;
   /** Wells of the kind that are not drawn. */
   left: number;
+  /** Wells of the kind further away than those read (`chosen.ts`). */
+  further: number;
   /** The months its figures are of, in their order; empty with no middle. */
   marks: { peak: number; last: number } | null;
 }
@@ -335,6 +338,7 @@ export function declineOf(
   production: ReadonlyMap<string, ProductionAnswer>,
   type: WellType,
   play: PlayLine | null,
+  further = 0,
 ): Decline {
   const lines = linesOf(wells, production, type);
   const months = monthsOf(lines);
@@ -348,8 +352,28 @@ export function declineOf(
     };
   });
   const left = wells.filter((w) => w.type === type).length - lines.length;
-  return { type, lines, months, play, left, marks };
+  return { type, lines, months, play, left, further, marks };
 }
+
+const furtherText = (n: number) =>
+  `${String(n)} more ${n === 1 ? 'is' : 'are'} not read: only the closest ${String(WELLS_ASKED)} that started in the months loaded are.`;
+
+/** Why none of them is drawn. */
+export const noneDrawn = ({ type, left, further }: Decline): string =>
+  [
+    ...(left === 0
+      ? []
+      : [
+          `None of the ${String(left)} ${type} ${left === 1 ? 'well' : 'wells'} here can be drawn: when they started, or what they made, is not in the months loaded.`,
+        ]),
+    ...(further === 0
+      ? []
+      : [
+          left === 0
+            ? `The ${type} wells here are not read: only the closest ${String(WELLS_ASKED)} wells of the zone that started in the months loaded are.`
+            : furtherText(further),
+        ]),
+  ].join(' ');
 
 const ORDINALS =
   'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth'.split(' ');
@@ -444,7 +468,7 @@ export function middleFigures(zone: string, decline: Decline): MiddleFigure[] {
 /** What the chart's "i" says: how many wells, what is not drawn, and what the dashed line is. */
 export function declineAbout(
   zone: string,
-  { lines, left, play, type }: Decline,
+  { lines, left, further, play, type }: Decline,
   production: ReadonlyMap<string, ProductionAnswer>,
 ): string {
   const of = (n: number) =>
@@ -459,6 +483,7 @@ export function declineAbout(
       : [
           `${String(left)} more ${left === 1 ? 'is' : 'are'} not drawn: when ${left === 1 ? 'it' : 'they'} started, or what ${left === 1 ? 'it' : 'they'} made, is not in the months loaded.`,
         ]),
+    ...(further === 0 ? [] : [furtherText(further)]),
     ...(!play || play.months.length === 0
       ? []
       : [
@@ -483,9 +508,12 @@ export function latestOf(
   { uwi, type }: NearWell,
   production: Months,
   last: string | null,
+  /** The wells whose production is asked for; null where that is not known. */
+  asked: ReadonlySet<string> | null = null,
 ): { known: boolean; text: string } {
   const not = (text: string) => ({ known: false, text });
   if (type === null) return not('– not known');
+  if (asked && !asked.has(uwi)) return not('– not read');
   if (production?.phase === 'loading') return not(WAITING);
   const months = production?.phase === 'ready' ? production.answer.get(uwi) : undefined;
   if (!months) return not('– not loaded');
@@ -502,6 +530,7 @@ export function nearestBox(
   state: WellsState,
   { name, zones, wells, whole, unsettled }: Nearest,
   production: Months,
+  asked: ReadonlySet<string> | null = null,
 ): RowsBox | null {
   if (state.phase !== 'ready') return null;
   const { answer } = state;
@@ -540,7 +569,7 @@ export function nearestBox(
       w.company ?? '– not given',
       ...(name === null ? [zones.get(w.uwi) ?? '– not settled'] : []),
       w.type === null ? 'Other' : TYPE_NAMES[w.type],
-      latestOf(w, production, last).text,
+      latestOf(w, production, last, asked).text,
       `${w.km.toFixed(1)} km`,
     ]),
   };

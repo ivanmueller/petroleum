@@ -22,6 +22,7 @@ import { KeyRow } from './MapKey';
 import type { Compared } from './useZoneWells';
 import {
   declineAbout,
+  noneDrawn,
   highestOf,
   middleFigures,
   rate,
@@ -499,10 +500,7 @@ export function DeclineChart({
           <Waiting phase={production?.phase === 'failed' ? 'failed' : 'loading'} onRetry={retry} />
         </div>
       ) : decline.lines.length === 0 ? (
-        <p className="home-empty">
-          None of the {decline.left} {type} {decline.left === 1 ? 'well' : 'wells'} here can be
-          drawn: when they started, or what they made, is not in the months loaded.
-        </p>
+        <p className="home-empty">{noneDrawn(decline)}</p>
       ) : (
         <>
           <p className="decline-key">

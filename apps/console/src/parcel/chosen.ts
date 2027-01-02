@@ -50,6 +50,12 @@ export function askedFor(
   return wells.filter((w) => asked.has(w));
 }
 
+/** Those a chart answers for: the ones read, and those with no start in the months loaded. */
+export function drawnFrom(wells: readonly NearWell[], loaded: Loaded): NearWell[] {
+  const read = new Set(sideBySide(wells, loaded));
+  return wells.filter((w) => w.type !== null && (read.has(w) || !canStart(w, loaded)));
+}
+
 /** Of the wells of one zone, or of those listed, the ones set side by side on the Wells page. */
 export function sideBySide(wells: readonly NearWell[], loaded: Loaded): NearWell[] {
   const typed = wells.filter((w) => w.type !== null);

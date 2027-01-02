@@ -81,6 +81,7 @@ import {
 } from './sources';
 import { SourceMark, SourceView } from './SourceView';
 import type { WellType } from '@grain/domain';
+import { drawnFrom } from './chosen';
 import { useAround } from './useAround';
 import { useAsked, useGround } from './useGround';
 import { useZoneWells } from './useZoneWells';
@@ -388,13 +389,14 @@ export function ParcelPage({
   const type = zone && typeOf(zone, typeChosen);
   const zoneMonths = compared.production?.phase === 'ready' ? compared.production.answer : null;
   const playMonths = compared.play?.phase === 'ready' ? compared.play.answer : null;
-  const decline = useMemo(
-    () =>
-      zone && type && zoneMonths
-        ? declineOf(zone.wells, zoneMonths, type, playMonths?.[type] ?? null)
-        : null,
-    [zone, type, zoneMonths, playMonths],
-  );
+  const found = ready?.answer ?? null;
+  const decline = useMemo(() => {
+    if (!zone || !type || !zoneMonths || !found) return null;
+    const from = drawnFrom(zone.wells, found);
+    const of = (wells: typeof from) => wells.filter((w) => w.type === type).length;
+    const play = playMonths?.[type] ?? null;
+    return declineOf(from, zoneMonths, type, play, of(zone.wells) - of(from));
+  }, [zone, type, zoneMonths, playMonths, found]);
   const ofZone = useMemo(() => zone && new Set(zone.wells.map((w) => w.uwi)), [zone]);
   const loaded = loadedText(ready?.answer ?? null);
   const view = useTabView({
@@ -662,7 +664,7 @@ export function ParcelPage({
   const rowsOf = (box: RowsOf): BoxOfRows | null => {
     if (box === 'nearest')
       return middle && nearest
-        ? nearestBox(middle, around.wells, nearest, compared.production)
+        ? nearestBox(middle, around.wells, nearest, compared.production, compared.asked)
         : null;
     if (box === 'rock') return rockBox(measures, samples?.date ?? null);
     if (box === 'depth') return rights && depthBox(rights, layers?.date ?? null);
@@ -942,6 +944,7 @@ export function ParcelPage({
                       <NearestWells
                         nearest={nearest}
                         production={compared.production}
+                        asked={compared.asked}
                         // With a chart over it, Try again stands there.
                         onRetry={zone ? null : compared.retry}
                         {...picking}

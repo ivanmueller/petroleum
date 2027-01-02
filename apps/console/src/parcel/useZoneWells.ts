@@ -91,13 +91,16 @@ function useKept<T>(
 }
 
 export interface Compared {
-  /** Null with no well of the zone that makes oil or gas. */
+  /** Null with no well of the zone that makes oil or gas; with none to compare, ready and empty. */
   production: Asked<Production> | null;
   /** The play's own middle; null where the zone is not a play loaded whole. */
   play: Asked<PlayMonths> | null;
+  /** The wells whose production is asked for; null before any is. */
+  asked: ReadonlySet<string> | null;
   retry: () => void;
 }
 
+const NOTHING = { phase: 'ready', answer: new Map<string, ProductionAnswer>() } as const;
 const FAILED = { phase: 'failed' } as const;
 
 export function useZoneWells(
@@ -111,7 +114,14 @@ export function useZoneWells(
   beside: { production: Production | null; retry: () => void },
 ): Compared {
   const [attempt, setAttempt] = useState(0);
-  const uwis = opened && list && zone ? sideBySide(zone.wells, list).map((w) => w.uwi) : [];
+  const wells = opened && zone ? zone.wells : null;
+  const asked = useMemo(
+    () => (wells && list ? new Set(sideBySide(wells, list).map((w) => w.uwi)) : null),
+    [wells, list],
+  );
+  const uwis = [...(asked ?? [])];
+  // Oil or gas wells, and none that can be compared: that is known, with nothing to wait for.
+  const none = asked?.size === 0 && wells?.some((w) => w.type !== null) === true;
   const load = useCallback(
     (key: string, signal: AbortSignal) => productionOf(ask, JSON.parse(key) as string[], signal),
     [ask],
@@ -120,7 +130,8 @@ export function useZoneWells(
     (key: string, signal: AbortSignal) => ask.playMonths(key, signal),
     [ask],
   );
-  const production = useKept(uwis.length === 0 ? null : JSON.stringify(uwis), load, list, attempt);
+  const answers = useKept(uwis.length === 0 ? null : JSON.stringify(uwis), load, list, attempt);
+  const production = none ? NOTHING : answers;
   const play = useKept(uwis.length === 0 ? null : (zone?.play ?? null), loadPlay, list, attempt);
   // A load that ended between them: months of two loads are not set side by side, be it the play's line
   // over the wells' or this part's beside the page's other figures.
@@ -137,5 +148,7 @@ export function useZoneWells(
     if (older) again();
     else setAttempt((n) => n + 1);
   }, [older, again]);
-  return mixed ? { production: FAILED, play: FAILED, retry } : { production, play, retry };
+  return mixed
+    ? { production: FAILED, play: FAILED, asked, retry }
+    : { production, play, asked, retry };
 }
