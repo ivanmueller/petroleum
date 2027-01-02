@@ -430,13 +430,19 @@ describe('the closest wells in the table and its box', () => {
   });
 
   it('has each well’s zone in its box where they are not of one', () => {
-    const state = stateOf([...some(1, 1, DUVERNAY), ...some(1, 11, VIKING)]);
-    const nearest = nearestIn(pageOf(state, over([row(20, { ...open, name: 'Belly River' })])));
+    // One of the Duvernay, which is not offered, and one whose pool's name spans several zones.
+    const state = stateOf([
+      ...some(1, 1, DUVERNAY),
+      madeUpWell(11, { ...near, poolName: 'COMMINGLED POOL 001' }),
+    ]);
+    const nearest = nearestIn(
+      pageOf(state, over([row(68, { offered: 'none', name: 'Duvernay' })])),
+    );
     if (!nearest) throw new Error('none');
     const box = nearestBox(at, state, nearest, { phase: 'loading' });
     expect(box?.title).toBe('Producing wells within 10 km');
     expect(box?.head.map((h) => h.name)).toContain('Zone');
-    expect(box?.list.map((r) => r[2])).toEqual(['Duvernay', 'Viking A']);
+    expect(box?.list.map((r) => r[2])).toEqual(['Duvernay', '– not settled']);
   });
 
   it('a rate older than the newest month is dated, and one not had is never zero', () => {

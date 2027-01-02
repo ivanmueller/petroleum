@@ -4224,6 +4224,13 @@
   .zone-table:is(.nearest-table, .way-table) tbody th {
     padding-block: 0;
   }
+  /* On the narrowest the table is moved sideways in its own box: nothing of it is cut off. */
+  :is(.nearest-table, .way-table) {
+    overflow-x: auto;
+  }
+  :is(.nearest-table, .way-table) .row-under {
+    max-width: 36vw;
+  }
   .nearest-table tbody th button {
     min-height: 44px;
   }

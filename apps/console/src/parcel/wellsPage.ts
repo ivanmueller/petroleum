@@ -50,6 +50,8 @@ export interface ZoneWells {
 export interface Nearest {
   /** Null where they are not all known to be of one zone. */
   name: string | null;
+  /** Each well's settled zone, by its identifier, where they are not of one. */
+  zones: ReadonlyMap<string, string>;
   wells: NearWell[];
   whole: boolean;
   /** Producing wells nearby whose zone is not settled, when they are left out. */
@@ -57,6 +59,7 @@ export interface Nearest {
   /** Why they are no guide to this land; null for a zone offered here. */
   note: string | null;
 }
+const NO_ZONES: ReadonlyMap<string, string> = new Map();
 /** What a mark of the key is: a well of the zone chosen, or one left grey. */
 export interface KeyLine {
   mark: WellType | 'other' | 'left' | null;
@@ -238,13 +241,17 @@ export function wellsPage({
     const guide = 'so these wells are not a guide to what this land could make.';
     return only && found.length === 1 && unsettled === 0
       ? {
-          ...{ name: shortName(only), wells: wellsOf(only), whole: only.counted, unsettled },
+          ...{ name: shortName(only), wells: wellsOf(only), whole: only.counted },
+          ...{ zones: NO_ZONES, unsettled },
           note: not
             ? `Which zones are offered here is not settled, ${guide}`
             : `The ${shortName(only)} is not offered here, ${guide}`,
         }
       : {
           ...{ name: null, wells, whole: all, unsettled: 0 },
+          zones: new Map(
+            found.flatMap((r) => wellsOf(r).map((w) => [w.uwi, shortName(r)] as const)),
+          ),
           note: `None is known to be in a zone offered here, ${guide}`,
         };
   };
@@ -273,7 +280,7 @@ export const nearestOf = (page: WellsPage, zone: ZoneWells | null): Nearest | nu
     ? page.nearest
     : zone && {
         ...{ name: zone.name, wells: zone.wells, whole: zone.whole },
-        ...{ unsettled: page.unsettled, note: null },
+        ...{ zones: NO_ZONES, unsettled: page.unsettled, note: null },
       };
 
 /** From this many wells on, the high and the low case are P10 and P90. */
@@ -492,7 +499,7 @@ export function latestOf(
 export function nearestBox(
   at: Point,
   state: WellsState,
-  { name, wells, whole, unsettled }: Nearest,
+  { name, zones, wells, whole, unsettled }: Nearest,
   production: Months,
 ): RowsBox | null {
   if (state.phase !== 'ready') return null;
@@ -530,7 +537,7 @@ export function nearestBox(
       // Whole: two holes at one place are told apart by its first and last parts.
       w.uwi,
       w.company ?? '– not given',
-      ...(name === null ? [w.zone ?? '– not given'] : []),
+      ...(name === null ? [zones.get(w.uwi) ?? '– not settled'] : []),
       w.type === null ? 'Other' : TYPE_NAMES[w.type],
       latestOf(w, production, last).text,
       `${w.km.toFixed(1)} km`,
