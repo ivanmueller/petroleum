@@ -54,6 +54,7 @@ import {
 } from './production';
 import {
   parseSt37Box,
+  parseSt37Near,
   ST37_3D_MAX_NEARBY,
   ST37_3D_NEARBY_KM,
   ST37_3D_SCHEMA_VERSION,
@@ -61,6 +62,7 @@ import {
   ST37_MAX_WELLS,
   ST37_SCHEMA_VERSION,
   st37Answer,
+  st37NearAnswer,
   st37LicenceAnswer,
   st37LoadZones,
   st37Well3dAnswer,
@@ -649,6 +651,8 @@ export function petroleumRoutes(
     c.header('Cache-Control', 'no-store');
     const box = parseSt37Box(c.req.query());
     if (typeof box === 'string') return apiError(c, 400, 'VALIDATION_FAILED', box);
+    const near = parseSt37Near(c.req.query('near'));
+    if (typeof near === 'string') return apiError(c, 400, 'VALIDATION_FAILED', near);
     return withDatabase(c, openDatabase, async (db, ctx) => {
       const membership = membershipOf(c, await db.memberships(ctx.userId));
       if (membership === null) return apiError(c, 403, 'FORBIDDEN', NOT_A_MEMBER);
@@ -667,7 +671,9 @@ export function petroleumRoutes(
           role: membership.role,
           requestId: ctx.requestId,
         };
-        const { loads, wells } = await petroleum.st37Wells(who, box, ST37_MAX_WELLS);
+        // The wells loaded only for lying near a parcel on sale: to the page that asks (F-569-5).
+        const around = near ? await petroleum.st37NearWells(who, box, ST37_MAX_WELLS) : null;
+        const { loads, wells } = around ?? (await petroleum.st37Wells(who, box, ST37_MAX_WELLS));
         const zones = new Map<string, St37Zone[]>();
         for (const load of loads) {
           if (!load.formation) continue;
@@ -676,7 +682,12 @@ export function petroleumRoutes(
             await st37LoadZones(load, (formation) => petroleum.st37Drilled(who, formation)),
           );
         }
-        return keptJson(c, st37Answer(loads, zones, wells));
+        return keptJson(
+          c,
+          around
+            ? st37NearAnswer(loads, zones, around.wells, around.near)
+            : st37Answer(loads, zones, wells),
+        );
       });
     });
   });

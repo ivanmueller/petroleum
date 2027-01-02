@@ -1,6 +1,13 @@
 import { ST37_FORMATIONS, st37Zones, type St37Zone, type ZoneWell } from '@grain/domain';
 
-import type { St37Box, St37DeepLeg, St37Load, St37WellRow } from './st37-db';
+import type {
+  St37Box,
+  St37DeepLeg,
+  St37Load,
+  St37Near,
+  St37NearWellRow,
+  St37WellRow,
+} from './st37-db';
 
 /**
  * The AER's ST37 wells on the oil and gas map (F-243 part 4; docs/FEATURES_OIL_GAS.md). Data
@@ -8,11 +15,14 @@ import type { St37Box, St37DeepLeg, St37Load, St37WellRow } from './st37-db';
  * shown with its source, never offered as a download.
  */
 
-/** The oil and gas schema version the ST37 wells need (20261125010000_petro_plays_fields_pools.sql). */
-export const ST37_SCHEMA_VERSION = 8;
+/**
+ * The oil and gas schema version the ST37 wells need (20270102010000_petro_near_wells.sql): every
+ * reader of them asks which were loaded only for lying near a parcel (F-569-5-D1-02).
+ */
+export const ST37_SCHEMA_VERSION = 39;
 
-/** The oil and gas schema version the 3D view needs (20261129010000_petro_st37_depths.sql). */
-export const ST37_3D_SCHEMA_VERSION = 12;
+/** The same for the 3D view, which reads the same wells. */
+export const ST37_3D_SCHEMA_VERSION = ST37_SCHEMA_VERSION;
 
 /** A well's 3D view shows the other wells whose surface hole lies within this many kilometres. */
 export const ST37_3D_NEARBY_KM = 3;
@@ -82,10 +92,29 @@ export function clearSt37Zones() {
   zonesKept.clear();
 }
 
-export function st37Answer(
+/** Whether the wells near a parcel are asked for too; a sentence saying what is wrong otherwise. */
+export function parseSt37Near(near: string | undefined): boolean | string {
+  if (near === undefined) return false;
+  return near === '1' ? true : 'near must be 1, or left out.';
+}
+
+/**
+ * The answer with the wells near the parcels on sale (F-569-5): the plain one, whose loads and plays
+ * say nothing of those wells, and the circles that say where every producing well is among them.
+ */
+export function st37NearAnswer(
   loads: readonly St37Load[],
   zones: ReadonlyMap<string, St37Zone[]>,
-  rows: St37WellRow[],
+  rows: St37NearWellRow[],
+  near: St37Near | null,
+) {
+  return { ...st37Answer(loads, zones, rows), near };
+}
+
+export function st37Answer<Row extends St37WellRow>(
+  loads: readonly St37Load[],
+  zones: ReadonlyMap<string, St37Zone[]>,
+  rows: Row[],
 ) {
   const truncated = rows.length > ST37_MAX_WELLS;
   // The newest load of all: its date and source describe the copy.

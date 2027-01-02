@@ -398,4 +398,81 @@ describe('the ST37 wells as petro_api', () => {
       await db.close();
     }
   });
+
+  // F-569-5: to the one page that asks, with the circles that say where every producing well is.
+  it('gives the wells near a parcel to who asks for them, with their circle and its date', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const [OWN, NEAR, MIXED] = [
+      '00/09-10-126-03W6/0',
+      '00/09-10-126-03W6/2',
+      '00/09-10-126-03W6/3',
+    ];
+    const place = { west: -117.52, south: 59.93, east: -117.48, north: 59.97 };
+    const LOAD = 777777777;
+    const clear = async () => {
+      await admin`delete from petro.st37_circles where load_id = ${LOAD}`;
+      await admin`delete from petro.st37_wells where uwi in ${admin([OWN, NEAR, MIXED])}`;
+      await admin`delete from petro.st37_loads where id = ${LOAD}`;
+      await admin`delete from petro.fields where field_code = 990010`;
+    };
+    const insert = (uwi: string, pool: number, formation: string | null, near: boolean) => admin`
+      insert into petro.st37_wells (uwi, licence_number, status_class, status_fluid, field_code,
+        pool_code, formation, near_parcel, surface_longitude, surface_latitude, bottom_longitude,
+        bottom_latitude)
+      values (${uwi}, 'ZZNEAR2', 'producing', 'Gas', 990010, ${pool}, ${formation}, ${near},
+              -117.5, 59.95, -117.5, 59.95)`;
+    try {
+      await clear();
+      await admin`insert into petro.fields (field_code, name) values (990010, 'ZQXNEAR TWO')`;
+      await admin`
+        insert into petro.pools (field_code, pool_code, name, members)
+        values (990010, 990102, 'COMMINGLED POOL 001', array['EXAMPLE A', 'EXAMPLE B'])`;
+      await insert(OWN, 990101, 'example_near_play', true);
+      await insert(NEAR, 990101, null, true);
+      await insert(MIXED, 990102, null, true);
+      const plain = await db.st37Wells(member(), place, 10);
+      expect(plain.wells.map((w) => w.uwi)).toEqual([OWN]);
+      expect(plain.wells[0]).not.toHaveProperty('nearParcel');
+      expect(plain).not.toHaveProperty('near');
+
+      await admin`
+        insert into petro.st37_loads (id, source_url, source_date, loaded_at, west, south, east,
+          north, wells, formation, circles, near_wells)
+        overriding system value
+        values (${LOAD}, 'https://static.aer.ca/x', '2026-12-03', '2026-12-04T06:00:00Z',
+                -119, 59, -117, 60, 1, 'example_near_play', 2, 3)`;
+      await admin`
+        insert into petro.st37_circles (load_id, longitude, latitude, km)
+        values (${LOAD}, -117.5, 59.951, 10.05), (${LOAD}, -116.5, 59.951, 10.05)`;
+      const found = await db.st37NearWells(member(), place, 10);
+      expect(found.wells.map((w) => [w.uwi, w.formation, w.nearParcel, w.pools])).toEqual([
+        [OWN, 'example_near_play', true, null],
+        [NEAR, null, true, null],
+        [MIXED, null, true, ['EXAMPLE A', 'EXAMPLE B']],
+      ]);
+      // The circle in the box alone, of the load whose date its wells have.
+      expect(found.near).toEqual({
+        loadedAt: '2026-12-04T06:00:00.000Z',
+        sourceDate: '2026-12-03',
+        circles: [{ at: [-117.5, 59.951], km: 10.05 }],
+      });
+      // No rectangle's load is brought back by a well of no play, and only the play's own is counted.
+      const play = found.loads.find((l) => l.formation === 'example_near_play');
+      expect(play?.totals).toEqual({ producing: 1 });
+      expect(found.loads.map((l) => l.id)).toEqual(
+        (await db.st37Wells(member(), place, 10)).loads.map((l) => l.id),
+      );
+      // One more than the limit says the box holds more.
+      expect((await db.st37NearWells(member(), place, 1)).wells).toHaveLength(2);
+
+      // Circles, none of them here: not loaded here, which is not the same as no circle at all.
+      const away = await db.st37NearWells(member(), { ...place, south: 59.96 }, 10);
+      expect(away.near?.circles).toEqual([]);
+    } finally {
+      await clear();
+      await admin.end();
+      await db.close();
+    }
+  });
 });
