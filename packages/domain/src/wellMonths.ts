@@ -3,7 +3,7 @@
 // out alike. A month not known is null everywhere, never zero.
 
 import { FORMATION_PLAY_ZONES } from './formationZones';
-import { zoneOfPool } from './rightsDepths';
+import { zoneOfPool, zonesOfPool } from './rightsDepths';
 import { isCommingledPool, ST37_FORMATIONS, type St37Formation } from './st37';
 
 export type WellType = 'oil' | 'gas';
@@ -32,15 +32,28 @@ export function zoneOfWellPool(
   pool: { poolCode: number | null; poolName: string | null },
   present: ReadonlySet<number>,
 ): number | null {
-  if (isCommingledPool(pool.poolName)) return null;
+  const there = zonesOfWellPool(pool).filter((zone) => present.has(zone));
+  return there.length === 1 ? (there[0] ?? null) : null;
+}
+
+/**
+ * Every zone `zoneOfWellPool` could settle a well's pool in, whatever zones are present. Wells with the
+ * same ones are always settled alike, so the wells of a zone at any place are some of these groups whole
+ * (F-569-6). None for a commingled pool, or one of no zone.
+ */
+export function zonesOfWellPool(pool: {
+  poolCode: number | null;
+  poolName: string | null;
+}): number[] {
+  if (isCommingledPool(pool.poolName)) return [];
   const play = playOfPool(pool.poolCode);
   if (play) {
     const zone = Object.hasOwn(FORMATION_PLAY_ZONES, play.key)
       ? FORMATION_PLAY_ZONES[play.key]
       : undefined;
-    return zone !== undefined && present.has(zone) ? zone : null;
+    return zone === undefined ? [] : [zone];
   }
-  return pool.poolName === null ? null : zoneOfPool(pool.poolName, present);
+  return pool.poolName === null ? [] : zonesOfPool(pool.poolName);
 }
 
 /** The zones a commingled pool brings together, of those present. */

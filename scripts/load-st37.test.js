@@ -507,8 +507,9 @@ describe('the wells: a record not read loads nothing (F-365-2)', () => {
   });
 });
 
-// F-569-4: the loads that start from the wells held still start from those they did.
-test('no other loader takes a well loaded only for lying near a parcel', () => {
+// F-569-4: the loads that start from the wells held still start from those they did;
+// production alone also takes some of the others, which near-production.js chooses (F-569-6).
+test('no other loader takes a well loaded only for lying near a parcel, but those production chooses', () => {
   const folder = fileURLToPath(new URL('../.github/workflows', import.meta.url));
   const reads = readdirSync(folder)
     .map((name) => [name, readFileSync(join(folder, name), 'utf8')])
@@ -519,11 +520,16 @@ test('no other loader takes a well loaded only for lying near a parcel', () => {
   );
   for (const [name, text] of reads) {
     assert.equal(text.split('from petro.st37_wells').length, 2, name);
+    assert.match(text, /"\$version" -lt 39 \]/, name);
+    if (name === 'load-petrinex.yml') {
+      assert.match(text, /'formation', w\.formation, 'near', w\.near_parcel,/);
+      assert.match(text, /near-production\.js" wells\.json uwis\.txt\)/);
+      continue;
+    }
     assert.match(
       text,
       /from petro\.st37_wells where formation is not null or not near_parcel( order by uwi)?"/,
       name,
     );
-    assert.match(text, /"\$version" -lt 39 \]/, name);
   }
 });
