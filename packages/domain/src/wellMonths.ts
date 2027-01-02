@@ -28,55 +28,12 @@ export const playOfPool = (code: number | null): St37Formation | null =>
     : (Object.values(ST37_FORMATIONS).find((f) => code >= f.poolFrom && code <= f.poolTo) ?? null);
 
 /**
- * The formation of an undefined pool, which the AER's list (ST103) does not name (F-569-2). What each
- * step rests on, read 2027-01-02:
- * - a geological pool's code is its formation's code and two digits, 98 "for undefined pools" (the AER's
- *   Integrated Geological Data System layout, "Geological Pool Code");
- * - a well gives its production pool's code. ST103 prints both codes for each pool, and they are one
- *   number for every pool but the commingled, which have codes of their own (8001.., 9501.., 999660):
- *   none of those is read here;
- * - the formations' names are the AER's "Formation Codes".
- * It gives the formation only, never a pool. Only the formations in one zone: any other is not settled.
- */
-const UNDEFINED_POOL = 98;
-const FORMATION_OF_CODE: Readonly<Record<number, string>> = {
-  1760: 'CARDIUM',
-  1920: 'DUNVEGAN',
-  2160: 'UPPER VIKING',
-  2180: 'VIKING',
-  2300: 'PADDY',
-  2320: 'CADOTTE',
-  2640: 'SPIRIT RIVER',
-  2660: 'NOTIKEWIN',
-  2715: 'FALHER',
-  2800: 'CLEARWATER',
-  2810: 'CLEARWATER',
-  3000: 'GLAUCONITIC',
-  3040: 'BLUESKY',
-  3120: 'OSTRACOD',
-  3160: 'OSTRACOD',
-  3260: 'GETHING',
-  3280: 'MCMURRAY',
-  3360: 'ELLERSLIE',
-  3370: 'ELLERSLIE',
-  4440: 'NORDEGG',
-  5080: 'CHARLIE LAKE',
-  5200: 'DOIG',
-  6580: 'WABAMUN',
-  6960: 'NISKU',
-  7200: 'LEDUC',
-};
-
-const formationOfUndefinedPool = (code: number | null): string | null =>
-  code !== null && code % 100 === UNDEFINED_POOL
-    ? (FORMATION_OF_CODE[Math.floor(code / 100)] ?? null)
-    : null;
-
-/**
  * The zone a well makes from, of those present, by its own pool: the pool's code where a play has it,
- * else the pool's name, else, for an undefined pool, its formation's. Never by the play the well was loaded for, which also takes wells whose licence
- * only aimed at it. Null when its pool does not settle it, and always for a commingled pool: its volumes
- * are several pools' together, so it is in no one zone's figures (the owner, 2027-01-02, F-569).
+ * else the pool's name. Never by the play the well was loaded for, which also takes wells whose licence
+ * only aimed at it. Null when its pool does not settle it, as for a code the AER's list does not name
+ * (what its codes ending in 98 mean is not published for a well's pool, F-569-2), and always for a
+ * commingled pool: its volumes are several pools' together, so it is in no one zone's figures (the
+ * owner, 2027-01-02, F-569).
  */
 export function zoneOfWellPool(
   pool: { poolCode: number | null; poolName: string | null },
@@ -90,8 +47,7 @@ export function zoneOfWellPool(
       : undefined;
     return zone !== undefined && present.has(zone) ? zone : null;
   }
-  const name = pool.poolName ?? formationOfUndefinedPool(pool.poolCode);
-  return name === null ? null : zoneOfPool(name, present);
+  return pool.poolName === null ? null : zoneOfPool(pool.poolName, present);
 }
 
 /** The zones a commingled pool brings together, of those present. */
