@@ -4231,6 +4231,10 @@
   :is(.nearest-table, .way-table) .row-under {
     max-width: 36vw;
   }
+  /* Under the map's key, with no chart between. */
+  .parcel-main > .well-list:first-child {
+    margin-top: 8px;
+  }
   .nearest-table tbody th button {
     min-height: 44px;
   }
