@@ -52,6 +52,46 @@ describe('a well’s zone, by its own pool', () => {
   it('is none for a commingled pool, even under a play’s code (F-569)', () => {
     expect(zone(728001, 'COMMINGLED POOL 001')).toBeNull();
   });
+  it('is its formation’s for an undefined pool, which the AER’s list does not name (F-569-2)', () => {
+    for (const [code, name] of [
+      [176098, 'CARDIUM A'],
+      [192098, 'DUNVEGAN A'],
+      [216098, 'VIKING A'],
+      [218098, 'VIKING A'],
+      [230098, 'PADDY A'],
+      [232098, 'CADOTTE A'],
+      [264098, 'SPIRIT RIVER A'],
+      [266098, 'NOTIKEWIN A'],
+      [271598, 'FALHER A'],
+      [280098, 'CLEARWATER A'],
+      [281098, 'CLEARWATER A'],
+      [300098, 'GLAUCONITIC A'],
+      [304098, 'BLUESKY A'],
+      [312098, 'OSTRACOD A'],
+      [316098, 'OSTRACOD A'],
+      [326098, 'GETHING A'],
+      [328098, 'MCMURRAY A'],
+      [336098, 'ELLERSLIE A'],
+      [337098, 'ELLERSLIE A'],
+      [444098, 'NORDEGG A'],
+      [508098, 'CHARLIE LAKE A'],
+      [520098, 'DOIG A'],
+      [658098, 'WABAMUN A'],
+      [696098, 'NISKU A'],
+      [720098, 'LEDUC A'],
+    ] as const) {
+      expect(zone(code, null)).not.toBeNull();
+      expect(zone(code, null)).toBe(zone(null, name));
+    }
+  });
+  it('is not known for any other pool without a name', () => {
+    // A defined pool, a formation of several zones, and a code that is no formation's.
+    for (const code of [280001, 524098, 248098, 999998]) expect(zone(code, null)).toBeNull();
+    // The play's own codes come first, as before; a name, when there is one, before the code.
+    expect(zone(728098, null)).toBe(DUVERNAY);
+    expect(zone(280098, 'SAMPLE A')).toBeNull();
+    expect(zone(280098, 'COMMINGLED POOL 001')).toBeNull();
+  });
   it('is the formation’s after a multi-field pool’s number (F-569)', () => {
     expect(zone(1, 'MFP8524 CARDIUM')).toBe(zone(1, 'CARDIUM A'));
     expect(zone(1, 'MFP8524 CARDIUM')).not.toBeNull();

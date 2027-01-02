@@ -265,6 +265,52 @@ export function readRights(
 }
 
 /**
+ * Pool names the AER uses that are no name of the rights' (F-569-2): kept apart from FORMATIONS, so
+ * that a notice's rights are read as before. Each with its published source, read 2027-01-02:
+ * - the model's own name for the zone (formationZones.ts): Clearwater, Ellerslie, Ostracod. The
+ *   Clearwater's zone leaves out the Wabiskaw, which the AER names and codes as pools of its own;
+ * - the Lexicon of Canadian Geologic Units (weblex.canada.ca): D-1 is the Wabamun, D-2 the Nisku, D-3
+ *   the Leduc (the AER's formation codes agree: 6580, 6960, 7200); the Notikewin and the Falher are
+ *   members of the Spirit River;
+ * - the Survey's Table of Formations (2019): the Paddy and the Cadotte in the Peace River, the Blue
+ *   Ridge in the Winterburn;
+ * - a part of a formation that is one zone, by its name: the Vikings, the Main Cardium.
+ * Not here, for want of one zone or of a source: the Mannville's upper, lower and basal parts, the
+ * Basal Quartz, the Lloydminster area's members, the Horseshoe Canyon (its zone leaves out the
+ * Strathmore, which the AER's codes do not name).
+ */
+const POOL_ZONES: Readonly<Record<string, number>> = {
+  'MAIN CARDIUM': 28,
+  'UPPER VIKING': 39,
+  'MIDDLE VIKING': 39,
+  'LOWER VIKING': 39,
+  PADDY: 40,
+  CADOTTE: 40,
+  NOTIKEWIN: 45,
+  FALHER: 45,
+  CLEARWATER: 47,
+  OSTRACOD: 49,
+  ELLERSLIE: 49,
+  'D-1': 65,
+  'D-2': 66,
+  BLUERIDGE: 66,
+  'D-3': 69,
+};
+
+/** What follows a formation in a pool's name: "A", "BBB", "B2B", "001"; not a word ("CADOTTE LAKE"). */
+const POOL_LETTERS = /^(?:[A-Z]{1,3}|[A-Z]{1,2}\d{1,2}[A-Z]{0,2}|\d{1,3}[A-Z]{0,2})$/;
+
+function zoneOfPoolName(text: string): number | null {
+  for (const [name, zone] of Object.entries(POOL_ZONES))
+    if (
+      text === name ||
+      (text.startsWith(`${name} `) && POOL_LETTERS.test(text.slice(name.length + 1)))
+    )
+      return zone;
+  return null;
+}
+
+/**
  * The one zone a pool or a play is in, from the formation its name begins with ("CARDIUM A" is the
  * Cardium's); null when it is in several, or its name does not settle it. The number of a multi-field
  * pool comes before its formation: "MFP8524 CARDIUM" is the Cardium's (F-569).
@@ -278,7 +324,10 @@ export function zoneOfPool(name: string, present: ReadonlySet<number>): number |
     .map(([key, span]) => ({ key: key.replace(/ (?:FM|GRP|MBR|SS|SYSTEM)$/, ''), span }))
     .filter(({ key }) => text === key || text.startsWith(`${key} `))
     .sort((a, b) => b.key.length - a.key.length)[0];
-  if (!found) return null;
+  if (!found) {
+    const zone = zoneOfPoolName(text);
+    return zone !== null && present.has(zone) ? zone : null;
+  }
   const [top, base] = found.span;
   const inIt: number[] = [];
   for (let n = Math.floor(top) + 1; n <= Math.max(Math.ceil(base), Math.floor(top) + 1); n += 1)
