@@ -147,8 +147,12 @@ function mixedZones(
   const left = well.pools.filter(
     (poolName) => zoneOfWellPool({ poolCode: null, poolName }, present) === null,
   ).length;
+  const names = place.zones.flatMap((z) => shortOf.get(z) ?? []);
+  // Several pools can be of one zone: nothing says it makes from another.
+  if (names.length === 1 && left === 0)
+    return `${names.join('')}, ${String(well.pools.length)} pools`;
   return [
-    ...place.zones.flatMap((z) => shortOf.get(z) ?? []),
+    ...names,
     ...(left === 0 ? [] : [`${left === 1 ? 'one' : String(left)} not settled`]),
   ].join(', ');
 }
@@ -314,16 +318,19 @@ export function wellsPage({
   }
 
   const name = theZone === null ? ANY : `What a middle ${theZone} well makes here`;
-  const inMixed = places.filter(
-    ({ place }) => place.kind === 'mixed' && offered.some((r) => place.zones.includes(r.zone)),
-  ).length;
+  const makesFrom = places.flatMap(({ place }) =>
+    place.kind === 'mixed' && offered.some((r) => place.zones.includes(r.zone)) ? [place] : [],
+  );
+  const inMixed = makesFrom.length;
+  /** Said of zones only where each is known to make from two. */
+  const others = makesFrom.every((p) => p.zones.length > 1) ? 'other zones' : 'other pools';
   const why = () => {
     if (!one) return 'No zone here is offered';
     if (inMixed > 0) {
       const from = theZone === null ? 'the zones offered' : 'it';
       return inMixed === 1
-        ? `1 well nearby makes from ${from}, mixed with other zones`
-        : `${String(inMixed)} wells nearby make from ${from}, each mixed with other zones`;
+        ? `1 well nearby makes from ${from}, mixed with ${others}`
+        : `${String(inMixed)} wells nearby make from ${from}, each mixed with ${others}`;
     }
     if ((every || offered.some((r) => plays.has(r.zone))) && unsettled > 0)
       return `${count(unsettled, 'well')} nearby ${unsettled === 1 ? 'has a zone' : 'have zones'} we can’t settle`;

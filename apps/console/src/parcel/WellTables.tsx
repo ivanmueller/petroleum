@@ -140,7 +140,7 @@ export function MixedWells({
           <Info label="About this table">
             The regulator calls these commingled. One volume is reported for all of a well’s zones
             together, so it can’t be shared out. They are in no zone’s count, middle well or chart.
-            Choose a well to find it on the map.
+            A few mix only pools of one zone. Choose a well to find it on the map.
           </Info>
         </h2>
         {mixed.length > MIXED && (

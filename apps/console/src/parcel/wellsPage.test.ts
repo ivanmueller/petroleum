@@ -300,7 +300,7 @@ describe('the page where every producing well near is loaded (F-569-5c)', () => 
     const { state, page: found } = page(wells, rows([1, 2]));
     expect(none(found)).toEqual({
       name: 'What a middle Cardium well makes here',
-      figure: ['Not known', '2 wells nearby make from it, each mixed with other zones'],
+      figure: ['Not known', '2 wells nearby make from it, each mixed with other pools'],
       near: ['6', 'Duvernay 2, Viking 1, mixed 2, not settled 1'],
       key: [
         'Well that mixes zones: 2',
@@ -326,9 +326,18 @@ describe('the page where every producing well near is loaded (F-569-5c)', () => 
     const one = page([wells[3] ?? madeUpWell(21)], rows([0, 0])).page;
     expect(none(one).figure?.[1]).toBe('1 well nearby makes from it, mixed with other zones');
     expect(nearestIn(one)).toBeNull();
-    // Mixed, and none of its zones known to be the one offered.
-    const unknown = page([madeUpWell(21, mix('ZQX'))], rows([0, 0])).page;
-    expect(none(unknown).figure?.[1]).toBe('1 well nearby mixes zones we can’t all settle');
+    // Two pools of the zone offered: no other zone is said (F-569-5c-D1-01).
+    const same = page([madeUpWell(21, mix('CARDIUM A', 'CARDIUM B'))], rows([0, 0])).page;
+    expect(none(same).figure?.[1]).toBe('1 well nearby makes from it, mixed with other pools');
+    expect(same.mixed[0]?.zones).toBe('Cardium, 2 pools');
+    // Mixed, and not known to make from the one offered: never "not loaded" (F-569-5c-D1-02).
+    for (const pools of [mix('ZQX'), mix('VIKING A', 'ZQX'), { ...mix(), pools: null }]) {
+      const unknown = page([madeUpWell(21, pools)], rows([0, 0])).page;
+      expect(none(unknown).figure).toEqual([
+        'Not known',
+        '1 well nearby mixes zones we can’t all settle',
+      ]);
+    }
   });
 
   it('none in the zone offered: says none, and every well is counted', () => {
