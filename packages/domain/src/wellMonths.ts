@@ -4,7 +4,7 @@
 
 import { FORMATION_PLAY_ZONES } from './formationZones';
 import { zoneOfPool } from './rightsDepths';
-import { ST37_FORMATIONS, type St37Formation } from './st37';
+import { isCommingledPool, ST37_FORMATIONS, type St37Formation } from './st37';
 
 export type WellType = 'oil' | 'gas';
 
@@ -30,12 +30,14 @@ export const playOfPool = (code: number | null): St37Formation | null =>
 /**
  * The zone a well makes from, of those present, by its own pool: the pool's code where a play has it,
  * else the pool's name. Never by the play the well was loaded for, which also takes wells whose licence
- * only aimed at it. Null when its pool does not settle it.
+ * only aimed at it. Null when its pool does not settle it, and always for a commingled pool: its volumes
+ * are several pools' together, so it is in no one zone's figures (the owner, 2027-01-02, F-569).
  */
 export function zoneOfWellPool(
   pool: { poolCode: number | null; poolName: string | null },
   present: ReadonlySet<number>,
 ): number | null {
+  if (isCommingledPool(pool.poolName)) return null;
   const play = playOfPool(pool.poolCode);
   if (play) {
     const zone = Object.hasOwn(FORMATION_PLAY_ZONES, play.key)
@@ -44,6 +46,26 @@ export function zoneOfWellPool(
     return zone !== undefined && present.has(zone) ? zone : null;
   }
   return pool.poolName === null ? null : zoneOfPool(pool.poolName, present);
+}
+
+/** The zones a commingled pool brings together, of those present. */
+export interface CommingledZones {
+  /** Those its pools are placed in, each once, the shallowest first. */
+  zones: number[];
+  /** Every pool it is known to bring together is placed: else it may be in any other zone too. */
+  whole: boolean;
+}
+
+/** Null for a pool that is not commingled. `members` are the names the AER's list gives for it. */
+export function commingledZones(
+  poolName: string | null,
+  members: readonly string[],
+  present: ReadonlySet<number>,
+): CommingledZones | null {
+  if (!isCommingledPool(poolName)) return null;
+  const placed = members.map((name) => zoneOfPool(name, present));
+  const zones = [...new Set(placed.filter((zone) => zone !== null))].sort((a, b) => a - b);
+  return { zones, whole: placed.length > 0 && !placed.includes(null) };
 }
 
 export const MADE_PRODUCTS = ['oil', 'gas', 'condensate'] as const;

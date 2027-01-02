@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildSt37Wells, st37FieldPools } from './st37';
+import { buildSt37Wells, isCommingledPool, st37FieldPools } from './st37';
 
 // The AER's field and pool list (ST103) and a well's field code (F-256). Made-up names and codes.
 
@@ -99,6 +99,58 @@ describe('st37FieldPools', () => {
     expect(list.pools).toEqual([{ fieldCode: 1, poolCode: 2, name: sixty }]);
     // A line of a space is a record of one cell, not a blank.
     expect(list.refused).toEqual([{ line: 5, reason: 'cells' }]);
+  });
+
+  it('keeps the pools a commingled pool brings together, each once (F-569)', () => {
+    const list = st37FieldPools(
+      [
+        HEADER,
+        'EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t100001\tEXAMPLE  A\t',
+        'EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t100002\tEXAMPLE B\t',
+        'EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t100001\tEXAMPLE A\t',
+        // The same pool code in another field is another pool.
+        'OTHER\tCOMMINGLED POOL 001\t2\t800160\t100003\tEXAMPLE C\t',
+        'EXAMPLE\tTEMP COMMINGLED CODE\t1\t999660\t\t\t',
+        // One pool under two names is not commingled.
+        'EXAMPLE\tEXAMPLE D\t1\t3\t3\tEXAMPLE D\t',
+        'EXAMPLE\tEXAMPLE D\t1\t3\t4\tSAMPLE D\t',
+      ].join('\n'),
+    );
+    expect(list.refused).toEqual([]);
+    expect(list.pools).toHaveLength(4);
+    expect(list.members).toEqual([
+      { fieldCode: 1, poolCode: 800160, name: 'EXAMPLE A' },
+      { fieldCode: 1, poolCode: 800160, name: 'EXAMPLE B' },
+      { fieldCode: 2, poolCode: 800160, name: 'EXAMPLE C' },
+    ]);
+  });
+
+  it('refuses a line whose geological pool cannot be read (F-569)', () => {
+    const list = st37FieldPools(
+      [
+        HEADER,
+        'EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t100001\t\t',
+        'EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t\tEXAMPLE A\t',
+        'EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t10000X\tEXAMPLE A\t',
+        'EXAMPLE\t\t1\t\t100001\tEXAMPLE A\t',
+        `EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t100001\t${'L'.repeat(61)}\t`,
+      ].join('\n'),
+    );
+    expect(list.refused).toEqual([
+      { line: 2, reason: 'member' },
+      { line: 3, reason: 'member' },
+      { line: 4, reason: 'member' },
+      { line: 5, reason: 'member' },
+      { line: 6, reason: 'long' },
+    ]);
+    expect(list.members).toEqual([]);
+  });
+
+  it('knows a commingled pool by the name the AER gives it (F-569)', () => {
+    for (const name of ['COMMINGLED POOL 001', 'Commingled MFP9501', 'TEMP COMMINGLED CODE'])
+      expect(isCommingledPool(name)).toBe(true);
+    for (const name of ['MFP8524 CARDIUM', 'EXAMPLE A', null])
+      expect(isCommingledPool(name)).toBe(false);
   });
 
   it('refuses a file without its columns', () => {
