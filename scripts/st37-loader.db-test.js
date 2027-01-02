@@ -96,9 +96,10 @@ const held = () =>
   sql(
     "select string_agg(concat_ws(' ', uwi, status_class, coalesce(formation, '-'), near_parcel), '; ' order by uwi) from petro.st37_wells",
   );
+// An empty table counts as '-': a null would empty the whole text (F-569-4-R2-01).
 const everything = () =>
   sql(
-    `select ${TABLES.map((t) => `(select md5(string_agg(t::text, '' order by t::text)) from petro.${t} t)`).join(` || ' ' || `)}`,
+    `select ${TABLES.map((t) => `(select coalesce(md5(string_agg(t::text, '' order by t::text)), '-') from petro.${t} t)`).join(` || ' ' || `)}`,
   );
 
 test('a run writes the play, the wells near a parcel, the circles and the names', () => {
