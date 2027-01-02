@@ -27,12 +27,17 @@ const well = {
   poolName: null,
   statusType: null,
   formation: 'demo',
+  nearParcel: false,
+  pools: null,
 };
+const BOX = { west: -116, south: 52, east: -114, north: 54 };
 const wells = {
   formations: [{ key: 'demo', name: 'Demo', zones: [] }],
   loads: [{ formation: 'demo', loadedAt: '2026-12-01T00:00:00Z', sourceDate: '2026-11-04' }],
   truncated: false,
   wells: [well],
+  near: null,
+  productionFrom: null,
 };
 const production = {
   source: {
@@ -59,16 +64,43 @@ const signal = new AbortController().signal;
 
 describe('the answers around a parcel (F-550)', () => {
   it('reads the wells with the plays loaded and each play’s own date', () => {
-    const read = parseAroundWells(wells);
+    const read = parseAroundWells(wells, BOX);
     expect(read?.wells[0]).toMatchObject({ fluid: 'Crude oil', surface: [-115, 53] });
     expect([...(read?.dates ?? [])]).toEqual([['demo', '2026-11-04']]);
     expect(read?.rectangle).toBe(false);
     expect(read?.area).toBeNull();
   });
 
+  it('reads the circles loaded whole, and the date of the wells in them (F-569-5b)', () => {
+    const circles = [{ at: [-115, 53], km: 10.05 }];
+    const near = { loadedAt: '2026-12-04T00:00:00Z', sourceDate: '2026-12-03', circles };
+    const mixed = { ...well, formation: null, nearParcel: true, pools: ['DEMO A', 'DEMO B'] };
+    const read = parseAroundWells(
+      { ...wells, near, productionFrom: '2022-01', wells: [well, mixed] },
+      BOX,
+    );
+    expect(read).toMatchObject({ asked: BOX, near: circles, productionFrom: '2022-01' });
+    expect(read?.wells[1]?.pools).toEqual(['DEMO A', 'DEMO B']);
+    expect([...(read?.dates.values() ?? [])]).toEqual(['2026-11-04', '2026-12-03']);
+    // Circles elsewhere alone: nothing here is of that list.
+    const away = parseAroundWells({ ...wells, near: { ...near, circles: [] } }, BOX);
+    expect(away?.near).toEqual([]);
+    expect(away?.dates.size).toBe(1);
+    for (const wrong of [
+      { near: undefined },
+      { near: { ...near, circles: [{ at: [-115, 53], km: 0 }] } },
+      { near: { ...near, sourceDate: 'yesterday' } },
+      { productionFrom: '2022' },
+      { wells: [{ ...well, pools: 'DEMO A' }] },
+      { wells: [{ ...well, nearParcel: null }] },
+    ])
+      expect(parseAroundWells({ ...wells, ...wrong }, BOX)).toBeNull();
+  });
+
   it('says where the rectangle loaded lies, and nothing of one out of shape', () => {
     const area = { west: -120, south: 49, east: -110, north: 60 };
-    const areaOf = (said: unknown) => parseAroundWells({ ...wells, source: { area: said } })?.area;
+    const areaOf = (said: unknown) =>
+      parseAroundWells({ ...wells, source: { area: said } }, BOX)?.area;
     expect(areaOf(area)).toEqual(area);
     expect(areaOf(null)).toBeNull();
     expect(areaOf({ ...area, west: '-120' })).toBeNull();
@@ -76,7 +108,7 @@ describe('the answers around a parcel (F-550)', () => {
   });
 
   it('a line that cannot be drawn is none; the well stays', () => {
-    const read = parseAroundWells({ ...wells, wells: [{ ...well, path: [[-115, 253]] }] });
+    const read = parseAroundWells({ ...wells, wells: [{ ...well, path: [[-115, 253]] }] }, BOX);
     expect(read?.wells[0]?.path).toBeNull();
   });
 
@@ -88,7 +120,7 @@ describe('the answers around a parcel (F-550)', () => {
     ['no word of a cut answer', { ...wells, truncated: undefined }],
     ['no loads', { ...wells, loads: undefined }],
   ])('refuses the wells whole: %s', (_, body) => {
-    expect(parseAroundWells(body)).toBeNull();
+    expect(parseAroundWells(body, BOX)).toBeNull();
   });
 
   it('reads a well’s months, and refuses other units or a volume that is no number', () => {
@@ -167,7 +199,7 @@ describe('the answers around a parcel (F-550)', () => {
     fetcher.mockImplementation(() => Promise.resolve(new Response(null, { status: 503 })));
     expect(await ask.wells({ west: -115, south: 53, east: -114, north: 54 }, signal)).toBeNull();
     expect(fetcher.mock.lastCall?.[0]).toBe(
-      '/api/v1/petroleum/st37/wells?west=-115.00000&south=53.00000&east=-114.00000&north=54.00000',
+      '/api/v1/petroleum/st37/wells?west=-115.00000&south=53.00000&east=-114.00000&north=54.00000&near=1',
     );
     const box = { west: -115, south: 53, east: -114, north: 54 };
     expect(await ask.sites(box, signal)).toBeNull();

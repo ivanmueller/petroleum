@@ -72,14 +72,13 @@ describe('rates (F-550)', () => {
     expect(latestRate(madeUpMonths('2026-10', [310]), 'oil')).toEqual({
       month: '2026-10',
       rate: 10,
-      current: true,
     });
     expect(latestRate(madeUpMonths('2024-02', [290]), 'oil')?.rate).toBe(10);
   });
 
   it('a month not known or not read is passed over, never zero, and an older one is said to be', () => {
     const answer = madeUpMonths('2026-08', [310, 300, null]);
-    expect(latestRate(answer, 'oil')).toEqual({ month: '2026-09', rate: 10, current: false });
+    expect(latestRate(answer, 'oil')).toEqual({ month: '2026-09', rate: 10 });
     expect(latestRate({ ...answer, notRead: ['2026-09'] }, 'oil')?.month).toBe('2026-08');
     expect(latestRate(answer, 'gas')).toBeNull();
     // A known zero is a zero.

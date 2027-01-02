@@ -4,8 +4,10 @@
 // is not settled is null everywhere, never "no" and never "nobody".
 
 import {
+  countsWhole,
   FORMATION_PLAY_ZONES,
   formationZone,
+  placeOfWell,
   readRights,
   zoneOfWellPool,
   type RightsReach,
@@ -18,7 +20,7 @@ import { boundsOf } from '../home/model';
 import { companyName } from '../home/names';
 import { kilometres, median, middleOf, type Point } from '../home/nearby';
 import type { Box } from '../wells/answer';
-import { boxAround, type NearWell } from './around';
+import { allLoaded, type NearWell } from './around';
 
 /** The parcel's own box; null when it has no shape. */
 export const boxOf = (parcel: SaleParcel): Box | null => boundsOf([parcel]);
@@ -255,29 +257,19 @@ export function rightsOver(
   const words = parcel.tractRights ?? (parcel.zone === null ? [] : [parcel.zone]);
   const { zones: offered, unread } = readRights(words, present);
   const holdings = held && holdingsOf(parcel, held, present);
-  const inZone = (around?.wells ?? []).map((w) => zoneOfWell(w, present));
-  // Only a play loaded whole, or a whole rectangle, lets a zone without wells be said to have none.
+  const places = (around?.wells ?? []).map((w) => placeOfWell(w, present));
+  // Only a play loaded whole, or every well around, lets a zone without wells be said to have none.
   const plays = around ? playZones(around.answer) : new Map<number, string>();
-  // The rectangle loaded beside the plays says so only where it reaches all of the land looked at.
   const at = middleOf(parcel);
-  const [near, area] = [at && boxAround(at), around?.answer.area ?? null];
-  const covered =
-    near !== null &&
-    area !== null &&
-    around?.answer.rectangle === true &&
-    area.west <= near.west &&
-    area.east >= near.east &&
-    area.south <= near.south &&
-    area.north >= near.north;
-  // A well whose zone is not settled may be in any of them.
-  const whole = around !== null && !around.answer.truncated && !inZone.includes(null);
+  const listed = around !== null && !around.answer.truncated;
+  const every = around !== null && at !== null && allLoaded(at, around.answer);
   return {
     column,
     unread,
     holdings,
     rows: column.zones.map((here) => {
-      const wells = inZone.filter((zone) => zone === here.zone).length;
-      const counted = whole && (covered || plays.has(here.zone));
+      const wells = places.filter((p) => p.kind === 'zone' && p.zone === here.zone).length;
+      const counted = countsWhole(places, here.zone, every || (listed && plays.has(here.zone)));
       const over = new Map<string, boolean>();
       let settled = holdings !== null;
       for (const { company, share, reach } of holdings ?? []) {

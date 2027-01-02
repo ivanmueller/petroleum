@@ -10,8 +10,9 @@ import { GROUND_KM } from '@grain/domain';
 import { albertaDay, count, fullDay, hectares, named } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
 import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
-import { latestRate, MIDDLE_OF, PRODUCTS, SITE_KINDS } from './around';
+import { latestRate, MIDDLE_OF, newestMonth, PRODUCTS, SITE_KINDS } from './around';
 import type { soldNear, WellType } from './around';
+import { closestRead } from './chosen';
 import { landText } from './conditions';
 import { companiesOf, type Holding, type Spread } from './ground';
 import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
@@ -19,7 +20,6 @@ import { MAP_KM } from './landView';
 import { lineAway, type LinesNear } from './lines';
 import { seenText, type GroundNear } from './onGround';
 import type { SitesState, WellsState } from './useAround';
-import { WELLS_ASKED } from './useAround';
 
 export type SourceId =
   | 'notice'
@@ -141,16 +141,18 @@ export type ReadyWells = Extract<WellsState, { phase: 'ready' }>;
 
 /**
  * The middle rate of the nearby wells of one kind, the kind more of them are: of the closest asked for,
- * those whose newest month is the last one loaded. Null under MIDDLE_OF of them, or while asked for.
+ * those known for one month, the newest loaded for any of them: a well's own months can end before another's
+ * (F-569-5b-D1-01). Null under MIDDLE_OF of them, or while asked for.
  */
-export function middleRate({ wells, production }: ReadyWells) {
+export function middleRate({ answer, wells, production }: ReadyWells) {
   if (production === null) return null;
-  const rated = wells.slice(0, WELLS_ASKED).flatMap((well) => {
+  const read = closestRead(wells, answer);
+  const last = newestMonth(read.flatMap((w) => production.get(w.uwi) ?? []));
+  const rated = read.flatMap((well) => {
     const months = production.get(well.uwi);
-    const latest = months && well.type !== null ? latestRate(months, well.type) : null;
-    return latest?.current && well.type !== null
-      ? [{ well, type: well.type, month: latest.month, rate: latest.rate }]
-      : [];
+    if (!months || well.type === null) return [];
+    const latest = latestRate(months, well.type);
+    return latest?.month === last ? [{ well, type: well.type, ...latest }] : [];
   });
   const of = (type: WellType) => rated.filter((r) => r.type === type);
   const [oil, gas] = [of('oil'), of('gas')];

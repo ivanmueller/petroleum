@@ -3,6 +3,7 @@
 // its own. A month not known is null everywhere, never zero.
 
 import {
+  coveredBy,
   dayRates,
   isProducer,
   MIDDLE_OF,
@@ -34,6 +35,8 @@ export interface NearWell {
   /** The regulator's pool, which settles its zone (`zoneOfWellPool`). */
   poolCode: number | null;
   poolName: string | null;
+  /** The pools its commingled pool brings together, by name; null when not known. */
+  pools: readonly string[] | null;
   spudDate: string | null;
   at: Point;
   path: Point[] | null;
@@ -74,6 +77,23 @@ const closest = (at: Point, sites: NearSites['sites']) =>
     .filter(({ km }) => km <= NEAR_KM)
     .sort((a, b) => a.km - b.km || a.site.id.localeCompare(b.site.id));
 
+/** Every producing well within NEAR_KM of a point is in the answer, whatever its zone. */
+export function allLoaded(at: Point, answer: AroundWells): boolean {
+  const { area, asked, near, rectangle, truncated } = answer;
+  if (truncated) return false;
+  if (near !== null && coveredBy(near, asked, at, NEAR_KM)) return true;
+  // The rectangle loaded beside the plays says so only where it reaches all of the land looked at.
+  const { west, south, east, north } = boxAround(at);
+  return (
+    rectangle &&
+    area !== null &&
+    area.west <= west &&
+    area.east >= east &&
+    area.south <= south &&
+    area.north >= north
+  );
+}
+
 /** The producing wells whose surface hole is within NEAR_KM of a point, the closest first. */
 export function wellsNear(at: Point, answer: AroundWells): NearWell[] {
   const nameOf = ({ poolCode, poolName }: AroundWell) =>
@@ -87,6 +107,7 @@ export function wellsNear(at: Point, answer: AroundWells): NearWell[] {
       zone: nameOf(w),
       poolCode: w.poolCode,
       poolName: w.poolName,
+      pools: w.pools,
       spudDate: w.spudDate,
       at: w.surface,
       path: w.path,
@@ -106,13 +127,20 @@ export const PRODUCTS = {
   condensate: { name: 'Condensate', unit: 'm³/d', of: 'gas' },
 } as const satisfies Record<Product, { name: string; unit: string; of: WellType }>;
 
+/** The newest month loaded for any of some wells. */
+export const newestMonth = (answers: readonly ProductionAnswer[]) =>
+  answers
+    .flatMap((a) => a.source.lastMonth ?? [])
+    .sort()
+    .at(-1) ?? null;
+
 /** The newest month a well's own product is known for, a calendar day; null when there is none. */
 export function latestRate(answer: ProductionAnswer, type: WellType) {
   const rates = [...dayRates(answer, type)].sort(([a], [b]) => b.localeCompare(a));
   const [newest] = rates;
   if (!newest) return null;
   const [month, rate] = newest;
-  return { month, rate, current: month === answer.source.lastMonth };
+  return { month, rate };
 }
 
 /** The first month a well is known to have produced (`wellStart`). */

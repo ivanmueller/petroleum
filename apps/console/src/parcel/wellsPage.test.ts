@@ -16,6 +16,7 @@ import {
   monthsOf,
   nearestBox,
   nearestOf,
+  noneDrawn,
   shareOfPeak,
   wellsPage,
   type Decline,
@@ -221,7 +222,7 @@ const decline = (found: Line[], extra: Partial<Decline> = {}): Decline => {
     known.length === 0
       ? null
       : { peak: known.find(([, m]) => m === most)?.[0] ?? 0, last: known.at(-1)?.[0] ?? 0 };
-  return { type: 'oil', lines: found, months, play: null, left: 0, marks, ...extra };
+  return { type: 'oil', lines: found, months, play: null, left: 0, further: 0, marks, ...extra };
 };
 /** Three wells alike, falling by one a month from a peak in their second. */
 const falling = (n: number) => {
@@ -355,6 +356,21 @@ describe('the middle well, by month on production', () => {
     ]);
   });
 
+  it('says which wells were too far to be read, apart from those with no start', () => {
+    const none = (left: number, further: number) =>
+      noneDrawn({ ...decline([]), left, further, type: 'gas' });
+    expect(none(1, 0)).toBe(
+      'None of the 1 gas well here can be drawn: when they started, or what they made, is not in the months loaded.',
+    );
+    expect(none(2, 3)).toMatch(
+      /^None of the 2 gas wells .* 3 more are not read: only the closest 24/,
+    );
+    expect(none(0, 3)).toMatch(/^The gas wells here are not read: only the closest 24 wells/);
+    const text = declineAbout('Duvernay', decline(falling(3), { further: 6 }), new Map());
+    expect(text).toContain('6 more are not read: only the closest 24');
+    expect(text).not.toContain('not drawn');
+  });
+
   it('never says every well in Alberta: which are in the dashed line, and how many are not', () => {
     const production = new Map([['a', madeUpMonths('2026-08', [1])]]);
     const text = declineAbout(
@@ -458,6 +474,10 @@ describe('the closest wells in the table and its box', () => {
     expect(text(well, made('2026-10'), '2026-10')).toBe('10.0 m³/d');
     expect(text(well, made('2022-02'), '2026-10')).toBe('– last Feb 2022');
     expect(text(well, { phase: 'failed' }, null)).toBe('– not loaded');
+    // One not asked for is not read, whatever became of the others (F-569-5b-R1-02).
+    for (const phase of ['loading', 'failed'] as const)
+      expect(text(well, { phase }, null, new Set(['another']))).toBe('– not read');
+    expect(text(well, { phase: 'failed' }, null, new Set([well.uwi]))).toBe('– not loaded');
     expect(text({ ...well, type: null }, made('2026-10'), '2026-10')).toBe('– not known');
   });
 });

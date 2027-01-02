@@ -208,7 +208,7 @@ describe('the wells read', () => {
     statements.length = 0;
     modes.length = 0;
     expect(await db.st37NearWells(ctx, { west: -1, south: -1, east: 1, north: 1 }, 10)).toEqual({
-      ...{ loads: [], wells: [], near: null },
+      ...{ loads: [], wells: [], near: null, productionFrom: null },
     });
     expect(modes).toEqual([ST37_SNAPSHOT]);
     // The loads and their totals speak of the wells held alone; the wells are every one in the box.
@@ -282,7 +282,9 @@ describe('GET /api/v1/petroleum/st37/wells', () => {
       circles: [{ at: [-113.5, 53.5] as [number, number], km: 10.05 }],
     };
     const row = { ...well('00/09-07-030-26W4/2'), formation: null, nearParcel: true, pools: null };
-    petroleum.st37NearWells.mockResolvedValue({ loads: [DUVERNAY], wells: [row], near });
+    petroleum.st37NearWells.mockResolvedValue({
+      ...{ loads: [DUVERNAY], wells: [row], near, productionFrom: '2022-01' },
+    });
     petroleum.st37Wells.mockResolvedValue({ loads: [DUVERNAY], wells: [] });
     const ask = (query: string) =>
       app.request(`/api/v1/petroleum/st37/wells?${BOX}${query}`, { headers: AUTH }, env);
@@ -291,6 +293,7 @@ describe('GET /api/v1/petroleum/st37/wells', () => {
     expect(found.status).toBe(200);
     expect(await found.json()).toMatchObject({
       near,
+      productionFrom: '2022-01',
       truncated: false,
       loads: [{ formation: 'duvernay' }],
       wells: [{ uwi: row.uwi, formation: null, nearParcel: true, pools: null }],
