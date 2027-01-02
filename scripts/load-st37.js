@@ -240,7 +240,7 @@ function mainCodes(argv) {
     process.exit(2);
   }
   const list = st37FieldPools(readFieldPoolFile(file));
-  const reasons = ['cells', 'field', 'pool', 'long', 'differs'];
+  const reasons = ['cells', 'field', 'pool', 'member', 'long', 'differs'];
   const counts = reasons.map(
     (r) => `${String(list.refused.filter((x) => x.reason === r).length)} ${r}`,
   );

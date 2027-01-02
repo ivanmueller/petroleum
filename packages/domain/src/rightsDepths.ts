@@ -266,10 +266,14 @@ export function readRights(
 
 /**
  * The one zone a pool or a play is in, from the formation its name begins with ("CARDIUM A" is the
- * Cardium's); null when it is in several, or its name does not settle it.
+ * Cardium's); null when it is in several, or its name does not settle it. The number of a multi-field
+ * pool comes before its formation: "MFP8524 CARDIUM" is the Cardium's (F-569).
  */
 export function zoneOfPool(name: string, present: ReadonlySet<number>): number | null {
-  const text = name.toUpperCase().trim();
+  const text = name
+    .toUpperCase()
+    .trim()
+    .replace(/^MFP\d{4} +/, '');
   const found = Object.entries(FORMATIONS)
     .map(([key, span]) => ({ key: key.replace(/ (?:FM|GRP|MBR|SS|SYSTEM)$/, ''), span }))
     .filter(({ key }) => text === key || text.startsWith(`${key} `))

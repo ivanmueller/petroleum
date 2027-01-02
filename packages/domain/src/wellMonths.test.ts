@@ -7,6 +7,7 @@ import {
   playByMonth,
   ratesByMonth,
   wellTypeOf,
+  commingledZones,
   zoneOfWellPool,
   type PlayWell,
   type WellMonths,
@@ -47,6 +48,41 @@ describe('a well’s zone, by its own pool', () => {
     expect(zone(999660, null)).toBeNull();
     expect(zone(null, null)).toBeNull();
     expect(zone(728001, 'DUVERNAY A', new Set([1]))).toBeNull();
+  });
+  it('is none for a commingled pool, even under a play’s code (F-569)', () => {
+    expect(zone(728001, 'COMMINGLED POOL 001')).toBeNull();
+  });
+  it('is the formation’s after a multi-field pool’s number (F-569)', () => {
+    expect(zone(1, 'MFP8524 CARDIUM')).toBe(zone(1, 'CARDIUM A'));
+    expect(zone(1, 'MFP8524 CARDIUM')).not.toBeNull();
+  });
+});
+
+describe('the zones of a commingled pool (F-569)', () => {
+  const POOL = 'COMMINGLED POOL 001';
+  const [cardium, leduc] = [zone(null, 'CARDIUM A'), zone(null, 'LEDUC A')];
+  it('are those of every pool it brings together, each once', () => {
+    expect(commingledZones(POOL, ['LEDUC A', 'CARDIUM A', 'MFP8524 CARDIUM'], ALL)).toEqual({
+      zones: [cardium, leduc],
+      whole: true,
+    });
+    // Two pools of one zone: still commingled, its zone named.
+    expect(commingledZones(POOL, ['CARDIUM A', 'CARDIUM B'], ALL)).toEqual({
+      zones: [cardium],
+      whole: true,
+    });
+  });
+  it('are not all known when a pool is not placed, or none is listed', () => {
+    for (const other of ['SAMPLE A', 'MANNVILLE A'])
+      expect(commingledZones(POOL, ['CARDIUM A', other], ALL)).toEqual({
+        zones: [cardium],
+        whole: false,
+      });
+    expect(commingledZones(POOL, [], ALL)).toEqual({ zones: [], whole: false });
+  });
+  it('are not given for any other pool', () => {
+    expect(commingledZones('CARDIUM A', ['CARDIUM A'], ALL)).toBeNull();
+    expect(commingledZones(null, [], ALL)).toBeNull();
   });
 });
 

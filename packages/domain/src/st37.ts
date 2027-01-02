@@ -795,13 +795,26 @@ export function buildSt37Wells(
 }
 
 /** Why a line of ST103's field and pool list is not read (F-365-1). */
-export type FieldPoolRefusal = 'cells' | 'field' | 'pool' | 'long' | 'differs';
+export type FieldPoolRefusal = 'cells' | 'field' | 'pool' | 'member' | 'long' | 'differs';
+
+/**
+ * A pool the AER says produces from several pools at once, its volumes reported as one (F-569): by its
+ * name, "COMMINGLED POOL 001", "COMMINGLED MFP9501" or "TEMP COMMINGLED CODE". A multi-field pool
+ * ("MFP8524 CARDIUM") is one pool over several fields, not a commingled one.
+ */
+export const isCommingledPool = (name: string | null): boolean =>
+  name !== null && /\bCOMMINGLED\b/i.test(name);
 
 /** The AER's fields and pools by their codes (ST103's field and pool list). */
 export interface St37FieldPools {
   fields: Map<number, string>;
   /** Each pool once, the first line of the list that names it. */
   pools: { fieldCode: number; poolCode: number; name: string }[];
+  /**
+   * The pools a commingled pool brings together, by their geological names, each once and in file
+   * order (F-569). A commingled pool the list gives none for has no entry: they are not known.
+   */
+  members: { fieldCode: number; poolCode: number; name: string }[];
   /**
    * Lines not read, by their line number in the file (the header is line 1) and why, in file
    * order (F-365-1): never their contents. Any refuses the load.
@@ -814,14 +827,17 @@ const FIELD_POOL_NAME_MAX = 60;
 
 /**
  * Reads ST103's `FieldPoolList.txt` (F-256): tab-separated, a header line naming "Field Name",
- * "Production Pool Name", "Field Code" and "Production Pool Code". A pool is a field code and a
+ * "Production Pool Name", "Field Code", "Production Pool Code", "Geological Pool Code" and
+ * "Geological Pool Name". A pool is a field code and a
  * pool code together: the same pool code is used in many fields.
  *
  * Every line is read or refused (F-365-1; the owner, 2026-12-01 and 2026-12-02): `cells`, a line
  * with more or fewer cells than the header (an extra tab would shift its codes); `field`, a field
  * code that is not 1 to 9 digits, or no field name; `pool`, a pool code without a pool name or
  * the reverse, or a pool code that is not 1 to 9 digits (a line with neither is a field with no
- * pool); `long`, a name over 60 characters; `differs`, a field, or a field's pool, named
+ * pool); `member`, a geological pool's code without its name or the reverse, a code that is not 1 to 9
+ * digits, one on a line that names no pool, or a commingled pool named with one on one line and without
+ * on another, which would leave its list short unseen (F-569); `long`, a name over 60 characters; `differs`, a field, or a field's pool, named
  * otherwise than on an earlier line. Only an empty line is passed over (the file ends with one).
  */
 export function st37FieldPools(file: string): St37FieldPools {
@@ -833,6 +849,8 @@ export function st37FieldPools(file: string): St37FieldPools {
     pool: at('Production Pool Name'),
     fieldCode: at('Field Code'),
     poolCode: at('Production Pool Code'),
+    memberCode: at('Geological Pool Code'),
+    member: at('Geological Pool Name'),
   };
   const missing = Object.entries(columns).find(([, index]) => index < 0);
   if (missing) throw new Error(`The field and pool list has no "${missing[0]}" column.`);
@@ -848,6 +866,10 @@ export function st37FieldPools(file: string): St37FieldPools {
   const fields = new Map<number, string>();
   const pools: St37FieldPools['pools'] = [];
   const poolNames = new Map<string, string>();
+  const members: St37FieldPools['members'] = [];
+  const memberKeys = new Set<string>();
+  /** Whether a commingled pool's lines name its pools: all of them do, or none. */
+  const namesMembers = new Map<string, boolean>();
   const refused: St37FieldPools['refused'] = [];
   for (const [i, line] of lines.entries()) {
     if (line === '') continue;
@@ -870,7 +892,16 @@ export function st37FieldPools(file: string): St37FieldPools {
       refuse('pool');
       continue;
     }
-    if (fieldName.length > FIELD_POOL_NAME_MAX || poolName.length > FIELD_POOL_NAME_MAX) {
+    const rawMemberCode = (cells[columns.memberCode] ?? '').trim();
+    const memberName = name(cells[columns.member]);
+    if (
+      (rawMemberCode === '') !== (memberName === '') ||
+      (rawMemberCode !== '' && (code(rawMemberCode) === null || poolCode === null))
+    ) {
+      refuse('member');
+      continue;
+    }
+    if ([fieldName, poolName, memberName].some((n) => n.length > FIELD_POOL_NAME_MAX)) {
       refuse('long');
       continue;
     }
@@ -885,11 +916,25 @@ export function st37FieldPools(file: string): St37FieldPools {
       continue;
     }
     if (known === undefined) fields.set(fieldCode, fieldName);
-    if (poolCode === null || knownPool !== undefined) continue;
+    if (poolCode === null) continue;
+    if (isCommingledPool(poolName)) {
+      const named = memberName !== '';
+      if ((namesMembers.get(key) ?? named) !== named) {
+        refuse('member');
+        continue;
+      }
+      namesMembers.set(key, named);
+      const memberKey = `${key}:${memberName}`;
+      if (named && !memberKeys.has(memberKey)) {
+        memberKeys.add(memberKey);
+        members.push({ fieldCode, poolCode, name: memberName });
+      }
+    }
+    if (knownPool !== undefined) continue;
     poolNames.set(key, poolName);
     pools.push({ fieldCode, poolCode, name: poolName });
   }
-  return { fields, pools, refused };
+  return { fields, pools, members, refused };
 }
 
 /**
