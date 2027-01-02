@@ -97,7 +97,7 @@ import {
   wellsPage,
   type ZoneWells,
 } from './wellsPage';
-import { MixedWells, NearestWells, OnTheWay } from './WellTables';
+import { MixedWells, LooseWells, NearestWells, OnTheWay } from './WellTables';
 import { DeclineChart, WellsFacts, WellsKey } from './WellsPage';
 
 const monthOf = (price: MonthPrice | null) =>
@@ -391,6 +391,23 @@ export function ParcelPage({
     production: ready?.production ?? null,
     retry: around.retry,
   });
+  const { loose } = comparing;
+  // By themselves (F-576): a zone chosen asks for none of them again, and they are in nothing compared.
+  const looseRead = useMemo(
+    () => (loose.length === 0 ? null : { wells: loose, play: null }),
+    [loose],
+  );
+  const closestMonths = ready?.production ?? null;
+  const unsettled = useZoneWells(ask, wellsOpened, ready?.answer ?? null, looseRead, {
+    // Of one load with the other table's, were the closest wells' not read (F-576-D1-01).
+    production: closestMonths?.size
+      ? closestMonths
+      : compared.listed?.phase === 'ready'
+        ? compared.listed.answer
+        : null,
+    retry: around.retry,
+  });
+  const looseMonths = unsettled.listed?.phase === 'ready' ? unsettled.listed.answer : null;
   const type = zone && typeOf(zone, typeChosen);
   const zoneMonths = compared.production?.phase === 'ready' ? compared.production.answer : null;
   const listedMonths = compared.listed?.phase === 'ready' ? compared.listed.answer : null;
@@ -451,7 +468,9 @@ export function ParcelPage({
   useEffect(() => {
     const days = ready ? [...new Set(ready.answer.dates.values())] : [];
     // Of the closest wells, and of those compared or listed on Wells.
-    const last = lastMonth(new Map([...(ready?.production ?? []), ...(listedMonths ?? [])]));
+    const last = lastMonth(
+      new Map([...(ready?.production ?? []), ...(listedMonths ?? []), ...(looseMonths ?? [])]),
+    );
     onDates({
       wells: days.map((d) => (d === null ? 'undated' : fullDay(d))),
       production: last === null ? null : monthName(last),
@@ -470,7 +489,19 @@ export function ParcelPage({
       },
       price: monthOf(newestPrice(oilPrices)),
     });
-  }, [ready, listedMonths, list, column, layers, land, samples, daily, oilPrices, onDates]);
+  }, [
+    ready,
+    listedMonths,
+    looseMonths,
+    list,
+    column,
+    layers,
+    land,
+    samples,
+    daily,
+    oilPrices,
+    onDates,
+  ]);
   useEffect(
     () => () => {
       onDates(null);
@@ -975,6 +1006,16 @@ export function ParcelPage({
                       />
                     )}
                     {zone && mixedTable}
+                    {loose.length > 0 && (
+                      <LooseWells
+                        wells={loose}
+                        whole={every}
+                        production={unsettled.listed}
+                        asked={unsettled.asked}
+                        onRetry={unsettled.retry}
+                        {...picking}
+                      />
+                    )}
                     <OnTheWay
                       wells={around.wells}
                       lists={lists}

@@ -2036,6 +2036,77 @@ describe('a parcel’s Wells page (F-558-9)', () => {
     expect(draws).toBe(before);
   });
 
+  describe('the wells whose zone is not settled (F-576)', () => {
+    const TITLE = 'Zone not settled';
+    const odd = [
+      ...Array.from({ length: 4 }, (_, i) =>
+        madeUpWell(61 + i, { ...near, poolName: 'UPPER ZQX G3G' }),
+      ),
+      madeUpWell(65, { ...near, poolName: null, ...GAS }),
+      // Its rank is part of the name (F-576-R1-03).
+      madeUpWell(66, { ...near, poolName: 'ZQX GROUP' }),
+    ];
+    const wells = [...wellsOf(['DUVERNAY', 3], ['VIKING', 3]), ...odd];
+    const opens = (extra: Partial<AskAround> = {}) => {
+      const answer = madeUpWells({ wells, near: [{ at: near.surface, km: 30 }] });
+      return wellsTab(asking(wells, { wells: () => Promise.resolve(answer), ...extra }), ALL);
+    };
+    const ALL = 'BELOW THE TOP OF THE CARDIUM FM; TO BASEMENT';
+
+    it('have a table of their own with what each makes, and are in no chart', async () => {
+      const productions = vi.fn((uwis: readonly string[]) =>
+        Promise.resolve(new Map(uwis.map((uwi) => [uwi, months(uwi === odd[4]?.uwi)]))),
+      );
+      const user = await opens({ productions });
+      await waitFor(() => {
+        expect(rows(TITLE)[0]).toMatch(/Upper Zqx\sG3G– last Sep 2025[\d.]+ km$/);
+      });
+      expect(rows(TITLE)).toHaveLength(3);
+      await user.click(box(TITLE).getByRole('button', { name: 'View all 6' }));
+      expect(rows(TITLE)).toHaveLength(6);
+      expect(rows(TITLE)[5]).toMatch(/Zqx Group– last Sep 2025/);
+      expect(rows(TITLE).join()).toMatch(/– not given– last Sep 2025/);
+      await user.hover(box(TITLE).getByRole('button', { name: 'About this table' }));
+      expect(box(TITLE).getByText(/whichever zone it is from.*for October 2026\.$/)).toBeVisible();
+      await user.click(box(TITLE).getByRole('button', { name: '61-00-000-00W0' }));
+      expect(box('Parcel location').getByRole('status')).toHaveTextContent(/Oil well/);
+      expect(facts()[0]?.[2]).toMatch(/from 3 wells nearby/);
+      // Another zone asks for its own alone: theirs are kept.
+      const mine = () =>
+        productions.mock.calls.filter(([uwis]) => uwis.includes(odd[0]?.uwi ?? '')).length;
+      expect(mine()).toBe(1);
+      await user.click(screen.getByRole('button', { name: 'Duvernay' }));
+      await waitFor(() => {
+        expect(nearest(/^Nearest Duvernay wells$/)[0]).toMatch(/Oil– last Sep 2025/);
+      });
+      expect(mine()).toBe(1);
+      expect(rows(TITLE)[0]).toMatch(/– last Sep 2025/);
+    });
+
+    it('refused, or of another load than the other table, offer Try again there alone (F-576-D1-01)', async () => {
+      const of = (revision: string) => {
+        const { source, ...rest } = months(false);
+        return { ...rest, source: { ...source, revision } };
+      };
+      for (const other of [null, '9']) {
+        const productions = vi.fn((uwis: readonly string[]) => {
+          const theirs = uwis.includes(odd[0]?.uwi ?? '');
+          if (theirs && other === null) return Promise.resolve(null);
+          const answer = of(theirs && other !== null ? other : '5');
+          return Promise.resolve(new Map(uwis.map((uwi) => [uwi, answer])));
+        });
+        // The closest wells' own are not read: only the two tables can tell.
+        await opens({ productions, production: () => Promise.resolve(null) });
+        expect(await box(TITLE).findByRole('button', { name: 'Try again' })).toBeVisible();
+        expect(rows(TITLE)[0]).toMatch(/– not loaded/);
+        await waitFor(() => {
+          expect(nearest(/^Nearest Viking wells$/)[0]).toMatch(/– last Sep 2025/);
+        });
+        cleanup();
+      }
+    });
+  });
+
   it('with only another zone’s wells loaded, has no chart and says so', async () => {
     const user = await wellsTab(asking(wellsOf(['DUVERNAY', 4])), 'IN THE VIKING FM');
     await waitFor(() => {

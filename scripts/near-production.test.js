@@ -111,6 +111,8 @@ test('every well a page can ask for is chosen, whatever zones lie under the parc
       const lists = [
         ...inZone.values(),
         near.filter((w) => placeOfWell(w, present).kind === 'zone'),
+        // And those of no zone settled there, in a table of their own (F-576).
+        near.filter((w) => placeOfWell(w, present).kind === 'unsettled'),
       ];
       for (const w of [
         ...page.askedFor(near, loaded, offered),
@@ -149,13 +151,21 @@ test('takes the closest 24 of a zone, and its closest 24 with a start, and no mo
   assert.equal(look([well(9), ...many(3, { ...montney, spud: null })]).uwis.length, 4);
 });
 
+test('takes the closest 24 whose pool is placed in no zone, or not given (F-576)', () => {
+  const none = many(15, { poolName: null, spud: null });
+  const broad = many(15, { poolName: 'ZQX', spud: null }, 16);
+  const settled = many(30, {}, 31);
+  assert.deepEqual(
+    look([...none, ...broad, ...settled]).uwis,
+    ids([...none, ...broad.slice(0, 9), ...settled.slice(0, 24)]),
+  );
+});
+
 test('leaves out what no page asks for', () => {
   const one = well(1);
   for (const extra of [
     { poolName: 'COMMINGLED POOL 001' },
     { poolName: 'COMMINGLED POOL 001', poolCode: 728001 },
-    { poolName: null },
-    { poolName: 'ZQX' },
     { fluid: 'Water' },
     { fluid: null },
     { class: 'suspended' },

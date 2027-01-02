@@ -284,6 +284,38 @@ describe('the page where every producing well near is loaded (F-569-5c)', () => 
     );
   });
 
+  it('those whose zone is not settled are in a table of their own, and in no other (F-576)', () => {
+    const odd = [
+      madeUpWell(31, { ...near, poolName: 'ZQX' }),
+      madeUpWell(32, { ...near, poolName: null, poolCode: null }),
+    ];
+    const uwis = odd.map((w) => w.uwi);
+    const open2 = [row(39, open), named(68, 'Duvernay')];
+    const offered = page([...some(3, 1, VIKING), ...odd], open2).page;
+    expect(offered.loose.map((w) => w.uwi)).toEqual(uwis);
+    expect(zones(offered).key).toContain('Well whose zone is not settled: 2');
+    expect(nearestIn(offered)?.wells).toHaveLength(3);
+    // No well of a zone offered: what is found leaves them out, be the list whole or cut off.
+    const wells = [...some(2, 1, VIKING), ...odd];
+    const closed = over([row(39, NOT), named(68, 'Duvernay', { ...open, counted: false })]);
+    for (const every_ of [true, false]) {
+      const found = pageOf(stateOf(wells, every), closed, { every: every_ });
+      expect(found.loose.map((w) => w.uwi)).toEqual(uwis);
+      expect(nearestIn(found)?.wells.map((w) => w.uwi)).toEqual(
+        some(2, 1, VIKING).map((w) => w.uwi),
+      );
+    }
+    // The wells near parcels not loaded, or the zones not known: as before, listed with the rest.
+    for (const found of [
+      pageOf(stateOf(wells), closed),
+      pageOf(stateOf(wells, every), null, { layers: 'failed' }),
+      pageOf(stateOf(wells, every), null, { layers: 'failed', every: true }),
+    ]) {
+      expect(found.loose).toEqual([]);
+      expect(nearestIn(found)?.wells).toHaveLength(4);
+    }
+  });
+
   it('the zone offered only in mixed wells: not known, and how many make from it', () => {
     const wells = [
       ...some(2, 1, DUVERNAY),
