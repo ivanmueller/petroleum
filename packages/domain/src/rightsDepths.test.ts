@@ -215,6 +215,52 @@ it('a pool is in the one zone its name begins with, or in none', () => {
   expect(zoneOfPool('MONTNEY A', HERE)).toBeNull();
 });
 
+describe('a pool named otherwise than the rights are (F-569-2)', () => {
+  it.each([
+    ['CLEARWATER A', 47],
+    ['CLEARWATER', 47],
+    ['ELLERSLIE A2A', 49],
+    ['OSTRACOD BBB', 49],
+    ['FALHER A', 45],
+    ['NOTIKEWIN 001', 45],
+    ['PADDY A', 40],
+    ['CADOTTE B', 40],
+    ['D-1 A', 65],
+    ['D-2 B', 66],
+    ['D-3 A', 69],
+    ['BLUERIDGE A', 66],
+    ['UPPER VIKING A', 39],
+    ['MIDDLE VIKING A', 39],
+    ['LOWER VIKING A', 39],
+    ['MAIN CARDIUM A', 28],
+    ['MFP8599 D-3 A', 69],
+  ])('%s is in zone %i', (name, zone) => {
+    expect(zoneOfPool(name, RIGHTS_SCALE)).toBe(zone);
+    // Only where the zone is under the place.
+    expect(zoneOfPool(name, new Set([1]))).toBeNull();
+  });
+
+  it('is not settled by a place of the name, a pool of two formations, or several zones', () => {
+    for (const name of [
+      'CADOTTE LAKE',
+      'ELLERSLIE-ROCK CK A',
+      'D-2 & D-3 A',
+      'D-3A',
+      'UPPER MANNVILLE A',
+      'BASAL QUARTZ A',
+      'MONTNEY A',
+    ])
+      expect(zoneOfPool(name, RIGHTS_SCALE)).toBeNull();
+  });
+
+  it('leaves what a notice’s rights say as it was: these are names of pools only', () => {
+    for (const name of ['CLEARWATER', 'CLEARWATER FM', 'D-3', 'FALHER MBR', 'ELLERSLIE MBR'])
+      expect(
+        readRights([`PETROLEUM AND NATURAL GAS IN THE ${name}`], RIGHTS_SCALE).unread,
+      ).toHaveLength(1);
+  });
+});
+
 it('each formation at a zone’s edge is named by that zone in the model’s own table', () => {
   // The groups whose zones the model names one by one, and the names the province writes its own way.
   const GROUPS = /EDMONTON|MANNVILLE|BLAIRMORE|BULLHEAD|TRIASSIC|JURASSIC|BEAVERHILL|ELK POINT/;

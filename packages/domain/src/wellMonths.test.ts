@@ -52,6 +52,11 @@ describe('a well’s zone, by its own pool', () => {
   it('is none for a commingled pool, even under a play’s code (F-569)', () => {
     expect(zone(728001, 'COMMINGLED POOL 001')).toBeNull();
   });
+  it('is not known for a code the AER’s list does not name, but the play’s own (F-569-2)', () => {
+    for (const code of [280098, 300098, 720098, 280001, 999660])
+      expect(zone(code, null)).toBeNull();
+    expect(zone(728098, null)).toBe(DUVERNAY);
+  });
   it('is the formation’s after a multi-field pool’s number (F-569)', () => {
     expect(zone(1, 'MFP8524 CARDIUM')).toBe(zone(1, 'CARDIUM A'));
     expect(zone(1, 'MFP8524 CARDIUM')).not.toBeNull();

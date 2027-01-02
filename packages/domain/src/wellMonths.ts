@@ -30,8 +30,10 @@ export const playOfPool = (code: number | null): St37Formation | null =>
 /**
  * The zone a well makes from, of those present, by its own pool: the pool's code where a play has it,
  * else the pool's name. Never by the play the well was loaded for, which also takes wells whose licence
- * only aimed at it. Null when its pool does not settle it, and always for a commingled pool: its volumes
- * are several pools' together, so it is in no one zone's figures (the owner, 2027-01-02, F-569).
+ * only aimed at it. Null when its pool does not settle it, as for a code the AER's list does not name
+ * (what its codes ending in 98 mean is not published for a well's pool, F-569-2), and always for a
+ * commingled pool: its volumes are several pools' together, so it is in no one zone's figures (the
+ * owner, 2027-01-02, F-569).
  */
 export function zoneOfWellPool(
   pool: { poolCode: number | null; poolName: string | null },
