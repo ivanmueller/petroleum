@@ -337,4 +337,65 @@ describe('the ST37 wells as petro_api', () => {
       await db.close();
     }
   });
+
+  // F-569-4: until the Wells page is made for them (F-569-5), a well loaded only for lying near a
+  // parcel on sale changes no answer, nor brings back the load of a rectangle long gone.
+  it('gives no well loaded only for lying near a parcel, and no old rectangle with it', async () => {
+    const admin = postgres(ADMIN, { max: 1 });
+    const db = postgresPetroleum(PETRO_URL);
+    const [OWN, NEAR] = ['00/09-09-126-03W6/0', '00/09-09-126-03W6/2'];
+    const [LICENCE, LICENSEE] = ['ZZNEAR1', 'ZQXNEAR ENERGY LTD.'];
+    const place = { west: -118.52, south: 59.93, east: -118.48, north: 59.97 };
+    const clear = async () => {
+      await admin`delete from petro.st37_wells where uwi in ${admin([OWN, NEAR])}`;
+      await admin`delete from petro.st37_loads where id = 888888888`;
+      await admin`delete from petro.fields where field_code = 990009`;
+    };
+    const answers = async () => ({
+      wells: (await db.st37Wells(member(), place, 10)).wells,
+      deep: (await db.st37Well3d(member(), OWN, 3, 10)).legs,
+      near: (await db.st37Well3d(member(), NEAR, 3, 10)).legs,
+      licence: await db.st37Licence(member(), LICENCE, 10),
+      field: await db.st37FieldFind(member(), 'ZQXNEAR FIELD', null),
+      operator: (await db.operators(member())).filter((o) => o.name === LICENSEE),
+      geology: await db.geologyOfWell(member(), OWN),
+      geologyNear: (await db.geologyOfWell(member(), NEAR)).well,
+    });
+    const insert = (uwi: string, near: boolean) => admin`
+      insert into petro.st37_wells (uwi, licence_number, licensee, status_class, status_fluid,
+        field_code, pool_code, formation, near_parcel, surface_longitude, surface_latitude,
+        bottom_longitude, bottom_latitude, path_3d)
+      values (${uwi}, ${LICENCE}, ${LICENSEE}, 'producing', 'Gas', 990009, 990101,
+        ${near ? null : 'example_near_play'}, ${near}, -118.5, 59.95, -118.5, 59.95,
+        '[[-118.5, 59.95, 700], [-118.5, 59.95, -900]]')`;
+    try {
+      await clear();
+      await admin`insert into petro.fields (field_code, name) values (990009, 'ZQXNEAR FIELD')`;
+      await insert(OWN, false);
+      const without = await answers();
+      expect(without.wells).toHaveLength(1);
+      expect(without.operator).toHaveLength(1);
+
+      await admin`
+        insert into petro.st37_loads (id, source_url, west, south, east, north, wells, formation)
+        overriding system value
+        values (888888888, 'https://static.aer.ca/x', -119, 59, -118, 60, 1, null)`;
+      await insert(NEAR, true);
+      expect(await answers()).toEqual(without);
+      // Another file's tests, run at the same time, hold wells of no play for a moment.
+      await expect
+        .poll(async () => (await db.st37Wells(member(), place, 10)).loads.map((l) => l.id), {
+          timeout: 4_000,
+        })
+        .not.toContain('888888888');
+
+      // One of the play lying near a parcel too is given as before.
+      await admin`update petro.st37_wells set near_parcel = true where uwi = ${OWN}`;
+      expect(await answers()).toEqual(without);
+    } finally {
+      await clear();
+      await admin.end();
+      await db.close();
+    }
+  });
 });

@@ -13,6 +13,7 @@ import {
 } from '@grain/domain';
 
 import type { PetroleumContext } from './petroleum-db';
+import { held } from './st37-db';
 
 /**
  * Monthly production by well (F-252 step 3; 20261124010000_petro_well_production.sql), from
@@ -339,7 +340,7 @@ export function productionQueries(sql: postgres.Sql): ProductionDatabase {
                  w.spud_date::text as spud_date, w.pool_code, p.name as pool_name
           from petro.st37_wells w
           left join petro.pools p on p.field_code = w.field_code and p.pool_code = w.pool_code
-          where w.status_class = 'producing'
+          where w.status_class = 'producing' and ${held(tx)}
             and (w.formation = ${play.key} or w.pool_code between ${play.poolFrom} and ${play.poolTo}
                  or starts_with(upper(p.name), ${play.name.toUpperCase()}))`;
         const eligible = listed.flatMap((w) => {

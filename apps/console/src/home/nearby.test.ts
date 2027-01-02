@@ -1,3 +1,4 @@
+import { kilometresApart } from '@grain/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -226,5 +227,18 @@ describe('what is produced near a parcel (F-542)', () => {
     for (const cut of [{ west: x - 0.05 }, { east: x + 0.05 }])
       expect(producingNear(x5, madeUpSites({ area: { ...area, ...cut } }))).toBeNull();
     expect(producingNear(x5, madeUpSites({ area }))).not.toBeNull();
+  });
+});
+
+describe('the loader’s distance', () => {
+  it('is this one, so a circle it loads is measured as the page measures it (F-569-4)', () => {
+    const points: [number, number][] = [
+      [-114.5, 53.5],
+      [-114.35, 53.5],
+      [-119.9, 59.95],
+      [-110.1, 49.1],
+    ];
+    for (const a of points)
+      for (const b of points) expect(kilometresApart(a, b)).toBe(kilometres(a, b));
   });
 });

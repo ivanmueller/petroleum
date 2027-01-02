@@ -153,6 +153,12 @@ jobs:
         run: node --test scripts/ground-loader.db-test.js
         env:
           GROUND_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
+      # The ST37 loader's SQL run against this database (F-569-4): the wells, the circles and the names
+      # change together or not at all, and a row that is the same is not written again.
+      - name: ST37 loader database tests
+        run: node --test scripts/st37-loader.db-test.js
+        env:
+          ST37_TEST_DB_URL: ${{ env.API_TEST_ADMIN_DATABASE_URL }}
       # The API's database roles get logins for this throwaway database only.
       - name: Enable the app_api and petro_api logins (local database only)
         run: >-

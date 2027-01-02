@@ -231,6 +231,14 @@ function wellRow(r: WellDbRow): St37WellRow {
  */
 export const ST37_SNAPSHOT = 'isolation level repeatable read read only';
 
+/**
+ * The wells the screens are given: not those loaded only for lying near a parcel on sale, until the
+ * Wells page is made for them (F-569-5). Without it, one of them, of no play, would also bring back the
+ * load of a rectangle long gone, with its date and its area (F-569-4). The wells are `w` in the query.
+ */
+export const held = (tx: postgres.TransactionSql) =>
+  tx`(w.formation is not null or not w.near_parcel)`;
+
 export function st37Queries(sql: postgres.Sql): St37Database {
   return {
     st37Wells(ctx, box, limit) {
@@ -242,14 +250,15 @@ export function st37Queries(sql: postgres.Sql): St37Database {
                  source_date::text as source_date, formation, west, south, east, north
           from petro.st37_loads l
           where exists (select 1 from petro.st37_wells w
-                        where w.formation is not distinct from l.formation)
+                        where w.formation is not distinct from l.formation
+                          and ${held(tx)})
           -- The load's number, not its text: load 10 is later than load 9 (F-507-1-R1-01).
           order by l.formation, l.id desc`;
         const totals = await tx<
           { formation: string | null; status_class: St37StatusClass; wells: number }[]
         >`
           select formation, status_class, count(*)::int as wells
-          from petro.st37_wells group by formation, status_class`;
+          from petro.st37_wells w where ${held(tx)} group by formation, status_class`;
         const rows = await tx<WellDbRow[]>`
           select w.uwi, w.licence_number, w.well_name, w.licensee, w.status_class,
                  w.status_fluid, w.status_type, w.spud_date::text as spud_date, w.total_depth_m,
@@ -264,6 +273,7 @@ export function st37Queries(sql: postgres.Sql): St37Database {
           left join petro.pools p on p.field_code = w.field_code and p.pool_code = w.pool_code
           where w.surface_longitude between ${box.west} and ${box.east}
             and w.surface_latitude between ${box.south} and ${box.north}
+            and ${held(tx)}
           order by w.uwi
           limit ${limit + 1}`;
         return {
@@ -304,13 +314,13 @@ export function st37Queries(sql: postgres.Sql): St37Database {
                    (${km}::float8 / 110.574)::numeric as dlat,
                    (${km}::float8 / (111.320 * cos(radians(surface_latitude::float8))))::numeric
                      as dlon
-            from petro.st37_wells where uwi = ${uwi}
+            from petro.st37_wells w where uwi = ${uwi} and ${held(tx)}
           ), legs as (
             select w.uwi, w.licence_number, w.licensee, w.status_class, w.path_surveyed,
                    w.surface_longitude, w.surface_latitude, w.kb_elevation_m,
                    w.ground_elevation_m, w.path_3d, true as own, 0::float8 as away
             from petro.st37_wells w, picked p
-            where w.licence_number = p.licence_number
+            where w.licence_number = p.licence_number and ${held(tx)}
             union all
             (select w.uwi, w.licence_number, w.licensee, w.status_class, w.path_surveyed,
                     w.surface_longitude, w.surface_latitude, w.kb_elevation_m,
@@ -320,6 +330,7 @@ export function st37Queries(sql: postgres.Sql): St37Database {
              from petro.st37_wells w, picked p
              where w.licence_number <> p.licence_number
                and w.path_3d is not null
+               and ${held(tx)}
                and w.surface_longitude between p.lon - p.dlon and p.lon + p.dlon
                and w.surface_latitude between p.lat - p.dlat and p.lat + p.dlat
              order by away, w.uwi
@@ -386,8 +397,8 @@ export function st37Queries(sql: postgres.Sql): St37Database {
                  least(min(surface_latitude), min(bottom_latitude))::text as south,
                  greatest(max(surface_longitude), max(bottom_longitude))::text as east,
                  greatest(max(surface_latitude), max(bottom_latitude))::text as north
-          from petro.st37_wells
-          where field_code = ${one.field_code}
+          from petro.st37_wells w
+          where field_code = ${one.field_code} and ${held(tx)}
             and (${found?.pool_code ?? null}::int is null or pool_code = ${found?.pool_code ?? null})`;
         const wells = box?.wells ?? 0;
         return {
@@ -416,7 +427,7 @@ export function st37Queries(sql: postgres.Sql): St37Database {
           from petro.st37_wells w
           left join petro.fields f on f.field_code = w.field_code
           left join petro.pools p on p.field_code = w.field_code and p.pool_code = w.pool_code
-          where w.licence_number = ${licence}
+          where w.licence_number = ${licence} and ${held(tx)}
           order by w.uwi
           limit ${limit + 1}`;
         return rows.map(wellRow);

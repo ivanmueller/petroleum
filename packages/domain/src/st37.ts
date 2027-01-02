@@ -195,6 +195,25 @@ export function st37StatusClass(input: St37StatusInput): St37StatusClass {
   return 'awaiting';
 }
 
+/**
+ * A well making oil or gas now. The regulator's list classes a service well in use (injection,
+ * disposal, observation…) with those flowing, pumping or on gas lift; only it has a service type.
+ */
+export const isProducer = (well: { statusClass: string; statusType: string | null }): boolean =>
+  well.statusClass === 'producing' && well.statusType === null;
+
+/** Kilometres between two points in degrees, on a sphere of 6,371 km, as the Wells page measures. */
+export function kilometresApart(
+  [x1, y1]: readonly [number, number],
+  [x2, y2]: readonly [number, number],
+): number {
+  const radians = Math.PI / 180;
+  const a =
+    Math.sin(((y2 - y1) * radians) / 2) ** 2 +
+    Math.cos(y1 * radians) * Math.cos(y2 * radians) * Math.sin(((x2 - x1) * radians) / 2) ** 2;
+  return 2 * 6_371 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 /** When a well has several production strings, the one the map shows: the most active. */
 const CLASS_RANK: Record<St37StatusClass, number> = {
   producing: 0,

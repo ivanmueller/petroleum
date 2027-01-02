@@ -2,6 +2,7 @@ import type { OperatorSourceRow } from '@grain/domain';
 import type postgres from 'postgres';
 
 import type { PetroleumContext } from './petroleum-db';
+import { held } from './st37-db';
 
 /**
  * The operators of what is stored (F-302): the AER's wells by licensee name, its facilities by
@@ -26,7 +27,7 @@ export function operatorQueries(sql: postgres.Sql): OperatorsDatabase {
           { source: OperatorSourceRow['source']; code: string | null; name: string; n: number }[]
         >`
           select 'wells' as source, null::text as code, licensee as name, count(*)::int as n
-          from petro.st37_wells where licensee is not null group by licensee
+          from petro.st37_wells w where licensee is not null and ${held(tx)} group by licensee
           union all
           select 'facilities', operator_code, operator, count(*)::int
           from petro.facilities where operator is not null group by operator_code, operator

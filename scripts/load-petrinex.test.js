@@ -399,7 +399,7 @@ describe('load-petrinex.js', () => {
 
   // F-331-D1-05, F-338: the workflow calls the loader as it now reads, and needs schema 28 before
   // it downloads anything.
-  test('the workflow hands the loader its wells and months not read, and waits for schema 28', () => {
+  test('the workflow hands the loader its wells and months not read, and waits for schema 39', () => {
     const workflow = readFileSync(
       fileURLToPath(new URL('../.github/workflows/load-petrinex.yml', import.meta.url)),
       'utf8',
@@ -413,9 +413,9 @@ describe('load-petrinex.js', () => {
       workflow,
       /load-petrinex\.js sql "\$RUNNER_TEMP\/petrinex\/rows\.csv" "\$RUNNER_TEMP\/petrinex\/not-read\.csv" "\$RUNNER_TEMP\/petrinex\/uwis\.txt" "\$FORMATION" "\$FIRST_MONTH" "\$LAST_MONTH" "\$FILES" 0 >/,
     );
-    assert.match(workflow, /if \[ "\$version" -lt 28 \]/);
+    assert.match(workflow, /if \[ "\$version" -lt 39 \]/);
     assert.ok(
-      workflow.indexOf('-lt 28') < workflow.indexOf('curl '),
+      workflow.indexOf('-lt 39') < workflow.indexOf('curl '),
       'checked before any download',
     );
   });
