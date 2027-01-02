@@ -91,7 +91,6 @@ import {
   declineOf,
   lastMonth,
   settledOf,
-  type Nearest,
   loadedText,
   nearestBox,
   nearestOf,
@@ -381,14 +380,20 @@ export function ParcelPage({
   const zones = comparing.kind === 'zones' ? comparing.zones : [];
   const zone = zones.find((z) => z.zone === zoneChosen) ?? zones[0] ?? null;
   const nearest = useMemo(() => nearestOf(comparing, zone), [comparing, zone]);
-  const several = ready?.answer.near ? settledOf : ({ wells }: Nearest) => wells;
-  const toRead = zone ?? (nearest && { wells: several(nearest), play: null });
+  const settledOnly = Boolean(ready?.answer.near);
+  // The same object while they are: what is kept of them, and the page's dates, follow it (F-575-R1-01).
+  const toRead = useMemo(
+    () =>
+      zone ?? (nearest && { wells: settledOnly ? settledOf(nearest) : nearest.wells, play: null }),
+    [zone, nearest, settledOnly],
+  );
   const compared = useZoneWells(ask, wellsOpened, ready?.answer ?? null, toRead, {
     production: ready?.production ?? null,
     retry: around.retry,
   });
   const type = zone && typeOf(zone, typeChosen);
   const zoneMonths = compared.production?.phase === 'ready' ? compared.production.answer : null;
+  const listedMonths = compared.listed?.phase === 'ready' ? compared.listed.answer : null;
   const playMonths = compared.play?.phase === 'ready' ? compared.play.answer : null;
   const found = ready?.answer ?? null;
   const decline = useMemo(() => {
@@ -445,8 +450,8 @@ export function ParcelPage({
   const measures = useMemo(() => (samples ? rockOf(parcel, samples) : []), [parcel, samples]);
   useEffect(() => {
     const days = ready ? [...new Set(ready.answer.dates.values())] : [];
-    // Of the closest wells, and of those compared.
-    const last = lastMonth(new Map([...(ready?.production ?? []), ...(zoneMonths ?? [])]));
+    // Of the closest wells, and of those compared or listed on Wells.
+    const last = lastMonth(new Map([...(ready?.production ?? []), ...(listedMonths ?? [])]));
     onDates({
       wells: days.map((d) => (d === null ? 'undated' : fullDay(d))),
       production: last === null ? null : monthName(last),
@@ -465,7 +470,7 @@ export function ParcelPage({
       },
       price: monthOf(newestPrice(oilPrices)),
     });
-  }, [ready, zoneMonths, list, column, layers, land, samples, daily, oilPrices, onDates]);
+  }, [ready, listedMonths, list, column, layers, land, samples, daily, oilPrices, onDates]);
   useEffect(
     () => () => {
       onDates(null);
@@ -670,7 +675,10 @@ export function ParcelPage({
   const rowsOf = (box: RowsOf): BoxOfRows | null => {
     if (box === 'nearest')
       return middle && nearest
-        ? nearestBox(middle, around.wells, nearest, compared.production, compared.asked)
+        ? nearestBox(
+            ...([middle, around.wells, nearest] as const),
+            ...([compared.listed, compared.asked, compared.comparing] as const),
+          )
         : null;
     if (box === 'rock') return rockBox(measures, samples?.date ?? null);
     if (box === 'depth') return rights && depthBox(rights, layers?.date ?? null);
@@ -954,10 +962,12 @@ export function ParcelPage({
                     {nearest && (
                       <NearestWells
                         nearest={nearest}
-                        production={compared.production}
+                        production={compared.listed}
                         asked={compared.asked}
-                        // With a chart over it, Try again stands there.
-                        onRetry={zone ? null : compared.retry}
+                        // With a chart over it that failed too, Try again stands there.
+                        onRetry={
+                          zone && compared.production?.phase === 'failed' ? null : compared.retry
+                        }
                         {...picking}
                         onAll={() => {
                           setOver({ kind: 'nearest' });

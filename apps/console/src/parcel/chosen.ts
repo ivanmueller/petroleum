@@ -56,6 +56,12 @@ export function drawnFrom(wells: readonly NearWell[], loaded: Loaded): NearWell[
   return wells.filter((w) => w.type !== null && (read.has(w) || !canStart(w, loaded)));
 }
 
+/** Of the same, the closest whose latest rate the Wells page lists, whenever they started (F-575). */
+export function listedRead(wells: readonly NearWell[], loaded: Loaded): NearWell[] {
+  const typed = wells.filter((w) => w.type !== null);
+  return loaded.near === null ? typed : typed.slice(0, WELLS_ASKED);
+}
+
 /** Of the wells of one zone, or of those listed, the ones set side by side on the Wells page. */
 export function sideBySide(wells: readonly NearWell[], loaded: Loaded): NearWell[] {
   const typed = wells.filter((w) => w.type !== null);

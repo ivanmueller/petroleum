@@ -3,14 +3,14 @@
 // first, WELLS_TOGETHER in a request and two requests at once, and shown only when all have answered.
 // What is kept belongs to the one list of wells it was asked for and is in the open page's memory
 // only: a new list, whoever asked for it, Try again, another parcel or leaving the page stops what is
-// being asked and drops it all. One request refused, or answers of two loads, is "failed", and never
-// read as no production.
+// being asked and drops it all. The wells compared and those only listed (F-575) are asked for
+// together. One request refused, or answers of two loads, is "failed", and never read as no production.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { WELLS_TOGETHER, type AroundWells, type AskAround, type PlayMonths } from '../api/around';
 import type { ProductionAnswer } from '../wells/production';
-import { sideBySide } from './chosen';
+import { listedRead, sideBySide } from './chosen';
 import type { Asked } from './useGround';
 import type { ZoneWells } from './wellsPage';
 
@@ -91,8 +91,12 @@ function useKept<T>(
 }
 
 export interface Compared {
-  /** Null with no well of the zone that makes oil or gas; with none to compare, ready and empty. */
+  /** Of the wells compared alone. Null with no well of the zone that makes oil or gas; with none to compare, ready and empty. */
   production: Asked<Production> | null;
+  /** Of every well asked for, those only listed too: for their latest rates, and no middle or chart. */
+  listed: Asked<Production> | null;
+  /** How many are compared; null before any is asked for. */
+  comparing: number | null;
   /** The play's own middle; null where the zone is not a play loaded whole. */
   play: Asked<PlayMonths> | null;
   /** The wells whose production is asked for; null before any is. */
@@ -115,13 +119,18 @@ export function useZoneWells(
 ): Compared {
   const [attempt, setAttempt] = useState(0);
   const wells = opened && zone ? zone.wells : null;
-  const asked = useMemo(
+  const side = useMemo(
     () => (wells && list ? new Set(sideBySide(wells, list).map((w) => w.uwi)) : null),
     [wells, list],
   );
+  const asked = useMemo(() => {
+    if (!wells || !list || !side) return null;
+    const also = new Set(listedRead(wells, list));
+    return new Set(wells.filter((w) => side.has(w.uwi) || also.has(w)).map((w) => w.uwi));
+  }, [wells, list, side]);
   const uwis = [...(asked ?? [])];
   // Oil or gas wells, and none that can be compared: that is known, with nothing to wait for.
-  const none = asked?.size === 0 && wells?.some((w) => w.type !== null) === true;
+  const none = side?.size === 0 && wells?.some((w) => w.type !== null) === true;
   const load = useCallback(
     (key: string, signal: AbortSignal) => productionOf(ask, JSON.parse(key) as string[], signal),
     [ask],
@@ -130,12 +139,28 @@ export function useZoneWells(
     (key: string, signal: AbortSignal) => ask.playMonths(key, signal),
     [ask],
   );
-  const answers = useKept(uwis.length === 0 ? null : JSON.stringify(uwis), load, list, attempt);
-  const production = none ? NOTHING : answers;
-  const play = useKept(uwis.length === 0 ? null : (zone?.play ?? null), loadPlay, list, attempt);
+  const listed = useKept(uwis.length === 0 ? null : JSON.stringify(uwis), load, list, attempt);
+  const production = useMemo(
+    (): Compared['production'] =>
+      none
+        ? NOTHING
+        : listed?.phase === 'ready'
+          ? {
+              phase: 'ready',
+              answer: new Map([...listed.answer].filter(([uwi]) => side?.has(uwi))),
+            }
+          : listed,
+    [none, listed, side],
+  );
+  const play = useKept(
+    (side?.size ?? 0) === 0 ? null : (zone?.play ?? null),
+    loadPlay,
+    list,
+    attempt,
+  );
   // A load that ended between them: months of two loads are not set side by side, be it the play's line
   // over the wells' or this part's beside the page's other figures.
-  const [first] = production?.phase === 'ready' ? [...production.answer.values()] : [undefined];
+  const [first] = listed?.phase === 'ready' ? [...listed.answer.values()] : [undefined];
   const revision = first?.source.revision;
   const [closest] = beside.production?.values() ?? [];
   const older =
@@ -148,7 +173,8 @@ export function useZoneWells(
     if (older) again();
     else setAttempt((n) => n + 1);
   }, [older, again]);
+  const comparing = side?.size ?? null;
   return mixed
-    ? { production: FAILED, play: FAILED, asked, retry }
-    : { production, play, asked, retry };
+    ? { production: FAILED, listed: FAILED, play: FAILED, comparing, asked, retry }
+    : { production, listed, play, comparing, asked, retry };
 }

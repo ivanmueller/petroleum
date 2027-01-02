@@ -659,7 +659,13 @@ export function latestOf(
   const months = production?.phase === 'ready' ? production.answer.get(uwi) : undefined;
   if (!months) return not('– not loaded');
   const latest = latestRate(months, type);
-  if (!latest) return not('– not known');
+  // No load looked for it: no month is known of, and none to be missing (F-575).
+  if (!latest)
+    return not(
+      months.source.lastMonth === null && months.months.length === 0
+        ? '– not loaded'
+        : '– not known',
+    );
   return latest.month === last
     ? { known: true, text: rateText(latest.rate, type) }
     : not(`– last ${monthName(latest.month)}`);
@@ -670,8 +676,10 @@ export function nearestBox(
   at: Point,
   state: WellsState,
   { name, zones, wells, whole, unsettled, others }: Nearest,
+  /** Of every well asked for, and how many of them are compared. */
   production: Months,
   asked: ReadonlySet<string> | null = null,
+  comparing: number | null = null,
 ): RowsBox | null {
   if (state.phase !== 'ready') return null;
   const { answer } = state;
@@ -702,9 +710,9 @@ export function nearestBox(
                   value: atLeast(wells.length, whole),
                 },
               ]),
-          ...(asked === null || name === null
+          ...(comparing === null || name === null
             ? []
-            : [{ name: 'The nearest that can be compared', value: digits(asked.size) }]),
+            : [{ name: 'The nearest that can be compared', value: digits(comparing) }]),
         ]
       : [
           { name: `Wells loaded ${WITHIN}`, value: digits(loaded) },
