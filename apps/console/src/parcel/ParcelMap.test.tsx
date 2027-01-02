@@ -155,6 +155,13 @@ it('draws a part’s view, finds what is pressed in it, and stays where it is fo
   expect(fit.mock.lastCall?.[2]).toBe(208);
   const drawn = () =>
     [PARCEL_SHAPES, VIEW_PARCEL, VIEW_WELLS, VIEW_HEADS].map((s) => host.features(s).length);
+  // A well that mixes zones is a ring: white inside, its colour round it (F-569-5c).
+  const ringed = { id: 'well:M2', at, path: null, colour: '#A3A69F', ring: '#8A8D86' };
+  rerender(map({ view: { ...view, wells: [...(view.wells ?? []), ringed] }, beside: 208 }));
+  const heads = (host.features(VIEW_HEADS) as { properties: object }[]).map((f) => f.properties);
+  expect(heads[0]).not.toHaveProperty('fill');
+  expect(heads[1]).toMatchObject({ fill: '#FFFFFF', edge: '#8A8D86' });
+  rerender(map({ view, beside: 208 }));
   // The view draws the parcel, by its edge alone.
   expect(drawn()).toEqual([0, 1, 1, 1]);
   expect(host.layers.get(VIEW_DIM)).toMatchObject({ paint: { 'background-opacity': 0 } });

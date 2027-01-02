@@ -69,6 +69,8 @@ const zones = (page: WellsPage, chosen = 0) => {
     key: page.keyOf(zone).map((k) => `${k.name}: ${k.count}`),
   };
 };
+const nearestIn = (page: WellsPage, chosen = 0) =>
+  nearestOf(page, page.kind === 'zones' ? (page.zones[chosen] ?? null) : null);
 const REST = 'Wells in other zones: Not known';
 const open = { wells: null, counted: false };
 
@@ -138,7 +140,7 @@ describe('the zones a parcel’s Wells page compares (F-558-9)', () => {
     ]);
     // Loaded whole, and none there.
     expect(said([row(39, { offered: 'none' }), row(68)], viking)).toMatchObject({
-      figure: ['Not known', 'No Duvernay well produces within 10 km'],
+      figure: ['None', 'Every Duvernay well near here is counted'],
       near: ['1', 'All in the Viking, which is not offered here'],
     });
     // Loaded whole, but one nearby could be of it.
@@ -230,6 +232,186 @@ const falling = (n: number) => {
   return lines(rates, rates, rates);
 };
 
+// The three boards of 2027-01-02, with fewer wells.
+describe('the page where every producing well near is loaded (F-569-5c)', () => {
+  const FROM = '2022-01';
+  const every = { near: [{ at, km: 10.05 }], productionFrom: FROM };
+  const mix = (...pools: string[]) => ({ ...near, poolName: 'COMMINGLED POOL 001', pools });
+  const named = (zone: number, name: string, extra: Partial<ZoneRow> = {}) =>
+    row(zone, { name, ...extra });
+  const page = (wells: ReturnType<typeof madeUpWell>[], rows: ZoneRow[]) => {
+    const state = stateOf(wells, every);
+    return { state, page: pageOf(state, over(rows), { every: true }) };
+  };
+  const NOT = { offered: 'none' } as const;
+
+  it('zones offered: the mixed apart, and all the wells under them', () => {
+    const wells = [
+      ...some(3, 1, VIKING),
+      ...some(2, 11, DUVERNAY),
+      madeUpWell(21, mix('VIKING A', 'CARDIUM B')),
+      madeUpWell(22, mix('CARDIUM B', 'ZQX', 'ZQY')),
+      madeUpWell(23, mix()),
+    ];
+    const rows = [named(28, 'Cardium', NOT), row(39, open), named(68, 'Duvernay')];
+    const { state, page: found } = page(wells, rows);
+    expect(zones(found)).toEqual({
+      zones: ['Viking: At least 3', 'Duvernay: 2'],
+      key: [
+        'Oil well: At least 3',
+        'Well that mixes zones, not compared: 3',
+        'Duvernay well, not compared: 2',
+        'All producing wells within 10 km: 8',
+      ],
+    });
+    expect(found.mixed.map((m) => m.zones)).toEqual([
+      'Cardium, Viking',
+      'Cardium, 2 not settled',
+      '– not known',
+    ]);
+    const nearest = nearestIn(found);
+    if (!nearest) throw new Error('none');
+    const box = nearestBox(at, state, nearest, null, new Set(['a', 'b']));
+    expect(box?.steps.map((x) => `${x.name}: ${x.value}`)).toEqual([
+      'Producing wells within 10 km: 8',
+      'Of them in the Viking: At least 3',
+      'The nearest that can be compared: 2',
+    ]);
+    expect(box?.head.map((h) => h.name)).toContain('Zone');
+    expect(box?.list[0]?.[2]).toBe('Viking');
+    expect(box?.note).toBe(
+      'There may be more: a well that mixes zones, or whose zone is not settled, may make from this one too',
+    );
+  });
+
+  it('the zone offered only in mixed wells: not known, and how many make from it', () => {
+    const wells = [
+      ...some(2, 1, DUVERNAY),
+      ...some(1, 11, VIKING),
+      madeUpWell(21, mix('CARDIUM B', 'VIKING A')),
+      madeUpWell(22, mix('CARDIUM B', 'ZQX')),
+      madeUpWell(23, { ...near, poolName: 'ZQX' }),
+    ];
+    const rows = (wellsIn: [number | null, number | null]) => [
+      named(28, 'Cardium', open),
+      row(39, { ...NOT, wells: wellsIn[0], counted: false }),
+      named(68, 'Duvernay', { ...NOT, wells: wellsIn[1], counted: false }),
+    ];
+    const { state, page: found } = page(wells, rows([1, 2]));
+    expect(none(found)).toEqual({
+      name: 'What a middle Cardium well makes here',
+      figure: ['Not known', '2 wells nearby make from it, each mixed with other pools'],
+      near: ['6', 'Duvernay 2, Viking 1, mixed 2, not settled 1'],
+      key: [
+        'Well that mixes zones: 2',
+        'Well in another zone, not offered here: 3',
+        'Well whose zone is not settled: 1',
+        'All producing wells within 10 km: 6',
+      ],
+    });
+    expect(found.mixed.map((m) => m.zones)).toEqual([
+      'Cardium, Viking',
+      'Cardium, one not settled',
+    ]);
+    const nearest = nearestIn(found);
+    expect(nearest).toMatchObject({ others: true, whole: true });
+    expect(nearest?.note).toMatch(/^None is in a zone offered here, so these wells/);
+    expect(nearest?.wells).toHaveLength(3);
+    const box = nearest && nearestBox(at, state, nearest, null, new Set());
+    expect(box?.title).toBe('Producing wells in other zones within 10 km');
+    expect(box?.steps.map((x) => `${x.name}: ${x.value}`)).toEqual([
+      'Producing wells within 10 km: 6',
+      'Of them in one other zone: 3',
+    ]);
+    const one = page([wells[3] ?? madeUpWell(21)], rows([0, 0])).page;
+    expect(none(one).figure?.[1]).toBe('1 well nearby makes from it, mixed with other zones');
+    expect(nearestIn(one)).toBeNull();
+    // Two pools of the zone offered: no other zone is said (F-569-5c-D1-01).
+    const same = page([madeUpWell(21, mix('CARDIUM A', 'CARDIUM B'))], rows([0, 0])).page;
+    expect(none(same).figure?.[1]).toBe('1 well nearby makes from it, mixed with other pools');
+    expect(same.mixed[0]?.zones).toBe('Cardium, 2 pools');
+    // Mixed, and not known to make from the one offered: never "not loaded" (F-569-5c-D1-02).
+    for (const pools of [mix('ZQX'), mix('VIKING A', 'ZQX'), { ...mix(), pools: null }]) {
+      const unknown = page([madeUpWell(21, pools)], rows([0, 0])).page;
+      expect(none(unknown).figure).toEqual([
+        'Not known',
+        '1 well nearby mixes zones we can’t all settle',
+      ]);
+    }
+  });
+
+  it('counts only the mixed wells not wholly settled among those that could be of it (F-569-5c-R1-02)', () => {
+    const wells = [madeUpWell(21, mix('VIKING A', 'DUVERNAY A')), madeUpWell(22, mix('ZQX'))];
+    const rows = [
+      named(28, 'Cardium', open),
+      row(39, { ...NOT, ...open }),
+      named(68, 'Duvernay', { ...NOT, ...open }),
+    ];
+    expect(none(page(wells, rows).page).figure?.[1]).toBe(
+      '1 well nearby mixes zones we can’t all settle',
+    );
+  });
+
+  it('the box never gives a total of wells only partly loaded (F-569-5c-R1-01)', () => {
+    const total = (extra: Partial<AroundWells>) => {
+      const state = stateOf(some(3, 1, DUVERNAY), { productionFrom: FROM, ...extra });
+      const nearest = nearestIn(pageOf(state, over([named(68, 'Duvernay')])));
+      return nearest && nearestBox(at, state, nearest, null, new Set())?.steps[0];
+    };
+    const name = 'Producing wells within 10 km';
+    expect(total(every)).toEqual({ name, value: '3' });
+    // None of the circles is here; one that stops short; and a list cut off.
+    for (const extra of [{ near: [] }, { near: [{ at, km: 9 }] }, { ...every, truncated: true }])
+      expect(total(extra)).toEqual({ name, value: 'At least 3' });
+  });
+
+  it('none in the zone offered: says none, and every well is counted', () => {
+    const wells = [...some(2, 1, DUVERNAY), ...some(1, 11, VIKING)];
+    const rows = [
+      named(20, 'Belly River'),
+      row(39, { ...NOT, wells: 1 }),
+      named(68, 'Duvernay', { ...NOT, wells: 2 }),
+    ];
+    const { page: found } = page(wells, rows);
+    expect(none(found)).toEqual({
+      name: 'Producing Belly River wells within 10 km',
+      figure: ['None', 'Every producing well near here is counted'],
+      near: ['3', 'Duvernay 2, Viking 1. Neither is offered here'],
+      key: [
+        'Duvernay well, not offered here: 2',
+        'Viking well, not offered here: 1',
+        'All producing wells within 10 km: 3',
+      ],
+    });
+    expect(found).toMatchObject({ near: { name: 'Producing in other zones' } });
+    expect(nearestIn(found)?.others).toBe(true);
+    expect(none(page([], rows).page)).toMatchObject({
+      ...{ figure: ['None', 'Every producing well near here is counted'], near: null },
+      key: ['All producing wells within 10 km: 0'],
+    });
+  });
+
+  it('only the play offered loaded whole: none of it, and the others are not said to be counted (F-569-5b-D1-02)', () => {
+    const rows = [row(39, { ...NOT, ...open }), named(68, 'Duvernay')];
+    const found = pageOf(stateOf(some(1, 11, VIKING)), over(rows));
+    expect(none(found)).toMatchObject({
+      figure: ['None', 'Every Duvernay well near here is counted'],
+      near: ['At least 1', 'All in the Viking, which is not offered here'],
+      key: ['Viking well, not offered here: At least 1', REST],
+    });
+    expect(none(pageOf(stateOf([]), over(rows)))).toMatchObject({
+      ...{ figure: ['None', 'Every Duvernay well near here is counted'], key: [REST] },
+    });
+  });
+
+  it('the chart says which wells it is of, and since when', () => {
+    const text = declineAbout('Viking', decline(falling(3), { further: 6 }), new Map(), FROM);
+    expect(text).toContain(
+      'They are among the nearest 24 that can be compared: known to be in this one zone, and started since January 2022, when the production loaded begins.',
+    );
+  });
+});
+
 describe('the middle well, by month on production', () => {
   it('works out each month by itself: one with too few wells is a gap, never an end', () => {
     const gap = monthsOf(lines([1, null, 9], [2, 2, 10], [3, 3, 11]));
@@ -293,7 +475,8 @@ describe('the middle well, by month on production', () => {
   });
 
   it('says its peak, a year and the last month, each with its share of the peak', () => {
-    const PEAK = 'What a middle Duvernay oil well makes at its peak | 100.0 | In its second month';
+    const PEAK =
+      'What a middle Duvernay oil well makes at its peak | 100.0 | In its second month, from 3 wells nearby';
     expect(said(decline(falling(49), { play: play(49) }))).toEqual([
       `${PEAK}. Across all the Duvernay, 84.9`,
       'After a year | 90.0 | About nine tenths of its peak',
@@ -328,12 +511,12 @@ describe('the middle well, by month on production', () => {
   it('a late peak is named by its month, and not said twice', () => {
     const rising = Array.from({ length: 14 }, (_, i) => i + 1);
     expect(said(decline(lines(rising, rising, rising)))).toEqual([
-      'What a middle Duvernay oil well makes at its peak | 14.0 | In month 14',
+      'What a middle Duvernay oil well makes at its peak | 14.0 | In month 14, from 3 wells nearby',
       'After a year | 12.0 | About nine tenths of its peak',
     ]);
     const year = rising.slice(0, 12);
     expect(said(decline(lines(year, year, year)))).toEqual([
-      'What a middle Duvernay oil well makes at its peak | 12.0 | In its twelfth month',
+      'What a middle Duvernay oil well makes at its peak | 12.0 | In its twelfth month, from 3 wells nearby',
     ]);
   });
 
@@ -388,9 +571,6 @@ describe('the middle well, by month on production', () => {
 });
 
 describe('the closest wells in the table and its box', () => {
-  const nearestIn = (page: WellsPage, chosen = 0) =>
-    nearestOf(page, page.kind === 'zones' ? (page.zones[chosen] ?? null) : null);
-
   it('are the zone’s compared, else what was found, and then never said to be a guide', () => {
     const offered = over([row(39), row(68, { counted: false })]);
     const both = stateOf([...some(3, 1, DUVERNAY), ...some(2, 11, VIKING), madeUpWell(20, near)]);
@@ -446,11 +626,8 @@ describe('the closest wells in the table and its box', () => {
   });
 
   it('has each well’s zone in its box where they are not of one', () => {
-    // One of the Duvernay, which is not offered, and one whose pool's name spans several zones.
-    const state = stateOf([
-      ...some(1, 1, DUVERNAY),
-      madeUpWell(11, { ...near, poolName: 'COMMINGLED POOL 001' }),
-    ]);
+    // One of the Duvernay, which is not offered, and one whose pool is of no zone we can settle.
+    const state = stateOf([...some(1, 1, DUVERNAY), madeUpWell(11, { ...near, poolName: 'ZQX' })]);
     const nearest = nearestIn(
       pageOf(state, over([row(68, { offered: 'none', name: 'Duvernay' })])),
     );

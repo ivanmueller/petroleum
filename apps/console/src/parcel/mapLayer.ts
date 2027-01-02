@@ -19,7 +19,7 @@ const feature = (type: string, coordinates: unknown, properties: object) => ({
 });
 
 export function drawShown(map: WellsMap, shown: Shown | null): void {
-  const whole = shown?.mark === 'well';
+  const whole = shown?.mark === 'well' && shown.hollow !== true;
   const told = shown && {
     colour: shown.colour,
     fill: whole ? shown.colour : LAND_SALE_DOT_EDGE,

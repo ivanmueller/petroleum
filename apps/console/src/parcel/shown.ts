@@ -10,7 +10,7 @@ import type { FoundReserve, FoundRoad, FoundSite } from './onGround';
 import { fullDay, type Outline } from '../home/model';
 import { companyName } from '../home/names';
 import { away, middleOf, type Change, type Point } from '../home/nearby';
-import { AROUND_COLOURS, SATELLITE_PIPES, VIEW_COLOURS } from '../styles/tokens';
+import { AROUND_COLOURS, SATELLITE_PIPES, VIEW_COLOURS, WELL_MIXED } from '../styles/tokens';
 import { shortUwi, SITE_KINDS, TYPE_NAMES, type NearWell } from './around';
 import { lineSays, type NearLine } from './lines';
 
@@ -28,6 +28,8 @@ export interface Shown {
   land: Outline | null;
   mark: 'well' | 'licence' | 'site';
   colour: string;
+  /** A well drawn as a ring: it mixes zones. */
+  hollow?: true;
   /** It was pressed on the map itself, which then stays where it is. */
   still?: true;
 }
@@ -45,6 +47,13 @@ export const showWell = (w: NearWell): Shown => ({
   land: null,
   mark: 'well',
   colour: AROUND_COLOURS[w.type ?? 'other'],
+});
+
+/** A well that mixes zones, as Wells has it: a ring (F-569-5c). */
+export const showMixed = (w: NearWell): Shown => ({
+  ...showWell(w),
+  what: `${w.type === null ? 'Other' : TYPE_NAMES[w.type]} well that mixes zones, ${distance(w.km)}`,
+  ...{ colour: WELL_MIXED, hollow: true },
 });
 
 const STATES: ReadonlyMap<string, string> = new Map(Object.entries(ST37_STATUS_LABELS));

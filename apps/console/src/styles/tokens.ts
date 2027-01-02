@@ -123,6 +123,9 @@ export const RAW = {
   pipeNotStated: '#C4C9CF',
   // A well left out of the comparison, on a parcel's map and in its key (F-558-9; its board).
   wellLeft: '#C4C7C0',
+  // The ring of a well that mixes zones (F-569-5c; docs/design/console/parcel-frame-wells-near-zones-1798866164-9a23.dc.html).
+  wellMixed: '#8A8D86',
+  wellMixedLine: '#A3A69F',
   // The rock's depth or thickness, light to dark (F-558-7; the board
   // docs/design/console/parcel-frame-rights-1798699731-b763.dc.html).
   rock1: '#F4EEE4',
@@ -401,6 +404,10 @@ export const AROUND_COLOURS = {
 
 /** A well of a zone not compared, on the map of Wells and in its key (F-558-9). */
 export const WELL_LEFT = RAW.wellLeft;
+/** The ring of a well that mixes zones, hollow on the map and in its key (F-569-5c). */
+export const WELL_MIXED = RAW.wellMixed;
+/** The line it was drilled, under its ring. */
+export const WELL_MIXED_LINE = RAW.wellMixedLine;
 
 /**
  * The map of each part of a parcel's page (F-554). The holders of land, the four with most of it near
@@ -641,6 +648,7 @@ export function cssProperties(): Record<string, string> {
     '--around-oil': AROUND_COLOURS.oil,
     '--around-gas': AROUND_COLOURS.gas,
     '--around-other': AROUND_COLOURS.other,
+    '--well-mixed': WELL_MIXED,
     '--around-licence': AROUND_COLOURS.licence,
     '--around-pipeline': AROUND_COLOURS.pipeline,
     '--holder-hatch': `repeating-linear-gradient(135deg, ${VIEW_COLOURS.private} 0 1px, ${ROLES.panel} 1px 4px)`,

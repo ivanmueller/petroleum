@@ -3532,6 +3532,27 @@
 .zone-table [data-inside] th {
   padding-left: 24px;
 }
+/* Wells that mix zones (F-569-5c; docs/design/console/parcel-frame-wells-near-zones-1798866164-9a23.dc.html). */
+.nearest-table.mixed-table thead th:nth-child(3) {
+  width: 33%;
+}
+.nearest-table.mixed-table thead th:last-child {
+  width: 12%;
+}
+.home .mixed-table .mixed-zones {
+  color: var(--text);
+  white-space: normal;
+}
+.under-map li > i.well-ring {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--well-mixed);
+}
+.under-map li.map-key-total {
+  height: 36px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  color: var(--text-strong);
+}
 /* Wells (F-558-10; docs/design/console/parcel-frame-wells-1798700611-274d.dc.html): its two tables. */
 .nearest-table thead th:first-child {
   width: 26%;

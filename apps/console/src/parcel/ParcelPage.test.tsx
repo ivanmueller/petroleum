@@ -1792,7 +1792,7 @@ describe('a parcel’s Wells page (F-558-9)', () => {
         [
           expect.stringMatching(/^What a middle Duvernay oil well makes at its peak/),
           '100.0 m³/d',
-          'In its second month. Across all the Duvernay, 42.0',
+          'In its second month, from 3 wells nearby. Across all the Duvernay, 42.0',
         ],
         ['After a year', '50.0 m³/d', 'About half its peak'],
         ['After 20 months', '10.0 m³/d', 'About an eighth of its peak'],
@@ -1955,6 +1955,33 @@ describe('a parcel’s Wells page (F-558-9)', () => {
     expect(box('Parcel location').getByRole('status')).toHaveTextContent('');
   });
 
+  it('lists the wells that mix zones apart, three at first, each found on the map (F-569-5c)', async () => {
+    const mixed = { poolName: 'COMMINGLED POOL 001', pools: ['VIKING A', 'CARDIUM B'] };
+    const wells = [
+      ...wellsOf(['DUVERNAY', 3]),
+      ...Array.from({ length: 4 }, (_, i) => madeUpWell(40 + i, { ...near, ...mixed })),
+    ];
+    const answer = madeUpWells({ wells, near: [{ at: near.surface, km: 30 }] });
+    const user = await wellsTab(asking(wells, { wells: () => Promise.resolve(answer) }));
+    const table = () => box('Wells that mix zones');
+    await screen.findByRole('region', { name: 'Wells that mix zones' });
+    expect(table().getAllByRole('row')).toHaveLength(4);
+    expect(table().getAllByText('Cardium, Viking')).toHaveLength(3);
+    const all = table().getByRole('button', { name: 'View all 4' });
+    await user.click(all);
+    expect(all).toHaveTextContent('Show fewer');
+    expect(table().getAllByRole('row')).toHaveLength(5);
+    await user.click(table().getByRole('button', { name: /^40-/ }));
+    expect(box('Parcel location').getByRole('status')).toHaveTextContent(
+      /^40-.* Oil well that mixes zones, .* away$/,
+    );
+    // It is in no figure of the zone's.
+    expect(key()).toEqual([
+      ...['Oil well3', 'Well that mixes zones, not compared4'],
+      'All producing wells within 10 km7',
+    ]);
+  });
+
   it('with only another zone’s wells loaded, has no chart and says so', async () => {
     const user = await wellsTab(asking(wellsOf(['DUVERNAY', 4])), 'IN THE VIKING FM');
     await waitFor(() => {
@@ -2008,7 +2035,7 @@ describe('a parcel’s Wells page (F-558-9)', () => {
       'The middle of all Duvernay could not be loaded.',
     );
     expect(chart().getByRole('slider')).toBeVisible();
-    expect(facts()[0]?.[2]).toBe('In its second month');
+    expect(facts()[0]?.[2]).toBe('In its second month, from 3 wells nearby');
   });
 
   it('dates the production by the wells compared, whatever the closest say', async () => {
