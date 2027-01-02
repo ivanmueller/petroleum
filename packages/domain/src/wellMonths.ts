@@ -28,10 +28,15 @@ export const playOfPool = (code: number | null): St37Formation | null =>
     : (Object.values(ST37_FORMATIONS).find((f) => code >= f.poolFrom && code <= f.poolTo) ?? null);
 
 /**
- * The formation of an undefined pool, which the AER's list (ST103) does not name (F-569-2). A pool's code
- * is its formation's code and two digits, 98 "for undefined pools" (the AER's Integrated Geological Data
- * System layout, "Geological Pool Code"); the formations are those of its "Formation Codes", read
- * 2027-01-02. Only the formations that are in one zone: any other is not settled.
+ * The formation of an undefined pool, which the AER's list (ST103) does not name (F-569-2). What each
+ * step rests on, read 2027-01-02:
+ * - a geological pool's code is its formation's code and two digits, 98 "for undefined pools" (the AER's
+ *   Integrated Geological Data System layout, "Geological Pool Code");
+ * - a well gives its production pool's code. ST103 prints both codes for each pool, and they are one
+ *   number for every pool but the commingled, which have codes of their own (8001.., 9501.., 999660):
+ *   none of those is read here;
+ * - the formations' names are the AER's "Formation Codes".
+ * It gives the formation only, never a pool. Only the formations in one zone: any other is not settled.
  */
 const UNDEFINED_POOL = 98;
 const FORMATION_OF_CODE: Readonly<Record<number, string>> = {

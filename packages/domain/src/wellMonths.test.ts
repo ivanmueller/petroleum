@@ -87,6 +87,9 @@ describe('a well’s zone, by its own pool', () => {
   it('is not known for any other pool without a name', () => {
     // A defined pool, a formation of several zones, and a code that is no formation's.
     for (const code of [280001, 524098, 248098, 999998]) expect(zone(code, null)).toBeNull();
+    // Commingled pools' own codes, whose two codes differ: never a formation's.
+    for (const code of [800198, 809898, 950198, 960698, 999660])
+      expect(zone(code, null)).toBeNull();
     // The play's own codes come first, as before; a name, when there is one, before the code.
     expect(zone(728098, null)).toBe(DUVERNAY);
     expect(zone(280098, 'SAMPLE A')).toBeNull();
