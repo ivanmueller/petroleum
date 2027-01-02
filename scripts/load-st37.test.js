@@ -9,7 +9,14 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { CIRCLE_KM, circlesOf, keptWells, nearLicences, sqlFor } from './load-st37.js';
+import {
+  CIRCLE_KM,
+  circlesOf,
+  keptWells,
+  lostProducers,
+  nearLicences,
+  sqlFor,
+} from './load-st37.js';
 import { beginLoad } from './review-migration-lock.js';
 
 const APPLIED = 'b'.repeat(32);
@@ -56,7 +63,7 @@ describe('near: the licences producing near a parcel', () => {
   // Due north by so many kilometres, on the sphere the distance is measured on.
   const north = (km) => (53.5 + (km / 6371) * (180 / Math.PI)).toFixed(6);
   const near = (holes, modes, circles = [at]) =>
-    nearLicences(circles, surface(...holes), strings(...modes), 1).licences;
+    nearLicences(circles, surface(...holes), strings(...modes), [1, 1]).licences;
 
   test('a parcel listed twice is one circle; a line that is not a place in Alberta is refused', () => {
     assert.deepEqual(circlesOf('-114.50000,53.50000\n-114.5,53.5\n-115,54\n'), [at, [-115, 54]]);
@@ -119,9 +126,37 @@ describe('near: the licences producing near a parcel', () => {
     }
     assert.throws(() => nearLicences([at], surface(...holes), strings()), /only 1 surface holes/);
     assert.throws(
-      () => nearLicences([at], 'Licence\n1\n', strings(), 1),
+      () => nearLicences([at], 'Licence\n1\n', strings(), [1, 1]),
       /no "Well_Licence_Number"/,
     );
+  });
+
+  test('a list of strings cut short, empty above all, is not an answer (R1-02)', () => {
+    const holes = surface('0900001,-114.5,53.5');
+    assert.throws(() => nearLicences([at], holes, strings(), [1, 1]), /only 0 production strings/);
+    assert.throws(
+      () => nearLicences([at], holes, strings('0900001,10'), [1, 2]),
+      /only 1 production strings/,
+    );
+  });
+
+  test('a producing string with no well under its licence is counted as lost (R1-03)', () => {
+    const string = (uwi, licence, mode = 'PUMPING', own = uwi) => ({
+      properties: {
+        ...{ Well_UWI: uwi, Prod_String_UWI: own, Well_Licence_Number: licence, Status_Mode: mode },
+      },
+    });
+    const [A, B] = ['00/06-12-053-13W4/0', '00/07-12-053-13W4/0'];
+    const wells = [{ uwi: A, licenceNumber: '0900001' }];
+    const lost = (rows, near = ['0900001']) => lostProducers(rows, wells, near);
+    const none = { unmatched: 0, missing: 0 };
+    assert.deepEqual(lost([string(A, '0900001')]), none);
+    // Joined as the wells are: by the string's own UWI when the file gives no other.
+    assert.deepEqual(lost([string(null, '0900001 ', '11', '0534131206000')]), none);
+    assert.deepEqual(lost([string(A, '0900001'), string(B, '0900001')]).unmatched, 1);
+    assert.deepEqual(lost([string(A, '0900001'), string(A, '0900002')]).unmatched, 1);
+    assert.deepEqual(lost([string(A, '0900001'), string(B, '0900001', 'SUSPENDED')]), none);
+    assert.deepEqual(lost([string(A, '0900001', 'SUSPENDED')]), { unmatched: 0, missing: 1 });
   });
 
   test('a well is kept for the play, for a parcel, for both, or not at all', () => {
@@ -349,7 +384,10 @@ describe('the wells: a record not read loads nothing (F-365-2)', () => {
   // in words and their fluid as a code.
   const bareString = (uwi, mode = 'PUMPING      ', fluid = '1') => ({
     type: 'Feature',
-    properties: { Prod_String_UWI: uwi, Status_Mode: mode, Status_Fluid: fluid },
+    properties: {
+      ...{ Prod_String_UWI: uwi, Well_Licence_Number: '0900001' },
+      ...{ Status_Mode: mode, Status_Fluid: fluid },
+    },
     geometry: null,
   });
 
@@ -396,10 +434,30 @@ describe('the wells: a record not read loads nothing (F-365-2)', () => {
 
   test('a well of neither list is not loaded, and no well of the play loads nothing', () => {
     layers([bottomHole(UWI, '0900001')]);
-    const out = wells('0900009', '["0900001"]');
+    const out = wells('0900009');
     assert.equal(out.status, 1);
     assert.equal(out.stdout, '');
     assert.match(out.stderr, /No wells in the Duvernay: nothing to load\./);
+  });
+
+  test('a producer with no bottom hole beside a whole well of the play loads nothing (R1-03)', () => {
+    layers([bottomHole(UWI, '0900001')], {
+      'strings.geojson': collection([
+        {
+          type: 'Feature',
+          properties: {
+            ...{ Prod_String_UWI: '0534131207000', Well_Licence_Number: '0900002' },
+            ...{ Status_Mode: 'PUMPING', Status_Fluid: '1' },
+          },
+          geometry: null,
+        },
+      ]),
+    });
+    const out = wells('0900001', '["0900002"]');
+    assert.equal(out.status, 1);
+    assert.equal(out.stdout, '');
+    assert.match(out.stderr, /1 producing string\(s\) have no well in the AER's list/);
+    assert.doesNotMatch(out.stderr, /0534131207|0900002/);
   });
 
   test('a step not known, or a source that is not the AER’s: exit 2, no SQL', () => {

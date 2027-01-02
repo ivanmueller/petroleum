@@ -46,6 +46,7 @@ import {
   st37Mode,
   st37NeedsPlan,
   st37PlanBottoms,
+  st37Uwi,
   st37UwiLsd,
 } from '../packages/domain/src/st37.ts';
 import { beginLoad } from './review-migration-lock.js';
@@ -60,6 +61,8 @@ export const CIRCLE_KM = 10.05;
 const MAX_PARCELS = 3000;
 /** The province's surface holes were 541,952 on 2026-12-03: a much shorter list is not whole. */
 const MIN_SURFACE_HOLES = 500_000;
+/** And its production strings 661,376. */
+const MIN_STRINGS = 600_000;
 /** The modes of a string making something now: flowing, pumping, gas lift. */
 const PRODUCING_MODES = new Set(['10', '11', '12']);
 const ALBERTA = { west: -120.1, south: 48.9, east: -109.9, north: 60.1 };
@@ -248,10 +251,11 @@ export function sqlFor({ wells, circles, list, formation, st37, st103 }) {
     `from load, jsonb_to_recordset(${literal(JSON.stringify(circles.map(([longitude, latitude]) => ({ longitude, latitude }))))}::jsonb) as c (longitude numeric, latitude numeric);`,
     'insert into petro.field_pool_loads (source_url, source_date, fields, pools)',
     `values (${literal(st103.url)}, ${day(st103.date)}, ${String(list.fields.size)}, ${String(list.pools.length)});`,
-    // Measured inside the transaction, with the new rows written: over the guard, nothing stays.
+    // Measured inside the transaction, with the new rows written: over the guard, nothing stays. The
+    // temporary copies go with the commit, so they do not count (F-569-4-R1-04).
     'do $$',
     'begin',
-    `  if pg_database_size(current_database()) > ${String(BUDGET_BYTES)} then`,
+    `  if pg_database_size(current_database()) - pg_total_relation_size('pg_temp.st37_incoming') - pg_total_relation_size('pg_temp.fields_incoming') - pg_total_relation_size('pg_temp.pools_incoming') > ${String(BUDGET_BYTES)} then`,
     "    raise exception 'Size guard: the oil and gas database would pass 430 MB; nothing was loaded.';",
     '  end if;',
     'end',
@@ -475,7 +479,12 @@ function* rowsOf(text, columns) {
  * licence of the province has one surface hole, read, or nothing is loaded: one left out here would be
  * missing from a circle said to be whole (F-569-4-D1-02).
  */
-export function nearLicences(circles, surfaceCsv, stringsCsv, leastHoles = MIN_SURFACE_HOLES) {
+export function nearLicences(
+  circles,
+  surfaceCsv,
+  stringsCsv,
+  least = [MIN_SURFACE_HOLES, MIN_STRINGS],
+) {
   const holes = new Map();
   let count = 0;
   const number = (text) => (text === '' ? NaN : Number(text));
@@ -494,16 +503,22 @@ export function nearLicences(circles, surfaceCsv, stringsCsv, leastHoles = MIN_S
       holes.set(licence, null);
     } else holes.set(licence, [x, y]);
   }
-  if (count < leastHoles) {
+  if (count < least[0]) {
     throw new Error(`The AER's list holds only ${String(count)} surface holes.`);
   }
   const producing = new Set();
   let unread = 0;
+  let strings = 0;
   for (const [licence, mode] of rowsOf(stringsCsv, ['Well_Licence_Number', 'Status_Mode'])) {
+    strings += 1;
     const known = st37Mode(mode);
     if (known === null || (PRODUCING_MODES.has(known) && !/^[0-9A-Z]{1,9}$/.test(licence))) {
       unread += 1;
     } else if (PRODUCING_MODES.has(known)) producing.add(licence);
+  }
+  // A list cut short would say that nothing produces there (F-569-4-R1-02).
+  if (strings < least[1]) {
+    throw new Error(`The AER's list holds only ${String(strings)} production strings.`);
   }
   if (unread > 0) {
     throw new Error(`${String(unread)} production string(s) have no mode or licence to be read.`);
@@ -547,6 +562,26 @@ function mainNear(argv) {
   writeFileSync(join(dir, 'licences.csv'), licencesCsv(both));
 }
 
+/**
+ * How many of the layers' strings making something now have no well built for them under their licence,
+ * and how many of the licences near a parcel have no such string: the circles would be said to be whole
+ * without them (F-569-4-R1-03). Every well is built before any is left out, service wells and ended
+ * licences too, so there is none to except.
+ */
+export function lostProducers(strings, wells, near) {
+  const built = new Set(wells.map((w) => `${w.uwi} ${w.licenceNumber}`));
+  const waiting = new Set(near);
+  let unmatched = 0;
+  for (const { properties: p } of strings) {
+    if (!PRODUCING_MODES.has(st37Mode(p?.Status_Mode))) continue;
+    const licence = String(p.Well_Licence_Number ?? '').trim();
+    waiting.delete(licence);
+    if (!built.has(`${String(st37Uwi(p.Well_UWI ?? p.Prod_String_UWI))} ${licence}`))
+      unmatched += 1;
+  }
+  return { unmatched, missing: waiting.size };
+}
+
 /** The wells the run keeps, each marked: of the play by its licence, near by its surface hole. */
 export function keptWells(wells, formation, play, near) {
   return wells.flatMap((w) => {
@@ -581,11 +616,12 @@ async function mainLoad(argv) {
   const near = json('near.json');
   const formation = ST37_FORMATIONS.duvernay;
   const read = (name) => readFeatures(join(dir, name));
+  const strings = read('strings.geojson');
   const { wells: built, refused } = buildSt37Wells(
     {
       surface: read('surface.geojson'),
       bottom: read('bottom.geojson'),
-      strings: read('strings.geojson'),
+      strings,
       paths: read('paths.geojson'),
     },
     ALBERTA,
@@ -606,6 +642,13 @@ async function mainLoad(argv) {
     const more = refused.length > NAMED ? `, and ${String(refused.length - NAMED)} more` : '';
     console.error(
       `${String(refused.length)} ST37 record(s) cannot be read (${byReason}): ${named.join('; ')}${more}; positions are in the files cut from the AER's geodatabase. Nothing was loaded.`,
+    );
+    process.exit(1);
+  }
+  const lost = lostProducers(strings, built, near.licences);
+  if (lost.unmatched > 0 || lost.missing > 0) {
+    console.error(
+      `${String(lost.unmatched)} producing string(s) have no well in the AER's list, and ${String(lost.missing)} licence(s) near a parcel have no producing string in the layers cut. Nothing was loaded.`,
     );
     process.exit(1);
   }

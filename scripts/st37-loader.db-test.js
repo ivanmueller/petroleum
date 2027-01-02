@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { after, before, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { sqlFor } from './load-st37.js';
 import { APPLIED_QUERY, APPLIED_VARIABLE } from './review-migration-lock.js';
@@ -29,16 +30,19 @@ const sql = (text) => {
 const TABLES = ['st37_circles', 'st37_wells', 'st37_loads', 'pools', 'fields', 'field_pool_loads'];
 const empty = () => sql(`truncate ${TABLES.map((t) => `petro.${t}`).join(', ')} restart identity`);
 
+// Set once every table is seen empty: nothing held here before is ever emptied (F-569-4-R1-01).
+let mine = false;
+const clear = () => {
+  if (mine) empty();
+};
 before(() => {
   process.env[APPLIED_VARIABLE] = sql(APPLIED_QUERY);
-  assert.equal(
-    sql('select count(*) from petro.st37_loads'),
-    '0',
-    'only on a database with no wells',
-  );
+  const rows = sql(`select ${TABLES.map((t) => `(select count(*) from petro.${t})`).join(' + ')}`);
+  assert.equal(rows, '0', 'only on a database with no wells, fields or pools');
+  mine = true;
 });
-beforeEach(empty);
-after(empty);
+beforeEach(clear);
+after(clear);
 
 const [A, B, C] = ['00/01-01-125-01W6/0', '00/02-01-125-01W6/0', '00/03-01-125-01W6/0'];
 const well = (uwi, more = {}) => ({
@@ -209,4 +213,45 @@ test('wells of another play refuse the run', () => {
   const result = load([well(B)]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Wells of another play/);
+});
+
+test('the size guard leaves out the temporary copies, which go with the commit (R1-04)', () => {
+  const at = () => [-119 - Math.random(), 59 + Math.random(), 1000 * Math.random()];
+  const wells = Array.from({ length: 200 }, (_, i) =>
+    well(`00/01-01-${String(i + 1).padStart(3, '0')}-01W6/0`, {
+      path3d: Array.from({ length: 600 }, at),
+    }),
+  );
+  loaded(wells);
+  const size = Number(sql('select pg_database_size(current_database())'));
+  const copy = Number(sql("select pg_total_relation_size('petro.st37_wells')"));
+  const spare = 1024 * 1024;
+  assert.ok(copy > 3 * spare, String(copy));
+  const budget = (bytes) => (text) => text.replace(String(430 * 1024 * 1024), String(bytes));
+  // The same wells again: nothing is written, and the copies alone would pass the limit.
+  const again = load(wells, {}, budget(size + spare));
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(load(wells, {}, budget(size - spare)).stderr, /Size guard/);
+});
+
+test('a database that holds anything is refused and keeps it (R1-01)', (t) => {
+  // The run inside this one would otherwise run itself.
+  if (process.env.ST37_TEST_INSIDE) return t.skip('inside');
+  for (const held of [
+    "insert into petro.fields (field_code, name) values (1, 'EXAMPLE')",
+    "insert into petro.st37_loads (source_url, west, south, east, north, wells, formation) values ('https://static.aer.ca/x', -115, 53, -114, 54, 0, 'duvernay')",
+  ]) {
+    empty();
+    sql(held);
+    const before = everything();
+    const env = { ...process.env, ST37_TEST_INSIDE: '1' };
+    delete env.NODE_TEST_CONTEXT;
+    const run = spawnSync(process.execPath, ['--test', fileURLToPath(import.meta.url)], {
+      encoding: 'utf8',
+      env,
+    });
+    assert.notEqual(run.status, 0);
+    assert.match(run.stdout, /only on a database with no wells, fields or pools/);
+    assert.equal(everything(), before);
+  }
 });
