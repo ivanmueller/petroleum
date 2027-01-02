@@ -122,7 +122,13 @@ export interface St37Database {
     ctx: PetroleumContext,
     box: St37Box,
     limit: number,
-  ): Promise<{ loads: St37Load[]; wells: St37NearWellRow[]; near: St37Near | null }>;
+  ): Promise<{
+    loads: St37Load[];
+    wells: St37NearWellRow[];
+    near: St37Near | null;
+    /** The first month any production load reads, `YYYY-MM`: no well's start is known before it. */
+    productionFrom: string | null;
+  }>;
   /**
    * Members: every drilled well of a play (not the licensed or the ones being drilled), for
    * the zones where they cluster (F-255).
@@ -361,8 +367,11 @@ export function st37Queries(sql: postgres.Sql): St37Database {
           group by l.id
           order by l.id desc
           limit 1`;
+        const [production] = await tx<{ from: string | null }[]>`
+          select to_char(min(first_month), 'YYYY-MM') as "from" from petro.production_loads`;
         return {
           loads,
+          productionFrom: production?.from ?? null,
           wells: rows.map((r) => ({ ...wellRow(r), nearParcel: r.near_parcel, pools: r.pools })),
           near: near
             ? {

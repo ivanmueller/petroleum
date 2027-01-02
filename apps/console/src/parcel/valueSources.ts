@@ -12,7 +12,7 @@ import type { FirstYear } from './firstYear';
 import { monthName } from './months';
 import { BESIDE, DUVERNAY_FIGURES, type Slide } from './slides';
 import type { Source, SourceId } from './sources';
-import { WELLS_ASKED } from './useAround';
+import { WELLS_ASKED } from './chosen';
 import { hectareText, isDuvernay, millions, mostText, newestPrice, perBarrel } from './figures';
 import type { Worked } from './figures';
 
@@ -71,7 +71,9 @@ function firstSource(first: FirstYear): Source {
     steps: [
       {
         name: 'Producing wells in the zones offered',
-        how: `Of the closest ${String(WELLS_ASKED)} within ${String(NEAR_KM)} km`,
+        how: first.started
+          ? `The closest ${String(WELLS_ASKED)} at most within ${String(NEAR_KM)} km, started in the months loaded`
+          : `Of the closest ${String(WELLS_ASKED)} within ${String(NEAR_KM)} km`,
         value: String(first.read),
       },
       ...(failed === 0

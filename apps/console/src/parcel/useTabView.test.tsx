@@ -14,6 +14,8 @@ import { zoneChoices, firstZone } from './zones';
 
 const parcel = madeUpParcel(5, JAN_13, null, null);
 
+const NO_ZONES: ReadonlySet<number> = new Set();
+
 it('names every wellhead Access draws, whatever state its well is in', async () => {
   const idle = madeUpWell(1, { uwi: '00/77-00-000-00W0/0', statusClass: 'suspended' });
   const ask = answeringAround({
@@ -21,7 +23,7 @@ it('names every wellhead Access draws, whatever state its well is in', async () 
   });
   const [box, middle] = [boundsOf([parcel]), middleOf(parcel)];
   const { result } = renderHook(() => {
-    const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
+    const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null, NO_ZONES);
     const tab: Part = 'Access';
     return useTabView({
       tab,
@@ -64,7 +66,7 @@ it('draws the producing wells and the closed land on Overview, and asks for noth
   const closed = { shape: parcel.shape, whole: true };
   const [box, middle] = [boundsOf([parcel]), middleOf(parcel)];
   const { result } = renderHook(() => {
-    const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
+    const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null, NO_ZONES);
     const tab: Part = 'Overview';
     return useTabView({
       ...{ tab, parcel, box, middle, ask, around, closed },
@@ -109,7 +111,7 @@ it('draws the wells of the zone compared in their colours, over every other in g
   const [box, middle] = [boundsOf([parcel]), middleOf(parcel)];
   const shown = (compared: ReadonlySet<string> | null) => {
     const { result } = renderHook(() => {
-      const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
+      const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null, NO_ZONES);
       const tab: Part = 'Wells';
       return useTabView({
         ...{ tab, parcel, box, middle, ask, around, compared },

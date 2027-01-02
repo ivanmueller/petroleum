@@ -685,7 +685,7 @@ export function petroleumRoutes(
         return keptJson(
           c,
           around
-            ? st37NearAnswer(loads, zones, around.wells, around.near)
+            ? st37NearAnswer(loads, zones, around.wells, around.near, around.productionFrom)
             : st37Answer(loads, zones, wells),
         );
       });

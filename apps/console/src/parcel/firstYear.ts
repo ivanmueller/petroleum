@@ -8,18 +8,28 @@ import type { SaleParcel } from '../api/landSales';
 import { median } from '../home/nearby';
 import { addMonths, type ProductionAnswer } from '../wells/production';
 import { MIDDLE_OF, startOf, type NearWell } from './around';
+import { firstYearRead } from './chosen';
 import { onScale, wordsOf } from './holders';
-import { WELLS_ASKED, type WellsState } from './useAround';
+import type { WellsState } from './useAround';
 
 /** The Duvernay's place among the Survey's zones: the one the companies' figures are for. */
 export const DUVERNAY = 68;
 
 /** The zones offered, by their place among the Survey's; null when the notice's words are not settled. */
-export function zonesOffered(parcel: SaleParcel): ReadonlySet<number> | null {
-  const words = wordsOf(parcel);
+export const zonesOffered = (parcel: SaleParcel) => zonesIn(wordsOf(parcel));
+function zonesIn(words: readonly string[]): ReadonlySet<number> | null {
   const reaches = words.length === 0 ? null : onScale(words);
   if (!reaches) return null;
   return new Set([...reaches].filter(([, much]) => much !== 'none').map(([zone]) => zone));
+}
+
+/**
+ * Those of them whose wells' first year the value starts from. The companies' costs are of Duvernay
+ * wells: where it is offered, so are the wells counted. None while the notice's words are not settled.
+ */
+export function zonesCounted(words: readonly string[]): ReadonlySet<number> {
+  const offered = zonesIn(words);
+  return offered?.has(DUVERNAY) ? new Set([DUVERNAY]) : (offered ?? new Set());
 }
 
 const daysIn = (month: string) => {
@@ -66,6 +76,8 @@ export function quantile(values: readonly number[], share: number): number | nul
 }
 
 export interface FirstYear {
+  /** They are those started in the months loaded, of the zones offered alone (`chosen.ts`). */
+  started: boolean;
   /** The producing wells in the zones offered whose production was read. */
   read: number;
   /** The nearby wells asked for whose production could not be loaded, of any zone. */
@@ -91,15 +103,13 @@ function fallOf(pairs: readonly (readonly [number, number])[]) {
 /** Null while production is asked for, or when the zones offered are not settled. */
 export function firstYearOf(parcel: SaleParcel, state: WellsState): FirstYear | null {
   if (state.phase !== 'ready' || state.production === null) return null;
-  const offered = zonesOffered(parcel);
-  if (!offered) return null;
-  const { production } = state;
-  const read = state.wells.slice(0, WELLS_ASKED).flatMap((well) => {
+  if (!zonesOffered(parcel)) return null;
+  const zones = zonesCounted(wordsOf(parcel));
+  const { answer: loaded, production } = state;
+  const read = firstYearRead(state.wells, loaded, zones).flatMap((well) => {
     const zone = zoneOfWellPool(well, RIGHTS_SCALE);
     const answer = production.get(well.uwi);
-    if (zone === null || !answer || !offered.has(zone)) return [];
-    // The companies' costs are of Duvernay wells: where it is offered, so are the wells counted.
-    return offered.has(DUVERNAY) && zone !== DUVERNAY ? [] : [{ well, answer }];
+    return zone === null || !answer || !zones.has(zone) ? [] : [{ well, answer }];
   });
   const wells = read.flatMap(({ well, answer }) => {
     const start = startOf(well, answer);
@@ -109,6 +119,7 @@ export function firstYearOf(parcel: SaleParcel, state: WellsState): FirstYear | 
   const first = wells.flatMap(({ years }) => years.slice(0, 1));
   const enough = first.length >= MIDDLE_OF;
   return {
+    started: loaded.near !== null && loaded.productionFrom !== null,
     read: read.length,
     failed: state.failed,
     wells,

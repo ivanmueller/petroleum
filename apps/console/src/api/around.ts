@@ -3,7 +3,7 @@
 // (`/petroleum/production/well`) and the producing sites in the box (`/facilities/producing/near`). Read with the signed-in person's own
 // token, never cached, and checked: an answer out of shape is refused whole, never used in part.
 
-import { MIDDLE_OF } from '@grain/domain';
+import { MIDDLE_OF, type WellCircle } from '@grain/domain';
 
 import { parseConditions, type ParcelConditions } from './conditions';
 import { parseOilPrices, type OilPrices } from './prices';
@@ -47,7 +47,14 @@ export interface AroundWell {
   /** What a service well is for (`Injection`); null for a producer. */
   statusType: string | null;
   formation: string | null;
+  /** Loaded for lying near a parcel on sale, whatever its zone (F-569-5b). */
+  nearParcel: boolean;
+  /** The pools its commingled pool brings together, by name; null when not known, or for another pool. */
+  pools: string[] | null;
 }
+
+/** In `AroundWells.dates`, the list the wells near parcels were loaded from. */
+const NEAR_LIST = 'near a parcel';
 
 export interface AroundWells {
   /** The plays loaded whole, by key; with `rectangle`, all that is loaded. */
@@ -56,7 +63,19 @@ export interface AroundWells {
   rectangle: boolean;
   /** Where that rectangle lies; null when there is none, or it was not said. */
   area: Box | null;
-  /** Each load's own date, by its play ('' for the rectangle's); null when its file came undated. */
+  /** The box asked for: a well outside it is not in the answer. */
+  asked: Box;
+  /**
+   * Where every producing well is loaded, whatever its zone: the circles with their middle in the box.
+   * Null when none is loaded anywhere.
+   */
+  near: readonly WellCircle[] | null;
+  /** The first month of production loaded for any well (`YYYY-MM`). */
+  productionFrom: string | null;
+  /**
+   * Each load's own date, by its play ('' for the rectangle's, and one more for the wells near parcels,
+   * where any is here); null when its file came undated.
+   */
   dates: ReadonlyMap<string, string | null>;
   truncated: boolean;
   wells: AroundWell[];
@@ -155,10 +174,27 @@ const isPoint = (v: unknown): v is Point => {
 /** The most points a well's line is drawn with (the contract, 3a). */
 const PATH_MAX = 5_000;
 
-export function parseAroundWells(body: unknown): AroundWells | null {
+/** The circles and their list's date; null out of shape. */
+function nearIn(v: unknown): { circles: WellCircle[] | null; date: string | null } | null {
+  if (v === null) return { circles: null, date: null };
+  if (!isRecord(v) || !Array.isArray(v.circles)) return null;
+  if (v.sourceDate !== null && !isDay(v.sourceDate)) return null;
+  const circles: WellCircle[] = [];
+  for (const c of v.circles as unknown[]) {
+    if (!isRecord(c) || !isPoint(c.at)) return null;
+    if (typeof c.km !== 'number' || !(c.km > 0)) return null;
+    circles.push({ at: c.at, km: c.km });
+  }
+  return { circles, date: v.sourceDate };
+}
+
+export function parseAroundWells(body: unknown, asked: Box): AroundWells | null {
   if (!isRecord(body) || typeof body.truncated !== 'boolean') return null;
   const { formations, loads, wells: rows } = body;
   if (!Array.isArray(formations) || !Array.isArray(loads) || !Array.isArray(rows)) return null;
+  const near = nearIn(body.near);
+  const { productionFrom } = body;
+  if (!near || !(productionFrom === null || isMonth(productionFrom))) return null;
   const plays = new Map<string, string>();
   for (const f of formations as unknown[]) {
     if (!isRecord(f) || typeof f.key !== 'string' || typeof f.name !== 'string') return null;
@@ -176,7 +212,10 @@ export function parseAroundWells(body: unknown): AroundWells | null {
     const { licensee, statusFluid = null, spudDate, surface, path, poolName, formation = null } = w;
     const { licenceNumber, licenceDate = null, plannedFormation = null } = w;
     if (typeof licenceNumber !== 'string' || !isText(plannedFormation)) return null;
-    const { poolCode, statusType } = w;
+    const { poolCode, statusType, nearParcel, pools } = w;
+    if (typeof nearParcel !== 'boolean') return null;
+    if (pools !== null && !(Array.isArray(pools) && pools.every((p) => typeof p === 'string')))
+      return null;
     if (!isCode(poolCode) || !isText(statusType)) return null;
     if (licenceDate !== null && !isDay(licenceDate)) return null;
     if (!isText(licensee) || !isText(statusFluid) || !isText(poolName) || !isText(formation))
@@ -200,9 +239,15 @@ export function parseAroundWells(body: unknown): AroundWells | null {
       poolName,
       statusType,
       formation,
+      nearParcel,
+      pools,
     });
   }
+  const some = (near.circles ?? []).length > 0;
+  if (some || wells.some((w) => w.nearParcel && w.formation === null))
+    dates.set(NEAR_LIST, near.date);
   return {
+    ...{ asked, near: near.circles, productionFrom },
     ...{ plays, dates, wells, rectangle: dates.has(''), truncated: body.truncated },
     area: isRecord(body.source) ? boxIn(body.source.area) : null,
   };
@@ -343,7 +388,8 @@ export function aroundFromWorker(
     }
   };
   return {
-    wells: (box, signal) => ask(`st37/wells?${boxQuery(box)}`, parseAroundWells, signal),
+    wells: (box, signal) =>
+      ask(`st37/wells?${boxQuery(box)}&near=1`, (body) => parseAroundWells(body, box), signal),
     production: (uwi, signal) =>
       ask(`production/well?${new URLSearchParams({ uwi }).toString()}`, parseProduction, signal),
     productions: (uwis, signal) =>
