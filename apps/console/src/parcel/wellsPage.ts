@@ -335,8 +335,9 @@ export function wellsPage({
     if ((every || offered.some((r) => plays.has(r.zone))) && unsettled > 0)
       return `${count(unsettled, 'well')} nearby ${unsettled === 1 ? 'has a zone' : 'have zones'} we can’t settle`;
     // Loaded, and some may be of it all the same: a mixed well whose zones are not all known.
-    if (mixed.length > 0 && (every || offered.some((r) => plays.has(r.zone))))
-      return `${count(mixed.length, 'well')} nearby ${mixed.length === 1 ? 'mixes' : 'mix'} zones we can’t all settle`;
+    const open = places.filter(({ place }) => place.kind === 'mixed' && !place.whole).length;
+    if (open > 0 && (every || offered.some((r) => plays.has(r.zone))))
+      return `${count(open, 'well')} nearby ${open === 1 ? 'mixes' : 'mix'} zones we can’t all settle`;
     return offered.length === 1 && !answer.rectangle && !plays.has(one.zone)
       ? `No ${shortName(one)} wells are loaded yet`
       : `No well of the zones offered is loaded ${WITHIN}`;
@@ -681,6 +682,7 @@ export function nearestBox(
   const loaded = answer.wells.filter((w) => kilometres(at, w.surface) <= NEAR_KM).length;
   const digits = (n: number) => n.toLocaleString('en-CA');
   const near = answer.near !== null;
+  const every = allLoaded(at, answer);
   const zoned = near || name === null;
   return {
     ...{
@@ -691,7 +693,7 @@ export function nearestBox(
     },
     steps: near
       ? [
-          { name: `Producing wells ${WITHIN}`, value: digits(state.wells.length) },
+          { name: `Producing wells ${WITHIN}`, value: atLeast(state.wells.length, every) },
           ...(name === null && !others
             ? []
             : [
@@ -714,7 +716,7 @@ export function nearestBox(
             ? []
             : [{ name: `Of those in the ${name}`, value: digits(wells.length) }]),
         ],
-    note: whole ? null : allLoaded(at, answer) ? MAY_BE_MIXED : MAY_BE_MORE,
+    note: whole ? null : every ? MAY_BE_MIXED : MAY_BE_MORE,
     of: digits(wells.length),
     about: `Producing in the regulator’s list, whatever month it last made something. ${AWAY} Its zone is our reading of the pool it is listed in. A rate is the volume of a month divided by its days.`,
     head: [

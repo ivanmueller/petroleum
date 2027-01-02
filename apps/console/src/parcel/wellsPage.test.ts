@@ -340,6 +340,31 @@ describe('the page where every producing well near is loaded (F-569-5c)', () => 
     }
   });
 
+  it('counts only the mixed wells not wholly settled among those that could be of it (F-569-5c-R1-02)', () => {
+    const wells = [madeUpWell(21, mix('VIKING A', 'DUVERNAY A')), madeUpWell(22, mix('ZQX'))];
+    const rows = [
+      named(28, 'Cardium', open),
+      row(39, { ...NOT, ...open }),
+      named(68, 'Duvernay', { ...NOT, ...open }),
+    ];
+    expect(none(page(wells, rows).page).figure?.[1]).toBe(
+      '1 well nearby mixes zones we can’t all settle',
+    );
+  });
+
+  it('the box never gives a total of wells only partly loaded (F-569-5c-R1-01)', () => {
+    const total = (extra: Partial<AroundWells>) => {
+      const state = stateOf(some(3, 1, DUVERNAY), { productionFrom: FROM, ...extra });
+      const nearest = nearestIn(pageOf(state, over([named(68, 'Duvernay')])));
+      return nearest && nearestBox(at, state, nearest, null, new Set())?.steps[0];
+    };
+    const name = 'Producing wells within 10 km';
+    expect(total(every)).toEqual({ name, value: '3' });
+    // None of the circles is here; one that stops short; and a list cut off.
+    for (const extra of [{ near: [] }, { near: [{ at, km: 9 }] }, { ...every, truncated: true }])
+      expect(total(extra)).toEqual({ name, value: 'At least 3' });
+  });
+
   it('none in the zone offered: says none, and every well is counted', () => {
     const wells = [...some(2, 1, DUVERNAY), ...some(1, 11, VIKING)];
     const rows = [
