@@ -1859,6 +1859,22 @@ describe('a parcel’s Wells page (F-558-9)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('the page’s dates take in the rates only listed, were the closest’s not read (F-575-R1-03)', async () => {
+    const wells = wellsOf(['DUVERNAY', 3, { spudDate: '2015-01-01' }]);
+    const answer = madeUpWells({ wells, near: [] });
+    const user = await wellsTab(
+      asking(wells, {
+        wells: () => Promise.resolve(answer),
+        production: () => Promise.resolve(null),
+      }),
+    );
+    await waitFor(() => {
+      expect(nearest()[0]).toMatch(/Oil– last Sep 2025KM$/);
+    });
+    await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
+    expect(document.querySelector('.home-dates')).toHaveTextContent('ProductionTo Oct 2026');
+  });
+
   it('with rates that could not be read and no chart of them, Try again stands at the table (F-575)', async () => {
     const wells = wellsOf(['DUVERNAY', 3, { spudDate: '2015-01-01' }]);
     const answer = madeUpWells({ wells, near: [] });
@@ -1996,6 +2012,28 @@ describe('a parcel’s Wells page (F-558-9)', () => {
       ...['Oil well3', 'Well that mixes zones, not compared4'],
       'All producing wells within 10 km7',
     ]);
+  });
+
+  it('with wells of two zones, neither offered, is drawn once and is still (F-575-R1-01)', async () => {
+    const wells = wellsOf(['DUVERNAY', 2], ['CARDIUM', 2]);
+    const answer = madeUpWells({ wells, near: [{ at: near.surface, km: 30 }] });
+    // Every draw of the page asks the list of its wells for its circles.
+    let draws = 0;
+    const circles = answer.near;
+    Object.defineProperty(answer, 'near', {
+      get: () => {
+        draws += 1;
+        if (draws > 2000) throw new Error('drawn again and again');
+        return circles;
+      },
+    });
+    await wellsTab(asking(wells, { wells: () => Promise.resolve(answer) }), 'IN THE VIKING FM');
+    await waitFor(() => {
+      expect(nearest(/^Nearest wells in other zones$/)[0]).toMatch(/Oil– last Sep 2025KM$/);
+    });
+    const before = draws;
+    await new Promise((done) => setTimeout(done, 50));
+    expect(draws).toBe(before);
   });
 
   it('with only another zone’s wells loaded, has no chart and says so', async () => {
