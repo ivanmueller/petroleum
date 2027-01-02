@@ -93,6 +93,8 @@ export interface KeyLine {
 export type WellsPage = {
   /** The closest first; none while the zones of the ground are not known. */
   mixed: MixedWell[];
+  /** Those whose zone is not settled, the closest first, where they have a table of their own (F-576). */
+  loose: NearWell[];
 } & (
   | {
       kind: 'zones';
@@ -178,6 +180,7 @@ export function wellsPage({
   every?: boolean;
 }): WellsPage {
   const mixed: MixedWell[] = [];
+  const loose: NearWell[] = [];
   const none = (
     name: string,
     figure: Figure,
@@ -185,7 +188,7 @@ export function wellsPage({
     key: KeyLine[] = [],
     nearest: Nearest | null = null,
   ): WellsPage => ({
-    ...{ kind: 'none', name, figure, near, key, nearest, mixed },
+    ...{ kind: 'none', name, figure, near, key, nearest, mixed, loose },
     failed: figure.answer === FAILED,
   });
   if (!placed) return none(ANY, unknown(placed, layers, rights) ?? said(FAILED));
@@ -198,12 +201,17 @@ export function wellsPage({
   const inZone = new Map(rows.map((r) => [r.zone, [] as NearWell[]]));
   const shortOf = new Map(rows.map((r) => [r.zone, shortName(r)]));
   let unsettled = 0;
+  // Known to be unsettled, and not for want of the zones; loaded whatever their zone.
+  const apart = rights !== null && answer.near !== null;
   const places = wells.map((well) => ({ well, place: placeOfWell(well, present) }));
   for (const { well, place } of places) {
     if (place.kind === 'zone') inZone.get(place.zone)?.push(well);
     else if (place.kind === 'mixed' && rights !== null) {
       mixed.push({ well, zones: mixedZones(well, place, shortOf) });
-    } else unsettled += 1;
+    } else {
+      unsettled += 1;
+      if (apart) loose.push(well);
+    }
   }
   const wellsOf = (r: ZoneRow) => inZone.get(r.zone) ?? [];
   const found = rows.filter((r) => wellsOf(r).length > 0);
@@ -261,7 +269,7 @@ export function wellsPage({
     return {
       kind: 'zones',
       zones,
-      ...{ unsettled, mixed },
+      ...{ unsettled, mixed, loose },
       keyOf: (chosen) => {
         const of = (type: WellType | null) => chosen.wells.filter((w) => w.type === type).length;
         const kinds = [
@@ -349,8 +357,8 @@ export function wellsPage({
       found.flatMap((r) => wellsOf(r).map((w) => [w.uwi, shortName(r)] as const)),
     );
     const settled = wells.filter((w) => zonesOf.has(w.uwi));
-    // The mixed have a table of their own, and with every well loaded the unsettled are in the key.
-    if ((mixed.length > 0 || every) && !(only && found.length === 1))
+    // The mixed have a table of their own, and so have the unsettled, or they are in the key.
+    if ((mixed.length > 0 || apart || every) && !(only && found.length === 1))
       return settled.length === 0
         ? null
         : {
@@ -360,7 +368,7 @@ export function wellsPage({
               ? `Which zones are offered here is not settled, ${guide}`
               : `None is in a zone offered here, ${guide}`,
           };
-    return only && found.length === 1 && (unsettled === 0 || every || mixed.length > 0)
+    return only && found.length === 1 && (unsettled === 0 || apart || every || mixed.length > 0)
       ? {
           others: false,
           ...{ name: shortName(only), wells: wellsOf(only), whole: only.counted },

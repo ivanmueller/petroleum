@@ -9,9 +9,10 @@ import { useState } from 'react';
 import type { DailyLists } from '../api/lists';
 import { Info } from '../home/Info';
 import { count, fullDay } from '../home/model';
+import { zoneName } from '../home/names';
 import { NEAR_KM } from '../home/nearby';
 import { Waiting } from '../home/sections';
-import { TYPE_NAMES } from './around';
+import { TYPE_NAMES, type NearWell } from './around';
 import { monthInFull } from './months';
 import { Row } from './Nearby';
 import { showMixed, showWell, type Shown } from './shown';
@@ -25,6 +26,7 @@ import { lastMonth, latestOf, type MixedWell, type Nearest } from './wellsPage';
 const NEAREST = 6;
 const ON_THE_WAY = 3;
 const MIXED = 3;
+const LOOSE = 3;
 /** A list that may not be whole never says it is all of them. */
 const viewAll = (n: number, whole: boolean) =>
   n === 1 ? 'View it' : `View all ${n.toLocaleString('en-CA')}${whole ? '' : ' listed'}`;
@@ -185,6 +187,105 @@ export function MixedWells({
                     {company}
                   </td>
                   <td className="mixed-zones">{zones}</td>
+                  <td className="number">{w.km.toFixed(1)} km</td>
+                </Row>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** The pool as the regulator names it, its letters ("M3M") on the line of the word before them. */
+const poolNamed = (name: string) =>
+  zoneName(name).replace(/ (\S{1,3})$/, (letters) => `\u00a0${letters.trim().toUpperCase()}`);
+
+/** The wells whose zone is not settled (F-576): what they make, and in no figure. */
+export function LooseWells({
+  wells,
+  whole,
+  production,
+  asked,
+  shown,
+  onShow,
+  onRetry,
+}: {
+  wells: readonly NearWell[];
+  /** Every well nearby is loaded. */
+  whole: boolean;
+  /** Theirs alone; null where none makes oil or gas. */
+  production: Asked<Production> | null;
+  asked: ReadonlySet<string> | null;
+  shown: string | null;
+  onShow: (thing: Shown) => void;
+  onRetry: () => void;
+}) {
+  const [all, setAll] = useState(false);
+  const last = production?.phase === 'ready' ? lastMonth(production.answer) : null;
+  return (
+    <section aria-label="Zone not settled" className="over-section well-list">
+      <div className="over-head">
+        <h2>
+          Zone not settled
+          <Info label="About this table">
+            The regulator gives no pool for these wells, or a name we can’t place in one zone. The
+            rate is what the well makes, whichever zone it is from. They are in no zone’s count,
+            middle well or chart. Choose a well to find it on the map.
+            {last !== null && ` The rate is for ${monthInFull(last)}.`}
+          </Info>
+        </h2>
+        {wells.length > LOOSE && (
+          <button
+            type="button"
+            className="link"
+            aria-expanded={all}
+            onClick={() => {
+              setAll(!all);
+            }}
+          >
+            {all ? 'Show fewer' : viewAll(wells.length, whole)}
+          </button>
+        )}
+      </div>
+      {production?.phase === 'failed' && <Waiting phase="failed" onRetry={onRetry} />}
+      <div className="zone-table nearest-table loose-table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Well</th>
+              <th scope="col" className="zone-wide">
+                Company
+              </th>
+              <th scope="col">Pool</th>
+              <th scope="col" className="number">
+                Latest rate
+              </th>
+              <th scope="col" className="number">
+                Away
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {(all ? wells : wells.slice(0, LOOSE)).map((w) => {
+              const { known, text } = latestOf(w, production, last, asked);
+              const company = w.company ?? '– not given';
+              return (
+                <Row
+                  key={w.uwi}
+                  thing={showWell(w)}
+                  title={w.uwi}
+                  under={{ text: company, title: null }}
+                  {...{ shown, onShow }}
+                >
+                  <td className="zone-wide" title={company}>
+                    {company}
+                  </td>
+                  <td className="well-pool">
+                    {w.poolName === null ? '– not given' : poolNamed(w.poolName)}
+                  </td>
+                  <td className="number">{known ? <b>{text}</b> : text}</td>
                   <td className="number">{w.km.toFixed(1)} km</td>
                 </Row>
               );
