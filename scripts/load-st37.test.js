@@ -218,6 +218,55 @@ describe('the wells: a record not read loads nothing (F-365-2)', () => {
     }
   });
 
+  // F-526: the AER's file of 2026-12-03 writes the strings' UWI without punctuation, their mode
+  // in words and their fluid as a code.
+  const bareString = (uwi, mode = 'PUMPING      ', fluid = '1') => ({
+    type: 'Feature',
+    properties: { Prod_String_UWI: uwi, Status_Mode: mode, Status_Fluid: fluid },
+    geometry: null,
+  });
+
+  test('a bare production string loads, its status on the punctuated UWI (F-526)', () => {
+    layers([bottomHole(UWI, '0900001')], {
+      'strings.geojson': collection([bareString('0534131206000')]),
+    });
+    const out = wells();
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /^"00\/06-12-053-13W4\/0","0900001",.*"producing","Crude oil","11"/m);
+    assert.doesNotMatch(out.stdout, /0534131206000/);
+  });
+
+  test('a malformed bare production string: exit 1, no SQL, named by position only (F-526)', () => {
+    layers([bottomHole(UWI, '0900001')], {
+      'strings.geojson': collection([bareString('0534131206000'), bareString('0534131217000')]),
+    });
+    const out = wells();
+    assert.equal(out.status, 1);
+    assert.equal(out.stdout, '');
+    assert.match(
+      out.stderr,
+      /1 ST37 record\(s\) cannot be read \(string uwi: 1\): string record 2 \(uwi\);/,
+    );
+    assert.doesNotMatch(out.stderr, /05341312|12-053/);
+  });
+
+  test('a mode or a fluid the AER does not list: exit 1, no SQL, never its value (F-526)', () => {
+    layers([bottomHole(UWI, '0900001')], {
+      'strings.geojson': collection([
+        bareString('0534131206000', 'SECRETMODE'),
+        bareString('0534131206000', 'PUMPING', '77'),
+      ]),
+    });
+    const out = wells();
+    assert.equal(out.status, 1);
+    assert.equal(out.stdout, '');
+    assert.match(
+      out.stderr,
+      /\(string mode: 1, string fluid: 1\): string record 1 \(mode\); string record 2 \(fluid\);/,
+    );
+    assert.doesNotMatch(out.stderr, /SECRETMODE|77/);
+  });
+
   test('pick: a string in the pools without a readable licence refuses the load', () => {
     const string = (licence, pool) => ({
       type: 'Feature',

@@ -5,13 +5,16 @@ import {
   ST37_FORMATIONS,
   st37CsvFields,
   st37Date,
+  st37Fluid,
   st37FormationLicences,
   st37LsdCentres,
+  st37Mode,
   st37PlanBottoms,
   st37Reach,
   st37Simplify,
   st37Simplify3d,
   st37StatusClass,
+  st37Uwi,
   st37UwiLsd,
   type St37Feature,
   type St37StatusInput,
@@ -721,5 +724,380 @@ describe('buildSt37Wells: an elevation of 0 is not given (F-378)', () => {
   it('keeps a point of the drilled path at sea level', () => {
     const w = well({ paths: [pathOf(820.1, 0)] });
     expect(w.path3d?.some((p) => p[2] === 0)).toBe(true);
+  });
+});
+
+// F-526: the AER's file of 2026-12-03 writes a production string's UWI without punctuation;
+// made-up identifiers.
+describe('st37Uwi: both forms of a UWI (F-526)', () => {
+  it('reads the bare form in its own order, every part different', () => {
+    expect(st37Uwi('0534131206027')).toBe('02/06-12-053-13W4/7');
+    expect(st37Uwi('0715092811A03')).toBe('A0/11-28-071-09W5/3');
+    expect(st37Uwi('1126013616AAB')).toBe('AA/16-36-112-01W6/B');
+  });
+
+  it('reads the punctuated form as it stands', () => {
+    for (const uwi of ['02/06-12-053-13W4/7', 'A0/11-28-071-09W5/3', 'AA/16-36-112-01W6/B']) {
+      expect(st37Uwi(uwi)).toBe(uwi);
+    }
+  });
+
+  it('reads padding around either form, and nothing else added', () => {
+    expect(st37Uwi(' 0534131206027  ')).toBe('02/06-12-053-13W4/7');
+    expect(st37Uwi(' 02/06-12-053-13W4/7  ')).toBe('02/06-12-053-13W4/7');
+  });
+
+  it('reads the first and last of every range', () => {
+    expect(st37Uwi('0014010101000')).toBe('00/01-01-001-01W4/0');
+    expect(st37Uwi('1266343616000')).toBe('00/16-36-126-34W6/0');
+  });
+
+  it.each([
+    ['12 characters', '053413120602'],
+    ['14 characters', '05341312060270'],
+    ['lower case', '0534131206a20'],
+    ['a space inside', '053413 206027'],
+    ['two parts with a space between', '0534131206 027'],
+    ['a letter in the township', 'A534131206027'],
+    ['a letter in the subdivision', '05341312A6027'],
+    ['meridian 3', '0533131206027'],
+    ['meridian 7', '0537131206027'],
+    ['township 000', '0004131206027'],
+    ['township 127', '1274131206027'],
+    ['range 00', '0534001206027'],
+    ['range 35', '0534351206027'],
+    ['section 00', '0534130006027'],
+    ['section 37', '0534133706027'],
+    ['subdivision 00', '0534131200027'],
+    ['subdivision 17', '0534131217027'],
+    ["the punctuated form's order without its punctuation", '0006120531340'],
+    ['part of the punctuation', '02/06120531347'],
+    ['a W for the meridian', '0005312W40600'],
+    ['nothing', ''],
+    ['null', null],
+    ['a number', 1266343616000],
+  ])('refuses %s', (_, value) => {
+    expect(st37Uwi(value)).toBeNull();
+  });
+
+  it('gives the same UWI from either form, for every section and subdivision', () => {
+    const two = (n: number) => String(n).padStart(2, '0');
+    for (let section = 1; section <= 36; section += 1) {
+      for (let lsd = 1; lsd <= 16; lsd += 1) {
+        const bare = `0875${two((section % 34) + 1)}${two(section)}${two(lsd)}C02`;
+        const uwi = `C0/${two(lsd)}-${two(section)}-087-${two((section % 34) + 1)}W5/2`;
+        expect(st37Uwi(bare)).toBe(uwi);
+        expect(st37Uwi(uwi)).toBe(uwi);
+      }
+    }
+  });
+});
+
+describe('buildSt37Wells: the layers join whichever form each is in (F-526)', () => {
+  const A = '00/06-12-053-13W4/0';
+  const A_BARE = '0534131206000';
+  const B = 'A2/07-12-053-13W4/2';
+  const B_BARE = '0534131207A22';
+  const line = [
+    [-113.5, 53.5],
+    [-113.5, 53.51],
+  ];
+  const build = (a: string, b: string, where: { bottom?: string; path?: string } = {}) =>
+    buildSt37Wells(
+      {
+        surface: [surface('0900001', -113.5, 53.5), surface('0900002', -113.4, 53.5)],
+        bottom: [
+          bottom(where.bottom ?? A, '0900001', -113.5, 53.51),
+          bottom(B, '0900002', -113.4, 53.51),
+        ],
+        strings: [string(a, '11'), string(b, '01', 'GAS')],
+        paths: [path(where.path ?? A, line)],
+      },
+      AREA,
+    );
+
+  it('gives the same wells from bare strings as from punctuated ones', () => {
+    const { wells, refused } = build(A_BARE, B_BARE);
+    expect(refused).toEqual([]);
+    expect(wells.map((w) => [w.uwi, w.statusClass, w.statusFluid, w.poolCode])).toEqual([
+      [A, 'producing', 'Crude oil', 336005],
+      [B, 'suspended', 'Gas', 336005],
+    ]);
+    expect(wells).toEqual(build(A, B).wells);
+  });
+
+  it('joins a bare bottom hole and a bare path too, and keeps the punctuated UWI', () => {
+    expect(build(A, B, { bottom: A_BARE, path: A_BARE })).toEqual(build(A, B));
+  });
+
+  it('refuses a malformed bare string by its position', () => {
+    expect(build(A_BARE, '0534131217A22').refused).toEqual([
+      { layer: 'string', record: 2, reason: 'uwi' },
+    ]);
+  });
+
+  it('refuses one well given in both forms as repeated', () => {
+    const { refused } = buildSt37Wells(
+      {
+        surface: [],
+        bottom: [bottom(A, '0900001', -113.5, 53.51), bottom(A_BARE, '0900001', -113.5, 53.51)],
+        strings: [],
+        paths: [path(A_BARE, line), path(A, line)],
+      },
+      AREA,
+    );
+    expect(refused).toEqual([
+      { layer: 'path', record: 2, reason: 'repeated' },
+      { layer: 'bottom', record: 2, reason: 'repeated' },
+    ]);
+  });
+});
+
+// F-526: the same file writes the mode in words and the fluid as a code, the other way round
+// from before; the AER's own tables give both.
+describe('st37Mode and st37Fluid: both forms (F-526)', () => {
+  it.each([
+    ['0', 'Not Applicable', '00'],
+    ['01', 'SUSPENDED', '01'],
+    ['02', 'ABANDONED', '02'],
+    ['03', 'ABANDONED ZONE', '03'],
+    ['04', 'ABANDONED & RE-ENTERED', '04'],
+    ['05', 'CAPPED', '05'],
+    ['06', 'POTENTIAL', '06'],
+    ['07', 'DRILLED AND CASED', '07'],
+    ['08', 'JUNKED & ABANDONED', '08'],
+    ['09', 'CLOSED', '09'],
+    ['10', 'FLOWING', '10'],
+    ['11', 'PUMPING', '11'],
+    ['12', 'GAS LIFT', '12'],
+    ['13', 'TESTING', '13'],
+    ['14', 'ABANDONED & WHIPSTOCKED', '14'],
+    ['15', 'DRILLING AND COMPLETING', '15'],
+    ['16', 'TEST COMPLETED', '16'],
+    ['17', 'PRESET', '17'],
+  ])('reads the mode %s and %s alike', (code, description, mode) => {
+    expect(st37Mode(code)).toBe(mode);
+    expect(st37Mode(description)).toBe(mode);
+    expect(st37Mode(`${description.toLowerCase()}          `)).toBe(mode);
+  });
+
+  it.each([
+    ['0', 'Not Applicable'],
+    ['1', 'CRUDE OIL'],
+    ['2', 'GAS'],
+    ['3', 'OIL'],
+    ['4', 'GAS-WATER'],
+    ['5', 'UNDESIGNATED'],
+    ['6', 'WATER'],
+    ['7', 'BRINE'],
+    ['8', 'WASTE'],
+    ['9', 'SOLVENT'],
+    ['10', 'STEAM'],
+    ['11', 'AIR'],
+    ['12', 'SYNTHETIC CRUDE'],
+    ['13', 'CARBON DIOXIDE'],
+    ['14', 'POLYMER'],
+    ['15', 'NITROGEN'],
+    ['16', 'LIQUID PETROLEUM GAS'],
+    ['17', 'CRUDE BITUMEN'],
+    ['18', 'CONDENSATE'],
+    ['19', 'OXYGEN'],
+    ['20', 'ACID GAS'],
+    ['22', 'COALBED METHANE-COALS&OTH LITH'],
+    ['23', 'COALBED METHANE-COALS ONLY'],
+    ['24', 'SHALE GAS&OTHER SOURCES'],
+    ['25', 'SHALE GAS ONLY'],
+    ['26', 'CBM&SHALE&OTHER SOURCES'],
+    ['31', 'HELIUM'],
+    ['50', 'ANHYDROUS AMMONIA'],
+    ['51', 'CRUDE OIL/BIT'],
+    ['52', 'NAPHTHA'],
+    ['53', 'PROPANE'],
+    ['54', 'BUTANES'],
+    ['55', 'ETHANE'],
+    ['56', 'ETHANE PLUS'],
+    ['57', 'PENTANES PLUS'],
+    ['58', 'DIESEL OIL'],
+    ['59', 'ALKALINE WATER'],
+    ['60', 'MICELLAR'],
+    ['61', 'SKIM OIL'],
+    ['62', 'SKIM EMULSION'],
+    ['63', 'AMMONIUM NITRATE'],
+    ['64', 'SOURCE WATER'],
+    ['65', 'SAND'],
+    ['66', 'ENTRAINED GAS'],
+    ['98', 'MISCELLANEOUS'],
+  ])('reads the fluid %s and %s alike', (code, description) => {
+    expect(st37Fluid(code)).toBe(description);
+    expect(st37Fluid(` ${description}     `)).toBe(description);
+  });
+
+  it('reads a one-digit code with or without its zero', () => {
+    expect(st37Mode('1')).toBe('01');
+    expect(st37Fluid('01')).toBe('CRUDE OIL');
+  });
+
+  it.each([
+    ['FLOWIN'],
+    ['FLOWING WELL'],
+    ['CRUDE OIL'],
+    ['18'],
+    ['99'],
+    ['011'],
+    ['1.0'],
+    ['-1'],
+    [''],
+    ['  '],
+    [11],
+    [null],
+    [undefined],
+  ])('refuses %j as a mode', (value) => {
+    expect(st37Mode(value)).toBeNull();
+  });
+
+  it.each([
+    ['CRUDE'],
+    ['FLOWING'],
+    ['CR-OIL'],
+    ['21'],
+    ['27'],
+    ['99'],
+    ['001'],
+    [''],
+    ['  '],
+    [1],
+    [null],
+    [undefined],
+  ])('refuses %j as a fluid', (value) => {
+    expect(st37Fluid(value)).toBeNull();
+  });
+});
+
+describe("buildSt37Wells: a string's mode and fluid (F-526)", () => {
+  const A = '00/06-12-053-13W4/0';
+  const B = '00/07-12-053-13W4/0';
+  const C = '00/08-12-053-13W4/0';
+  const build = (strings: St37Feature[]) =>
+    buildSt37Wells(
+      {
+        surface: [],
+        bottom: [
+          bottom(A, '0900001', -113.5, 53.51),
+          bottom(B, '0900002', -113.4, 53.51),
+          bottom(C, '0900003', -113.3, 53.51),
+        ],
+        strings,
+        paths: [],
+      },
+      AREA,
+    );
+
+  it('gives the same wells from the new edition as from the older ones', () => {
+    const older = build([
+      string(A, '11'),
+      string(B, '01', 'SHALE GAS&OTHER SOURCES'),
+      string(C, '07', 'Not Applicable'),
+    ]);
+    const newer = build([
+      string('0534131206000', 'PUMPING             ', '1'),
+      string('0534131207000', 'SUSPENDED           ', '24'),
+      string('0534131208000', 'DRILLED AND CASED', '0'),
+    ]);
+    expect(newer).toEqual(older);
+    expect(newer.refused).toEqual([]);
+    expect(newer.wells.map((w) => [w.statusClass, w.statusMode, w.statusFluid])).toEqual([
+      ['producing', '11', 'Crude oil'],
+      ['suspended', '01', 'Shale gas&other sources'],
+      ['awaiting', '07', null],
+    ]);
+  });
+
+  it('refuses a string whose mode or fluid is in neither form, or missing', () => {
+    const without = (key: string): St37Feature => {
+      const s = string(A, '11');
+      return {
+        ...s,
+        properties: Object.fromEntries(
+          Object.entries(s.properties ?? {}).filter(([k]) => k !== key),
+        ),
+      };
+    };
+    expect(
+      build([
+        string(A, '99'),
+        string(A, '11', 'MYSTERY'),
+        string(A, '  '),
+        string(A, '11', ''),
+        without('Status_Mode'),
+        without('Status_Fluid'),
+        string('bad', '99', 'MYSTERY'),
+      ]).refused.map((x) => [x.record, x.reason]),
+    ).toEqual([
+      [1, 'mode'],
+      [2, 'fluid'],
+      [3, 'mode'],
+      [4, 'fluid'],
+      [5, 'mode'],
+      [6, 'fluid'],
+      [7, 'uwi'],
+    ]);
+  });
+});
+
+// F-526-R1-01: each production string has its own UWI, which differs from its well's in the
+// event; the well is named by the string's Well_UWI.
+describe("buildSt37Wells: a well's several production strings (F-526)", () => {
+  const WELL = '00/06-12-053-13W4/0';
+  const OWN = '0534131206000';
+  const SECOND = '0534131206002';
+  const of = (
+    uwi: string,
+    well: unknown,
+    { mode = 'PUMPING', fluid = '1', pool = 336005 } = {},
+  ): St37Feature => {
+    const s = string(uwi, mode, fluid);
+    return { ...s, properties: { ...s.properties, Well_UWI: well, Pool_Code: pool } };
+  };
+  const build = (strings: St37Feature[]) =>
+    buildSt37Wells(
+      { surface: [], bottom: [bottom(WELL, '0900001', -113.5, 53.51)], strings, paths: [] },
+      AREA,
+    );
+  const bothWays = (strings: St37Feature[]) =>
+    [strings, [...strings].reverse()].map((list) => {
+      const { wells, refused } = build(list);
+      expect(refused).toEqual([]);
+      const w = wells[0];
+      return [w?.statusClass, w?.statusFluid, w?.poolCode];
+    });
+
+  it('gives no pool to a well whose strings name different pools, in either order', () => {
+    const strings = [of(OWN, OWN), of(SECOND, OWN, { pool: 336006 })];
+    for (const well of bothWays(strings)) expect(well).toEqual(['producing', 'Crude oil', null]);
+  });
+
+  it("takes the well's own string among equals, in either order", () => {
+    const strings = [of(SECOND, OWN, { fluid: '2' }), of(OWN, OWN)];
+    for (const well of bothWays(strings)) expect(well).toEqual(['producing', 'Crude oil', 336005]);
+  });
+
+  it('takes the most active string, the own one or not, in either order', () => {
+    const strings = [of(OWN, OWN, { mode: 'SUSPENDED' }), of(SECOND, OWN, { fluid: '2' })];
+    for (const well of bothWays(strings)) expect(well).toEqual(['producing', 'Gas', 336005]);
+  });
+
+  it('reads Well_UWI in both forms, and a string without one by its own UWI', () => {
+    expect(build([of(SECOND, WELL)]).wells[0]?.statusClass).toBe('producing');
+    for (const none of [null, undefined]) {
+      expect(build([of(OWN, none)]).wells[0]?.statusClass).toBe('producing');
+    }
+  });
+
+  it('refuses a Well_UWI that cannot be read', () => {
+    for (const bad of ['', '0534131217000', 534131206000]) {
+      expect(build([of(OWN, bad)]).refused).toEqual([
+        { layer: 'string', record: 1, reason: 'uwi' },
+      ]);
+    }
   });
 });
