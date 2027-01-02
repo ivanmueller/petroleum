@@ -24,6 +24,8 @@ export interface ViewWell {
   at: Point;
   path: readonly Point[] | null;
   colour: string;
+  /** Its head is a ring of this colour: it mixes zones. */
+  ring?: string;
 }
 /** What the map draws for a part; what is not of that part is left out. */
 export interface View {
@@ -197,7 +199,10 @@ function features(
       w.path ? [feature('LineString', w.path, { id: w.id, colour: w.colour })] : [],
     ),
     [VIEW_HEADS]: (view.wells ?? []).map((w) =>
-      feature('Point', w.at, { id: w.id, colour: w.colour }),
+      feature('Point', w.at, {
+        ...{ id: w.id, colour: w.colour },
+        ...(w.ring !== undefined && { fill: VIEW_COLOURS.casing, edge: w.ring }),
+      }),
     ),
     [VIEW_PARCEL]: [feature('MultiPolygon', drawableShape(parcel.shape))],
     [VIEW_PICKED]: [
@@ -344,8 +349,8 @@ function addLayers(map: WellsMap) {
     source: VIEW_HEADS,
     paint: {
       'circle-radius': 4,
-      'circle-color': COLOUR,
-      'circle-stroke-color': VIEW_COLOURS.casing,
+      'circle-color': ['coalesce', ['get', 'fill'], COLOUR],
+      'circle-stroke-color': ['coalesce', ['get', 'edge'], VIEW_COLOURS.casing],
       'circle-stroke-width': 2,
     },
   });

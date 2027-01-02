@@ -30,7 +30,7 @@ import { albertaDay, fullDay, hectares, isSold, named, regionName, regionOf } fr
 import { areaText, companyName } from '../home/names';
 import { dollars, middleOf, perHectare, type Point } from '../home/nearby';
 import type { Surroundings } from '../home/useNearby';
-import { soldNear } from './around';
+import { allLoaded, soldNear } from './around';
 import { Documents } from './Documents';
 import { Folding } from './Folding';
 import { boxOf, columnOf, holdingsOf, rightsOver, rockOf } from './ground';
@@ -98,7 +98,7 @@ import {
   wellsPage,
   type ZoneWells,
 } from './wellsPage';
-import { NearestWells, OnTheWay } from './WellTables';
+import { MixedWells, NearestWells, OnTheWay } from './WellTables';
 import { DeclineChart, WellsFacts, WellsKey } from './WellsPage';
 
 const monthOf = (price: MonthPrice | null) =>
@@ -369,13 +369,14 @@ export function ParcelPage({
   const [typeChosen, setTypeChosen] = useState<WellType | null>(null);
   const [wellsOpened, setWellsOpened] = useState(false);
   if (tab === 'Wells' && !wellsOpened) setWellsOpened(true);
+  const every = middle !== null && ready !== null && allLoaded(middle, ready.answer);
   const comparing = useMemo(
     () =>
       wellsPage({
         ...{ placed: middle !== null, layers: ground.layers.phase, rights },
-        ...{ state: around.wells, words: wordsOf(parcel) },
+        ...{ state: around.wells, words: wordsOf(parcel), every },
       }),
-    [middle, ground.layers.phase, rights, around.wells, parcel],
+    [middle, ground.layers.phase, rights, around.wells, parcel, every],
   );
   const zones = comparing.kind === 'zones' ? comparing.zones : [];
   const zone = zones.find((z) => z.zone === zoneChosen) ?? zones[0] ?? null;
@@ -397,8 +398,9 @@ export function ParcelPage({
     const play = playMonths?.[type] ?? null;
     return declineOf(from, zoneMonths, type, play, of(zone.wells) - of(from));
   }, [zone, type, zoneMonths, playMonths, found]);
+  const mixing = useMemo(() => new Set(comparing.mixed.map((m) => m.well.uwi)), [comparing]);
   const ofZone = useMemo(() => zone && new Set(zone.wells.map((w) => w.uwi)), [zone]);
-  const loaded = loadedText(ready?.answer ?? null);
+  const loaded = loadedText(ready?.answer ?? null, every);
   const view = useTabView({
     tab,
     parcel,
@@ -411,6 +413,7 @@ export function ParcelPage({
     closed: meanings?.closed ?? null,
     seen: seen ?? opens,
     compared: ofZone,
+    mixed: mixing,
   });
   // Rights and geology and Wells have their key under the map.
   const keyOver = view.picture === 'land' || view.picture === 'access';
@@ -637,6 +640,9 @@ export function ParcelPage({
     </div>
   );
   const picking = { shown: shownId, onShow: show };
+  const mixedTable = comparing.mixed.length > 0 && (
+    <MixedWells mixed={comparing.mixed} {...picking} />
+  );
   const price = middle
     ? priceFigure(parcel, near, soldHere)
     : { answer: '– no shape to look around', detail: [] };
@@ -825,7 +831,7 @@ export function ParcelPage({
                 )
               ) : tab === 'Wells' ? (
                 <WellsKey
-                  {...{ page: comparing, zone, loaded }}
+                  {...{ page: comparing, zone, loaded, every }}
                   cut={ready?.answer.truncated ?? false}
                   onZone={(next) => {
                     setZoneChosen(next);
@@ -936,10 +942,15 @@ export function ParcelPage({
                   />
                 )}
                 {zone && type && (
-                  <DeclineChart {...{ zone, type, compared, decline }} onType={setTypeChosen} />
+                  <DeclineChart
+                    {...{ zone, type, compared, decline }}
+                    from={ready?.answer.productionFrom ?? null}
+                    onType={setTypeChosen}
+                  />
                 )}
                 {middle ? (
                   <>
+                    {!zone && mixedTable}
                     {nearest && (
                       <NearestWells
                         nearest={nearest}
@@ -953,6 +964,7 @@ export function ParcelPage({
                         }}
                       />
                     )}
+                    {zone && mixedTable}
                     <OnTheWay
                       wells={around.wells}
                       lists={lists}

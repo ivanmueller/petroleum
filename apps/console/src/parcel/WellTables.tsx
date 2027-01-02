@@ -14,22 +14,23 @@ import { Waiting } from '../home/sections';
 import { TYPE_NAMES } from './around';
 import { monthInFull } from './months';
 import { Row } from './Nearby';
-import { showWell, type Shown } from './shown';
+import { showMixed, showWell, type Shown } from './shown';
 import type { WellsState } from './useAround';
 import type { Asked } from './useGround';
 import type { Production } from './useZoneWells';
 import { gapsIn, gapsText, STAGES, type WayWell } from './way';
-import { lastMonth, latestOf, type Nearest } from './wellsPage';
+import { lastMonth, latestOf, type MixedWell, type Nearest } from './wellsPage';
 
 /** As many as the board draws. */
 const NEAREST = 6;
 const ON_THE_WAY = 3;
+const MIXED = 3;
 /** A list that may not be whole never says it is all of them. */
 const viewAll = (n: number, whole: boolean) =>
   n === 1 ? 'View it' : `View all ${n.toLocaleString('en-CA')}${whole ? '' : ' listed'}`;
 
 export function NearestWells({
-  nearest: { name, wells, whole, note },
+  nearest: { name, wells, whole, note, others },
   production,
   asked,
   shown,
@@ -49,7 +50,12 @@ export function NearestWells({
   onRetry: (() => void) | null;
 }) {
   const last = production?.phase === 'ready' ? lastMonth(production.answer) : null;
-  const title = name === null ? 'Nearest wells' : `Nearest ${name} wells`;
+  const title =
+    name !== null
+      ? `Nearest ${name} wells`
+      : others
+        ? 'Nearest wells in other zones'
+        : 'Nearest wells';
   return (
     <section aria-label={title} className="over-section well-list">
       <div className="over-head">
@@ -104,6 +110,81 @@ export function NearestWells({
                     </span>
                   </td>
                   <td className="number">{known ? <b>{text}</b> : text}</td>
+                  <td className="number">{w.km.toFixed(1)} km</td>
+                </Row>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** The wells that make from several zones in one volume (F-569-5c): apart, and in no figure. */
+export function MixedWells({
+  mixed,
+  shown,
+  onShow,
+}: {
+  mixed: readonly MixedWell[];
+  shown: string | null;
+  onShow: (thing: Shown) => void;
+}) {
+  const [all, setAll] = useState(false);
+  return (
+    <section aria-label="Wells that mix zones" className="over-section well-list">
+      <div className="over-head">
+        <h2>
+          Wells that mix zones
+          <Info label="About this table">
+            The regulator calls these commingled. One volume is reported for all of a well’s zones
+            together, so it can’t be shared out. They are in no zone’s count, middle well or chart.
+            Choose a well to find it on the map.
+          </Info>
+        </h2>
+        {mixed.length > MIXED && (
+          <button
+            type="button"
+            className="link"
+            aria-expanded={all}
+            onClick={() => {
+              setAll(!all);
+            }}
+          >
+            {all ? 'Show fewer' : viewAll(mixed.length, true)}
+          </button>
+        )}
+      </div>
+      <div className="zone-table nearest-table mixed-table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Well</th>
+              <th scope="col" className="zone-wide">
+                Company
+              </th>
+              <th scope="col">Zones</th>
+              <th scope="col" className="number">
+                Away
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {(all ? mixed : mixed.slice(0, MIXED)).map(({ well: w, zones }) => {
+              const company = w.company ?? '– not given';
+              return (
+                <Row
+                  key={w.uwi}
+                  thing={showMixed(w)}
+                  title={w.uwi}
+                  under={{ text: company, title: null }}
+                  {...{ shown, onShow }}
+                >
+                  <td className="zone-wide" title={company}>
+                    {company}
+                  </td>
+                  <td className="mixed-zones">{zones}</td>
                   <td className="number">{w.km.toFixed(1)} km</td>
                 </Row>
               );

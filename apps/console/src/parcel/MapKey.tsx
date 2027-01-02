@@ -35,15 +35,18 @@ export function KeyRow({
   mark = '',
   name,
   count,
+  total = false,
 }: {
   colour?: string;
   /** Null for a row that is no mark on the map. */
   mark?: string | null;
   name: string;
   count?: number | string;
+  /** All of the rows over it together. */
+  total?: boolean;
 }) {
   return (
-    <li>
+    <li className={total ? 'map-key-total' : undefined}>
       {mark !== null && (
         <i className={mark} style={colour === undefined ? undefined : { background: colour }} />
       )}

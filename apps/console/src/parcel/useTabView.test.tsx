@@ -5,7 +5,7 @@ import { boundsOf } from '../home/model';
 import { middleOf } from '../home/nearby';
 import { answeringAround, madeUpWell, madeUpWells } from '../test/around';
 import { JAN_13, madeUpParcel } from '../test/landSales';
-import { AROUND_COLOURS, WELL_LEFT } from '../styles/tokens';
+import { AROUND_COLOURS, WELL_LEFT, WELL_MIXED, WELL_MIXED_LINE } from '../styles/tokens';
 import type { Part } from './Overview';
 import { MAIN_ZONES } from './ground';
 import { useAround } from './useAround';
@@ -109,12 +109,15 @@ it('draws the wells of the zone compared in their colours, over every other in g
       ),
   });
   const [box, middle] = [boundsOf([parcel]), middleOf(parcel)];
-  const shown = (compared: ReadonlySet<string> | null) => {
+  const shown = (
+    compared: ReadonlySet<string> | null,
+    mixed: ReadonlySet<string> | null = null,
+  ) => {
     const { result } = renderHook(() => {
       const { wells: around } = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null, NO_ZONES);
       const tab: Part = 'Wells';
       return useTabView({
-        ...{ tab, parcel, box, middle, ask, around, compared },
+        ...{ tab, parcel, box, middle, ask, around, compared, mixed },
         ...{ rights: null, coming: [], closed: null },
       });
     });
@@ -127,4 +130,12 @@ it('draws the wells of the zone compared in their colours, over every other in g
     expect(colours(some)).toEqual([WELL_LEFT, AROUND_COLOURS.oil, AROUND_COLOURS.gas]);
     expect(colours(none)).toEqual([WELL_LEFT, WELL_LEFT, WELL_LEFT]);
   });
+  // One that mixes zones is a ring, between the two (F-569-5c).
+  const rings = shown(new Set([madeUpWell(3).uwi]), new Set([madeUpWell(1).uwi]));
+  await waitFor(() => {
+    expect(colours(rings)).toEqual([WELL_LEFT, WELL_MIXED_LINE, AROUND_COLOURS.gas]);
+  });
+  const ring = rings.current.view?.wells?.[1];
+  expect(ring?.ring).toBe(WELL_MIXED);
+  expect(ring && rings.current.find(ring.id)).toMatchObject({ hollow: true, colour: WELL_MIXED });
 });

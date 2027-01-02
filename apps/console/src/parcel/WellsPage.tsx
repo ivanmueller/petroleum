@@ -3,6 +3,7 @@
 //
 // docs/design/console/parcel-frame-wells-1798700611-274d.dc.html and its -zones-
 // docs/design/console/parcel-frame-wells-other-zone-1798840177-bafd.dc.html and its -none-
+// docs/design/console/parcel-frame-wells-near-zones-1798866164-9a23.dc.html, its -mixed- and -none-
 // A parcel's Wells page (F-558-9): what a middle well of one zone makes, across the page; the zones to
 // choose from and the key, under the map; and how the wells decline, by month on production.
 
@@ -28,6 +29,7 @@ import {
   rate,
   SPREAD_OF,
   type Decline,
+  type KeyLine,
   type MonthHere,
   type WellsPage,
   type ZoneWells,
@@ -35,6 +37,9 @@ import {
 
 const MIDDLE = 'The middle well: half made more, half made less.';
 const DOT = 'The dot is the wellhead, the line is where the well runs.';
+const EVERY = 'Every producing well within 10 km is counted.';
+const AT_LEAST =
+  '“At least” is said where a well that mixes zones, or whose zone is not settled, may make from this one too.';
 const spaced = (...words: string[]) => words.filter((w) => w !== '').join(' ');
 
 /** Across the page: the middle well, or why there is none and what produces nearby all the same. */
@@ -71,7 +76,7 @@ export function WellsFacts({
             </Info>
           }
         />
-        {near && <Fact name="Producing within 10 km" figure={near} />}
+        {near && <Fact name={near.name ?? 'Producing within 10 km'} figure={near} />}
       </dl>
     );
   }
@@ -196,6 +201,12 @@ const MARKS = {
   other: AROUND_COLOURS.other,
   left: WELL_LEFT,
 } as const;
+const markOf = (mark: KeyLine['mark']) =>
+  mark === null
+    ? { mark: null }
+    : mark === 'mixed'
+      ? { mark: 'well-ring' }
+      : { colour: MARKS[mark] };
 
 /** Under the map: the zones to choose from, and what each colour is. */
 export function WellsKey({
@@ -203,12 +214,15 @@ export function WellsKey({
   zone,
   onZone,
   loaded,
+  every,
   cut,
 }: {
   page: WellsPage;
   zone: ZoneWells | null;
   onZone: (zone: number) => void;
   loaded: string;
+  /** Every producing well nearby is loaded. */
+  every: boolean;
   /** The list of wells was cut short. */
   cut: boolean;
 }) {
@@ -222,15 +236,21 @@ export function WellsKey({
         Producing {zone ? `${zone.name} ` : ''}wells within 10 km
         <Info label="About this map">
           {zone
-            ? `Only wells in the same zone are compared. ${DOT}`
-            : spaced(loaded, drawn ? DOT : '') || 'No list of wells is loaded.'}
+            ? spaced(
+                'Only wells in the same zone are compared.',
+                every ? EVERY : '',
+                every && key.some((k) => k.count.startsWith('At least')) ? AT_LEAST : '',
+                DOT,
+              )
+            : spaced(every ? EVERY : loaded, drawn ? DOT : '') || 'No list of wells is loaded.'}
         </Info>
       </h2>
       <ul>
         {key.map((k) => (
           <KeyRow
             key={k.name}
-            {...(k.mark === null ? { mark: null } : { colour: MARKS[k.mark] })}
+            {...markOf(k.mark)}
+            total={k.total === true}
             name={k.name}
             count={k.count}
           />
@@ -460,12 +480,15 @@ export function DeclineChart({
   onType,
   compared,
   decline,
+  from,
 }: {
   zone: ZoneWells;
   type: WellType;
   onType: (type: WellType) => void;
   compared: Compared;
   decline: Decline | null;
+  /** The first month of production loaded. */
+  from: string | null;
 }) {
   const { production, play, retry } = compared;
   const both = (['oil', 'gas'] as const).every((t) => zone.wells.some((w) => w.type === t));
@@ -476,7 +499,7 @@ export function DeclineChart({
       <div className="decline-head">
         <h2>How a well declines</h2>
         {decline && ready && (
-          <Info label="About this chart">{declineAbout(zone.name, decline, ready)}</Info>
+          <Info label="About this chart">{declineAbout(zone.name, decline, ready, from)}</Info>
         )}
         {both && (
           <div className="switcher" role="group" aria-label="Oil or gas">

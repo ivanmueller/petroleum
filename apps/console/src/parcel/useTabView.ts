@@ -11,7 +11,13 @@ import type { ParcelConditions } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
 import { boundsOf } from '../home/model';
 import { kilometres, NEAR_KM, type Point } from '../home/nearby';
-import { AROUND_COLOURS, VIEW_COLOURS, WELL_LEFT } from '../styles/tokens';
+import {
+  AROUND_COLOURS,
+  VIEW_COLOURS,
+  WELL_LEFT,
+  WELL_MIXED,
+  WELL_MIXED_LINE,
+} from '../styles/tokens';
 import type { Box } from '../wells/answer';
 import type { NearWell } from './around';
 import type { Rights } from './ground';
@@ -24,6 +30,7 @@ import {
   showCleared,
   showHolding,
   showIdle,
+  showMixed,
   showOffered,
   showReserve,
   showWell,
@@ -91,6 +98,7 @@ export function useTabView({
   closed,
   seen = null,
   compared = null,
+  mixed = null,
 }: {
   tab: Part;
   parcel: SaleParcel;
@@ -105,6 +113,8 @@ export function useTabView({
   seen?: readonly Point[] | null;
   /** On Wells, the wells of the zone compared: every other is grey (F-558-9). */
   compared?: ReadonlySet<string> | null;
+  /** On Wells, those that mix zones: rings (F-569-5c). */
+  mixed?: ReadonlySet<string> | null;
 }): TabView {
   const [mode, setMode] = useState<RightsMode>('held');
   const [chosen, setZone] = useState<number | null>(null);
@@ -203,11 +213,15 @@ export function useTabView({
         .map((w) => ({
           ...drawnAs(w),
           id: showWell(w).id,
-          ...(compared?.has(w.uwi) ? {} : { colour: WELL_LEFT }),
+          ...(mixed?.has(w.uwi)
+            ? { colour: WELL_MIXED_LINE, ring: WELL_MIXED }
+            : compared?.has(w.uwi)
+              ? {}
+              : { colour: WELL_LEFT }),
         }))
-        // The grey ones lie under the others.
-        .sort((a, b) => Number(a.colour !== WELL_LEFT) - Number(b.colour !== WELL_LEFT)),
-    [wells, compared],
+        // The grey ones lie under the others, the rings next.
+        .sort((a, b) => over(a) - over(b)),
+    [wells, compared, mixed],
   );
   const heads = useMemo(
     () =>
@@ -284,7 +298,7 @@ export function useTabView({
 
   const find = (id: string): Shown | null => {
     const well = wells?.wells.find((w) => showWell(w).id === id);
-    if (well) return showWell(well);
+    if (well) return picture === 'wells' && mixed?.has(well.uwi) ? showMixed(well) : showWell(well);
     const idle = wells?.answer.wells.find((w) => wellId(w.uwi) === id);
     if (idle && middle) return showIdle(idle, kilometres(middle, idle.surface));
     const site = drawnGround?.sites.find((s) => s.id === id);
@@ -309,6 +323,8 @@ export function useTabView({
   };
 }
 
+const over = ({ colour }: { colour: string }) =>
+  colour === WELL_LEFT ? 0 : colour === WELL_MIXED_LINE ? 1 : 2;
 const drawnAs = (w: NearWell) => ({
   at: w.at,
   path: w.path,
