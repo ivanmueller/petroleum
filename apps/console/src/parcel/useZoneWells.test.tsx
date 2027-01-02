@@ -88,21 +88,49 @@ describe('the production the Wells page compares (F-558-9)', () => {
     expect(playMonths).not.toHaveBeenCalled();
   });
 
-  it('a zone with no well to compare is read at once, with nothing asked (F-569-5b-R1-01)', () => {
-    const productions = answers();
+  it('a zone with no well to compare says so at once, and its wells’ rates are asked for (F-569-5b-R1-01, F-575)', async () => {
     for (const spudDate of ['2015-01-01', null]) {
-      const zone = zoneOf(68, 2, 'duvernay');
+      const [productions, playMonths] = [answers(), vi.fn()];
+      const zone = zoneOf(68, 30, 'duvernay');
       const wells = zone.wells.map((w) => ({ ...w, spudDate }));
       const loaded = { ...list, near: [], productionFrom: '2022-01' };
+      const ask = answeringAround({ productions, playMonths });
       const { result } = renderHook(() =>
-        useZoneWells(answeringAround({ productions }), true, loaded, { ...zone, wells }, ALONE),
+        useZoneWells(ask, true, loaded, { ...zone, wells }, ALONE),
       );
-      expect(result.current).toMatchObject({
-        ...{ production: { phase: 'ready', answer: new Map() }, play: null },
-        asked: new Set(),
+      const nothing = { production: { phase: 'ready', answer: new Map() }, play: null };
+      expect(result.current).toMatchObject({ ...nothing, listed: { phase: 'loading' } });
+      await waitFor(() => {
+        expect(result.current.listed?.phase).toBe('ready');
       });
+      expect(result.current).toMatchObject({ ...nothing, comparing: 0 });
+      expect([...(result.current.asked ?? [])]).toEqual(wells.slice(0, 24).map((w) => w.uwi));
+      // The play's own middle has no chart to stand in (F-575-D1-02).
+      expect(playMonths).not.toHaveBeenCalled();
     }
-    expect(productions).not.toHaveBeenCalled();
+  });
+
+  it('the older wells listed are in none of what is compared (F-575-D1-01)', async () => {
+    const productions = answers();
+    const zone = zoneOf(39, 4);
+    const wells = zone.wells.map((w, i) => ({
+      ...w,
+      spudDate: i < 2 ? '2015-01-01' : '2024-05-01',
+    }));
+    const loaded = { ...list, near: [], productionFrom: '2022-01' };
+    const { result } = renderHook(() =>
+      useZoneWells(answeringAround({ productions }), true, loaded, { ...zone, wells }, ALONE),
+    );
+    await waitFor(() => {
+      expect(result.current.listed?.phase).toBe('ready');
+    });
+    const uwis = wells.map((w) => w.uwi);
+    const of = (found: typeof result.current.listed) =>
+      found?.phase === 'ready' ? [...found.answer.keys()] : null;
+    expect(productions.mock.calls.map(([asked]) => asked)).toEqual([uwis]);
+    expect(of(result.current.listed)).toEqual(uwis);
+    expect(of(result.current.production)).toEqual(uwis.slice(2));
+    expect(result.current.comparing).toBe(2);
   });
 
   it('one request refused, or two loads, is failed until Try again', async () => {

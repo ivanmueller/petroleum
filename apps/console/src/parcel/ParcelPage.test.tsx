@@ -1852,8 +1852,24 @@ describe('a parcel’s Wells page (F-558-9)', () => {
         ],
       ]);
     });
-    expect(nearest()[0]).toMatch(/– not readKM$/);
+    // Their latest rates are listed all the same (F-575).
+    await waitFor(() => {
+      expect(nearest()[0]).toMatch(/Oil– last Sep 2025KM$/);
+    });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('with rates that could not be read and no chart of them, Try again stands at the table (F-575)', async () => {
+    const wells = wellsOf(['DUVERNAY', 3, { spudDate: '2015-01-01' }]);
+    const answer = madeUpWells({ wells, near: [] });
+    const productions = vi.fn(() => Promise.resolve(null));
+    const user = await wellsTab(
+      asking(wells, { wells: () => Promise.resolve(answer), productions }),
+    );
+    const again = await box('Nearest Duvernay wells').findByRole('button', { name: 'Try again' });
+    expect(chart().getByText(/^None of the 3 oil wells here can be drawn/)).toBeVisible();
+    await user.click(again);
+    expect(productions).toHaveBeenCalledTimes(2);
   });
 
   it('names the unit of its scale with one well drawn, and no play beside it', async () => {

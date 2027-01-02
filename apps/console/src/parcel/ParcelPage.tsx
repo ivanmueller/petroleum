@@ -670,7 +670,10 @@ export function ParcelPage({
   const rowsOf = (box: RowsOf): BoxOfRows | null => {
     if (box === 'nearest')
       return middle && nearest
-        ? nearestBox(middle, around.wells, nearest, compared.production, compared.asked)
+        ? nearestBox(
+            ...([middle, around.wells, nearest] as const),
+            ...([compared.listed, compared.asked, compared.comparing] as const),
+          )
         : null;
     if (box === 'rock') return rockBox(measures, samples?.date ?? null);
     if (box === 'depth') return rights && depthBox(rights, layers?.date ?? null);
@@ -954,10 +957,12 @@ export function ParcelPage({
                     {nearest && (
                       <NearestWells
                         nearest={nearest}
-                        production={compared.production}
+                        production={compared.listed}
                         asked={compared.asked}
-                        // With a chart over it, Try again stands there.
-                        onRetry={zone ? null : compared.retry}
+                        // With a chart over it that failed too, Try again stands there.
+                        onRetry={
+                          zone && compared.production?.phase === 'failed' ? null : compared.retry
+                        }
                         {...picking}
                         onAll={() => {
                           setOver({ kind: 'nearest' });
