@@ -19,7 +19,7 @@ import {
 const parcel = madeUpParcel(5, JAN_13, null, '512.0000');
 const duvernay = { ...parcel, zone: 'PETROLEUM AND NATURAL GAS IN THE DUVERNAY FM(D9)' };
 const first: FirstYear = {
-  ...{ read: 4, failed: 0, wells: [], middle: 400, low: 300, high: 500 },
+  ...{ started: false, read: 4, failed: 0, wells: [], middle: 400, low: 300, high: 500 },
   second: { pct: 50.2, of: 3 },
   after: { pct: 24.6, of: 3 },
 };

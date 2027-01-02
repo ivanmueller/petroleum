@@ -107,8 +107,9 @@ export function st37NearAnswer(
   zones: ReadonlyMap<string, St37Zone[]>,
   rows: St37NearWellRow[],
   near: St37Near | null,
+  productionFrom: string | null,
 ) {
-  return { ...st37Answer(loads, zones, rows), near };
+  return { ...st37Answer(loads, zones, rows), near, productionFrom };
 }
 
 export function st37Answer<Row extends St37WellRow>(

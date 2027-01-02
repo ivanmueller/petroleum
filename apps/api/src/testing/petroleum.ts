@@ -66,7 +66,7 @@ export function fakePetroleum() {
       Promise.resolve({ loads: [], wells: [] }),
     ),
     st37NearWells: vi.fn<PetroleumDatabase['st37NearWells']>(() =>
-      Promise.resolve({ loads: [], wells: [], near: null }),
+      Promise.resolve({ loads: [], wells: [], near: null, productionFrom: null }),
     ),
     st37Drilled: vi.fn<PetroleumDatabase['st37Drilled']>(() => Promise.resolve([])),
     st37Licence: vi.fn<PetroleumDatabase['st37Licence']>(() => Promise.resolve([])),

@@ -7,7 +7,7 @@ import { MIDDLE_OF, type WellType } from '@grain/domain';
 import type { AroundWells, PlayLine } from '../api/around';
 import { count } from '../home/model';
 import { kilometres, NEAR_KM, type Point } from '../home/nearby';
-import { latestRate, linesOf, TYPE_NAMES, type Line, type NearWell } from './around';
+import { latestRate, linesOf, newestMonth, TYPE_NAMES, type Line, type NearWell } from './around';
 import { quantile } from './firstYear';
 import type { ProductionAnswer } from '../wells/production';
 import { FAILED, listed, offeredRows, WAITING, type Figure } from './glance';
@@ -283,6 +283,10 @@ export const nearestOf = (page: WellsPage, zone: ZoneWells | null): Nearest | nu
         ...{ zones: NO_ZONES, unsettled: page.unsettled, note: null },
       };
 
+/** Of the wells listed, those settled in one zone: no other is set beside another (`near`, F-569-5b). */
+export const settledOf = ({ name, wells, zones }: Nearest): NearWell[] =>
+  name === null ? wells.filter((w) => zones.has(w.uwi)) : wells;
+
 /** From this many wells on, the high and the low case are P10 and P90. */
 export const SPREAD_OF = 10;
 /** One month on production, of the wells known in it. */
@@ -467,10 +471,7 @@ export function declineAbout(
 
 /** The newest month loaded for any of some wells. */
 export const lastMonth = (production: ReadonlyMap<string, ProductionAnswer>) =>
-  [...production.values()]
-    .flatMap((a) => a.source.lastMonth ?? [])
-    .sort()
-    .at(-1) ?? null;
+  newestMonth([...production.values()]);
 
 type Months = Asked<ReadonlyMap<string, ProductionAnswer>> | null;
 

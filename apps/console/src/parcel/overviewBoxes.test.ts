@@ -222,7 +222,7 @@ describe('the rows behind a line that comes from a list', () => {
       twins.map((w) => w.uwi),
     );
     // A well past the closest asked for is not one that failed.
-    const many = Array.from({ length: 25 }, () => one);
+    const many = Array.from({ length: 25 }, (_, i) => one && { ...one, uwi: `M${String(i)}` });
     expect(
       wellsBox(state({ wells: many }))
         ?.list.at(-1)

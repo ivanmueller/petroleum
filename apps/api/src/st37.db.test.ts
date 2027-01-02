@@ -463,6 +463,8 @@ describe('the ST37 wells as petro_api', () => {
       expect(found.loads.map((l) => l.id)).toEqual(
         (await db.st37Wells(member(), place, 10)).loads.map((l) => l.id),
       );
+      // Of whatever loads the tests run beside this one hold then; none is null.
+      expect(found.productionFrom ?? '2022-01').toMatch(/^\d{4}-\d{2}$/);
       // One more than the limit says the box holds more.
       expect((await db.st37NearWells(member(), place, 1)).wells).toHaveLength(2);
 

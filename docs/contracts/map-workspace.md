@@ -130,12 +130,15 @@ Each box is read as the wells' is; membership is checked first. The console read
 
 ### The wells near a parcel, whatever their zone (F-569-5)
 
-**`GET /st37/wells?west=&south=&east=&north=&near=1`**: no screen asks for it before F-569-5b. Without `near` the answer is the one above, unchanged, and holds none of these wells; `near` with any value but `1` is 400. The same sign-in, limit and `truncated`.
+**`GET /st37/wells?west=&south=&east=&north=&near=1`**: a parcel's own page asks for it, and nothing else (F-569-5b). Without `near` the answer is the one above, unchanged, and holds none of these wells; `near` with any value but `1` is 400. The same sign-in, limit and `truncated`.
 
 - `wells` also holds the producing wells loaded only for lying near a parcel on sale. Each row has two fields more: `nearParcel` (boolean), and `pools`, the names of the pools its commingled pool brings together, or null when they are not known or the pool is not commingled.
 - `near`: null when no circle is loaded, and then nothing may be called whole; else `loadedAt`, `sourceDate` (or null, undated) and `circles`, those whose middle lies in the box: `at` (`[lon, lat]`) and `km`. None in the box is "not loaded here", never "no wells". A circle says that every well producing in that load's file within `km` of `at` is loaded; nothing of wells that were not producing.
+- `productionFrom`: the first month any production load reads (`YYYY-MM`), or null before any. A well spudded before it has no start that is known.
 - **A row's date:** with `nearParcel`, and no `formation`, `near.sourceDate`; any other row's is its entry of `loads`, as above. `loads`, `formations` and `source` say nothing of the wells loaded only for a parcel.
 - **What may be counted** is `packages/domain/src/nearWells.ts`, one set of rules. `coveredBy`: every producing well within a distance of a place is loaded only when the whole search lies in one circle, and in the box asked for; and the answer must not be `truncated`. `placeOfWell`: a commingled pool is "mixed" before any zone rule, in no zone's count, middle or chart. `countsWhole`: a zone has "none", or a whole count, only when no well there is unsettled, and no mixed well names that zone or has a pool not placed.
+
+**Which wells' production the page asks for** (`apps/console/src/parcel/chosen.ts`). With `near` null, as before: the closest 24 producers, and on Wells every one of the zone that makes oil or gas. Else, each at most 24, the closest first, and never a mixed well: for the rates listed and their middle, those that make oil or gas from one settled zone; for the first year, those of the zones offered (the Duvernay's alone where it is offered) spudded in or after `productionFrom`; on Wells, those of the zone compared, spudded so. A well not asked for is said to be not read, never to make nothing. **The middle rate is of one month** (the owner, 2027-01-02): the newest loaded for any of the wells read; a well whose months end before it is listed with its own month and is in no middle.
 
 ### What a parcel's Wells reads (F-552-3)
 

@@ -29,6 +29,8 @@ export const madeUpWell = (id: number, extra: Partial<AroundWell> = {}): AroundW
     poolName: 'DEMO A',
     statusType: null,
     formation: 'demo',
+    nearParcel: false,
+    pools: null,
     ...extra,
   };
 };
@@ -37,6 +39,9 @@ export const madeUpWell = (id: number, extra: Partial<AroundWell> = {}): AroundW
 export const madeUpWells = (extra: Partial<AroundWells> = {}): AroundWells => ({
   plays: new Map([['demo', 'Demo']]),
   rectangle: false,
+  asked: { west: X - 1, south: Y - 1, east: X + 1, north: Y + 1 },
+  near: null,
+  productionFrom: '2022-01',
   area: null,
   dates: new Map([['demo', '2026-11-04']]),
   truncated: false,

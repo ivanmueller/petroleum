@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { WELLS_TOGETHER, type AroundWells, type AskAround, type PlayMonths } from '../api/around';
 import type { ProductionAnswer } from '../wells/production';
+import { sideBySide } from './chosen';
 import type { Asked } from './useGround';
 import type { ZoneWells } from './wellsPage';
 
@@ -110,7 +111,7 @@ export function useZoneWells(
   beside: { production: Production | null; retry: () => void },
 ): Compared {
   const [attempt, setAttempt] = useState(0);
-  const uwis = opened && list && zone ? zone.wells.filter((w) => w.type).map((w) => w.uwi) : [];
+  const uwis = opened && list && zone ? sideBySide(zone.wells, list).map((w) => w.uwi) : [];
   const load = useCallback(
     (key: string, signal: AbortSignal) => productionOf(ask, JSON.parse(key) as string[], signal),
     [ask],

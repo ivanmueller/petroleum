@@ -54,7 +54,7 @@ import {
 import { linesNear } from './lines';
 import { Changed, Sold } from './Nearby';
 import { Overview, OverviewFacts, ShortDetails, type Part, type RowsOf } from './Overview';
-import { firstYearOf } from './firstYear';
+import { firstYearOf, zonesCounted } from './firstYear';
 import { ParcelMap, viewOf } from './ParcelMap';
 import { UnderMap } from './UnderMap';
 import { Value } from './Value';
@@ -89,6 +89,8 @@ import { wellsOnTheWay } from './way';
 import {
   declineOf,
   lastMonth,
+  settledOf,
+  type Nearest,
   loadedText,
   nearestBox,
   nearestOf,
@@ -224,7 +226,10 @@ export function ParcelPage({
   onRetry: () => void;
 }) {
   const middle = useMemo(() => middleOf(parcel), [parcel]);
-  const around = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null);
+  // By the notice's words alone: the sale read again is not another parcel.
+  const words = JSON.stringify(wordsOf(parcel));
+  const counted = useMemo(() => zonesCounted(JSON.parse(words) as string[]), [words]);
+  const around = useAround(ask, middle?.[0] ?? null, middle?.[1] ?? null, counted);
   const [tab, setTab] = useState<Part>('Overview');
   const box = useMemo(() => boxOf(parcel), [parcel]);
   const [rock, setRock] = useState(false);
@@ -374,7 +379,8 @@ export function ParcelPage({
   const zones = comparing.kind === 'zones' ? comparing.zones : [];
   const zone = zones.find((z) => z.zone === zoneChosen) ?? zones[0] ?? null;
   const nearest = useMemo(() => nearestOf(comparing, zone), [comparing, zone]);
-  const toRead = zone ?? (nearest && { wells: nearest.wells, play: null });
+  const several = ready?.answer.near ? settledOf : ({ wells }: Nearest) => wells;
+  const toRead = zone ?? (nearest && { wells: several(nearest), play: null });
   const compared = useZoneWells(ask, wellsOpened, ready?.answer ?? null, toRead, {
     production: ready?.production ?? null,
     retry: around.retry,
