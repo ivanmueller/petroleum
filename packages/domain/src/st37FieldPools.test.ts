@@ -146,6 +146,18 @@ describe('st37FieldPools', () => {
     expect(list.members).toEqual([]);
   });
 
+  it('refuses a commingled pool named with its pools on one line and without on another', () => {
+    const named = 'EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t100001\tCARDIUM A\t';
+    const blank = 'EXAMPLE\tCOMMINGLED POOL 001\t1\t800160\t\t\t';
+    for (const lines of [
+      [named, blank],
+      [blank, named],
+    ])
+      expect(st37FieldPools([HEADER, ...lines].join('\n')).refused).toEqual([
+        { line: 3, reason: 'member' },
+      ]);
+  });
+
   it('knows a commingled pool by the name the AER gives it (F-569)', () => {
     for (const name of ['COMMINGLED POOL 001', 'Commingled MFP9501', 'TEMP COMMINGLED CODE'])
       expect(isCommingledPool(name)).toBe(true);

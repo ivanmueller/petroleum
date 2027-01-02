@@ -836,7 +836,8 @@ const FIELD_POOL_NAME_MAX = 60;
  * code that is not 1 to 9 digits, or no field name; `pool`, a pool code without a pool name or
  * the reverse, or a pool code that is not 1 to 9 digits (a line with neither is a field with no
  * pool); `member`, a geological pool's code without its name or the reverse, a code that is not 1 to 9
- * digits, or one on a line that names no pool (F-569); `long`, a name over 60 characters; `differs`, a field, or a field's pool, named
+ * digits, one on a line that names no pool, or a commingled pool named with one on one line and without
+ * on another, which would leave its list short unseen (F-569); `long`, a name over 60 characters; `differs`, a field, or a field's pool, named
  * otherwise than on an earlier line. Only an empty line is passed over (the file ends with one).
  */
 export function st37FieldPools(file: string): St37FieldPools {
@@ -867,6 +868,8 @@ export function st37FieldPools(file: string): St37FieldPools {
   const poolNames = new Map<string, string>();
   const members: St37FieldPools['members'] = [];
   const memberKeys = new Set<string>();
+  /** Whether a commingled pool's lines name its pools: all of them do, or none. */
+  const namesMembers = new Map<string, boolean>();
   const refused: St37FieldPools['refused'] = [];
   for (const [i, line] of lines.entries()) {
     if (line === '') continue;
@@ -914,10 +917,18 @@ export function st37FieldPools(file: string): St37FieldPools {
     }
     if (known === undefined) fields.set(fieldCode, fieldName);
     if (poolCode === null) continue;
-    const memberKey = `${key}:${memberName}`;
-    if (memberName !== '' && isCommingledPool(poolName) && !memberKeys.has(memberKey)) {
-      memberKeys.add(memberKey);
-      members.push({ fieldCode, poolCode, name: memberName });
+    if (isCommingledPool(poolName)) {
+      const named = memberName !== '';
+      if ((namesMembers.get(key) ?? named) !== named) {
+        refuse('member');
+        continue;
+      }
+      namesMembers.set(key, named);
+      const memberKey = `${key}:${memberName}`;
+      if (named && !memberKeys.has(memberKey)) {
+        memberKeys.add(memberKey);
+        members.push({ fieldCode, poolCode, name: memberName });
+      }
     }
     if (knownPool !== undefined) continue;
     poolNames.set(key, poolName);
