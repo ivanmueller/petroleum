@@ -11,8 +11,8 @@
 //
 // Every well loaded for its play is looked for. Of those loaded only for lying near a parcel, those a
 // parcel's page asks for (apps/console/src/parcel/chosen.ts; the owner, 2027-01-02) and no others, as
-// production is kept for ever: around each parcel, the closest 24 of each zone started in the months
-// loaded, and the closest 24 of any settled zone.
+// production is kept for ever: around each parcel, the closest 24 of each zone, whose latest rates are
+// listed, and the closest 24 of each started in the months loaded, which are compared (F-575).
 //
 // The zones under a parcel are not known here, and some pools' zone depends on them (the Montney's). So
 // the 24 are taken of each group of wells that are always settled alike (zonesOfWellPool): a zone's wells
@@ -24,9 +24,7 @@ import { pathToFileURL } from 'node:url';
 import './domain-imports.js';
 
 const { isProducer, kilometresApart } = await import('../packages/domain/src/st37.ts');
-const { wellTypeOf, zoneOfWellPool, zonesOfWellPool } =
-  await import('../packages/domain/src/wellMonths.ts');
-const { RIGHTS_SCALE } = await import('../packages/domain/src/rightsDepths.ts');
+const { wellTypeOf, zonesOfWellPool } = await import('../packages/domain/src/wellMonths.ts');
 
 /** WELLS_ASKED of the page (chosen.ts): a test holds the two together. */
 export const WELLS_ASKED = 24;
@@ -68,11 +66,11 @@ export function askedNear(wells, circles, starts) {
     if (wellTypeOf(w.fluid) === null) return [];
     const zones = zonesOfWellPool(w);
     if (zones.length === 0) return [];
-    const settled = zoneOfWellPool(w, RIGHTS_SCALE) !== null;
     const began = starts.filter((m) => w.spud !== null && w.spud >= `${m}-01`);
-    // What it takes a place in: its group's wells with a start, for each start, and the settled ones.
-    const lists = [...began.map((m) => `${m} ${zones.join(',')}`), ...(settled ? ['settled'] : [])];
-    return lists.length === 0 ? [] : [{ uwi: w.uwi, at: [w.lon, w.lat], lists }];
+    // What it takes a place in: its group's wells, and those of them with a start, for each start. The
+    // closest 24 of several zones together are among the closest 24 of each one's own.
+    const lists = ['any', ...began].map((m) => `${m} ${zones.join(',')}`);
+    return [{ uwi: w.uwi, at: [w.lon, w.lat], lists }];
   });
   const asked = new Set();
   for (const { lon, lat, km } of circles) {

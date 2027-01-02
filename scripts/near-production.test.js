@@ -107,9 +107,15 @@ test('every well a page can ask for is chosen, whatever zones lie under the parc
         if (place.kind === 'zone') inZone.set(place.zone, [...(inZone.get(place.zone) ?? []), w]);
       }
       const offered = new Set([...present].filter(() => random() < 0.5));
+      // The Wells part's lists: one zone's, or those of every zone there together.
+      const lists = [
+        ...inZone.values(),
+        near.filter((w) => placeOfWell(w, present).kind === 'zone'),
+      ];
       for (const w of [
         ...page.askedFor(near, loaded, offered),
-        ...[...inZone.values()].flatMap((list) => page.sideBySide(list, loaded)),
+        ...lists.flatMap((list) => page.sideBySide(list, loaded)),
+        ...lists.flatMap((list) => page.listedRead(list, loaded)),
       ]) {
         asked += 1;
         assert.ok(chosen.has(w.uwi), `round ${String(round)}`);
@@ -119,22 +125,28 @@ test('every well a page can ask for is chosen, whatever zones lie under the parc
   assert.ok(asked > 5000, String(asked));
 });
 
-test('takes the closest 24 of a zone with a start, and the closest 24 settled, and no more', () => {
+test('takes the closest 24 of a zone, and its closest 24 with a start, and no more', () => {
   const young = many(40);
   assert.deepEqual(look(young).uwis, ids(young.slice(0, 24)));
-  // Old ones nearer take the places of any settled well, never those of the ones with a start.
+  // Old ones nearer take the places of any start, never those of the ones with a start.
   const old = many(30, { spud: '2015-01-01' });
   const later = many(40, {}, 31);
   assert.deepEqual(
     look([...old, ...later]).uwis,
     ids([...old.slice(0, 24), ...later.slice(0, 24)]),
   );
-  // No start that is known: among the settled alone.
+  // Another zone's old wells have places of their own, whatever lies nearer (F-575).
+  const other = many(30, { spud: '2015-01-01', poolName: 'CARDIUM A' }, 45);
+  assert.deepEqual(
+    look([...young, ...other]).uwis,
+    ids([...young.slice(0, 24), ...other.slice(0, 24)]),
+  );
+  // No start that is known: among those of any start alone.
   assert.equal(look(many(30, { spud: null })).uwis.length, 24);
-  // A zone that depends on the place: only those with a start.
+  // A zone that depends on the place has its own, with a start or none.
   const montney = { poolName: 'MONTNEY A' };
   assert.deepEqual(look([...many(3, montney), well(9)]).uwis.length, 4);
-  assert.deepEqual(look([well(9), ...many(3, { ...montney, spud: null })]).uwis, [well(9).uwi]);
+  assert.equal(look([well(9), ...many(3, { ...montney, spud: null })]).uwis.length, 4);
 });
 
 test('leaves out what no page asks for', () => {
