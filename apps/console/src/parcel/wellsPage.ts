@@ -358,7 +358,8 @@ export function wellsPage({
     );
     const settled = wells.filter((w) => zonesOf.has(w.uwi));
     // The mixed have a table of their own, and so have the unsettled, or they are in the key.
-    if ((mixed.length > 0 || apart || every) && !(only && found.length === 1))
+    // With the zones not read, no table has them: they are listed here (F-576-R1-01).
+    if ((mixed.length > 0 || apart || (every && rights !== null)) && !(only && found.length === 1))
       return settled.length === 0
         ? null
         : {

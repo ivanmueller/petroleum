@@ -309,6 +309,7 @@ describe('the page where every producing well near is loaded (F-569-5c)', () => 
     for (const found of [
       pageOf(stateOf(wells), closed),
       pageOf(stateOf(wells, every), null, { layers: 'failed' }),
+      pageOf(stateOf(wells, every), null, { layers: 'failed', every: true }),
     ]) {
       expect(found.loose).toEqual([]);
       expect(nearestIn(found)?.wells).toHaveLength(4);

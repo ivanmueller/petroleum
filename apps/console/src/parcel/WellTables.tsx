@@ -9,7 +9,6 @@ import { useState } from 'react';
 import type { DailyLists } from '../api/lists';
 import { Info } from '../home/Info';
 import { count, fullDay } from '../home/model';
-import { zoneName } from '../home/names';
 import { NEAR_KM } from '../home/nearby';
 import { Waiting } from '../home/sections';
 import { TYPE_NAMES, type NearWell } from './around';
@@ -198,9 +197,13 @@ export function MixedWells({
   );
 }
 
-/** The pool as the regulator names it, its letters ("M3M") on the line of the word before them. */
+/** The pool as the regulator names it, every word of it; its letters ("M3M") on the line before them. */
 const poolNamed = (name: string) =>
-  zoneName(name).replace(/ (\S{1,3})$/, (letters) => `\u00a0${letters.trim().toUpperCase()}`);
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/(?:^|[\s-])\S/g, (first) => first.toUpperCase())
+    .replace(/ (\S{1,3})$/, (letters) => `\u00a0${letters.trim().toUpperCase()}`);
 
 /** The wells whose zone is not settled (F-576): what they make, and in no figure. */
 export function LooseWells({

@@ -2043,6 +2043,8 @@ describe('a parcel’s Wells page (F-558-9)', () => {
         madeUpWell(61 + i, { ...near, poolName: 'UPPER ZQX G3G' }),
       ),
       madeUpWell(65, { ...near, poolName: null, ...GAS }),
+      // Its rank is part of the name (F-576-R1-03).
+      madeUpWell(66, { ...near, poolName: 'ZQX GROUP' }),
     ];
     const wells = [...wellsOf(['DUVERNAY', 3], ['VIKING', 3]), ...odd];
     const opens = (extra: Partial<AskAround> = {}) => {
@@ -2060,8 +2062,9 @@ describe('a parcel’s Wells page (F-558-9)', () => {
         expect(rows(TITLE)[0]).toMatch(/Upper Zqx\sG3G– last Sep 2025[\d.]+ km$/);
       });
       expect(rows(TITLE)).toHaveLength(3);
-      await user.click(box(TITLE).getByRole('button', { name: 'View all 5' }));
-      expect(rows(TITLE)).toHaveLength(5);
+      await user.click(box(TITLE).getByRole('button', { name: 'View all 6' }));
+      expect(rows(TITLE)).toHaveLength(6);
+      expect(rows(TITLE)[5]).toMatch(/Zqx Group– last Sep 2025/);
       expect(rows(TITLE).join()).toMatch(/– not given– last Sep 2025/);
       await user.hover(box(TITLE).getByRole('button', { name: 'About this table' }));
       expect(box(TITLE).getByText(/whichever zone it is from.*for October 2026\.$/)).toBeVisible();
