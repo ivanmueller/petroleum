@@ -75,7 +75,7 @@ test('every well a page can ask for is chosen, whatever zones lie under the parc
         poolName: pick(pools),
         poolCode: random() < 0.1 ? 728001 : 1,
         fluid: pick(['Crude oil', 'Gas', 'Water']),
-        spud: pick([null, '2019-03-01', '2022-07-01', '2023-07-01', '2025-01-01']),
+        spud: pick([null, '2019-03-01', '2022-03-01', '2022-07-01', '2023-07-01', '2025-01-01']),
       }),
     );
     const from = pick(['2022-01', '2023-01', null]);
@@ -96,8 +96,10 @@ test('every well a page can ask for is chosen, whatever zones lie under the parc
       .filter((w) => w.km <= NEAR_KM)
       .sort((a, b) => a.km - b.km);
     const present = new Set([...RIGHTS_SCALE].filter(() => random() < 0.35));
-    // With no load before, this run's own first month is either (F-569-6-D1-01).
-    for (const productionFrom of from === '2022-01' ? [from] : ['2022-01', '2023-01']) {
+    // With no load before, this run's own first month is any of these (F-569-6-D1-01).
+    for (const productionFrom of from === '2022-01'
+      ? [from]
+      : ['2022-01', '2022-06', '2022-11', '2023-01']) {
       const loaded = { near: [], productionFrom };
       const inZone = new Map();
       for (const w of near) {
@@ -170,11 +172,17 @@ test('a well in two circles is taken once', () => {
   assert.deepEqual(look(many(3), { circles: two }).uwis, ids(many(3)));
 });
 
-test('compares from the first month loaded, or from either this run may start at', () => {
+test('compares from the first month loaded, or from any this run may start at', () => {
   assert.deepEqual(startsFrom('2022-01', 2027), ['2022-01']);
   assert.deepEqual(startsFrom('2022-01', 2029), ['2022-01']);
-  assert.deepEqual(startsFrom(null, 2027), ['2022-01', '2023-01']);
-  // Both counted: the 24 of each.
+  const any = startsFrom(null, 2027);
+  assert.deepEqual([any.length, any[0], any[5], any[12]], [13, '2022-01', '2022-06', '2023-01']);
+  assert.deepEqual(startsFrom('2022-03', 2027), ['2022-01', '2022-02', '2022-03']);
+  // R1-01: the year's files begin in June; a well of June has 24 closer of January and 24 after it.
+  const june = well(25, { spud: '2022-06-01' });
+  const around = [...many(24, { spud: '2022-01-05' }), june, ...many(24, {}, 30)];
+  assert.ok(askedNear(around, [circle], any).has(june.uwi));
+  // Each counted: the 24 of each.
   const wells = [...many(24, { spud: '2022-05-01' }), ...many(24, {}, 30)];
   assert.equal(askedNear(wells, [circle], startsFrom(null, 2027)).size, 48);
   assert.equal(askedNear(wells, [circle], ['2022-01']).size, 24);

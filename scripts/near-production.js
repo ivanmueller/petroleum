@@ -52,12 +52,14 @@ const isCircle = (c) =>
 
 /**
  * The first months the page may compare from: the earliest any load read, this run's with it. This run
- * starts at January of the fifth year before, or of the fourth when Petrinex no longer gives that one,
- * which is not known yet (F-569-6-D1-01).
+ * starts at the first month Petrinex still gives, from January of the fifth year before to January of the
+ * fourth, which is not known yet (F-569-6-D1-01, R1-01). One month, once any load began before those.
  */
-export const startsFrom = (from, year) => [
-  ...new Set([5, 4].map((n) => `${String(year - n)}-01`).map((m) => (from && from < m ? from : m))),
-];
+export function startsFrom(from, year) {
+  const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+  const first = [...months.map((m) => `${String(year - 5)}-${m}`), `${String(year - 4)}-01`];
+  return [...new Set(first.map((m) => (from !== null && from < m ? from : m)))];
+}
 
 /** The wells around the circles that a page may ask for, by their identifiers. */
 export function askedNear(wells, circles, starts) {
