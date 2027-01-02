@@ -271,7 +271,7 @@ describe('the page where every producing well near is loaded (F-569-5c)', () => 
     ]);
     const nearest = nearestIn(found);
     if (!nearest) throw new Error('none');
-    const box = nearestBox(at, state, nearest, null, new Set(['a', 'b']));
+    const box = nearestBox(at, state, nearest, null, new Set(['a', 'b', 'c']), 2);
     expect(box?.steps.map((x) => `${x.name}: ${x.value}`)).toEqual([
       'Producing wells within 10 km: 8',
       'Of them in the Viking: At least 3',
@@ -651,6 +651,14 @@ describe('the closest wells in the table and its box', () => {
     expect(text(well, made('2026-10'), '2026-10')).toBe('10.0 m³/d');
     expect(text(well, made('2022-02'), '2026-10')).toBe('– last Feb 2022');
     expect(text(well, { phase: 'failed' }, null)).toBe('– not loaded');
+    // Asked for, and no load ever looked for it: no month is missing from it (F-575).
+    const empty = (last: string | null) => {
+      const { source, ...rest } = madeUpMonths('2026-10', []);
+      const answer = { ...rest, source: { ...source, firstMonth: last, lastMonth: last } };
+      return { phase: 'ready' as const, answer: new Map([[well.uwi, answer]]) };
+    };
+    expect(text(well, empty(null), '2026-10')).toBe('– not loaded');
+    expect(text(well, empty('2026-10'), '2026-10')).toBe('– not known');
     // One not asked for is not read, whatever became of the others (F-569-5b-R1-02).
     for (const phase of ['loading', 'failed'] as const)
       expect(text(well, { phase }, null, new Set(['another']))).toBe('– not read');
