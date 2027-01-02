@@ -227,6 +227,8 @@ describe('load-formation-layers', () => {
       holders,
       /up \/ Math\.cos\(\(Math\.max\(Math\.abs\(box\.south\), Math\.abs\(box\.north\)\)/,
     );
+    assert.match(source('console/src/api/around.ts'), /\.toFixed\(5\)/);
+    const sent = (degrees) => Number(degrees.toFixed(5));
     const worker = source('api/src/formation.ts');
     for (const [edge, side, round, step] of [
       ['x0', 'west', 'floor', 'LON'],
@@ -240,12 +242,14 @@ describe('load-formation-layers', () => {
       const across = up / Math.cos((north * Math.PI) / 180);
       const box = { west: -117.301, south: north - 0.02, east: -117.25, north };
       assert.deepEqual(parcelCells(box), {
-        x0: Math.floor((box.west - across) / 0.016),
-        x1: Math.ceil((box.east + across) / 0.016),
-        y0: Math.floor((box.south - up) / 0.009),
-        y1: Math.ceil((north + up) / 0.009),
+        x0: Math.floor(sent(box.west - across) / 0.016),
+        x1: Math.ceil(sent(box.east + across) / 0.016),
+        y0: Math.floor(sent(box.south - up) / 0.009),
+        y1: Math.ceil(sent(north + up) / 0.009),
       });
     }
+    // R1-01: 53.819998… is sent as 53.82, which is a row further.
+    assert.equal(parcelCells({ west: -117, south: 53.7, east: -116.9, north: 53.73007 }).y1, 5981);
   });
 
   test('refuses a parcel it cannot read, without a word of it', () => {
@@ -299,6 +303,7 @@ describe('load-formation-layers', () => {
         psql,
         `#!/bin/bash
 case "\${@: -1}" in
+  *distinct*) exit 9 ;;
   *land_sale_parcels*"sale_date >= "*) printf -- '${land}' ;;
   *land_sale_loads*) echo ${sales} ;;
   *st37_wells*) echo '-116.896,54.387,-116.896,54.387' ;;
@@ -319,9 +324,9 @@ esac
       });
       return { ...out, env: readFileSync(env, 'utf8') };
     };
-    const both = list('-116.01,54.38,-115.97,54.4\\n', 3);
+    const both = list('-116.01,54.38,-115.97,54.4\\n'.repeat(2), 3);
     assert.equal(both.status, 0, both.stderr);
-    assert.match(both.stdout, /1 wells, 1 places on sale; the lattice is \d+ by \d+ cells/);
+    assert.match(both.stdout, /1 wells, 2 parcels on sale; the lattice is \d+ by \d+ cells/);
     assert.doesNotMatch(both.stdout + both.stderr, /54\.38/);
     const wide = Number(/^COLUMNS=(\d+)$/m.exec(both.env)?.[1]);
     const none = list('', 3);

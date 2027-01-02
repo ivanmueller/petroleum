@@ -86,8 +86,8 @@ jobs:
             echo "::error::No wells in the oil and gas database: run Load ST37 wells first."
             exit 1
           fi
-          # The land of every parcel whose sale is to come, as its box: places only, never in the log.
-          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -F ',' -v ON_ERROR_STOP=1 -c "select distinct (bounds[1])[0]::numeric, (bounds[1])[1]::numeric, (bounds[0])[0]::numeric, (bounds[0])[1]::numeric from petro.land_sale_parcels where sale_date >= (now() at time zone 'America/Edmonton')::date" > "$RUNNER_TEMP/gfa/parcels.csv"
+          # The land of every parcel whose sale is to come, as its box, a line a parcel: places only, never in the log.
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -F ',' -v ON_ERROR_STOP=1 -c "select (bounds[1])[0]::numeric, (bounds[1])[1]::numeric, (bounds[0])[0]::numeric, (bounds[0])[1]::numeric from petro.land_sale_parcels where sale_date >= (now() at time zone 'America/Edmonton')::date" > "$RUNNER_TEMP/gfa/parcels.csv"
           # None at all, in a database that has sales, is not an answer to load by: the ground under
           # every parcel would go. With no sale ever loaded, the wells' ground alone.
           sales=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select count(*) from petro.land_sale_loads")
@@ -105,7 +105,7 @@ jobs:
             echo "COLUMNS=$columns"
             echo "ROWS=$rows"
           } >> "$GITHUB_ENV"
-          echo "$wells wells, $(wc -l < "$RUNNER_TEMP/gfa/parcels.csv") places on sale; the lattice is $columns by $rows cells."
+          echo "$wells wells, $(wc -l < "$RUNNER_TEMP/gfa/parcels.csv") parcels on sale; the lattice is $columns by $rows cells."
       - name: Download the Survey's elevation surfaces
         run: |
           cd "$RUNNER_TEMP/gfa"

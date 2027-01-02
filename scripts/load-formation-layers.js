@@ -93,15 +93,19 @@ export function parcelBoxes(csv) {
     });
 }
 
-/** The cells the page's map asks for around a parcel: its box widened, its edges taken outwards. */
+/**
+ * The cells the page's map asks for around a parcel: its box widened, sent to five
+ * decimals, its edges taken outwards.
+ */
 export function parcelCells({ west, south, east, north }, km = PARCEL_KM) {
   const up = km / KM_A_DEGREE;
   const across = up / Math.cos((north * Math.PI) / 180);
+  const sent = (degrees) => Number(degrees.toFixed(5));
   return {
-    x0: Math.floor((west - across) / FORMATION_LON_STEP),
-    x1: Math.ceil((east + across) / FORMATION_LON_STEP),
-    y0: Math.floor((south - up) / FORMATION_LAT_STEP),
-    y1: Math.ceil((north + up) / FORMATION_LAT_STEP),
+    x0: Math.floor(sent(west - across) / FORMATION_LON_STEP),
+    x1: Math.ceil(sent(east + across) / FORMATION_LON_STEP),
+    y0: Math.floor(sent(south - up) / FORMATION_LAT_STEP),
+    y1: Math.ceil(sent(north + up) / FORMATION_LAT_STEP),
   };
 }
 
