@@ -10,6 +10,8 @@ import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { TEMPORARY } from './load-petrinex.js';
+
 // What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
 process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
 
@@ -301,7 +303,15 @@ describe('load-petrinex.js', () => {
       /where uwi in \(select uwi from looked_for\) and month between '2022-01-01' and '2026-08-01'/,
     );
     assert.match(sql, /from petro\.well_production_current;\n$/);
-    assert.match(sql, /pg_database_size\(current_database\(\)\) \+ 1000 > 471859200/);
+    // What stays is measured: every temporary table is left out, and nothing else (F-576-2).
+    const made = [...sql.matchAll(/create temp table (\w+) /g)].map(([, name]) => name);
+    assert.deepEqual(TEMPORARY, made);
+    assert.ok(
+      sql.includes(
+        `if pg_database_size(current_database()) - (select sum(pg_total_relation_size(t::regclass)) from unnest(array[${made.map((t) => `'pg_temp.${t}'`).join(', ')}]) t) + 1000 > 471859200 then`,
+      ),
+    );
+    assert.match(sql, /Size guard[^\n]+ using errcode = 'PL003';/);
     assert.ok(sql.indexOf('Size guard') < sql.indexOf('commit;'));
   });
 

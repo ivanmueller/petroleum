@@ -50,7 +50,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 const row = (uwi, month, oil, hours = '700') => `${uwi},${month}-01,${oil},,,,${hours}`;
 /** The SQL step's output, or its refusal. */
-function made({ rows, notRead = [], uwis = [W1, W2, W3], first, last }) {
+function made({ rows, notRead = [], uwis = [W1, W2, W3], first, last, other = 0 }) {
   const files = { rows, notRead, uwis };
   for (const [name, lines] of Object.entries(files))
     writeFileSync(join(dir, name), lines.length ? `${lines.join('\n')}\n` : '');
@@ -67,7 +67,7 @@ function made({ rows, notRead = [], uwis = [W1, W2, W3], first, last }) {
       first,
       last,
       '1',
-      '0',
+      String(other),
     ],
     { encoding: 'utf8', env },
   );
@@ -432,5 +432,52 @@ describe('a well-month that cannot be read is recorded as not read, and the rest
       assert.notEqual(run(changed).status, 0, to);
     }
     assert.deepEqual([versions(), loads()], before);
+  });
+});
+
+describe('the size guard counts what stays (F-576-2)', () => {
+  const LIMIT = 450 * 1024 * 1024;
+  const size = () => Number(sql('select pg_database_size(current_database())'));
+  /** 40 wells by 60 months: the temporary tables grow with both, the wells looked for with one. */
+  const many = (range) =>
+    Array.from({ length: 40 * 60 }, (_, i) =>
+      row(
+        `${tag}/${String(Math.floor(i / 60) + 1).padStart(2, '0')}-01-${range}-01W5/0`,
+        `${String(2014 + Math.floor((i % 60) / 12))}-${String((i % 12) + 1).padStart(2, '0')}`,
+        '1.000',
+      ),
+    );
+  const files = (rows, room) => ({
+    rows,
+    uwis: [...new Set(rows.map((r) => r.slice(0, 19)))],
+    first: '2014-01',
+    last: '2018-12',
+    other: LIMIT - size() - room,
+  });
+
+  test('the load’s own temporary tables are left out; what it adds is not', () => {
+    const known = many('100');
+    assert.equal(load(files(known, 50_000_000)).status, 0);
+    // The same file again adds its record and the wells looked for, and its temporary tables are
+    // the larger part: there is room for the one and not for both.
+    const again = files(known, 300_000);
+    const step = made(again);
+    assert.equal(step.status, 0, step.stderr);
+    const counted = step.stdout.replace(/ - \(select sum\(pg_total_relation_size.+?\) t\)/, '');
+    assert.notEqual(counted, step.stdout);
+    const before = [versions(), loads()];
+    const refused = run(counted);
+    assert.notEqual(refused.status, 0, 'with the temporary tables counted there is no room');
+    assert.match(refused.stderr, /PL003/);
+    assert.deepEqual([versions(), loads()], before);
+    const passed = run(step.stdout);
+    assert.equal(passed.status, 0, passed.stderr);
+
+    // No room for what would stay: refused whole.
+    const held = [versions(), loads()];
+    const over = load(files(many('101'), 0));
+    assert.notEqual(over.status, 0);
+    assert.match(over.stderr, /PL003/);
+    assert.deepEqual([versions(), loads()], held);
   });
 });
