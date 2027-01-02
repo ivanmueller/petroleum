@@ -47,6 +47,21 @@ export interface St37WellRow {
   poolName: string | null;
 }
 
+/** A well of the answer for a parcel's surroundings (F-569-5). */
+export interface St37NearWellRow extends St37WellRow {
+  /** Loaded for lying near a parcel on sale; its date is then the circles' load's. */
+  nearParcel: boolean;
+  /** The pools its commingled pool brings together; null when not known, or for any other pool. */
+  pools: string[] | null;
+}
+
+/** The circles loaded whole (`petro.st37_circles`) whose middle lies in the box, and their load. */
+export interface St37Near {
+  loadedAt: string;
+  sourceDate: string | null;
+  circles: { at: [number, number]; km: number }[];
+}
+
 /** The latest load of one play (or of a rectangle, `formation` null) that still has wells. */
 export interface St37Load {
   /** The load's number: with the play's key, what its zones are kept under. */
@@ -99,6 +114,15 @@ export interface St37Database {
     box: St37Box,
     limit: number,
   ): Promise<{ loads: St37Load[]; wells: St37WellRow[] }>;
+  /**
+   * Members (F-569-5): the same, with the wells loaded only for lying near a parcel on sale, which no
+   * other reader gives. `near` is null when no circle is loaded: nothing may then be called whole.
+   */
+  st37NearWells(
+    ctx: PetroleumContext,
+    box: St37Box,
+    limit: number,
+  ): Promise<{ loads: St37Load[]; wells: St37NearWellRow[]; near: St37Near | null }>;
   /**
    * Members: every drilled well of a play (not the licensed or the ones being drilled), for
    * the zones where they cluster (F-255).
@@ -156,6 +180,17 @@ interface WellDbRow {
   field_name: string | null;
   pool_code: number | null;
   pool_name: string | null;
+}
+
+interface NearWellDbRow extends WellDbRow {
+  near_parcel: boolean;
+  pools: string[] | null;
+}
+
+interface CirclesDbRow {
+  loaded_at: Date;
+  source_date: string | null;
+  circles: [number, number, number][];
 }
 
 interface LoadDbRow {
@@ -232,71 +267,110 @@ function wellRow(r: WellDbRow): St37WellRow {
 export const ST37_SNAPSHOT = 'isolation level repeatable read read only';
 
 /**
- * The wells the screens are given: not those loaded only for lying near a parcel on sale, until the
- * Wells page is made for them (F-569-5). Without it, one of them, of no play, would also bring back the
- * load of a rectangle long gone, with its date and its area (F-569-4). The wells are `w` in the query.
+ * The wells the screens are given: not those loaded only for lying near a parcel on sale, which only
+ * `st37NearWells` gives, to the page that asks for them (F-569-5). Without it, one of them, of no play,
+ * would also bring back the load of a rectangle long gone, with its date and its area (F-569-4). The
+ * wells are `w` in the query.
  */
 export const held = (tx: postgres.TransactionSql) =>
   tx`(w.formation is not null or not w.near_parcel)`;
+
+/** Each play's latest load, newest first, with its wells by status; the wells counted are those `held`. */
+async function latestLoads(tx: postgres.TransactionSql): Promise<St37Load[]> {
+  // Each play's latest load; a play whose wells are gone is not listed.
+  const loads = await tx<LoadDbRow[]>`
+    select distinct on (formation) id::text as id, loaded_at,
+           source_date::text as source_date, formation, west, south, east, north
+    from petro.st37_loads l
+    where exists (select 1 from petro.st37_wells w
+                  where w.formation is not distinct from l.formation
+                    and ${held(tx)})
+    -- The load's number, not its text: load 10 is later than load 9 (F-507-1-R1-01).
+    order by l.formation, l.id desc`;
+  const totals = await tx<
+    { formation: string | null; status_class: St37StatusClass; wells: number }[]
+  >`
+    select formation, status_class, count(*)::int as wells
+    from petro.st37_wells w where ${held(tx)} group by formation, status_class`;
+  return loads
+    .map((load) => ({
+      id: load.id,
+      loadedAt: load.loaded_at.toISOString(),
+      sourceDate: load.source_date,
+      area: {
+        west: Number(load.west),
+        south: Number(load.south),
+        east: Number(load.east),
+        north: Number(load.north),
+      },
+      formation: load.formation,
+      totals: Object.fromEntries(
+        totals.filter((t) => t.formation === load.formation).map((t) => [t.status_class, t.wells]),
+      ),
+    }))
+    .sort((a, b) => Number(b.id) - Number(a.id));
+}
+
+/** What an answer's wells are read from, `w` with its field and its pool `p`, and their columns. */
+const wellColumns = (tx: postgres.TransactionSql) => tx`
+  w.uwi, w.licence_number, w.well_name, w.licensee, w.status_class,
+         w.status_fluid, w.status_type, w.spud_date::text as spud_date, w.total_depth_m,
+         w.true_vertical_depth_m, w.surface_longitude, w.surface_latitude,
+         w.bottom_longitude, w.bottom_latitude, w.path,
+         w.licence_date::text as licence_date, w.planned_operation, w.planned_formation,
+         w.planned_depth_m, w.planned_bottom_longitude, w.planned_bottom_latitude,
+         w.formation, w.field_code, f.name as field_name, w.pool_code,
+         p.name as pool_name`;
+const wellsIn = (tx: postgres.TransactionSql, box: St37Box) => tx`
+  from petro.st37_wells w
+  left join petro.fields f on f.field_code = w.field_code
+  left join petro.pools p on p.field_code = w.field_code and p.pool_code = w.pool_code
+  where w.surface_longitude between ${box.west} and ${box.east}
+    and w.surface_latitude between ${box.south} and ${box.north}`;
 
 export function st37Queries(sql: postgres.Sql): St37Database {
   return {
     st37Wells(ctx, box, limit) {
       return sql.begin(ST37_SNAPSHOT, async (tx) => {
         await asMember(tx, ctx);
-        // Each play's latest load; a play whose wells are gone is not listed.
-        const loads = await tx<LoadDbRow[]>`
-          select distinct on (formation) id::text as id, loaded_at,
-                 source_date::text as source_date, formation, west, south, east, north
-          from petro.st37_loads l
-          where exists (select 1 from petro.st37_wells w
-                        where w.formation is not distinct from l.formation
-                          and ${held(tx)})
-          -- The load's number, not its text: load 10 is later than load 9 (F-507-1-R1-01).
-          order by l.formation, l.id desc`;
-        const totals = await tx<
-          { formation: string | null; status_class: St37StatusClass; wells: number }[]
-        >`
-          select formation, status_class, count(*)::int as wells
-          from petro.st37_wells w where ${held(tx)} group by formation, status_class`;
+        const loads = await latestLoads(tx);
         const rows = await tx<WellDbRow[]>`
-          select w.uwi, w.licence_number, w.well_name, w.licensee, w.status_class,
-                 w.status_fluid, w.status_type, w.spud_date::text as spud_date, w.total_depth_m,
-                 w.true_vertical_depth_m, w.surface_longitude, w.surface_latitude,
-                 w.bottom_longitude, w.bottom_latitude, w.path,
-                 w.licence_date::text as licence_date, w.planned_operation, w.planned_formation,
-                 w.planned_depth_m, w.planned_bottom_longitude, w.planned_bottom_latitude,
-                 w.formation, w.field_code, f.name as field_name, w.pool_code,
-                 p.name as pool_name
-          from petro.st37_wells w
-          left join petro.fields f on f.field_code = w.field_code
-          left join petro.pools p on p.field_code = w.field_code and p.pool_code = w.pool_code
-          where w.surface_longitude between ${box.west} and ${box.east}
-            and w.surface_latitude between ${box.south} and ${box.north}
-            and ${held(tx)}
+          select ${wellColumns(tx)} ${wellsIn(tx, box)} and ${held(tx)}
           order by w.uwi
           limit ${limit + 1}`;
+        return { loads, wells: rows.map(wellRow) };
+      });
+    },
+    st37NearWells(ctx, box, limit) {
+      return sql.begin(ST37_SNAPSHOT, async (tx) => {
+        await asMember(tx, ctx);
+        const loads = await latestLoads(tx);
+        // The names as JSON: the Worker's connection does not fetch the types of Postgres's lists.
+        const rows = await tx<NearWellDbRow[]>`
+          select ${wellColumns(tx)}, w.near_parcel, to_jsonb(p.members) as pools ${wellsIn(tx, box)}
+          order by w.uwi
+          limit ${limit + 1}`;
+        // Every circle is of one load: each run replaces them all.
+        const [near] = await tx<CirclesDbRow[]>`
+          select l.loaded_at, l.source_date::text as source_date,
+                 coalesce(jsonb_agg(jsonb_build_array(c.longitude, c.latitude, c.km)
+                                    order by c.longitude, c.latitude)
+                   filter (where c.longitude between ${box.west} and ${box.east}
+                             and c.latitude between ${box.south} and ${box.north}), '[]') as circles
+          from petro.st37_circles c join petro.st37_loads l on l.id = c.load_id
+          group by l.id
+          order by l.id desc
+          limit 1`;
         return {
-          loads: loads
-            .map((load) => ({
-              id: load.id,
-              loadedAt: load.loaded_at.toISOString(),
-              sourceDate: load.source_date,
-              area: {
-                west: Number(load.west),
-                south: Number(load.south),
-                east: Number(load.east),
-                north: Number(load.north),
-              },
-              formation: load.formation,
-              totals: Object.fromEntries(
-                totals
-                  .filter((t) => t.formation === load.formation)
-                  .map((t) => [t.status_class, t.wells]),
-              ),
-            }))
-            .sort((a, b) => Number(b.id) - Number(a.id)),
-          wells: rows.map(wellRow),
+          loads,
+          wells: rows.map((r) => ({ ...wellRow(r), nearParcel: r.near_parcel, pools: r.pools })),
+          near: near
+            ? {
+                loadedAt: near.loaded_at.toISOString(),
+                sourceDate: near.source_date,
+                circles: near.circles.map(([lon, lat, km]) => ({ at: [lon, lat], km })),
+              }
+            : null,
         };
       });
     },

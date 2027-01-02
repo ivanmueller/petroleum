@@ -200,7 +200,19 @@ describe('the wells read', () => {
     // The condition on the wells is a piece of three of them, not a statement (F-569-4).
     const piece = '(w.formation is not null or not w.near_parcel)';
     expect(statements.filter((s) => s === piece)).toHaveLength(3);
-    expect(statements.filter((s) => s !== piece)).toHaveLength(4);
+    // Nor are the wells' columns, and where they are read from, which the near answer shares (F-569-5).
+    const whole = statements.filter((s) => /^\s*(select|with)\b/.test(s));
+    expect(whole).toHaveLength(4);
+    expect(statements).toHaveLength(4 + 3 + 2);
+
+    statements.length = 0;
+    modes.length = 0;
+    expect(await db.st37NearWells(ctx, { west: -1, south: -1, east: 1, north: 1 }, 10)).toEqual({
+      ...{ loads: [], wells: [], near: null },
+    });
+    expect(modes).toEqual([ST37_SNAPSHOT]);
+    // The loads and their totals speak of the wells held alone; the wells are every one in the box.
+    expect(statements.filter((s) => s === piece)).toHaveLength(2);
   });
 });
 
@@ -260,6 +272,54 @@ describe('GET /api/v1/petroleum/st37/wells', () => {
     const res = await app.request(`/api/v1/petroleum/st37/wells?${BOX}`, { headers: AUTH }, env);
     expect(res.status).toBe(503);
     expect(petroleum.st37Wells).not.toHaveBeenCalled();
+  });
+
+  it('gives the wells near a parcel only when asked for them, in so many words (F-569-5)', async () => {
+    viewer();
+    const near = {
+      loadedAt: '2026-12-04T06:00:00.000Z',
+      sourceDate: '2026-12-03',
+      circles: [{ at: [-113.5, 53.5] as [number, number], km: 10.05 }],
+    };
+    const row = { ...well('00/09-07-030-26W4/2'), formation: null, nearParcel: true, pools: null };
+    petroleum.st37NearWells.mockResolvedValue({ loads: [DUVERNAY], wells: [row], near });
+    petroleum.st37Wells.mockResolvedValue({ loads: [DUVERNAY], wells: [] });
+    const ask = (query: string) =>
+      app.request(`/api/v1/petroleum/st37/wells?${BOX}${query}`, { headers: AUTH }, env);
+
+    const found = await ask('&near=1');
+    expect(found.status).toBe(200);
+    expect(await found.json()).toMatchObject({
+      near,
+      truncated: false,
+      loads: [{ formation: 'duvernay' }],
+      wells: [{ uwi: row.uwi, formation: null, nearParcel: true, pools: null }],
+    });
+    expect(petroleum.st37NearWells).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: USER_ID, organizationId: 'org-a', role: 'viewer' }),
+      { west: -114, south: 53, east: -113, north: 54 },
+      ST37_MAX_WELLS,
+    );
+    expect(petroleum.st37Wells).not.toHaveBeenCalled();
+
+    petroleum.st37NearWells.mockClear();
+    const plain = await ask('');
+    expect(await plain.json()).not.toHaveProperty('near');
+    expect(petroleum.st37NearWells).not.toHaveBeenCalled();
+    for (const wrong of ['&near=', '&near=0', '&near=true'])
+      expect((await ask(wrong)).status).toBe(400);
+  });
+
+  it('refuses the wells near a parcel as it refuses the others (F-569-5)', async () => {
+    const ask = (headers: Record<string, string>) =>
+      app.request(`/api/v1/petroleum/st37/wells?${BOX}&near=1`, { headers }, env);
+    expect((await ask({})).status).toBe(401);
+    grain.memberships.mockResolvedValueOnce([]);
+    expect((await ask(AUTH)).status).toBe(403);
+    viewer();
+    petroleum.schemaVersion.mockResolvedValue(38);
+    expect((await ask(AUTH)).status).toBe(503);
+    expect(petroleum.st37NearWells).not.toHaveBeenCalled();
   });
 
   it('gives a viewer the wells in the box, asked as that member', async () => {

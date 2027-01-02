@@ -27,6 +27,7 @@ export * from './landSales';
 export * from './landRights';
 export * from './rightsDepths';
 export * from './wellMonths';
+export * from './nearWells';
 export * from './townshipGrid';
 export * from './facilities';
 export * from './pipelines';
