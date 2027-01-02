@@ -56,6 +56,21 @@ const NOT_READ =
   /^[0-9A-Z]{2}\/[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9]{2}W[4-6]\/[0-9A-Z],\d{4}-(0[1-9]|1[0-2])-01$/;
 /** The most well-months a run may not read: past it, the file's form has likely changed (F-338). */
 export const MOST_NOT_READ = 20;
+/**
+ * The load's own temporary tables. Their files go at the commit, but pg_database_size counts them
+ * until then, so the size guard leaves them out (F-576-2): about 49 MB at 6,500 wells, where about
+ * 7 MB stays. `pg_temp.` so that a table that stays is never left out.
+ */
+export const TEMPORARY = [
+  'incoming',
+  'looked_for',
+  'not_read_in',
+  'latest',
+  'changed',
+  'still_not_read',
+  'gone',
+];
+const TEMPORARY_BYTES = `(select sum(pg_total_relation_size(t::regclass)) from unnest(array[${TEMPORARY.map((t) => `'pg_temp.${t}'`).join(', ')}]) t)`;
 
 export function usage() {
   return [
@@ -205,11 +220,13 @@ export function sqlFor({ rows, notRead = [], uwis }, formation, first, last, fil
     '  returning 1',
     ')',
     'select (select count(*) from looked) as wells_looked_for, (select count(*) from added) as versions_added, (select count(*) from withdrawn) as withdrawn, (select count(*) from unread) as not_read_added;',
-    // Measured inside the transaction, with the new rows written: over the guard, nothing stays.
+    // Its own code (PL003), as land sales' has: the log shows codes alone (F-576-2).
+    // Measured inside the transaction, with the new rows written and the temporary tables left
+    // out: over the guard, nothing stays.
     'do $$',
     'begin',
-    `  if pg_database_size(current_database()) + ${String(grainBytes)} > ${String(BUDGET_BYTES)} then`,
-    "    raise exception 'Size guard: grain''s and the oil and gas databases together would pass 450 MB; nothing was loaded.';",
+    `  if pg_database_size(current_database()) - ${TEMPORARY_BYTES} + ${String(grainBytes)} > ${String(BUDGET_BYTES)} then`,
+    "    raise exception 'Size guard: grain''s and the oil and gas databases together would pass 450 MB; nothing was loaded.' using errcode = 'PL003';",
     '  end if;',
     'end',
     '$$;',
