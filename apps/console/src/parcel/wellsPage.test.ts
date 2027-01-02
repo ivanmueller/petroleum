@@ -11,8 +11,11 @@ import {
   declineOf,
   highestOf,
   loadedText,
+  latestOf,
   middleFigures,
   monthsOf,
+  nearestBox,
+  nearestOf,
   shareOfPeak,
   wellsPage,
   type Decline,
@@ -365,5 +368,96 @@ describe('the middle well, by month on production', () => {
     expect(declineAbout('Duvernay', decline(falling(3).slice(2), { left: 1 }), new Map())).toBe(
       '1 Duvernay oil well here, too few for a middle. 1 more is not drawn: when it started, or what it made, is not in the months loaded. The late months are of wells that still produce.',
     );
+  });
+});
+
+describe('the closest wells in the table and its box', () => {
+  const nearestIn = (page: WellsPage, chosen = 0) =>
+    nearestOf(page, page.kind === 'zones' ? (page.zones[chosen] ?? null) : null);
+
+  it('are the zone’s compared, else what was found, and then never said to be a guide', () => {
+    const offered = over([row(39), row(68, { counted: false })]);
+    const both = stateOf([...some(3, 1, DUVERNAY), ...some(2, 11, VIKING), madeUpWell(20, near)]);
+    expect(nearestIn(pageOf(both, offered))).toMatchObject({
+      ...{ name: 'Duvernay', whole: false, unsettled: 1, note: null },
+    });
+    const other = over([row(20, { ...open, name: 'Belly River' }), row(68, { offered: 'none' })]);
+    const note = (state: WellsState, rights: Rights | null) =>
+      nearestIn(pageOf(state, rights))?.note;
+    expect(note(stateOf(some(2, 1, DUVERNAY)), other)).toMatch(
+      /^The Duvernay is not offered here, so these wells are not a guide/,
+    );
+    // What the notice offers is not settled: nothing is said to be not offered.
+    expect(note(stateOf(some(2, 1, DUVERNAY)), over([row(68)], ['MOCK FM']))).toMatch(
+      /^Which zones/,
+    );
+    // Of two zones: the table is of none.
+    const mixed = nearestIn(pageOf(both, over([row(20, { ...open, name: 'Belly River' })])));
+    expect(mixed).toMatchObject({ name: null, unsettled: 0 });
+    expect(mixed?.wells).toHaveLength(6);
+    expect(nearestIn(pageOf(stateOf([]), offered))).toBeNull();
+  });
+
+  const boxOf = (dates: (string | null)[]) => {
+    const state = stateOf([...some(3, 1, DUVERNAY), madeUpWell(20, near)], {
+      dates: new Map(dates.map((d, i) => [`list${String(i)}`, d])),
+    });
+    const nearest = nearestIn(pageOf(state, over([row(68)])));
+    if (!nearest) throw new Error('none');
+    return nearestBox(at, state, nearest, { phase: 'ready', answer: new Map() });
+  };
+
+  it('counts down to the zone’s, and says which were left out', () => {
+    const box = boxOf(['2026-11-04']);
+    expect(box?.steps.map((x) => `${x.name}: ${x.value}`)).toEqual([
+      'Wells loaded within 10 km: 4',
+      'Of them listed as producing: 4',
+      'Their zone not settled, left out: 1',
+      'Of those in the Duvernay: 3',
+    ]);
+    expect(box?.list).toHaveLength(3);
+  });
+
+  it('names every day its lists are of, and one with no given date', () => {
+    const under = (dates: (string | null)[]) => boxOf(dates)?.under.replace(/\s/g, ' ');
+    expect(under(['2026-11-04', '2026-12-01', '2026-11-04'])).toBe(
+      'Counted from the well list of Nov 4, 2026 and Dec 1, 2026',
+    );
+    expect(under(['2026-11-04', null])).toBe(
+      'Counted from the well list of Nov 4, 2026 and no given date',
+    );
+    expect(under([null])).toBe('Counted from the well list of no given date');
+  });
+
+  it('has each well’s zone in its box where they are not of one', () => {
+    // One of the Duvernay, which is not offered, and one whose pool's name spans several zones.
+    const state = stateOf([
+      ...some(1, 1, DUVERNAY),
+      madeUpWell(11, { ...near, poolName: 'COMMINGLED POOL 001' }),
+    ]);
+    const nearest = nearestIn(
+      pageOf(state, over([row(68, { offered: 'none', name: 'Duvernay' })])),
+    );
+    if (!nearest) throw new Error('none');
+    const box = nearestBox(at, state, nearest, { phase: 'loading' });
+    expect(box?.title).toBe('Producing wells within 10 km');
+    expect(box?.head.map((h) => h.name)).toContain('Zone');
+    expect(box?.list.map((r) => r[2])).toEqual(['Duvernay', '– not settled']);
+  });
+
+  it('a rate older than the newest month is dated, and one not had is never zero', () => {
+    const state = stateOf(some(1, 1, DUVERNAY));
+    const [well] = state.phase === 'ready' ? state.wells : [];
+    if (!well) throw new Error('no well');
+    const made = (first: string) => ({
+      phase: 'ready' as const,
+      answer: new Map([[well.uwi, madeUpMonths(first, [310])]]),
+    });
+    const text = (...of: Parameters<typeof latestOf>) => latestOf(...of).text.replace(/\s/g, ' ');
+    expect(latestOf(well, made('2026-10'), '2026-10').known).toBe(true);
+    expect(text(well, made('2026-10'), '2026-10')).toBe('10.0 m³/d');
+    expect(text(well, made('2022-02'), '2026-10')).toBe('– last Feb 2022');
+    expect(text(well, { phase: 'failed' }, null)).toBe('– not loaded');
+    expect(text({ ...well, type: null }, made('2026-10'), '2026-10')).toBe('– not known');
   });
 });

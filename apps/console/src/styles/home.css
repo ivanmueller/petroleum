@@ -1376,8 +1376,6 @@
 }
 .parcel :is(h1.home-title, .home-head h2),
 .parcel-figures > :first-child dd,
-.parcel :is(.parcel-wells, .parcel-way) tbody th button,
-.parcel-wells .parcel-rate > .home-strong,
 .parcel .parcel-two tbody th button:not(.source-mark),
 .parcel .parcel-two tbody td.home-strong,
 .condition-name {
@@ -1417,7 +1415,6 @@
 }
 .parcel .data-table tbody :is(th, th button),
 .parcel :is(.tag, .parcel-chart-tag),
-.parcel .parcel-wells .parcel-rate > .home-strong,
 .parcel .parcel-two tbody td.home-strong,
 .parcel .value-cases td:nth-child(3),
 .parcel .value-beside td:nth-child(2),
@@ -1989,56 +1986,14 @@
 .parcel-table thead [data-column='type'] {
   width: 58px;
 }
-.parcel-table thead [data-column='spud'] {
-  width: 88px;
-}
 .parcel-table thead [data-column='day'] {
   width: 108px;
-}
-.parcel-table thead [data-column='rate'] {
-  width: 104px;
-}
-.parcel-rate {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px;
-  gap: 4px;
-  align-items: baseline;
-}
-.parcel-rate > .home-strong {
-  color: var(--text);
-}
-.parcel-rate > :last-child {
-  font-size: 12px;
-  text-align: left;
 }
 .parcel-table thead [data-column='gathers'] {
   width: 20%;
 }
 .parcel-table thead [data-column='away'] {
   width: 72px;
-}
-/* Wells (F-557-3; Stripe, a customer's payments): rows of 36. */
-.parcel :is(.parcel-wells, .parcel-way) tbody tr > * {
-  height: 27px;
-  box-sizing: content-box;
-  vertical-align: middle;
-}
-/* Wells on the way (F-552-3; Linear, the projects list): how far along as one tag, its ring filled so far (F-557-3). */
-.parcel-table thead [data-column='licence'] {
-  width: 80px;
-}
-.parcel-way thead [data-column='company'] {
-  width: 118px;
-}
-.parcel-table thead [data-column='stage'] {
-  width: 130px;
-}
-.parcel-table thead [data-column='news'] {
-  width: 102px;
-}
-/* Its tag fills the column: a cell cut short would dot it. */
-.parcel-way td:has(.way-stage) {
-  text-overflow: clip;
 }
 /* Land (F-557-4; Stripe, a customer's payment methods): rows of 48, a mark, a name with its tag, and a
    quiet line under it. */
@@ -2234,7 +2189,6 @@
     .parcel-same,
     .parcel-sold,
     .parcel-sites,
-    .parcel-way,
     .parcel-ground,
     .parcel-reserves,
     .parcel-lines
@@ -2260,7 +2214,7 @@
   min-height: 24px;
   text-align: left;
 }
-.parcel :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites, .parcel-way) tbody .number,
+.parcel :is(.parcel-around, .parcel-same, .parcel-sold, .parcel-sites) tbody .number,
 .parcel .parcel-two tbody tr > td {
   white-space: nowrap;
 }
@@ -2433,36 +2387,30 @@
   align-items: center;
   gap: 4px;
 }
-.way-stage > i {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: conic-gradient(currentcolor var(--done), transparent 0);
-  box-shadow: inset 0 0 0 1px currentcolor;
+.parcel .way-stage {
+  padding: 0 6px;
+  line-height: 20px;
 }
-/* A well's stage and product in the colours of What changed and of its map (F-556). */
+.way-stage circle {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+.way-stage path {
+  fill: currentcolor;
+}
+/* A well's stage in the colours of What changed (F-556). */
 .way-0 {
-  --done: 25%;
   background: var(--change-licence-tint);
   color: var(--change-licence-text);
 }
 .way-1 {
-  --done: 50%;
   background: var(--change-rig-tint);
   color: var(--change-rig-text);
 }
 .way-2 {
-  --done: 75%;
   background: var(--waiting-tint);
   color: var(--waiting-text);
-}
-.type-oil {
-  background: var(--oil-tint);
-  color: var(--oil-text);
-}
-.type-gas {
-  background: var(--gas-tint);
-  color: var(--gas-text);
 }
 /* The Overview (F-558; docs/design/console/parcel-frame-overview-1798697908-3491.dc.html): three
    figures across the page, the first the one to read; then lines of an answer over what explains it. */
@@ -2511,14 +2459,14 @@
 .parcel-facts > div > .fact-under + .fact-under {
   margin-top: 0;
 }
-.parcel :is(.parcel-facts, .over, .under-map, .decline) .home-info > button {
+.parcel :is(.parcel-facts, .over, .under-map, .decline, .well-list) .home-info > button {
   margin: -2px 0 -2px 2px;
 }
 .parcel-facts .home-info {
   vertical-align: middle;
 }
 /* Beside its "i", as on the board. */
-.parcel :is(.parcel-facts, .over, .under-map, .decline) .home-info-text {
+.parcel :is(.parcel-facts, .over, .under-map, .decline, .well-list) .home-info-text {
   top: 50%;
   bottom: auto;
   left: 100%;
@@ -3340,8 +3288,8 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-/* Six columns: a well's number is whole. */
-.box-table thead th:first-child:nth-last-child(6) {
+/* A well's number is whole. */
+.box-table thead :is(th:first-child:nth-last-child(6), [data-column='well']) {
   width: 188px;
 }
 .box-table thead th:nth-child(4):nth-last-child(3) {
@@ -3534,6 +3482,7 @@
   color: var(--preliminary-text);
 }
 .zone-table tbody th button,
+:is(.nearest-table, .way-table) tbody b,
 :is(.zone-yes, .zone-part),
 .zone-sum b,
 .zone-unread > :is(p:first-child, .button),
@@ -3582,6 +3531,80 @@
 }
 .zone-table [data-inside] th {
   padding-left: 24px;
+}
+/* Wells (F-558-10; docs/design/console/parcel-frame-wells-1798700611-274d.dc.html): its two tables. */
+.nearest-table thead th:first-child {
+  width: 26%;
+}
+.nearest-table thead th:nth-child(2) {
+  width: 29%;
+}
+.nearest-table thead th:nth-child(3) {
+  width: 14%;
+}
+.nearest-table thead th:nth-child(4) {
+  width: 19%;
+}
+.nearest-table thead th:last-child {
+  width: 12%;
+}
+.way-table thead th:first-child {
+  width: 18%;
+}
+.way-table thead th:nth-child(2) {
+  width: 28%;
+}
+.way-table thead th:nth-child(3) {
+  width: 24%;
+}
+.way-table thead th:nth-child(4) {
+  width: 18%;
+}
+.way-table thead th:last-child {
+  width: 12%;
+}
+.parcel .well-list {
+  font-size: 14px;
+  line-height: 20px;
+}
+* + .well-list {
+  margin-top: 4px;
+}
+.well-list h2 > .home-info {
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.nearest-table tbody th button {
+  min-height: 44px;
+}
+:is(.nearest-table, .way-table) :is(th, td) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.nearest-table, .way-table) tbody b {
+  color: var(--text-strong);
+}
+:is(.nearest-table, .way-table) .row-under {
+  display: none;
+}
+.well-makes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.well-makes::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--around-other);
+}
+.well-makes-oil::before {
+  background: var(--around-oil);
+}
+.well-makes-gas::before {
+  background: var(--around-gas);
 }
 /* One message in the place of a list that says nothing. */
 .zone-unread {
@@ -3859,13 +3882,8 @@
     container-type: inline-size;
   }
   @container (max-width: 700px) {
-    .parcel-table [data-column='spud'],
-    .parcel-way [data-column='away'],
     .parcel-sold [data-column='away'] {
       display: none;
-    }
-    .parcel-table thead [data-column='rate'] {
-      width: 102px;
     }
   }
   /* Beside a map as wide as the search: the companies' names take what the others can spare. */
@@ -3875,12 +3893,6 @@
     }
     .parcel-table:not(.parcel-around, .parcel-ground, .parcel-reserves) thead [data-column='away'] {
       width: 60px;
-    }
-    .parcel-way thead [data-column='licence'] {
-      width: 72px;
-    }
-    .parcel-way thead [data-column='company'] {
-      width: 118px;
     }
   }
 }
@@ -3961,19 +3973,15 @@
   .data-table table {
     min-width: 860px;
   }
-  /* Wells fits (F-557-3): the spud is left to a wider screen. */
-  .parcel :is(.parcel-wells, .parcel-way, .parcel-two) table {
+  .parcel .parcel-two table {
     min-width: 0;
   }
-  .parcel-wells [data-column='spud'],
-  .parcel-way [data-column='away'] {
-    display: none;
+  /* A well's number and its rate are never cut. */
+  :is(.nearest-table, .way-table) {
+    overflow-x: auto;
   }
-  .parcel-wells thead [data-column='company'] {
-    width: 122px;
-  }
-  .parcel-table.parcel-wells thead [data-column='away'] {
-    width: 64px;
+  :is(.nearest-table, .way-table) table {
+    min-width: 600px;
   }
 }
 
@@ -4066,7 +4074,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
-  .parcel :is(.parcel-facts, .over, .under-map, .decline) .home-info-text {
+  .parcel :is(.parcel-facts, .over, .under-map, .decline, .well-list) .home-info-text {
     position: fixed;
     top: auto;
     right: 16px;
@@ -4206,6 +4214,35 @@
     display: block;
     font-size: 12px;
     line-height: 18px;
+  }
+  :is(.nearest-table, .way-table) .row-under {
+    display: block;
+    overflow: hidden;
+    line-height: 16px;
+    text-overflow: ellipsis;
+  }
+  .zone-table:is(.nearest-table, .way-table) tbody th {
+    padding-block: 0;
+  }
+  /* On the narrowest the table is moved sideways in its own box: nothing of it is cut off. */
+  :is(.nearest-table, .way-table) {
+    overflow-x: auto;
+  }
+  :is(.nearest-table, .way-table) .row-under {
+    max-width: 36vw;
+  }
+  /* Under the map's key, with no chart between. */
+  .parcel-main > .well-list:first-child {
+    margin-top: 8px;
+  }
+  .nearest-table tbody th button {
+    min-height: 44px;
+  }
+  .nearest-table .row-under {
+    margin: -10px 0 8px;
+  }
+  .way-table .row-under {
+    margin-bottom: 8px;
   }
   .zone-table thead th,
   .zone-table thead th:nth-child(n) {

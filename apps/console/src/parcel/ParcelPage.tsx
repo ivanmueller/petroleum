@@ -52,8 +52,7 @@ import {
   zonesSaid,
 } from './glance';
 import { linesNear } from './lines';
-import { Changed, Sold, Wells } from './Nearby';
-import { OnTheWay } from './OnTheWay';
+import { Changed, Sold } from './Nearby';
 import { Overview, OverviewFacts, ShortDetails, type Part, type RowsOf } from './Overview';
 import { firstYearOf } from './firstYear';
 import { ParcelMap, viewOf } from './ParcelMap';
@@ -74,11 +73,9 @@ import {
   linesSource,
   noticeSource,
   priceSource,
-  rateSource,
   rightsOf,
   siteSource,
   tookSource,
-  waySource,
   type Source,
   type SourceId,
 } from './sources';
@@ -89,7 +86,16 @@ import { useAsked, useGround } from './useGround';
 import { useZoneWells } from './useZoneWells';
 import { useTabView } from './useTabView';
 import { wellsOnTheWay } from './way';
-import { declineOf, lastMonth, loadedText, wellsPage, type ZoneWells } from './wellsPage';
+import {
+  declineOf,
+  lastMonth,
+  loadedText,
+  nearestBox,
+  nearestOf,
+  wellsPage,
+  type ZoneWells,
+} from './wellsPage';
+import { NearestWells, OnTheWay } from './WellTables';
 import { DeclineChart, WellsFacts, WellsKey } from './WellsPage';
 
 const monthOf = (price: MonthPrice | null) =>
@@ -367,7 +373,9 @@ export function ParcelPage({
   );
   const zones = comparing.kind === 'zones' ? comparing.zones : [];
   const zone = zones.find((z) => z.zone === zoneChosen) ?? zones[0] ?? null;
-  const compared = useZoneWells(ask, wellsOpened, ready?.answer ?? null, zone, {
+  const nearest = useMemo(() => nearestOf(comparing, zone), [comparing, zone]);
+  const toRead = zone ?? (nearest && { wells: nearest.wells, play: null });
+  const compared = useZoneWells(ask, wellsOpened, ready?.answer ?? null, toRead, {
     production: ready?.production ?? null,
     retry: around.retry,
   });
@@ -487,11 +495,9 @@ export function ParcelPage({
   const sources: Partial<Record<SourceId, Source | null>> = {
     notice: noticeSource(parcel, notice, 'Rights'),
     restrictions: noticeSource(parcel, notice, 'Restrictions', meanings?.conditions ?? null),
-    rate: rateSource(around.wells),
     price: priceSource(soldHere),
     site: siteSource(around.sites),
     held: holdings && heldSource(holdings, land?.loadedAt ?? null),
-    way: waySource(way, daily, around.wells),
     around: landNear && aroundSource(landNear, land?.loadedAt ?? null, today),
     took: tookSource(soldHere, took),
     lines: lines && linesSource(lines),
@@ -648,6 +654,10 @@ export function ParcelPage({
   const offered = rights && offeredRows(rights);
   /** The rows behind a figure or a line; null while they are not known. */
   const rowsOf = (box: RowsOf): BoxOfRows | null => {
+    if (box === 'nearest')
+      return middle && nearest
+        ? nearestBox(middle, around.wells, nearest, compared.production)
+        : null;
     if (box === 'rock') return rockBox(measures, samples?.date ?? null);
     if (box === 'depth') return rights && depthBox(rights, layers?.date ?? null);
     if (box === 'offered')
@@ -812,6 +822,8 @@ export function ParcelPage({
                   onZone={(next) => {
                     setZoneChosen(next);
                     setTypeChosen(null);
+                    // What was picked is of the zone before.
+                    if (next !== zone?.zone) setShown(null);
                   }}
                 />
               ) : (
@@ -920,38 +932,22 @@ export function ParcelPage({
                 )}
                 {middle ? (
                   <>
-                    <Wells
-                      state={around.wells}
-                      source={
-                        sources.rate && (
-                          <SourceMark
-                            id="rate"
-                            kind="worked"
-                            open={openId}
-                            onOpen={openSource}
-                            about="Wells nearby"
-                            name="How the rate is worked out"
-                          />
-                        )
-                      }
-                      {...picking}
-                      onRetry={around.retry}
-                    />
+                    {nearest && (
+                      <NearestWells
+                        nearest={nearest}
+                        production={compared.production}
+                        // With a chart over it, Try again stands there.
+                        onRetry={zone ? null : compared.retry}
+                        {...picking}
+                        onAll={() => {
+                          setOver({ kind: 'nearest' });
+                        }}
+                      />
+                    )}
                     <OnTheWay
                       wells={around.wells}
                       lists={lists}
                       way={way}
-                      source={
-                        <SourceMark
-                          id="way"
-                          kind="worked"
-                          open={openId}
-                          onOpen={openSource}
-                          about="Wells on the way"
-                          name="Where they come from"
-                        />
-                      }
-                      {...picking}
                       onRetry={() => {
                         if (around.wells.phase === 'failed') around.retry();
                         if (lists.phase === 'failed') setListsTry((n) => n + 1);

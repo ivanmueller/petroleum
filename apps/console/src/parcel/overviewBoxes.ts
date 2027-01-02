@@ -64,10 +64,10 @@ export interface RowsBox {
   list: string[][];
 }
 
-const words = (name: string) => ({ name, number: false });
-const number = (name: string) => ({ name, number: true });
+export const words = (name: string) => ({ name, number: false });
+export const number = (name: string) => ({ name, number: true });
 
-const AWAY = 'Away is a straight line from the parcel’s middle to where the well starts.';
+export const AWAY = 'Away is a straight line from the parcel’s middle to where the well starts.';
 const ROUNDED = 'Rounded here, worked out from exact figures';
 
 export function payBox(
@@ -186,12 +186,12 @@ export function priceBox(
   };
 }
 
-const from = (what: string, days: readonly (string | null)[]) =>
-  `From ${what}${
-    days.length === 0
-      ? ''
-      : ` of ${[...new Set(days)].map((d) => (d === null ? 'no given date' : fullDay(d))).join(' and ')}`
-  }`;
+/** " of Nov 4, 2026 and no given date": every day some lists are of. */
+export const ofDays = (days: readonly (string | null)[]) =>
+  days.length === 0
+    ? ''
+    : ` of ${[...new Set(days)].map((d) => (d === null ? 'no given date' : fullDay(d))).join(' and ')}`;
+const from = (what: string, days: readonly (string | null)[]) => `From ${what}${ofDays(days)}`;
 
 /** Every agreement over the parcel. */
 export function heldBox(
@@ -259,6 +259,8 @@ export function byZone(rows: readonly ZoneRow[]): string {
 /** The wells found in some zones: every one of them only when each zone is `counted`. */
 export const wellsIn = (rows: readonly ZoneRow[]) => rows.reduce((n, r) => n + (r.wells ?? 0), 0);
 
+export const MAY_BE_MORE =
+  'There may be more: not every well nearby is loaded with a zone we can settle';
 /** The producing wells in some of the zones under the parcel; null when none is found in them. */
 export function zoneWellsBox(
   state: WellsState,
@@ -313,9 +315,7 @@ export function zoneWellsBox(
         value: String(total),
       },
     ],
-    note: zones.every((r) => r.counted)
-      ? null
-      : 'There may be more: not every well nearby is loaded with a zone we can settle',
+    note: zones.every((r) => r.counted) ? null : MAY_BE_MORE,
     of: String(list.length),
     about: `Producing in the regulator’s list, whatever month it last made something. ${AWAY} Its zone is our reading of the pool it is listed in. Production is read for the closest ${String(WELLS_ASKED)} wells.`,
     head: [

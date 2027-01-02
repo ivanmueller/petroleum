@@ -4,7 +4,8 @@
 
 import type { AroundWell, AroundWells } from '../api/around';
 import type { DailyLists } from '../api/lists';
-import { companyName, zoneName } from '../home/names';
+import { shortDay } from '../home/model';
+import { companyName } from '../home/names';
 import { kilometres, NEAR_KM, type Point } from '../home/nearby';
 import { yearsBefore } from '../home/useNearby';
 
@@ -14,16 +15,13 @@ export const STAGES = ['Licensed', 'Drilling started', 'Drilled', 'Producing'] a
 export interface WayWell {
   licence: string;
   company: string | null;
-  zone: string | null;
   /** Its place in STAGES: never the last. */
   stage: 0 | 1 | 2;
+  /** What its own record says that of it. */
+  why: string;
   /** The newest thing dated, and what it was. */
   news: { day: string; what: string } | null;
-  at: Point;
-  path: Point[] | null;
   km: number;
-  /** Which of the three it is in. */
-  found: { licences: boolean; rigs: boolean; file: boolean };
 }
 
 /** Made oil or gas once, or closed: not on its way. */
@@ -41,7 +39,7 @@ const newest = <T extends { licenceNumber: string; day: string }>(rows: readonly
 };
 const given = (text: string | null | undefined) => (text?.trim() ? text : null);
 
-/** The furthest along first, then the newest. */
+/** The closest first (the board). */
 export function wellsOnTheWay(
   at: Point,
   answer: AroundWells,
@@ -71,8 +69,6 @@ export function wellsOnTheWay(
       const km = kilometres(at, place);
       if (km > NEAR_KM) return [];
       const company = given(rig?.company) ?? given(issued?.company) ?? given(well?.licensee);
-      const zone =
-        given(issued?.zone) ?? given(rig?.zone) ?? given(well?.planned) ?? given(well?.poolName);
       const news = [
         ...own.flatMap((w) => [
           ...(w.licenceDate === null ? [] : [{ day: w.licenceDate, what: 'Licensed' }]),
@@ -85,31 +81,21 @@ export function wellsOnTheWay(
         {
           licence,
           company: company === null ? null : companyName(company),
-          zone:
-            zone === null
-              ? well?.formation != null
-                ? (answer.plays.get(well.formation) ?? null)
-                : null
-              : zoneName(zone),
-          stage: drilled
-            ? 2
-            : rig || well?.statusClass === 'drilling' || well?.spudDate != null
-              ? 1
-              : 0,
+          ...(drilled
+            ? { stage: 2, why: 'Drilled and waiting to produce, in the list of wells' }
+            : rig
+              ? { stage: 1, why: 'A rig was listed at it, and may have left since' }
+              : well?.statusClass === 'drilling'
+                ? { stage: 1, why: 'Being drilled, in the list of wells' }
+                : well?.spudDate != null
+                  ? { stage: 1, why: 'Its drilling has a first day in the list of wells' }
+                  : { stage: 0, why: 'No rig is listed at it in the lists held' }),
           news: news[0] ?? null,
-          at: place,
-          path: well?.path ?? null,
           km,
-          found: { licences: !!issued, rigs: !!rig, file: own.length > 0 },
         },
       ];
     })
-    .sort(
-      (a, b) =>
-        b.stage - a.stage ||
-        (b.news?.day ?? '').localeCompare(a.news?.day ?? '') ||
-        a.licence.localeCompare(b.licence),
-    );
+    .sort((a, b) => a.km - b.km || a.licence.localeCompare(b.licence));
 }
 
 const DAY = 86_400_000;
@@ -124,4 +110,16 @@ export function gapsIn(days: readonly string[]): { from: string; to: string }[] 
       ? [{ from: dayAfter(day, 1), to: dayAfter(next, -1) }]
       : [];
   });
+}
+
+/** "Nov 2 to 15 or Nov 21 to Jan 1"; null with none. */
+export function gapsText(gaps: readonly { from: string; to: string }[]): string | null {
+  const said = gaps.map(({ from, to }) =>
+    from.slice(0, 7) === to.slice(0, 7)
+      ? `${shortDay(from)} to ${String(Number(to.slice(8)))}`
+      : `${shortDay(from)} to ${shortDay(to)}`,
+  );
+  const last = said.pop();
+  if (last === undefined) return null;
+  return said.length === 0 ? last : `${said.join(', ')} or ${last}`;
 }

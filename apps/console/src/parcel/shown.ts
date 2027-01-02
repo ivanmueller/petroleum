@@ -11,8 +11,6 @@ import { fullDay, type Outline } from '../home/model';
 import { companyName } from '../home/names';
 import { away, middleOf, type Change, type Point } from '../home/nearby';
 import { AROUND_COLOURS, SATELLITE_PIPES, VIEW_COLOURS } from '../styles/tokens';
-import type { WayWell } from './way';
-import { STAGES } from './way';
 import { shortUwi, SITE_KINDS, TYPE_NAMES, type NearWell } from './around';
 import { lineSays, type NearLine } from './lines';
 
@@ -61,18 +59,6 @@ export const showIdle = (w: AroundWell, km: number): Shown => ({
   land: null,
   mark: 'well',
   colour: AROUND_COLOURS.other,
-});
-
-/** A well on its way: where it is to be, and its line once one is drilled. */
-export const showWay = (w: WayWell): Shown => ({
-  id: `way:${w.licence}`,
-  name: w.licence,
-  what: `${STAGES[w.stage]}, ${distance(w.km)}`,
-  places: [w.at],
-  path: w.path,
-  land: null,
-  mark: 'licence',
-  colour: AROUND_COLOURS.licence,
 });
 
 export const showSold = (sold: SaleParcel, km: number): Shown => {
