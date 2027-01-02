@@ -3,15 +3,16 @@ name: Load formation layers
 # Run by hand from the Actions tab (Actions → Load formation layers → Run workflow). Downloads the
 # Alberta Geological Survey's Geological Framework of Alberta, Version 4 (the elevation of the top
 # and of the base of each of its 90 zones, about 1.6 GB), cuts every grid onto our lattice of
-# about 1 km and loads the cells within 10 km of a well into the oil and gas database
-# (petroleum-staging), replacing the copy in one transaction (F-261 part 2,
-# docs/FEATURES_OIL_GAS.md). A well's 3D view draws the ground's layers from it.
+# about 1 km and loads the cells within 10 km of a well, and around each parcel whose sale is to
+# come (F-574), into the oil and gas database (petroleum-staging), replacing the copy in one transaction (F-261 part 2,
+# docs/FEATURES_OIL_GAS.md). A well's 3D view draws the ground's layers from it, and a parcel's page
+# reads the zones under it.
 #
 # Open data: the Survey's material is under the Open Government Licence – Alberta, the Survey
 # acknowledged where it is shown (docs/DECISIONS.md, 2026-11-22). Its files stay on the runner.
 # The load is refused if this database would pass 450 MB (the 0 handed to the loader is the size
-# of a second database: there is none, F-329). Run it after Load ST37 wells: the cells kept are those
-# around the wells loaded.
+# of a second database: there is none, F-329). Run it after Load ST37 wells and Load land sales: the cells
+# kept are those around the wells and the parcels loaded.
 on:
   workflow_dispatch:
 
@@ -73,7 +74,7 @@ jobs:
             echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 39)."
             exit 1
           fi
-      - name: List the wells loaded
+      - name: List the wells and parcels loaded
         env:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
@@ -85,7 +86,16 @@ jobs:
             echo "::error::No wells in the oil and gas database: run Load ST37 wells first."
             exit 1
           fi
-          lattice=$(node --experimental-strip-types scripts/load-formation-layers.js lattice "$RUNNER_TEMP/gfa/wells.csv")
+          # The land of every parcel whose sale is to come, as its box: places only, never in the log.
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -F ',' -v ON_ERROR_STOP=1 -c "select distinct (bounds[1])[0]::numeric, (bounds[1])[1]::numeric, (bounds[0])[0]::numeric, (bounds[0])[1]::numeric from petro.land_sale_parcels where sale_date >= (now() at time zone 'America/Edmonton')::date" > "$RUNNER_TEMP/gfa/parcels.csv"
+          # None at all, in a database that has sales, is not an answer to load by: the ground under
+          # every parcel would go. With no sale ever loaded, the wells' ground alone.
+          sales=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select count(*) from petro.land_sale_loads")
+          if [ ! -s "$RUNNER_TEMP/gfa/parcels.csv" ] && [ "$sales" != 0 ]; then
+            echo "::error::No parcel whose sale is to come: run Load land sales first."
+            exit 1
+          fi
+          lattice=$(node --experimental-strip-types scripts/load-formation-layers.js lattice "$RUNNER_TEMP/gfa/wells.csv" "$RUNNER_TEMP/gfa/parcels.csv")
           read -r west south east north columns rows <<< "$lattice"
           {
             echo "WEST=$west"
@@ -95,7 +105,7 @@ jobs:
             echo "COLUMNS=$columns"
             echo "ROWS=$rows"
           } >> "$GITHUB_ENV"
-          echo "$wells wells; the lattice is $columns by $rows cells."
+          echo "$wells wells, $(wc -l < "$RUNNER_TEMP/gfa/parcels.csv") places on sale; the lattice is $columns by $rows cells."
       - name: Download the Survey's elevation surfaces
         run: |
           cd "$RUNNER_TEMP/gfa"
@@ -142,8 +152,8 @@ jobs:
           PETROLEUM_STAGING_DB_URL: ${{ secrets.PETROLEUM_STAGING_DB_URL }}
         run: |
           node --experimental-strip-types scripts/load-formation-layers.js load \
-            "$RUNNER_TEMP/gfa/grids" "$RUNNER_TEMP/gfa/wells.csv" "$SOURCE_URL" "$SOURCE_DATE" \
-            0 > "$RUNNER_TEMP/gfa/load.sql"
+            "$RUNNER_TEMP/gfa/grids" "$RUNNER_TEMP/gfa/wells.csv" "$RUNNER_TEMP/gfa/parcels.csv" \
+            "$SOURCE_URL" "$SOURCE_DATE" 0 > "$RUNNER_TEMP/gfa/load.sql"
           psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -q -f "$RUNNER_TEMP/gfa/load.sql"
       - name: Remove the files from the runner
         if: always()

@@ -7,16 +7,18 @@
 // 90 zones a grid of the elevation of its top and of its base (500 m cells, NAD83 10TM). The
 // workflow cuts every grid onto our lattice (a cell every 0.016° of longitude and 0.009° of
 // latitude, packages/domain/src/formationZones.ts) taking the model's own value at each cell's
-// centre, and this script keeps the cells within 10 km of a well.
+// centre, and this script keeps the cells within 10 km of a well and those a parcel's page asks for
+// around each parcel whose sale is to come (F-574).
 //
-//   node --experimental-strip-types scripts/load-formation-layers.js lattice <wells.csv>
+//   node --experimental-strip-types scripts/load-formation-layers.js lattice <wells.csv> <parcels.csv>
 //
 // prints "west south east north columns rows" for gdalwarp: the edges and the size of the
-// lattice that holds every well with its margin. <wells.csv> has a line a well: surface
-// longitude, surface latitude, bottom longitude, bottom latitude.
+// lattice that holds every well and parcel with its margin. <wells.csv> has a line a well: surface
+// longitude, surface latitude, bottom longitude, bottom latitude. <parcels.csv> has a line a parcel:
+// the west, south, east and north of its land; empty only in a database with no sale.
 //
 //   node --experimental-strip-types scripts/load-formation-layers.js load <dir> <wells.csv> \
-//     <source-url> <source-date|-> <grain-bytes> > load.sql
+//     <parcels.csv> <source-url> <source-date|-> <grain-bytes> > load.sql
 //
 // <dir> holds top_NN.bil and base_NN.bil for NN = 01 to 90: each grid on that lattice as raw
 // 32-bit numbers, the north row first, -9999 where the zone is absent. <grain-bytes> is the size
@@ -42,12 +44,18 @@ import { beginLoad } from './review-migration-lock.js';
 const BUDGET_BYTES = 450 * 1024 * 1024;
 /** The ground kept around each well's surface and bottom hole, in kilometres. */
 export const KEEP_KM = 10;
+/** The ground kept around each parcel's land: MAP_KM of its page's map (landView.ts), held by a test. */
+export const PARCEL_KM = 10;
+/** A degree of latitude as the page widens a box by (KM_A_DEGREE, holders.ts). */
+const KM_A_DEGREE = 111.2;
+/** Where a parcel can lie: a little more than Alberta. */
+const [WEST, SOUTH, EAST, NORTH] = [-120.1, 48.9, -109.9, 60.1];
 const NO_DATA = -9999;
 
 export function usage() {
   return [
-    'usage: load-formation-layers.js lattice <wells.csv>',
-    '       load-formation-layers.js load <dir> <wells.csv> <source-url> <source-date|-> <grain-bytes>',
+    'usage: load-formation-layers.js lattice <wells.csv> <parcels.csv>',
+    '       load-formation-layers.js load <dir> <wells.csv> <parcels.csv> <source-url> <source-date|-> <grain-bytes>',
   ].join('\n');
 }
 
@@ -62,6 +70,41 @@ export function wellPoints(csv) {
   return points;
 }
 
+/** The parcels' boxes from the workflow's CSV; a line that is not one refuses the whole list. */
+export function parcelBoxes(csv) {
+  return csv
+    .split(/\r?\n/)
+    .filter((line) => line !== '')
+    .map((line) => {
+      const fields = line.split(',');
+      const [west, south, east, north] = fields.map(Number);
+      const good =
+        fields.length === 4 &&
+        fields.every((f) => /^-?\d+(\.\d+)?$/.test(f)) &&
+        west >= WEST &&
+        west <= east &&
+        east <= EAST &&
+        south >= SOUTH &&
+        south <= north &&
+        north <= NORTH;
+      // Never the line itself.
+      if (!good) throw new Error('A parcel is not in the form expected; nothing was loaded.');
+      return { west, south, east, north };
+    });
+}
+
+/** The cells the page's map asks for around a parcel: its box widened, its edges taken outwards. */
+export function parcelCells({ west, south, east, north }, km = PARCEL_KM) {
+  const up = km / KM_A_DEGREE;
+  const across = up / Math.cos((north * Math.PI) / 180);
+  return {
+    x0: Math.floor((west - across) / FORMATION_LON_STEP),
+    x1: Math.ceil((east + across) / FORMATION_LON_STEP),
+    y0: Math.floor((south - up) / FORMATION_LAT_STEP),
+    y1: Math.ceil((north + up) / FORMATION_LAT_STEP),
+  };
+}
+
 /** How many cells reach `km` kilometres from a place at this latitude: across and up. */
 function reach(lat, km) {
   const kx = 111.32 * Math.cos((lat * Math.PI) / 180);
@@ -72,8 +115,8 @@ function reach(lat, km) {
   };
 }
 
-/** The lattice that holds every point with its margin: the first and last column and row. */
-export function latticeOf(points, km = KEEP_KM) {
+/** The lattice that holds every point with its margin, and every parcel's cells: its first and last column and row. */
+export function latticeOf(points, boxes = [], km = KEEP_KM) {
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
   for (const [lon, lat] of points) {
     const { x, y } = formationCell(lon, lat);
@@ -82,6 +125,12 @@ export function latticeOf(points, km = KEEP_KM) {
     x1 = Math.max(x1, x + nx);
     y0 = Math.min(y0, y - ny);
     y1 = Math.max(y1, y + ny);
+  }
+  for (const cells of boxes.map((box) => parcelCells(box))) {
+    x0 = Math.min(x0, cells.x0);
+    x1 = Math.max(x1, cells.x1);
+    y0 = Math.min(y0, cells.y0);
+    y1 = Math.max(y1, cells.y1);
   }
   if (!Number.isFinite(x0)) return null;
   return { x0, x1, y0, y1, columns: x1 - x0 + 1, rows: y1 - y0 + 1 };
@@ -98,8 +147,8 @@ export function latticeEdges(lattice) {
   };
 }
 
-/** Which cells of the lattice lie within `km` of a point: 1 for kept, row 0 the north row. */
-export function keptCells(points, lattice, km = KEEP_KM) {
+/** Which cells of the lattice lie within `km` of a point or are a parcel's: 1 for kept, row 0 the north row. */
+export function keptCells(points, boxes, lattice, km = KEEP_KM) {
   const kept = new Uint8Array(lattice.columns * lattice.rows);
   for (const [lon, lat] of points) {
     const { x, y } = formationCell(lon, lat);
@@ -116,7 +165,22 @@ export function keptCells(points, lattice, km = KEEP_KM) {
       }
     }
   }
+  for (const { x0, x1, y0, y1 } of boxes.map((box) => parcelCells(box)))
+    for (let y = y0; y <= y1; y += 1)
+      for (let x = x0; x <= x1; x += 1)
+        kept[(lattice.y1 - y) * lattice.columns + x - lattice.x0] = 1;
   return kept;
+}
+
+/** How many parcels have no cell loaded in their own box: not whether a page finds one on the land itself. */
+export function emptyBoxes(rows, boxes) {
+  const loaded = new Set(rows.map(({ x, y }) => `${String(x)},${String(y)}`));
+  return boxes.filter((box) => {
+    const { x0, x1, y0, y1 } = parcelCells(box, 0);
+    for (let y = y0; y <= y1; y += 1)
+      for (let x = x0; x <= x1; x += 1) if (loaded.has(`${String(x)},${String(y)}`)) return false;
+    return true;
+  }).length;
 }
 
 /** A grid file as numbers; refuses a file of the wrong size. */
@@ -201,32 +265,34 @@ export function sqlFor(rows, sourceUrl, sourceDate, grainBytes) {
   ].join('\n');
 }
 
-function readWells(file) {
-  const points = wellPoints(readFileSync(file, 'utf8'));
-  const lattice = latticeOf(points);
-  if (!lattice) {
+function readPlaces(wellsFile, parcelsFile) {
+  const points = wellPoints(readFileSync(wellsFile, 'utf8'));
+  const boxes = parcelBoxes(readFileSync(parcelsFile, 'utf8'));
+  const lattice = latticeOf(points, boxes);
+  if (!lattice || points.length === 0) {
     console.error('No wells in the list: run Load ST37 wells first.');
     process.exit(1);
   }
-  return { points, lattice };
+  return { points, boxes, lattice };
 }
 
 function main(argv) {
-  if (argv[0] === 'lattice' && argv[1]) {
-    const { lattice } = readWells(argv[1]);
+  if (argv[0] === 'lattice' && argv[1] && argv[2]) {
+    const { lattice } = readPlaces(argv[1], argv[2]);
     const edges = latticeEdges(lattice);
     process.stdout.write(
       `${String(edges.west)} ${String(edges.south)} ${String(edges.east)} ${String(edges.north)} ${String(lattice.columns)} ${String(lattice.rows)}\n`,
     );
     return;
   }
-  const [command, dir, wellsFile, sourceUrl, sourceDate, grainBytes] = argv;
+  const [command, dir, wellsFile, parcelsFile, sourceUrl, sourceDate, grainBytes] = argv;
   const bytes = Number(grainBytes);
   const date = sourceDate && sourceDate !== '-' ? sourceDate : null;
   if (
     command !== 'load' ||
     !dir ||
     !wellsFile ||
+    !parcelsFile ||
     !sourceUrl ||
     !/^https:\/\/[a-z0-9.-]+\//.test(sourceUrl) ||
     (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) ||
@@ -236,7 +302,7 @@ function main(argv) {
     console.error(usage());
     process.exit(2);
   }
-  const { points, lattice } = readWells(wellsFile);
+  const { points, boxes, lattice } = readPlaces(wellsFile, parcelsFile);
   const cells = lattice.columns * lattice.rows;
   const grids = (kind) =>
     Array.from({ length: FORMATION_ZONE_COUNT }, (_, z) => {
@@ -246,12 +312,12 @@ function main(argv) {
     });
   const { rows, unsealed } = cellRows(
     lattice,
-    keptCells(points, lattice),
+    keptCells(points, boxes, lattice),
     grids('top'),
     grids('base'),
   );
   console.error(
-    `Formation layers: ${String(rows.length)} cells within ${String(KEEP_KM)} km of ${String(points.length / 2)} wells, on a lattice of ${String(lattice.columns)} by ${String(lattice.rows)}; ${String(unsealed)} cells whose layers do not stack exactly.`,
+    `Formation layers: ${String(rows.length)} cells within ${String(KEEP_KM)} km of ${String(points.length / 2)} wells or around ${String(boxes.length)} parcels on sale, on a lattice of ${String(lattice.columns)} by ${String(lattice.rows)}; ${String(unsealed)} cells whose layers do not stack exactly; ${String(emptyBoxes(rows, boxes))} parcels with no cell in their own box.`,
   );
   if (rows.length === 0) {
     console.error('No cell holds a layer: nothing to load.');

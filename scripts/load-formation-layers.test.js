@@ -2,12 +2,21 @@
 // the grids turned into one transaction that replaces the copy under the size guard. Made-up
 // wells and grids only; the download and the cutting of the Survey's grids are tried by hand.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import {
+  emptyBoxes,
+  keptCells,
+  latticeOf,
+  parcelBoxes,
+  parcelCells,
+  PARCEL_KM,
+} from './load-formation-layers.js';
 
 // What a loader workflow hands every write (F-323-2): the applied migrations' fingerprint.
 process.env.PETRO_MIGRATIONS_APPLIED = 'a'.repeat(32);
@@ -27,11 +36,16 @@ const run = (...args) =>
 // One well at a cell's own centre: column -7306, row 6043.
 const wells = join(dir, 'wells.csv');
 writeFileSync(wells, '-116.896,54.387,-116.896,54.387\nnot,a,well,line\n');
+// No parcel on sale, and one 60 km east of the well.
+const noParcels = join(dir, 'no-parcels.csv');
+writeFileSync(noParcels, '');
+const parcels = join(dir, 'parcels.csv');
+writeFileSync(parcels, '-116.01,54.38,-115.97,54.4\n');
 const URL_ = 'https://example.blob.core.windows.net/gfa/Modelled%20elevation%20surfaces.zip';
 
 /** The lattice the script prints for the wells: its edges and its size. */
-function lattice() {
-  const result = run('lattice', wells);
+function lattice(land = noParcels) {
+  const result = run('lattice', wells, land);
   assert.equal(result.status, 0, result.stderr);
   const [west, south, east, north, columns, rows] = result.stdout.trim().split(' ').map(Number);
   return { west, south, east, north, columns, rows };
@@ -80,7 +94,7 @@ describe('load-formation-layers', () => {
     const grids = join(dir, 'grids');
     mkdirSync(grids);
     writeGrids(grids, columns * rows, LAYERS);
-    const result = run('load', grids, wells, URL_, '2026-11-02', '1000');
+    const result = run('load', grids, wells, noParcels, URL_, '2026-11-02', '1000');
     assert.equal(result.status, 0, result.stderr);
     const sql = result.stdout;
     const rowsOut = sql.split('\n').filter((line) => /^-?\d+,\d+,"\{/.test(line));
@@ -127,7 +141,7 @@ describe('load-formation-layers', () => {
       // In the well's own cell the third zone's base lies above the next layer's top.
       if (kind === 'base' && zone === 3) grid[middle] = -2000;
     });
-    const result = run('load', grids, wells, URL_, '-', '0');
+    const result = run('load', grids, wells, noParcels, URL_, '-', '0');
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, / 1 cells whose layers do not stack exactly/);
     const own = result.stdout.split('\n').find((line) => line.startsWith('-7306,6043,'));
@@ -140,20 +154,184 @@ describe('load-formation-layers', () => {
     const { columns, rows } = lattice();
     const grids = join(dir, 'short');
     mkdirSync(grids);
-    let result = run('load', grids, wells, URL_, '-', '0');
+    let result = run('load', grids, wells, noParcels, URL_, '-', '0');
     assert.equal(result.status, 1);
     assert.match(result.stderr, /top_01\.bil is missing/);
     writeGrids(grids, columns * rows - 1, LAYERS);
-    result = run('load', grids, wells, URL_, '-', '0');
+    result = run('load', grids, wells, noParcels, URL_, '-', '0');
     assert.equal(result.status, 1);
     assert.match(result.stderr, /holds \d+ bytes, not \d+/);
-    assert.equal(run('load', grids, wells, 'http://example.test/x.zip', '-', '0').status, 2);
-    assert.equal(run('load', grids, wells, URL_, 'yesterday', '0').status, 2);
-    assert.equal(run('load', grids, wells, URL_, '-', '-5').status, 2);
+    assert.equal(
+      run('load', grids, wells, noParcels, 'http://example.test/x.zip', '-', '0').status,
+      2,
+    );
+    assert.equal(run('load', grids, wells, noParcels, URL_, 'yesterday', '0').status, 2);
+    assert.equal(run('load', grids, wells, noParcels, URL_, '-', '-5').status, 2);
     assert.equal(run().status, 2);
     // No well: nothing to build a lattice around.
     const none = join(dir, 'none.csv');
     writeFileSync(none, '');
-    assert.equal(run('lattice', none).status, 1);
+    assert.equal(run('lattice', none, noParcels).status, 1);
+    assert.equal(run('lattice', none, parcels).status, 1);
+    assert.equal(run('lattice', wells).status, 2);
+  });
+
+  // F-574: the ground under the parcels on sale.
+  test('keeps the cells around a parcel too, and those of the well as before', () => {
+    const { columns, rows } = lattice(parcels);
+    const grids = join(dir, 'parcel-grids');
+    mkdirSync(grids);
+    writeGrids(grids, columns * rows, LAYERS);
+    const result = run('load', grids, wells, parcels, URL_, '-', '0');
+    assert.equal(result.status, 0, result.stderr);
+    const cells = result.stdout
+      .split('\n')
+      .filter((line) => /^-?\d+,\d+,"\{/.test(line))
+      .map((line) => line.split(',', 2).map(Number));
+    const own = parcelCells({ west: -116.01, south: 54.38, east: -115.97, north: 54.4 });
+    const [there, near] = [[], []];
+    for (const [x, y] of cells)
+      (x >= own.x0 && x <= own.x1 && y >= own.y0 && y <= own.y1 ? there : near).push([x, y]);
+    // The whole rectangle, its corners too; and the well's disc, nothing between the two.
+    assert.equal(there.length, (own.x1 - own.x0 + 1) * (own.y1 - own.y0 + 1));
+    assert.ok(near.length > 250 && near.length < 483);
+    assert.ok(near.every(([x]) => Math.abs(x + 7306) <= 10));
+    assert.match(result.stderr, /around 1 parcels on sale/);
+    assert.match(result.stderr, /; 0 parcels with no cell in their own box/);
+  });
+
+  test('keeps every cell the page asks for, and a cell of both once', () => {
+    const points = [[-116, 54]];
+    const box = { west: -116.005, south: 54.001, east: -115.99, north: 54.01 };
+    const found = latticeOf(points, [box]);
+    const both = keptCells(points, [box], found);
+    const { x0, x1, y0, y1 } = parcelCells(box);
+    for (let y = y0; y <= y1; y += 1)
+      for (let x = x0; x <= x1; x += 1)
+        assert.equal(both[(found.y1 - y) * found.columns + x - found.x0], 1);
+    assert.deepEqual(keptCells(points, [], found), keptCells(points, [], latticeOf(points, [box])));
+  });
+
+  test('a parcel’s cells are those its page’s map asks the Worker for', () => {
+    const source = (path) =>
+      readFileSync(fileURLToPath(new URL(`../apps/${path}`, import.meta.url)), 'utf8');
+    assert.match(
+      source('console/src/parcel/landView.ts'),
+      new RegExp(`^export const MAP_KM = ${String(PARCEL_KM)};$`, 'm'),
+    );
+    // The page's widening and the Worker's rounding, as they stand.
+    const holders = source('console/src/parcel/holders.ts');
+    const perDegree = Number(/^const KM_A_DEGREE = ([\d.]+);$/m.exec(holders)?.[1]);
+    assert.match(holders, /const up = km \/ KM_A_DEGREE;/);
+    assert.match(
+      holders,
+      /up \/ Math\.cos\(\(Math\.max\(Math\.abs\(box\.south\), Math\.abs\(box\.north\)\)/,
+    );
+    const worker = source('api/src/formation.ts');
+    for (const [edge, side, round, step] of [
+      ['x0', 'west', 'floor', 'LON'],
+      ['x1', 'east', 'ceil', 'LON'],
+      ['y0', 'south', 'floor', 'LAT'],
+      ['y1', 'north', 'ceil', 'LAT'],
+    ])
+      assert.ok(worker.includes(`${edge}: Math.${round}(box.${side} / FORMATION_${step}_STEP)`));
+    const up = PARCEL_KM / perDegree;
+    for (const north of [49.5, 54.0045, 59.9]) {
+      const across = up / Math.cos((north * Math.PI) / 180);
+      const box = { west: -117.301, south: north - 0.02, east: -117.25, north };
+      assert.deepEqual(parcelCells(box), {
+        x0: Math.floor((box.west - across) / 0.016),
+        x1: Math.ceil((box.east + across) / 0.016),
+        y0: Math.floor((box.south - up) / 0.009),
+        y1: Math.ceil((north + up) / 0.009),
+      });
+    }
+  });
+
+  test('refuses a parcel it cannot read, without a word of it', () => {
+    assert.deepEqual(parcelBoxes(''), []);
+    assert.equal(parcelBoxes('-116,54,-116,54\n').length, 1);
+    for (const line of [
+      '-116,54,-115.9',
+      '-116,54,-115.9,54.1,1',
+      '-116,54,,54.1',
+      '-116,54,x,54.1',
+      '-115,54,-116,54.1',
+      '-116,54.2,-115.9,54.1',
+      '-121,54,-115.9,54.1',
+      '-116,54,-109,54.1',
+      '-116,40,-115.9,54.1',
+      '-116,54,-115.9,61',
+      '54,-116,54.1,-115.9',
+    ]) {
+      const bad = join(dir, 'bad.csv');
+      writeFileSync(bad, `-116,54,-115.9,54.1\n${line}\n`);
+      const out = run('lattice', wells, bad);
+      assert.equal(out.status, 1, line);
+      assert.equal(out.stderr, 'A parcel is not in the form expected; nothing was loaded.\n');
+    }
+  });
+
+  test('counts the parcels with nothing in their own box', () => {
+    const box = { west: -116, south: 54, east: -115.9, north: 54.1 };
+    const at = { x: Math.round(-115.95 / 0.016), y: Math.round(54.05 / 0.009) };
+    assert.equal(emptyBoxes([at], [box]), 0);
+    assert.equal(emptyBoxes([{ ...at, x: at.x + 20 }], [box, box]), 2);
+  });
+
+  test('the workflow lists the parcels on sale, and stops at none where there are sales', () => {
+    const workflow = readFileSync(
+      fileURLToPath(new URL('../.github/workflows/load-formation-layers.yml', import.meta.url)),
+      'utf8',
+    );
+    const rest = workflow.split('      - name: List the wells and parcels loaded\n')[1].split('\n');
+    const body = [];
+    for (const line of rest.slice(rest.indexOf('        run: |') + 1)) {
+      if (line !== '' && !line.startsWith('          ')) break;
+      body.push(line.slice(10));
+    }
+    let n = 0;
+    const list = (land, sales) => {
+      const root = join(dir, `step-${String((n += 1))}`);
+      mkdirSync(join(root, 'bin'), { recursive: true });
+      const psql = join(root, 'bin', 'psql');
+      writeFileSync(
+        psql,
+        `#!/bin/bash
+case "\${@: -1}" in
+  *land_sale_parcels*"sale_date >= "*) printf -- '${land}' ;;
+  *land_sale_loads*) echo ${sales} ;;
+  *st37_wells*) echo '-116.896,54.387,-116.896,54.387' ;;
+  *) exit 9 ;;
+esac
+`,
+      );
+      chmodSync(psql, 0o755);
+      const env = join(root, 'env');
+      writeFileSync(env, '');
+      const out = spawnSync('bash', ['-e', '-c', body.join('\n')], {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        encoding: 'utf8',
+        env: {
+          PATH: `${join(root, 'bin')}:${process.env.PATH}`,
+          ...{ RUNNER_TEMP: root, GITHUB_ENV: env, PETROLEUM_STAGING_DB_URL: 'x' },
+        },
+      });
+      return { ...out, env: readFileSync(env, 'utf8') };
+    };
+    const both = list('-116.01,54.38,-115.97,54.4\\n', 3);
+    assert.equal(both.status, 0, both.stderr);
+    assert.match(both.stdout, /1 wells, 1 places on sale; the lattice is \d+ by \d+ cells/);
+    assert.doesNotMatch(both.stdout + both.stderr, /54\.38/);
+    const wide = Number(/^COLUMNS=(\d+)$/m.exec(both.env)?.[1]);
+    const none = list('', 3);
+    assert.equal(none.status, 1);
+    assert.match(none.stdout, /No parcel whose sale is to come/);
+    assert.equal(none.env, '');
+    const empty = list('', 0);
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.match(empty.env, /^COLUMNS=21$/m);
+    assert.ok(wide > 60);
+    assert.match(workflow, /wells\.csv" "\$RUNNER_TEMP\/gfa\/parcels\.csv" \\\n\s+"\$SOURCE_URL"/);
   });
 });
