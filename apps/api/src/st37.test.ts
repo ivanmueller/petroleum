@@ -197,7 +197,10 @@ describe('the wells read', () => {
     });
     // Every statement of the answer, the member's settings first, inside that one transaction.
     expect(modes).toEqual([ST37_SNAPSHOT]);
-    expect(statements).toHaveLength(4);
+    // The condition on the wells is a piece of three of them, not a statement (F-569-4).
+    const piece = '(w.formation is not null or not w.near_parcel)';
+    expect(statements.filter((s) => s === piece)).toHaveLength(3);
+    expect(statements.filter((s) => s !== piece)).toHaveLength(4);
   });
 });
 

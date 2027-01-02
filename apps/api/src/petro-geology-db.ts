@@ -3,6 +3,7 @@ import type postgres from 'postgres';
 
 import type { FormationCellRow } from './formation-db';
 import type { PetroleumContext } from './petroleum-db';
+import { held } from './st37-db';
 
 /**
  * Geology around one well (F-287 part 2; 20261209010000_petro_geology.sql): the Alberta
@@ -208,7 +209,7 @@ export function geologyQueries(sql: postgres.Sql): GeologyDatabase {
         >`
           select uwi, licence_number, formation, surface_longitude, surface_latitude,
                  bottom_longitude, bottom_latitude, ground_elevation_m
-          from petro.st37_wells where uwi = ${uwi}`;
+          from petro.st37_wells w where uwi = ${uwi} and ${held(tx)}`;
         if (!w) return empty;
         const well: GeologyWellRow = {
           uwi: w.uwi,
@@ -226,8 +227,8 @@ export function geologyQueries(sql: postgres.Sql): GeologyDatabase {
             path_3d: [number, number, number][] | null;
           }[]
         >`
-          select uwi, kb_elevation_m, path_3d from petro.st37_wells
-          where licence_number = ${well.licenceNumber} order by uwi`;
+          select uwi, kb_elevation_m, path_3d from petro.st37_wells w
+          where licence_number = ${well.licenceNumber} and ${held(tx)} order by uwi`;
         const legs = legRows.map((r) => ({
           uwi: r.uwi,
           kbElevationM: num(r.kb_elevation_m),

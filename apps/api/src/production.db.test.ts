@@ -368,7 +368,7 @@ describe('monthly production as petro_api', () => {
     if (!play) throw new Error('no such play');
     const uwi = (n: number) => `${TAG}/${String(n)}-02-126-01W6/0`;
     const FIELD = 990_558;
-    const all = Array.from({ length: 12 }, (_, i) => uwi(31 + i));
+    const all = Array.from({ length: 13 }, (_, i) => uwi(31 + i));
     try {
       await admin`delete from petro.st37_wells where uwi in ${admin(all)}`;
       // The wells loaded already, if any, stay as they are: the test reads what it adds.
@@ -396,6 +396,10 @@ describe('monthly production as petro_api', () => {
       await well(32, {});
       // By its pool's name, its code outside the play's own.
       await well(33, { pool: 558001 });
+      // One in the play's pools, but loaded only for lying near a parcel on sale: not listed (F-569-4).
+      await well(43, {});
+      await admin`update petro.st37_wells set formation = null, near_parcel = true
+        where uwi = ${uwi(43)}`;
       // Left out, and counted: spudded before any month loaded, on no day given, one month not read
       // before its start, no production, and a gas well.
       await well(34, { spud: '1950-01-01' });

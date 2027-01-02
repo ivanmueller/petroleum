@@ -8,13 +8,6 @@ import { isCommingledPool, ST37_FORMATIONS, type St37Formation } from './st37';
 
 export type WellType = 'oil' | 'gas';
 
-/**
- * A well making oil or gas now. The regulator's list classes a service well in use (injection,
- * disposal, observation…) with those flowing, pumping or on gas lift; only it has a service type.
- */
-export const isProducer = (well: { statusClass: string; statusType: string | null }): boolean =>
-  well.statusClass === 'producing' && well.statusType === null;
-
 /** "Crude oil" is oil; "Gas", "Shale gas only" and the other gases are gas; null for any other. */
 export function wellTypeOf(fluid: string | null): WellType | null {
   if (fluid === 'Crude oil') return 'oil';

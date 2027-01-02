@@ -69,8 +69,8 @@ jobs:
           fi
           echo "PETRO_MIGRATIONS_APPLIED=$applied" >> "$GITHUB_ENV"
           version=$(psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -c "select petro.schema_version()")
-          if [ "$version" -lt 13 ]; then
-            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 13)."
+          if [ "$version" -lt 39 ]; then
+            echo "::error::The oil and gas database is at schema version $version; run Deploy staging first (it needs 39)."
             exit 1
           fi
       - name: List the wells loaded
@@ -79,7 +79,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/gfa/tm" "$RUNNER_TEMP/gfa/grids"
           # Where each well starts and ends: numbers only, never written to the log.
-          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -F ',' -c "select surface_longitude, surface_latitude, bottom_longitude, bottom_latitude from petro.st37_wells" > "$RUNNER_TEMP/gfa/wells.csv"
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -tA -F ',' -c "select surface_longitude, surface_latitude, bottom_longitude, bottom_latitude from petro.st37_wells where formation is not null or not near_parcel" > "$RUNNER_TEMP/gfa/wells.csv"
           wells=$(wc -l < "$RUNNER_TEMP/gfa/wells.csv")
           if [ "$wells" -eq 0 ]; then
             echo "::error::No wells in the oil and gas database: run Load ST37 wells first."
