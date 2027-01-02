@@ -3,9 +3,10 @@ name: Load Petrinex production
 # Run by itself on the 10th of every month, and by hand from the Actions tab (Actions → Load
 # Petrinex production → Run workflow), after "Load ST37 wells". Downloads Petrinex's public
 # Conventional Volumetric Data, one file a month (about 8 MB zipped) for the years it gives free
-# (the current production year and the four before it), keeps the monthly oil, gas, water and
-# condensate volumes and hours of the wells already in the oil and gas database
-# (petroleum-staging), and loads them there in one transaction (F-252 step 3,
+# (the current production year and the four before it, and one more while it is still there), keeps the
+# monthly oil, gas, water and condensate volumes and hours of each play's wells in the oil and gas
+# database (petroleum-staging) and of those near a parcel on sale that its page asks for (F-569-6,
+# scripts/near-production.js), and loads them there in one transaction (F-252 step 3,
 # docs/FEATURES_OIL_GAS.md). A load only adds versions (F-331): a well's month whose figures are
 # new or changed, or that has left the file; months before the window, and earlier versions, stay.
 # A well-month whose line cannot be read is recorded as not read and the rest loads (F-338).
@@ -91,34 +92,29 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/petrinex"
           cd "$RUNNER_TEMP/petrinex"
-          # The wells and each one's formation, read in one statement, so in one snapshot
-          # (F-331-2-D1-03). The load is labelled with a formation only when every well it looks
-          # for is of that one formation; wells loaded by area (no formation) or of several
-          # formations label it with none, "-" (F-331-2-R1-02). Not those loaded only for lying near
-          # a parcel on sale: their production is not loaded yet (F-569-4).
-          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select uwi || ',' || coalesce(formation, '') from petro.st37_wells where formation is not null or not near_parcel order by uwi" > st37.txt
-          cut -d, -f1 st37.txt > uwis.txt
-          kinds=$(cut -d, -f2 st37.txt | sort -u)
-          rm st37.txt
-          if [ -n "$kinds" ] && [ "$(wc -l <<< "$kinds")" -eq 1 ]; then formation=$kinds; else formation=-; fi
-          wells=$(wc -l < uwis.txt)
-          if [ "$wells" -eq 0 ]; then
-            echo "::error::No wells in the oil and gas database: run Load ST37 wells first."
-            exit 1
-          fi
+          # Every well, the circles around the parcels on sale and the first month loaded, read in one
+          # statement, so in one snapshot (F-331-2-D1-03). scripts/near-production.js chooses: each
+          # play's wells, and of those loaded only for lying near a parcel, the ones a parcel's page
+          # asks for (F-569-6). The load is labelled with a formation only when every well it looks for
+          # is of that one; else with none, "-" (F-331-2-R1-02).
+          psql "$PETROLEUM_STAGING_DB_URL" -v VERBOSITY=sqlstate -X -tA -v ON_ERROR_STOP=1 -c "select json_build_object('from', (select to_char(min(first_month), 'YYYY-MM') from petro.production_loads), 'circles', (select coalesce(json_agg(json_build_object('lon', longitude, 'lat', latitude, 'km', km)), '[]') from petro.st37_circles), 'wells', (select coalesce(json_agg(json_build_object('uwi', w.uwi, 'lon', w.surface_longitude, 'lat', w.surface_latitude, 'formation', w.formation, 'near', w.near_parcel, 'class', w.status_class, 'type', w.status_type, 'fluid', w.status_fluid, 'spud', w.spud_date, 'poolCode', w.pool_code, 'poolName', p.name)), '[]') from petro.st37_wells w left join petro.pools p on p.field_code = w.field_code and p.pool_code = w.pool_code))" > wells.json
+          formation=$(node --experimental-strip-types "$GITHUB_WORKSPACE/scripts/near-production.js" wells.json uwis.txt)
+          rm wells.json
           [[ "$formation" =~ ^(-|[a-z][a-z_]{1,39})$ ]] || { echo "::error::Unexpected formation name."; exit 1; }
           echo "FORMATION=$formation" >> "$GITHUB_ENV"
-          echo "$wells wells to look for (formation: $formation)."
       - name: Read each month's file
         run: |
           cd "$RUNNER_TEMP/petrinex"
-          # The free years: January of the fourth year before this one, to this month. The latest
+          # The free years: January of the fourth year before this one, to this month; and the year
+          # before those for as long as Petrinex still gives it (F-569-6): its months with no file are
+          # passed over until the first that has one, and never from the fourth year on. The latest
           # months are not published yet: up to four at the end that Petrinex answers with "no
           # such file" (HTTP 404) are passed over; such a month before them stops the load. Any
           # other failure (no answer after the retries, another HTTP status, an archive that does
           # not open) stops the load, naming the month and the kind of failure, never counted as
           # a month not yet published (F-331-2-D1-02).
-          first="$(( $(date -u +%Y) - 4 ))-01"
+          free="$(( $(date -u +%Y) - 4 ))-01"
+          first="$(( $(date -u +%Y) - 5 ))-01"
           now=$(date -u +%Y-%m)
           : > rows.csv
           : > not-read.csv
@@ -135,7 +131,10 @@ jobs:
               echo "::error::Petrinex's file for $month could not be downloaded (curl exit $got); nothing was loaded."
               exit 1
             fi
-            if [ "$status" = "404" ]; then
+            if [ "$status" = "404" ] && [ "$files" -eq 0 ] && [[ "$month" < "$free" ]]; then
+              first=$(date -u -d "$month-01 +1 month" +%Y-%m)
+              echo "$month: no longer given."
+            elif [ "$status" = "404" ]; then
               missing="$missing $month"
               echo "$month: no file."
             elif [ "$status" != "200" ]; then

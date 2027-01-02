@@ -485,12 +485,12 @@ describe('load-petrinex.js', () => {
     }
   };
 
-  // The months the step reads, as it works them out: January of the fourth year before this one
-  // to this month.
+  // The months the step reads, as it works them out: January of the fifth year before this one, while
+  // Petrinex still gives that year (F-569-6), to this month.
   const today = new Date();
   const window = [];
   for (
-    let y = today.getUTCFullYear() - 4, m = 1;
+    let y = today.getUTCFullYear() - 5, m = 1;
     y < today.getUTCFullYear() || (y === today.getUTCFullYear() && m <= today.getUTCMonth() + 1);
     m === 12 ? ((m = 1), (y += 1)) : (m += 1)
   )
@@ -539,6 +539,32 @@ describe('load-petrinex.js', () => {
     assert.match(middle.out, new RegExp(`gave no file for ${window[3]}, but one for ${window[4]}`));
   });
 
+  // F-569-6: the fifth year before goes when Petrinex drops it; no other month does.
+  test('the workflow begins at the first month Petrinex still gives, the fourth year at the latest', () => {
+    const begins = (out) => /^FIRST_MONTH=(.*)$/m.exec(out.env)?.[1];
+    const whole = read({});
+    assert.equal(whole.status, 0, whole.out);
+    assert.equal(begins(whole), window[0]);
+    assert.match(whole.env, new RegExp(`^FILES=${String(window.length)}$`, 'm'));
+    for (const gone of [5, 12]) {
+      const out = read(months(0, gone));
+      assert.equal(out.status, 0, out.out);
+      assert.equal(begins(out), window[gone]);
+      assert.match(out.env, new RegExp(`^FILES=${String(window.length - gone)}$`, 'm'));
+    }
+    // The fourth year's own first month missing, or one missing after a file: nothing is loaded.
+    for (const answers of [months(0, 13), months(12, 13), months(3, 5)]) {
+      const out = read(answers);
+      assert.notEqual(out.status, 0);
+      assert.match(out.out, /gave no file for.*; nothing was loaded/);
+      assert.equal(begins(out), undefined);
+    }
+    // Another answer there is a failure, never a month no longer given.
+    const failed = read({ [window[0]]: '500' });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.out, new RegExp(`answered HTTP 500 for ${window[0]}`));
+  });
+
   // F-331-2-D1-02: a failure that is not Petrinex saying "no such file" stops the run, even where
   // a month not yet published would have been passed over.
   test('the workflow stops at a download that fails, whatever the months after it', () => {
@@ -556,34 +582,28 @@ describe('load-petrinex.js', () => {
     }
   });
 
-  // F-331-2-D1-03: the formation and the wells come from one psql call, one statement.
-  // F-331-2-R1-02: the load names a formation only when every well is of it.
-  test('the workflow reads the wells and their formation in one statement', () => {
-    const list = (rows) =>
-      runStep('List the wells to look for', { psql: `printf '${rows.join('\\n')}\\n'` });
-    const ok = list(['W1,duvernay', 'W2,duvernay']);
+  // F-331-2-D1-03: the wells and what chooses among them come from one psql call, one statement; the
+  // choice and the label are near-production.test.js's.
+  test('the workflow hands the wells read in one statement to what chooses them', () => {
+    const name = 'List the wells to look for';
+    const list = (node, psql = `printf '{"wells":[]}'`) => runStep(name, { psql, node });
+    // Called as: node --experimental-strip-types <script> wells.json uwis.txt.
+    const choose = `case "$2" in */scripts/near-production.js) ;; *) exit 9 ;; esac
+grep -q wells "$3" || exit 9
+echo W7 > "$4"
+echo duvernay`;
+    const ok = list(choose);
     assert.equal(ok.status, 0, ok.out);
-    assert.deepEqual(ok.calls, ['psql']);
-    assert.equal(ok.uwis, 'W1\nW2\n');
+    assert.deepEqual(ok.calls, ['psql', 'node']);
+    assert.equal(ok.uwis, 'W7\n');
     assert.match(ok.env, /^FORMATION=duvernay$/m);
-    // A rectangle's wells (no formation) beside a formation's, or two formations: no formation.
-    for (const rows of [
-      ['W1,', 'W2,duvernay'],
-      ['W1,duvernay', 'W2,montney'],
-      ['W1,', 'W2,'],
-    ]) {
-      const mixed = list(rows);
-      assert.equal(mixed.status, 0, mixed.out);
-      assert.equal(mixed.uwis, 'W1\nW2\n');
-      assert.match(mixed.env, /^FORMATION=-$/m, rows.join(' '));
-    }
-    const odd = list(['W1,Not A Name']);
+    const odd = list('echo "Not A Name"');
     assert.notEqual(odd.status, 0);
     assert.match(odd.out, /Unexpected formation name/);
-    const noWells = runStep('List the wells to look for', { psql: 'true' });
-    assert.notEqual(noWells.status, 0);
-    assert.match(noWells.out, /No wells in the oil and gas database/);
-    const step = stepScript('List the wells to look for');
-    assert.equal(step.split(/\bpsql\b/).length - 1, 1);
+    for (const out of [list('exit 1'), list(choose, 'exit 3')]) {
+      assert.notEqual(out.status, 0);
+      assert.doesNotMatch(out.env, /FORMATION/);
+    }
+    assert.equal(stepScript(name).split(/\bpsql\b/).length - 1, 1);
   });
 });

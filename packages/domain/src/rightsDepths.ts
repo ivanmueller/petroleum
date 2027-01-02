@@ -316,6 +316,12 @@ function zoneOfPoolName(text: string): number | null {
  * pool comes before its formation: "MFP8524 CARDIUM" is the Cardium's (F-569).
  */
 export function zoneOfPool(name: string, present: ReadonlySet<number>): number | null {
+  const inIt = zonesOfPool(name).filter((n) => present.has(n));
+  return inIt.length === 1 ? (inIt[0] ?? null) : null;
+}
+
+/** Every zone its name could put a pool in, wherever it is, the shallowest first; none when it names none. */
+export function zonesOfPool(name: string): number[] {
   const text = name
     .toUpperCase()
     .trim()
@@ -326,13 +332,12 @@ export function zoneOfPool(name: string, present: ReadonlySet<number>): number |
     .sort((a, b) => b.key.length - a.key.length)[0];
   if (!found) {
     const zone = zoneOfPoolName(text);
-    return zone !== null && present.has(zone) ? zone : null;
+    return zone === null ? [] : [zone];
   }
   const [top, base] = found.span;
-  const inIt: number[] = [];
-  for (let n = Math.floor(top) + 1; n <= Math.max(Math.ceil(base), Math.floor(top) + 1); n += 1)
-    if (present.has(n)) inIt.push(n);
-  return inIt.length === 1 ? (inIt[0] ?? null) : null;
+  const first = Math.floor(top) + 1;
+  const last = Math.max(Math.ceil(base), first);
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 }
 
 export const RIGHTS_FORMATIONS: ReadonlyMap<string, Span> = new Map(Object.entries(FORMATIONS));
