@@ -69,7 +69,7 @@ describe('land sales as petro_api', () => {
     const db = postgresPetroleum(PETRO_URL);
     const clean = async () => {
       await admin`delete from petro.land_sale_parcels where sale_date between '1990-01-01' and '1990-12-31'`;
-      await admin`delete from petro.land_agreements where agreement_type = 'ZZ8'`;
+      await admin`delete from petro.land_agreements where agreement_type = 'ZZ7'`;
     };
     try {
       await clean();
@@ -105,7 +105,7 @@ describe('land sales as petro_api', () => {
           insert into petro.land_agreements
             (rights, agreement_type, agreement_number, tract, agreement_group, holder, term_date,
              bounds, path)
-          values ('png', 'ZZ8', ${number}, ${tract}, ${group}, ${holder}, ${term}::date,
+          values ('png', 'ZZ7', ${number}, ${tract}, ${group}, ${holder}, ${term}::date,
                   ${away.bounds}::box, ${path(away.shape)})`;
       await held('0190020001', '01', 'LEASE', '1990-02-08', 'SAMPLE HOLDINGS LTD.');
       await held('0190020001', '02', 'LEASE', '1990-02-08', 'SAMPLE HOLDINGS LTD.');
