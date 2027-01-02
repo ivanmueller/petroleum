@@ -28,14 +28,15 @@ const pixels = (css: string, property: string) =>
  * approved board) has 14 under a line folded open; under its map (F-558-7), 14 for the legend's
  * title and its rows, and 6 over the ends of its colours. Wells (F-558-9, its approved board) has 14 for
  * a figure's unit, its chart's words and its menu, 28 under the chart, 44 for its scale, 10 and 6 in the
- * box at the pointer, 6 by a mark, and corners of 6 on that box and the menu.
+ * box at the pointer, 6 by a mark, and corners of 6 on that box and the menu. Its tables (F-558-10)
+ * have 14 for their rows, 6 by a mark and in a stage, and 10 taken back over a company on a phone.
  */
 const PARCEL = {
   parts: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [], corners: [] },
   app: { 14: 0, 16: 0, 20: 0, 24: 0, 32: 0, 500: 0, spaces: [300], corners: [] },
   home: {
-    ...{ 14: 15, 16: 2, 20: 2, 24: 1, 32: 1, 500: 17 },
-    spaces: [20, 10, 20, 6, 28, 6, 44, 6, 10, 6, 6, 6, 6, 36, 14, 6, 6, 6, 14, 20],
+    ...{ 14: 16, 16: 2, 20: 2, 24: 1, 32: 1, 500: 17 },
+    spaces: [20, 10, 6, 20, 6, 28, 6, 44, 6, 10, 6, 6, 6, 6, 36, 14, 6, 6, 6, 6, 14, 20, 10],
     corners: [8, 6, 6, 8, 8],
   },
 } as const;

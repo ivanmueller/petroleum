@@ -84,6 +84,12 @@ const rows = (name: string) =>
     .getAllByRole('row')
     .slice(1)
     .map((r) => r.textContent);
+/** The closest wells' rows, how far away left out. */
+const nearest = (name = /^Nearest/) =>
+  within(screen.getByRole('region', { name }))
+    .getAllByRole('row')
+    .slice(1)
+    .map((r) => r.textContent.replace(/\d\.\d km$/, 'KM'));
 /** The Overview's lines. */
 const lines = (name: string) =>
   box(name)
@@ -124,20 +130,20 @@ describe('a parcel’s own page (F-550)', () => {
     expect(screen.getAllByText('The map cannot be shown: no map token.')).toHaveLength(1);
   });
 
-  it('lists the producing wells, the closest first, and never a figure it does not have', async () => {
+  it('lists the closest producing wells, and never a rate that is not of the newest month', async () => {
     const user = await open('5', undefined, 'Wells');
     await waitFor(() => {
-      expect(rows('Wells nearby').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual([
-        '01-00-000-00W0Sample EnergyOilDemo AJan 202420.0 m³/dKM',
-        '02-00-000-00W0Sample EnergyOilDemo AJan 202410.0 m³/dKM',
-        '03-00-000-00W0Sample EnergyOilDemo AJan 202430.0 m³/dKM',
+      expect(nearest()).toEqual([
+        '01-00-000-00W0Sample EnergySample EnergyOil20.0 m³/dKM',
+        '02-00-000-00W0Sample EnergySample EnergyOil10.0 m³/dKM',
+        '03-00-000-00W0Sample EnergySample EnergyOil30.0 m³/dKM',
         // Its last month is not the last loaded.
-        '04-00-000-00W0Northfield DemoOilDemo AJun 2015– last Feb 2022KM',
-        // Its pool is not named: its zone is not the play it was loaded for (F-558-8).
-        '05-00-000-00W0Sample EnergyGas– not givenJan 2024100.0 e³m³/dKM',
+        '04-00-000-00W0Northfield DemoNorthfield DemoOil– last Feb 2022KM',
+        '05-00-000-00W0Sample EnergySample EnergyGas100.0 e³m³/dKM',
       ]);
     });
-    expect(box('Wells nearby').getByText('5 within 10 km')).toBeVisible();
+    // One has no settled zone, so the table is not said to be of one zone.
+    expect(box('Nearest wells').getByRole('button', { name: 'View all 5 listed' })).toBeVisible();
     // The dates of what this page reads stand in the menu while it is open.
     await user.click(screen.getByRole('button', { name: 'Data dates, under review' }));
     const dates = document.querySelector('.home-dates');
@@ -160,52 +166,48 @@ describe('a parcel’s own page (F-550)', () => {
       answeringAround({ wells: () => Promise.resolve(madeUpWells({ wells: [] })) }),
       'Wells',
     );
-    expect(
-      await box('Wells nearby').findByText('No producing well is loaded within 10 km.'),
-    ).toBeVisible();
+    expect(await box('Map key').findByText('None loaded')).toBeVisible();
+    expect(screen.queryByRole('region', { name: /^Nearest/ })).toBeNull();
     expect(screen.queryByRole('slider')).toBeNull();
   });
 
-  it('says which production did not load, and Try again asks for it again', async () => {
+  it('says when the rates did not load, and Try again asks for them again', async () => {
     let failing = true;
     const full = answeringAround();
     const user = await open(
       '5',
       {
         ...full,
-        production: (uwi, signal) =>
-          failing && uwi.startsWith('00/02') ? Promise.resolve(null) : full.production(uwi, signal),
+        productions: (uwis, signal) =>
+          failing ? Promise.resolve(null) : full.productions(uwis, signal),
       },
       'Wells',
     );
-    const alert = await box('Wells nearby').findByRole('alert');
-    expect(alert).toHaveTextContent('The production of 1 well could not be loaded.');
-    expect(rows('Wells nearby')[1]).toMatch(/– not loaded\d\.\d km$/);
+    const alert = await box('Nearest wells').findByRole('alert');
+    expect(nearest()[1]).toMatch(/Oil– not loadedKM$/);
     failing = false;
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     await waitFor(() => {
-      expect(rows('Wells nearby')[1]).toMatch(/10\.0 m³\/d\d\.\d km$/);
+      expect(nearest()[1]).toMatch(/10\.0 m³\/dKM$/);
     });
   });
 
-  it('asks for the production of the closest 24 wells and no more, and says so', async () => {
+  it('asks for the production of the closest 24 wells and no more', async () => {
     const production = vi.fn<AskAround['production']>(() =>
       Promise.resolve(madeUpMonths('2026-08', [310, 300, 310])),
     );
     const wells = Array.from({ length: 30 }, (_, i) =>
       madeUpWell(i + 1, { surface: madeUpWell(0).surface }),
     );
-    const user = await open(
+    await open(
       '5',
       answeringAround({ wells: () => Promise.resolve(madeUpWells({ wells })), production }),
-      'Wells',
     );
-    expect(await box('Wells nearby').findByText('the 24 closest of 30 within 10 km')).toBeVisible();
     await waitFor(() => {
       expect(production).toHaveBeenCalledTimes(24);
     });
-    await user.click(box('Wells nearby').getByRole('button', { name: 'View all' }));
-    expect(rows('Wells nearby')).toHaveLength(24);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(production).toHaveBeenCalledTimes(24);
   });
 
   it('shows no months of two loads side by side', async () => {
@@ -214,16 +216,20 @@ describe('a parcel’s own page (F-550)', () => {
       '5',
       {
         ...full,
-        production: async (uwi, signal) => {
-          const answer = await full.production(uwi, signal);
-          return answer && uwi.startsWith('00/01')
-            ? { ...answer, source: { ...answer.source, revision: '6' } }
-            : answer;
-        },
+        productions: async (uwis, signal) =>
+          new Map(
+            [...((await full.productions(uwis, signal)) ?? [])].map(([uwi, answer]) => [
+              uwi,
+              uwi.startsWith('00/01')
+                ? { ...answer, source: { ...answer.source, revision: '6' } }
+                : answer,
+            ]),
+          ),
       },
       'Wells',
     );
-    expect(await box('Wells nearby').findByRole('alert')).toHaveTextContent('could not be loaded');
+    expect(await box('Nearest wells').findByRole('alert')).toHaveTextContent('could not be loaded');
+    expect(nearest().every((r) => r.endsWith('– not loadedKM'))).toBe(true);
   });
 
   it('shows what sold and what changed near this parcel', async () => {
@@ -556,9 +562,10 @@ describe('a parcel’s own page (F-550)', () => {
     expect(label()).toMatch(/^Mock Battery 1 Oil battery, \d\.\d km away$/);
     // A press anywhere on a row; the one before is let go.
     await toTab(user, 'Wells');
-    await user.click(await box('Wells nearby').findByText('Northfield Demo'));
+    const [company] = await box('Nearest wells').findAllByText('Northfield Demo');
+    await user.click(company as Element);
     expect(label()).toMatch(/^04-00-000-00W0 Oil well/);
-    await user.click(box('Wells nearby').getByRole('button', { name: '04-00-000-00W0' }));
+    await user.click(box('Nearest wells').getByRole('button', { name: '04-00-000-00W0' }));
     expect(label()).toBe('');
     // Another part, another map: what was picked goes (F-554).
     await toTab(user, 'Land');
@@ -735,30 +742,21 @@ describe('a parcel’s own page (F-550)', () => {
   );
 
   it('slides a source in at the right, beside the table it is for, and gives the focus back', async () => {
-    const user = await open('5', undefined, 'Wells');
-    const mark = await screen.findByRole('button', {
-      name: 'How the rate is worked out: Wells nearby',
-    });
+    const user = await open('5', undefined, 'Land');
+    const mark = await box('Sold nearby').findByRole('button', { name: /^How the zones are read/ });
     await user.click(mark);
     const source = box('Where this comes from');
     expect(source.getByRole('heading', { level: 2 })).toHaveFocus();
-    expect(source.getByRole('heading', { level: 2 })).toHaveTextContent('Oil from nearby wells');
-    expect(source.getByText('Oil wells with a figure for Oct 2026').nextSibling).toHaveTextContent(
-      '3',
-    );
-    // The well whose last month is older is not among them.
-    expect(source.queryByText('04-00-000-00W0')).toBeNull();
-    expect(source.getByText(/never counted as zero/)).toBeVisible();
     // The table stays; the map has slid away, not been taken away.
     const map = document.querySelector('.parcel-map');
     expect(map).not.toBeNull();
-    expect(rows('Wells nearby')).toHaveLength(5);
+    expect(box('Sold nearby').getByRole('button', { name: 'Y0101' })).toBeVisible();
     expect(document.querySelector('.parcel-aside')).not.toBeNull();
     // Another source takes its place.
-    await user.click(
-      screen.getByRole('button', { name: 'Where they come from: Wells on the way' }),
-    );
-    expect(source.queryByText('Oil wells with a figure for Oct 2026')).toBeNull();
+    const before = source.getByRole('heading', { level: 2 }).textContent;
+    await user.click(screen.getByRole('button', { name: NOTICE }));
+    expect(source.getByRole('heading', { level: 2 })).not.toHaveTextContent(before);
+    await user.click(mark);
     await user.click(screen.getByRole('button', { name: 'Close the source' }));
     const gone = () => {
       expect(document.querySelector('.parcel-aside')).toBeNull();
@@ -776,10 +774,7 @@ describe('a parcel’s own page (F-550)', () => {
     await user.click(mark);
     await user.click(mark);
     await waitFor(gone);
-    await toTab(user, 'Land');
-    await user.click(
-      await box('Sold nearby').findByRole('button', { name: /^How the zones are read/ }),
-    );
+    await user.click(mark);
     const row = box('Sold nearby').getByRole('button', { name: 'Y0101' });
     await user.click(row);
     await waitFor(gone);
@@ -1258,7 +1253,7 @@ describe('a parcel’s own page (F-550)', () => {
     });
   });
 
-  it('shows the six closest wells until all are asked for', async () => {
+  it('shows the six closest wells, and every one in the box', async () => {
     const wells = Array.from({ length: 8 }, (_, i) => madeUpWell(i));
     const user = await open(
       '5',
@@ -1266,33 +1261,52 @@ describe('a parcel’s own page (F-550)', () => {
       'Wells',
     );
     await waitFor(() => {
-      expect(rows('Wells nearby')).toHaveLength(6);
+      expect(nearest()).toHaveLength(6);
     });
-    await user.click(box('Wells nearby').getByRole('button', { name: 'View all' }));
-    expect(rows('Wells nearby')).toHaveLength(8);
+    await user.click(box('Nearest wells').getByRole('button', { name: 'View all 8 listed' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Producing wells within 10 km' }));
+    expect(dialog.getAllByRole('row')).toHaveLength(9);
   });
 
-  it('lists the wells on their way, how far along each is, and where that comes from', async () => {
+  it('lists the wells on their way, the closest first, and the gaps in the lists', async () => {
     const user = await open('5', undefined, 'Wells');
     await waitFor(() => {
-      expect(
-        rows('Wells on the way').map((r) => r.replace(/\s/g, ' ').replace(/\d\.\d km$/, 'KM')),
-      ).toEqual([
-        'N000001Placeholder PetroleumDemoDrilling startedJan 2, 2027KM',
-        'N000002Placeholder PetroleumDemoLicensedJan 3, 2027KM',
+      expect(plainRows('Wells on the way').map((r) => r.replace(/\d\.\d km$/, 'KM'))).toEqual([
+        'N000002Placeholder PetroleumPlaceholder PetroleumLicensedJan 3, 2027KM',
+        'N000001Placeholder PetroleumPlaceholder PetroleumDrilling startedJan 2, 2027KM',
       ]);
     });
     const way = box('Wells on the way');
-    expect(way.getByText('2 within 10 km, not yet producing')).toBeVisible();
-    expect(way.getByText(/^The lists are preliminary/)).toHaveTextContent(
-      'No drilling list is held from Nov 2 to Nov 15 and from Nov 21 to Jan 1.',
+    expect(way.getByText('Drilling started')).toHaveAttribute(
+      'title',
+      'A rig was listed at it, and may have left since',
     );
-    await user.click(way.getByRole('button', { name: 'N000001' }));
-    expect(box('Parcel location').getByText(/Drilling started/)).toBeVisible();
-    await user.click(way.getByRole('button', { name: /^Where they come from/ }));
-    const source = box('Where this comes from');
-    expect(source.getByText('It holds Demo only', { exact: false })).toBeVisible();
-    expect(source.getByText('Rig listed, Jan 2')).toBeVisible();
+    await user.hover(way.getByRole('button', { name: 'About this table' }));
+    expect(way.getByText(/^Within 10 km, not producing yet/).textContent.replace(/\s/g, ' ')).toBe(
+      'Within 10 km, not producing yet. From the regulator’s lists, which are preliminary. No drilling list is held for Nov 2 to 15 or Nov 21 to Jan 1. A drilled well is known only where its zone’s wells are loaded.',
+    );
+    // Nothing there to press but what explains it: no well is found on the map from here.
+    expect(way.getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('shows three wells on their way until all are asked for, and says what it may lack', async () => {
+    const [one] = madeUpLists().licences;
+    if (!one) throw new Error('no licence');
+    const licences = Array.from({ length: 5 }, (_, i) => ({
+      ...one,
+      licenceNumber: `N00010${String(i)}`,
+    }));
+    const lists = () =>
+      Promise.resolve(madeUpLists({ licences, rigs: [], unplaced: 2, truncated: true }));
+    const user = await open('5', answeringAround({ lists }), 'Wells');
+    const way = box('Wells on the way');
+    await user.click(await way.findByRole('button', { name: 'View all 5 listed' }));
+    expect(rows('Wells on the way')).toHaveLength(5);
+    await user.click(way.getByRole('button', { name: 'Show fewer' }));
+    expect(rows('Wells on the way')).toHaveLength(3);
+    expect(way.getByText('Not every well could be listed.')).toBeVisible();
+    await user.hover(way.getByRole('button', { name: 'About this table' }));
+    expect(way.getByText(/2 rows of the lists give no place, and may be here\./)).toBeVisible();
   });
 
   it('says when the daily lists could not be loaded, and asks again', async () => {
@@ -1305,7 +1319,7 @@ describe('a parcel’s own page (F-550)', () => {
     await user.click(await box('Wells on the way').findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/^No well on its way is in the lists loaded/)).toBeVisible();
     expect(lists).toHaveBeenCalledTimes(2);
-    expect(rows('Wells nearby')).toHaveLength(5);
+    expect(nearest()).toHaveLength(5);
   });
 
   it('stays as it was while the map is in front', async () => {
@@ -1887,8 +1901,41 @@ describe('a parcel’s Wells page (F-558-9)', () => {
     expect(productions).toHaveBeenCalledTimes(asked);
   });
 
+  it('lists the closest wells of the zone, and every one of them in a box', async () => {
+    const user = await wellsTab(
+      asking(wellsOf(['DUVERNAY', 7], ['VIKING', 2], ['DUVERNAY', 1, { statusClass: 'inactive' }])),
+    );
+    await waitFor(() => {
+      expect(nearest(/^Nearest Duvernay wells$/)[0]).toMatch(/^01-.*Oil– last Sep 2025KM$/);
+    });
+    const table = box('Nearest Duvernay wells');
+    expect(rows('Nearest Duvernay wells')).toHaveLength(6);
+    await user.hover(table.getByRole('button', { name: 'About this table' }));
+    expect(
+      table.getByText('Choose a well to find it on the map. The rate is for October 2026.'),
+    ).toBeVisible();
+    await user.click(table.getByRole('button', { name: '02-00-000-00W0' }));
+    expect(box('Parcel location').getByRole('status')).toHaveTextContent(
+      /^02-00-000-00W0 Oil well/,
+    );
+    await user.click(table.getByRole('button', { name: 'View all 7' }));
+    const dialog = screen.getByRole('dialog', { name: 'Producing Duvernay wells within 10 km' });
+    expect(dialog).toHaveTextContent(
+      /Counted from the well list of Nov\s4, 2026 and production to Oct 2026/,
+    );
+    expect(dialog).toHaveTextContent('Wells loaded within 10 km10');
+    expect(dialog).toHaveTextContent('Of them listed as producing9');
+    expect(dialog).toHaveTextContent('Of those in the Duvernay7');
+    expect(within(dialog).getAllByRole('row')).toHaveLength(8);
+    await user.keyboard('{Escape}');
+    // Another zone: its own wells, and the one picked is let go.
+    await user.click(screen.getByRole('button', { name: 'Viking' }));
+    expect(box('Nearest Viking wells').getAllByRole('row')).toHaveLength(3);
+    expect(box('Parcel location').getByRole('status')).toHaveTextContent('');
+  });
+
   it('with only another zone’s wells loaded, has no chart and says so', async () => {
-    await wellsTab(asking(wellsOf(['DUVERNAY', 4])), 'IN THE VIKING FM');
+    const user = await wellsTab(asking(wellsOf(['DUVERNAY', 4])), 'IN THE VIKING FM');
     await waitFor(() => {
       expect(facts()).toEqual([
         [
@@ -1900,6 +1947,18 @@ describe('a parcel’s Wells page (F-558-9)', () => {
       ]);
     });
     expect(key()).toEqual(['Duvernay well, not offered here4', 'Wells in other zonesNot known']);
+    // What was found is listed all the same, and said to be no guide.
+    await waitFor(() => {
+      expect(nearest(/^Nearest Duvernay wells$/)[0]).toMatch(/Oil– last Sep 2025KM$/);
+    });
+    await user.hover(
+      box('Nearest Duvernay wells').getByRole('button', { name: 'About this table' }),
+    );
+    expect(
+      box('Nearest Duvernay wells').getByText(
+        'The Duvernay is not offered here, so these wells are not a guide to what this land could make. Choose a well to find it on the map. The rate is for October 2026.',
+      ),
+    ).toBeVisible();
     expect(screen.queryByRole('slider')).toBeNull();
   });
 

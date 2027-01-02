@@ -7,12 +7,11 @@ import type { Condition } from '../api/conditions';
 import type { SaleParcel } from '../api/landSales';
 import type { OnGround } from '../api/onGround';
 import { GROUND_KM } from '@grain/domain';
-import { albertaDay, count, fullDay, hectares, named, shortDay } from '../home/model';
+import { albertaDay, count, fullDay, hectares, named } from '../home/model';
 import { areaText, companyName, zoneText } from '../home/names';
 import { dollars, median, NEAR_KM, PAST_YEARS, perHectare } from '../home/nearby';
-import { latestRate, MIDDLE_OF, PRODUCTS, shortUwi, SITE_KINDS, TYPE_NAMES } from './around';
-import type { NearWell, soldNear, WellType } from './around';
-import { monthName } from './months';
+import { latestRate, MIDDLE_OF, PRODUCTS, SITE_KINDS } from './around';
+import type { soldNear, WellType } from './around';
 import { landText } from './conditions';
 import { companiesOf, type Holding, type Spread } from './ground';
 import { LAND_KM, runsOut, TOUCHING_KM, type LandAround } from './holders';
@@ -20,18 +19,14 @@ import { MAP_KM } from './landView';
 import { lineAway, type LinesNear } from './lines';
 import { seenText, type GroundNear } from './onGround';
 import type { SitesState, WellsState } from './useAround';
-import type { DailyLists } from '../api/lists';
-import { STAGES, type WayWell } from './way';
 import { WELLS_ASKED } from './useAround';
 
 export type SourceId =
   | 'notice'
   | 'restrictions'
-  | 'rate'
   | 'price'
   | 'site'
   | 'held'
-  | 'way'
   | 'around'
   | 'took'
   | 'lines'
@@ -163,48 +158,6 @@ export function middleRate({ wells, production }: ReadyWells) {
   const middle = list.length < MIDDLE_OF ? null : median(list.map((r) => r.rate));
   const month = list[0]?.month;
   return middle === null || month === undefined ? null : { type, middle, month, list };
-}
-
-export function rateSource(state: WellsState): Source | null {
-  const middle = state.phase === 'ready' ? middleRate(state) : null;
-  if (state.phase !== 'ready' || !middle) return null;
-  const { type, month, list } = middle;
-  const kind = TYPE_NAMES[type].toLowerCase();
-  const asked = Math.min(state.wells.length, WELLS_ASKED);
-  const missing = missingOf(state);
-  return {
-    kind: 'worked',
-    title: `${TYPE_NAMES[type]} from nearby wells`,
-    steps: [
-      { name: `Producing wells within ${String(NEAR_KM)} km`, value: String(state.wells.length) },
-      ...(missing === null ? [] : [{ name: 'Not complete', how: missing, value: '–' }]),
-      ...(asked < state.wells.length
-        ? [{ name: 'Whose production was read', how: 'The closest', value: String(asked) }]
-        : []),
-      {
-        name: `${TYPE_NAMES[type]} wells with a figure for ${monthName(month)}`,
-        how: 'The last month loaded',
-        value: String(list.length),
-      },
-      {
-        name: `Middle ${kind} well`,
-        how: 'Half make more, half make less',
-        value: rateText(middle.middle, type),
-      },
-    ],
-    rows: {
-      of: list.length,
-      head: ['Well', 'Company', 'Rate'],
-      list: list
-        .slice(0, ROWS)
-        .map(({ well, rate }: { well: NearWell; rate: number }) => [
-          shortUwi(well.uwi),
-          well.company ?? '– not given',
-          rateText(rate, type),
-        ]),
-    },
-    how: 'A well’s volume in the month, divided by the days in the month. A well with no figure for that month is left out, never counted as zero.',
-  };
 }
 
 export type SoldNear = ReturnType<typeof soldNear>;
@@ -363,75 +316,6 @@ export function groundSource(near: GroundNear, { loadedAt, wellsDate }: OnGround
               ]),
           },
     how: `Our reading of the picture, not a survey. A cleared site is bare ground with neat edges in forest, reached by a road; a road is a thin bare line that leads to such a site. One is called “picture only” when no road of Alberta’s map lies along it. Farmland is not read, since a ploughed field is bare ground too, nor is land under cloud or its shadow. Alberta’s roads were loaded ${fullDay(albertaDay(loadedAt))}.`,
-  };
-}
-
-/** "Nov 9, 2026 to Dec 28, 2026"; what is not known of it is said. */
-const daysText = (from: string | null | undefined, to: string | null) =>
-  to === null ? 'None held' : from ? `${fullDay(from)} to ${fullDay(to)}` : `To ${fullDay(to)}`;
-
-export function waySource(
-  way: readonly WayWell[] | null,
-  lists: DailyLists | null,
-  state: WellsState,
-): Source | null {
-  if (!way || !lists || state.phase !== 'ready') return null;
-  const { plays, rectangle, dates } = state.answer;
-  const covers = [...plays.values(), ...(rectangle ? ['one more area'] : [])].join(', ');
-  const file = [...new Set(dates.values())].map((d) => (d === null ? 'undated' : fullDay(d)));
-  const many = (where: keyof WayWell['found']) => String(way.filter((w) => w.found[where]).length);
-  return {
-    kind: 'worked',
-    title: 'Wells on the way',
-    steps: [
-      {
-        name: 'On the daily lists of new licences',
-        how: daysText(lists.licencesFrom, lists.licencesTo),
-        value: many('licences'),
-      },
-      {
-        name: 'On the daily drilling lists',
-        how: daysText(lists.rigDays[0], lists.rigsTo),
-        value: many('rigs'),
-      },
-      {
-        name: 'In the wells’ file',
-        how:
-          file.length === 0
-            ? 'None loaded'
-            : `${file.join(', ')}. It holds ${covers === '' ? 'no play' : covers} only`,
-        value: many('file'),
-      },
-      {
-        name: `Wells within ${String(NEAR_KM)} km`,
-        how: 'Each licence counted once',
-        value: String(way.length),
-      },
-      ...(lists.unplaced > 0
-        ? [
-            {
-              name: 'Rows with no place known',
-              how: 'Anywhere in the province: one of them may be here',
-              value: String(lists.unplaced),
-            },
-          ]
-        : []),
-    ],
-    rows:
-      way.length === 0
-        ? null
-        : {
-            of: way.length,
-            head: ['Licence', 'Stage', 'Updated'],
-            list: way
-              .slice(0, ROWS)
-              .map((w) => [
-                w.licence,
-                STAGES[w.stage],
-                w.news ? `${w.news.what}, ${shortDay(w.news.day)}` : '– not dated',
-              ]),
-          },
-    how: 'Licensed: no rig has been listed at it. Drilling started: a rig was listed at it, or the file has the day it was spudded; the rig may have left since. Drilled: the file has it drilled and waiting to produce. Left out: a well the file has as producing or closed, a licence more than a year old with no rig listed, and a well licensed to inject, dispose, observe or test oil sands. A rig’s well whose licence is older than the lists may still be one of those.',
   };
 }
 

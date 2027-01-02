@@ -6,16 +6,27 @@ import { MIDDLE_OF, type WellType } from '@grain/domain';
 
 import type { AroundWells, PlayLine } from '../api/around';
 import { count } from '../home/model';
-import { NEAR_KM } from '../home/nearby';
-import { linesOf, type Line, type NearWell } from './around';
+import { kilometres, NEAR_KM, type Point } from '../home/nearby';
+import { latestRate, linesOf, TYPE_NAMES, type Line, type NearWell } from './around';
 import { quantile } from './firstYear';
 import type { ProductionAnswer } from '../wells/production';
 import { FAILED, listed, offeredRows, WAITING, type Figure } from './glance';
 import { playZones, zoneOfWell, type Rights, type ZoneRow } from './ground';
 import { monthName } from './months';
-import { byZone, shortName } from './overviewBoxes';
+import {
+  AWAY,
+  byZone,
+  MAY_BE_MORE,
+  number,
+  ofDays,
+  shortName,
+  words as column,
+  type RowsBox,
+} from './overviewBoxes';
 import { unknown } from './rightsFacts';
+import { rateText } from './sources';
 import type { WellsState } from './useAround';
+import type { Asked } from './useGround';
 
 const WITHIN = `within ${String(NEAR_KM)} km`;
 const said = (answer: string, ...detail: string[]): Figure => ({ answer, detail });
@@ -35,6 +46,17 @@ export interface ZoneWells {
   /** The play loaded whole that is this zone. */
   play: string | null;
 }
+/** The producing wells the table lists, the closest first: the zone's compared, else those found. */
+export interface Nearest {
+  /** Null where they are not all known to be of one zone. */
+  name: string | null;
+  wells: NearWell[];
+  whole: boolean;
+  /** Producing wells nearby whose zone is not settled, when they are left out. */
+  unsettled: number;
+  /** Why they are no guide to this land; null for a zone offered here. */
+  note: string | null;
+}
 /** What a mark of the key is: a well of the zone chosen, or one left grey. */
 export interface KeyLine {
   mark: WellType | 'other' | 'left' | null;
@@ -42,7 +64,13 @@ export interface KeyLine {
   count: string;
 }
 export type WellsPage =
-  | { kind: 'zones'; zones: ZoneWells[]; keyOf: (zone: ZoneWells) => KeyLine[] }
+  | {
+      kind: 'zones';
+      zones: ZoneWells[];
+      /** Producing wells nearby whose zone is not settled. */
+      unsettled: number;
+      keyOf: (zone: ZoneWells) => KeyLine[];
+    }
   | {
       kind: 'none';
       /** What is asked of the land, and why it is not known. */
@@ -51,6 +79,7 @@ export type WellsPage =
       /** The wells nearby all the same; null when none is loaded or they are not known. */
       near: Figure | null;
       key: KeyLine[];
+      nearest: Nearest | null;
       /** What could not be loaded, for Try again. */
       failed: boolean;
     };
@@ -89,8 +118,9 @@ export function wellsPage({
     figure: Figure,
     near: Figure | null = null,
     key: KeyLine[] = [],
+    nearest: Nearest | null = null,
   ): WellsPage => ({
-    ...{ kind: 'none', name, figure, near, key },
+    ...{ kind: 'none', name, figure, near, key, nearest },
     failed: figure.answer === FAILED,
   });
   if (!placed) return none(ANY, unknown(placed, layers, rights) ?? said(FAILED));
@@ -147,6 +177,7 @@ export function wellsPage({
     return {
       kind: 'zones',
       zones,
+      unsettled,
       keyOf: (chosen) => {
         const of = (type: WellType | null) => chosen.wells.filter((w) => w.type === type).length;
         const kinds = [
@@ -203,6 +234,20 @@ export function wellsPage({
       : `No well of the zones offered is loaded ${WITHIN}`;
   };
   const [only] = found;
+  const foundNearby = (): Nearest => {
+    const guide = 'so these wells are not a guide to what this land could make.';
+    return only && found.length === 1 && unsettled === 0
+      ? {
+          ...{ name: shortName(only), wells: wellsOf(only), whole: only.counted, unsettled },
+          note: not
+            ? `Which zones are offered here is not settled, ${guide}`
+            : `The ${shortName(only)} is not offered here, ${guide}`,
+        }
+      : {
+          ...{ name: null, wells, whole: all, unsettled: 0 },
+          note: `None is known to be in a zone offered here, ${guide}`,
+        };
+  };
   const where =
     found.length === 1 && only && unsettled === 0
       ? `All in the ${shortName(only)}${not ? '' : ', which is not offered here'}`
@@ -217,8 +262,19 @@ export function wellsPage({
     rights === null
       ? [{ ...LEFT, name: 'Producing well', count: atLeast(wells.length, all) }]
       : grey(found, not ? 'not compared' : 'not offered here'),
+    // Not while the zones are still asked for: it would change under the reader.
+    not?.answer === WAITING ? null : foundNearby(),
   );
 }
+
+/** The wells the table lists: of the zone compared, else what was found. */
+export const nearestOf = (page: WellsPage, zone: ZoneWells | null): Nearest | null =>
+  page.kind === 'none'
+    ? page.nearest
+    : zone && {
+        ...{ name: zone.name, wells: zone.wells, whole: zone.whole },
+        ...{ unsettled: page.unsettled, note: null },
+      };
 
 /** From this many wells on, the high and the low case are P10 and P90. */
 export const SPREAD_OF = 10;
@@ -408,3 +464,76 @@ export const lastMonth = (production: ReadonlyMap<string, ProductionAnswer>) =>
     .flatMap((a) => a.source.lastMonth ?? [])
     .sort()
     .at(-1) ?? null;
+
+type Months = Asked<ReadonlyMap<string, ProductionAnswer>> | null;
+
+/**
+ * What a well last made, or why that is not said. `last` is the newest month loaded for any of the wells
+ * compared: a well whose own months end before it is dated, never shown as if it were of that month.
+ */
+export function latestOf(
+  { uwi, type }: NearWell,
+  production: Months,
+  last: string | null,
+): { known: boolean; text: string } {
+  const not = (text: string) => ({ known: false, text });
+  if (type === null) return not('– not known');
+  if (production?.phase === 'loading') return not(WAITING);
+  const months = production?.phase === 'ready' ? production.answer.get(uwi) : undefined;
+  if (!months) return not('– not loaded');
+  const latest = latestRate(months, type);
+  if (!latest) return not('– not known');
+  return latest.month === last
+    ? { known: true, text: rateText(latest.rate, type) }
+    : not(`– last ${monthName(latest.month)}`);
+}
+
+/** Every well of the zone compared, and how they were counted. */
+export function nearestBox(
+  at: Point,
+  state: WellsState,
+  { name, wells, whole, unsettled }: Nearest,
+  production: Months,
+): RowsBox | null {
+  if (state.phase !== 'ready') return null;
+  const { answer } = state;
+  const last = production?.phase === 'ready' ? lastMonth(production.answer) : null;
+  const said = `Counted from the well list${ofDays([...answer.dates.values()])}${
+    last === null ? '' : ` and production to ${monthName(last)}`
+  }`;
+  const loaded = answer.wells.filter((w) => kilometres(at, w.surface) <= NEAR_KM).length;
+  const digits = (n: number) => n.toLocaleString('en-CA');
+  return {
+    ...{
+      title: `Producing ${name === null ? '' : `${name} `}wells ${WITHIN}`,
+      under: said,
+      how: said,
+      rounded: null,
+    },
+    steps: [
+      { name: `Wells loaded ${WITHIN}`, value: digits(loaded) },
+      { name: 'Of them listed as producing', value: digits(state.wells.length) },
+      ...(unsettled === 0
+        ? []
+        : [{ name: 'Their zone not settled, left out', value: digits(unsettled) }]),
+      ...(name === null ? [] : [{ name: `Of those in the ${name}`, value: digits(wells.length) }]),
+    ],
+    note: whole ? null : MAY_BE_MORE,
+    of: digits(wells.length),
+    about: `Producing in the regulator’s list, whatever month it last made something. ${AWAY} Its zone is our reading of the pool it is listed in. A rate is the volume of a month divided by its days.`,
+    head: [
+      ...[column('Well'), column('Company')],
+      ...(name === null ? [column('Zone')] : []),
+      ...[column('Makes'), number('Latest rate'), number('Away')],
+    ],
+    list: wells.map((w) => [
+      // Whole: two holes at one place are told apart by its first and last parts.
+      w.uwi,
+      w.company ?? '– not given',
+      ...(name === null ? [w.zone ?? '– not given'] : []),
+      w.type === null ? 'Other' : TYPE_NAMES[w.type],
+      latestOf(w, production, last).text,
+      `${w.km.toFixed(1)} km`,
+    ]),
+  };
+}

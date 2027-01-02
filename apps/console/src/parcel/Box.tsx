@@ -132,7 +132,12 @@ export function RowsBox({ rows, onClose }: { rows: Rows; onClose: () => void }) 
               <thead>
                 <tr>
                   {head.map(({ name, number }) => (
-                    <th key={name} scope="col" className={number ? 'number' : undefined}>
+                    <th
+                      key={name}
+                      scope="col"
+                      className={number ? 'number' : undefined}
+                      data-column={name === 'Well' ? 'well' : undefined}
+                    >
                       {name}
                     </th>
                   ))}
